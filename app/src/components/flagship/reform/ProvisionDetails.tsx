@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { IconArrowBackUp, IconChartLine, IconChevronDown, IconPlus } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
-import { ListText } from '@/components/flagship/ListChangeText';
+import ListChangeText from '@/components/flagship/ListChangeText';
 import { ChangesCard } from '@/components/flagship/reform/ChangesCard';
 import {
   Button,
@@ -653,10 +653,15 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             index,
             period: group ? `${member.label}: ${period}` : period,
             value: isNameList(interval.value) ? (
-              <ListText
-                path={member.path}
-                list={interval.value}
-                otherLists={provisionIntervals(provision).map((each) => each.value)}
+              // What it removes and adds, as "New value" says it.
+              <ListChangeText
+                lists={[
+                  {
+                    path: member.path,
+                    intervals: [interval],
+                    baselineValue: provision.baselineValue,
+                  },
+                ]}
               />
             ) : (
               formatValue(interval.value, memberUnit)

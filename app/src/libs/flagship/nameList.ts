@@ -684,6 +684,71 @@ export function nameListChangePeriods(
   return periods;
 }
 
+/** Names a reform takes out of a list, or puts in, over the same dates. */
+export interface NameListChangeSpan {
+  kind: 'removed' | 'added';
+  startDate: string;
+  endDate: string;
+  names: string[];
+}
+
+/**
+ * A reform's change to a list, name by name: the dates each name is out of
+ * the list, or in it, where current law differs, however the other names
+ * change meanwhile. Names that go (or come) over the same dates are one
+ * span; the spans run by date, names removed before names added.
+ */
+export function nameListChangeSpans(
+  periods: readonly NameListChangePeriod[]
+): NameListChangeSpan[] {
+  const runs: { kind: NameListChangeSpan['kind']; name: string; from: string; to: string }[] = [];
+  for (const { startDate, endDate, baseline, value } of periods) {
+    const changed = {
+      removed: baseline.filter((name) => !value.includes(name)),
+      added: value.filter((name) => !baseline.includes(name)),
+    };
+    for (const kind of ['removed', 'added'] as const) {
+      for (const name of new Set(changed[kind])) {
+        // The name's run up to the day before goes on; otherwise a new one starts.
+        const run = runs.find(
+          (candidate) =>
+            candidate.kind === kind &&
+            candidate.name === name &&
+            dayAfter(candidate.to) === startDate
+        );
+        if (run) {
+          run.to = endDate;
+        } else {
+          runs.push({ kind, name, from: startDate, to: endDate });
+        }
+      }
+    }
+  }
+  const spans = new Map<string, NameListChangeSpan>();
+  for (const { kind, name, from, to } of runs) {
+    const key = `${kind}|${from}|${to}`;
+    const span = spans.get(key);
+    if (span) {
+      span.names.push(name);
+    } else {
+      spans.set(key, { kind, startDate: from, endDate: to, names: [name] });
+    }
+  }
+  return [...spans.values()].sort(byDateThenKind);
+}
+
+/** Orders spans by their dates, and of those over the same dates, names removed first. */
+export function byDateThenKind(
+  first: Pick<NameListChangeSpan, 'kind' | 'startDate' | 'endDate'>,
+  second: Pick<NameListChangeSpan, 'kind' | 'startDate' | 'endDate'>
+): number {
+  return (
+    first.startDate.localeCompare(second.startDate) ||
+    first.endDate.localeCompare(second.endDate) ||
+    (first.kind === second.kind ? 0 : first.kind === 'removed' ? -1 : 1)
+  );
+}
+
 /** Whether two lists hold the same names, in any order. */
 export function sameNames(first: readonly string[], second: readonly string[]): boolean {
   const firstNames = new Set(first);

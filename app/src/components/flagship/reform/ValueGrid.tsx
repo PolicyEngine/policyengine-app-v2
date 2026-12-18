@@ -1,17 +1,16 @@
 import { Fragment, useMemo, useState } from 'react';
 import { STATE_NAMES } from '@/api/billFeed';
-import { ListText } from '@/components/flagship/ListChangeText';
 import { Switch } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
-import { useNameLabels } from '@/hooks/useNameLabels';
 import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
-import { blocksText } from '@/libs/flagship/nameLabels';
 import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
 import { useDraftListWords } from './draftListEditor';
 import {
   besideBoxWidth,
+  besidePairWidth,
+  BesideRow,
   CurrentLawNameList,
   ListsSideBySide,
   type BesideLayout,
@@ -56,7 +55,7 @@ interface ValueGridProps {
   /** A row above the values, aligned to the grid, e.g. the year a value starts. */
   lead?: { label: string; content: React.ReactNode };
   /**
-   * In the one-value layout (`inline`), fields stacked in one column before
+   * In the layout of boxes (`inline`), fields stacked in one column before
    * current law, in place of `lead`: Custom dates' From and To.
    */
   leadStack?: { label: string; content: React.ReactNode }[];
@@ -64,8 +63,9 @@ interface ValueGridProps {
   showYearHeadings?: boolean;
   /**
    * A lone parameter's one value on one line — the lead, current law and
-   * the box side by side — rather than a table of rows. Ignored for a
-   * breakdown or more than one year.
+   * the box side by side — rather than a table of rows; and lists of names
+   * likewise, however many (see ValueBoxes). Ignored for a breakdown of
+   * other values, or more than one year.
    */
   inline?: boolean;
   /** Set by the many-members wrapper: its members come named, sorted and filtered. */
@@ -258,59 +258,6 @@ function ManyMembersTable(props: Omit<ValueGridProps, 'prepared' | 'inline'>) {
   );
 }
 
-/**
- * Current law beside a value: as a cell shows it, a list an option a row
- * by label (see ListText, which waits for the labels on API v2), and as a
- * cell's hover text, "Current law: $2,000", a list's options under it.
- */
-function useCurrentLawText() {
-  const labels = useNameLabels();
-  const words = useDraftListWords();
-  const content = (
-    path: string,
-    baseline: unknown,
-    unit: string | null,
-    value?: unknown
-  ): React.ReactNode =>
-    isNameList(baseline) ? (
-      <ListText path={path} list={baseline} otherLists={[value]} />
-    ) : (
-      formatCurrentLaw(baseline, unit)
-    );
-  const hoverText = (path: string, baseline: unknown, unit: string | null, value?: unknown) => {
-    if (!isNameList(baseline)) {
-      return `${words.baseline}: ${formatCurrentLaw(baseline, unit)}`;
-    }
-    // Nothing of a list until its labels are in, rather than its codes.
-    return labels.status === 'ready'
-      ? `${words.baseline}:\n${blocksText([{ labels: labels.forList(path, baseline, value).labels(baseline) }])}`
-      : undefined;
-  };
-  return { content, hoverText };
-}
-
-/** What a changed value was, under it: "Baseline: $2,000", or a list's options under the label. */
-function BaselineCaption({
-  label,
-  list,
-  content,
-}: {
-  label: string;
-  list: boolean;
-  content: React.ReactNode;
-}) {
-  return list ? (
-    <>
-      <span style={{ display: 'block' }}>{label}:</span>
-      {content}
-    </>
-  ) : (
-    <>
-      {label}: {content}
-    </>
-  );
-}
-
 const sameValue = (a: any, b: any) =>
   typeof a === 'number' && typeof b === 'number'
     ? Math.abs(a - b) < 1e-9
@@ -333,6 +280,259 @@ const LEAD_STACK_WIDTH = 164;
 
 /** A lone year's box: its own size, narrower on a phone so a breakdown fits its card. */
 const LONE_BOX = 'tw:w-[200px] tw:max-sm:w-[150px]';
+
+/** A box under its label: when a value applies, current law, or the reform's value. */
+function LabelledBox({
+  label,
+  list = false,
+  children,
+}: {
+  label: string;
+  /** It holds a list, and may shrink below its width, so it fits a phone's row. */
+  list?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      data-list-field={list || undefined}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 4,
+        minWidth: list ? 0 : undefined,
+      }}
+    >
+      <span
+        style={{
+          fontSize: typography.fontSize.xs,
+          color: colors.text.secondary,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {label}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/** The separator that leads one list of several: its name over a rule as wide as its boxes. */
+function ListSeparator({ name, beside }: { name: string; beside: BesideLayout }) {
+  return (
+    <div
+      style={{
+        width: besidePairWidth(beside),
+        maxWidth: '100%',
+        boxSizing: 'border-box',
+        marginBottom: spacing.sm,
+        paddingBottom: spacing.xs,
+        borderBottom: `1px solid ${colors.border.light}`,
+        fontWeight: typography.fontWeight.medium,
+        color: colors.text.primary,
+      }}
+    >
+      {name}
+    </div>
+  );
+}
+
+/**
+ * Values over one stretch of dates, as labelled boxes: when they apply,
+ * then current law (read-only, a quiet box) beside the reform's value. A
+ * list's two boxes hold its options, a row each, every option level with
+ * its own. Several lists, one for each region say, lay out as one does:
+ * the dates they share once, then each list's two boxes under a separator
+ * with its name.
+ */
+function ValueBoxes({
+  members,
+  year,
+  parameters,
+  valueAt,
+  baselineAt,
+  onChange,
+  onFocus,
+  lead,
+  leadStack,
+  listDates,
+}: Pick<
+  ValueGridProps,
+  | 'members'
+  | 'parameters'
+  | 'valueAt'
+  | 'baselineAt'
+  | 'onChange'
+  | 'onFocus'
+  | 'lead'
+  | 'leadStack'
+  | 'listDates'
+> & { year: number }) {
+  // The reform's words, or the model assumptions': the editor around it says which.
+  const words = useDraftListWords();
+  const rows = members.map((member) => ({
+    member,
+    param: parameters[member.path],
+    value: valueAt(member.path, year),
+    baseline: baselineAt(member.path, year),
+    original: member.listOrigin?.at(year),
+  }));
+  const holdsLists = rows.some(({ value, baseline }) => isNameList(value) || isNameList(baseline));
+
+  const lawBox = (
+    { member, param, value, baseline, original }: (typeof rows)[number],
+    beside?: BesideLayout
+  ) => (
+    <LabelledBox label={words.baseline} list={Boolean(beside)}>
+      {beside && isNameList(baseline) ? (
+        <CurrentLawNameList
+          path={member.path}
+          list={baseline}
+          value={value}
+          original={original}
+          label={words.baseline}
+          beside={beside}
+        />
+      ) : (
+        <span
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            height: 36,
+            minWidth: 96,
+            padding: `0 ${spacing.md}`,
+            borderRadius: spacing.radius.container,
+            background: colors.gray[100],
+            color: colors.text.secondary,
+            whiteSpace: 'nowrap',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {formatCurrentLaw(baseline, param.unit ?? null)}
+        </span>
+      )}
+    </LabelledBox>
+  );
+
+  const reformBox = (
+    { member, param, value, baseline, original }: (typeof rows)[number],
+    beside?: BesideLayout
+  ) => {
+    const changed = !sameValue(value, baseline);
+    const baselineText = formatCurrentLaw(baseline, param.unit ?? null);
+    return (
+      <LabelledBox label={words.changedValue} list={Boolean(beside)}>
+        <div
+          aria-label={`${member.label}, ${year}`}
+          data-path={member.path}
+          // A list's options say their own codes on hover; current law's stand beside them.
+          title={beside ? undefined : `${words.baseline}: ${baselineText}`}
+          onFocusCapture={() => onFocus(member.path)}
+          // Current law reads quieter, so a change stands out.
+          className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
+          style={{
+            // A checklist and the tint around a changed one take the width of
+            // current law's list, stacked as well.
+            width: beside ? besideBoxWidth(beside) : 180,
+            maxWidth: beside ? '100%' : undefined,
+            borderRadius: spacing.radius.container,
+            boxShadow: changed ? `0 0 0 2px ${colors.primary[200]}` : undefined,
+            background: changed ? colors.primary[50] : undefined,
+          }}
+        >
+          {isEditableCurrentLaw(baseline) ? (
+            <ValueInput
+              // A new year starts the checklist again, on that year's value.
+              key={year}
+              param={param}
+              value={value}
+              baseline={baseline}
+              original={original}
+              listNames={member.listOrigin?.names}
+              dates={listDates?.(year)}
+              beside={beside}
+              onChange={(next) => onChange(member.path, year, next)}
+            />
+          ) : (
+            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+              {baselineText}
+            </span>
+          )}
+        </div>
+      </LabelledBox>
+    );
+  };
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        // A checklist is taller than a box: its fields line up at the top.
+        alignItems: holdsLists ? 'flex-start' : 'flex-end',
+        gap: `${spacing.md} ${spacing.lg}`,
+        fontFamily: typography.fontFamily.primary,
+        fontSize: typography.fontSize.sm,
+      }}
+    >
+      {leadStack ? (
+        <div
+          data-lead-stack
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: spacing.sm,
+            width: LEAD_STACK_WIDTH,
+            maxWidth: '100%',
+          }}
+        >
+          {leadStack.map(({ label, content }) => (
+            <LabelledBox key={label} label={label}>
+              {content}
+            </LabelledBox>
+          ))}
+        </div>
+      ) : (
+        lead && <LabelledBox label={lead.label}>{lead.content}</LabelledBox>
+      )}
+      {holdsLists ? (
+        <ListsSideBySide
+          shown={rows.map(({ member, value, baseline, original }) => ({
+            path: member.path,
+            lists: [value, baseline, original],
+          }))}
+        >
+          {(beside) => {
+            const pair = (row: (typeof rows)[number]) => (
+              <BesideRow beside={beside}>
+                {lawBox(row, beside)}
+                {reformBox(row, beside)}
+              </BesideRow>
+            );
+            return rows.length === 1 ? (
+              pair(rows[0])
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xl }}>
+                {rows.map((row) => (
+                  <div key={row.member.path} role="group" aria-label={row.member.label}>
+                    <ListSeparator name={row.member.label} beside={beside} />
+                    {pair(row)}
+                  </div>
+                ))}
+              </div>
+            );
+          }}
+        </ListsSideBySide>
+      ) : (
+        rows.map((row) => (
+          <Fragment key={row.member.path}>
+            {lawBox(row)}
+            {reformBox(row)}
+          </Fragment>
+        ))
+      )}
+    </div>
+  );
+}
 
 /**
  * Years across, values down, edited in place. Every cell starts at what
@@ -364,9 +564,31 @@ export default function ValueGrid({
 }: ValueGridProps) {
   // The reform's words, or the model assumptions': the editor around it says which.
   const words = useDraftListWords();
-  const currentLaw = useCurrentLawText();
   const lone = members.length === 1;
   const allYears = [...years, ...previewYears];
+
+  const shownMembers = members.filter((member) => parameters[member.path]);
+  // A list of names is a checklist beside current law's options: one or
+  // several, they lay out as boxes, never as a table's cells.
+  const holdsLists = shownMembers.some((member) =>
+    years.some((year) => [baselineAt, valueAt].some((read) => isNameList(read(member.path, year))))
+  );
+  if (inline && allYears.length === 1 && shownMembers.length > 0 && (lone || holdsLists)) {
+    return (
+      <ValueBoxes
+        members={shownMembers}
+        year={years[0]}
+        parameters={parameters}
+        valueAt={valueAt}
+        baselineAt={baselineAt}
+        onChange={onChange}
+        onFocus={onFocus}
+        lead={lead}
+        leadStack={leadStack}
+        listDates={listDates}
+      />
+    );
+  }
 
   if (!prepared && members.length > MANY_MEMBERS && (years.length > 1 || previewYears.length > 0)) {
     return (
@@ -385,7 +607,6 @@ export default function ValueGrid({
         footer={footer}
         lead={lead}
         showYearHeadings={showYearHeadings}
-        listDates={listDates}
       />
     );
   }
@@ -402,177 +623,10 @@ export default function ValueGrid({
         onFocus={onFocus}
         lead={lead}
         footer={footer}
-        listDates={listDates}
       />
     );
   }
 
-  if (inline && lone && allYears.length === 1 && parameters[members[0].path]) {
-    const member = members[0];
-    const param = parameters[member.path];
-    const year = years[0];
-    const value = valueAt(member.path, year);
-    const baseline = baselineAt(member.path, year);
-    const changed = !sameValue(value, baseline);
-    // A list of names is a checklist, taller than a box: its fields line
-    // up at the top.
-    const list = isNameList(baseline) || isNameList(value);
-    // Current law's list, an option a line, sits level with the checklist's rows.
-    const lawNames = isNameList(baseline) && isEditableCurrentLaw(baseline) ? baseline : undefined;
-    const lawList = lawNames !== undefined;
-    // Three fields of one height, each labeled above: when it starts,
-    // current law (read-only, a quiet box), and the new value. A list's two
-    // may shrink below their boxes' width, so on a phone each box fits the row.
-    const field = (label: string, content: React.ReactNode, listField = false) => (
-      <div
-        data-list-field={listField || undefined}
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 4,
-          minWidth: listField ? 0 : undefined,
-        }}
-      >
-        <span
-          style={{
-            fontSize: typography.fontSize.xs,
-            color: colors.text.secondary,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {label}
-        </span>
-        {content}
-      </div>
-    );
-    const lawField = (beside?: BesideLayout) =>
-      field(
-        words.baseline,
-        lawNames && beside ? (
-          <CurrentLawNameList
-            path={member.path}
-            list={lawNames}
-            value={value}
-            original={member.listOrigin?.at(year)}
-            label={words.baseline}
-            beside={beside}
-          />
-        ) : (
-          <span
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              height: list ? undefined : 36,
-              minHeight: 36,
-              minWidth: 96,
-              maxWidth: list ? 320 : undefined,
-              padding: list ? `${spacing.sm} ${spacing.md}` : `0 ${spacing.md}`,
-              borderRadius: spacing.radius.container,
-              background: colors.gray[100],
-              color: colors.text.secondary,
-              whiteSpace: list ? 'normal' : 'nowrap',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {currentLaw.content(member.path, baseline, param.unit ?? null, value)}
-          </span>
-        ),
-        lawList
-      );
-    const reformField = (beside?: BesideLayout) =>
-      field(
-        words.changedValue,
-        <div
-          aria-label={`${member.label}, ${year}`}
-          data-path={member.path}
-          title={currentLaw.hoverText(member.path, baseline, param.unit ?? null, value)}
-          onFocusCapture={() => onFocus(member.path)}
-          // Current law reads quieter, so a change stands out.
-          className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
-          style={{
-            // Beside current law's list, the checklist and the tint around a
-            // changed one take that list's width, stacked as well.
-            width: beside ? besideBoxWidth(beside) : list ? undefined : 180,
-            minWidth: list && !beside ? 220 : undefined,
-            maxWidth: list ? (beside ? '100%' : 420) : undefined,
-            borderRadius: spacing.radius.container,
-            boxShadow: changed ? `0 0 0 2px ${colors.primary[200]}` : undefined,
-            background: changed ? colors.primary[50] : undefined,
-          }}
-        >
-          {isEditableCurrentLaw(baseline) ? (
-            <ValueInput
-              // A new year starts the checklist again, on that year's value.
-              key={year}
-              param={param}
-              value={value}
-              baseline={baseline}
-              original={member.listOrigin?.at(year)}
-              listNames={member.listOrigin?.names}
-              dates={listDates?.(year)}
-              beside={beside}
-              onChange={(next) => onChange(member.path, year, next)}
-            />
-          ) : (
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-              {currentLaw.content(member.path, baseline, param.unit ?? null, value)}
-            </span>
-          )}
-        </div>,
-        lawList
-      );
-    return (
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: list ? 'flex-start' : 'flex-end',
-          gap: `${spacing.md} ${spacing.lg}`,
-          fontFamily: typography.fontFamily.primary,
-          fontSize: typography.fontSize.sm,
-        }}
-      >
-        {leadStack ? (
-          <div
-            data-lead-stack
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: spacing.sm,
-              width: LEAD_STACK_WIDTH,
-              maxWidth: '100%',
-            }}
-          >
-            {leadStack.map((leadField) => (
-              <Fragment key={leadField.label}>{field(leadField.label, leadField.content)}</Fragment>
-            ))}
-          </div>
-        ) : (
-          lead && field(lead.label, lead.content)
-        )}
-        {lawList ? (
-          // Current law's list and its checklist go together, one width,
-          // side by side while they fit, each option level with its own.
-          <ListsSideBySide
-            path={member.path}
-            lists={[value, baseline, member.listOrigin?.at(year)]}
-          >
-            {(beside) => (
-              <>
-                {lawField(beside)}
-                {reformField(beside)}
-              </>
-            )}
-          </ListsSideBySide>
-        ) : (
-          <>
-            {lawField()}
-            {reformField()}
-          </>
-        )}
-      </div>
-    );
-  }
   const lastIndex = allYears.length - 1;
   // A jump in the years (2030, then 2035) gets a narrow "…" column, so
   // the years left out read as left out, not as the next year.
@@ -713,21 +767,10 @@ export default function ValueGrid({
                   }}
                 >
                   {/* Laid out as the box below lays out its value, so the columns line up. */}
-                  {isNameList(baselineAt(members[0].path, year)) ? (
-                    <div className="tw:pl-3 tw:text-sm" style={{ marginLeft: 1 }}>
-                      {currentLaw.content(
-                        members[0].path,
-                        baselineAt(members[0].path, year),
-                        parameters[members[0].path].unit ?? null,
-                        valueAt(members[0].path, year)
-                      )}
-                    </div>
-                  ) : (
-                    <ValueDisplay
-                      param={parameters[members[0].path]}
-                      value={baselineAt(members[0].path, year)}
-                    />
-                  )}
+                  <ValueDisplay
+                    param={parameters[members[0].path]}
+                    value={baselineAt(members[0].path, year)}
+                  />
                 </td>,
               ])}
             </tr>
@@ -786,16 +829,11 @@ export default function ValueGrid({
                   const value = valueAt(member.path, year);
                   const baseline = baselineAt(member.path, year);
                   const changed = !sameValue(value, baseline);
-                  const baselineContent = currentLaw.content(
-                    member.path,
-                    baseline,
-                    param.unit ?? null,
-                    value
-                  );
+                  const baselineText = formatCurrentLaw(baseline, param.unit ?? null);
                   return (
                     <td
                       key={year}
-                      title={currentLaw.hoverText(member.path, baseline, param.unit ?? null, value)}
+                      title={`${words.baseline}: ${baselineText}`}
                       style={{ padding: cellPadding, minWidth: 96, verticalAlign: 'top' }}
                     >
                       <div
@@ -826,13 +864,8 @@ export default function ValueGrid({
                           </div>
                         ) : isEditableCurrentLaw(baseline) ? (
                           <ValueInput
-                            key={year}
                             param={param}
                             value={value}
-                            baseline={baseline}
-                            original={member.listOrigin?.at(year)}
-                            listNames={member.listOrigin?.names}
-                            dates={listDates?.(year)}
                             onChange={(next) => onChange(member.path, year, next)}
                           />
                         ) : (
@@ -846,15 +879,13 @@ export default function ValueGrid({
                               color: colors.text.secondary,
                             }}
                           >
-                            {baselineContent}
+                            {baselineText}
                           </span>
                         )}
                       </div>
                       {/* The line keeps its room when hidden, so a first change
-                          doesn't push the rows below away from the pointer. A
-                          list's options would keep a row each: they show once
-                          the list changes. */}
-                      {!lone && (changed || !isNameList(baseline)) && (
+                          doesn't push the rows below away from the pointer. */}
+                      {!lone && (
                         <span
                           aria-hidden={!changed}
                           style={{
@@ -866,11 +897,7 @@ export default function ValueGrid({
                             visibility: changed ? undefined : 'hidden',
                           }}
                         >
-                          <BaselineCaption
-                            label={words.baselineBeside}
-                            list={isNameList(baseline)}
-                            content={baselineContent}
-                          />
+                          {words.baselineBeside}: {baselineText}
                         </span>
                       )}
                     </td>
@@ -884,12 +911,7 @@ export default function ValueGrid({
                     <td
                       key={year}
                       aria-label={`${member.label}, ${year}`}
-                      title={currentLaw.hoverText(
-                        member.path,
-                        baselineAt(member.path, year),
-                        param.unit ?? null,
-                        value
-                      )}
+                      title={`${words.baseline}: ${formatCurrentLaw(baselineAt(member.path, year), param.unit ?? null)}`}
                       style={{
                         ...previewCell,
                         color: changed ? colors.primary[700] : colors.text.secondary,
@@ -943,7 +965,6 @@ function MemberValueCards({
   onFocus,
   lead,
   footer,
-  listDates,
 }: {
   members: ValueGridMember[];
   year: number;
@@ -954,10 +975,8 @@ function MemberValueCards({
   onFocus: (path: string) => void;
   lead?: { label: string; content: React.ReactNode };
   footer?: { label: string; content: React.ReactNode };
-  listDates?: (year: number) => NameListWindow | undefined;
 }) {
   const words = useDraftListWords();
-  const currentLaw = useCurrentLawText();
   const { shown, toolbar, emptyText, differs } = useNamedMembers(
     members,
     parameters,
@@ -989,22 +1008,18 @@ function MemberValueCards({
             const value = valueAt(member.path, year);
             const baseline = baselineAt(member.path, year);
             const changed = differs(member.path, value, baseline);
-            const baselineContent =
+            const baselineText =
               param.unit === 'bool'
                 ? asYes(baseline)
                   ? 'true'
                   : 'false'
-                : currentLaw.content(member.path, baseline, param.unit ?? null, value);
+                : formatCurrentLaw(baseline, param.unit ?? null);
             return (
               <div
                 key={member.path}
                 aria-label={`${name}, ${year}`}
                 data-path={member.path}
-                title={
-                  param.unit === 'bool'
-                    ? `${words.baseline}: ${baselineContent}`
-                    : currentLaw.hoverText(member.path, baseline, param.unit ?? null, value)
-                }
+                title={`${words.baseline}: ${baselineText}`}
                 onFocusCapture={() => onFocus(member.path)}
                 className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
                 style={{
@@ -1051,28 +1066,20 @@ function MemberValueCards({
                       <ValueInput
                         param={param}
                         value={value}
-                        baseline={baseline}
-                        original={member.listOrigin?.at(year)}
-                        listNames={member.listOrigin?.names}
-                        dates={listDates?.(year)}
                         onChange={(next) => onChange(member.path, year, next)}
                       />
                     ) : (
                       <span
                         style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
                       >
-                        {baselineContent}
+                        {baselineText}
                       </span>
                     )}
                   </div>
                 </div>
                 {changed && (
                   <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-                    <BaselineCaption
-                      label={words.baseline}
-                      list={isNameList(baseline)}
-                      content={baselineContent}
-                    />
+                    {words.baseline}: {baselineText}
                   </span>
                 )}
               </div>

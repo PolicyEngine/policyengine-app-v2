@@ -16,7 +16,7 @@ export interface ModifiedParam {
   changes: Array<{
     index: number;
     period: string;
-    /** The value as it reads; a list shows an option a row. */
+    /** The value as it reads; a list says what the change removes and adds, an option a row. */
     value: React.ReactNode;
   }>;
 }
@@ -29,6 +29,9 @@ export interface ChangesCardProps {
   isReadOnly?: boolean;
   onRemoveChange?: (paramName: string, changeIndex: number) => void;
 }
+
+/** A list's change and its button: as wide as a list's box beside current law. */
+const LIST_CHANGE_WIDTH = 320;
 
 export function ChangesCard({
   modifiedParams,
@@ -64,44 +67,50 @@ export function ChangesCard({
         <Badge variant="secondary">{changes.length}</Badge>
       </Group>
       <Stack gap="xs">
-        {changes.map((change) => (
-          <Group
-            key={`${change.paramName}-${change.index}`}
-            justify="space-between"
-            // A list's options take a row each: the period and the button sit by the first.
-            align={typeof change.value === 'string' ? 'center' : 'start'}
-            style={{
-              padding: spacing.sm,
-              background: colors.gray[50],
-              borderRadius: spacing.radius.element,
-            }}
-          >
-            <Text size="xs" style={{ color: colors.gray[600] }}>
-              {change.period}
-            </Text>
+        {changes.map((change) => {
+          // A list's change takes a row for each option: the period and the
+          // button sit by the first, and every change starts at one place.
+          const isList = typeof change.value !== 'string';
+          return (
             <Group
-              gap="xs"
-              align={typeof change.value === 'string' ? 'center' : 'start'}
-              wrap="nowrap"
+              key={`${change.paramName}-${change.index}`}
+              justify="space-between"
+              align={isList ? 'start' : 'center'}
+              style={{
+                padding: spacing.sm,
+                background: colors.gray[50],
+                borderRadius: spacing.radius.element,
+              }}
             >
-              {/* A list waiting for its names, or without them, holds block elements: no <p>. */}
-              <Text component="div" size="xs" fw={600} style={{ color: colors.primary[700] }}>
-                {change.value}
+              <Text size="xs" style={{ color: colors.gray[600] }}>
+                {change.period}
               </Text>
-              {canRemoveChanges && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={`Remove ${change.period} change`}
-                  onClick={() => onRemoveChange?.(change.paramName, change.index)}
-                >
-                  <IconTrash size={12} />
-                </Button>
-              )}
+              <Group
+                gap="xs"
+                justify="space-between"
+                align={isList ? 'start' : 'center'}
+                wrap="nowrap"
+                style={isList ? { width: LIST_CHANGE_WIDTH, maxWidth: '100%' } : undefined}
+              >
+                {/* A list waiting for its names, or without them, holds block elements: no <p>. */}
+                <Text component="div" size="xs" fw={600} style={{ color: colors.primary[700] }}>
+                  {change.value}
+                </Text>
+                {canRemoveChanges && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Remove ${change.period} change`}
+                    onClick={() => onRemoveChange?.(change.paramName, change.index)}
+                  >
+                    <IconTrash size={12} />
+                  </Button>
+                )}
+              </Group>
             </Group>
-          </Group>
-        ))}
+          );
+        })}
       </Stack>
     </div>
   );

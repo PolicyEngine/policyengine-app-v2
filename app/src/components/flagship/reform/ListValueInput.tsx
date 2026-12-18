@@ -158,36 +158,50 @@ export function besideBoxWidth(beside: BesideLayout): number {
   return beside.stacked ? beside.width + SCROLLBAR_ROOM : beside.width;
 }
 
+/** How wide a pair is: both boxes and the gap, or stacked, one box. */
+export function besidePairWidth(beside: BesideLayout): number {
+  return beside.stacked ? besideBoxWidth(beside) : 2 * beside.width + BESIDE_GAP;
+}
+
 /** A frame's classes: a column of rows. */
 const FRAME_CLASS = 'tw:flex tw:flex-col';
 
-/**
- * Current law's list and its checklist, side by side in a container of
- * their own (Build's opened row, and Custom dates): one width for both,
- * from every label either may show (see besideListWidth). The container
- * measures itself, since that width depends on the labels: narrower than
- * two lists and the gap, the two stack and each long list scrolls. In a
- * row that wraps, it stays beside the dates on its left while one box fits
- * there, stacking rather than moving below them.
- * `lists` are the lists whose names the two may show.
- */
-export function ListsSideBySide({
-  path,
-  lists,
-  children,
-}: {
+/** A parameter's lists, whose names a pair of boxes may show. */
+export interface ShownLists {
   path: string;
   lists: readonly unknown[];
+}
+
+/**
+ * The container for current law's list and its checklist, side by side
+ * (Build's opened row, and Custom dates), or for several such pairs, each
+ * in a BesideRow: one width for every box, from every label any may show
+ * (see besideListWidth). The container measures itself, since that width
+ * depends on the labels: narrower than two lists and the gap, each pair
+ * stacks and each long list scrolls. In a row that wraps, it stays beside
+ * the dates on its left while one box fits there, stacking rather than
+ * moving below them. `shown` are the lists whose names the boxes may show.
+ */
+export function ListsSideBySide({
+  shown,
+  children,
+}: {
+  shown: readonly ShownLists[];
   children: (beside: BesideLayout) => React.ReactNode;
 }) {
   const labels = useNameLabels();
-  const names = [...new Set(lists.flatMap((list) => (isNameList(list) ? list : [])))];
-  const shownLabels =
-    labels.status === 'ready' ? names.map(labels.forList(path, ...lists).label) : [];
-  const labelKey = shownLabels.join('\n');
+  const labelKey =
+    labels.status === 'ready'
+      ? shown
+          .flatMap(({ path, lists }) => {
+            const names = new Set(lists.flatMap((list) => (isNameList(list) ? list : [])));
+            return [...names].map(labels.forList(path, ...lists).label);
+          })
+          .join('\n')
+      : '';
   // Measured once for each set of labels, not on every tick of a box.
   const width = useMemo(() => besideListWidth(labelKey ? labelKey.split('\n') : []), [labelKey]);
-  const pairWidth = 2 * width + BESIDE_GAP;
+  const pairWidth = besidePairWidth({ width, stacked: false });
   const containerRef = useRef<HTMLDivElement>(null);
   const [stacked, setStacked] = useState(false);
   useLayoutEffect(() => {
@@ -221,18 +235,31 @@ export function ListsSideBySide({
       // dates only where not even that fits beside them, as on a phone.
       style={{ flex: `1 1 ${besideBoxWidth({ width, stacked: true })}px`, minWidth: 0 }}
     >
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: stacked ? 'column' : 'row',
-          // Stacked, each field takes the container's width, so on a phone
-          // its box shrinks to fit (its width is at most 100%).
-          alignItems: stacked ? 'stretch' : 'flex-start',
-          gap: `${spacing.md} ${BESIDE_GAP}px`,
-        }}
-      >
-        {children({ width, stacked })}
-      </div>
+      {children({ width, stacked })}
+    </div>
+  );
+}
+
+/** Current law's list and its checklist: side by side, or one under the other (see ListsSideBySide). */
+export function BesideRow({
+  beside,
+  children,
+}: {
+  beside: BesideLayout;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: beside.stacked ? 'column' : 'row',
+        // Stacked, each field takes the container's width, so on a phone
+        // its box shrinks to fit (its width is at most 100%).
+        alignItems: beside.stacked ? 'stretch' : 'flex-start',
+        gap: `${spacing.md} ${BESIDE_GAP}px`,
+      }}
+    >
+      {children}
     </div>
   );
 }

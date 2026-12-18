@@ -346,33 +346,6 @@ describe('ValueGrid with a list of names', () => {
     ]);
   });
 
-  test('given a table of years then current law reads by label, in its cells and hover text', () => {
-    seedLabels();
-
-    render(
-      <ValueGrid
-        members={[{ path: SNAP_PATH, label: 'Categorical eligibility' }]}
-        years={[2026, 2027]}
-        openEnded
-        parameters={PARAMETERS}
-        valueAt={(_path, at) => (at === 2026 ? ['ssi', 'tanf'] : lawIn(at))}
-        baselineAt={(_path, at) => lawIn(at)}
-        onChange={vi.fn()}
-        focusedPath={SNAP_PATH}
-        onFocus={vi.fn()}
-      />
-    );
-
-    const currentLaw = bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF');
-    const lawRow = screen.getByRole('rowheader', { name: 'Current law' }).closest('tr')!;
-    expect(within(lawRow).getAllByRole('cell').map(shownText)).toEqual([currentLaw, currentLaw]);
-    expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
-    const hoverTexts = [...document.querySelectorAll('td[title]')].map((cell) =>
-      cell.getAttribute('title')
-    );
-    expect(hoverTexts).toEqual([`Current law:\n${currentLaw}`, `Current law:\n${currentLaw}`]);
-  });
-
   describe('given a breakdown of lists', () => {
     const region = (name: string) => `gov.test.region.${name}`;
     const REGIONS = ['NORTH', 'SOUTH'];

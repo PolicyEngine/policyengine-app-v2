@@ -6,7 +6,6 @@ import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useNameLabels } from '@/hooks/useNameLabels';
-import { isEditableCurrentLaw } from '@/libs/draftReform';
 import { nameListChange, nameListChangeLock } from '@/libs/flagship/nameList';
 import { BracketLayout } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -162,17 +161,15 @@ export default function CustomDatesEditor({
       presets={toPresets}
     />
   );
-  // A lone list whose current law is a list reads as New value does: the
-  // dates where "Applies from" stands, then current law's options beside
-  // the checklist. Anything else keeps the dates above its table.
-  const lone = members.length === 1 ? members[0] : undefined;
-  const loneLaw = lone ? baselineOn(lone.path, startDate) : undefined;
-  const listBeside =
+  // Lists read as New value shows them: the dates where "Applies from"
+  // stands, then current law's options beside each checklist. Anything else
+  // keeps the dates above its table.
+  const holdsLists =
     !brackets &&
-    lone !== undefined &&
-    Boolean(parameters[lone.path]) &&
-    isNameList(loneLaw) &&
-    isEditableCurrentLaw(loneLaw);
+    members.some(
+      ({ path }) =>
+        parameters[path] && [baselineOn, valueOn].some((read) => isNameList(read(path, startDate)))
+    );
   const gridProps = {
     members: gridMembers,
     years: [Number(startDate.slice(0, 4))],
@@ -190,7 +187,7 @@ export default function CustomDatesEditor({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-      {!listBeside && (
+      {!holdsLists && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
           <div style={{ flex: '1 1 180px' }}>
             <span style={fieldLabel}>From</span>
@@ -203,7 +200,7 @@ export default function CustomDatesEditor({
         </div>
       )}
 
-      {listBeside ? (
+      {holdsLists ? (
         <ValueGrid
           {...gridProps}
           inline

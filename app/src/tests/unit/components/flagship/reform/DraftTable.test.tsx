@@ -1301,7 +1301,7 @@ describe('DraftTable with a group of lists changed from different years', () => 
     expect(effectiveWidth()).toBe('136');
   });
 
-  test("given a list's changes in Custom dates then the table of changes shows an option a row", async () => {
+  test("given a list's changes in Custom dates then the table of changes says what each removes, as the row does", async () => {
     const user = userEvent.setup();
     render(<TableHarness />);
 
@@ -1311,10 +1311,8 @@ describe('DraftTable with a group of lists changed from different years', () => 
       .getByText('Changes for this parameter')
       .closest<HTMLElement>('[data-changes-card]')!;
     expect(
-      within(changes)
-        .getAllByRole('list')
-        .map((list) => shownText(list))
-    ).toEqual([bullets('n1', 'n2'), bullets('s1', 's2')]);
+      [...changes.querySelectorAll('[data-bulleted-lists]')].map((change) => shownText(change))
+    ).toEqual([`Removed from 2026\n${bullets('n3')}`, `Removed from 2028\n${bullets('s3')}`]);
   });
 
   test('given members changed from different years then the group opens on its dates, not one year', async () => {

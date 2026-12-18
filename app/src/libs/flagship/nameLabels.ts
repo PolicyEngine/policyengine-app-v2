@@ -86,24 +86,37 @@ export function nameLabeler(
 
 /** Options shown together, an option a row after a dot (see BulletedLists). */
 export interface NameBlock {
-  /** What they are, such as "Removes"; a list on its own has none. */
+  /** What they are, such as "Removed"; a list on its own has none. Blocks in a row share theirs. */
   heading?: string;
+  /** The list they belong to, where several lists show together. */
+  listName?: string;
   /** Each option's label. */
   labels: string[];
 }
 
+/** What a change takes out of a list, and what it puts in. */
+export const CHANGE_HEADINGS = { removed: 'Removed', added: 'Added' } as const;
 /** Said for a list with no options. */
 export const NO_OPTIONS = 'None';
 /** Said where a reform leaves a list as current law has it. */
 export const NO_CHANGE = 'No change';
 
+/** The heading a block shows: none where the block before it already shows the same one. */
+export function shownHeading(blocks: readonly NameBlock[], index: number): string | undefined {
+  const { heading } = blocks[index];
+  return index > 0 && blocks[index - 1].heading === heading ? undefined : heading;
+}
+
 /** Blocks as text, for hover text and labels, which hold no elements: an option a row after a dot. */
 export function blocksText(blocks: readonly NameBlock[]): string {
   return blocks
-    .flatMap(({ heading, labels }) => [
-      ...(heading ? [heading] : labels.length === 0 ? [NO_OPTIONS] : []),
+    .flatMap(({ heading, listName, labels }, index) => [
+      shownHeading(blocks, index),
+      listName && `${listName}:`,
       ...labels.map((label) => `• ${label}`),
+      !heading && labels.length === 0 && NO_OPTIONS,
     ])
+    .filter(Boolean)
     .join('\n');
 }
 
@@ -114,11 +127,11 @@ export interface ListWords {
   /** A list's options: each name's label, once for each name. */
   labels: (list: readonly string[]) => string[];
   /**
-   * What a change takes out of a list ("Removes") and puts in ("Adds"),
-   * each block only where it holds a name. `when` follows the headings:
-   * "Removes from 2026". Empty for no change, or where either is no list.
+   * What a change takes out of a list ("Removed") and puts in ("Added"),
+   * each block only where it holds a name. Empty for no change, or where
+   * either is no list.
    */
-  change: (baseline: unknown, value: unknown, when?: string) => NameBlock[];
+  change: (baseline: unknown, value: unknown) => NameBlock[];
 }
 
 /** The words for a list's names, given current law's dated values and the reform's lists. */
@@ -133,18 +146,17 @@ export function listWords(
   return {
     label,
     labels,
-    change: (baseline, value, when) => {
+    change: (baseline, value) => {
       if (!isNameList(baseline) || !isNameList(value)) {
         return [];
       }
-      const heading = (verb: string) => (when ? `${verb} ${when}` : verb);
       return [
         {
-          heading: heading('Removes'),
+          heading: CHANGE_HEADINGS.removed,
           labels: labels(baseline.filter((name) => !value.includes(name))),
         },
         {
-          heading: heading('Adds'),
+          heading: CHANGE_HEADINGS.added,
           labels: labels(value.filter((name) => !baseline.includes(name))),
         },
       ].filter((block) => block.labels.length > 0);

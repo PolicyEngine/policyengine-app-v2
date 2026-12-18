@@ -1,7 +1,11 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconChevronDown, IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
-import ListChangeText, { listChangeBlocks, ListText } from '@/components/flagship/ListChangeText';
+import ListChangeText, {
+  listChangeBlocks,
+  ListText,
+  type ChangedList,
+} from '@/components/flagship/ListChangeText';
 import { colors, spacing, typography } from '@/designTokens';
 import { useNameLabels } from '@/hooks/useNameLabels';
 import {
@@ -66,9 +70,6 @@ export const ACTIONS_CELL = 'tw:@max-[480px]:col-start-2 tw:@max-[480px]:row-sta
 const VALUE_BOX_SIZE = 'tw:@min-[480px]:max-w-[150px]';
 const ROW_BUTTON =
   'tw:@max-[480px]:size-10 tw:@max-[480px]:items-center tw:@max-[480px]:justify-center';
-
-/** A breakdown's row names the changes of this many of its lists; its details show them all. */
-const SHOWN_LIST_MEMBERS = 3;
 
 /** One row of text, ending with an ellipsis where it doesn't fit. */
 const truncate: React.CSSProperties = {
@@ -230,30 +231,21 @@ export default function DraftTable({
       : isUnlimitedValue(value)
         ? NO_LIMIT
         : formatCurrentLaw(value, unit);
-  /** A list's change as hover text (see ListChangeText), once the labels are in. */
-  const listChangeHoverText = (provision: DraftProvision): string => {
+  /** A list the reform changes, named where its row holds several. */
+  const changedList = (provision: DraftProvision, name?: string): ChangedList => ({
+    path: provision.path,
+    name,
+    intervals: provisionIntervals(provision),
+    baselineValue: provision.baselineValue,
+  });
+  /** Lists' changes as hover text (see ListChangeText), once the labels are in. */
+  const listChangeHoverText = (lists: readonly ChangedList[]): string => {
     if (nameLabels.status !== 'ready') {
       return '';
     }
-    const intervals = provisionIntervals(provision);
-    const blocks = listChangeBlocks(
-      intervals,
-      parameters?.[provision.path]?.values,
-      provision.baselineValue,
-      nameLabels.forList(provision.path, ...intervals.map((interval) => interval.value)),
-      draft.countryId
-    );
+    const blocks = listChangeBlocks(lists, parameters, nameLabels, draft.countryId);
     return blocks.length > 0 ? blocksText(blocks) : NO_CHANGE;
   };
-  /** What the reform does to a list, an option a row. The row opens to all of them. */
-  const listChange = (provision: DraftProvision) => (
-    <ListChangeText
-      path={provision.path}
-      intervals={provisionIntervals(provision)}
-      baselineValue={provision.baselineValue}
-      rest="text"
-    />
-  );
   /**
    * A list, an option a row by label; in an open row, whose details show
    * its options, how many there are.
@@ -453,7 +445,7 @@ export default function DraftTable({
           return {
             provision,
             ...summary,
-            value: listChangeHoverText(provision),
+            value: listChangeHoverText([changedList(provision)]),
             ...(startYear === null ? {} : { when: `from ${startYear}`, whenFull: undefined }),
           };
         });
@@ -465,31 +457,22 @@ export default function DraftTable({
         // A breakdown names each changed member and its new value.
         const memberLabel = (path: string) =>
           row.group?.members.find((member) => member.path === path)?.label ?? path;
-        const groupSummary = changed
-          .map(
-            ({ provision, value }) =>
-              `${memberLabel(provision.path)}${isList(provision) ? '\n' : ' '}${value}`
-          )
-          .join(listChanges ? '\n' : ' · ');
-        const unshownMembers = changed.length - SHOWN_LIST_MEMBERS;
+        // Its lists' changes go together, by date; a number has a row of its own.
+        const changedLists = changed
+          .filter(({ provision }) => isList(provision))
+          .map(({ provision }) => changedList(provision, memberLabel(provision.path)));
+        const changedNumbers = changed
+          .filter(({ provision }) => !isList(provision))
+          .map(({ provision, value }) => `${memberLabel(provision.path)} ${value}`);
+        const groupSummary = listChanges
+          ? [listChangeHoverText(changedLists), ...changedNumbers].filter(Boolean).join('\n')
+          : changedNumbers.join(' · ');
         const listGroupSummary = listChanges && (
           <span style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            {changed.slice(0, SHOWN_LIST_MEMBERS).map(({ provision, value }) => (
-              <span key={provision.path} style={{ display: 'block' }}>
-                {isList(provision) ? (
-                  <>
-                    <span style={{ display: 'block' }}>{memberLabel(provision.path)}</span>
-                    {listChange(provision)}
-                  </>
-                ) : (
-                  `${memberLabel(provision.path)} ${value}`
-                )}
-              </span>
+            <ListChangeText lists={changedLists} />
+            {changedNumbers.map((change) => (
+              <span key={change}>{change}</span>
             ))}
-            {/* It counts values: "and 2 more" would read as options of the list above. */}
-            {unshownMembers > 0 && (
-              <span>{`${unshownMembers} more ${unshownMembers === 1 ? 'value' : 'values'} changed`}</span>
-            )}
           </span>
         );
         const whens = [...new Set(changed.map(({ when }) => when))];
@@ -569,12 +552,15 @@ export default function DraftTable({
                         accent={changed.length > 0}
                         bulleted={bulleted}
                       >
-                        {!list
-                          ? changed[0]?.value ||
-                            formatRowValue(valueInYear(lone), lone.unit, lone.path)
-                          : changed.length > 0
-                            ? listChange(lone)
-                            : listOptions(lone, valueInYear(lone), open)}
+                        {!list ? (
+                          changed[0]?.value ||
+                          formatRowValue(valueInYear(lone), lone.unit, lone.path)
+                        ) : changed.length > 0 ? (
+                          // What it removes and adds, an option a row, in full.
+                          <ListChangeText lists={[changedList(lone)]} />
+                        ) : (
+                          listOptions(lone, valueInYear(lone), open)
+                        )}
                       </SummaryButton>
                     ) : !isEditableValue(lone.baselineValue) ? (
                       // Only numbers, switches and lists of names can be offered;

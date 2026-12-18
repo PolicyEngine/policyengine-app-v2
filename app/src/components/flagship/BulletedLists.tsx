@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { colors, spacing, typography } from '@/designTokens';
-import { NO_OPTIONS, type NameBlock } from '@/libs/flagship/nameLabels';
+import { NO_OPTIONS, shownHeading, type NameBlock } from '@/libs/flagship/nameLabels';
 
 /** A list longer than this shows its first options, then a way to see the rest. */
 const SHOWN_OPTIONS = 8;
@@ -22,16 +22,44 @@ export function OptionDot() {
   );
 }
 
-/** One list's options, an option a row after a dot, under its heading. */
-function BulletedList({ block, rest }: { block: NameBlock; rest: 'button' | 'text' }) {
+/**
+ * How a long list shows: 'button', its first options and a button for the
+ * rest; 'text', how many more there are, where a button can't go; or 'all'
+ * of them, as a change to a list does.
+ */
+export type ListRest = 'button' | 'text' | 'all';
+
+/** One list's options, an option a row after a dot, under its heading and its name. */
+function BulletedList({
+  block,
+  first,
+  heading,
+  rest,
+}: {
+  block: NameBlock;
+  first: boolean;
+  /** Its heading, unless the block before it shows the same one. */
+  heading?: string;
+  rest: ListRest;
+}) {
   const [expanded, setExpanded] = useState(false);
-  const { heading, labels } = block;
-  const long = labels.length > SHOWN_OPTIONS + SPARE_OPTIONS;
+  const { listName, labels } = block;
+  const long = rest !== 'all' && labels.length > SHOWN_OPTIONS + SPARE_OPTIONS;
   const shown = long && !expanded ? labels.slice(0, SHOWN_OPTIONS) : labels;
   const hidden = labels.length - SHOWN_OPTIONS;
   return (
-    <span style={{ display: 'block' }}>
+    <span
+      style={{
+        display: 'block',
+        // A new heading stands further off than the next list under one heading.
+        marginTop: heading && !first ? spacing.xs : undefined,
+      }}
+    >
       {heading && <span style={{ display: 'block' }}>{heading}</span>}
+      {listName && (
+        // The text's own color, so a changed value's tells what changed, not where.
+        <span style={{ display: 'block', color: colors.text.primary }}>{`${listName}:`}</span>
+      )}
       {labels.length > 0 ? (
         // Spans with a list's roles: a <ul> can't go in a button or in a row of text.
         <span role="list" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -53,7 +81,7 @@ function BulletedList({ block, rest }: { block: NameBlock; rest: 'button' | 'tex
           ))}
         </span>
       ) : (
-        !heading && NO_OPTIONS
+        !block.heading && NO_OPTIONS
       )}
       {long &&
         (rest === 'text' ? (
@@ -85,18 +113,17 @@ function BulletedList({ block, rest }: { block: NameBlock; rest: 'button' | 'tex
 /**
  * The one way the app writes out a list's options: an option a row after
  * a dot, as Build's "Current law" box shows them, never comma-separated.
- * Each block is a list under its heading: "Removes", then what a change
- * takes out. A list reads from the left wherever it sits, and a long one
- * shows its first options and a button that shows the rest; `rest` is
- * 'text' in Build's rows, most of them buttons, which say how many more
- * there are and open to all of them.
+ * Each block is a list under its heading: "Removed", then what a change
+ * takes out. Several lists changed alike share one heading, each under its
+ * name and a colon. A list reads from the left wherever it sits; `rest`
+ * says how a long one shows.
  */
 export default function BulletedLists({
   blocks,
   rest = 'button',
 }: {
   blocks: readonly NameBlock[];
-  rest?: 'button' | 'text';
+  rest?: ListRest;
 }) {
   return (
     <span
@@ -112,7 +139,13 @@ export default function BulletedLists({
       }}
     >
       {blocks.map((block, index) => (
-        <BulletedList key={index} block={block} rest={rest} />
+        <BulletedList
+          key={index}
+          block={block}
+          first={index === 0}
+          heading={shownHeading(blocks, index)}
+          rest={rest}
+        />
       ))}
     </span>
   );
