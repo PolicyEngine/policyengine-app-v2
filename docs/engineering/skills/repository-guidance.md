@@ -7,6 +7,7 @@ The `app/` directory holds the calculator code. `calculator-app/` (Next.js) comp
 - Calculator components and pages (Build, Reforms, reports, household, charts, etc.) live in `app/src/`.
 - `flagship/FlagshipTopBar.tsx` is the calculator's header, which `StandardLayout` renders through `FlagshipShell`. The website's header is `website/src/components/Header.tsx`.
 - `app/src/libs/countries.ts` holds the calculator's country list, `countryIds`. The website imports it by relative path to decide which country pages link to the calculator, and `calculator-app/next.config.ts` to build its redirects, so the module must not use the `@/` alias.
+- `app/src/components/article/` formats a research post: its text, figures, tables and page. The website compiles these files and draws its posts with them, so a change there changes every post. They import by relative path, not through the `@/` alias, which is another folder in the website, and use inline styles, because the website's Tailwind build doesn't read `app/src/`.
 - `app/src/data/` holds data the website shares (posts.json and the article files, authors.json, citations.json, apps.json, events.json); `website/src/data/` links to these files.
 - `app/public/assets/` holds static assets that the website build copies in. `calculator-app/public` is a symlink to `app/public`, so everything in `app/public` is served on app.policyengine.org.
 - Website pages and components go in `website/src/`. Add multizone rewrites to `website/src/data/appZoneRoutes.ts` and other new website rewrites to `website/next.config.ts`.
@@ -85,7 +86,7 @@ const PolicyEngineLogo = "/assets/logos/policyengine/white.svg";
 
 - `website/` - the Next.js website, deployed to policyengine.org (Vercel project `policyengine-website`)
 - `calculator-app/` - the Next.js calculator, deployed to app.policyengine.org (Vercel project `policyengine-calculator-next`)
-- `app/src/` - calculator source shared by `calculator-app/`, plus the data files the website reads
+- `app/src/` - calculator source shared by `calculator-app/`, plus the data files and the article components the website reads
 - `app/public/` - static files; served on app.policyengine.org through the `calculator-app/public` symlink, and `app/public/assets/` is copied into the website build
 - `packages/` - workspace packages for API access. `packages/public-api-forwarding/` is shared by the website and calculator route handlers. It calls the Public API with PolicyEngine's server credential when configured and ships TypeScript source, so both Next.js apps list it in `transpilePackages`. `packages/api-client/` is `@policyengine/api-client`, the npm package dashboards use to call the website's dashboard API. It builds to `dist/`. The `publish-api-client.yaml` workflow runs on pushes to `main` and can also be started manually on `main`.
 - Run both apps locally with `bun run dev` (the website on the first free port from 3000, the calculator on the next free port after it)

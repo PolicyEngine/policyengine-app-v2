@@ -805,6 +805,17 @@ function articleComponents({
 /*  The whole text                                                     */
 /* ------------------------------------------------------------------ */
 
+const HTML_CONSTRUCTS = ['htmlFlow', 'htmlText'];
+
+/** Leaves the given parts of Markdown's syntax as the characters the author typed. */
+function remarkLeaveAsTyped(this: { data: () => object }, constructs: string[]) {
+  const parserSettings = this.data() as { micromarkExtensions?: object[] };
+  parserSettings.micromarkExtensions = [
+    ...(parserSettings.micromarkExtensions ?? []),
+    { disable: { null: constructs } },
+  ];
+}
+
 export function ArticleMarkdown({
   markdown,
   backgroundColor,
@@ -835,7 +846,9 @@ export function ArticleMarkdown({
 
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
+      remarkPlugins={
+        rehypePlugins?.length ? [remarkGfm] : [remarkGfm, [remarkLeaveAsTyped, HTML_CONSTRUCTS]]
+      }
       rehypePlugins={rehypePlugins}
       remarkRehypeOptions={{ clobberPrefix: footnoteIdPrefix }}
       components={components}
@@ -849,34 +862,23 @@ export function ArticleMarkdown({
 /*  One line of text                                                   */
 /* ------------------------------------------------------------------ */
 
-/** What Markdown reads as a block, HTML or a picture. One line of text has none of these. */
-const CONSTRUCTS_LEFT_AS_TEXT = [
+/** What Markdown reads as a block or HTML. One line of text has none of these. */
+const BLOCKS_AND_HTML = [
   'blockQuote',
   'codeFenced',
   'codeIndented',
   'definition',
   'headingAtx',
-  'htmlFlow',
-  'htmlText',
-  'labelStartImage',
+  ...HTML_CONSTRUCTS,
   'list',
   'setextUnderline',
   'thematicBreak',
 ];
 
-/** Leaves those constructs as the characters the author typed. */
-function remarkOneLine(this: { data: () => object }) {
-  const parserSettings = this.data() as { micromarkExtensions?: object[] };
-  parserSettings.micromarkExtensions = [
-    ...(parserSettings.micromarkExtensions ?? []),
-    { disable: { null: CONSTRUCTS_LEFT_AS_TEXT } },
-  ];
-}
-
 /**
  * One line of text, such as a figure's caption, with only links, emphasis and
- * code. Anything else Markdown would read, such as a heading's "#", stays as
- * typed. It adds no element around the text.
+ * code. Anything else Markdown would read, such as a heading's "#" or a
+ * picture, stays as typed. It adds no element around the text.
  */
 export function ArticleInlineMarkdown({ markdown }: { markdown: string }) {
   const { a, strong } = articleComponents({
@@ -887,12 +889,15 @@ export function ArticleInlineMarkdown({ markdown }: { markdown: string }) {
 
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkOneLine]}
+      remarkPlugins={[[remarkLeaveAsTyped, BLOCKS_AND_HTML]]}
       components={{
         a,
         strong,
         code: ({ children }) => <code style={inlineCodeStyle('inherit')}>{children}</code>,
         p: ({ children }) => <>{children}</>,
+        img: ({ node }) => (
+          <>{markdown.slice(node?.position?.start.offset, node?.position?.end.offset)}</>
+        ),
       }}
     >
       {markdown}

@@ -12,6 +12,7 @@
  */
 import {
   Fragment,
+  useSyncExternalStore,
   type AnchorHTMLAttributes,
   type ComponentType,
   type CSSProperties,
@@ -552,6 +553,21 @@ function MoreOn({ tagLinks, Link }: { tagLinks: ArticleTagLink[]; Link: LinkComp
   );
 }
 
+const neverChanges = () => () => {};
+
+/**
+ * The page's address. It is empty on the server and while React takes over the
+ * server's HTML, and React then draws the links again with the address: read
+ * while drawing, it would leave the server's empty links in place.
+ */
+function usePageAddress(): string {
+  return useSyncExternalStore(
+    neverChanges,
+    () => window.location.href,
+    () => ''
+  );
+}
+
 function ShareLinks({
   title,
   description,
@@ -561,7 +577,7 @@ function ShareLinks({
   description: string;
   displayCategory: DisplayCategory;
 }) {
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
+  const currentUrl = usePageAddress();
   const desktop = displayCategory === 'desktop';
 
   const links = [
@@ -578,7 +594,7 @@ function ShareLinks({
     {
       name: 'LinkedIn',
       icon: 'in',
-      url: `https://www.linkedin.com/shareArticle?mini=true&url=${currentUrl}&title=${title}&summary=${description}`,
+      url: `https://www.linkedin.com/shareArticle?mini=true&url=${encodeURIComponent(currentUrl)}&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(description)}`,
     },
     {
       name: 'Email',
