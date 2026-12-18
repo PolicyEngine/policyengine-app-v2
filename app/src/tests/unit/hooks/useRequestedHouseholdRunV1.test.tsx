@@ -17,6 +17,12 @@ import {
   V2_CODEC_YEAR,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const mockRunV2Household = vi.fn();
 const mockRunV1Household = vi.fn();
 vi.mock('@/libs/flagship/v2HouseholdRun', async (importOriginal) => ({

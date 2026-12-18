@@ -1,4 +1,3 @@
-import { isFlagshipShellEnvEnabled } from '@/libs/featureFlags';
 import type { AssociationCountryId } from '@/types/v2User';
 
 /**
@@ -119,7 +118,7 @@ export function invitationAcceptPath(countryId: string): string {
 /**
  * The country whose workspace the link's page sends the invitee to: the
  * UK when the root page last detected it there (its `detectedCountry`
- * cache) and the UK's workspace is on, else the US.
+ * cache), else the US.
  */
 export function invitationCountry(): AssociationCountryId {
   try {
@@ -128,7 +127,7 @@ export function invitationCountry(): AssociationCountryId {
       typeof cached === 'object' && cached !== null
         ? (cached as Record<string, unknown>).country
         : null;
-    if (country === 'uk' && isFlagshipShellEnvEnabled('uk')) {
+    if (country === 'uk') {
       return 'uk';
     }
   } catch {

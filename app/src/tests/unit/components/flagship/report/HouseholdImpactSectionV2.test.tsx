@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { V2HouseholdReportRequest } from '@/api/v2HouseholdReports';
 import type { V2HouseholdRunCalculationRequest } from '@/api/v2HouseholdRunCalculations';
 import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { store } from '@/store';
 import {
@@ -109,14 +110,17 @@ let storedDocument: V2HouseholdDocument;
 
 function renderSection() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // On an API v2 report's page, whose households calculate on API v2.
   render(
     <QueryClientProvider client={queryClient}>
-      <HouseholdImpactSection
-        countryId="us"
-        year={HOUSEHOLD_YEAR}
-        baselinePolicyId={String(store.getState().metadata.currentLawId)}
-        reformPolicyId={V2_REFORM_POLICY_ID}
-      />
+      <ReportCalculationRoutesContext.Provider value="v2">
+        <HouseholdImpactSection
+          countryId="us"
+          year={HOUSEHOLD_YEAR}
+          baselinePolicyId={String(store.getState().metadata.currentLawId)}
+          reformPolicyId={V2_REFORM_POLICY_ID}
+        />
+      </ReportCalculationRoutesContext.Provider>
     </QueryClientProvider>
   );
   act(() => screen.getByRole('button', { name: 'Add a household' }).click());

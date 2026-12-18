@@ -135,14 +135,10 @@ describe('billAlreadyCurrentLaw', () => {
 
 describe('changeNamesPath', () => {
   test('given a placeholder then it stands for one path segment', () => {
-    const parameter = 'gov.states.ga.tax.income.main.{filing_status}.brackets[5].rate';
+    const parameter = 'gov.states.ga.tax.income.main.{filing_status}[5].rate';
 
-    expect(changeNamesPath(parameter, 'gov.states.ga.tax.income.main.joint.brackets[5].rate')).toBe(
-      true
-    );
-    expect(changeNamesPath(parameter, 'gov.states.ga.tax.income.main.joint.brackets[4].rate')).toBe(
-      false
-    );
+    expect(changeNamesPath(parameter, 'gov.states.ga.tax.income.main.joint[5].rate')).toBe(true);
+    expect(changeNamesPath(parameter, 'gov.states.ga.tax.income.main.joint[4].rate')).toBe(false);
     expect(changeNamesPath(RATE, RATE)).toBe(true);
   });
 });
@@ -209,10 +205,10 @@ describe('billScoresOtherThanWriteUp', () => {
   });
 
   test('given a change that names its parameter then only that parameter is checked', () => {
-    const parameter = 'gov.states.ga.tax.income.main.{filing_status}.brackets[5].rate';
+    const parameter = 'gov.states.ga.tax.income.main.{filing_status}[5].rate';
     const swapped = [
-      { path: 'gov.states.ga.tax.income.main.single.brackets[5].rate', value: 0.0549 },
-      { path: 'gov.states.ga.tax.income.main.joint.brackets[5].rate', value: 0.0549 },
+      { path: 'gov.states.ga.tax.income.main.single[5].rate', value: 0.0549 },
+      { path: 'gov.states.ga.tax.income.main.joint[5].rate', value: 0.0549 },
       // Another provision that holds the written value does not count.
       { path: DEDUCTION, value: 5.19 },
     ];
@@ -221,11 +217,11 @@ describe('billScoresOtherThanWriteUp', () => {
   });
 
   test('given one filing status holds the written value then the bill agrees', () => {
-    const parameter = 'gov.states.ga.tax.income.main.{filing_status}.brackets[5].rate';
+    const parameter = 'gov.states.ga.tax.income.main.{filing_status}[5].rate';
     const provisions = [
-      { path: 'gov.states.ga.tax.income.main.single.brackets[5].rate', value: 0.0519 },
+      { path: 'gov.states.ga.tax.income.main.single[5].rate', value: 0.0519 },
       // The joint rate stays at the written law before the bill.
-      { path: 'gov.states.ga.tax.income.main.joint.brackets[5].rate', value: 0.0575 },
+      { path: 'gov.states.ga.tax.income.main.joint[5].rate', value: 0.0575 },
     ];
 
     expect(billScoresOtherThanWriteUp(provisions, [change('5.75%', '5.19%', parameter)])).toBe(

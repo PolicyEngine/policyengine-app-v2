@@ -10,9 +10,6 @@ interface ImportMetaEnv {
   readonly SSR: boolean;
   readonly VITE_WEBSITE_URL: string;
   readonly VITE_CALCULATOR_URL: string;
-  readonly VITE_FLAGSHIP_SHELL?: string;
-  readonly VITE_FLAGSHIP_SHELL_UK?: string;
-  readonly VITE_FLAGSHIP_OVERRIDE?: string;
   readonly VITE_AUTH_ENABLED?: string;
   readonly VITE_AUTH0_DOMAIN?: string;
   readonly VITE_AUTH0_CLIENT_ID?: string;

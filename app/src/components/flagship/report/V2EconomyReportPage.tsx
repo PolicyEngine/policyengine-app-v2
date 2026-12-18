@@ -18,16 +18,17 @@ import {
 import AllYearsView from '@/components/flagship/report/AllYearsView';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
+import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
-import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
+import { leadsWithStateRevenue } from '@/components/flagship/ReportContents';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
 import { Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
@@ -51,6 +52,7 @@ import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
+import { useV2ReportSideValues } from '@/hooks/useV2ReportSideValues';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
@@ -74,6 +76,7 @@ import {
   type HouseholdRunMoves,
 } from '@/libs/flagship/reportHouseholdRunMoves';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
 import {
   readReportMeta,
   readReportMetaCopyGrowthSettings,
@@ -81,6 +84,11 @@ import {
   type RunReportBaseline,
 } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
+import {
+  getEconomyReproducibilityCode,
+  getEconomyReproductionUnavailableReason,
+  type EconomyReproduction,
+} from '@/utils/reproducibilityCode';
 
 /** What a saved report with no current run says: it has no results of its own yet. */
 const NO_CURRENT_RUN_MESSAGE = 'This saved report has no results yet.';
@@ -114,7 +122,9 @@ interface V2EconomyReportPageProps {
  * V2BudgetWindowRunContext). Its title and source note come from the
  * run's details in this session, else from the saved report (the owner's,
  * for a shared link, or this session's record). Its changes come from the
- * reform simulation's v2 policy, which the results do not wait for.
+ * reform simulation's v2 policy, which the results do not wait for. Its
+ * Python tab holds code that calculates the report at the shown run with
+ * .py, from each side's policy and dynamic (useV2ReportSideValues).
  */
 export default function V2EconomyReportPage({
   link,
@@ -270,6 +280,13 @@ export default function V2EconomyReportPage({
   // The dynamic both sides ran with, read from its record: the report
   // stores no values of its own. The reform side names the run's dynamic.
   const reportDynamic = useV2ReportDynamic(countryId, report?.reform_simulation?.dynamic_id, year);
+  // Each side's policy and dynamic, as the Python tab's code sets them. They
+  // are read under the same query keys as the policies and the dynamic above.
+  const sideValues = useV2ReportSideValues(
+    countryId,
+    report?.baseline_simulation,
+    report?.reform_simulation
+  );
   // The Household tab's households: saved to the owner's saved report in
   // their account, and listed from the shared read for anyone else holding
   // its link. Each household report runs with the report's dynamic. The
@@ -886,6 +903,43 @@ export default function V2EconomyReportPage({
     : report?.kind === 'economy'
       ? report
       : undefined;
+  // The Python tab's code calculates the report at the run shown (a budget
+  // window's run, over every year of the window) and prints the overview's
+  // first figure: the state revenue change when the overview leads with it,
+  // decided from the same region and changes. While the changes load, which
+  // figure leads isn't known, so the code waits for them too.
+  const sidesLoaded = sideValues.status === 'ready' && !provisionsLoading;
+  const reproduction: EconomyReproduction = {
+    countryId,
+    regionCode: report?.region_code ?? null,
+    datasetName: report?.dataset_name ?? null,
+    years: (windowYears.length ? windowYears : [year]).filter(Boolean).map(Number),
+    policyengineVersion: report?.run?.policyengine_version ?? null,
+    countryPackageVersion: report?.run?.country_package_version ?? null,
+    options: report?.options ?? {},
+    baseline: sidesLoaded ? sideValues.baseline : null,
+    reform: sidesLoaded ? sideValues.reform : null,
+    stateRevenue: leadsWithStateRevenue(region, provisions),
+  };
+  const pythonCode = (
+    <Stack style={{ gap: spacing.md }}>
+      {sideValues.status === 'error' && (
+        <ErrorState
+          compact
+          title="Could not load the report's policies and dynamics"
+          description="The code sets them, so it shows once they load."
+          onRetry={sideValues.retry}
+        />
+      )}
+      <PythonCodeBlock
+        countryId={countryId}
+        title="Baseline and reform simulations"
+        lines={getEconomyReproducibilityCode(reproduction)}
+        unavailableReason={getEconomyReproductionUnavailableReason(reproduction)}
+        policyengineVersion={reproduction.policyengineVersion}
+      />
+    </Stack>
+  );
 
   return (
     <ReportCalculationRoutesContext.Provider value="v2">
@@ -999,11 +1053,8 @@ export default function V2EconomyReportPage({
                 calibration={calibration}
                 calibrationPin={pin}
                 trackRecord={trackRecord}
-                coverDetails={
-                  report?.run ? (
-                    <ReportRunVersions countryId={countryId} shownRun={report.run} />
-                  ) : undefined
-                }
+                coverRunDetails={report?.run ? runDetailsParts(report.run, countryId) : undefined}
+                pythonCode={pythonCode}
                 runHistory={
                   report?.run && hasRunHistory ? (
                     <ReportRunHistory

@@ -480,6 +480,7 @@ describe('AuthProvider', () => {
       accountReportStore: {
         create: vi.fn().mockResolvedValue({}),
       } as unknown as FlagshipReportStore,
+      routes: 'v1',
     });
     // A UK draft set aside while the US one was started.
     startDraftReform('uk', 'manual');

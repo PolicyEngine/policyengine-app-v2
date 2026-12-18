@@ -1,9 +1,6 @@
 /**
- * Congressional district choropleth for the flagship report.
- *
- * Copy of the legacy USDistrictChoroplethMap with report navigation always on:
- * fixed height, zoom buttons, reset, and trackpad pinch (Ctrl+wheel) support.
- * The legacy map stays untouched until the v3 flip.
+ * Congressional district choropleth for the flagship report, with a fixed
+ * height, zoom buttons, reset, and trackpad pinch (Ctrl+wheel) support.
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';

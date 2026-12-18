@@ -11,6 +11,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { STANDARD_DEDUCTION_SINGLE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import { v2ItemEnvelope } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { apiV1ReportHouseholdRoutes } from '@/tests/fixtures/components/flagship/report/apiV1ReportHouseholdMocks';
 import {
   answerParameters,
   CURRENT_LAW_POLICY,
@@ -27,9 +28,17 @@ import {
   V2_CURRENT_LAW_POLICY,
   v2PolicyPath,
 } from '@/tests/fixtures/hooks/useFlagshipHouseholdPoliciesMocks';
-import { seedV2ModelCatalog, v3Wrapper } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import {
+  seedV2ModelCatalog,
+  v3Wrapper,
+  v3WrapperOnApiV2Report,
+} from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import {
+  BASELINE_POLICY_ID,
+  REFORM_POLICY_ID,
+} from '@/tests/fixtures/libs/flagship/householdRunMocks';
 
-/** App v3 after the switch: V3_API_ROUTES is 'v2'. */
+/** App v3 on API v2's routes: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
   V3_API_ROUTES: 'v2',
@@ -38,13 +47,25 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 /** The standalone household report's policies: current law and a reform. */
 const REPORT_POLICY_IDS = [CURRENT_LAW_POLICY_ID, HOUSEHOLD_REFORM_POLICY_ID];
 
+/** The hook on an API v2 report's page, whose policies are API v2 policies. */
 function renderPolicies(policyIds: string[] = REPORT_POLICY_IDS, enabled = true) {
   return renderHook(() => useFlagshipHouseholdPolicies({ countryId: 'us', policyIds, enabled }), {
-    wrapper: v3Wrapper(),
+    wrapper: v3WrapperOnApiV2Report(),
   });
 }
 
-describe('useFlagshipHouseholdPolicies with app v3 on the API v2 routes', () => {
+/**
+ * The hook on an API v1 report's page (FlagshipReportPage), which provides
+ * no ReportCalculationRoutesContext: its policies are API v1 policies.
+ */
+function renderApiV1ReportPolicies(policyIds: string[]) {
+  return renderHook(
+    () => useFlagshipHouseholdPolicies({ countryId: 'us', policyIds, enabled: true }),
+    { wrapper: v3Wrapper() }
+  );
+}
+
+describe('useFlagshipHouseholdPolicies with V3_API_ROUTES at v2', () => {
   let fetchStub: ReturnType<typeof stubPublicApiFetch>;
 
   beforeEach(async () => {
@@ -163,5 +184,48 @@ describe('useFlagshipHouseholdPolicies with app v3 on the API v2 routes', () => 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(requestsTo(fetchStub, v2PolicyPath(HOUSEHOLD_REFORM_POLICY_ID))).toEqual([]);
     expect(result.current.policies).toEqual([]);
+  });
+
+  test("given an API v1 report's policies then each is read from API v1, with the parameters it sets loaded from the catalog", async () => {
+    // Given
+    fetchStub = stubPublicApiFetch(apiV1ReportHouseholdRoutes());
+
+    // When
+    const { result } = renderApiV1ReportPolicies([BASELINE_POLICY_ID, REFORM_POLICY_ID]);
+
+    // Then
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.error).toBeNull();
+    expect(result.current.policies.map(({ id, parameters }) => ({ id, parameters }))).toEqual([
+      { id: BASELINE_POLICY_ID, parameters: [] },
+      {
+        id: REFORM_POLICY_ID,
+        parameters: [
+          {
+            name: STANDARD_DEDUCTION_SINGLE,
+            values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 20000 }],
+          },
+        ],
+      },
+    ]);
+    expect(requestsTo(fetchStub, v2PolicyPath(REFORM_POLICY_ID))).toEqual([]);
+  });
+
+  test("given an API v1 report's policy that cannot be read then the error names it and trying again reads it", async () => {
+    // Given
+    const routes = apiV1ReportHouseholdRoutes();
+    const path = v1PolicyPath(REFORM_POLICY_ID);
+    fetchStub = stubPublicApiFetch({ ...routes, [path]: failingOnce(routes[path]) });
+    const { result } = renderApiV1ReportPolicies([REFORM_POLICY_ID]);
+    await waitFor(() =>
+      expect(result.current.error?.message).toBe(`Could not load policy ${REFORM_POLICY_ID}`)
+    );
+
+    // When
+    await act(() => result.current.retry());
+
+    // Then
+    await waitFor(() => expect(result.current.policies).toHaveLength(1));
+    expect(result.current.error).toBeNull();
   });
 });

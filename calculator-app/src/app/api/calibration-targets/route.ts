@@ -1,8 +1,4 @@
 import {
-  flagshipApiDisabledResponse,
-  isFlagshipApiEnabled,
-} from "@/libs/flagship/apiGate";
-import {
   type CalibrationCountry,
   type CalibrationTargetRow,
   isCalibrationCountry,
@@ -176,9 +172,6 @@ async function respond(
   all: boolean,
   rawCountry: unknown,
 ): Promise<Response> {
-  if (!isFlagshipApiEnabled()) {
-    return flagshipApiDisabledResponse();
-  }
   const country =
     typeof rawCountry === "string" ? rawCountry.toLowerCase() : rawCountry;
   if (!isCalibrationCountry(country)) {

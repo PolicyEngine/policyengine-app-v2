@@ -4,11 +4,9 @@ import SavedReformView, { type SavedReformChanges } from '@/components/flagship/
 import { useAdminSavedPolicyContent, type AdminSavedPolicy } from '@/hooks/useAdminSavedPolicy';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
-import { isFlagshipShellEnabled } from '@/libs/featureFlags';
 import { readableReports } from '@/libs/flagship/reportSchema';
 import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import type { UserReportItem } from '@/types/v2User';
-import { getCountryLabel } from '@/utils/geographyUtils';
 import {
   DIALOG_HEADING,
   dialogName,
@@ -114,9 +112,6 @@ export default function SavedPolicyDetails({
         reports,
         reformName: policyName,
         openIn: 'newTab',
-        cannotOpenReason: isFlagshipShellEnabled(policy.country_id)
-          ? undefined
-          : `These reports can't be opened while the ${getCountryLabel(policy.country_id)} uses the older interface.`,
         emptyNote: 'No reports yet.',
       }}
     />

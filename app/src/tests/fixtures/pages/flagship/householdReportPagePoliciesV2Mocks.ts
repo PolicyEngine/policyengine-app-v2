@@ -5,9 +5,9 @@ import type {
   HouseholdCalculationProvenance,
 } from '@/libs/flagship/householdRun';
 import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/components/flagship/report/household/householdSPMReproductionMocks';
 import { BASELINE_RESULT, REFORM_RESULT } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import { STORED_V2_HOUSEHOLD_ID } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
-import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
 
 /**
  * A side's model version, SPM settings and SPM receipt, as a US

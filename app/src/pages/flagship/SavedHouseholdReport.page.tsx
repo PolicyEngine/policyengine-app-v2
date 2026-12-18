@@ -41,6 +41,7 @@ import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { Spinner, Stack, Tabs, Text, Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
@@ -187,14 +188,24 @@ function succeededHouseholdRead(
  * again. The owner's saved report with no current run starts its first
  * run when opened, and a run that failed is run again by the owner's Try
  * again.
- * No route renders it until the switch: see
+ * API v2's report link page (`V2ReportLinkPage`) renders it for a link
+ * whose report is a household report: see
  * `pages/flagship/householdEntryPoints.ts`.
+ *
+ * Its report is an API v2 report, whatever V3_API_ROUTES is, so its
+ * sections calculate on API v2 (ReportCalculationRoutesContext), with its
+ * policies as API v2 has them.
  */
-export default function SavedHouseholdReportPage({
-  countryId,
-  link,
-  runId,
-}: SavedHouseholdReportPageProps) {
+export default function SavedHouseholdReportPage(props: SavedHouseholdReportPageProps) {
+  return (
+    <ReportCalculationRoutesContext.Provider value="v2">
+      <SavedHouseholdReportContent {...props} />
+    </ReportCalculationRoutesContext.Provider>
+  );
+}
+
+/** The saved household report, inside SavedHouseholdReportPage's context. */
+function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdReportPageProps) {
   const metadata = useSelector((state: RootState) => state.metadata);
   const queryClient = useQueryClient();
   const nav = useAppNavigate();
@@ -467,7 +478,7 @@ export default function SavedHouseholdReportPage({
       <Title order={1} style={{ margin: 0 }}>
         {name}
       </Title>
-      {shownRun && <ReportRunVersions countryId={countryId} shownRun={shownRun} tone="page" />}
+      {shownRun && <ReportRunVersions countryId={countryId} shownRun={shownRun} />}
     </Stack>
   );
 

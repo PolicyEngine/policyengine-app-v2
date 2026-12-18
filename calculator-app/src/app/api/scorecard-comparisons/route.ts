@@ -1,8 +1,4 @@
 import {
-  flagshipApiDisabledResponse,
-  isFlagshipApiEnabled,
-} from "@/libs/flagship/apiGate";
-import {
   matchScorecardClaims,
   type ScorecardClaim,
 } from "@/libs/flagship/scorecardComparisons";
@@ -54,9 +50,6 @@ function loadClaims() {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  if (!isFlagshipApiEnabled()) {
-    return flagshipApiDisabledResponse();
-  }
   let body;
   try {
     body = await request.json();

@@ -11,7 +11,7 @@ import {
   REPRODUCTION_HOUSEHOLDS,
   REPRODUCTION_POLICIES,
   REPRODUCTION_SIMULATIONS,
-} from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
+} from '@/tests/fixtures/components/flagship/report/household/householdSPMReproductionMocks';
 import { OTHER_CALCULATION_ERROR, SPM_YEAR_ERROR } from '@/tests/fixtures/spm/reportErrorMocks';
 import { SPM_TEST_YEAR } from '@/tests/fixtures/spm/spmMocks';
 import { reviewMetadata, reviewOutput } from '@/tests/fixtures/spm/spmReviewMocks';
@@ -23,6 +23,10 @@ vi.mock('@/components/flagship/report/household/BaselineOnlyChart', () => ({
 vi.mock('@/components/flagship/report/household/BaselineAndReformChart', () => ({
   default: () => null,
 }));
+
+/** What to check before calculating again, the same words whichever side failed. */
+const CORRECTION_GUIDANCE =
+  "Check the household's poverty threshold, location and members, and the report's year. Then calculate again.";
 
 const fetchMock = vi.fn();
 let client: QueryClient;
@@ -141,10 +145,7 @@ describe.each([
         expect(axesRequests()).toHaveLength(role === 'reform' ? 2 : 1);
         expect(await screen.findByRole('alert')).toHaveTextContent(SPM_YEAR_ERROR.message);
         expect(screen.getByRole('alert')).toHaveTextContent(SPM_YEAR_ERROR.code);
-        expect(screen.getByRole('alert')).toHaveTextContent(
-          `Open report setup and update the ${role} household`
-        );
-        expect(screen.getByRole('alert')).toHaveTextContent('before calculating again');
+        expect(screen.getByRole('alert')).toHaveTextContent(CORRECTION_GUIDANCE);
       }
     );
   });
@@ -161,6 +162,6 @@ describe.each([
 
     expect(await screen.findByText(new RegExp(OTHER_CALCULATION_ERROR))).toBeInTheDocument();
     expect(axesRequests()).toHaveLength(2);
-    expect(screen.queryByText(/Open report setup and update/)).not.toBeInTheDocument();
+    expect(screen.queryByText(CORRECTION_GUIDANCE)).not.toBeInTheDocument();
   });
 });

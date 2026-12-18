@@ -1,7 +1,6 @@
 import { Household } from '@/models/Household';
 import type { AppHouseholdInputGroup, AppHouseholdInputPerson } from '@/models/household/appTypes';
 import { isYearValueMap } from '@/models/household/utils';
-import type { ReportBuilderState } from '@/pages/reportBuilder/types';
 
 function inputCollections(household: Household) {
   return Object.values(household.householdData) as Array<
@@ -109,40 +108,4 @@ export function copyHouseholdToYear(household: Household, year: string): Househo
     year: Number(year),
     householdData: data,
   });
-}
-
-/** Change only this report draft; saved inputs and policy date ranges retain ownership. */
-export function changeReportYear(state: ReportBuilderState, year: string): ReportBuilderState {
-  if (!/^\d{4}$/.test(year)) {
-    throw new Error('Choose a four-digit report year.');
-  }
-  const copies: Array<{ original: Household; draft: Household }> = [];
-  const simulations = state.simulations.map((simulation, index) => {
-    const household = simulation.population.household;
-    if (!household) {
-      return simulation;
-    }
-    let draft = copies.find(({ original }) => original.isEqual(household))?.draft;
-    if (!draft) {
-      try {
-        draft = copyHouseholdToYear(household, year);
-      } catch (error) {
-        throw new Error(
-          `${index === 0 ? 'Baseline' : 'Reform'} household: ${error instanceof Error ? error.message : 'Unable to change input year.'}`
-        );
-      }
-      copies.push({ original: household, draft });
-    }
-    if (draft === household) {
-      return simulation;
-    }
-    return {
-      ...simulation,
-      id: undefined,
-      status: 'pending' as const,
-      output: null,
-      population: { ...simulation.population, household: draft, householdNeedsCreation: true },
-    };
-  });
-  return { ...state, year, simulations };
 }

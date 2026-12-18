@@ -2,7 +2,7 @@ import { normalizeDistrictId } from '@/adapters/congressional-district/congressi
 import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
 
 type OutcomeMapPoint = { geoId: string; label: string; value: number };
-export type DistrictOutcomePayload = {
+type DistrictOutcomePayload = {
   district: string;
   winner_percentage?: number;
   loser_percentage?: number;
@@ -60,7 +60,7 @@ export function buildOutcomeMapData(
   return { points, missingCount };
 }
 
-export function getExpectedDistrictIds(
+function getExpectedDistrictIds(
   labelLookup: Map<string, string>,
   stateCode: string | null
 ): string[] {
