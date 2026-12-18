@@ -40,7 +40,7 @@ const PARAMETER_VALUE: React.CSSProperties = {
   fontVariantNumeric: 'tabular-nums',
 };
 
-/** A row of a household table, an input and its value, in the parameter table's style. */
+/** A row of a household table: an input and its value. */
 const VALUE_ROW: React.CSSProperties = {
   ...PARAMETER_ROW,
   gridTemplateColumns: 'minmax(0, 1fr) minmax(120px, 220px)',
