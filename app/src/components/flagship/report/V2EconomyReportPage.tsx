@@ -5,7 +5,6 @@ import { ApiReportHouseholdStore, type OwnedReportHousehold } from '@/api/report
 import { isAccountId } from '@/api/v2Associations';
 import {
   NOT_RUN_MESSAGE,
-  simulationPolicyId,
   V2_CURRENT_LAW_POLICY_ID,
   windowYearRun,
 } from '@/api/v2Reports';
@@ -50,12 +49,11 @@ import { useV2OwnerChoosesRun } from '@/hooks/useV2OwnerChoosesRun';
 import type { LinkedHouseholdReport } from '@/hooks/useV2PageRerun';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
-import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
+import { useV2ReportProvisions } from '@/hooks/useV2ReportProvisions';
 import { useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
 import { useV2ReportSideValues } from '@/hooks/useV2ReportSideValues';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
-import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { budgetWindowYears, v2WindowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
@@ -69,13 +67,11 @@ import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
-import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import {
   householdRunMovesShown,
   withHouseholdRunMoves,
   type HouseholdRunMoves,
 } from '@/libs/flagship/reportHouseholdRunMoves';
-import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
 import {
   readReportMeta,
@@ -202,35 +198,41 @@ export default function V2EconomyReportPage({
     onSaved: (reportRunId) => saveHeldHouseholdRuns.current(reportRunId),
   });
   const economyRegions = useSelector((root: RootState) => root.metadata.economyOptions.region);
-  const parameters = useSelector((root: RootState) => root.metadata.parameters);
 
-  const reformPolicyId = report ? simulationPolicyId(report.reform_simulation) : undefined;
-  const baselinePolicyId = report ? simulationPolicyId(report.baseline_simulation) : undefined;
+  // An indexed change gets back the growth settings the saved report keeps,
+  // so Edit in Build reopens it as indexed.
+  // A browser record rewritten without them still has them in the copy
+  // of the changes its details kept before 2026-12.
+  const detailsCopyGrowthSettings = useMemo(() => readReportMetaCopyGrowthSettings(link), [link]);
+  const growthSettings = (shared?.record ?? ownRecord)?.growthSettings ?? detailsCopyGrowthSettings;
+  // What the reform changes is never stored with the run or the saved
+  // report. The results do not wait for it: only the list of changes, the
+  // Adjust panel's rows and the edit actions do. A failure shows the report
+  // without it.
+  const {
+    reformPolicyId,
+    baselinePolicyId,
+    reportPolicies,
+    reportParameters,
+    reformPolicy,
+    baselinePolicy,
+    provisions,
+    baselineProvisions: baselinePolicyProvisions,
+    provisionsLoading,
+    reformPolicyFailed,
+  } = useV2ReportProvisions(countryId, report, growthSettings);
   const comparedWithCurrentLaw = baselinePolicyId === V2_CURRENT_LAW_POLICY_ID;
-  const reportPolicies = useV2ReportPolicies(countryId, [reformPolicyId, baselinePolicyId]);
   // A report whose policies set parameters the current model no longer has
   // cannot be run again: the page names them and runs nothing, as on API v1.
   // Until the policies are read, it offers no re-run either.
   const { missingParameters } = reportPolicies;
   const runsBlocked = missingParameters.length > 0;
   const mayRerun = canRerun && !runsBlocked && !reportPolicies.firstAnswerPending;
-  const reformPolicy = reportPolicies.policies.find((policy) => policy.id === reformPolicyId);
-  const baselinePolicy = reportPolicies.policies.find((policy) => policy.id === baselinePolicyId);
   const year = report?.year ? String(report.year) : '';
   const region = report?.region_code ?? undefined;
   const nationalRegion = catalogRegionCode(undefined, countryId, economyRegions);
 
   const storedMeta = readReportMeta(link);
-  const parameterNames = useMemo(
-    () => [
-      ...new Set([
-        ...(reformPolicy?.parameters?.map((parameter) => parameter.name) ?? []),
-        ...(baselinePolicy?.parameters?.map((parameter) => parameter.name) ?? []),
-      ]),
-    ],
-    [reformPolicy, baselinePolicy]
-  );
-  const reportParameters = useEnsureV3Parameters(parameterNames);
   const sharedBaseline =
     shared?.baselineReform && baselinePolicyId && !comparedWithCurrentLaw
       ? {
@@ -240,40 +242,10 @@ export default function V2EconomyReportPage({
         }
       : undefined;
   // Provenance (its title, source, window and comparison): the run's
-  // details, else the saved report's. What the reform changes is never
-  // stored with either: it is read from the reform policy, in the report's
-  // year, with every dated value the run had.
+  // details, else the saved report's.
   const meta =
     storedMeta ??
     reportMetaFromRecord(shared?.record ?? reportRecord, year || undefined, sharedBaseline);
-  // An indexed change gets back the growth settings the saved report keeps,
-  // so Edit in Build reopens it as indexed.
-  // A browser record rewritten without them still has them in the copy
-  // of the changes its details kept before 2026-12.
-  const detailsCopyGrowthSettings = useMemo(() => readReportMetaCopyGrowthSettings(link), [link]);
-  const growthSettings = (shared?.record ?? ownRecord)?.growthSettings ?? detailsCopyGrowthSettings;
-  const provisions = useMemo(
-    () =>
-      reformPolicy && reportParameters.status === 'ready'
-        ? withReportGrowthSettings(
-            provisionsFromPolicy(reformPolicy, parameters, year || undefined, countryId),
-            growthSettings
-          )
-        : [],
-    [reformPolicy, reportParameters.status, parameters, year, countryId, growthSettings]
-  );
-  const reformPolicyFailed =
-    !!reformPolicyId && reportPolicies.failedPolicyIds.includes(reformPolicyId);
-  // The changes are on their way until the reform policy and its parameters
-  // load. The results do not wait for them: only the list of changes, the
-  // Adjust panel's rows and the edit actions do. A failure shows the report
-  // without them; a reform simulation that runs current law changes nothing.
-  const provisionsLoading =
-    !!reformPolicyId &&
-    reformPolicyId !== V2_CURRENT_LAW_POLICY_ID &&
-    !reformPolicyFailed &&
-    reportParameters.status !== 'error' &&
-    !(reformPolicy && reportParameters.status === 'ready');
   // A report run before dynamics had their own control can set dynamic
   // parameters in its reform: taken to Build, they go into its dynamics.
   const { catalog: modelAssumptionCatalog } = useV3ModelAssumptions();
@@ -484,9 +456,7 @@ export default function V2EconomyReportPage({
       : (meta?.baseline?.label ?? reportBaselineLabel(meta, baselinePolicy));
   // What a saved reform it is compared with changes, for the changes card.
   const baselineProvisions =
-    customBaselineLabel && !baselineUnknown && reportParameters.status === 'ready'
-      ? provisionsFromPolicy(baselinePolicy, parameters, year || undefined, countryId)
-      : [];
+    customBaselineLabel && !baselineUnknown ? baselinePolicyProvisions : [];
   // Adjusted, the report keeps what it was compared with: its v2 policy.
   const runBaseline: RunReportBaseline | undefined =
     !comparedWithCurrentLaw && !baselineUnknown && baselinePolicyId && customBaselineLabel

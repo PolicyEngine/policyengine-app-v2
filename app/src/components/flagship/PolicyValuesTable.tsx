@@ -723,6 +723,11 @@ export default function PolicyValuesTable({
   if (status === 'error') {
     return frame(<ErrorState compact title="Could not load the parameters" onRetry={onRetry} />);
   }
+  // App v3's own pages draw nothing until the changes are known. A published
+  // report's page says that its table is on its way.
+  if (status === 'loading' && groups.length === 0 && tableStyles.article) {
+    return frame(<ProvisionSkeleton count={3} />);
+  }
   if (groups.length === 0) {
     return emptyText
       ? frame(
