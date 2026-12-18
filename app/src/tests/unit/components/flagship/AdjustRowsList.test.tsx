@@ -1,12 +1,18 @@
 import { useState } from 'react';
 import { render, screen, userEvent } from '@test-utils';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { AdjustRowList, useAdjustRows } from '@/components/flagship/AdjustRows';
 import { clearDraftReform, getDraftReform, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { provisionParameters, type RunReportProvision } from '@/libs/flagship/runReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 /** SNAP's categorical eligibility programs, as current law lists them. */
 const SNAP_PROGRAMS = ['ssi', 'is_tanf_non_cash_eligible', 'tanf'];

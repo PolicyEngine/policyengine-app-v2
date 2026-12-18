@@ -1,7 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { render, screen, within } from '@test-utils';
 import { Provider } from 'react-redux';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import PolicySubPage from '@/pages/report-output/PolicySubPage';
 import {
   createPolicySubPageProps,
@@ -10,6 +10,12 @@ import {
   mockReformPolicy,
   TEST_PARAMETER_NAMES,
 } from '@/tests/fixtures/pages/report-output/PolicySubPage';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 describe('PolicySubPage - Design 4 Table Format (No Current Law)', () => {
   let store: any;
