@@ -56,7 +56,7 @@ app's polling. For a US nationwide run split into region-group jobs, it includes
 the time those jobs wait for containers.
 
 An API v2 run time is the `duration_ms` of the call that runs the whole report:
-its `stage12_coordinator_execution` record. It includes waiting for the
+its `v2_economy_coordinator_execution` record. It includes waiting for the
 simulation workers' containers to start and storing the results, and API v2's
 UK local-area report run calculates the whole report as well. So the two APIs'
 times measure different work, though the page shows them as one series. It
@@ -116,12 +116,17 @@ earlier than 16 December 2026 and not in the future.
 The scheduled query in the observability Google Cloud project runs two
 statements: the weekly copy (`weekly-copy.sql`), then an `EXPORT DATA`
 statement that writes the summary file. No workflow deploys it, so a change to
-`summary.sql` is copied into it by hand. The `EXPORT DATA` statement's
+either file is copied into it by hand. The `EXPORT DATA` statement's
 subquery is `summary.sql` with `{{run_table}}` filled in; around it, the
 statement builds the file's one document, `{"generated_at": ..., "rows":
 [...]}`, from every column of each row (`TO_JSON`), ordering the rows by view,
 period start, .py version and `row_id`, in `summary.sql`'s order of report
 rows.
+
+These steps replace the summary's half. For a change to `weekly-copy.sql`,
+replace only the first statement in step 2, with its three placeholders filled
+in, and leave the `EXPORT DATA` statement as it is. Start from the text the
+scheduled query holds at that moment, not from a copy saved earlier.
 
 1. Save the scheduled query's current text and settings. The first command
    lists the config's name, which the second needs:
