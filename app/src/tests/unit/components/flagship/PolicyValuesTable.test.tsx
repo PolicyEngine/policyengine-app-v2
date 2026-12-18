@@ -18,21 +18,29 @@ import {
   ENACTED_DATED_NO_PRIOR_LAW_PROVISION,
   ENACTED_DATED_PROVISION,
   ENACTED_EARLIER_VALUE_PROVISION,
+  ENACTED_LIST_PRIOR_LAW_PROVISION,
   ENACTED_LIST_PROVISION,
   ENACTED_MID_YEAR_PROVISION,
   ENACTED_NO_PRIOR_LAW_PROVISION,
   ENACTED_PROVISION,
   FORMULA_PATH,
   fromDate,
+  ITEMIZING_LIST_PATH,
+  LIST_PARAMETERS,
   LIST_PATH,
+  LIST_VARIABLES,
   NO_OWN_LABEL_PATH,
   policyParameter,
   RATE_PATH,
   RECORDED_ONLY_PROVISION,
   REPORT_POLICIES,
+  SNAP_LIST_PATH,
+  STATUS_LIST_PATH,
   SWITCH_PATH,
   TRACKER_CHANGE,
   UK_ALLOWANCE_PATH,
+  UK_LIST_PARAMETERS,
+  UK_LIST_PATH,
   UK_PARAMETERS,
   UK_PROVISION,
   UK_YEAR_START_PROVISION,
@@ -672,7 +680,7 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows()).toEqual([['—', 'adds ssi', 'no change']]);
+      expect(cellRows()).toEqual([['snap', 'adds ssi', 'no change']]);
     });
 
     test("given an enacted bill's list that is already current law then its value lists the variables", () => {
@@ -688,6 +696,258 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(cellRows()).toEqual([['—', 'snap, ssi', 'Jan 1, 2026', 'No end date']]);
+    });
+
+    /** The app's metadata with the lists' parameters and the variables that label their names. */
+    const seedLists = (countryId: 'us' | 'uk' = 'us') =>
+      seedMetadata({
+        countryId,
+        parameters: countryId === 'uk' ? UK_LIST_PARAMETERS : LIST_PARAMETERS,
+        variables: LIST_VARIABLES,
+        regions: [],
+        firstYear: 2024,
+        lastYear: 2035,
+      });
+
+    test("given a policy that removes a name then current law's list and the change read by label, with no code", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Your reform',
+              parameters: [
+                policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi', 'tanf'])),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        [
+          'SSI, Eligibility for TANF non-cash benefit, TANF',
+          'removes Eligibility for TANF non-cash benefit',
+          'Jan 1, 2026',
+          'No end date',
+        ],
+      ]);
+      expect(foldLines(screen.getByRole('rowheader'))).toEqual([
+        'SSI, Eligibility for TANF non-cash benefit, TANF → removes Eligibility for TANF non-cash benefit',
+      ]);
+      expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+    });
+
+    test('given one list kept past a change in current law then each period reads against its own law', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'After',
+              parameters: [
+                policyParameter(
+                  ITEMIZING_LIST_PATH,
+                  fromDate('2026-01-01', ['itemized', 'tip_income_deduction'])
+                ),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      // Current law drops the tip income deduction in 2029, which this list keeps.
+      expect(cellRows()).toEqual([
+        [
+          'Itemized deductions, Wagering losses deduction, Tip income deduction',
+          'removes Wagering losses deduction',
+          'Jan 1, 2026',
+          'Dec 31, 2028',
+        ],
+        [
+          'Itemized deductions, Wagering losses deduction',
+          'removes Wagering losses deduction; adds Tip income deduction',
+          'Jan 1, 2029',
+          'No end date',
+        ],
+      ]);
+    });
+
+    test('given a UK list current law changes on 6 April then the days before it read against the law of those days', () => {
+      // Given
+      seedLists('uk');
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'After',
+              parameters: [
+                policyParameter(
+                  UK_LIST_PATH,
+                  { startDate: '2026-01-01', endDate: '2026-04-05', value: ['basic_rate_tax'] },
+                  fromDate('2026-04-06', ['basic_rate_tax', 'savings_tax'])
+                ),
+              ],
+            },
+          ]}
+        />,
+        'uk'
+      );
+
+      // Then
+      expect(cellRows().map(([law, change]) => [law, change])).toEqual([
+        ['Basic rate tax, Higher rate tax', 'removes Higher rate tax'],
+        ['Basic rate tax, Higher rate tax, Savings tax', 'removes Higher rate tax'],
+      ]);
+    });
+
+    test("given a list of an enum's values then they read by the enum's labels", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'After',
+              parameters: [policyParameter(STATUS_LIST_PATH, fromDate('2026-01-01', ['DACA']))],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows()[0].slice(0, 2)).toEqual([
+        'Undocumented, Deferred Action for Childhood Arrivals',
+        'removes Undocumented',
+      ]);
+    });
+
+    test('given a year then each policy says what it changes in that year, by label', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Baseline',
+              parameters: [
+                policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi', 'tanf'])),
+              ],
+              comparedWith: true,
+            },
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi']))],
+            },
+          ]}
+          year={2026}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        [
+          'SSI, Eligibility for TANF non-cash benefit, TANF',
+          'removes Eligibility for TANF non-cash benefit',
+          'removes Eligibility for TANF non-cash benefit, TANF',
+        ],
+      ]);
+      expect(foldLines(screen.getByRole('rowheader'))).toEqual([
+        'Current law: SSI, Eligibility for TANF non-cash benefit, TANF',
+        'Baseline: removes Eligibility for TANF non-cash benefit',
+        'Reform: removes Eligibility for TANF non-cash benefit, TANF',
+      ]);
+    });
+
+    test("given a baseline and a reform with dates then the narrow fold names current law's list in brackets", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Plan B',
+              parameters: [
+                policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi', 'tanf'])),
+              ],
+              comparedWith: true,
+            },
+            {
+              heading: 'After',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi']))],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(foldLines(screen.getByRole('rowheader'))).toEqual([
+        'removes Eligibility for TANF non-cash benefit → removes Eligibility for TANF non-cash benefit, TANF (current law: SSI, Eligibility for TANF non-cash benefit, TANF)',
+      ]);
+    });
+
+    test('given a bill already in law with the law before it recorded then it says what the bill added to that law', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_LIST_PRIOR_LAW_PROVISION], 'After')]}
+          recorded={[ENACTED_LIST_PRIOR_LAW_PROVISION]}
+          priorLawBaseline
+          currentLawHeading="Before the bill"
+        />
+      );
+
+      // Then
+      // Today's law already holds the tip income deduction.
+      expect(cellRows()).toEqual([
+        [
+          'Itemized deductions, Wagering losses deduction',
+          'adds Tip income deduction',
+          'Jan 1, 2025',
+          'Dec 31, 2028',
+        ],
+      ]);
+    });
+
+    test("given a policy saved in another country then its list keeps its codes, not this country's labels", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(UK_LIST_PATH, fromDate('2026-04-06', ['tanf', 'ssi']))],
+            },
+          ]}
+          parameters={{}}
+          countryId="uk"
+        />
+      );
+
+      // Then
+      expect(cellRows()[0].slice(0, 2)).toEqual(['—', 'tanf, ssi']);
     });
   });
 

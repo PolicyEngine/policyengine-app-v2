@@ -250,6 +250,97 @@ export const ENACTED_LIST_PROVISION: RunReportProvision = {
   intervals: [fromDate('2026-01-01', ['snap', 'ssi'])],
 };
 
+export const SNAP_LIST_PATH = 'gov.usda.snap.categorical_eligibility';
+export const ITEMIZING_LIST_PATH = 'gov.irs.deductions.deductions_if_itemizing';
+export const STATUS_LIST_PATH = 'gov.hhs.medicaid.eligibility.undocumented_immigrant';
+export const UK_LIST_PATH = 'gov.hmrc.income_tax.income_tax_additions';
+
+/** Current law's lists of names: SNAP's, one that loses a name after 2028, and one of an enum's values. */
+export const LIST_PARAMETERS: ParameterMetadataCollection = {
+  [SNAP_LIST_PATH]: {
+    label: 'SNAP categorical eligibility programs',
+    type: 'parameter',
+    parameter: SNAP_LIST_PATH,
+    unit: null,
+    values: { '2009-01-01': ['ssi', 'is_tanf_non_cash_eligible', 'tanf'] },
+  },
+  [ITEMIZING_LIST_PATH]: {
+    label: 'Taxable income deductions if itemizing',
+    type: 'parameter',
+    parameter: ITEMIZING_LIST_PATH,
+    unit: 'list',
+    values: {
+      '2025-01-01': ['itemized', 'wagering_losses_deduction', 'tip_income_deduction'],
+      '2029-01-01': ['itemized', 'wagering_losses_deduction'],
+    },
+  },
+  [STATUS_LIST_PATH]: {
+    label: 'Undocumented immigration statuses',
+    type: 'parameter',
+    parameter: STATUS_LIST_PATH,
+    unit: 'list',
+    values: { '2020-01-01': ['UNDOCUMENTED', 'DACA'] },
+  },
+};
+
+/** A UK list that gains a name when the tax year starts on 6 April. */
+export const UK_LIST_PARAMETERS: ParameterMetadataCollection = {
+  [UK_LIST_PATH]: {
+    label: 'Income tax additions',
+    type: 'parameter',
+    parameter: UK_LIST_PATH,
+    unit: null,
+    values: {
+      '2020-04-06': ['basic_rate_tax', 'higher_rate_tax'],
+      '2026-04-06': ['basic_rate_tax', 'higher_rate_tax', 'savings_tax'],
+    },
+  },
+};
+
+/** The variables the lists name, and one whose enum holds the immigration statuses. */
+export const LIST_VARIABLES = {
+  snap: { label: 'SNAP allotment' },
+  ssi: { label: 'SSI' },
+  is_tanf_non_cash_eligible: { label: 'Eligibility for TANF non-cash benefit' },
+  tanf: { label: 'TANF' },
+  itemized: { label: 'Itemized deductions' },
+  wagering_losses_deduction: { label: 'Wagering losses deduction' },
+  tip_income_deduction: { label: 'Tip income deduction' },
+  immigration_status: {
+    label: 'Immigration status',
+    possibleValues: [
+      { value: 'UNDOCUMENTED', label: 'Undocumented' },
+      { value: 'DACA', label: 'Deferred Action for Childhood Arrivals' },
+    ],
+  },
+  basic_rate_tax: { label: 'Basic rate tax' },
+  higher_rate_tax: { label: 'Higher rate tax' },
+  savings_tax: { label: 'Savings tax' },
+};
+
+/** A bill already in law that added the tip income deduction, with the law before it recorded. */
+export const ENACTED_LIST_PRIOR_LAW_PROVISION: RunReportProvision = {
+  path: ITEMIZING_LIST_PATH,
+  breadcrumb: 'IRS → Deductions → Taxable income deductions if itemizing',
+  unit: 'list',
+  baselineValue: ['itemized', 'wagering_losses_deduction'],
+  value: ['itemized', 'wagering_losses_deduction', 'tip_income_deduction'],
+  intervals: [
+    {
+      startDate: '2025-01-01',
+      endDate: '2028-12-31',
+      value: ['itemized', 'wagering_losses_deduction', 'tip_income_deduction'],
+    },
+  ],
+  baselineIntervals: [
+    {
+      startDate: '2025-01-01',
+      endDate: '2028-12-31',
+      value: ['itemized', 'wagering_losses_deduction'],
+    },
+  ],
+};
+
 /** A household report's baseline and reform, each setting the EITC maximum. */
 export const EITC_BASELINE = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 1000));
 export const EITC_REFORM = policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 2000));
