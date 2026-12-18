@@ -33,7 +33,10 @@ export interface EconomyComparisonRequest {
   readonly year: number | string;
 }
 
-/** Every answer from the dashboard API, except policy creation's. */
+/**
+ * Every answer from the dashboard API, except policy creation's and the
+ * parameter search file.
+ */
 export interface DashboardApiAnswer<Result = unknown> {
   readonly status: "ok" | "error" | "computing";
   readonly message: string | null;
@@ -173,12 +176,15 @@ export interface CatalogDynamicParameters {
   readonly node_labels: Readonly<Record<string, string | null>>;
 }
 
-/** Format 2 of the file that a search of policy parameters reads. */
+/**
+ * Format 2 of the file that a search of policy parameters reads. It lists the
+ * parameters and folders under "gov".
+ */
 export interface ParameterSearchFile {
   readonly format: 2;
   readonly country_id: string;
   readonly policyengine_version: string;
-  /** The parameters that a reform can change. */
+  /** The parameters that app v3 offers for a reform. */
   readonly parameters: readonly {
     readonly path: string;
     readonly label: string | null;
@@ -192,7 +198,7 @@ export interface ParameterSearchFile {
       readonly editable: boolean;
     }[];
   }[];
-  /** The parameters that a reform cannot change. */
+  /** The rest, such as those of "gov.abolitions", by label only. */
   readonly other_parameters: readonly {
     readonly path: string;
     readonly label: string | null;

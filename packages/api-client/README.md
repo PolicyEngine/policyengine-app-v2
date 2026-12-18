@@ -86,10 +86,12 @@ const metadata = await policyengine.getMetadata("uk");
 The last five methods each read one part of a country's model. The dashboard API passes API v2's answer on as it is, for the version of PolicyEngine that the API runs, and browsers keep each answer for an hour. Load a part only when the page shows it:
 
 - **Parameters: one folder at a time.** `getParameterChildren(country, "gov")` gives the folders and parameters directly in `gov`, without values. Read the next folder when a visitor opens it. A child's `type` is `"node"` for a folder and `"parameter"` for a parameter. A bracket schedule is a folder whose children are its brackets.
-- **Values: only for the parameters shown.** `getParameters(country, names)` takes 1 to 100 names, such as `gov.irs.credits.ctc.amount.base[0].amount`; the dashboard API refuses any other number with 400. A name that the model no longer has comes back in `missing_names`.
-- **Search: only once a visitor searches.** `getParameterSearchFile(country)` lists every parameter's name, label, unit and description, without values. For the US it is about 1 MB compressed and 24 MB in memory, so don't load it with the page.
+- **Values: only for the parameters shown.** `getParameters(country, names)` takes 1 to 100 names, such as `gov.irs.credits.ctc.amount.base[0].amount`. With none or more than 100 it throws, so split a longer list. A name that the model no longer has comes back in `missing_names`.
+- **Search: only once a visitor searches.** `getParameterSearchFile(country)` lists the parameters and folders under `gov`, without values. `parameters` holds the name, label, unit and description of each parameter that app v3 offers for a reform, `other_parameters` the name and label of the rest, such as those of `gov.abolitions`, and `nodes` the folders. For the US it is about 1 MB compressed and 24 MB unpacked, so don't load it with the page.
 - **Dynamic parameters** are settings of the simulation itself, such as labour supply elasticities, rather than of a policy. `getDynamicParameters(country)` gives them all. The other parameter reads leave them out, so `getParameters` gives a dynamic parameter's name back in `missing_names`.
 - **Variables:** `getVariables(country)` gives them all. For the US that is about 0.6 MB compressed.
+
+For up to an hour after the API moves to a newer version of PolicyEngine, some answers can still be of the older one. Every result has its `policyengine_version`, except the list from `getParameterChildren`, which is always of one version: if a large folder's requests answer for two, it throws, and works again within the hour.
 
 Don't use `getMetadata` for these: it loads every variable and parameter with every value, about 10 MB compressed for the US.
 

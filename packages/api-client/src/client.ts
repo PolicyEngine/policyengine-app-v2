@@ -99,7 +99,9 @@ export interface PolicyEngineApiClient {
   /**
    * Reads what is directly in one folder of policy parameters, such as
    * "gov.irs.credits": its folders and its parameters, without values. ""
-   * is the top level. A folder of more than 500 takes several requests.
+   * is the top level. A folder of more than 500 takes several requests. It
+   * throws when they answer for two versions of the model, which happens
+   * only within an hour of an update, while older answers are still kept.
    */
   getParameterChildren(
     country: Country,
@@ -124,9 +126,9 @@ export interface PolicyEngineApiClient {
     options?: RequestOptions,
   ): Promise<CatalogDynamicParameters>;
   /**
-   * Reads the list of every policy parameter's name, label, unit and
-   * description, for a search. It is large: about 24 MB for the US, 1 MB
-   * compressed.
+   * Reads the list of the parameters under "gov", for a search: each one's
+   * name and label, and the unit and description of those that a reform can
+   * change. It is large: about 24 MB for the US, 1 MB compressed.
    */
   getParameterSearchFile(
     country: Country,
@@ -285,8 +287,10 @@ export function createPolicyEngineApiClient(
     options: RequestOptions = {},
   ): Promise<CatalogParameterChild[]> {
     const children: CatalogParameterChild[] = [];
+    let firstPageVersion: string | null = null;
     for (;;) {
       const page = await okResult<{
+        readonly policyengine_version: string;
         readonly items: readonly CatalogParameterChild[];
         readonly has_more: boolean;
       }>(
@@ -300,6 +304,15 @@ export function createPolicyEngineApiClient(
         undefined,
         options.signal,
       );
+      // Each page is kept for an hour by itself, so after an update one can
+      // be older than another. Joined, they could lose or repeat a child.
+      firstPageVersion ??= page.policyengine_version;
+      if (page.policyengine_version !== firstPageVersion) {
+        throw new PolicyEngineApiError(
+          `The dashboard API sent parts of this folder from two versions of PolicyEngine, ${firstPageVersion} and ${page.policyengine_version}. Try again in an hour.`,
+          200,
+        );
+      }
       children.push(...page.items);
       // An empty page would ask for the same offset again, without end.
       if (!page.has_more || page.items.length === 0) {

@@ -106,8 +106,9 @@ describe("result types", () => {
   });
 
   // Each of these fails the type check when API v2 removes or changes a
-  // field that the client's type describes. A field that API v2 adds does
-  // not fail it.
+  // field that the client's type requires. A field that API v2 adds does
+  // not fail it, and neither does the loss of the one optional field,
+  // editable_changes.
   test("given API v2's generated catalog types then they satisfy the client's", () => {
     expectTypeOf<
       ApiV2Schemas["MetadataCatalogVariablesResult"]
