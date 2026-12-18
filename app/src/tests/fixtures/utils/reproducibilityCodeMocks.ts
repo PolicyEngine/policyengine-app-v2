@@ -273,17 +273,6 @@ export const V2_POLICIES_BOTH_CUSTOM = [
 ];
 
 /**
- * Region constants (values match metadata region.name format)
- */
-export const TEST_REGIONS = {
-  US_NATIONAL: 'us',
-  CA_STATE: 'state/ca',
-  CA_DISTRICT: 'congressional_district/CA-01',
-  NJ_PLACE: 'place/NJ-57000',
-  UK_NATIONAL: 'uk',
-} as const;
-
-/**
  * Expected Colab links
  */
 export const EXPECTED_COLAB_LINKS = {
@@ -297,8 +286,6 @@ export const EXPECTED_COLAB_LINKS = {
 export const EXPECTED_IMPORTS = {
   US_HOUSEHOLD: 'from policyengine_us import Simulation',
   UK_HOUSEHOLD: 'from policyengine_uk import Simulation',
-  US_POLICY: 'from policyengine_us import Microsimulation',
-  UK_POLICY: 'from policyengine_uk import Microsimulation',
   REFORM_IMPORT: 'from policyengine_core.reforms import Reform',
   NUMPY_IMPORT: 'import numpy as np',
 } as const;

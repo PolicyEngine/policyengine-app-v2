@@ -30,7 +30,7 @@ interface UseStartCalculationOnLoadParams {
  * If not running but should be, it starts it.
  *
  * SCENARIOS:
- * 1. Create report → navigate immediately → calculation already started by useCreateReport
+ * 1. Create report → navigate immediately → calculation already started
  *    → manager.startCalculation() sees it's already running → does nothing ✓
  *
  * 2. Direct URL to computing report → no orchestrator running

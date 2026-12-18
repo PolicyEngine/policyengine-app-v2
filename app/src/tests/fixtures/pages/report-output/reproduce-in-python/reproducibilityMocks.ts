@@ -1,5 +1,5 @@
 /**
- * Fixtures for HouseholdReproducibility and PolicyReproducibility component tests
+ * Fixtures for HouseholdReproducibility component tests
  */
 
 import { Household } from '@/models/Household';
@@ -126,8 +126,6 @@ export const EXPECTED_TEXT = {
   COPY_LABEL: 'Copy to clipboard',
   COPIED_LABEL: 'Copied!',
   PYTHON_LABEL: 'Python',
-  MICROSIMULATION_INSTRUCTION: 'microsimulation results',
-  POLICYENGINE_VERSION_PREFIX: 'Formulated with policyengine.py',
 } as const;
 
 /**
@@ -138,12 +136,9 @@ export const EXPECTED_CODE_SNIPPETS = {
   POLICYENGINE_INSTALL: '%pip install "policyengine\\[[a-z]+\\]==3\\.4\\.0"',
   US_HOUSEHOLD_IMPORT: 'from policyengine_us import Simulation',
   UK_HOUSEHOLD_IMPORT: 'from policyengine_uk import Simulation',
-  US_POLICY_IMPORT: 'from policyengine_us import Microsimulation',
-  UK_POLICY_IMPORT: 'from policyengine_uk import Microsimulation',
   REFORM_IMPORT: 'from policyengine_core.reforms import Reform',
   // Use regex-escaped versions for patterns with special characters
   SIMULATION_CREATE: 'simulation = Simulation\\(',
-  MICROSIMULATION_CREATE: 'Microsimulation\\(',
 } as const;
 
 /**

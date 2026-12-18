@@ -1,14 +1,14 @@
 /**
  * HouseholdBuilderForm - Pure presentation component for household building UI
  *
- * Implements the Mockup 3 design with:
- * - Tax Year (read-only, from report context), Marital Status, Number of Children controls
- * - Individuals accordion with basic inputs (age, employment_income) + custom variables
- * - Household Variables accordion with basic inputs (state_name, etc.) + custom variables
- * - Inline search for adding custom variables per person or household-level
+ * Its sections, in order:
+ * - "Household details": marital status, number of children, the household's
+ *   basic inputs (state_name, etc.) and the variables added to it
+ * - "People": a card for each person, with their basic inputs (age,
+ *   employment_income) and the variables added to them
+ * - "Advanced features", closed at the start
  *
- * The sections are "Household details" (the family and the household's
- * variables), "People", then "Advanced features".
+ * Each person's card, and the household, has its own search for adding variables.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
