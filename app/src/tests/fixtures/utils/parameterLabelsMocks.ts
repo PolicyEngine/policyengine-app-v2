@@ -127,9 +127,9 @@ export const EXPECTED_FORMATTED_STRINGS = {
   ONE_ITEM: 'First',
   TWO_ITEMS: 'First → Second',
   THREE_ITEMS: 'First → Second → Third',
-  FOUR_ITEMS_COMPACT: 'First → Second → Third → Fourth',
-  FIVE_ITEMS_COMPACT: 'First → Second → Third → Fourth → Fifth',
-  SIX_ITEMS_COMPACT: 'First → Second → Third → Fourth → Fifth → Sixth',
+  FOUR_ITEMS: 'First → Second → Third → Fourth',
+  FIVE_ITEMS: 'First → Second → Third → Fourth → Fifth',
+  SIX_ITEMS: 'First → Second → Third → Fourth → Fifth → Sixth',
 } as const;
 
 /**

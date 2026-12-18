@@ -470,6 +470,24 @@ describe('PolicyValuesTable', () => {
       expect(cellRows()[0].slice(0, 2)).toEqual(['10%', '12%']);
     });
 
+    test('given a reform that sets an amount to zero then it reads $0, not current law', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(EITC_MAX_PATH, fromDate('2026-01-01', 0))],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      expect(cellRows()[0][1]).toBe('$0');
+    });
+
     test('given a switch then its values read True and False', () => {
       // When
       render(

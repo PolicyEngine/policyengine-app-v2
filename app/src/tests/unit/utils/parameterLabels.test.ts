@@ -158,7 +158,7 @@ describe('formatLabelParts', () => {
     expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.THREE_ITEMS);
   });
 
-  test('given compact four items then formats with ellipsis correctly', () => {
+  test('given four items then returns items joined with arrow separators', () => {
     // Given
     const parts = TEST_LABEL_ARRAYS.FOUR_ITEMS;
 
@@ -166,10 +166,10 @@ describe('formatLabelParts', () => {
     const result = formatLabelParts(parts);
 
     // Then
-    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.FOUR_ITEMS_COMPACT);
+    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.FOUR_ITEMS);
   });
 
-  test('given compact five items then formats with ellipsis correctly', () => {
+  test('given five items then returns items joined with arrow separators', () => {
     // Given
     const parts = TEST_LABEL_ARRAYS.FIVE_ITEMS;
 
@@ -177,10 +177,10 @@ describe('formatLabelParts', () => {
     const result = formatLabelParts(parts);
 
     // Then
-    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.FIVE_ITEMS_COMPACT);
+    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.FIVE_ITEMS);
   });
 
-  test('given compact six items then formats with ellipsis correctly', () => {
+  test('given six items then returns items joined with arrow separators', () => {
     // Given
     const parts = TEST_LABEL_ARRAYS.SIX_ITEMS;
 
@@ -188,7 +188,7 @@ describe('formatLabelParts', () => {
     const result = formatLabelParts(parts);
 
     // Then
-    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.SIX_ITEMS_COMPACT);
+    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.SIX_ITEMS);
   });
 });
 
