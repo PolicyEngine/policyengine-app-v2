@@ -45,11 +45,12 @@ export const ROW_GRID =
   'tw:grid tw:items-center tw:gap-3 tw:@max-[480px]:gap-y-2 tw:grid-cols-[minmax(0,1fr)_auto] tw:@min-[480px]:grid-cols-[minmax(0,1fr)_150px_64px] tw:@min-[640px]:grid-cols-[minmax(0,1fr)_110px_150px_136px_64px]';
 /**
  * The same columns for a table that holds a list, whose options show a
- * row each: on a wide table, current law and the new value take a share of
- * its width, so most options fit on one row.
+ * row each: current law and the new value take a share of its width, so
+ * most options fit on one row. Below 800 px "Effective" gives them room,
+ * as a list's change already says when it applies.
  */
 const LIST_ROW_GRID =
-  'tw:grid tw:gap-3 tw:@max-[480px]:gap-y-2 tw:grid-cols-[minmax(0,1fr)_auto] tw:@min-[480px]:grid-cols-[minmax(0,1fr)_45%_64px] tw:@min-[640px]:grid-cols-[minmax(0,1fr)_110px_150px_136px_64px] tw:@min-[800px]:grid-cols-[minmax(0,1fr)_22%_26%_136px_64px]';
+  'tw:grid tw:gap-3 tw:@max-[480px]:gap-y-2 tw:grid-cols-[minmax(0,1fr)_auto] tw:@min-[480px]:grid-cols-[minmax(0,1fr)_45%_64px] tw:@min-[640px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_88px_64px] tw:@min-[800px]:grid-cols-[minmax(0,1fr)_22%_26%_136px_64px]';
 export const WIDE_ONLY = 'tw:hidden tw:@min-[640px]:block';
 /** The value cell, under the name across the row on a phone's table. */
 export const VALUE_CELL = 'tw:min-w-0 tw:@max-[480px]:col-span-2 tw:@max-[480px]:row-start-2';
