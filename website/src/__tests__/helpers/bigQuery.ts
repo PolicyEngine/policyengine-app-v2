@@ -52,6 +52,26 @@ export function sqlTimestamp(isoTime: string): string {
   return `TIMESTAMP ${sqlString(isoTime)}`;
 }
 
+// summary.sql holds the time API v2 began serving production reports as one
+// timestamp literal, `TIMESTAMP '...' AS switched_at`.
+const API_V2_SWITCH_TIME_PATTERN = /TIMESTAMP '([^']*)' AS switched_at/g;
+
+/** Every API v2 switch time a SQL file's text holds, as written. */
+export function apiV2SwitchTimesIn(sql: string): string[] {
+  return [...sql.matchAll(API_V2_SWITCH_TIME_PATTERN)].map((match) => match[1]);
+}
+
+/**
+ * The SQL with its API v2 switch time replaced by `isoTime`, so a test's
+ * fixture rows fall on the side of the switch the test needs.
+ */
+export function withApiV2SwitchTime(sql: string, isoTime: string): string {
+  return sql.replace(
+    API_V2_SWITCH_TIME_PATTERN,
+    `${sqlTimestamp(isoTime)} AS switched_at`,
+  );
+}
+
 /** Replaces every use of a `{{name}}` placeholder in a SQL file's text. */
 export function fillPlaceholder(
   sql: string,
