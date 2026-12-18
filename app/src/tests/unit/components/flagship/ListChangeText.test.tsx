@@ -4,6 +4,7 @@ import ListChangeText, { ListText } from '@/components/flagship/ListChangeText';
 import { FOREVER } from '@/constants';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { bullets, shownText } from '@/tests/fixtures/components/flagship/bulletedLists';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
@@ -49,6 +50,10 @@ const seedLists = () =>
     lastYear: 2035,
   });
 
+/** Each bulleted list shown, as text, under its heading. */
+const shownLists = (container: HTMLElement) =>
+  [...container.querySelectorAll('[role="list"]')].map((list) => shownText(list.parentElement!));
+
 describe('ListChangeText', () => {
   afterEach(() => {
     store.dispatch(clearMetadata());
@@ -57,7 +62,7 @@ describe('ListChangeText', () => {
   test('given a name removed from 2026 then it says so by label, with no code', () => {
     seedLists();
 
-    render(
+    const { container } = render(
       <ListChangeText
         path={SNAP_PATH}
         intervals={[{ startDate: '2026-01-01', endDate: FOREVER, value: ['ssi', 'tanf'] }]}
@@ -65,9 +70,9 @@ describe('ListChangeText', () => {
       />
     );
 
-    expect(
-      screen.getByText('removes Eligibility for TANF non-cash benefit from 2026')
-    ).toBeInTheDocument();
+    expect(shownLists(container)).toEqual([
+      `Removes from 2026\n${bullets('Eligibility for TANF non-cash benefit')}`,
+    ]);
     expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
   });
 
@@ -75,7 +80,7 @@ describe('ListChangeText', () => {
     seedLists();
     const kept = ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction');
 
-    render(
+    const { container } = render(
       <ListChangeText
         path={ITEMIZING_PATH}
         intervals={[{ startDate: '2026-01-01', endDate: FOREVER, value: kept }]}
@@ -83,16 +88,17 @@ describe('ListChangeText', () => {
       />
     );
 
-    expect(screen.getByText('removes Wagering losses deduction, 2026 to 2028')).toBeInTheDocument();
-    expect(
-      screen.getByText('removes Wagering losses deduction; adds Tip income deduction from 2029')
-    ).toBeInTheDocument();
+    expect(shownLists(container)).toEqual([
+      `Removes from 2026 to 2028\n${bullets('Wagering losses deduction')}`,
+      `Removes from 2029\n${bullets('Wagering losses deduction')}`,
+      `Adds from 2029\n${bullets('Tip income deduction')}`,
+    ]);
   });
 
   test('given a change for one range then it reads with its dates', () => {
     seedLists();
 
-    render(
+    const { container } = render(
       <ListChangeText
         path={SNAP_PATH}
         intervals={[{ startDate: '2027-01-01', endDate: '2028-12-31', value: ['ssi', 'tanf'] }]}
@@ -100,18 +106,72 @@ describe('ListChangeText', () => {
       />
     );
 
-    expect(
-      screen.getByText('removes Eligibility for TANF non-cash benefit, 2027 to 2028')
-    ).toBeInTheDocument();
+    expect(shownLists(container)).toEqual([
+      `Removes from 2027 to 2028\n${bullets('Eligibility for TANF non-cash benefit')}`,
+    ]);
   });
 
-  test('given a list then ListText names it by label', () => {
+  test('given a change for one year then it reads in that year', () => {
     seedLists();
 
-    render(<ListText path={SNAP_PATH} list={SNAP_PROGRAMS} />);
+    const { container } = render(
+      <ListChangeText
+        path={SNAP_PATH}
+        intervals={[{ startDate: '2027-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] }]}
+        baselineValue={SNAP_PROGRAMS}
+      />
+    );
 
-    expect(
-      screen.getByText('SSI, Eligibility for TANF non-cash benefit, TANF')
-    ).toBeInTheDocument();
+    expect(shownLists(container)).toEqual([
+      `Removes in 2027\n${bullets('Eligibility for TANF non-cash benefit')}`,
+    ]);
+  });
+
+  test('given a list then ListText shows an option a row, by label, after a dot', () => {
+    seedLists();
+
+    const { container } = render(<ListText path={SNAP_PATH} list={SNAP_PROGRAMS} />);
+
+    expect(shownText(container)).toBe(
+      bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')
+    );
+    expect(screen.getByRole('list')).toBeInTheDocument();
+  });
+
+  test('given an empty list then ListText says None', () => {
+    seedLists();
+
+    const { container } = render(<ListText path={SNAP_PATH} list={[]} />);
+
+    expect(container).toHaveTextContent(/^None$/);
+  });
+
+  test('given the same list as it is compared with then ListText says No change', () => {
+    seedLists();
+
+    const { container } = render(
+      <ListText path={SNAP_PATH} list={SNAP_PROGRAMS} comparedWith={SNAP_PROGRAMS} />
+    );
+
+    expect(container).toHaveTextContent(/^No change$/);
+  });
+
+  test('given a long list where a button cannot go then it says how many more it holds', () => {
+    seedLists();
+    const counties = Array.from({ length: 12 }, (_, index) => `COUNTY_${index + 1}`);
+
+    const { container } = render(<ListText path={SNAP_PATH} list={counties} rest="text" />);
+
+    expect(shownText(container)).toBe(`${bullets(...counties.slice(0, 8))}\nand 4 more`);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('given one or two options past the first eight then they all show', () => {
+    seedLists();
+    const counties = Array.from({ length: 10 }, (_, index) => `COUNTY_${index + 1}`);
+
+    const { container } = render(<ListText path={SNAP_PATH} list={counties} />);
+
+    expect(shownText(container)).toBe(bullets(...counties));
   });
 });

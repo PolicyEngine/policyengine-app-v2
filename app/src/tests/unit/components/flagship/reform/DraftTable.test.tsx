@@ -16,6 +16,7 @@ import { clearProvisionFocus, focusProvision } from '@/libs/flagship/draftEditor
 import { selectParameterSearchEntries } from '@/libs/parameterSearch';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { bullets, shownText } from '@/tests/fixtures/components/flagship/bulletedLists';
 import {
   CTC_PATH,
   DEDUCTION_PARAMETERS,
@@ -747,11 +748,17 @@ describe('DraftTable', () => {
     });
     render(<TableHarness />);
 
-    // A checklist is too tall for the row: its summary, by label, opens the details.
+    // A checklist is too tall for the row: its options, by label, open the details.
     expect(screen.queryByText(/can.t be changed here/i)).not.toBeInTheDocument();
-    await user.click(
-      screen.getByRole('button', { name: 'employee_social_security_tax, Employee Medicare tax' })
+    const closedRow = screen.getByRole('button', {
+      name: 'employee_social_security_tax Employee Medicare tax',
+    });
+    expect(shownText(closedRow)).toBe(
+      bullets('employee_social_security_tax', 'Employee Medicare tax')
     );
+    await user.click(closedRow);
+    // Open, the options show beside the checklist; the row says how many there are.
+    expect(screen.getByRole('button', { name: '2 options' })).toBeInTheDocument();
     // A list sets one value or dated values: no value per year, no chart of its history.
     expect(screen.getByText('Custom dates')).toBeInTheDocument();
     expect(screen.queryByText('By year')).not.toBeInTheDocument();
@@ -765,9 +772,11 @@ describe('DraftTable', () => {
       { startDate: '2026-01-01', endDate: FOREVER, value: ['employee_social_security_tax'] },
     ]);
     // The row says what the change removes, by label.
-    expect(
-      screen.getByRole('button', { name: 'removes Employee Medicare tax from 2026' })
-    ).toBeInTheDocument();
+    const changedRow = screen.getByRole('button', {
+      name: 'Removes from 2026 Employee Medicare tax',
+    });
+    expect(shownText(changedRow)).toBe(`Removes from 2026\n${bullets('Employee Medicare tax')}`);
+    expect(changedRow.title).toBe('Removes from 2026\n• Employee Medicare tax');
     expect(screen.queryByText(/employee_medicare_tax/)).not.toBeInTheDocument();
     // The last name stays ticked: the model reads an empty list as none at all.
     expect(screen.getByRole('checkbox', { name: /employee_social_security_tax/ })).toBeDisabled();
@@ -1010,7 +1019,9 @@ describe('DraftTable with a list that current law changes', () => {
         value: ['qualified_business_income_deduction', 'itemized_taxable_income_deductions'],
       },
     ]);
-    expect(screen.getByText('removes Wagering losses deduction from 2026')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Removes from 2026 Wagering losses deduction' })
+    ).toBeInTheDocument();
 
     await pick(user, 'Applies from', '2029');
 
@@ -1032,7 +1043,9 @@ describe('DraftTable with a list that current law changes', () => {
       ])
     );
     expect(screen.getAllByRole('checkbox')).toHaveLength(3);
-    expect(screen.getByText('removes Wagering losses deduction from 2029')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Removes from 2029 Wagering losses deduction' })
+    ).toBeInTheDocument();
     // Unticking the itemized deductions would leave the QBI deduction alone.
     expect(
       screen.getByRole('checkbox', { name: 'Itemized taxable income deductions' })
@@ -1188,6 +1201,37 @@ describe('DraftTable with a group of lists changed from different years', () => 
 
   afterEach(() => {
     store.dispatch(clearMetadata());
+  });
+
+  test("given members changed then the group's row lists each one's change under its name", () => {
+    render(<TableHarness />);
+
+    const summary = screen.getByRole('button', { name: /^North/ });
+    expect(shownText(summary)).toBe(
+      [
+        'North',
+        `Removes from 2026\n${bullets('n3')}`,
+        'South',
+        `Removes from 2028\n${bullets('s3')}`,
+      ].join('\n')
+    );
+    expect(summary.title).toBe('North\nRemoves from 2026\n• n3\nSouth\nRemoves from 2028\n• s3');
+  });
+
+  test("given a list's changes in Custom dates then the table of changes shows an option a row", async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+
+    await user.click(screen.getAllByRole('button', { name: /^Open / })[0]);
+
+    const changes = screen
+      .getByText('Changes for this parameter')
+      .closest<HTMLElement>('[data-changes-card]')!;
+    expect(
+      within(changes)
+        .getAllByRole('list')
+        .map((list) => shownText(list))
+    ).toEqual([bullets('n1', 'n2'), bullets('s1', 's2')]);
   });
 
   test('given members changed from different years then the group opens on its dates, not one year', async () => {

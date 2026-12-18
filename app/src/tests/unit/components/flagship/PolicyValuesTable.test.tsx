@@ -8,6 +8,12 @@ import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import {
+  adds,
+  bullets,
+  removes,
+  shownText,
+} from '@/tests/fixtures/components/flagship/bulletedLists';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
   CTC_AGE_LIMIT_PROVISION,
@@ -56,7 +62,7 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v1',
 }));
 
-/** Each body row's value and date cells, as text; the name is the row's header. */
+/** Each body row's value and date cells, as text, a list an option a row; the name is the row's header. */
 function cellRows(table: HTMLElement = screen.getByRole('table')): string[][] {
   return within(table)
     .getAllByRole('row')
@@ -64,13 +70,13 @@ function cellRows(table: HTMLElement = screen.getByRole('table')): string[][] {
     .map((row) =>
       within(row)
         .queryAllByRole('cell')
-        .map((cell) => cell.textContent ?? '')
+        .map((cell) => shownText(cell))
     );
 }
 
 /** The lines a narrow screen shows under a parameter's name, as text. */
 function foldLines(name: HTMLElement): string[] {
-  return [...name.querySelectorAll('.tw\\:sm\\:hidden')].map((line) => line.textContent ?? '');
+  return [...name.querySelectorAll('.tw\\:sm\\:hidden')].map((line) => shownText(line));
 }
 
 /** The texts a row's name cell shows teal and bold: the narrow fold's policy values. */
@@ -701,7 +707,7 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows()).toEqual([['snap', 'adds ssi', 'no change']]);
+      expect(cellRows()).toEqual([[bullets('snap'), adds('ssi'), 'No change']]);
     });
 
     test("given an enacted bill's list that is already current law then its value lists the variables", () => {
@@ -716,7 +722,7 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows()).toEqual([['—', 'snap, ssi', 'Jan 1, 2026', 'No end date']]);
+      expect(cellRows()).toEqual([['—', bullets('snap', 'ssi'), 'Jan 1, 2026', 'No end date']]);
     });
 
     /** The app's metadata with the lists' parameters and the variables that label their names. */
@@ -751,14 +757,16 @@ describe('PolicyValuesTable', () => {
       // Then
       expect(cellRows()).toEqual([
         [
-          'SSI, Eligibility for TANF non-cash benefit, TANF',
-          'removes Eligibility for TANF non-cash benefit',
+          bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF'),
+          removes('Eligibility for TANF non-cash benefit'),
           'Jan 1, 2026',
           'No end date',
         ],
       ]);
+      // A narrow screen shows each list under its column's heading.
       expect(foldLines(screen.getByRole('rowheader'))).toEqual([
-        'SSI, Eligibility for TANF non-cash benefit, TANF → removes Eligibility for TANF non-cash benefit',
+        `Current law\n${bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')}`,
+        `Your reform\n${removes('Eligibility for TANF non-cash benefit')}`,
       ]);
       expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
     });
@@ -788,14 +796,14 @@ describe('PolicyValuesTable', () => {
       // Current law drops the tip income deduction in 2029, which this list keeps.
       expect(cellRows()).toEqual([
         [
-          'Itemized deductions, Wagering losses deduction, Tip income deduction',
-          'removes Wagering losses deduction',
+          bullets('Itemized deductions', 'Wagering losses deduction', 'Tip income deduction'),
+          removes('Wagering losses deduction'),
           'Jan 1, 2026',
           'Dec 31, 2028',
         ],
         [
-          'Itemized deductions, Wagering losses deduction',
-          'removes Wagering losses deduction; adds Tip income deduction',
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          `${removes('Wagering losses deduction')}\n${adds('Tip income deduction')}`,
           'Jan 1, 2029',
           'No end date',
         ],
@@ -824,15 +832,21 @@ describe('PolicyValuesTable', () => {
       // Then
       // The first row ends before tax year 2026-27 starts, so it reads "1 Jan 2026".
       expect(cellRows()).toEqual([
-        ['Basic rate tax, Higher rate tax', 'removes Higher rate tax', '1 Jan 2026', '5 Apr 2026'],
         [
-          'Basic rate tax, Higher rate tax, Savings tax',
-          'removes Higher rate tax, Savings tax',
+          bullets('Basic rate tax', 'Higher rate tax'),
+          removes('Higher rate tax'),
+          '1 Jan 2026',
+          '5 Apr 2026',
+        ],
+        [
+          bullets('Basic rate tax', 'Higher rate tax', 'Savings tax'),
+          removes('Higher rate tax', 'Savings tax'),
           '6 Apr 2026',
           'No end date',
         ],
       ]);
-      expect(foldLines(screen.getByRole('rowheader'))).toHaveLength(2);
+      // Current law and the policy, for each of the two periods.
+      expect(foldLines(screen.getByRole('rowheader'))).toHaveLength(4);
       expect(screen.getByText('1 Jan 2026 – 5 Apr 2026')).toBeInTheDocument();
     });
 
@@ -860,14 +874,14 @@ describe('PolicyValuesTable', () => {
       // Then
       expect(cellRows()).toEqual([
         [
-          'Itemized deductions, Wagering losses deduction, Tip income deduction',
-          'removes Wagering losses deduction',
+          bullets('Itemized deductions', 'Wagering losses deduction', 'Tip income deduction'),
+          removes('Wagering losses deduction'),
           'Jan 1, 2026',
           'Dec 31, 2028',
         ],
         [
-          'Itemized deductions, Wagering losses deduction',
-          'removes Wagering losses deduction; adds Tip income deduction',
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          `${removes('Wagering losses deduction')}\n${adds('Tip income deduction')}`,
           'Jan 1, 2029',
           'No end date',
         ],
@@ -893,7 +907,7 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows()[0][1]).toBe('removes Eligibility for TANF non-cash benefit');
+      expect(cellRows()[0][1]).toBe(removes('Eligibility for TANF non-cash benefit'));
     });
 
     test('given two policies whose dates differ, one stored from only a year, then the table still draws both', () => {
@@ -917,10 +931,11 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      const removesOne = 'removes Eligibility for TANF non-cash benefit';
+      const removesOne = removes('Eligibility for TANF non-cash benefit');
+      const removesTwo = removes('Eligibility for TANF non-cash benefit', 'TANF');
       expect(cellRows().map(([, ...cells]) => cells)).toEqual([
-        [removesOne, 'no change', 'Jan 1, 2026', 'Dec 31, 2026'],
-        [removesOne, `${removesOne}, TANF`, 'Jan 1, 2027', 'No end date'],
+        [removesOne, 'No change', 'Jan 1, 2026', 'Dec 31, 2026'],
+        [removesOne, removesTwo, 'Jan 1, 2027', 'No end date'],
       ]);
     });
 
@@ -971,14 +986,14 @@ describe('PolicyValuesTable', () => {
       // Then
       expect(cellRows()).toEqual([
         [
-          'Itemized deductions',
-          'adds Wagering losses deduction, Tip income deduction',
+          bullets('Itemized deductions'),
+          adds('Wagering losses deduction', 'Tip income deduction'),
           'Jan 1, 2025',
           'Dec 31, 2027',
         ],
         [
-          'Itemized deductions, Wagering losses deduction',
-          'adds Tip income deduction',
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          adds('Tip income deduction'),
           'Jan 1, 2028',
           'No end date',
         ],
@@ -1031,8 +1046,8 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(cellRows()[0].slice(0, 2)).toEqual([
-        'Undocumented, Deferred Action for Childhood Arrivals',
-        'removes Undocumented',
+        bullets('Undocumented', 'Deferred Action for Childhood Arrivals'),
+        removes('Undocumented'),
       ]);
     });
 
@@ -1063,19 +1078,19 @@ describe('PolicyValuesTable', () => {
       // Then
       expect(cellRows()).toEqual([
         [
-          'SSI, Eligibility for TANF non-cash benefit, TANF',
-          'removes Eligibility for TANF non-cash benefit',
-          'removes Eligibility for TANF non-cash benefit, TANF',
+          bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF'),
+          removes('Eligibility for TANF non-cash benefit'),
+          removes('Eligibility for TANF non-cash benefit', 'TANF'),
         ],
       ]);
       expect(foldLines(screen.getByRole('rowheader'))).toEqual([
-        'Current law: SSI, Eligibility for TANF non-cash benefit, TANF',
-        'Baseline: removes Eligibility for TANF non-cash benefit',
-        'Reform: removes Eligibility for TANF non-cash benefit, TANF',
+        `Current law\n${bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')}`,
+        `Baseline\n${removes('Eligibility for TANF non-cash benefit')}`,
+        `Reform\n${removes('Eligibility for TANF non-cash benefit', 'TANF')}`,
       ]);
     });
 
-    test("given a baseline and a reform with dates then the narrow fold names current law's list in brackets", () => {
+    test("given a baseline and a reform with dates then the narrow fold lists current law, then each policy's change, under its heading", () => {
       // Given
       seedLists();
 
@@ -1100,7 +1115,9 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(foldLines(screen.getByRole('rowheader'))).toEqual([
-        'removes Eligibility for TANF non-cash benefit → removes Eligibility for TANF non-cash benefit, TANF (current law: SSI, Eligibility for TANF non-cash benefit, TANF)',
+        `Current law\n${bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')}`,
+        `Plan B\n${removes('Eligibility for TANF non-cash benefit')}`,
+        `After\n${removes('Eligibility for TANF non-cash benefit', 'TANF')}`,
       ]);
     });
 
@@ -1122,8 +1139,8 @@ describe('PolicyValuesTable', () => {
       // Today's law already holds the tip income deduction.
       expect(cellRows()).toEqual([
         [
-          'Itemized deductions, Wagering losses deduction',
-          'adds Tip income deduction',
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          adds('Tip income deduction'),
           'Jan 1, 2025',
           'Dec 31, 2028',
         ],
@@ -1147,18 +1164,62 @@ describe('PolicyValuesTable', () => {
       // Then
       expect(cellRows()).toEqual([
         [
-          'Itemized deductions',
-          'adds Wagering losses deduction, Tip income deduction',
+          bullets('Itemized deductions'),
+          adds('Wagering losses deduction', 'Tip income deduction'),
           'Jan 1, 2025',
           'Dec 31, 2027',
         ],
         [
-          'Itemized deductions, Wagering losses deduction',
-          'adds Tip income deduction',
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          adds('Tip income deduction'),
           'Jan 1, 2028',
           'No end date',
         ],
       ]);
+    });
+
+    test('given a long list then its first options show, and a button shows the rest', async () => {
+      // Given
+      const user = userEvent.setup();
+      const counties = Array.from({ length: 12 }, (_, index) => `COUNTY_${index + 1}`);
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [
+                policyParameter(LIST_PATH, fromDate('2026-01-01', ['snap', ...counties])),
+              ],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const changeCell = within(screen.getAllByRole('row')[1]).getAllByRole('cell')[1];
+      expect(within(changeCell).getAllByRole('listitem')).toHaveLength(8);
+      await user.click(within(changeCell).getByRole('button', { name: 'Show 4 more' }));
+      expect(shownText(changeCell)).toBe(`${adds(...counties)}\nShow fewer`);
+    });
+
+    test('given a list then it reads from the left, in a cell whose numbers sit on the right', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_LIST_PROVISION], 'After')]}
+          recorded={[ENACTED_LIST_PROVISION]}
+          priorLawBaseline
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const valueCell = within(screen.getAllByRole('row')[1]).getAllByRole('cell')[1];
+      const list = within(valueCell).getByRole('list');
+      expect(list.closest<HTMLElement>('[data-bulleted-lists]')?.style.textAlign).toBe('left');
     });
 
     test("given a policy saved in another country then its list keeps its codes, not this country's labels", () => {
@@ -1180,7 +1241,7 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows()[0].slice(0, 2)).toEqual(['—', 'tanf, ssi']);
+      expect(cellRows()[0].slice(0, 2)).toEqual(['—', bullets('tanf', 'ssi')]);
     });
   });
 

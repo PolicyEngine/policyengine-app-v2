@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import ValueInput from '@/components/flagship/reform/ValueInput';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { bullets, shownText } from '@/tests/fixtures/components/flagship/bulletedLists';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import type { ValuesList } from '@/types/subIngredients/valueInterval';
@@ -256,6 +257,35 @@ describe('ValueInput for a list of names', () => {
 
     await user.click(ssi);
     expect(onCommit).toHaveBeenLastCalledWith(['tanf']);
+  });
+
+  test("given several options the model can't calculate on their own then the reason lists them, one a row", () => {
+    seedVariables();
+    // With TANF gone, only names the model can't calculate on their own would be left.
+    const param = {
+      ...categoricalEligibility(),
+      parameter: 'gov.irs.social_security.taxability.income.revoked_deductions',
+    };
+    const list = ['puerto_rico_income', 'us_bonds_for_higher_ed', 'tanf'];
+    render(<Harness param={param} initial={list} onCommit={vi.fn()} />);
+
+    const refused = [
+      "Keep at least one option besides these. The model can't calculate this list with only these options:",
+      bullets(
+        'puerto_rico_income',
+        'qualified_adoption_assistance_expense',
+        'specified_possession_income',
+        'taxable_social_security',
+        'us_bonds_for_higher_ed'
+      ),
+    ].join('\n');
+    const tanf = screen.getByRole('checkbox', { name: 'TANF' });
+    expect(tanf).toBeDisabled();
+    expect(tanf.closest('label')?.title).toBe(`tanf\n${refused}`);
+    const hint = document.getElementById(
+      screen.getByRole('group').getAttribute('aria-describedby') ?? ''
+    );
+    expect(shownText(hint!)).toBe(refused);
   });
 
   test('given a saved-only name is unticked then it stays visible so it can be re-ticked', async () => {

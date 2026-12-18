@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { listWords, nameLabeler, namesOfList } from '@/libs/flagship/nameLabels';
+import { blocksText, listWords, nameLabeler, namesOfList } from '@/libs/flagship/nameLabels';
 
 /** Variables as both APIs shape them: a label, and an enum's values with theirs. */
 const VARIABLES = {
@@ -82,17 +82,42 @@ describe('namesOfList', () => {
   });
 });
 
+describe('blocksText', () => {
+  test('given lists under headings then each option has a row of its own after a dot, as hover text', () => {
+    expect(
+      blocksText([
+        { heading: 'Removes from 2026', labels: ['SSI', 'TANF'] },
+        { heading: 'Adds from 2026', labels: ['State program'] },
+      ])
+    ).toBe('Removes from 2026\n• SSI\n• TANF\nAdds from 2026\n• State program');
+  });
+
+  test('given a list with no heading then its options alone, and None for an empty one', () => {
+    expect(blocksText([{ labels: ['SSI', 'TANF'] }])).toBe('• SSI\n• TANF');
+    expect(blocksText([{ labels: [] }])).toBe('None');
+  });
+});
+
 describe('listWords', () => {
   test('given a list then it and its change read by label', () => {
     const words = listWords(VARIABLES, {
       '2009-01-01': ['ssi', 'is_tanf_non_cash_eligible', 'tanf'],
     });
 
-    expect(words.listText(['ssi', 'tanf'])).toBe('SSI, TANF');
-    expect(words.listText([])).toBe('None');
-    expect(words.changeText(['ssi', 'is_tanf_non_cash_eligible', 'tanf'], ['ssi', 'tanf'])).toBe(
-      'removes Eligibility for TANF non-cash benefit'
-    );
+    expect(words.labels(['ssi', 'tanf'])).toEqual(['SSI', 'TANF']);
+    expect(words.labels([])).toEqual([]);
+    expect(
+      words.change(['ssi', 'is_tanf_non_cash_eligible', 'tanf'], ['ssi', 'tanf', 'state_program'])
+    ).toEqual([
+      { heading: 'Removes', labels: ['Eligibility for TANF non-cash benefit'] },
+      { heading: 'Adds', labels: ['state_program'] },
+    ]);
+  });
+
+  test('given a list that keeps every name then its change is empty', () => {
+    const words = listWords(VARIABLES, { '2009-01-01': ['ssi', 'tanf'] });
+
+    expect(words.change(['ssi', 'tanf'], ['tanf', 'ssi'])).toEqual([]);
   });
 
   test('given a list that holds a name twice then it and its change name it once', () => {
@@ -100,9 +125,11 @@ describe('listWords', () => {
     const currentLaw = ['ssi', 'tanf', 'tanf'];
     const words = listWords(VARIABLES, { '2009-01-01': currentLaw });
 
-    expect.soft(words.listText(currentLaw)).toBe('SSI, TANF');
-    expect.soft(words.changeText(currentLaw, ['ssi'])).toBe('removes TANF');
-    expect.soft(words.changeText(['ssi'], currentLaw)).toBe('adds TANF');
+    expect.soft(words.labels(currentLaw)).toEqual(['SSI', 'TANF']);
+    expect
+      .soft(words.change(currentLaw, ['ssi']))
+      .toEqual([{ heading: 'Removes', labels: ['TANF'] }]);
+    expect.soft(words.change(['ssi'], currentLaw)).toEqual([{ heading: 'Adds', labels: ['TANF'] }]);
   });
 
   test("given a reform's name current law lacks then the rule reads it with current law's names", () => {

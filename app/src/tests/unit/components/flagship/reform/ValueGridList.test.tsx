@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import ValueGrid from '@/components/flagship/reform/ValueGrid';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { bullets, shownText } from '@/tests/fixtures/components/flagship/bulletedLists';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
@@ -361,12 +362,49 @@ describe('ValueGrid with a list of names', () => {
       />
     );
 
-    expect(
-      screen.getAllByText('SSI, Eligibility for TANF non-cash benefit, TANF').length
-    ).toBeGreaterThan(0);
+    const currentLaw = bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF');
+    const lawRow = screen.getByRole('rowheader', { name: 'Current law' }).closest('tr')!;
+    expect(within(lawRow).getAllByRole('cell').map(shownText)).toEqual([currentLaw, currentLaw]);
     expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
-    for (const element of document.querySelectorAll('[title]')) {
-      expect(element.getAttribute('title')).not.toMatch(/ssi, is_tanf_non_cash_eligible/);
-    }
+    const hoverTexts = [...document.querySelectorAll('td[title]')].map((cell) =>
+      cell.getAttribute('title')
+    );
+    expect(hoverTexts).toEqual([`Current law:\n${currentLaw}`, `Current law:\n${currentLaw}`]);
+  });
+
+  test('given a breakdown of lists then a changed cell lists current law under it, and an unchanged one keeps no room for it', () => {
+    seedLabels();
+    const region = (name: string) => `gov.test.region.${name}`;
+    const parameters = Object.fromEntries(
+      ['NORTH', 'SOUTH'].map((name) => [
+        region(name),
+        { ...PARAMETERS[SNAP_PATH], parameter: region(name), label: name },
+      ])
+    ) as unknown as ParameterMetadataCollection;
+
+    render(
+      <ValueGrid
+        members={[
+          { path: region('NORTH'), label: 'North' },
+          { path: region('SOUTH'), label: 'South' },
+        ]}
+        years={[2026]}
+        openEnded
+        parameters={parameters}
+        valueAt={(path) => (path === region('NORTH') ? ['ssi', 'tanf'] : SNAP_PROGRAMS)}
+        baselineAt={() => SNAP_PROGRAMS}
+        onChange={vi.fn()}
+        focusedPath={region('NORTH')}
+        onFocus={vi.fn()}
+      />
+    );
+
+    const cellOf = (name: string) => screen.getByLabelText(`${name}, 2026`).closest('td')!;
+    const changedCell = within(cellOf('North'));
+    expect(changedCell.getByText('Baseline:')).toBeInTheDocument();
+    expect(shownText(changedCell.getByRole('list'))).toBe(
+      bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')
+    );
+    expect(within(cellOf('South')).queryByRole('list', { hidden: true })).not.toBeInTheDocument();
   });
 });
