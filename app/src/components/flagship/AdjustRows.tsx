@@ -433,6 +433,14 @@ function AdjustRow({
 }
 
 /**
+ * Whether AdjustRowList ends in a row, which draws its own bottom border.
+ * The restore button and the "All … removed" text draw none.
+ */
+export function adjustListEndsInRow(rows: AdjustRowsState) {
+  return rows.active.length > 0 && rows.removed.size === 0;
+}
+
+/**
  * The rows still in, what to say once all are removed, and the way to
  * bring removed ones back.
  */

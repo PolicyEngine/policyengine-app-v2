@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   IconChartBar,
   IconChevronDown,
@@ -50,7 +50,12 @@ import { getLastSupportedYear } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
-import { AdjustRowList, useAdjustRows, type AdjustRowsState } from './AdjustRows';
+import {
+  adjustListEndsInRow,
+  AdjustRowList,
+  useAdjustRows,
+  type AdjustRowsState,
+} from './AdjustRows';
 import ProvisionSkeleton from './ProvisionSkeleton';
 import PopulationPicker from './reform/PopulationPicker';
 import SidePanel from './SidePanel';
@@ -373,7 +378,7 @@ function AdjustPanel({
 
   return (
     <SidePanel
-      title="Adjust parameters"
+      title="Modify reform"
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
     >
@@ -426,37 +431,50 @@ function AdjustPanel({
             </SelectContent>
           </Select>
         </label>
-        {/* With none, model assumptions are added in Build's assumptions panel. */}
-        {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
+      </div>
+      {/* The reform's changes, a subsection of Modify reform under its fields. */}
+      <AdjustSubsection
+        title="Adjust parameters"
+        borderBelow={loading || !adjustListEndsInRow(provisionRows)}
+      >
+        {loading ? (
+          <div style={{ padding: `0 ${spacing.lg}` }}>
+            <ProvisionSkeleton count={active.length} />
+          </div>
+        ) : (
+          <AdjustRowList
+            rows={provisionRows}
+            countryId={countryId}
+            noun="provision"
+            allRemoved="All provisions removed — restore some to recompute."
+            runYear={runYear}
+          />
+        )}
+      </AdjustSubsection>
+      {/* With none, model assumptions are added in Build's assumptions panel. */}
+      {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
+        <div
+          style={{
+            padding: `${spacing.md} ${spacing.lg}`,
+            borderBottom: `1px solid ${colors.border.light}`,
+          }}
+        >
           <button
             type="button"
             onClick={addAssumptionsInBuild}
             disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
-            // Boxed like the population and years pickers above it.
-            className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:self-start tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
+            // Boxed like the population and years pickers, the panel's width.
+            className="tw:flex tw:h-11 tw:w-full tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
             style={{
               gap: spacing.xs,
               fontFamily: typography.fontFamily.primary,
-              color: colors.text.secondary,
+              color: colors.text.primary,
             }}
           >
             Add model assumptions
             <IconPlus size={16} aria-hidden />
           </button>
-        )}
-      </div>
-      {loading ? (
-        <div style={{ padding: `0 ${spacing.lg}` }}>
-          <ProvisionSkeleton count={active.length} />
         </div>
-      ) : (
-        <AdjustRowList
-          rows={provisionRows}
-          countryId={countryId}
-          noun="provision"
-          allRemoved="All provisions removed — restore some to recompute."
-          runYear={runYear}
-        />
       )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
         <AssumptionsSection
@@ -529,10 +547,59 @@ function AdjustPanel({
 }
 
 /**
- * The report's model assumptions, under its reform's changes and like
- * them: one row each, edited and removed the same way, with the name they
- * are saved under. Its header collapses it and counts those that differ
- * from current law. New ones are added in Build.
+ * A fixed subsection holding a list of rows: "Adjust parameters" in Modify
+ * reform, "Adjust assumptions" in Model assumptions. Nothing closes it. Its
+ * heading is a small uppercase label, as SidePanel draws a kicker, so it
+ * reads as part of the panel or section above it rather than as a header of
+ * its own. A row draws its own bottom border, so the subsection draws one
+ * only when asked: when it doesn't end in a row (while loading, or ending in
+ * the restore button or the "All … removed" text).
+ */
+function AdjustSubsection({
+  title,
+  borderAbove = false,
+  borderBelow = false,
+  children,
+}: {
+  title: string;
+  borderAbove?: boolean;
+  borderBelow?: boolean;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  const border = `1px solid ${colors.border.light}`;
+  return (
+    <section
+      aria-labelledby={titleId}
+      style={{
+        borderTop: borderAbove ? border : undefined,
+        borderBottom: borderBelow ? border : undefined,
+      }}
+    >
+      <Text
+        id={titleId}
+        style={{
+          padding: `${spacing.md} ${spacing.lg} 0`,
+          fontSize: typography.fontSize.xs,
+          textTransform: 'uppercase',
+          letterSpacing: '0.06em',
+          color: colors.text.secondary,
+          fontWeight: typography.fontWeight.semibold,
+        }}
+      >
+        {title}
+      </Text>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * The report's model assumptions, under Modify reform's Adjust parameters
+ * and like them: one row each, edited and removed the same way, in a fixed
+ * subsection, Adjust assumptions, under the name they are saved under. Its
+ * header collapses it and counts those that differ from current law. New
+ * ones are added in Build.
  */
 function AssumptionsSection({
   rows,
@@ -552,8 +619,13 @@ function AssumptionsSection({
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
+  // Open and ending in a row, the section leaves the border under it to that row.
+  const endsInRow = open && !loading && adjustListEndsInRow(rows);
   return (
-    <section aria-labelledby={titleId} style={{ borderBottom: `1px solid ${colors.border.light}` }}>
+    <section
+      aria-labelledby={titleId}
+      style={{ borderBottom: endsInRow ? undefined : `1px solid ${colors.border.light}` }}
+    >
       <div
         style={{
           display: 'flex',
@@ -616,7 +688,8 @@ function AssumptionsSection({
               onChange={(event) => onNameChange(event.target.value)}
             />
           </label>
-          <div style={{ borderTop: `1px solid ${colors.border.light}` }}>
+          {/* The last row or the section around it draws the border under it. */}
+          <AdjustSubsection title="Adjust assumptions" borderAbove>
             {loading ? (
               <div style={{ padding: `0 ${spacing.lg}` }}>
                 <ProvisionSkeleton count={rows.active.length} />
@@ -629,7 +702,7 @@ function AssumptionsSection({
                 allRemoved="All model assumptions removed: a recompute runs without them."
               />
             )}
-          </div>
+          </AdjustSubsection>
         </>
       )}
     </section>
