@@ -31,7 +31,7 @@ export const decorators = [
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
         <AppProvider mode="website">
-          <MemoryRouter initialEntries={['/us/reports']}>
+          <MemoryRouter initialEntries={['/us/reforms?filter=yours']}>
             <Routes>
               <Route path="/:countryId/*" element={<Story />} />
             </Routes>

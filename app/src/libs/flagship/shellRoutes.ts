@@ -1,9 +1,10 @@
 /**
  * The app v3 pages: Build, Reforms, a report and a bill report (and the
- * Ask redirect), under a country (`/us/build`, `/uk/report/bill/abc`).
- * With the flagship flag on, the shell also hosts the legacy v2 pages
- * (`/us/report-output/…`, `/us/reports`, `/us/policies` …); those are not
- * v3 pages and keep their own layout.
+ * paused Ask page's address), under a country (`/us/build`,
+ * `/uk/report/bill/abc`). App v2's pages, which E3 · 3 deletes, are not app
+ * v3 pages and keep their own layout; every app v2 address redirects to
+ * app v3 (next.config.ts), so one shows only for an address the redirects
+ * don't match.
  */
 const FLAGSHIP_PAGE_PATH = /^\/[^/]+\/(?:build|reforms|ask|report\/[^/]+)(?:[/?#]|$)/;
 

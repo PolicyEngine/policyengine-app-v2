@@ -32,7 +32,7 @@ PolicyEngine builds open-source infrastructure for evidence-based policy analysi
 
 ### Policy understanding
 
-[PolicyEngine's calculator](https://app.policyengine.org/us/reports) lets anyone see how taxes and benefits affect their specific situation—and how proposed reforms would change it.
+[PolicyEngine's calculator](https://app.policyengine.org/us/reforms?filter=yours) lets anyone see how taxes and benefits affect their specific situation—and how proposed reforms would change it.
 
 ![PolicyEngine calculator showing Nebraska EITC analysis](/assets/posts/us-giving-tuesday-2025/policyengine-calculator.webp)
 

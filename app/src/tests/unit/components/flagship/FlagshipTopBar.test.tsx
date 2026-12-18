@@ -273,7 +273,7 @@ describe('FlagshipTopBar', () => {
       );
     });
 
-    // The UK calculator uses this bar once NEXT_PUBLIC_FLAGSHIP_SHELL_UK is "true".
+    // The UK calculator uses this bar too.
     test('given the UK then UK CliffWatch links its page on the website', async () => {
       // Given
       renderTopBar('uk');

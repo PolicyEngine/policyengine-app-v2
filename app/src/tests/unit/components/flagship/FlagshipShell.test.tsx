@@ -5,10 +5,10 @@ import SidePanel from '@/components/flagship/SidePanel';
 import { clearDraftReform } from '@/libs/draftReform';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 
-/** The v3 pages, which get the phone layout. */
+/** The app v3 pages, which get the phone layout. */
 const FLAGSHIP_PATHS = ['/us/build', '/us/reforms', '/us/report/abc123', '/uk/report/bill/hr-1'];
 
-/** The legacy v2 pages the shell also hosts while the flag is on. */
+/** App v2's pages, which the shell hosts until E3 · 3 deletes them. */
 const LEGACY_PATHS = [
   '/us/report-output/abc123',
   '/us/report-output/abc123/overview',
