@@ -51,7 +51,7 @@ describe('useNameLabels with v3 on the v2 routes', () => {
   });
 
   test("given a page that loaded API v1's metadata then the labels are ready at once, from its variables", () => {
-    // Given: app v2's pages load API v1's metadata whatever V3_API_ROUTES is.
+    // Given: API v1's metadata, which holds every variable's label.
     seedMetadata({
       countryId: 'us',
       parameters: {},

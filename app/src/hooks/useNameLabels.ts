@@ -26,11 +26,10 @@ export interface NameLabels {
  * The one source of words for the names in a list: each name's label, a
  * list as text, and a change as text ("removes …; adds …").
  *
- * It waits on `useV3Variables` only on a page that loaded API v2's
- * metadata (`state.metadata.routes` is 'v2'). App v2's pages load API v1's
- * metadata whatever `V3_API_ROUTES` is, so there it reads
- * `state.metadata.variables` and doesn't wait: `useV3Variables` would stay
- * 'loading' there at 'v2'.
+ * It waits on `useV3Variables` only once API v2's metadata has loaded
+ * (`state.metadata.routes` is 'v2'): that holds no variables, so their
+ * labels come in a request of their own. API v1's metadata holds every
+ * variable, so there the labels are in `state.metadata.variables` already.
  */
 export function useNameLabels(): NameLabels {
   const routes = useSelector((state: RootState) => state.metadata.routes);
