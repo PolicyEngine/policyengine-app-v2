@@ -81,6 +81,30 @@ export interface PolicyEngineApiClient {
     country: Country,
     options?: RequestOptions,
   ): Promise<Result>;
+  getVariables(country: Country, options?: RequestOptions): Promise<unknown>;
+  getParameterChildren(
+    country: Country,
+    parentPath: string,
+    options?: RequestOptions,
+  ): Promise<unknown>;
+  getParameters(
+    country: Country,
+    names: readonly string[],
+    options?: RequestOptions,
+  ): Promise<unknown>;
+  getDynamicParameters(
+    country: Country,
+    options?: RequestOptions,
+  ): Promise<unknown>;
+  getParameterSearchFile(
+    country: Country,
+    options?: RequestOptions,
+  ): Promise<unknown>;
+}
+
+/** The five catalog reads' placeholder. */
+async function notImplemented(): Promise<unknown> {
+  throw new PolicyEngineApiError("Not implemented.", null);
 }
 
 function retryAfterSeconds(response: Response): number | null {
@@ -428,5 +452,11 @@ export function createPolicyEngineApiClient(
         undefined,
         options.signal,
       ),
+
+    getVariables: notImplemented,
+    getParameterChildren: notImplemented,
+    getParameters: notImplemented,
+    getDynamicParameters: notImplemented,
+    getParameterSearchFile: notImplemented,
   };
 }
