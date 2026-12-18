@@ -58,14 +58,6 @@ export function downloadCsv(data: CsvData, filename: string): void {
 }
 
 /**
- * Default Plotly chart configuration
- */
-export const DEFAULT_CHART_CONFIG = {
-  displayModeBar: false,
-  responsive: true,
-};
-
-/**
  * Calculate responsive chart height with min/max constraints
  * @param viewportHeight - Current viewport height in pixels
  * @param mobile - Whether the chart is being rendered on mobile

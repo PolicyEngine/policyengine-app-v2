@@ -12,18 +12,6 @@ export interface ModifiedParam {
 }
 
 /**
- * Props for PolicyCreationHeader component
- */
-export interface PolicyCreationHeaderProps {
-  policyLabel: string;
-  isEditingLabel: boolean;
-  modificationCount: number;
-  onLabelChange: (label: string) => void;
-  onEditingChange: (editing: boolean) => void;
-  onClose: () => void;
-}
-
-/**
  * Props for ChangesCard component
  */
 export interface ChangesCardProps {
