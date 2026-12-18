@@ -76,7 +76,7 @@ function meReads() {
   );
 }
 
-describe('the v3 top bar without sign-in', () => {
+describe('the app v3 top bar without sign-in', () => {
   test('given the v3 top bar outside the workspace (no auth provider) then it has no sign-in control', () => {
     // When
     render(<FlagshipTopBar />);
