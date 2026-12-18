@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconChevronDown, IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
-import ListChangeText, { listChangeLines, ListText } from '@/components/flagship/ListChangeText';
+import ListChangeText, { listChangeBlocks, ListText } from '@/components/flagship/ListChangeText';
 import { colors, spacing, typography } from '@/designTokens';
 import { useNameLabels } from '@/hooks/useNameLabels';
 import {
@@ -21,11 +21,12 @@ import {
 } from '@/libs/draftReform';
 import { clearProvisionFocus, useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
 import { provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
+import { blocksText, NO_CHANGE } from '@/libs/flagship/nameLabels';
 import { nameListChangeStartYear } from '@/libs/flagship/nameList';
 import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
-import { formatCurrentLaw, formatValue, isNameList } from '@/utils/parameterValues';
+import { formatCurrentLaw, formatValue, isNameList, nameListCount } from '@/utils/parameterValues';
 import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
 import ProvisionDetails from './ProvisionDetails';
 import ValueInput, { NO_LIMIT } from './ValueInput';
@@ -42,15 +43,27 @@ interface DraftRow {
 // of its own under the name, so the name keeps the row's width.
 export const ROW_GRID =
   'tw:grid tw:items-center tw:gap-3 tw:@max-[480px]:gap-y-2 tw:grid-cols-[minmax(0,1fr)_auto] tw:@min-[480px]:grid-cols-[minmax(0,1fr)_150px_64px] tw:@min-[640px]:grid-cols-[minmax(0,1fr)_110px_150px_136px_64px]';
+/**
+ * The same columns for a table that holds a list, whose options show a
+ * row each: on a wide table, current law and the new value take a share of
+ * its width, so most options fit on one row.
+ */
+const LIST_ROW_GRID =
+  'tw:grid tw:gap-3 tw:@max-[480px]:gap-y-2 tw:grid-cols-[minmax(0,1fr)_auto] tw:@min-[480px]:grid-cols-[minmax(0,1fr)_45%_64px] tw:@min-[640px]:grid-cols-[minmax(0,1fr)_110px_150px_136px_64px] tw:@min-[800px]:grid-cols-[minmax(0,1fr)_22%_26%_136px_64px]';
 export const WIDE_ONLY = 'tw:hidden tw:@min-[640px]:block';
 /** The value cell, under the name across the row on a phone's table. */
 export const VALUE_CELL = 'tw:min-w-0 tw:@max-[480px]:col-span-2 tw:@max-[480px]:row-start-2';
 /** The row's own buttons, beside the name on a phone's table, a fingertip each. */
 export const ACTIONS_CELL = 'tw:@max-[480px]:col-start-2 tw:@max-[480px]:row-start-1';
+/** In a table that holds a list, a number's or switch's box keeps the size it has in any other. */
+const VALUE_BOX_SIZE = 'tw:@min-[480px]:max-w-[150px]';
 const ROW_BUTTON =
   'tw:@max-[480px]:size-10 tw:@max-[480px]:items-center tw:@max-[480px]:justify-center';
 
-/** One line, cut with an ellipsis: list values run to dozens of names. */
+/** A breakdown's row names the changes of this many of its lists; its details show them all. */
+const SHOWN_LIST_MEMBERS = 3;
+
+/** One row of text, ending with an ellipsis where it doesn't fit. */
 const truncate: React.CSSProperties = {
   minWidth: 0,
   overflow: 'hidden',
@@ -127,11 +140,14 @@ function SummaryButton({
   children,
   title,
   accent,
+  bulleted = false,
   onClick,
 }: {
   children: React.ReactNode;
   title?: string;
   accent: boolean;
+  /** It shows lists, an option a row: it takes the rows they need. */
+  bulleted?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -141,7 +157,7 @@ function SummaryButton({
       title={title}
       className="tw:cursor-pointer tw:underline-offset-2 tw:hover:underline"
       style={{
-        ...truncate,
+        ...(bulleted ? undefined : truncate),
         display: 'block',
         maxWidth: '100%',
         padding: 0,
@@ -197,44 +213,52 @@ export default function DraftTable({
     (provisionChanged(provision) ? provisionValueInYear(provision, year, draft.countryId) : null) ??
     currentLawInYear(provision);
   const nameLabels = useNameLabels();
-  // A value with no limit reads as such, not as the text "Infinity"; a
-  // list of names by its labels.
+  // A value as text: one with no limit reads as such, not as "Infinity",
+  // and a list, for hover text, an option a row by label.
   const formatRowValue = (value: unknown, unit: string | null, path?: string) =>
     isNameList(value)
       ? nameLabels.status === 'ready'
-        ? nameLabels.forList(path, value).listText(value)
+        ? blocksText([{ labels: nameLabels.forList(path, value).labels(value) }])
         : ''
       : isUnlimitedValue(value)
         ? NO_LIMIT
         : formatCurrentLaw(value, unit);
-  /** A list's change in words (see ListChangeText), once the labels are in. */
-  const listChangeSummary = (provision: DraftProvision): string => {
+  /** A list's change as hover text (see ListChangeText), once the labels are in. */
+  const listChangeHoverText = (provision: DraftProvision): string => {
+    if (nameLabels.status !== 'ready') {
+      return '';
+    }
     const intervals = provisionIntervals(provision);
-    return nameLabels.status === 'ready'
-      ? listChangeLines(
-          intervals,
-          parameters?.[provision.path]?.values,
-          provision.baselineValue,
-          nameLabels.forList(provision.path, ...intervals.map((interval) => interval.value)),
-          draft.countryId
-        ).join('; ')
-      : '';
-  };
-  /** A list's value in the row, which opens it: its change, or its names. */
-  const listSummary = (provision: DraftProvision) => {
-    const inYear = valueInYear(provision);
-    return provisionChanged(provision) ? (
-      <ListChangeText
-        path={provision.path}
-        intervals={provisionIntervals(provision)}
-        baselineValue={provision.baselineValue}
-      />
-    ) : isNameList(inYear) ? (
-      <ListText path={provision.path} list={inYear} />
-    ) : (
-      formatRowValue(inYear, provision.unit, provision.path)
+    const blocks = listChangeBlocks(
+      intervals,
+      parameters?.[provision.path]?.values,
+      provision.baselineValue,
+      nameLabels.forList(provision.path, ...intervals.map((interval) => interval.value)),
+      draft.countryId
     );
+    return blocks.length > 0 ? blocksText(blocks) : NO_CHANGE;
   };
+  /** What the reform does to a list, an option a row. The row opens to all of them. */
+  const listChange = (provision: DraftProvision) => (
+    <ListChangeText
+      path={provision.path}
+      intervals={provisionIntervals(provision)}
+      baselineValue={provision.baselineValue}
+      rest="text"
+    />
+  );
+  /**
+   * A list, an option a row by label; in an open row, whose details show
+   * its options, how many there are.
+   */
+  const listOptions = (provision: DraftProvision, value: unknown, open: boolean) =>
+    !isNameList(value) ? (
+      formatRowValue(value, provision.unit, provision.path)
+    ) : open ? (
+      nameListCount(value)
+    ) : (
+      <ListText path={provision.path} list={value} rest="text" />
+    );
 
   // Groups depend only on which parameters are in the draft — not on
   // their values — so typing a value never re-scans the index.
@@ -344,6 +368,11 @@ export default function DraftTable({
 
   useLayoutEffect(applyPendingFocus);
 
+  const isList = (provision: DraftProvision) =>
+    isNameList(provision.baselineValue) || isNameList(provision.value);
+  const holdsLists = changes.some(isList);
+  const rowGrid = holdsLists ? LIST_ROW_GRID : ROW_GRID;
+
   const headerCell: React.CSSProperties = {
     fontSize: typography.fontSize.xs,
     fontWeight: typography.fontWeight.medium,
@@ -362,7 +391,7 @@ export default function DraftTable({
       }}
     >
       <div
-        className={ROW_GRID}
+        className={`${rowGrid} tw:items-center`}
         style={{
           padding: `${spacing.sm} ${spacing.lg}`,
           borderBottom: `1px solid ${colors.border.light}`,
@@ -403,11 +432,11 @@ export default function DraftTable({
         const param = lone ? parameters?.[lone.path] : undefined;
         const changed = row.provisions.filter(provisionChanged).map((provision) => {
           const summary = summarize(provision, draft.countryId);
-          if (!isNameList(provision.baselineValue) && !isNameList(provision.value)) {
+          if (!isList(provision)) {
             return { provision, ...summary };
           }
-          // A list reads as what it removes, by label, not as its codes; a
-          // change from one year on, as from that year (see listsFromYear).
+          // A list reads as what it removes and adds, by label; a change
+          // from one year on, as from that year (see listsFromYear).
           const startYear = nameListChangeStartYear(
             provisionIntervals(provision),
             parameters?.[provision.path]?.values,
@@ -417,17 +446,43 @@ export default function DraftTable({
           return {
             provision,
             ...summary,
-            value: listChangeSummary(provision),
+            value: listChangeHoverText(provision),
             ...(startYear === null ? {} : { when: `from ${startYear}`, whenFull: undefined }),
           };
         });
-        const list = lone ? isNameList(lone.baselineValue) || isNameList(lone.value) : false;
+        const list = lone ? isList(lone) : false;
+        // Its changes are to lists: they show an option a row, not in one row of text.
+        const listChanges = changed.some(({ provision }) => isList(provision));
+        // An open list's options are in its details; its row keeps only a change.
+        const bulleted = listChanges || (list && !open);
         // A breakdown names each changed member and its new value.
         const memberLabel = (path: string) =>
           row.group?.members.find((member) => member.path === path)?.label ?? path;
         const groupSummary = changed
-          .map(({ provision, value }) => `${memberLabel(provision.path)} ${value}`)
-          .join(' · ');
+          .map(
+            ({ provision, value }) =>
+              `${memberLabel(provision.path)}${isList(provision) ? '\n' : ' '}${value}`
+          )
+          .join(listChanges ? '\n' : ' · ');
+        const listGroupSummary = listChanges && (
+          <span style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+            {changed.slice(0, SHOWN_LIST_MEMBERS).map(({ provision, value }) => (
+              <span key={provision.path} style={{ display: 'block' }}>
+                {isList(provision) ? (
+                  <>
+                    <span style={{ display: 'block' }}>{memberLabel(provision.path)}</span>
+                    {listChange(provision)}
+                  </>
+                ) : (
+                  `${memberLabel(provision.path)} ${value}`
+                )}
+              </span>
+            ))}
+            {changed.length > SHOWN_LIST_MEMBERS && (
+              <span>{`and ${changed.length - SHOWN_LIST_MEMBERS} more`}</span>
+            )}
+          </span>
+        );
         const whens = [...new Set(changed.map(({ when }) => when))];
         const when = whens.length === 1 ? whens[0] : whens.length > 1 ? 'mixed dates' : '';
         const whenTitle =
@@ -441,7 +496,7 @@ export default function DraftTable({
             {/* A mouse shortcut: the name and the arrow are the row's keyboard controls. */}
             {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
             <div
-              className={`${ROW_GRID} tw:cursor-pointer ${open ? '' : 'tw:hover:bg-gray-50'}`}
+              className={`${rowGrid} ${bulleted ? 'tw:items-start' : 'tw:items-center'} tw:cursor-pointer ${open ? '' : 'tw:hover:bg-gray-50'}`}
               onClick={onRowClick(row.key)}
               style={{
                 padding: `${spacing.sm} ${spacing.lg}`,
@@ -486,30 +541,31 @@ export default function DraftTable({
                     className={WIDE_ONLY}
                     title={baselineText}
                     style={{
-                      ...truncate,
+                      ...(list ? { minWidth: 0 } : truncate),
                       fontSize: typography.fontSize.sm,
                       color: colors.text.secondary,
                     }}
                   >
-                    {list && isNameList(currentLawInYear(lone)) ? (
-                      <ListText path={lone.path} list={currentLawInYear(lone)} />
-                    ) : (
-                      baselineText
-                    )}
+                    {list ? listOptions(lone, currentLawInYear(lone), open) : baselineText}
                   </span>
 
-                  <div className={VALUE_CELL}>
+                  <div
+                    className={holdsLists && !list ? `${VALUE_CELL} ${VALUE_BOX_SIZE}` : VALUE_CELL}
+                  >
                     {open || list ? (
                       // A list's checklist is too tall for the row: its details edit it.
                       <SummaryButton
                         onClick={() => toggle(row.key, true)}
                         title={changed[0]?.value || undefined}
                         accent={changed.length > 0}
+                        bulleted={bulleted}
                       >
-                        {list
-                          ? listSummary(lone)
-                          : changed[0]?.value ||
-                            formatRowValue(valueInYear(lone), lone.unit, lone.path)}
+                        {!list
+                          ? changed[0]?.value ||
+                            formatRowValue(valueInYear(lone), lone.unit, lone.path)
+                          : changed.length > 0
+                            ? listChange(lone)
+                            : listOptions(lone, valueInYear(lone), open)}
                       </SummaryButton>
                     ) : !isEditableValue(lone.baselineValue) ? (
                       // Only numbers, switches and lists of names can be offered;
@@ -587,8 +643,9 @@ export default function DraftTable({
                       onClick={() => toggle(row.key, true)}
                       title={groupSummary || undefined}
                       accent={changed.length > 0}
+                      bulleted={bulleted}
                     >
-                      {groupSummary || 'No values changed yet'}
+                      {listGroupSummary || groupSummary || 'No values changed yet'}
                     </SummaryButton>
                   </div>
                 </>

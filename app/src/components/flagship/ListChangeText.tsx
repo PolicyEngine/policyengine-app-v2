@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
 import { useSelector } from 'react-redux';
+import BulletedLists from '@/components/flagship/BulletedLists';
 import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
 import { FOREVER } from '@/constants';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useNameLabels, type ListWords } from '@/hooks/useNameLabels';
 import { dayLabel } from '@/libs/flagship/draftLabels';
+import { NO_CHANGE, type NameBlock } from '@/libs/flagship/nameLabels';
 import { nameListChangePeriods, type NameListChangePeriod } from '@/libs/flagship/nameList';
 import type { RootState } from '@/store';
 import type { ValueInterval, ValuesList } from '@/types/subIngredients/valueInterval';
@@ -11,101 +14,125 @@ import type { ValueInterval, ValuesList } from '@/types/subIngredients/valueInte
 const isYearStart = (date: string) => date.endsWith('-01-01');
 const isYearEnd = (date: string) => date.endsWith('-12-31');
 
-/** A period's change in words: "removes SSI from 2026", "removes SSI, 2026 to 2028". */
-export function listChangePeriodText(
-  period: NameListChangePeriod,
-  words: ListWords,
-  countryId: string
-): string {
-  const change = words.changeText(period.baseline, period.value);
+/** When a period's change applies: "from 2026", "from 2026 to 2028", "in 2027". */
+function periodText(period: NameListChangePeriod, countryId: string): string {
   const start = isYearStart(period.startDate)
     ? period.startDate.slice(0, 4)
     : dayLabel(period.startDate, countryId);
   if (period.endDate === FOREVER) {
-    return `${change} from ${start}`;
+    return `from ${start}`;
   }
   const end = isYearEnd(period.endDate)
     ? period.endDate.slice(0, 4)
     : dayLabel(period.endDate, countryId);
-  return start === end ? `${change} in ${start}` : `${change}, ${start} to ${end}`;
+  return start === end ? `in ${start}` : `from ${start} to ${end}`;
 }
 
 /**
- * A reform's list compared with current law, period by period, in words:
- * at each date where either changes, from the reform's first interval on,
- * with neighbouring dates that change it the same way joined.
+ * A reform's list compared with current law, period by period: what it
+ * removes and adds at each date where either changes, from the reform's
+ * first interval on, with neighbouring dates that change it the same way
+ * joined. Empty when it changes nothing.
  */
-export function listChangeLines(
+export function listChangeBlocks(
   intervals: readonly ValueInterval[],
   values: ValuesList | undefined | null,
   baselineValue: unknown,
   words: ListWords,
   countryId: string
-): string[] {
-  const periods = nameListChangePeriods(intervals, values, baselineValue);
-  return periods.length > 0
-    ? periods.map((period) => listChangePeriodText(period, words, countryId))
-    : ['no change'];
+): NameBlock[] {
+  return nameListChangePeriods(intervals, values, baselineValue).flatMap((period) =>
+    words.change(period.baseline, period.value, periodText(period, countryId))
+  );
 }
 
+/** Where a long list's button can't go, inside another button, `rest` is 'text' (see BulletedLists). */
+type Rest = 'button' | 'text';
+
 /**
- * What a reform does to a list, by label: "removes Eligibility for TANF
- * non-cash benefit from 2026", a line for each period it changes the list
- * differently. On API v2 it waits for the labels, and says so if they fail.
- * Current law's dated values come from the metadata store, which every
- * page that shows it loads; without them, `baselineValue` holds throughout.
+ * What a reform does to a list, by label: "Removes from 2026", then each
+ * option it removes in a row of its own, for each period it changes the
+ * list differently. On API v2 it waits for the labels, and says so if they
+ * fail. Current law's dated values come from the metadata store, which
+ * every page that shows it loads; without them, `baselineValue` holds
+ * throughout.
  */
 export default function ListChangeText({
   path,
   intervals,
   baselineValue,
+  rest,
 }: {
   path: string;
   /** The reform's dated lists. */
   intervals: readonly ValueInterval[];
   baselineValue?: unknown;
+  rest?: Rest;
 }) {
   const countryId = useCurrentCountry();
-  const labels = useNameLabels();
   const values = useSelector((state: RootState) => state.metadata.parameters?.[path]?.values);
-  if (labels.status === 'loading') {
-    return <VariableNamesLoading />;
-  }
-  if (labels.status === 'error') {
-    return <VariableNamesFailed onRetry={labels.retry} />;
-  }
-  const words = labels.forList(path, ...intervals.map((interval) => interval.value));
-  const lines = listChangeLines(intervals, values, baselineValue, words, countryId);
-  return lines.length === 1 ? (
-    <>{lines[0]}</>
-  ) : (
-    <>
-      {lines.map((line) => (
-        <span key={line} style={{ display: 'block' }}>
-          {line}
-        </span>
-      ))}
-    </>
+  return (
+    <WithListWords path={path} lists={intervals.map((interval) => interval.value)}>
+      {(words) => {
+        const blocks = listChangeBlocks(intervals, values, baselineValue, words, countryId);
+        return blocks.length > 0 ? <BulletedLists blocks={blocks} rest={rest} /> : NO_CHANGE;
+      }}
+    </WithListWords>
   );
 }
 
 /**
- * A list as its names' labels, comma-separated, such as current law's
- * list beside a change; or, with `comparedWith`, what it takes out of that
- * list and puts in ("removes …; adds …"), with no dates. On API v2 it
- * waits for the labels.
+ * A list's options by label, an option a row, such as current law's list
+ * beside a change; or, with `comparedWith`, what it takes out of that list
+ * and puts in, with no dates. On API v2 it waits for the labels.
  */
 export function ListText({
   path,
   list,
   comparedWith,
   otherLists = [],
+  rest,
 }: {
   path: string;
   list: readonly string[];
   comparedWith?: readonly string[];
   /** The other lists shown for the same parameter, which the labels' rule reads too. */
   otherLists?: readonly unknown[];
+  rest?: Rest;
+}) {
+  return (
+    <WithListWords path={path} lists={[list, comparedWith, ...otherLists]}>
+      {(words) => <ListBlocks words={words} list={list} comparedWith={comparedWith} rest={rest} />}
+    </WithListWords>
+  );
+}
+
+/** A list, or with `comparedWith` its change, in words already in hand. */
+export function ListBlocks({
+  words,
+  list,
+  comparedWith,
+  rest,
+}: {
+  words: ListWords;
+  list: readonly string[];
+  comparedWith?: readonly string[];
+  rest?: Rest;
+}) {
+  const blocks = comparedWith ? words.change(comparedWith, list) : [{ labels: words.labels(list) }];
+  return blocks.length > 0 ? <BulletedLists blocks={blocks} rest={rest} /> : <>{NO_CHANGE}</>;
+}
+
+/** Shows a list in its words once the labels are in; until then, that they load or failed. */
+function WithListWords({
+  path,
+  lists,
+  children,
+}: {
+  path: string;
+  /** Every list shown for the parameter, which the labels' rule reads. */
+  lists: readonly unknown[];
+  children: (words: ListWords) => ReactNode;
 }) {
   const labels = useNameLabels();
   if (labels.status === 'loading') {
@@ -114,6 +141,5 @@ export function ListText({
   if (labels.status === 'error') {
     return <VariableNamesFailed onRetry={labels.retry} />;
   }
-  const words = labels.forList(path, list, comparedWith, ...otherLists);
-  return <>{comparedWith ? words.changeText(comparedWith, list) : words.listText(list)}</>;
+  return <>{children(labels.forList(path, ...lists))}</>;
 }

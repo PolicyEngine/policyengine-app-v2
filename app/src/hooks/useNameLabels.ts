@@ -24,7 +24,8 @@ export interface NameLabels {
 
 /**
  * The one source of words for the names in a list: each name's label, a
- * list as text, and a change as text ("removes …; adds …").
+ * list's options, and what a change removes and adds. BulletedLists shows
+ * them, an option a row.
  *
  * It waits on `useV3Variables` only once API v2's metadata has loaded
  * (`state.metadata.routes` is 'v2'): that holds no variables, so their

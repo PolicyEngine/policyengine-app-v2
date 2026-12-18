@@ -1205,7 +1205,7 @@ describe('PolicyValuesTable', () => {
       expect(shownText(changeCell)).toBe(`${adds(...counties)}\nShow fewer`);
     });
 
-    test('given a list then it reads from the left, in a cell whose numbers sit on the right', () => {
+    test('given only lists then their columns read from the left, headings too', () => {
       // When
       render(
         <PolicyValuesTable
@@ -1218,8 +1218,40 @@ describe('PolicyValuesTable', () => {
 
       // Then
       const valueCell = within(screen.getAllByRole('row')[1]).getAllByRole('cell')[1];
-      const list = within(valueCell).getByRole('list');
-      expect(list.closest<HTMLElement>('[data-bulleted-lists]')?.style.textAlign).toBe('left');
+      expect(valueCell).toHaveStyle({ textAlign: 'left' });
+      expect(screen.getByRole('columnheader', { name: 'After' })).toHaveStyle({
+        textAlign: 'left',
+      });
+    });
+
+    test('given a list beside a number then the list reads from the left and the number and the heading stay on the right', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [
+                policyParameter(LIST_PATH, fromDate('2026-01-01', ['snap', 'ssi'])),
+                CTC_SCHEDULE,
+              ],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+          year="2030"
+        />
+      );
+
+      // Then
+      const [listCell, numberCell] = screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[1]);
+      expect(listCell).toHaveStyle({ textAlign: 'left' });
+      expect(numberCell).toHaveStyle({ textAlign: 'right' });
+      expect(screen.getByRole('columnheader', { name: 'Reform' })).toHaveStyle({
+        textAlign: 'right',
+      });
     });
 
     test("given a policy saved in another country then its list keeps its codes, not this country's labels", () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { IconArrowBackUp, IconChartLine, IconChevronDown, IconPlus } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
+import { ListText } from '@/components/flagship/ListChangeText';
 import { ChangesCard } from '@/components/flagship/reform/ChangesCard';
 import {
   Button,
@@ -13,7 +14,6 @@ import {
 } from '@/components/ui';
 import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
-import { useNameLabels } from '@/hooks/useNameLabels';
 import {
   currentLawForYear,
   draftListOf,
@@ -120,7 +120,6 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const { entriesByPath } = editor.catalog;
   const { minDate, maxDate } = useSelector(getDateRange);
   const taxYears = useSelector(getTaxYears);
-  const nameLabels = useNameLabels();
   const year = draftYear(draft);
 
   const provisionFor = (memberPath: string) =>
@@ -653,18 +652,15 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
           return {
             index,
             period: group ? `${member.label}: ${period}` : period,
-            // A list of names reads by its labels.
-            value: !isNameList(interval.value)
-              ? formatValue(interval.value, memberUnit)
-              : nameLabels.status === 'ready'
-                ? nameLabels
-                    .forList(
-                      member.path,
-                      ...provisionIntervals(provision).map((each) => each.value)
-                    )
-                    .listText(interval.value)
-                : // Not its codes while its labels load.
-                  '…',
+            value: isNameList(interval.value) ? (
+              <ListText
+                path={member.path}
+                list={interval.value}
+                otherLists={provisionIntervals(provision).map((each) => each.value)}
+              />
+            ) : (
+              formatValue(interval.value, memberUnit)
+            ),
           };
         }),
       },

@@ -130,9 +130,14 @@ export function isEditableValue(value: unknown): boolean {
   );
 }
 
-/** A list of names as text: its items, comma-separated, or "None" when empty. */
-export function formatNameList(items: readonly string[]): string {
-  return items.length > 0 ? items.join(', ') : 'None';
+/**
+ * How many options a list of names holds, for one row of text, which has
+ * no room for the options: "7 options". Where they are written out, they
+ * are bulleted (see components/flagship/BulletedLists).
+ */
+export function nameListCount(list: readonly string[]): string {
+  const count = new Set(list).size;
+  return count === 0 ? 'No options' : `${count} ${count === 1 ? 'option' : 'options'}`;
 }
 
 /**
@@ -146,7 +151,7 @@ export function formatValue(value: any, unit: string | null): string {
     return value ? 'true' : 'false';
   }
   if (isNameList(value)) {
-    return formatNameList(value);
+    return nameListCount(value);
   }
   const currency = currencySymbolForUnit(unit);
   if (typeof value === 'number' && currency) {

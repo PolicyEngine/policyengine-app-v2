@@ -16,7 +16,8 @@ export interface ModifiedParam {
   changes: Array<{
     index: number;
     period: string;
-    value: string;
+    /** The value as it reads; a list shows an option a row. */
+    value: React.ReactNode;
   }>;
 }
 
@@ -48,6 +49,7 @@ export function ChangesCard({
 
   return (
     <div
+      data-changes-card
       style={{
         background: colors.white,
         border: `1px solid ${colors.border.light}`,
@@ -66,6 +68,8 @@ export function ChangesCard({
           <Group
             key={`${change.paramName}-${change.index}`}
             justify="space-between"
+            // A list's options take a row each: the period and the button sit by the first.
+            align={typeof change.value === 'string' ? 'center' : 'start'}
             style={{
               padding: spacing.sm,
               background: colors.gray[50],
@@ -75,7 +79,11 @@ export function ChangesCard({
             <Text size="xs" style={{ color: colors.gray[600] }}>
               {change.period}
             </Text>
-            <Group gap="xs">
+            <Group
+              gap="xs"
+              align={typeof change.value === 'string' ? 'center' : 'start'}
+              wrap="nowrap"
+            >
               <Text size="xs" fw={600} style={{ color: colors.primary[700] }}>
                 {change.value}
               </Text>

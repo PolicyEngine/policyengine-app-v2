@@ -2,7 +2,7 @@
  * Utility functions for formatting parameter values and chart axes
  */
 
-import { formatNameList, isNameList } from './parameterValues';
+import { isNameList, nameListCount } from './parameterValues';
 
 export interface FormatValueOptions {
   decimalPlaces?: number;
@@ -40,7 +40,7 @@ export function formatParameterValue(
 
   // Handle a list of names (such as SNAP's categorical eligibility programs)
   if (isNameList(value)) {
-    return formatNameList(value);
+    return nameListCount(value);
   }
 
   // Handle boolean

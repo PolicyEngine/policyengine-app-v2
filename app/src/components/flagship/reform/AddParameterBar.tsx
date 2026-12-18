@@ -14,7 +14,7 @@ import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getStateLabels } from '@/libs/metadataUtils';
 import { ParameterSearchEntry, properNodeLabel } from '@/libs/parameterSearch';
 import { trackParameterSearchSelected } from '@/utils/analytics';
-import { formatValue, getCurrentValue, isNameList } from '@/utils/parameterValues';
+import { formatValue, getCurrentValue } from '@/utils/parameterValues';
 import { useDraftListEditor } from './draftListEditor';
 
 const SEARCH_PLACEHOLDERS: Record<string, string> = {
@@ -147,12 +147,8 @@ export default function AddParameterBar({
   }, []);
 
   const valueFor = (path: string) => {
+    // A list reads as how many options it holds: they don't fit a search result.
     const value = getCurrentValue(parameters?.[path]?.values);
-    if (isNameList(value)) {
-      // A list reads as how many options it holds: its codes don't fit a search result.
-      const count = new Set(value).size;
-      return count === 0 ? 'No options' : `${count} ${count === 1 ? 'option' : 'options'}`;
-    }
     return value === undefined ? null : formatValue(value, entriesByPath.get(path)?.unit ?? null);
   };
 

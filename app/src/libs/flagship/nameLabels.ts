@@ -1,6 +1,5 @@
-import { describeChange } from '@/libs/flagship/draftLabels';
 import type { ValuesList } from '@/types/subIngredients/valueInterval';
-import { formatNameList, isNameList } from '@/utils/parameterValues';
+import { isNameList } from '@/utils/parameterValues';
 
 /**
  * The words for the names in a list, such as the programs that make a
@@ -85,14 +84,41 @@ export function nameLabeler(
   };
 }
 
+/** Options shown together, an option a row after a dot (see BulletedLists). */
+export interface NameBlock {
+  /** What they are, such as "Removes"; a list on its own has none. */
+  heading?: string;
+  /** Each option's label. */
+  labels: string[];
+}
+
+/** Said for a list with no options. */
+export const NO_OPTIONS = 'None';
+/** Said where a reform leaves a list as current law has it. */
+export const NO_CHANGE = 'No change';
+
+/** Blocks as text, for hover text and labels, which hold no elements: an option a row after a dot. */
+export function blocksText(blocks: readonly NameBlock[]): string {
+  return blocks
+    .flatMap(({ heading, labels }) => [
+      ...(heading ? [heading] : labels.length === 0 ? [NO_OPTIONS] : []),
+      ...labels.map((label) => `• ${label}`),
+    ])
+    .join('\n');
+}
+
 /** The words for one list's names. */
 export interface ListWords {
   /** A name's label, or its code where the model gives none. */
   label: (name: string) => string;
-  /** A list as text: each name's label once, comma-separated, or "None" when empty. */
-  listText: (list: readonly string[]) => string;
-  /** A change as text: "removes …; adds …", or "no change". */
-  changeText: (baseline: unknown, value: unknown) => string;
+  /** A list's options: each name's label, once for each name. */
+  labels: (list: readonly string[]) => string[];
+  /**
+   * What a change takes out of a list ("Removes") and puts in ("Adds"),
+   * each block only where it holds a name. `when` follows the headings:
+   * "Removes from 2026". Empty for no change, or where either is no list.
+   */
+  change: (baseline: unknown, value: unknown, when?: string) => NameBlock[];
 }
 
 /** The words for a list's names, given current law's dated values and the reform's lists. */
@@ -102,9 +128,26 @@ export function listWords(
   ...reformLists: unknown[]
 ): ListWords {
   const label = nameLabeler(variables, namesOfList(values, ...reformLists));
+  // A list can hold a name twice; a reader needs it once.
+  const labels = (list: readonly string[]) => [...new Set(list)].map(label);
   return {
     label,
-    listText: (list) => formatNameList([...new Set(list)].map(label)),
-    changeText: (baseline, value) => describeChange(baseline, value, String, label),
+    labels,
+    change: (baseline, value, when) => {
+      if (!isNameList(baseline) || !isNameList(value)) {
+        return [];
+      }
+      const heading = (verb: string) => (when ? `${verb} ${when}` : verb);
+      return [
+        {
+          heading: heading('Removes'),
+          labels: labels(baseline.filter((name) => !value.includes(name))),
+        },
+        {
+          heading: heading('Adds'),
+          labels: labels(value.filter((name) => !baseline.includes(name))),
+        },
+      ].filter((block) => block.labels.length > 0);
+    },
   };
 }

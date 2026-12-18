@@ -45,9 +45,10 @@ describe('useNameLabels with v3 on the v2 routes', () => {
     // Then
     expect(result.current.status).toBe('loading');
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    expect(result.current.forList(undefined, ['snap', 'ssi']).listText(['snap', 'ssi'])).toBe(
-      'SNAP, SSI'
-    );
+    expect(result.current.forList(undefined, ['snap', 'ssi']).labels(['snap', 'ssi'])).toEqual([
+      'SNAP',
+      'SSI',
+    ]);
   });
 
   test("given a page that loaded API v1's metadata then the labels are ready at once, from its variables", () => {

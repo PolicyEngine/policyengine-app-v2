@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { useState } from 'react';
+import BulletedLists from '@/components/flagship/BulletedLists';
 import { Button } from '@/components/ui';
 import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
@@ -11,7 +12,7 @@ import { BracketLayout } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { isNameList } from '@/utils/parameterValues';
 import BracketTable from './BracketTable';
-import { lockReasonText } from './ListValueInput';
+import { lockReason } from './ListValueInput';
 import PolicyDatePicker, { DatePreset, formatPolicyDate } from './PolicyDatePicker';
 import ValueGrid, { ValueGridMember } from './ValueGrid';
 
@@ -87,11 +88,17 @@ export default function CustomDatesEditor({
         { from: startDate, to: endDate },
         baseline
       );
-      return lock
-        ? `From ${formatPolicyDate(lock.date, countryId)} this change leaves a list the model can't calculate. ${lockReasonText(lock.reason, labels.forList(path, value, baseline))}`
-        : null;
+      if (!lock) {
+        return null;
+      }
+      const reason = lockReason(lock.reason, labels.forList(path, value, baseline));
+      const from = formatPolicyDate(lock.date, countryId);
+      return {
+        ...reason,
+        heading: `From ${from} this change leaves a list the model can't calculate. ${reason.heading}`,
+      };
     })
-    .find((text) => text !== null);
+    .find((reason) => reason !== null);
   const rangeLabel =
     endDate === FOREVER
       ? `${formatPolicyDate(startDate, countryId)} onward`
@@ -241,7 +248,7 @@ export default function CustomDatesEditor({
             role="status"
             style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
           >
-            {listLock}
+            <BulletedLists blocks={[listLock]} />
           </span>
         )}
       </div>

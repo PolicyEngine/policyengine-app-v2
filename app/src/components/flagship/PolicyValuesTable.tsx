@@ -2,7 +2,7 @@ import { Fragment, useId, type ReactNode } from 'react';
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { intervalValueAt, type BillChange } from '@/api/billFeed';
-import { ListText } from '@/components/flagship/ListChangeText';
+import { ListBlocks, ListText } from '@/components/flagship/ListChangeText';
 import ProvisionSkeleton from '@/components/flagship/ProvisionSkeleton';
 import { ErrorState } from '@/components/flagship/states';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
@@ -11,7 +11,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { provisionIntervals, yearReadDate } from '@/libs/draftReform';
 import { changeNamesPath } from '@/libs/flagship/billProvisions';
 import { changeDateLabel, dayLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
-import { listWords } from '@/libs/flagship/nameLabels';
+import { listWords, NO_CHANGE } from '@/libs/flagship/nameLabels';
 import { sameNames } from '@/libs/flagship/nameList';
 import { currentLawIn } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
@@ -204,9 +204,9 @@ const fitRow: React.CSSProperties = { height: '1px' };
  * A value or date cell's padding in a parameter's row `rowIndex` of
  * `rowCount`: the cells' padding above the first row and below the last
  * only, so a parameter's dated values sit as close as its name and its
- * description do (with fitRow on every row but the last). A `list` of
- * names takes several lines, so its rows keep the cells' padding above:
- * without it, a period's names would run on from those of the one before.
+ * description do (with fitRow on every row but the last). A `list` shows
+ * an option a row, so its rows keep the cells' padding above: without it,
+ * a period's options would run on from those of the one before.
  */
 function rowPadding(rowIndex: number, rowCount: number, list?: boolean): React.CSSProperties {
   return {
@@ -223,6 +223,12 @@ const valueCell: React.CSSProperties = {
   fontVariantNumeric: 'tabular-nums',
 };
 
+/**
+ * A list's cell: its options read from the left, a row each, in a wider
+ * column than a number needs, so fewer of them wrap.
+ */
+const listCell: React.CSSProperties = { textAlign: 'left', minWidth: 130, maxWidth: 260 };
+
 const dateCell: React.CSSProperties = {
   textAlign: 'right',
   whiteSpace: 'nowrap',
@@ -233,6 +239,13 @@ const dateCell: React.CSSProperties = {
 const foldLine: React.CSSProperties = {
   marginTop: spacing.xs,
   color: colors.text.secondary,
+};
+
+/** A column's heading above its list, in the narrow fold. */
+const foldHeading: React.CSSProperties = {
+  display: 'block',
+  fontSize: typography.fontSize.xs,
+  fontWeight: typography.fontWeight.medium,
 };
 
 /** A policy's value as the old changes card showed it: teal and bold. */
@@ -517,8 +530,9 @@ function combinedSpan(spans: Span[]): Span | null {
  * current law where its policy sets nothing. On a narrow screen the values
  * and dates fold under the name.
  *
- * A list of names reads by its names' labels: current law's list, then
- * what each policy takes out of it and puts in. A list kept past a date
+ * A list of names shows an option a row, by label: current law's list,
+ * then what each policy takes out of it and puts in. On a narrow screen
+ * each sits under its column's heading. A list kept past a date
  * on which current law's changes starts a new row there, and each row
  * reads current law on its first day.
  *
@@ -826,28 +840,27 @@ export default function PolicyValuesTable({
 
   const showsPriorLawNote = priorLawBaseline && !scored && groups.some((g) => g.priorLawUnknown);
   const valueHeadings = shownColumns.map((column) => column.heading);
+  // A heading sits over its values: on the left only where they are all lists.
+  const valueHeaderCell: React.CSSProperties = {
+    ...headerCell,
+    textAlign: groups.every((group) => group.list) ? 'left' : 'right',
+  };
 
-  /** A list by its names' labels, or, with `law`, what it changes in that list. */
-  const listContent = (group: ParameterGroup, list: string[], law?: string[]): ReactNode => (
-    // A code has no spaces: it wraps rather than running into the next column.
-    <span style={{ overflowWrap: 'anywhere' }}>
-      {inPageCountry ? (
-        <ListText
-          path={group.key}
-          list={list}
-          comparedWith={law}
-          otherLists={group.rows.flatMap((row) => [
-            row.currentLaw,
-            ...row.values.map((cell) => cell.value),
-          ])}
-        />
-      ) : law ? (
-        CODES.changeText(law, list)
-      ) : (
-        CODES.listText(list)
-      )}
-    </span>
-  );
+  /** A list, an option a row by label, or, with `law`, what it changes in that list. */
+  const listContent = (group: ParameterGroup, list: string[], law?: string[]): ReactNode =>
+    inPageCountry ? (
+      <ListText
+        path={group.key}
+        list={list}
+        comparedWith={law}
+        otherLists={group.rows.flatMap((row) => [
+          row.currentLaw,
+          ...row.values.map((cell) => cell.value),
+        ])}
+      />
+    ) : (
+      <ListBlocks words={CODES} list={list} comparedWith={law} />
+    );
 
   /** A cell's text or element, and the same for the narrow fold. */
   const currentLawCell = (group: ParameterGroup, row: PeriodRow): ReactNode => {
@@ -864,7 +877,7 @@ export default function PolicyValuesTable({
     if (group.list) {
       // A list reads as what the policy takes out of current law and puts in.
       if (cell.currentLaw) {
-        return 'no change';
+        return NO_CHANGE;
       }
       const list = listEntries(cell.value);
       if (list) {
@@ -885,8 +898,9 @@ export default function PolicyValuesTable({
    * the value. Several, with dates: current law, then each column's value
    * in turn; when the first is what the others are compared with (a
    * custom baseline), its value, then the others', then current law in
-   * brackets. Several in a year: each value under its column's heading.
-   * The policies' values are teal and bold, as in the columns; what they
+   * brackets. Several in a year: each value after its column's heading.
+   * A list's options take a row each, so current law's list, then each
+   * column's, sit under their headings. The policies' values are teal and bold, as in the columns; what they
    * are compared with is plain, as current law is.
    */
   const comparedFirst = dated && shownColumns.length > 1 && shownColumns[0].comparedWith;
@@ -907,8 +921,28 @@ export default function PolicyValuesTable({
       const law = currentLawCell(group, row);
       const contents = row.values.map((cell) => valueCellContent(group, row, cell));
       return (
-        <span key={rowIndex}>
-          {comparedFirst ? (
+        <span
+          key={rowIndex}
+          // A list's second period stands apart from the first's dates.
+          style={
+            group.list && rowIndex > 0 ? { display: 'block', marginTop: spacing.md } : undefined
+          }
+        >
+          {group.list ? (
+            [currentLawHeading, ...valueHeadings].map((heading, index) => (
+              <span key={index} className="tw:block tw:sm:hidden" style={foldLine}>
+                <span style={foldHeading}>{heading}</span>
+                <span
+                  style={{
+                    display: 'block',
+                    ...(index === 0 || shownColumns[index - 1].comparedWith ? undefined : newValue),
+                  }}
+                >
+                  {index === 0 ? law : contents[index - 1]}
+                </span>
+              </span>
+            ))
+          ) : comparedFirst ? (
             <span className="tw:block tw:sm:hidden" style={foldLine}>
               {contents.map((content, index) => (
                 <Fragment key={index}>
@@ -1064,7 +1098,7 @@ export default function PolicyValuesTable({
               <th scope="col" style={{ ...headerCell, textAlign: 'left', paddingLeft: 0 }}>
                 Change
               </th>
-              <th scope="col" className={WIDE_ONLY} style={headerCell}>
+              <th scope="col" className={WIDE_ONLY} style={valueHeaderCell}>
                 {currentLawHeading}
               </th>
               {valueHeadings.map((heading, index) => (
@@ -1073,7 +1107,7 @@ export default function PolicyValuesTable({
                   scope="col"
                   className={WIDE_ONLY}
                   style={{
-                    ...headerCell,
+                    ...valueHeaderCell,
                     ...(heading.length > LONG_POLICY_HEADING ? longPolicyHeading : undefined),
                     ...(index === valueHeadings.length - 1 ? lastColumnPadding : undefined),
                   }}
@@ -1140,6 +1174,7 @@ export default function PolicyValuesTable({
                         ...bodyCell,
                         ...rowPadding(rowIndex, group.rows.length, group.list),
                         ...valueCell,
+                        ...(group.list ? listCell : undefined),
                         ...plainValue,
                       }}
                     >
@@ -1153,6 +1188,7 @@ export default function PolicyValuesTable({
                           ...bodyCell,
                           ...rowPadding(rowIndex, group.rows.length, group.list),
                           ...valueCell,
+                          ...(group.list ? listCell : undefined),
                           ...(index === row.values.length - 1 ? lastColumnPadding : undefined),
                           ...(shownColumns[index].comparedWith ? plainValue : newValue),
                         }}

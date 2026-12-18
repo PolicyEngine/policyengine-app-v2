@@ -1,9 +1,11 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import BulletedLists, { OptionDot } from '@/components/flagship/BulletedLists';
 import { measureTextWidth } from '@/components/flagship/report/charts/barLayout';
 import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
 import { Checkbox } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useNameLabels, type ListWords } from '@/hooks/useNameLabels';
+import { blocksText, NO_OPTIONS, type NameBlock } from '@/libs/flagship/nameLabels';
 import {
   checkedNameList,
   lockedNameListItems,
@@ -54,26 +56,33 @@ interface ListValueInputProps {
 export const KEEP_ONE_NAME = 'Keep at least one: the model reads an empty list as none at all.';
 /** Why a name the model needs can't be unticked. */
 export const NEEDED_NAME = "Can't be removed: without it the model can't calculate this list.";
-/** Said in place of a checklist with no options, as current law's box says it. */
-export const NO_OPTIONS = 'None';
 
-/** A list of labels as a reader says it: "A", "A and B", "A, B and C". */
-function joinedLabels(labels: readonly string[]): string {
-  return labels.length <= 1
-    ? (labels[0] ?? '')
-    : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
-}
-
-/** Why a name stays ticked, in words. */
-export function lockReasonText(reason: NameListLockReason, words: ListWords): string {
+/**
+ * Why a name stays ticked: a sentence, and, where the model can't calculate
+ * the list with only some options, those options under it. One such option
+ * is named in the sentence.
+ */
+export function lockReason(
+  reason: NameListLockReason,
+  words: ListWords
+): NameBlock & { heading: string } {
   if (reason.kind === 'needed') {
-    return NEEDED_NAME;
+    return { heading: NEEDED_NAME, labels: [] };
   }
   if (reason.kind === 'empty') {
-    return KEEP_ONE_NAME;
+    return { heading: KEEP_ONE_NAME, labels: [] };
   }
-  const names = joinedLabels(reason.names.map(words.label));
-  return `Keep at least one option besides ${names}: the model can't calculate this list with only ${names}.`;
+  const labels = words.labels(reason.names);
+  return labels.length === 1
+    ? {
+        heading: `Keep at least one option besides ${labels[0]}: the model can't calculate this list with only ${labels[0]}.`,
+        labels: [],
+      }
+    : {
+        heading:
+          "Keep at least one option besides these. The model can't calculate this list with only these options:",
+        labels,
+      };
 }
 
 /**
@@ -287,7 +296,7 @@ export function CurrentLawNameList({
   if (names.length === 0) {
     return (
       <div className={FRAME_CLASS} style={frame}>
-        {words.listText([])}
+        {NO_OPTIONS}
       </div>
     );
   }
@@ -308,9 +317,7 @@ export function CurrentLawNameList({
             aria-hidden
             className="tw:mt-0.5 tw:flex tw:size-4 tw:shrink-0 tw:items-center tw:justify-center"
           >
-            <span
-              style={{ width: 5, height: 5, borderRadius: '50%', background: colors.gray[400] }}
-            />
+            <OptionDot />
           </span>
           <span>{words.label(name)}</span>
         </li>
@@ -376,7 +383,14 @@ export default function ListValueInput({
   const locks = lockedNameListItems(ticked, param, shownLaw, dates);
   const words = labels.forList(param.parameter, value, shownLaw, cameWith);
   const lockedShown = options.filter((name) => checked.has(name) && locks.has(name));
-  const hints = [...new Set(lockedShown.map((name) => lockReasonText(locks.get(name)!, words)))];
+  // Each reason once, however many options it keeps ticked.
+  const hints = [
+    ...new Map(
+      lockedShown
+        .map((name) => lockReason(locks.get(name)!, words))
+        .map((reason) => [blocksText([reason]), reason])
+    ).values(),
+  ];
 
   const toggle = (name: string, keep: boolean) => {
     const next = new Set(checked);
@@ -434,7 +448,7 @@ export default function ListValueInput({
           <label
             key={name}
             // The code, and for a name that stays ticked, why.
-            title={lock ? `${name}\n${lockReasonText(lock, words)}` : name}
+            title={lock ? `${name}\n${blocksText([lockReason(lock, words)])}` : name}
             className={lock ? 'tw:cursor-not-allowed' : 'tw:cursor-pointer'}
             style={LIST_ROW}
           >
@@ -455,7 +469,7 @@ export default function ListValueInput({
           id={hintId}
           style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
         >
-          {hints.join(' ')}
+          <BulletedLists blocks={hints} />
         </span>
       )}
     </div>

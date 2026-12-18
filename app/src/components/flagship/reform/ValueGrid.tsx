@@ -1,10 +1,11 @@
 import { Fragment, useMemo, useState } from 'react';
 import { STATE_NAMES } from '@/api/billFeed';
-import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
+import { ListText } from '@/components/flagship/ListChangeText';
 import { Switch } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useNameLabels } from '@/hooks/useNameLabels';
 import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
+import { blocksText } from '@/libs/flagship/nameLabels';
 import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
@@ -258,33 +259,56 @@ function ManyMembersTable(props: Omit<ValueGridProps, 'prepared' | 'inline'>) {
 }
 
 /**
- * Current law as text, a list of names by its labels (see useNameLabels):
- * as plain text for hover text, and as what a cell shows, which waits for
- * the labels on API v2.
+ * Current law beside a value: as a cell shows it, a list an option a row
+ * by label (see ListText, which waits for the labels on API v2), and as a
+ * cell's hover text, "Current law: $2,000", a list's options under it.
  */
 function useCurrentLawText() {
   const labels = useNameLabels();
-  // Hover text says nothing of a list until its labels are in, rather than its codes.
-  const text = (path: string, baseline: unknown, unit: string | null, value?: unknown) =>
-    !isNameList(baseline)
-      ? formatCurrentLaw(baseline, unit)
-      : labels.status === 'ready'
-        ? labels.forList(path, baseline, value).listText(baseline)
-        : '';
+  const words = useDraftListWords();
   const content = (
     path: string,
     baseline: unknown,
     unit: string | null,
     value?: unknown
   ): React.ReactNode =>
-    isNameList(baseline) && labels.status === 'loading' ? (
-      <VariableNamesLoading />
-    ) : isNameList(baseline) && labels.status === 'error' ? (
-      <VariableNamesFailed onRetry={labels.retry} />
+    isNameList(baseline) ? (
+      <ListText path={path} list={baseline} otherLists={[value]} />
     ) : (
-      text(path, baseline, unit, value)
+      formatCurrentLaw(baseline, unit)
     );
-  return { text, content };
+  const hoverText = (path: string, baseline: unknown, unit: string | null, value?: unknown) => {
+    if (!isNameList(baseline)) {
+      return `${words.baseline}: ${formatCurrentLaw(baseline, unit)}`;
+    }
+    // Nothing of a list until its labels are in, rather than its codes.
+    return labels.status === 'ready'
+      ? `${words.baseline}:\n${blocksText([{ labels: labels.forList(path, baseline, value).labels(baseline) }])}`
+      : undefined;
+  };
+  return { content, hoverText };
+}
+
+/** What a changed value was, under it: "Baseline: $2,000", or a list's options under the label. */
+function BaselineCaption({
+  label,
+  list,
+  content,
+}: {
+  label: string;
+  list: boolean;
+  content: React.ReactNode;
+}) {
+  return list ? (
+    <>
+      <span style={{ display: 'block' }}>{label}:</span>
+      {content}
+    </>
+  ) : (
+    <>
+      {label}: {content}
+    </>
+  );
 }
 
 const sameValue = (a: any, b: any) =>
@@ -390,7 +414,6 @@ export default function ValueGrid({
     const value = valueAt(member.path, year);
     const baseline = baselineAt(member.path, year);
     const changed = !sameValue(value, baseline);
-    const baselineText = currentLaw.text(member.path, baseline, param.unit ?? null, value);
     // A list of names is a checklist, taller than a box: its fields line
     // up at the top.
     const list = isNameList(baseline) || isNameList(value);
@@ -462,7 +485,7 @@ export default function ValueGrid({
         <div
           aria-label={`${member.label}, ${year}`}
           data-path={member.path}
-          title={`${words.baseline}: ${baselineText}`}
+          title={currentLaw.hoverText(member.path, baseline, param.unit ?? null, value)}
           onFocusCapture={() => onFocus(member.path)}
           // Current law reads quieter, so a change stands out.
           className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
@@ -492,7 +515,7 @@ export default function ValueGrid({
             />
           ) : (
             <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-              {baselineText}
+              {currentLaw.content(member.path, baseline, param.unit ?? null, value)}
             </span>
           )}
         </div>,
@@ -763,7 +786,7 @@ export default function ValueGrid({
                   const value = valueAt(member.path, year);
                   const baseline = baselineAt(member.path, year);
                   const changed = !sameValue(value, baseline);
-                  const baselineText = currentLaw.text(
+                  const baselineContent = currentLaw.content(
                     member.path,
                     baseline,
                     param.unit ?? null,
@@ -772,7 +795,7 @@ export default function ValueGrid({
                   return (
                     <td
                       key={year}
-                      title={`${words.baseline}: ${baselineText}`}
+                      title={currentLaw.hoverText(member.path, baseline, param.unit ?? null, value)}
                       style={{ padding: cellPadding, minWidth: 96, verticalAlign: 'top' }}
                     >
                       <div
@@ -823,13 +846,15 @@ export default function ValueGrid({
                               color: colors.text.secondary,
                             }}
                           >
-                            {baselineText}
+                            {baselineContent}
                           </span>
                         )}
                       </div>
                       {/* The line keeps its room when hidden, so a first change
-                          doesn't push the rows below away from the pointer. */}
-                      {!lone && (
+                          doesn't push the rows below away from the pointer. A
+                          list's options would keep a row each: they show once
+                          the list changes. */}
+                      {!lone && (changed || !isNameList(baseline)) && (
                         <span
                           aria-hidden={!changed}
                           style={{
@@ -841,7 +866,11 @@ export default function ValueGrid({
                             visibility: changed ? undefined : 'hidden',
                           }}
                         >
-                          {words.baselineBeside}: {baselineText}
+                          <BaselineCaption
+                            label={words.baselineBeside}
+                            list={isNameList(baseline)}
+                            content={baselineContent}
+                          />
                         </span>
                       )}
                     </td>
@@ -855,7 +884,12 @@ export default function ValueGrid({
                     <td
                       key={year}
                       aria-label={`${member.label}, ${year}`}
-                      title={`${words.baseline}: ${currentLaw.text(member.path, baselineAt(member.path, year), param.unit ?? null, value)}`}
+                      title={currentLaw.hoverText(
+                        member.path,
+                        baselineAt(member.path, year),
+                        param.unit ?? null,
+                        value
+                      )}
                       style={{
                         ...previewCell,
                         color: changed ? colors.primary[700] : colors.text.secondary,
@@ -955,18 +989,22 @@ function MemberValueCards({
             const value = valueAt(member.path, year);
             const baseline = baselineAt(member.path, year);
             const changed = differs(member.path, value, baseline);
-            const baselineText =
+            const baselineContent =
               param.unit === 'bool'
                 ? asYes(baseline)
                   ? 'true'
                   : 'false'
-                : currentLaw.text(member.path, baseline, param.unit ?? null, value);
+                : currentLaw.content(member.path, baseline, param.unit ?? null, value);
             return (
               <div
                 key={member.path}
                 aria-label={`${name}, ${year}`}
                 data-path={member.path}
-                title={`${words.baseline}: ${baselineText}`}
+                title={
+                  param.unit === 'bool'
+                    ? `${words.baseline}: ${baselineContent}`
+                    : currentLaw.hoverText(member.path, baseline, param.unit ?? null, value)
+                }
                 onFocusCapture={() => onFocus(member.path)}
                 className={changed ? undefined : 'tw:[&_input]:text-gray-500'}
                 style={{
@@ -1023,14 +1061,18 @@ function MemberValueCards({
                       <span
                         style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
                       >
-                        {baselineText}
+                        {baselineContent}
                       </span>
                     )}
                   </div>
                 </div>
                 {changed && (
                   <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-                    {words.baseline}: {baselineText}
+                    <BaselineCaption
+                      label={words.baseline}
+                      list={isNameList(baseline)}
+                      content={baselineContent}
+                    />
                   </span>
                 )}
               </div>
