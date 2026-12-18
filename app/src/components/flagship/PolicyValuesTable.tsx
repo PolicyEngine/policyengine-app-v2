@@ -602,9 +602,8 @@ export default function PolicyValuesTable({
     currentLaw: unknown
   ): CellValue => {
     const intervals = column.values.get(path);
-    const value = intervals
-      ? new ValueIntervalCollection(intervals).getValueAtDate(date)
-      : undefined;
+    // By the dates' text: ValueIntervalCollection.getValueAtDate throws on a date it can't read.
+    const value = intervals ? intervalValueAt(intervals, date) : undefined;
     return value === undefined
       ? { value: currentLaw, currentLaw: true }
       : { value, currentLaw: false };
@@ -649,7 +648,7 @@ export default function PolicyValuesTable({
     return periods.map((period) => {
       // Current law where the change starts, not today.
       const currentLaw = lawLists
-        ? new ValueIntervalCollection(lawLists).getValueAtDate(period.startDate)
+        ? intervalValueAt(new ValueIntervalCollection(lawLists).getIntervals(), period.startDate)
         : currentLawFor(path, period.startDate.slice(0, 4), period.startDate);
       return {
         period,
