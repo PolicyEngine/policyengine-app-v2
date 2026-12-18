@@ -194,7 +194,9 @@ describe('PublishedReportContent', () => {
     });
 
     expect(container.querySelector('iframe')).not.toBeInTheDocument();
-    expect(screen.getByText(/<iframe src="https:\/\/example.com">/)).toBeInTheDocument();
+    expect(screen.getByText(/^Watch/)).toHaveTextContent(
+      'Watch <iframe src="https://example.com"></iframe> this.'
+    );
   });
 
   test('given a UK page then its tags have UK spellings, and one without a label is left out', () => {

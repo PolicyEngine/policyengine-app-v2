@@ -276,6 +276,16 @@ describe('PublishedReportCard', () => {
     expect(within(figure).queryByRole('tab')).not.toBeInTheDocument();
   });
 
+  test("given the household's inputs then the app's own heading isn't under the card's title", async () => {
+    renderCard('household_inputs', householdReportItem());
+
+    const figure = await screen.findByRole('figure', { name: 'Household inputs' });
+    expect(await within(figure).findByRole('heading', { name: 'People' })).toBeInTheDocument();
+    expect(
+      within(figure).queryByRole('heading', { name: 'Population information' })
+    ).not.toBeInTheDocument();
+  });
+
   test('given a household report without a reform then its result is the net income alone', async () => {
     renderCard('household_result', householdReportItem('succeeded', { reform: false }));
 
