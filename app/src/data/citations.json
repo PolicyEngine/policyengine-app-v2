@@ -33,17 +33,6 @@
     ]
   },
   {
-    "title": "Talking about the super-rich",
-    "outlet": "New Economics Foundation",
-    "date": "2026-12-14",
-    "url": "https://neweconomics.org/2026/12/public-perceptions-of-extreme-wealth",
-    "image": "nef-talking-about-the-super-rich.jpg",
-    "tags": [
-      "uk",
-      "tax"
-    ]
-  },
-  {
     "title": "Scotland £100 energy payment: who gets it and when",
     "outlet": "Energy Bill Wise",
     "date": "2026-12-11",
@@ -52,28 +41,6 @@
     "tags": [
       "uk",
       "policy"
-    ]
-  },
-  {
-    "title": "TV licence fee fury as '10,000 more pensioners to pay £180'",
-    "outlet": "Daily Express",
-    "date": "2026-12-07",
-    "url": "https://www.express.co.uk/news/politics/2272196/tv-licence-fee-pension-credit-hit-2272196",
-    "image": "express-tv-licence-pension-credit.jpg",
-    "tags": [
-      "uk",
-      "tax"
-    ]
-  },
-  {
-    "title": "Detecting over 1000 novel tax loopholes using formal methods",
-    "outlet": "Lexifina",
-    "date": "2026-12-04",
-    "url": "https://lexifina.com/blog/detecting-novel-tax-loopholes-using-formal-methods",
-    "image": "lexifina-tax-loopholes-formal-methods.jpg",
-    "tags": [
-      "uk",
-      "technical"
     ]
   },
   {
