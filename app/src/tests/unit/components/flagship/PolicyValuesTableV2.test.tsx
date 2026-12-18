@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import ProvisionList from '@/components/flagship/ProvisionList';
+import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
@@ -24,11 +24,19 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 
 let answerVariables: () => Response | Promise<Response>;
 
-function renderWithQueries(ui: React.ReactNode) {
-  return render(<QueryClientProvider client={testQueryClient()}>{ui}</QueryClientProvider>);
+/** The table of a reform that adds a variable to a list, as a report or the Reforms page draws it. */
+function renderListChange() {
+  return render(
+    <QueryClientProvider client={testQueryClient()}>
+      <PolicyValuesTable
+        columns={[provisionsColumn([LIST_PROVISION], 'After')]}
+        recorded={[LIST_PROVISION]}
+      />
+    </QueryClientProvider>
+  );
 }
 
-describe('ProvisionList with v3 on the v2 routes', () => {
+describe('PolicyValuesTable with v3 on the v2 routes', () => {
   beforeEach(async () => {
     answerVariables = () => jsonResponse(catalogVariablesEnvelope());
     stubPublicApiFetch({ [VARIABLES_PATH]: () => answerVariables() });
@@ -40,34 +48,36 @@ describe('ProvisionList with v3 on the v2 routes', () => {
     vi.unstubAllGlobals();
   });
 
-  test('given the variables still loading then a provision list waits for their names', () => {
+  test('given the variables still loading then a list of variables waits for their names', () => {
     // Given
     answerVariables = () => new Promise<Response>(() => {});
 
     // When
-    renderWithQueries(<ProvisionList provisions={[LIST_PROVISION]} />);
+    renderListChange();
 
     // Then
-    expect(screen.getByRole('status', { name: 'Loading variable names' })).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('status', { name: 'Loading variable names' }).length
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(/ssi/)).not.toBeInTheDocument();
   });
 
-  test('given the variables arrive then a provision list names them by label', async () => {
+  test('given the variables arrive then a list of variables names them by label', async () => {
     // When
-    renderWithQueries(<ProvisionList provisions={[LIST_PROVISION]} />);
+    renderListChange();
 
     // Then
-    expect(await screen.findByText(/SSI/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/SSI/)).length).toBeGreaterThan(0);
     expect(
       screen.queryByRole('status', { name: 'Loading variable names' })
     ).not.toBeInTheDocument();
   });
 
-  test('given the variables fail then the provision list says so and try again asks again', async () => {
+  test('given the variables fail then a list of variables says so and try again asks again', async () => {
     // Given
     const user = userEvent.setup();
     answerVariables = failOnceThenAnswerVariables();
-    renderWithQueries(<ProvisionList provisions={[LIST_PROVISION]} />);
+    renderListChange();
     const [retry] = await screen.findAllByRole('button', { name: 'Try again' });
     expect(screen.getAllByText('Could not load the variable names').length).toBeGreaterThan(0);
 

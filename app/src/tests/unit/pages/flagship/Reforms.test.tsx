@@ -744,9 +744,9 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
-    const table = screen.getByRole('table', { name: 'Parameters' });
-    expect(within(table).getByRole('status', { name: 'Loading parameters' })).toBeInTheDocument();
-    expect(table).not.toHaveTextContent('3600');
+    expect(screen.getByRole('status', { name: 'Loading parameter names' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Parameters' })).not.toBeInTheDocument();
+    expect(screen.queryByText('3600')).not.toBeInTheDocument();
   });
 
   test('given a value that starts later then the detail says when', async () => {
@@ -756,7 +756,14 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
-    expect(screen.getByText('from 2028')).toBeInTheDocument();
+    const [row] = within(screen.getByRole('table', { name: 'Parameters' }))
+      .getAllByRole('row')
+      .slice(1);
+    expect(
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+    ).toEqual(['—', '1000', 'Jan 1, 2028', 'No end date']);
   });
   test('given a value that starts later then its report runs in that year, from that date', async () => {
     mockFindMine.mockResolvedValue([LATER_REFORM]);
@@ -783,14 +790,21 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC indexed'));
 
-    // Each period on its own line, read across: the reform's value, then its dates.
-    const [row] = within(screen.getByRole('table', { name: 'Parameters' }))
+    // Each period is a row, read across: current law, the reform's value, then its dates.
+    const rows = within(screen.getByRole('table', { name: 'Parameters' }))
       .getAllByRole('row')
       .slice(1);
-    const [, , reform, when] = within(row).getAllByRole('cell');
-    const lines = (cell: HTMLElement) => [...cell.children].map((line) => line.textContent);
-    expect(lines(reform)).toEqual(['2500', '2550', '2600']);
-    expect(lines(when)).toEqual(['2026 only', '2027 only', 'from 2028']);
+    expect(
+      rows.map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent)
+      )
+    ).toEqual([
+      ['—', '2500', 'Jan 1, 2026', 'Dec 31, 2026'],
+      ['—', '2550', 'Jan 1, 2027', 'Dec 31, 2027'],
+      ['—', '2600', 'Jan 1, 2028', 'No end date'],
+    ]);
   });
   test('given reports run from a reform then its card shows the last run and its status, and its detail lists them', async () => {
     mockFindMine.mockResolvedValue([CHAT_REFORM]);

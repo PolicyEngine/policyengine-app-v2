@@ -64,6 +64,12 @@ export interface RunReportProvision {
   value: any;
   /** Dated changes, when the provision varies over time (see DraftProvision). */
   intervals?: ValueInterval[];
+  /**
+   * The law `baselineValue` comes from, by date, when a tracked bill
+   * recorded it: the law before a bill already in law, or the tracker's
+   * baseline for a parameter the metadata lacks.
+   */
+  baselineIntervals?: ValueInterval[];
   /** How a value set from one year on grows, from when, and how it rounds (see DraftProvision). */
   growth?: string;
   growthStart?: number;

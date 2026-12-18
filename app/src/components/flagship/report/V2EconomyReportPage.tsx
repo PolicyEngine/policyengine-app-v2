@@ -482,6 +482,11 @@ export default function V2EconomyReportPage({
     : baselineUnknown
       ? UNKNOWN_BASELINE_LABEL
       : (meta?.baseline?.label ?? reportBaselineLabel(meta, baselinePolicy));
+  // What a saved reform it is compared with changes, for the changes card.
+  const baselineProvisions =
+    customBaselineLabel && !baselineUnknown && reportParameters.status === 'ready'
+      ? provisionsFromPolicy(baselinePolicy, parameters, year || undefined, countryId)
+      : [];
   // Adjusted, the report keeps what it was compared with: its v2 policy.
   const runBaseline: RunReportBaseline | undefined =
     !comparedWithCurrentLaw && !baselineUnknown && baselinePolicyId && customBaselineLabel
@@ -1001,6 +1006,7 @@ export default function V2EconomyReportPage({
                   </>
                 }
                 customBaselineLabel={customBaselineLabel}
+                baselineProvisions={baselineProvisions}
                 baselineUnknown={baselineUnknown}
                 baseline={runBaseline}
                 year={shownYear}

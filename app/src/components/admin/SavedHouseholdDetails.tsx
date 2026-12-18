@@ -1,20 +1,14 @@
 import { useSelector } from 'react-redux';
-import {
-  displayValue,
-  PARAMETER_HEADING,
-  PARAMETER_ROW,
-  PARAMETER_VALUE,
-} from '@/components/flagship/ReformParameterTable';
 import { savedOn } from '@/components/flagship/SavedReformView';
 import { Stack, Text, Title } from '@/components/ui';
-import { spacing, typography } from '@/designTokens';
+import { colors, spacing, typography } from '@/designTokens';
 import { useAdminSavedHousehold, type AdminSavedHousehold } from '@/hooks/useAdminSavedHousehold';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import type { Household, HouseholdVariableEntry } from '@/models/Household';
 import { flattenForYear } from '@/models/household/utils';
 import type { RootState } from '@/store';
-import { formatValue } from '@/utils/parameterValues';
+import { displayValue, formatValue } from '@/utils/parameterValues';
 import {
   OtherCountryNote,
   SavedItemHeader,
@@ -23,7 +17,30 @@ import {
   SECONDARY_TEXT,
 } from './AdminSavedItemDialog';
 
-/** A row of a household table, an input and its value, in the parameter table's style. */
+/** A table row in the saved items' style: a name, then its values. */
+const PARAMETER_ROW: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) minmax(88px, 140px) minmax(120px, 180px) minmax(64px, 96px)',
+  alignItems: 'center',
+  columnGap: spacing.md,
+  padding: `${spacing.sm} 0`,
+  borderBottom: `1px solid ${colors.border.light}`,
+};
+
+const PARAMETER_HEADING: React.CSSProperties = {
+  fontSize: typography.fontSize.xs,
+  fontWeight: typography.fontWeight.medium,
+  color: colors.text.secondary,
+};
+
+const PARAMETER_VALUE: React.CSSProperties = {
+  fontSize: typography.fontSize.sm,
+  fontWeight: typography.fontWeight.medium,
+  color: colors.text.primary,
+  fontVariantNumeric: 'tabular-nums',
+};
+
+/** A row of a household table: an input and its value. */
 const VALUE_ROW: React.CSSProperties = {
   ...PARAMETER_ROW,
   gridTemplateColumns: 'minmax(0, 1fr) minmax(120px, 220px)',

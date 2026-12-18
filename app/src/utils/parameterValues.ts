@@ -111,6 +111,11 @@ export function formatValue(value: any, unit: string | null): string {
   return String(value);
 }
 
+/** A value as the row reads it: True/False, as Build's switch says. */
+export function displayValue(value: unknown, unit: string | null): string {
+  return typeof value === 'boolean' ? (value ? 'True' : 'False') : formatValue(value, unit);
+}
+
 /**
  * What current law reads as where it leaves an amount to a formula.
  * Metadata sends null for an amount not legislated yet, which the
