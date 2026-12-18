@@ -1,5 +1,7 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, useId, useRef, useState, type ReactNode } from 'react';
+import { PolicyEngineWatermark } from '@policyengine/ui-kit/display';
 import { IconArrowsMaximize, IconDownload } from '@tabler/icons-react';
+import { ArticleFigure } from '@/components/article/ArticleFigure';
 import {
   Button,
   Group,
@@ -10,6 +12,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { spacing, typography } from '@/designTokens';
 import { trackChartCsvDownloaded, trackChartSvgDownload } from '@/utils/analytics';
 import { downloadChartAsSvg, downloadCsv, type CsvData } from '@/utils/chartUtils';
@@ -37,9 +40,35 @@ interface ReportChartCardProps {
   csvUnavailableReason?: string;
 }
 
+/** A chart's height on a published report's page: that of a full-width card in the app. */
+const ARTICLE_CHART_HEIGHT = 280;
+
+/**
+ * A card of a report as a research post draws a figure, for a published
+ * report's page: its title, the chart or table, PolicyEngine's mark, and the
+ * caption that the page's author wrote.
+ */
+export function ReportFigure({ title, children }: { title: string; children: ReactNode }) {
+  const { caption } = useContext(ReportLookContext);
+  return (
+    <ArticleFigure
+      title={title}
+      watermark={
+        <PolicyEngineWatermark
+          styles={{ root: { display: 'flex', justifyContent: 'flex-end', marginTop: 4 } }}
+        />
+      }
+      caption={caption}
+    >
+      {children}
+    </ArticleFigure>
+  );
+}
+
 /**
  * Always-open chart card for the flagship report's economic impacts grid.
  * An expand button opens the chart, or its full-detail variant, in a dialog.
+ * On a published report's page it is a figure instead, without the buttons.
  */
 export default function ReportChartCard({
   title,
@@ -53,7 +82,21 @@ export default function ReportChartCard({
   csvFilename,
   csvUnavailableReason,
 }: ReportChartCardProps) {
+  const { look } = useContext(ReportLookContext);
   const [focused, setFocused] = useState(false);
+  const controlsRow = controls && (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm }}>
+      {controls}
+    </div>
+  );
+  if (look === 'article') {
+    return (
+      <ReportFigure title={title}>
+        {controlsRow}
+        <div style={{ height: ARTICLE_CHART_HEIGHT, minWidth: 0 }}>{children}</div>
+      </ReportFigure>
+    );
+  }
   const chart = (enlarged: boolean) => (
     <ChartFrame
       title={title}
@@ -79,13 +122,7 @@ export default function ReportChartCard({
         )
       }
     >
-      {controls && (
-        <div
-          style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm }}
-        >
-          {controls}
-        </div>
-      )}
+      {controlsRow}
       {enlarged ? (
         <div style={{ height: `min(55dvh, ${focusedChartHeight}px)`, minWidth: 0 }}>
           {focusedContent ?? children}
