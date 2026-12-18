@@ -464,6 +464,7 @@ export default function DraftTable({
               `${memberLabel(provision.path)}${isList(provision) ? '\n' : ' '}${value}`
           )
           .join(listChanges ? '\n' : ' · ');
+        const unshownMembers = changed.length - SHOWN_LIST_MEMBERS;
         const listGroupSummary = listChanges && (
           <span style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
             {changed.slice(0, SHOWN_LIST_MEMBERS).map(({ provision, value }) => (
@@ -478,8 +479,9 @@ export default function DraftTable({
                 )}
               </span>
             ))}
-            {changed.length > SHOWN_LIST_MEMBERS && (
-              <span>{`and ${changed.length - SHOWN_LIST_MEMBERS} more`}</span>
+            {/* It counts values: "and 2 more" would read as options of the list above. */}
+            {unshownMembers > 0 && (
+              <span>{`${unshownMembers} more ${unshownMembers === 1 ? 'value' : 'values'} changed`}</span>
             )}
           </span>
         );

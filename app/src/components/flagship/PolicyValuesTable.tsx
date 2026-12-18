@@ -900,8 +900,9 @@ export default function PolicyValuesTable({
    * custom baseline), its value, then the others', then current law in
    * brackets. Several in a year: each value after its column's heading.
    * A list's options take a row each, so current law's list, then each
-   * column's, sit under their headings. The policies' values are teal and bold, as in the columns; what they
-   * are compared with is plain, as current law is.
+   * column's, sit under their headings. The policies' values are teal and
+   * bold, as in the columns; what they are compared with is plain, as
+   * current law is.
    */
   const comparedFirst = dated && shownColumns.length > 1 && shownColumns[0].comparedWith;
   const foldFor = (group: ParameterGroup) => {

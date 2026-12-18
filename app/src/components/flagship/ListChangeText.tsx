@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import BulletedLists from '@/components/flagship/BulletedLists';
-import { VariableNamesFailed, VariableNamesLoading } from '@/components/flagship/V3VariablesGate';
+import {
+  VARIABLE_NAMES_FAILED,
+  VariableNamesFailed,
+  VariableNamesLoading,
+} from '@/components/flagship/V3VariablesGate';
 import { FOREVER } from '@/constants';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useNameLabels, type ListWords } from '@/hooks/useNameLabels';
@@ -72,7 +76,7 @@ export default function ListChangeText({
   const countryId = useCurrentCountry();
   const values = useSelector((state: RootState) => state.metadata.parameters?.[path]?.values);
   return (
-    <WithListWords path={path} lists={intervals.map((interval) => interval.value)}>
+    <WithListWords path={path} lists={intervals.map((interval) => interval.value)} rest={rest}>
       {(words) => {
         const blocks = listChangeBlocks(intervals, values, baselineValue, words, countryId);
         return blocks.length > 0 ? <BulletedLists blocks={blocks} rest={rest} /> : NO_CHANGE;
@@ -101,7 +105,7 @@ export function ListText({
   rest?: Rest;
 }) {
   return (
-    <WithListWords path={path} lists={[list, comparedWith, ...otherLists]}>
+    <WithListWords path={path} lists={[list, comparedWith, ...otherLists]} rest={rest}>
       {(words) => <ListBlocks words={words} list={list} comparedWith={comparedWith} rest={rest} />}
     </WithListWords>
   );
@@ -123,15 +127,22 @@ export function ListBlocks({
   return blocks.length > 0 ? <BulletedLists blocks={blocks} rest={rest} /> : <>{NO_CHANGE}</>;
 }
 
-/** Shows a list in its words once the labels are in; until then, that they load or failed. */
+/**
+ * Shows a list in its words once the labels are in; until then, that they
+ * load or failed. A failure offers to try again, except inside another
+ * button, where no button can go: Build's row opens to a checklist that
+ * offers it.
+ */
 function WithListWords({
   path,
   lists,
+  rest,
   children,
 }: {
   path: string;
   /** Every list shown for the parameter, which the labels' rule reads. */
   lists: readonly unknown[];
+  rest?: Rest;
   children: (words: ListWords) => ReactNode;
 }) {
   const labels = useNameLabels();
@@ -139,7 +150,7 @@ function WithListWords({
     return <VariableNamesLoading />;
   }
   if (labels.status === 'error') {
-    return <VariableNamesFailed onRetry={labels.retry} />;
+    return rest === 'text' ? VARIABLE_NAMES_FAILED : <VariableNamesFailed onRetry={labels.retry} />;
   }
   return <>{children(labels.forList(path, ...lists))}</>;
 }

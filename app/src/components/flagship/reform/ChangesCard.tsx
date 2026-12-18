@@ -84,7 +84,8 @@ export function ChangesCard({
               align={typeof change.value === 'string' ? 'center' : 'start'}
               wrap="nowrap"
             >
-              <Text size="xs" fw={600} style={{ color: colors.primary[700] }}>
+              {/* A list waiting for its names, or without them, holds block elements: no <p>. */}
+              <Text component="div" size="xs" fw={600} style={{ color: colors.primary[700] }}>
                 {change.value}
               </Text>
               {canRemoveChanges && (
