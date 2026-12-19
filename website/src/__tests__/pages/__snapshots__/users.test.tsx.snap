@@ -101,6 +101,13 @@ exports[`users page entries > given the entries then they match the reviewed cop
           "https://livingwage.mit.edu/resources/living_wage_technical_documentation.pdf",
         ],
       },
+      {
+        "name": "Slow Boring",
+        "sentence": "Slow Boring's Matthew Yglesias, working with Claude, used PolicyEngine US and its 2024 Enhanced CPS dataset to estimate how US federal tax revenue would change under Sweden's income distribution.",
+        "sources": [
+          "https://x.com/mattyglesias/status/2133995422720926130",
+        ],
+      },
     ],
     "group": "Research",
   },
