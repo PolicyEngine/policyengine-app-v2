@@ -6,6 +6,7 @@
     "tags": ["uk", "policy", "benefit"],
     "authors": ["vahid-ahmadi"],
     "filename": "uk-scottish-budget-2027-28-energy-payment.md",
+    "funder": "nuffield",
     "image": "uk-scottish-budget-2027-28-energy-payment/cover.webp",
     "imageCredit": "Former council houses, Upper Constitution Street, Dundee: Bill Harrison on Geograph (CC BY-SA 2.0)"
   },
@@ -16,6 +17,7 @@
     "tags": ["uk", "policy", "tax"],
     "authors": ["vahid-ahmadi"],
     "filename": "uk-scottish-budget-2027-28-property-income-rates.md",
+    "funder": "nuffield",
     "image": "uk-scottish-budget-2027-28-property-income-rates/cover.webp",
     "imageCredit": "Glasgow tenements: John Mason on Wikimedia Commons (CC BY 2.0)"
   },
@@ -26,6 +28,7 @@
     "tags": ["uk", "policy", "benefit"],
     "authors": ["vahid-ahmadi"],
     "filename": "uk-scottish-budget-2027-28-scottish-child-payment.md",
+    "funder": "nuffield",
     "image": "uk-scottish-budget-2027-28-scottish-child-payment/cover.webp",
     "imageCredit": "Deputy First Minister Jenny Gilruth with the Big Noise Fallin orchestra, Stirling: Scottish Government on Flickr (CC BY 4.0)"
   },
@@ -36,6 +39,7 @@
     "tags": ["uk", "policy", "tax"],
     "authors": ["vahid-ahmadi"],
     "filename": "uk-scottish-budget-2027-28-income-tax-rest-of-uk.md",
+    "funder": "nuffield",
     "image": "uk-scottish-budget-2027-28-income-tax-rest-of-uk/cover.webp",
     "imageCredit": "Scottish Parliament Building, Holyrood: Allie_Caulfield on Wikimedia Commons (CC BY 2.0)"
   },
@@ -46,6 +50,7 @@
     "tags": ["uk", "policy"],
     "authors": ["vahid-ahmadi", "maria-juaristi"],
     "filename": "uk-timms-review-pip.md",
+    "funder": "nuffield",
     "image": "pip_and_freeze.webp"
   },
   {
@@ -64,6 +69,7 @@
     "tags": ["uk", "policy"],
     "authors": ["vahid-ahmadi", "maria-juaristi"],
     "filename": "uk-energy-price-cap-january-2027.md",
+    "funder": "nuffield",
     "image": "uk-energy-price-cap-january-2027/cover.webp",
     "imageCredit": "Nick Kane on Unsplash"
   },
@@ -74,6 +80,7 @@
     "tags": ["uk", "policy"],
     "authors": ["vahid-ahmadi", "maria-juaristi"],
     "filename": "uk-milburn-review-briefing.md",
+    "funder": "nuffield",
     "image": "uk-milburn-review-briefing/cover.webp",
     "imageCredit": "Getty Images"
   },
@@ -84,6 +91,7 @@
     "tags": ["uk", "policy"],
     "authors": ["vahid-ahmadi", "maria-juaristi"],
     "filename": "uk-energy-price-cap-january-2027-forecast.md",
+    "funder": "nuffield",
     "image": "energy-autumn-budget.jpg"
   },
   {
@@ -102,6 +110,7 @@
     "tags": ["uk", "autumn-budget", "policy", "featured"],
     "authors": ["max-ghenis", "vahid-ahmadi", "maria-juaristi"],
     "filename": "uk-autumn-budget-2026-briefing.md",
+    "funder": "nuffield",
     "image": "uk-autumn-budget-2026-briefing/cover.webp"
   },
   {
@@ -111,6 +120,7 @@
     "tags": ["uk", "policy", "autumn-budget"],
     "authors": ["anthony-volk"],
     "filename": "carers-allowance-taper.md",
+    "funder": "nuffield",
     "image": "carers-allowance-taper/cover.webp"
   },
   {
@@ -120,6 +130,7 @@
     "tags": ["uk", "policy", "tax", "autumn-budget"],
     "authors": ["ziming-hua"],
     "filename": "uk-autumn-budget-2026-trading-allowance.md",
+    "funder": "nuffield",
     "image": "uk-autumn-budget-2026-trading-allowance/cover.webp"
   },
   {
@@ -129,6 +140,7 @@
     "tags": ["uk", "policy", "tax", "autumn-budget"],
     "authors": ["ziming-hua"],
     "filename": "uk-autumn-budget-2026-property-income-tax.md",
+    "funder": "nuffield",
     "image": "uk-autumn-budget-2026-property-income-tax/cover.webp"
   },
   {
@@ -138,6 +150,7 @@
     "tags": ["uk", "policy", "tax", "autumn-budget"],
     "authors": ["pavel-makarchuk"],
     "filename": "fuel-duty-cut-extension.md",
+    "funder": "nuffield",
     "image": "fuel-duty-cut-extension/cover-illustration.webp"
   },
   {
@@ -147,6 +160,7 @@
     "tags": ["uk", "autumn-budget", "policy", "featured"],
     "authors": ["david-trimmer"],
     "filename": "budget-2026-energy-bills.md",
+    "funder": "nuffield",
     "image": "budget-2026-energy-bills/cover.webp"
   },
   {
@@ -156,6 +170,7 @@
     "tags": ["uk", "policy", "tax", "autumn-budget"],
     "authors": ["pavel-makarchuk"],
     "filename": "pension-tax-allowance.md",
+    "funder": "nuffield",
     "image": "pension-tax-allowance/cover-illustration.webp"
   },
   {
@@ -165,6 +180,7 @@
     "tags": ["uk", "policy", "autumn-budget"],
     "authors": ["max-ghenis"],
     "filename": "uk-triple-lock-budget-2026.md",
+    "funder": "nuffield",
     "image": "uk-triple-lock-budget-2026/cover-illustration.webp"
   },
   {
@@ -174,6 +190,7 @@
     "tags": ["uk", "policy", "tax", "interactives"],
     "authors": ["maria-juaristi"],
     "filename": "high-value-council-tax-surcharge-constituency-estimates.md",
+    "funder": "nuffield",
     "image": "high-value-council-tax-surcharge-constituency-estimates/cover-map.webp"
   },
   {
@@ -210,6 +227,7 @@
     "tags": ["uk", "ai", "featured"],
     "authors": ["vahid-ahmadi"],
     "filename": "uk-ai-study.md",
+    "funder": "nuffield",
     "image": "uk-ai-study.jpg",
     "imageCredit": "dig.watch"
   },
