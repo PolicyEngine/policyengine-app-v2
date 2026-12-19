@@ -1,3 +1,5 @@
+*As of 29 October 2026: our figures use policyengine 6.11.1 with PolicyEngine UK 2.151.0 and the Microcosm UK dataset that release pins. In December 2026 we corrected two key points: the 53.3% rate starts at £13,038, where income tax starts, and Universal Credit doesn't fall when the PTA cuts tax on pension income.*
+
 In the Autumn Budget on 28 October 2026, the Chancellor announced a Pension Tax Allowance (PTA): an income tax reduction for people over State Pension age whose total income falls between the £12,570 Personal Allowance and £13,319 in 2027-28. The PTA applies for three tax years, from 6 April 2027 to 5 April 2030. This post explains how the PTA works and shows its effect on example pensioners and on the population, using PolicyEngine UK.
 
 Key figures for 2027-28:
@@ -6,8 +8,8 @@ Key figures for 2027-28:
 - The full PTA is £94.
 - A pensioner with the standard Personal Allowance, income taxed at the 20% basic rate and total income up to £13,036 pays no income tax.
 - The PTA falls by £1 for each £3 of income above £13,036 and reaches zero at £13,319.
-- In that withdrawal range, a taxpayer outside Scotland who claims no means-tested benefits has an effective marginal tax rate of 53.3%, against 20% without the PTA.
-- For a pensioner who claims means-tested benefits, those benefits fall as income tax falls, so net income rises by less than the PTA. A Pension Credit claimant aged 75 or over without Savings Credit can lose up to £180, because leaving Pension Credit ends the free TV licence.
+- With the PTA, income tax starts at £13,038. From there to £13,319, a taxpayer outside Scotland who claims no means-tested benefits has an effective marginal tax rate of 53.3%, against 20% without the PTA.
+- For a pensioner who claims Pension Credit, Housing Benefit or Council Tax Reduction, those benefits fall as income tax falls, so net income rises by less than the PTA. A Pension Credit claimant aged 75 or over without Savings Credit can lose up to £180, because leaving Pension Credit ends the free TV licence. Universal Credit counts pension income before income tax, so it doesn't fall when the PTA cuts tax on pension income.
 
 ## What the PTA does
 
