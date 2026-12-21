@@ -31,7 +31,7 @@ export default function PublicationField({ label, hint, error, children }: Publi
         'aria-invalid': !!error,
       })}
       {error && (
-        <Text id={errorId} role="alert" size="xs" style={{ margin: 0, color: colors.error }}>
+        <Text id={errorId} role="alert" size="xs" className="tw:text-red-700" style={{ margin: 0 }}>
           {error}
         </Text>
       )}

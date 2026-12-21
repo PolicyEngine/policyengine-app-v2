@@ -81,6 +81,23 @@ export function withBlockMoved(
   return moved;
 }
 
+/**
+ * Puts the block `key` names below the block `belowKey` names, or first for
+ * null: where a block dragged in the page is dropped.
+ */
+export function withBlockPlacedBelow(
+  blocks: ArrangedBlock[],
+  key: string,
+  belowKey: string | null
+): ArrangedBlock[] {
+  const placed = blocks.find((arranged) => arranged.key === key);
+  const others = blocks.filter((arranged) => arranged.key !== key);
+  if (!placed || (belowKey !== null && !others.some((arranged) => arranged.key === belowKey))) {
+    return blocks;
+  }
+  return withBlockBelow(others, belowKey, placed);
+}
+
 /** Puts `block` in place of the one `key` names. */
 export function withBlock(
   blocks: ArrangedBlock[],

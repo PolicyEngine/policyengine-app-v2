@@ -496,7 +496,10 @@ describe("PublishReportPage's editing blocks", () => {
       expect(dialog).toHaveAccessibleDescription('Budgetary impact');
       expect(within(dialog).getByRole('textbox', { name: 'Caption' })).toHaveFocus();
       await userEvent.paste('In billions of dollars.');
-      expect(await previewedCard('budgetary_impact')).not.toHaveTextContent('In billions');
+      // Behind the dialog, which hides the page from assistive technology.
+      expect(
+        screen.getByRole('figure', { name: 'budgetary_impact', hidden: true })
+      ).not.toHaveTextContent('In billions');
       await press('Confirm');
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

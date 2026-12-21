@@ -1,7 +1,40 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { IconArrowDown, IconArrowUp, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from 'react';
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconGripVertical,
+  IconPencil,
+  IconPlus,
+  IconTextCaption,
+  IconTrash,
+} from '@tabler/icons-react';
+import PublicationField from '@/components/flagship/publishedReport/PublicationField';
 import type { DrawnBlock } from '@/components/flagship/publishedReport/PublishedReportContent';
-import { Button, Group, Input, SegmentedControl, Text, Textarea } from '@/components/ui';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  Group,
+  Input,
+  SegmentedControl,
+  Text,
+  Textarea,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui';
 import { colors } from '@/designTokens';
 import { OUTPUT_CARD_TITLES, type OutputCard } from '@/libs/flagship/outputCards';
 import {
@@ -14,6 +47,7 @@ import {
   withBlock,
   withBlockBelow,
   withBlockMoved,
+  withBlockPlacedBelow,
   withCardChanges,
   withCardWidth,
   withoutBlock,
@@ -32,6 +66,9 @@ export type MarkdownDraft = { markdown: string } & (
   | { kind: 'edit'; key: string }
   | { kind: 'beside'; key: string }
 );
+
+/** What is being dragged: a block of the page, or a chart left out of it. */
+type Dragged = { kind: 'block'; key: string } | { kind: 'card'; output: string };
 
 /** Changes the page's blocks as they are when the change is made. */
 export type BlocksChange = (change: (blocks: ArrangedBlock[]) => ArrangedBlock[]) => void;
@@ -61,6 +98,9 @@ const WIDTH_OPTIONS: Array<{ label: string; value: OutputBlock['width'] }> = [
 ];
 
 const ADD_SECTION_TEXT = 'Add new markdown section';
+
+/** What a handle that drags says while the pointer is over it. */
+const DRAG_HANDLE_TITLE = 'Drag to move';
 
 /** A block's controls (`data-block-control`) that are on. */
 const BLOCK_CONTROLS_ON = '[data-block-control]:not(:disabled)';
@@ -217,6 +257,68 @@ export default function PublicationBlocks({
     );
   };
 
+  // What is being dragged, kept out of React's state: a browser can end a drag
+  // at once when the page is drawn again as it starts.
+  const dragged = useRef<Dragged | null>(null);
+  // The gap that a drop would put it in: 0 above the first block, n below the nth.
+  const [dropGap, setDropGap] = useState<number | null>(null);
+  const startDrag = (event: DragEvent<HTMLElement>, item: Dragged, image: Element | null) => {
+    dragged.current = item;
+    event.dataTransfer.effectAllowed = 'move';
+    // Firefox starts a drag only with something in it.
+    event.dataTransfer.setData('text/plain', '');
+    if (image) {
+      event.dataTransfer.setDragImage(image, 16, 16);
+    }
+  };
+  const endDrag = () => {
+    dragged.current = null;
+    setDropGap(null);
+  };
+  /** Whether a drop in the gap changes the page: a block's own gaps leave it where it is. */
+  const dropChangesPage = (gap: number) => {
+    const item = dragged.current;
+    if (!item) {
+      return false;
+    }
+    const position = item.kind === 'block' ? arranged.findIndex(({ key }) => key === item.key) : -1;
+    return position < 0 || (gap !== position && gap !== position + 1);
+  };
+  /** Shows where a drop in the gap puts what is dragged, and lets it be dropped there. */
+  const dragOverGap = (event: DragEvent<HTMLElement>, gap: number) => {
+    if (!dropChangesPage(gap)) {
+      setDropGap(null);
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDropGap(gap);
+  };
+  const dropInGap = (event: DragEvent<HTMLElement>, gap: number) => {
+    const item = dragged.current;
+    const changesPage = dropChangesPage(gap);
+    endDrag();
+    if (!item || !changesPage) {
+      return;
+    }
+    event.preventDefault();
+    const belowKey = gap === 0 ? null : arranged[gap - 1].key;
+    if (item.kind === 'block') {
+      onChange((blocks) => withBlockPlacedBelow(blocks, item.key, belowKey));
+    } else {
+      onChange((blocks) =>
+        blocks.some(({ block }) => block.type === 'output' && block.output === item.output)
+          ? blocks
+          : withBlockBelow(blocks, belowKey, cardBlockFor(item.output))
+      );
+    }
+  };
+  /** Over a block, the gap nearer the pointer: above its middle, the gap above it. */
+  const gapNearPointer = (event: DragEvent<HTMLElement>, position: number) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return event.clientY < box.top + box.height / 2 ? position : position + 1;
+  };
+
   const open = (opened: MarkdownDraft) => onDraftChange(opened);
   /** Closes the editor, and gives the focus back to what opened it, or to its new block. */
   const close = (
@@ -284,7 +386,8 @@ export default function PublicationBlocks({
         onCancel={cancel}
       />
     );
-  const gapOrEditor = (belowKey: string | null, label: string) =>
+  /** The gap below the block `belowKey` names, or above the first; `gap` is its number. */
+  const gapOrEditor = (belowKey: string | null, gap: number, label: string) =>
     draft?.kind === 'new' && draft.belowKey === belowKey ? (
       draftEditor('New markdown section')
     ) : (
@@ -293,13 +396,24 @@ export default function PublicationBlocks({
         label={label}
         offered={!writing && !full}
         openOnTouch={belowKey === null}
+        dropHere={dropGap === gap}
         onAdd={() => open({ kind: 'new', belowKey, openedFrom: 'gap', markdown: '' })}
+        onDragOver={(event) => dragOverGap(event, gap)}
+        onDrop={(event) => dropInGap(event, gap)}
       />
     );
 
   return (
-    <div ref={editor}>
-      {gapOrEditor(null, `${ADD_SECTION_TEXT} at the top`)}
+    <div
+      ref={editor}
+      onDragLeave={(event) => {
+        // Out of the page, a drop puts nothing anywhere.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setDropGap(null);
+        }
+      }}
+    >
+      {gapOrEditor(null, 0, `${ADD_SECTION_TEXT} at the top`)}
       <ol aria-label="The page's blocks" className="tw:m-0 tw:list-none tw:p-0">
         {drawnBlocks.map(({ position, block, drawn, drawWithBeside }) => {
           const { key } = arranged[position];
@@ -319,9 +433,21 @@ export default function PublicationBlocks({
           return (
             <li key={key} aria-label={name} data-block-key={key}>
               <BlockFrame
+                onDragOver={(event) => dragOverGap(event, gapNearPointer(event, position))}
+                onDrop={(event) => dropInGap(event, gapNearPointer(event, position))}
                 controls={
                   writing ? null : (
                     <>
+                      <DragHandle
+                        onDragStart={(event) =>
+                          startDrag(
+                            event,
+                            { kind: 'block', key },
+                            event.currentTarget.closest('[data-block-frame]')
+                          )
+                        }
+                        onDragEnd={endDrag}
+                      />
                       <Text
                         size="xs"
                         weight="medium"
@@ -407,7 +533,7 @@ export default function PublicationBlocks({
               >
                 {content}
               </BlockFrame>
-              {gapOrEditor(key, `${ADD_SECTION_TEXT} below ${name}`)}
+              {gapOrEditor(key, position + 1, `${ADD_SECTION_TEXT} below ${name}`)}
             </li>
           );
         })}
@@ -423,16 +549,29 @@ export default function PublicationBlocks({
           </Text>
           <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] tw:gap-sm">
             {leftOut.map((card) => (
-              <Button
+              // Dragged onto a gap, it goes there; added, it goes at the end. A
+              // browser may not start a drag on a button, so its box is dragged.
+              <div
                 key={card.key}
-                variant="outline"
-                size="sm"
-                disabled={writing || full}
-                onClick={addCard(card.key)}
+                draggable={!writing && !full}
+                className="tw:flex tw:items-center tw:gap-xs"
+                onDragStart={(event) =>
+                  startDrag(event, { kind: 'card', output: card.key }, event.currentTarget)
+                }
+                onDragEnd={endDrag}
               >
-                <IconPlus aria-hidden />
-                {`Add ${card.title}`}
-              </Button>
+                {!writing && !full && <DragHandle />}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="tw:flex-1"
+                  disabled={writing || full}
+                  onClick={addCard(card.key)}
+                >
+                  <IconPlus aria-hidden />
+                  {`Add ${card.title}`}
+                </Button>
+              </div>
             ))}
           </div>
         </div>
@@ -447,10 +586,24 @@ export default function PublicationBlocks({
  * gives it the focus, so a touch screen, which has no pointer over anything,
  * shows its controls too.
  */
-function BlockFrame({ controls, children }: { controls: ReactNode; children: ReactNode }) {
+function BlockFrame({
+  controls,
+  children,
+  onDragOver,
+  onDrop,
+}: {
+  controls: ReactNode;
+  children: ReactNode;
+  onDragOver: (event: DragEvent<HTMLElement>) => void;
+  onDrop: (event: DragEvent<HTMLElement>) => void;
+}) {
   return (
     <div
       tabIndex={-1}
+      data-block-frame
+      onDragEnter={onDragOver}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
       className="tw:group/block tw:relative tw:-mx-sm tw:rounded-md tw:px-sm tw:py-xs tw:outline-2 tw:outline-transparent tw:hover:outline-primary-300 tw:focus-within:outline-primary-300"
     >
       {controls && (
@@ -460,6 +613,31 @@ function BlockFrame({ controls, children }: { controls: ReactNode; children: Rea
       )}
       {children}
     </div>
+  );
+}
+
+/**
+ * The handle that drags a block, or a chart left out, with a pointer. A
+ * keyboard moves a block with its buttons.
+ */
+function DragHandle({
+  onDragStart,
+  onDragEnd,
+}: {
+  onDragStart?: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd?: () => void;
+}) {
+  return (
+    <span
+      aria-hidden
+      draggable={!!onDragStart}
+      title={DRAG_HANDLE_TITLE}
+      className="tw:flex tw:cursor-grab tw:items-center tw:text-gray-500 tw:active:cursor-grabbing"
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+    >
+      <IconGripVertical size={16} />
+    </span>
   );
 }
 
@@ -477,8 +655,6 @@ function CardControls({
   onChange: BlocksChange;
   onEditBeside: () => void;
 }) {
-  // Kept here, so typing stays quick while the preview catches up with it.
-  const [caption, setCaption] = useState(block.caption ?? '');
   return (
     <>
       <SegmentedControl
@@ -494,17 +670,12 @@ function CardControls({
         }}
         options={WIDTH_OPTIONS}
       />
-      <Input
-        aria-label="Caption"
-        placeholder="Caption"
-        className="tw:h-7 tw:w-56 tw:text-xs"
-        maxLength={MAXIMUM_CAPTION_LENGTH}
-        value={caption}
-        onChange={(event) => {
-          const written = event.target.value;
-          setCaption(written);
-          onChange((blocks) => withCardChanges(blocks, blockKey, { caption: written || null }));
-        }}
+      <CaptionControl
+        name={name}
+        caption={block.caption ?? null}
+        onConfirm={(caption) =>
+          onChange((blocks) => withCardChanges(blocks, blockKey, { caption }))
+        }
       />
       {block.width === 'half' && (
         <Text size="xs" style={{ margin: 0, color: colors.text.secondary }}>
@@ -528,17 +699,112 @@ function CardControls({
   );
 }
 
+/** A card's caption: a button, named on hover, that opens a dialog to write it in. */
+function CaptionControl({
+  name,
+  caption,
+  onConfirm,
+}: {
+  name: string;
+  caption: string | null;
+  onConfirm: (caption: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const action = caption ? 'Edit caption' : 'Add caption';
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DialogTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={caption ? `Edit caption of ${name}` : `Add caption to ${name}`}
+            >
+              <IconTextCaption aria-hidden />
+            </Button>
+          </DialogTrigger>
+        </TooltipTrigger>
+        <TooltipContent>{action}</TooltipContent>
+      </Tooltip>
+      <DialogContent showCloseButton={false}>
+        <CaptionForm
+          title={action}
+          name={name}
+          caption={caption ?? ''}
+          onConfirm={(written) => {
+            onConfirm(written);
+            setOpen(false);
+          }}
+          onCancel={() => setOpen(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The caption's field, drawn afresh each time its dialog opens. */
+function CaptionForm({
+  title,
+  name,
+  caption,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  name: string;
+  caption: string;
+  onConfirm: (caption: string | null) => void;
+  onCancel: () => void;
+}) {
+  const [written, setWritten] = useState(caption);
+  return (
+    <form
+      className="tw:flex tw:flex-col tw:gap-lg"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onConfirm(written.trim() ? written : null);
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{name}</DialogDescription>
+      </DialogHeader>
+      <PublicationField label="Caption" hint={`At most ${MAXIMUM_CAPTION_LENGTH} characters.`}>
+        {(field) => (
+          <Input
+            {...field}
+            maxLength={MAXIMUM_CAPTION_LENGTH}
+            value={written}
+            onChange={(event) => setWritten(event.target.value)}
+          />
+        )}
+      </PublicationField>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit">Confirm</Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
 /**
  * The gap below a block, or above the first. While the pointer is over it or
  * the focus is in it, it opens a dashed box of buttons, each as wide as the
- * others, that add a block there.
+ * others, that add a block there. A block, or a chart left out, dragged over it
+ * can be dropped in it.
  */
 function BlockGap({
   gap,
   label,
   offered,
   openOnTouch,
+  dropHere,
   onAdd,
+  onDragOver,
+  onDrop,
 }: {
   gap: string;
   label: string;
@@ -548,14 +814,41 @@ function BlockGap({
    * above the first block, which no block's controls offer.
    */
   openOnTouch: boolean;
+  /** Whether a drop here would put what is dragged here: a mark shows it. */
+  dropHere: boolean;
   onAdd: () => void;
+  onDragOver: (event: DragEvent<HTMLElement>) => void;
+  onDrop: (event: DragEvent<HTMLElement>) => void;
 }) {
+  const dropMark = dropHere && (
+    <div
+      aria-hidden
+      className="tw:pointer-events-none tw:absolute tw:inset-x-0 tw:top-1/2 tw:h-1 tw:-translate-y-1/2 tw:rounded-full tw:bg-primary-500"
+    />
+  );
   if (!offered) {
-    return <div className="tw:h-lg" />;
+    return (
+      <div
+        className="tw:relative tw:h-lg"
+        onDragEnter={onDragOver}
+        onDragOver={onDragOver}
+        onDrop={onDrop}
+      >
+        {dropMark}
+      </div>
+    );
   }
   // It opens while the pointer is over it, or the focus is in it, as after a tap on it.
   return (
-    <div data-gap={gap} tabIndex={-1} className="tw:group/gap tw:py-sm tw:outline-none">
+    <div
+      data-gap={gap}
+      tabIndex={-1}
+      className="tw:group/gap tw:relative tw:py-sm tw:outline-none"
+      onDragEnter={onDragOver}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
+      {dropMark}
       <div
         className={`tw:grid tw:h-0 tw:auto-cols-fr tw:grid-flow-col tw:gap-sm tw:overflow-hidden tw:rounded-md tw:border-dashed tw:border-gray-300 tw:opacity-0 tw:group-hover/gap:h-[72px] tw:group-hover/gap:border-2 tw:group-hover/gap:p-sm tw:group-hover/gap:opacity-100 tw:group-focus-within/gap:h-[72px] tw:group-focus-within/gap:border-2 tw:group-focus-within/gap:p-sm tw:group-focus-within/gap:opacity-100 ${
           openOnTouch
@@ -636,7 +929,7 @@ function MarkdownEditor({
         }}
       />
       <Text size="xs" style={{ margin: 0, color: colors.text.secondary }}>
-        Write in Markdown: it can have headings, lists, links, quotes, tables and footnotes.
+        Input markdown
       </Text>
       <Group justify="end" gap="sm">
         <Button variant="outline" size="sm" onClick={onCancel}>

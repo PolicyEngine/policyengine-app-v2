@@ -1,9 +1,19 @@
-import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import {
   IconArrowLeft,
+  IconChevronsLeft,
+  IconChevronsRight,
   IconExternalLink,
-  IconLayoutSidebarLeftCollapse,
-  IconLayoutSidebarLeftExpand,
 } from '@tabler/icons-react';
 import { hashKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { flushSync } from 'react-dom';
@@ -45,13 +55,16 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Group,
   Input,
   Label,
   Stack,
   Text,
   Textarea,
   Title,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
 } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { buildAuthorFilterOptions } from '@/data/posts/authorFilterOptions';
@@ -570,7 +583,7 @@ export default function PublicationEditor({
   const actions = (
     <Stack gap="sm">
       {failure && (
-        <Text role="alert" size="sm" style={{ margin: 0, color: colors.error }}>
+        <Text role="alert" size="sm" className="tw:text-red-700" style={{ margin: 0 }}>
           {failure.message}
         </Text>
       )}
@@ -659,147 +672,145 @@ export default function PublicationEditor({
   return (
     // The page fills the workspace's content area to its edges: the settings
     // down its side, and the page beside them.
-    <div className="tw:-m-lg tw:flex tw:flex-col tw:sm:-m-2xl tw:lg:h-[calc(100%+48px)] tw:lg:flex-row">
-      {fullPreview ? (
-        // The page alone, as its readers will see it, with only the way back.
-        <Button
-          ref={backToEditingButton}
-          variant="outline"
-          className="tw:fixed tw:bottom-2xl tw:left-1/2 tw:z-30 tw:-translate-x-1/2 tw:shadow-md"
-          onClick={() =>
-            switchView(
-              () => setFullPreview(false),
-              // A markdown section being written takes the focus back itself.
-              () => (draft ? null : (fullPreviewButton.current ?? showSettingsButton.current))
-            )
-          }
-        >
-          Back to editing
-        </Button>
-      ) : settingsShown ? (
-        <aside
-          aria-label="Page settings"
-          className="tw:flex tw:w-full tw:shrink-0 tw:flex-col tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:lg:h-full tw:lg:w-96 tw:lg:border-r tw:lg:border-b-0"
-        >
-          <div className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col tw:gap-lg tw:overflow-y-auto tw:p-lg">
-            <Stack gap="xs">
-              <div>
-                <Button
-                  variant="link"
-                  size="sm"
-                  style={{ paddingInline: 0 }}
-                  onClick={() => (wouldLoseWork ? setAsking('leave') : openReport())}
-                >
-                  <IconArrowLeft aria-hidden />
-                  Back to the report
-                </Button>
-              </div>
-              <Group justify="space-between" gap="sm" wrap="nowrap">
-                <Title order={1} style={{ margin: 0, fontSize: typography.fontSize.xl }}>
-                  {publication ? 'Edit public page' : 'Publish this report'}
-                </Title>
-                <Button
-                  ref={hideSettingsButton}
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Hide the settings"
-                  onClick={() =>
-                    switchView(
-                      () => setSettingsShown(false),
-                      () => showSettingsButton.current
-                    )
-                  }
-                >
-                  <IconLayoutSidebarLeftCollapse aria-hidden />
-                </Button>
-              </Group>
-            </Stack>
-            {currentRunIsNewer && (
-              <Stack gap="xs">
-                <Text size="sm" style={{ margin: 0 }}>
-                  The report has newer results than its public page.
-                </Text>
-                <div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={sending.isPending}
-                    onClick={() => ask('newerResults')}
-                  >
-                    Use the newer results
-                  </Button>
-                </div>
-              </Stack>
-            )}
-            {settings}
-          </div>
-          <div className="tw:border-t tw:border-gray-300 tw:p-lg">{actions}</div>
-        </aside>
-      ) : (
-        <aside
-          aria-label="Page settings"
-          className="tw:flex tw:shrink-0 tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:p-sm tw:lg:h-full tw:lg:flex-col tw:lg:border-r tw:lg:border-b-0"
-        >
+    <TooltipProvider>
+      <div className="tw:-m-lg tw:flex tw:flex-col tw:sm:-m-2xl tw:lg:h-[calc(100%+48px)] tw:lg:flex-row">
+        {fullPreview ? (
+          // The page alone, as its readers will see it, with only the way back.
           <Button
-            ref={showSettingsButton}
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Show the settings"
+            ref={backToEditingButton}
+            variant="outline"
+            className="tw:fixed tw:bottom-2xl tw:left-1/2 tw:z-30 tw:-translate-x-1/2 tw:shadow-md"
             onClick={() =>
               switchView(
-                () => setSettingsShown(true),
-                () => hideSettingsButton.current
+                () => setFullPreview(false),
+                // A markdown section being written takes the focus back itself.
+                () => (draft ? null : (fullPreviewButton.current ?? showSettingsButton.current))
               )
             }
           >
-            <IconLayoutSidebarLeftExpand aria-hidden />
+            Back to editing
           </Button>
-        </aside>
-      )}
-
-      <section
-        aria-label="Preview"
-        className="tw:min-w-0 tw:flex-1 tw:bg-white tw:lg:h-full tw:lg:overflow-y-auto"
-      >
-        {shown ? (
-          <PublicationPreview
-            shown={shown}
-            authors={previewedAuthors}
-            drawBlocks={fullPreview ? undefined : drawBlocks}
-          />
-        ) : shownReportFailed ? (
-          <ErrorState title="Could not load the report" onRetry={readShownReportAgain} />
-        ) : shownReport ? (
-          <EmptyState title="The preview shows once the report has results" />
+        ) : settingsShown ? (
+          <aside
+            aria-label="Page settings"
+            className="tw:relative tw:flex tw:w-full tw:shrink-0 tw:flex-col tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:lg:h-full tw:lg:w-96 tw:lg:border-r tw:lg:border-b-0"
+          >
+            {/* At the panel's top corner, by the edge it folds away to. */}
+            <SettingsToggle
+              ref={hideSettingsButton}
+              label="Hide the settings"
+              className="tw:absolute tw:top-sm tw:right-sm tw:z-10"
+              onClick={() =>
+                switchView(
+                  () => setSettingsShown(false),
+                  () => showSettingsButton.current
+                )
+              }
+            >
+              <IconChevronsLeft aria-hidden />
+            </SettingsToggle>
+            <div className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col tw:gap-lg tw:overflow-y-auto tw:p-lg">
+              <Stack gap="xs">
+                <div>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    style={{ paddingInline: 0 }}
+                    onClick={() => (wouldLoseWork ? setAsking('leave') : openReport())}
+                  >
+                    <IconArrowLeft aria-hidden />
+                    Back to the report
+                  </Button>
+                </div>
+                <Title order={1} style={{ margin: 0, fontSize: typography.fontSize.xl }}>
+                  {publication ? 'Edit public page' : 'Publish this report'}
+                </Title>
+              </Stack>
+              {currentRunIsNewer && (
+                <Stack gap="xs">
+                  <Text size="sm" style={{ margin: 0 }}>
+                    The report has newer results than its public page.
+                  </Text>
+                  <div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={sending.isPending}
+                      onClick={() => ask('newerResults')}
+                    >
+                      Use the newer results
+                    </Button>
+                  </div>
+                </Stack>
+              )}
+              {settings}
+            </div>
+            <div className="tw:border-t tw:border-gray-300 tw:p-lg">{actions}</div>
+          </aside>
         ) : (
-          <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
-            <RunLoading label="Loading the report" />
-          </Stack>
+          <aside
+            aria-label="Page settings"
+            className="tw:flex tw:shrink-0 tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:p-sm tw:lg:h-full tw:lg:flex-col tw:lg:border-r tw:lg:border-b-0"
+          >
+            <SettingsToggle
+              ref={showSettingsButton}
+              label="Show the settings"
+              onClick={() =>
+                switchView(
+                  () => setSettingsShown(true),
+                  () => hideSettingsButton.current
+                )
+              }
+            >
+              <IconChevronsRight aria-hidden />
+            </SettingsToggle>
+          </aside>
         )}
-      </section>
 
-      <Question
-        open={asking === 'takeDown'}
-        title="Take down the page?"
-        description="This deletes the public page, with its text and its versions, and its address stops working. The report itself stays."
-        cancelLabel="Cancel"
-        confirmLabel="Take down the page"
-        onCancel={() => setAsking(null)}
-        onConfirm={() => {
-          setAsking(null);
-          ask('takeDown');
-        }}
-      />
-      <Question
-        open={asking === 'leave'}
-        title="Leave without saving?"
-        description="Your changes to the public page haven't been saved."
-        cancelLabel="Stay here"
-        confirmLabel="Leave"
-        onCancel={() => setAsking(null)}
-        onConfirm={openReport}
-      />
-    </div>
+        <section
+          aria-label="Preview"
+          className="tw:min-w-0 tw:flex-1 tw:bg-white tw:lg:h-full tw:lg:overflow-y-auto"
+        >
+          {shown ? (
+            <PublicationPreview
+              shown={shown}
+              authors={previewedAuthors}
+              drawBlocks={fullPreview ? undefined : drawBlocks}
+            />
+          ) : shownReportFailed ? (
+            <ErrorState title="Could not load the report" onRetry={readShownReportAgain} />
+          ) : shownReport ? (
+            <EmptyState title="The preview shows once the report has results" />
+          ) : (
+            <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
+              <RunLoading label="Loading the report" />
+            </Stack>
+          )}
+        </section>
+
+        <Question
+          open={asking === 'takeDown'}
+          title="Take down the page?"
+          description="This deletes the public page, with its text and its versions, and its address stops working. The report itself stays."
+          cancelLabel="Cancel"
+          confirmLabel="Take down the page"
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            ask('takeDown');
+          }}
+        />
+        <Question
+          open={asking === 'leave'}
+          title="Leave without saving?"
+          description="Your changes to the public page haven't been saved."
+          cancelLabel="Stay here"
+          confirmLabel="Leave"
+          onCancel={() => setAsking(null)}
+          onConfirm={openReport}
+        />
+      </div>
+    </TooltipProvider>
   );
 }
 
@@ -811,6 +822,39 @@ const DONE_MESSAGES: Record<Action, string> = {
 };
 
 /** Whether API v2 refused the address because another page has it, or had it: its message says so. */
+/** The small button that hides or shows the settings, named on hover. */
+function SettingsToggle({
+  ref,
+  label,
+  className = '',
+  onClick,
+  children,
+}: {
+  ref: Ref<HTMLButtonElement>;
+  label: string;
+  className?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          ref={ref}
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          className={`tw:text-gray-500 tw:hover:text-gray-900 tw:[&_svg]:size-3.5 ${className}`}
+          onClick={onClick}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function refusesAddress(error: Error, address: string): boolean {
   return isV2ApiError(error, 409) && error.message.includes(`slug ${address}`);
 }
