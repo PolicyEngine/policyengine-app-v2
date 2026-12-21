@@ -21,6 +21,8 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, useSharedReport } from '@/hooks/useFlagshipStores';
+import { useMe } from '@/hooks/useMe';
+import { useUserType } from '@/hooks/useUserType';
 import { useV2Report, useV2ReportAtRun } from '@/hooks/useV2Reports';
 
 interface PublishReportPageProps {
@@ -44,9 +46,13 @@ export default function PublishReportPage({
   takenSlugs,
 }: PublishReportPageProps) {
   const countryId = useCurrentCountry();
+  const userType = useUserType();
   const toReport = <ToReport countryId={countryId} userReportId={userReportId} />;
   if (!isPublicApiCountryId(countryId) || !isAccountId(userReportId)) {
     return toReport;
+  }
+  if (userType === null) {
+    return <UserTypeNotKnown countryId={countryId} userReportId={userReportId} />;
   }
   return (
     <MinimumUserType minimum="author" fallback={toReport}>
@@ -57,6 +63,34 @@ export default function PublishReportPage({
         takenSlugs={takenSlugs}
       />
     </MinimumUserType>
+  );
+}
+
+/**
+ * While the signed-in user's type isn't known: loading while `GET /v2/me`
+ * runs, or, when it failed without an answer, why, with "Try again".
+ * `MinimumUserType` decides once the type is known.
+ */
+function UserTypeNotKnown({
+  countryId,
+  userReportId,
+}: {
+  countryId: PublicApiCountryId;
+  userReportId: string;
+}) {
+  const me = useMe();
+  return (
+    <WithoutForm countryId={countryId} userReportId={userReportId}>
+      {me.isError ? (
+        <ErrorState
+          title="Could not load your PolicyEngine account"
+          description={me.error.message}
+          onRetry={() => me.refetch()}
+        />
+      ) : (
+        <RunLoading label="Loading your account" />
+      )}
+    </WithoutForm>
   );
 }
 

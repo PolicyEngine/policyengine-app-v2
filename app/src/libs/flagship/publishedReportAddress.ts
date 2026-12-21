@@ -16,8 +16,9 @@ const PLAIN_LETTERS: Record<string, string> = {
 
 /**
  * A slug made from a title's words: lower case, letters without their accents,
- * and one hyphen between words. Letters that have no accent to drop, such as
- * ß or ø, are written in plain Latin letters (PLAIN_LETTERS). Apostrophes are
+ * and one hyphen between words, with ligatures such as ﬁ written out. Letters
+ * that have no accent to drop, such as ß or ø, are written in plain Latin
+ * letters (PLAIN_LETTERS). Apostrophes are
  * dropped, and so are commas inside a number: "Raising the UK's personal
  * allowance to £15,000" gives `raising-the-uks-personal-allowance-to-15000`.
  * One over the limit is shortened at the last whole word that fits. Empty when
@@ -25,7 +26,7 @@ const PLAIN_LETTERS: Record<string, string> = {
  */
 export function slugFromTitle(title: string): string {
   const slug = title
-    .normalize('NFD')
+    .normalize('NFKD')
     .replace(/\p{Mark}/gu, '')
     .toLowerCase()
     .replace(/[ßæœøłđðþı]/g, (letter) => PLAIN_LETTERS[letter])

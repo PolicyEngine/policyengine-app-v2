@@ -120,12 +120,14 @@ interface V2EconomyReportPageProps {
  * each other year the reader picks, read for that year at the window's
  * run (useV2WindowYearEconomies); its budget-window views read the window
  * itself at the same run (V2BudgetWindowContext and
- * V2BudgetWindowRunContext). Its title and source note come from the
- * run's details in this session, else from the saved report (the owner's,
- * for a shared link, or this session's record). Its changes come from the
- * reform simulation's v2 policy, which the results do not wait for. Its
- * Python tab holds code that calculates the report at the shown run with
- * .py, from each side's policy and dynamic (useV2ReportSideValues).
+ * V2BudgetWindowRunContext). Its title is the saved report's name (the
+ * owner's, for a shared link, or this session's record), which its owner
+ * can change, else the one in the run's details in this session. Its
+ * source note comes from the run's details in this session, else from the
+ * saved report. Its changes come from the reform simulation's v2 policy,
+ * which the results do not wait for. Its Python tab holds code that
+ * calculates the report at the shown run with .py, from each side's policy
+ * and dynamic (useV2ReportSideValues).
  */
 export default function V2EconomyReportPage({
   link,
