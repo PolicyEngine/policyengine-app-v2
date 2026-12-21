@@ -18,11 +18,14 @@ import {
 } from '@/constants/chartConstants';
 import { typography } from '@/designTokens';
 import { useChartWidth, useIsMobile, useWindowHeight } from '@/hooks/useChartDimensions';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import type { CountryId } from '@/libs/countries';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { extendForDisplay, filterInfiniteValues } from '@/utils/chartDateUtils';
 import { getNiceTicks, getReformPolicyLabel, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatParameterValue, getRechartsTickFormatter } from '@/utils/chartValueUtils';
+import { formatDate } from '@/utils/dateUtils';
 
 interface ParameterOverTimeChartProps {
   param: ParameterMetadata;
@@ -34,17 +37,23 @@ interface ParameterOverTimeChartProps {
   baselineLabel?: string;
 }
 
-/** The x-axis's label for a tick: the year the tick's moment falls in. */
-export function historicalYearLabel(timestamp: number): string {
-  return String(new Date(timestamp).getFullYear());
+/**
+ * The x-axis's label for a tick: the year of the UTC date the tick marks, as
+ * the chart stores each date at midnight UTC. (A reader's own time zone would
+ * put 1 January west of UTC in the year before.)
+ */
+export function historicalYearLabel(timestamp: number, countryId: CountryId): string {
+  return formatDate(new Date(timestamp).toISOString(), 'year-only', countryId);
 }
 
 /** The chart's tooltip: the hovered point's date, then each line's value there. */
 export function HistoricalTooltip({ active, payload, label, param }: any) {
+  const countryId = useCurrentCountry();
   if (!active || !payload?.length) {
     return null;
   }
-  const dateStr = new Date(label).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  // The day the hovered value starts, as the page's country writes dates.
+  const dateStr = formatDate(new Date(label).toISOString(), 'short-month-day-year', countryId);
   return (
     <div style={TOOLTIP_STYLE}>
       <p style={{ fontWeight: typography.fontWeight.semibold, margin: 0 }}>{dateStr}</p>
@@ -69,6 +78,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
     policyId,
     baselineLabel = 'Current law',
   } = props;
+  const countryId = useCurrentCountry();
 
   // Responsive state
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -318,7 +328,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
             allowDataOverflow
             tick={RECHARTS_FONT_STYLE}
             ticks={xTicks}
-            tickFormatter={historicalYearLabel}
+            tickFormatter={(timestamp: number) => historicalYearLabel(timestamp, countryId)}
             domain={[new Date(EARLIEST_DISPLAY_DATE).getTime(), new Date(maxDate).getTime()]}
           />
           <YAxis
