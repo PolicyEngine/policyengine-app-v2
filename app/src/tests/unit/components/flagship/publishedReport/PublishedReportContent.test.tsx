@@ -209,6 +209,80 @@ describe('PublishedReportContent', () => {
     expect(follows(secondNote, screen.getByText(/Published December 18, 2026/))).toBe(true);
   });
 
+  test('given a note with a link to an address defined elsewhere in its text then the listed note keeps the link', () => {
+    renderPage({
+      content: [
+        markdownBlock(
+          'A claim.[^a]\n\n[^a]: See [the CBO report][cbo].\n\n[cbo]: https://www.cbo.gov/report'
+        ),
+      ],
+    });
+
+    expect(screen.getByRole('link', { name: 'the CBO report' })).toHaveAttribute(
+      'href',
+      'https://www.cbo.gov/report'
+    );
+  });
+
+  test('given a footnote label typed with an escape then its call is numbered and its note listed', () => {
+    const { container } = renderPage({
+      content: [
+        markdownBlock('The first claim.[^1]\n\n[^1]: The first source.'),
+        markdownBlock('The second claim.[^a\\*b]\n\n[^a\\*b]: The second source.'),
+      ],
+    });
+
+    const call = within(screen.getByText('The second claim.', { exact: false })).getByRole('link');
+    expect(call).toHaveTextContent(/^2$/);
+    const note = container.querySelector(`[id="${call.getAttribute('href')!.slice(1)}"]`);
+    expect(note?.closest('li')).toHaveTextContent('The second source.');
+  });
+
+  test('given a note inside a quote then all of it is listed', () => {
+    renderPage({
+      content: [
+        markdownBlock(
+          'A claim.[^a]\n\n> [^a]: The first line\n> goes on.\n>\n>     The second paragraph.'
+        ),
+      ],
+    });
+
+    const note = screen.getByText('The first line', { exact: false }).closest('li');
+    expect(note).toHaveTextContent('goes on.');
+    expect(note).toHaveTextContent('The second paragraph.');
+  });
+
+  test('given a note that calls another then every link between calls and notes leads somewhere', () => {
+    const { container } = renderPage({
+      content: [markdownBlock('A claim.[^a]\n\n[^a]: See B.[^b]\n\n[^b]: The source of B.')],
+    });
+
+    const footnoteLinks = [...container.querySelectorAll('a[href^="#user-content-fn"]')];
+    expect(footnoteLinks.length).toBeGreaterThan(0);
+    for (const link of footnoteLinks) {
+      expect(
+        container.querySelector(`[id="${link.getAttribute('href')!.slice(1)}"]`)
+      ).not.toBeNull();
+    }
+    expect(screen.getByText('The source of B.', { exact: false })).toBeInTheDocument();
+  });
+
+  test('given "[^2]" typed as text then it stays text when the page has a footnote 2', () => {
+    renderPage({
+      content: [
+        markdownBlock('The first claim.[^x]\n\n[^x]: X.'),
+        markdownBlock('Type [^2] as text, then claim.[^y]\n\n[^y]: Y.'),
+      ],
+    });
+
+    const sentence = screen.getByText('Type [^2] as text, then claim.', { exact: false });
+    expect(
+      within(sentence)
+        .getAllByRole('link')
+        .map((link) => link.textContent)
+    ).toEqual(['2']);
+  });
+
   test('given headings in the texts then "Contents" lists them in order', () => {
     renderPage({
       content: [

@@ -1,58 +1,40 @@
 import { describe, expect, test } from 'vitest';
-import { pageFootnotes } from '@/components/flagship/publishedReport/pageFootnotes';
+import { pageFootnoteNumbers } from '@/components/flagship/publishedReport/pageFootnotes';
 
-describe('pageFootnotes', () => {
-  test('given a footnote 1 in each of two texts then they become footnotes 1 and 2, and the page holds both notes', () => {
-    const footnotes = pageFootnotes([
-      'The first claim.[^1]\n\n[^1]: The first source.',
-      'The second claim.[^1]\n\n[^1]: The second source.',
-    ]);
-
-    expect(footnotes.texts).toEqual([
-      'The first claim.[^1]\n\n[^1]: The first source.',
-      'The second claim.[^2]\n\n[^2]: The second source.',
-    ]);
-    expect(footnotes.footnotesMarkdown).toBe(
-      '[^1] [^2]\n\n[^1]: The first source.\n\n[^2]: The second source.'
-    );
+describe('pageFootnoteNumbers', () => {
+  test('given a footnote 1 in each of two texts then they are footnotes 1 and 2 of the page', () => {
+    expect(
+      pageFootnoteNumbers([
+        'The first claim.[^1]\n\n[^1]: The first source.',
+        'The second claim.[^1]\n\n[^1]: The second source.',
+      ])
+    ).toEqual([{ '1': 1 }, { '1': 2 }]);
   });
 
   test('given named footnotes then they are numbered in the order they are first called', () => {
-    const footnotes = pageFootnotes([
-      'Costs[^cost] and gains[^gain], and costs again[^cost].\n\n[^gain]: The gains.\n\n[^cost]: The costs.',
-    ]);
-
-    expect(footnotes.texts).toEqual([
-      'Costs[^1] and gains[^2], and costs again[^1].\n\n[^2]: The gains.\n\n[^1]: The costs.',
-    ]);
-    expect(footnotes.footnotesMarkdown).toBe('[^1] [^2]\n\n[^1]: The costs.\n\n[^2]: The gains.');
+    expect(
+      pageFootnoteNumbers([
+        'Costs[^cost] and gains[^gain], and costs again[^cost].\n\n[^gain]: The gains.\n\n[^cost]: The costs.',
+      ])
+    ).toEqual([{ cost: 1, gain: 2 }]);
   });
 
-  test('given a footnote call in code then it is left as typed', () => {
-    const footnotes = pageFootnotes([
-      'A claim.[^1]\n\n[^1]: A source.',
-      'Type `[^1]` for a note.[^1]\n\n[^1]: How notes work.',
-    ]);
-
-    expect(footnotes.texts[1]).toBe('Type `[^1]` for a note.[^2]\n\n[^2]: How notes work.');
+  test('given a note that calls another then the other comes after every call in the text, as the Markdown reader lists them', () => {
+    expect(
+      pageFootnoteNumbers(['A[^a] and C[^c].\n\n[^a]: See B.[^b]\n\n[^b]: B.\n\n[^c]: C.'])
+    ).toEqual([{ a: 1, c: 2, b: 3 }]);
   });
 
-  test('given a note of two paragraphs then the page holds all of it', () => {
-    const footnotes = pageFootnotes([
-      'A claim.[^1]\n\n[^1]: The first part.\n\n    The second part.',
-    ]);
-
-    expect(footnotes.footnotesMarkdown).toBe(
-      '[^1]\n\n[^1]: The first part.\n\n    The second part.'
-    );
+  test('given a note that nothing calls, and one that only it calls, then neither has a number', () => {
+    expect(
+      pageFootnoteNumbers([
+        'No calls.\n\n[^x]: See A.[^a]\n\n[^a]: A.',
+        'A claim.[^1]\n\n[^1]: One.',
+      ])
+    ).toEqual([{}, { '1': 1 }]);
   });
 
-  test('given no footnotes, or a note that nothing calls, then the texts stay as they are and the page has no notes', () => {
-    const texts = ['No notes here.', 'A note nothing calls.\n\n[^1]: Unused.'];
-
-    const footnotes = pageFootnotes(texts);
-
-    expect(footnotes.texts).toEqual(texts);
-    expect(footnotes.footnotesMarkdown).toBe('');
+  test('given texts without footnotes then they have no numbers', () => {
+    expect(pageFootnoteNumbers(['No notes here.', ''])).toEqual([{}, {}]);
   });
 });

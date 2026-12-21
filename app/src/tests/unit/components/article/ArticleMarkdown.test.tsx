@@ -103,6 +103,20 @@ describe('ArticleMarkdown', () => {
     expect(elementIds(container)).toEqual(['user-content-fn-1']);
   });
 
+  test("given the page's footnote numbers then its call shows its number and a note without one is left out", () => {
+    const { container } = render(
+      <ArticleMarkdown
+        markdown={'A claim.[^a]\n\n[^a]: The source.\n\n[^unused]: Nothing calls this.'}
+        footnoteNumbers={{ a: 3 }}
+      />
+    );
+
+    expect(screen.getByRole('link', { name: '3' })).toHaveAttribute('href', '#user-content-fn-3');
+    expect(screen.getByText('The source.', { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText('Nothing calls this.', { exact: false })).not.toBeInTheDocument();
+    expect(elementIds(container)).toEqual(['user-content-fnref-3', 'user-content-fn-3']);
+  });
+
   test('given HTML and no plugin that reads it then it shows as text', () => {
     const { container } = render(<ArticleMarkdown markdown={HTML_MARKDOWN} />);
 
