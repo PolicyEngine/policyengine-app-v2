@@ -112,6 +112,80 @@ export default function BudgetWindowCard({
   const lastYear = (params: { startYear: number; windowSize: number }) =>
     params.startYear + params.windowSize - 1;
 
+  /** The table of the years and the total; only once the window's result is in. */
+  const budgetTable = () => (
+    <table
+      style={tableStyles.table({
+        width: '100%',
+        borderCollapse: 'collapse',
+        fontSize: typography.fontSize.sm,
+        fontFamily: typography.fontFamily.primary,
+      })}
+    >
+      <thead>
+        <tr>
+          <th
+            scope="col"
+            style={tableStyles.head({ ...headerCell, textAlign: 'left', paddingLeft: 0 })}
+          >
+            Year
+          </th>
+          {columns.map((column) => (
+            <th key={column.label} scope="col" style={tableStyles.head(headerCell)}>
+              {column.label}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, index) => {
+          const total = index === rows.length - 1;
+          return (
+            <tr
+              key={String(row.year)}
+              style={{
+                ...tableStyles.row(index, {
+                  borderTop: `1px solid ${total ? colors.border.medium : colors.border.light}`,
+                }),
+                fontWeight: total ? typography.fontWeight.semibold : undefined,
+              }}
+            >
+              <th
+                scope="row"
+                style={{
+                  ...tableStyles.rowName({
+                    ...bodyCell,
+                    textAlign: 'left',
+                    paddingLeft: 0,
+                  }),
+                  fontWeight: total ? typography.fontWeight.semibold : typography.fontWeight.normal,
+                }}
+              >
+                {total ? 'Total' : String(row.year)}
+              </th>
+              {columns.map((column) => (
+                <td key={column.label} style={tableStyles.cell(bodyCell)}>
+                  {money(column.value(row))}
+                </td>
+              ))}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+  const budgetNote = (
+    <Text
+      style={{
+        margin: `${spacing.sm} 0 0`,
+        fontSize: typography.fontSize.xs,
+        color: colors.text.secondary,
+      }}
+    >
+      Budgetary impact is the change in tax revenue less the change in benefit spending. A negative
+      value is a cost to the government.
+    </Text>
+  );
   const introduction = (
     <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
       The budgetary impact in each year from {window.startYear} to {lastYear(window)}, and the
@@ -139,83 +213,19 @@ export default function BudgetWindowCard({
         />
       )}
 
-      {result && (
-        <div>
-          <ReportTableScroll>
-            <table
-              style={tableStyles.table({
-                width: '100%',
-                borderCollapse: 'collapse',
-                fontSize: typography.fontSize.sm,
-                fontFamily: typography.fontFamily.primary,
-              })}
-            >
-              <thead>
-                <tr>
-                  <th
-                    scope="col"
-                    style={tableStyles.head({ ...headerCell, textAlign: 'left', paddingLeft: 0 })}
-                  >
-                    Year
-                  </th>
-                  {columns.map((column) => (
-                    <th key={column.label} scope="col" style={tableStyles.head(headerCell)}>
-                      {column.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, index) => {
-                  const total = index === rows.length - 1;
-                  return (
-                    <tr
-                      key={String(row.year)}
-                      style={{
-                        ...tableStyles.row(index, {
-                          borderTop: `1px solid ${total ? colors.border.medium : colors.border.light}`,
-                        }),
-                        fontWeight: total ? typography.fontWeight.semibold : undefined,
-                      }}
-                    >
-                      <th
-                        scope="row"
-                        style={{
-                          ...tableStyles.rowName({
-                            ...bodyCell,
-                            textAlign: 'left',
-                            paddingLeft: 0,
-                          }),
-                          fontWeight: total
-                            ? typography.fontWeight.semibold
-                            : typography.fontWeight.normal,
-                        }}
-                      >
-                        {total ? 'Total' : String(row.year)}
-                      </th>
-                      {columns.map((column) => (
-                        <td key={column.label} style={tableStyles.cell(bodyCell)}>
-                          {money(column.value(row))}
-                        </td>
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </ReportTableScroll>
-          <Text
-            style={{
-              margin: `${spacing.sm} 0 0`,
-              fontSize: typography.fontSize.xs,
-              color: colors.text.secondary,
-            }}
-          >
-            Budgetary impact is the change in tax revenue less the change in benefit spending. A
-            negative value is a cost to the government.
-          </Text>
-        </div>
-      )}
+      {result &&
+        (look === 'article' ? (
+          <div>
+            <ReportTableScroll>{budgetTable()}</ReportTableScroll>
+            {budgetNote}
+          </div>
+        ) : (
+          // As on app v3's page before: the note scrolls with a table too wide for the card.
+          <div style={{ overflowX: 'auto' }}>
+            {budgetTable()}
+            {budgetNote}
+          </div>
+        ))}
     </>
   );
 

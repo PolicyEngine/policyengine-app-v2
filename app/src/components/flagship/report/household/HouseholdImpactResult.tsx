@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from 'react';
+import { useContext, useId, useState, type CSSProperties } from 'react';
 import HouseholdBreakdowns, {
   HOUSEHOLD_BREAKDOWN_VIEWS,
   type HouseholdBreakdownSource,
@@ -17,6 +17,7 @@ import {
 import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
 import VariableInfoTip from '@/components/household/VariableInfoTip';
 import { Text } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgrammeChanges';
@@ -259,6 +260,7 @@ export default function HouseholdImpactResult({
   programmes?: HouseholdProgrammeChange[];
 }) {
   const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
+  const { look } = useContext(ReportLookContext);
   const { netIncome, components, programs } = impact;
   const change = Math.round(netIncome.change);
   const percent =
@@ -382,7 +384,8 @@ export default function HouseholdImpactResult({
                     fontVariantNumeric: 'tabular-nums',
                     fontWeight: typography.fontWeight.medium,
                     color: effectColor(effect),
-                    whiteSpace: 'nowrap',
+                    // On a published report's narrower card, a sign stays with its amount.
+                    whiteSpace: look === 'article' ? 'nowrap' : undefined,
                   }}
                 >
                   {signedMoney(amount, countryId)}
