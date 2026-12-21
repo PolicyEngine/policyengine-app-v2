@@ -166,17 +166,19 @@ describe("ResearchClient with published reports", () => {
 
   test("given a report about a place that no post has then the location filter offers that place", () => {
     // Given
-    const [texasReport] = publishedReportItems([
-      publishedReportCard({ tags: ["us-tx", "tax"] }),
+    // A place no post will ever have, unlike a real state.
+    const place = "us-zz";
+    const [report] = publishedReportItems([
+      publishedReportCard({ tags: [place, "tax"] }),
     ]);
-    expect(getLocationTags()).not.toContain("us-tx");
+    expect(getLocationTags()).not.toContain(place);
 
     // When
-    renderResearchPage([texasReport]);
+    renderResearchPage([report]);
     fireEvent.click(screen.getByRole("button", { name: "Show states" }));
 
     // Then
-    expect(document.getElementById("location-us-tx")).toBeInTheDocument();
+    expect(document.getElementById(`location-${place}`)).toBeInTheDocument();
   });
 
   test("given a report with a topic that no post has then the topic filter offers that topic", () => {

@@ -582,6 +582,7 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
       'content-type': 'image/png',
       'cache-control': 'public, max-age=300',
       'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; sandbox",
     });
   });
 });

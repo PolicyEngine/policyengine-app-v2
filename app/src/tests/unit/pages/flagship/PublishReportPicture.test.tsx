@@ -85,7 +85,7 @@ describe('PublishReportPage: the picture', () => {
   }
 
   // For the whole file: the form is taken down after each test's own
-  // clean-up, and lets its picture go then.
+  // clean-up, and revokes its picture's object URL then.
   beforeAll(() => {
     setRevokeObjectURL(revokeObjectURL);
   });

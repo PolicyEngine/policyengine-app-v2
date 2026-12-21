@@ -82,7 +82,7 @@ describe("a published report's picture", () => {
     vi.clearAllMocks();
   });
 
-  test('given a page with a picture then sharing cards show it, from policyengine.org', async () => {
+  test("given a page with a picture then its og:image, which link previews show, is the picture's address on policyengine.org", async () => {
     answerWith(publishedReportItem({ image: PICTURE }));
 
     const metadata = await generateMetadata(properties());
@@ -90,7 +90,7 @@ describe("a published report's picture", () => {
     expect(metadata.openGraph?.images).toEqual([`https://www.policyengine.org${PICTURE_PATH}`]);
   });
 
-  test('given a page without a picture then sharing cards name none', async () => {
+  test('given a page without a picture then it names no og:image', async () => {
     answerWith(publishedReportItem({ image: null }));
 
     const metadata = await generateMetadata(properties());
