@@ -669,7 +669,8 @@ export default function PublicationEditor({
           onClick={() =>
             switchView(
               () => setFullPreview(false),
-              () => fullPreviewButton.current ?? showSettingsButton.current
+              // A markdown section being written takes the focus back itself.
+              () => (draft ? null : (fullPreviewButton.current ?? showSettingsButton.current))
             )
           }
         >

@@ -23,7 +23,12 @@ import {
 
 /** The markdown that the author opens to write, and where it goes. */
 export type MarkdownDraft = { markdown: string } & (
-  | { kind: 'new'; belowKey: string | null }
+  | {
+      kind: 'new';
+      belowKey: string | null;
+      /** The gap, or the block's "Text below", which takes the focus back on "Cancel". */
+      openedFrom: 'gap' | 'block';
+    }
   | { kind: 'edit'; key: string }
   | { kind: 'beside'; key: string }
 );
@@ -61,7 +66,7 @@ const ADD_SECTION_TEXT = 'Add new markdown section';
 const BLOCK_CONTROLS_ON = '[data-block-control]:not(:disabled)';
 
 /** The controls of a block that take the focus back after a change. */
-type BlockControl = 'edit' | 'edit-beside' | 'add-beside' | 'up' | 'down';
+type BlockControl = 'edit' | 'edit-beside' | 'add-beside' | 'add-below' | 'up' | 'down';
 
 /** A card's name; its key, when the report no longer has the card. */
 export function cardTitle(cards: OutputCard[], output: string): string {
@@ -95,8 +100,6 @@ interface FocusAfter {
   keys: string;
   /** Whether the preview draws the change, when that changes no key. */
   drawn?: (shown: ArrangedBlock[]) => boolean;
-  /** The card being added, which a second press before it is drawn doesn't add again. */
-  adding?: string;
   find: (editor: HTMLElement) => HTMLElement | null | undefined;
 }
 
@@ -168,15 +171,21 @@ export default function PublicationBlocks({
 
   const itemOf = (root: HTMLElement, key: string) =>
     root.querySelector(`[data-block-key="${key}"]`);
-  /** Makes a change, and gives the focus to what `find` names once it is drawn. */
+  /**
+   * Makes a change, and gives the focus to what `find` names once it is drawn.
+   * The keys it waits for are those of the blocks the change is made to, which
+   * are ahead of the preview's when a change comes before it draws the last.
+   */
   const change = (
     update: (blocks: ArrangedBlock[]) => ArrangedBlock[],
     find: FocusAfter['find'],
-    adding?: string
-  ) => {
-    focusAfter.current = { keys: keysOf(update(arranged)), find, adding };
-    onChange(update);
-  };
+    drawn?: FocusAfter['drawn']
+  ) =>
+    onChange((blocks) => {
+      const changed = update(blocks);
+      focusAfter.current = { keys: keysOf(changed), drawn, find };
+      return changed;
+    });
 
   const move = (key: string, step: -1 | 1) => () =>
     change(
@@ -193,19 +202,18 @@ export default function PublicationBlocks({
       }
     );
   const addCard = (output: string) => () => {
-    // A second press can come before the preview draws the card: it is added,
-    // and given the focus, once.
-    if (focusAfter.current?.adding === output) {
-      return;
-    }
     const added = cardBlockFor(output);
+    let addedKey = added.key;
     change(
-      (blocks) =>
-        blocks.some(({ block }) => block.type === 'output' && block.output === output)
-          ? blocks
-          : [...blocks, added],
-      (root) => controlOf(itemOf(root, added.key)),
-      output
+      (blocks) => {
+        // A second press can come before the preview draws the card: it is there once.
+        const present = blocks.find(
+          ({ block }) => block.type === 'output' && block.output === output
+        );
+        addedKey = present?.key ?? added.key;
+        return present ? blocks : [...blocks, added];
+      },
+      (root) => controlOf(itemOf(root, addedKey))
     );
   };
 
@@ -216,10 +224,11 @@ export default function PublicationBlocks({
     find: FocusAfter['find'],
     drawn?: FocusAfter['drawn']
   ) => {
-    focusAfter.current = { keys: keysOf(update ? update(arranged) : arranged), drawn, find };
     onDraftChange(null);
     if (update) {
-      onChange(update);
+      change(update, find, drawn);
+    } else {
+      focusAfter.current = { keys: keysOf(arranged), find };
     }
   };
   const confirm = (markdown: string) => {
@@ -251,7 +260,11 @@ export default function PublicationBlocks({
     if (!draft) {
       return;
     }
-    if (draft.kind === 'new') {
+    if (draft.kind === 'new' && draft.openedFrom === 'block' && draft.belowKey) {
+      // A touch screen opens no gap: the block's own "Text below" takes the focus.
+      const { belowKey } = draft;
+      close(null, (root) => controlOf(itemOf(root, belowKey), 'add-below'));
+    } else if (draft.kind === 'new') {
       const gap = draft.belowKey ?? 'top';
       close(null, (root) => root.querySelector<HTMLElement>(`[data-gap="${gap}"] button`));
     } else if (draft.kind === 'edit') {
@@ -280,7 +293,7 @@ export default function PublicationBlocks({
         label={label}
         offered={!writing && !full}
         openOnTouch={belowKey === null}
-        onAdd={() => open({ kind: 'new', belowKey, markdown: '' })}
+        onAdd={() => open({ kind: 'new', belowKey, openedFrom: 'gap', markdown: '' })}
       />
     );
 
@@ -344,9 +357,12 @@ export default function PublicationBlocks({
                         <Button
                           variant="ghost"
                           size="xs"
+                          data-control="add-below"
                           aria-label={`Add text below ${name}`}
                           disabled={full}
-                          onClick={() => open({ kind: 'new', belowKey: key, markdown: '' })}
+                          onClick={() =>
+                            open({ kind: 'new', belowKey: key, openedFrom: 'block', markdown: '' })
+                          }
                         >
                           <IconPlus aria-hidden />
                           Text below
@@ -598,7 +614,8 @@ function MarkdownEditor({
   const [markdown, setMarkdown] = useState(() => written.current);
   const textarea = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    textarea.current?.focus();
+    // It is where the author is reading, as after "Back to editing": nothing scrolls.
+    textarea.current?.focus({ preventScroll: true });
   }, []);
   return (
     <div
