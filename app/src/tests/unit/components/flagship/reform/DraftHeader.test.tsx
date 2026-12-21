@@ -840,6 +840,37 @@ describe('DraftHeader', () => {
     );
   });
 
+  test('given the population picker then a household is marked as in development', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderHeader();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
+
+    // Then
+    const household = await screen.findByRole('option', { name: /a household/i });
+    expect(household).toHaveTextContent('In development');
+    expect(household).not.toHaveTextContent('Soon');
+  });
+
+  test('given the states are listed then each reads by its name alone, and its code still finds it', async () => {
+    // Given
+    const user = userEvent.setup();
+    seedDeductionMetadata({ regions: US_REGIONS });
+    renderHeader();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
+
+    // Then
+    expect(await screen.findByRole('option', { name: /California/ })).toHaveTextContent(
+      /^California$/
+    );
+    await user.type(screen.getByPlaceholderText('Find a state or district…'), 'CA');
+    expect(await screen.findByRole('option', { name: /California/ })).toBeInTheDocument();
+  });
+
   test('given a state is chosen then the draft and its run take it', async () => {
     const user = userEvent.setup();
     seedDeductionMetadata({ regions: US_REGIONS });
