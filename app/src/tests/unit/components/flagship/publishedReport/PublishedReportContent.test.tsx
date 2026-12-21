@@ -425,12 +425,12 @@ describe('PublishedReportContent', () => {
     ]);
   });
 
-  test('given an older version then its heading says so in italics, with a link to the newest', () => {
+  test('given an older version then its heading says so in italics, with its date and a link to the newest', () => {
     renderItem(publishedReportWithPastVersion({ version: OLDER_VERSION }));
 
-    const notice = screen.getByText(/You’re viewing an older version of this report\./);
+    const notice = screen.getByText(/You’re viewing a previous version of this report/);
     expect(notice).toHaveTextContent(
-      'You’re viewing an older version of this report. View the latest version here.'
+      'You’re viewing a previous version of this report from November 2, 2026. View the latest version here.'
     );
     expect(notice).toHaveStyle({ fontStyle: 'italic' });
     expect(within(notice).getByRole('link', { name: 'here' })).toHaveAttribute(
@@ -444,7 +444,7 @@ describe('PublishedReportContent', () => {
   test('given the newest version then its heading has no such note', () => {
     renderItem(publishedReportWithPastVersion());
 
-    expect(screen.queryByText(/an older version of this report/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/a previous version of this report/)).not.toBeInTheDocument();
   });
 
   test('given past versions that readers may open then each has a link, as a path', () => {
