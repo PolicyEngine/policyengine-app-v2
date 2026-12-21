@@ -7,7 +7,11 @@ import { REPORT_META_KEY, saveReportMeta } from '@/libs/flagship/runReport';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import {
+  seedDeductionMetadata,
+  seedModelYears,
+  US_REGIONS,
+} from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataStatusMocks';
 import {
   FEDERAL_ENACTED,
@@ -896,8 +900,81 @@ describe('ReformsPage', () => {
     expect(await screen.findByText('No reports yet')).toBeInTheDocument();
     await user.click(screen.getByText('CTC to $3,600 for children under 6'));
     expect(
-      within(screen.getByRole('region', { name: 'Reports' })).getByText(/No reports yet\. Run one/)
+      within(screen.getByRole('region', { name: 'Reports' })).getByText('No reports yet.')
     ).toBeInTheDocument();
+  });
+
+  describe("the saved reform's run box and Delete (audit 43)", () => {
+    test("given a reform with no reports then a box offers its run in the reform's year, nationwide", async () => {
+      // Given
+      mockFindMine.mockResolvedValue([LATER_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText('CTC to $1,000 from 2028'));
+
+      // Then
+      const box = screen.getByRole('region', { name: 'Run a report for this reform' });
+      expect(
+        within(box).getByText('Choose the years and the population to simulate.')
+      ).toBeInTheDocument();
+      expect(within(box).getByRole('button', { name: 'Year: 2028' })).toBeInTheDocument();
+      expect(
+        within(box).getByRole('button', { name: 'Population: Nationwide' })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /view full impact report/i })
+      ).not.toBeInTheDocument();
+
+      // When
+      await user.click(within(box).getByRole('button', { name: 'Run 2028 report' }));
+
+      // Then: one year, the whole country
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      const [, , , reformId, year, settings] = mockRun.mock.calls[0];
+      expect({ reformId, year }).toEqual({ reformId: 'rf-2', year: 2028 });
+      expect(settings).toEqual({});
+    });
+
+    test('given a state and three years chosen in the box then the run takes both', async () => {
+      // Given: a model that covers 2025 to 2035, with states
+      Element.prototype.scrollIntoView ??= vi.fn();
+      seedModelYears({ countryId: 'us', firstYear: 2025, lastYear: 2035, regions: US_REGIONS });
+      mockFindMine.mockResolvedValue([LATER_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText('CTC to $1,000 from 2028'));
+      const box = screen.getByRole('region', { name: 'Run a report for this reform' });
+
+      // When
+      await user.click(within(box).getByRole('button', { name: 'Year: 2028' }));
+      await user.click(await screen.findByRole('tab', { name: '3 years' }));
+      await user.keyboard('{Escape}');
+      await user.click(within(box).getByRole('button', { name: 'Population: Nationwide' }));
+      await user.click(await screen.findByRole('option', { name: /California/ }));
+      await user.click(within(box).getByRole('button', { name: 'Run 2028–2030 report' }));
+
+      // Then
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      const [, , , , year, settings] = mockRun.mock.calls[0];
+      expect(year).toBe(2028);
+      expect(settings).toEqual({ region: 'state/ca', windowYears: 3 });
+    });
+
+    test('given a reform\'s page then "Delete this reform" comes last, under the reports, at the left', async () => {
+      // Given
+      mockFindMine.mockResolvedValue([CHAT_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+
+      // Then
+      const remove = screen.getByRole('button', { name: 'Delete this reform' });
+      const reports = screen.getByRole('region', { name: 'Reports' });
+      expect(
+        reports.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(remove.parentElement).toHaveStyle({ justifyContent: 'flex-start' });
+    });
   });
 
   test('given delete in the reform detail then it asks first and deletes nothing yet', async () => {
@@ -1795,7 +1872,7 @@ describe('ReformsPage', () => {
       expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${ACCOUNT_REPORT_ROW_ID}`);
     });
 
-    test('given the reform has a report then View full impact report is not drawn', async () => {
+    test('given the reform has a report then neither the run box nor View full impact report is drawn', async () => {
       // When: against current law, in the reform's year (its v1 report's: 2026)
       await openReform([
         { ...ACCOUNT_REPORT, apiReportId: '905', budgetWindowYears: null, baselineReformId: null },
@@ -1806,6 +1883,9 @@ describe('ReformsPage', () => {
       await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
       expect(
         screen.queryByRole('button', { name: /view full impact report/i })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('region', { name: 'Run a report for this reform' })
       ).not.toBeInTheDocument();
     });
   });
