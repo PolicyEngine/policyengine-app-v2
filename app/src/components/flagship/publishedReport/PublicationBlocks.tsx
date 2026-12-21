@@ -15,6 +15,7 @@ import {
   IconTextCaption,
   IconTrash,
 } from '@tabler/icons-react';
+import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
 import PublicationField from '@/components/flagship/publishedReport/PublicationField';
 import type { DrawnBlock } from '@/components/flagship/publishedReport/PublishedReportContent';
 import {
@@ -31,9 +32,7 @@ import {
   SegmentedControl,
   Text,
   Textarea,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
+  TooltipProvider,
 } from '@/components/ui';
 import { colors } from '@/designTokens';
 import { OUTPUT_CARD_TITLES, type OutputCard } from '@/libs/flagship/outputCards';
@@ -262,6 +261,9 @@ export default function PublicationBlocks({
   const dragged = useRef<Dragged | null>(null);
   // The gap that a drop would put it in: 0 above the first block, n below the nth.
   const [dropGap, setDropGap] = useState<number | null>(null);
+  // How many of the page's elements the drag is in: each it enters adds one,
+  // each it leaves takes one, as Safari names no element that a drag goes to.
+  const dragDepth = useRef(0);
   const startDrag = (event: DragEvent<HTMLElement>, item: Dragged, image: Element | null) => {
     dragged.current = item;
     event.dataTransfer.effectAllowed = 'move';
@@ -273,6 +275,7 @@ export default function PublicationBlocks({
   };
   const endDrag = () => {
     dragged.current = null;
+    dragDepth.current = 0;
     setDropGap(null);
   };
   /** Whether a drop in the gap changes the page: a block's own gaps leave it where it is. */
@@ -307,7 +310,9 @@ export default function PublicationBlocks({
       onChange((blocks) => withBlockPlacedBelow(blocks, item.key, belowKey));
     } else {
       onChange((blocks) =>
-        blocks.some(({ block }) => block.type === 'output' && block.output === item.output)
+        // Once on the page, or once its place is gone, it isn't added.
+        blocks.some(({ block }) => block.type === 'output' && block.output === item.output) ||
+        (belowKey !== null && !blocks.some(({ key }) => key === belowKey))
           ? blocks
           : withBlockBelow(blocks, belowKey, cardBlockFor(item.output))
       );
@@ -404,179 +409,199 @@ export default function PublicationBlocks({
     );
 
   return (
-    <div
-      ref={editor}
-      onDragLeave={(event) => {
-        // Out of the page, a drop puts nothing anywhere.
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-          setDropGap(null);
-        }
-      }}
-    >
-      {gapOrEditor(null, 0, `${ADD_SECTION_TEXT} at the top`)}
-      <ol aria-label="The page's blocks" className="tw:m-0 tw:list-none tw:p-0">
-        {drawnBlocks.map(({ position, block, drawn, drawWithBeside }) => {
-          const { key } = arranged[position];
-          const name = names[position];
-          let content: ReactNode = drawn;
-          if (block.type === 'markdown' && draft?.kind === 'edit' && draft.key === key) {
-            content = draftEditor(name);
-          } else if (block.type === 'output' && drawWithBeside) {
-            if (draft?.kind === 'beside' && draft.key === key) {
-              content = drawWithBeside(draftEditor('Text beside the chart', true));
-            } else if (!block.side_text && !writing) {
-              content = drawWithBeside(
-                <AddBeside name={name} onAdd={() => open({ kind: 'beside', key, markdown: '' })} />
-              );
-            }
+    <TooltipProvider>
+      <div
+        ref={editor}
+        onDragEnter={() => {
+          dragDepth.current += 1;
+        }}
+        onDragLeave={() => {
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          // Out of the page, a drop puts nothing anywhere.
+          if (dragDepth.current === 0) {
+            setDropGap(null);
           }
-          return (
-            <li key={key} aria-label={name} data-block-key={key}>
-              <BlockFrame
-                onDragOver={(event) => dragOverGap(event, gapNearPointer(event, position))}
-                onDrop={(event) => dropInGap(event, gapNearPointer(event, position))}
-                controls={
-                  writing ? null : (
-                    <>
-                      <DragHandle
-                        onDragStart={(event) =>
-                          startDrag(
-                            event,
-                            { kind: 'block', key },
-                            event.currentTarget.closest('[data-block-frame]')
-                          )
-                        }
-                        onDragEnd={endDrag}
-                      />
-                      <Text
-                        size="xs"
-                        weight="medium"
-                        style={{ margin: 0, color: colors.text.secondary }}
-                      >
-                        {name}
-                      </Text>
-                      {block.type === 'markdown' ? (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          data-block-control
-                          data-control="edit"
-                          aria-label={`Edit ${name}`}
-                          onClick={() => open({ kind: 'edit', key, markdown: block.markdown })}
-                        >
-                          <IconPencil aria-hidden />
-                          Edit
-                        </Button>
-                      ) : (
-                        <CardControls
-                          blockKey={key}
-                          name={name}
-                          block={block}
-                          onChange={onChange}
-                          onEditBeside={() =>
-                            open({ kind: 'beside', key, markdown: block.side_text ?? '' })
+        }}
+        onDragOver={(event) => {
+          // Over what takes no drop, such as the charts left out, no mark shows.
+          if (!event.defaultPrevented) {
+            setDropGap(null);
+          }
+        }}
+      >
+        {gapOrEditor(null, 0, `${ADD_SECTION_TEXT} at the top`)}
+        <ol aria-label="The page's blocks" className="tw:m-0 tw:list-none tw:p-0">
+          {drawnBlocks.map(({ position, block, drawn, drawWithBeside }) => {
+            const { key } = arranged[position];
+            const name = names[position];
+            let content: ReactNode = drawn;
+            if (block.type === 'markdown' && draft?.kind === 'edit' && draft.key === key) {
+              content = draftEditor(name);
+            } else if (block.type === 'output' && drawWithBeside) {
+              if (draft?.kind === 'beside' && draft.key === key) {
+                content = drawWithBeside(draftEditor('Text beside the chart', true));
+              } else if (!block.side_text && !writing) {
+                content = drawWithBeside(
+                  <AddBeside
+                    name={name}
+                    onAdd={() => open({ kind: 'beside', key, markdown: '' })}
+                  />
+                );
+              }
+            }
+            return (
+              <li key={key} aria-label={name} data-block-key={key}>
+                <BlockFrame
+                  onDragOver={(event) => dragOverGap(event, gapNearPointer(event, position))}
+                  onDrop={(event) => dropInGap(event, gapNearPointer(event, position))}
+                  controls={
+                    writing ? null : (
+                      <>
+                        <DragHandle
+                          onDragStart={(event) =>
+                            startDrag(
+                              event,
+                              { kind: 'block', key },
+                              event.currentTarget.closest('[data-block-frame]')
+                            )
                           }
+                          onDragEnd={endDrag}
                         />
-                      )}
-                      {/* A screen without hover opens no gap: the block offers it. */}
-                      <span className="tw:hidden tw:pointer-coarse:inline-flex">
-                        <Button
-                          variant="ghost"
+                        <Text
                           size="xs"
-                          data-control="add-below"
-                          aria-label={`Add text below ${name}`}
-                          disabled={full}
-                          onClick={() =>
-                            open({ kind: 'new', belowKey: key, openedFrom: 'block', markdown: '' })
-                          }
+                          weight="medium"
+                          style={{ margin: 0, color: colors.text.secondary }}
                         >
-                          <IconPlus aria-hidden />
-                          Text below
-                        </Button>
-                      </span>
-                      <Group gap="xs" wrap="nowrap">
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          data-block-control
-                          data-control="up"
-                          aria-label={`Move ${name} up`}
-                          disabled={position === 0}
-                          onClick={move(key, -1)}
-                        >
-                          <IconArrowUp aria-hidden />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          data-block-control
-                          data-control="down"
-                          aria-label={`Move ${name} down`}
-                          disabled={position === arranged.length - 1}
-                          onClick={move(key, 1)}
-                        >
-                          <IconArrowDown aria-hidden />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          data-block-control
-                          aria-label={`Remove ${name}`}
-                          onClick={remove(key, position)}
-                        >
-                          <IconTrash aria-hidden />
-                        </Button>
-                      </Group>
-                    </>
-                  )
-                }
-              >
-                {content}
-              </BlockFrame>
-              {gapOrEditor(key, position + 1, `${ADD_SECTION_TEXT} below ${name}`)}
-            </li>
-          );
-        })}
-      </ol>
-      {leftOut.length > 0 && (
-        <div
-          role="group"
-          aria-label="Charts and tables left out"
-          className="tw:mt-lg tw:flex tw:flex-col tw:gap-sm tw:rounded-md tw:border-2 tw:border-dashed tw:border-gray-300 tw:p-md"
-        >
-          <Text size="sm" weight="medium" style={{ margin: 0 }}>
-            Left out of the page
-          </Text>
-          <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] tw:gap-sm">
-            {leftOut.map((card) => (
-              // Dragged onto a gap, it goes there; added, it goes at the end. A
-              // browser may not start a drag on a button, so its box is dragged.
-              <div
-                key={card.key}
-                draggable={!writing && !full}
-                className="tw:flex tw:items-center tw:gap-xs"
-                onDragStart={(event) =>
-                  startDrag(event, { kind: 'card', output: card.key }, event.currentTarget)
-                }
-                onDragEnd={endDrag}
-              >
-                {!writing && !full && <DragHandle />}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="tw:flex-1"
-                  disabled={writing || full}
-                  onClick={addCard(card.key)}
+                          {name}
+                        </Text>
+                        {block.type === 'markdown' ? (
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            data-block-control
+                            data-control="edit"
+                            aria-label={`Edit ${name}`}
+                            onClick={() => open({ kind: 'edit', key, markdown: block.markdown })}
+                          >
+                            <IconPencil aria-hidden />
+                            Edit
+                          </Button>
+                        ) : (
+                          <CardControls
+                            blockKey={key}
+                            name={name}
+                            block={block}
+                            onChange={onChange}
+                            onEditBeside={() =>
+                              open({ kind: 'beside', key, markdown: block.side_text ?? '' })
+                            }
+                          />
+                        )}
+                        {/* A screen without hover opens no gap: the block offers it. */}
+                        <span className="tw:hidden tw:pointer-coarse:inline-flex">
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            data-control="add-below"
+                            aria-label={`Add text below ${name}`}
+                            disabled={full}
+                            onClick={() =>
+                              open({
+                                kind: 'new',
+                                belowKey: key,
+                                openedFrom: 'block',
+                                markdown: '',
+                              })
+                            }
+                          >
+                            <IconPlus aria-hidden />
+                            Text below
+                          </Button>
+                        </span>
+                        <Group gap="xs" wrap="nowrap">
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            data-block-control
+                            data-control="up"
+                            aria-label={`Move ${name} up`}
+                            disabled={position === 0}
+                            onClick={move(key, -1)}
+                          >
+                            <IconArrowUp aria-hidden />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            data-block-control
+                            data-control="down"
+                            aria-label={`Move ${name} down`}
+                            disabled={position === arranged.length - 1}
+                            onClick={move(key, 1)}
+                          >
+                            <IconArrowDown aria-hidden />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            data-block-control
+                            aria-label={`Remove ${name}`}
+                            onClick={remove(key, position)}
+                          >
+                            <IconTrash aria-hidden />
+                          </Button>
+                        </Group>
+                      </>
+                    )
+                  }
                 >
-                  <IconPlus aria-hidden />
-                  {`Add ${card.title}`}
-                </Button>
-              </div>
-            ))}
+                  {content}
+                </BlockFrame>
+                {gapOrEditor(key, position + 1, `${ADD_SECTION_TEXT} below ${name}`)}
+              </li>
+            );
+          })}
+        </ol>
+        {leftOut.length > 0 && (
+          <div
+            role="group"
+            aria-label="Charts and tables left out"
+            className="tw:mt-lg tw:flex tw:flex-col tw:gap-sm tw:rounded-md tw:border-2 tw:border-dashed tw:border-gray-300 tw:p-md"
+          >
+            <Text size="sm" weight="medium" style={{ margin: 0 }}>
+              Left out of the page
+            </Text>
+            <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] tw:gap-sm">
+              {leftOut.map((card) => (
+                // Dragged onto a gap, it goes there; added, it goes at the end. A
+                // browser may not start a drag on a button, so its box is dragged.
+                <div
+                  key={card.key}
+                  draggable={!writing && !full}
+                  className="tw:flex tw:items-center tw:gap-xs"
+                  onDragStart={(event) =>
+                    startDrag(event, { kind: 'card', output: card.key }, event.currentTarget)
+                  }
+                  onDragEnd={endDrag}
+                >
+                  {!writing && !full && <DragHandle />}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="tw:flex-1"
+                    disabled={writing || full}
+                    onClick={addCard(card.key)}
+                  >
+                    <IconPlus aria-hidden />
+                    {`Add ${card.title}`}
+                  </Button>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </TooltipProvider>
   );
 }
 
@@ -713,20 +738,17 @@ function CaptionControl({
   const action = caption ? 'Edit caption' : 'Add caption';
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DialogTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={caption ? `Edit caption of ${name}` : `Add caption to ${name}`}
-            >
-              <IconTextCaption aria-hidden />
-            </Button>
-          </DialogTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{action}</TooltipContent>
-      </Tooltip>
+      <ButtonHint hint={action}>
+        <DialogTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={caption ? `Edit caption of ${name}` : `Add caption to ${name}`}
+          >
+            <IconTextCaption aria-hidden />
+          </Button>
+        </DialogTrigger>
+      </ButtonHint>
       <DialogContent showCloseButton={false}>
         <CaptionForm
           title={action}
@@ -823,6 +845,7 @@ function BlockGap({
   const dropMark = dropHere && (
     <div
       aria-hidden
+      data-drop-mark
       className="tw:pointer-events-none tw:absolute tw:inset-x-0 tw:top-1/2 tw:h-1 tw:-translate-y-1/2 tw:rounded-full tw:bg-primary-500"
     />
   );

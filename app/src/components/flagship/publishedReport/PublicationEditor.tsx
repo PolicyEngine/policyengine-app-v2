@@ -30,6 +30,7 @@ import {
 import type { V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import type { ArticleAuthor } from '@/components/article/ArticleLayout';
+import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
 import PublicationBlocks, {
   cardTitle,
   type BlocksChange,
@@ -61,10 +62,7 @@ import {
   Text,
   Textarea,
   Title,
-  Tooltip,
-  TooltipContent,
   TooltipProvider,
-  TooltipTrigger,
 } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { buildAuthorFilterOptions } from '@/data/posts/authorFilterOptions';
@@ -707,7 +705,7 @@ export default function PublicationEditor({
                 )
               }
             >
-              <IconChevronsLeft aria-hidden />
+              <IconChevronsLeft aria-hidden className="tw:size-3.5" />
             </SettingsToggle>
             <div className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col tw:gap-lg tw:overflow-y-auto tw:p-lg">
               <Stack gap="xs">
@@ -762,7 +760,7 @@ export default function PublicationEditor({
                 )
               }
             >
-              <IconChevronsRight aria-hidden />
+              <IconChevronsRight aria-hidden className="tw:size-3.5" />
             </SettingsToggle>
           </aside>
         )}
@@ -821,7 +819,6 @@ const DONE_MESSAGES: Record<Action, string> = {
   takeDown: 'The public page is taken down.',
 };
 
-/** Whether API v2 refused the address because another page has it, or had it: its message says so. */
 /** The small button that hides or shows the settings, named on hover. */
 function SettingsToggle({
   ref,
@@ -837,24 +834,22 @@ function SettingsToggle({
   children: ReactNode;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          ref={ref}
-          variant="ghost"
-          size="icon-xs"
-          aria-label={label}
-          className={`tw:text-gray-500 tw:hover:text-gray-900 tw:[&_svg]:size-3.5 ${className}`}
-          onClick={onClick}
-        >
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <ButtonHint hint={label}>
+      <Button
+        ref={ref}
+        variant="ghost"
+        size="icon-xs"
+        aria-label={label}
+        className={`tw:text-gray-500 tw:hover:text-gray-900 ${className}`}
+        onClick={onClick}
+      >
+        {children}
+      </Button>
+    </ButtonHint>
   );
 }
 
+/** Whether API v2 refused the address because another page has it, or had it: its message says so. */
 function refusesAddress(error: Error, address: string): boolean {
   return isV2ApiError(error, 409) && error.message.includes(`slug ${address}`);
 }
