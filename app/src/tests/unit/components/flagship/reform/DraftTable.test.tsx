@@ -903,6 +903,45 @@ describe('DraftTable', () => {
     expect(box()).toBeNull();
   });
 
+  test('given a date parameter opened then current law in its details is written as a date', async () => {
+    // Given
+    const CUTOFF_PATH = 'gov.example.pension_age_cutoff';
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        ...DEDUCTION_PARAMETERS,
+        [CUTOFF_PATH]: {
+          parameter: CUTOFF_PATH,
+          label: 'Pension-age cutoff',
+          type: 'parameter',
+          unit: 'date',
+          economy: true,
+          household: true,
+          values: { '2020-01-01': 20210401 },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    addDraftProvision('us', {
+      path: CUTOFF_PATH,
+      breadcrumb: 'Example → Pension-age cutoff',
+      unit: 'date',
+      baselineValue: 20210401,
+      value: 20210401,
+    });
+    const user = userEvent.setup();
+    render(<TableHarness />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Open Pension-age cutoff' }));
+
+    // Then
+    expect(screen.queryByText(/2021-04-01/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/April 1, 2021/).length).toBeGreaterThan(1);
+  });
+
   test('given a text value from an older reform then it shows read only', () => {
     addDraftProvision('us', {
       path: 'gov.example.status',

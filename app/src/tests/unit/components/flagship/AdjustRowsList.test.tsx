@@ -71,6 +71,21 @@ function ClosingHarness() {
   );
 }
 
+/** A UK report's change to a date: Housing Benefit's pension-age cutoff moved two years on. */
+const PENSION_AGE_CUTOFF: RunReportProvision = {
+  path: 'gov.dwp.housing_benefit.allowances.pension_age_cutoff',
+  breadcrumb: 'DWP → Housing Benefit → Allowances → Pension-age cutoff',
+  unit: 'date',
+  baselineValue: 20210401,
+  value: 20230401,
+  intervals: [{ startDate: '2026-04-06', endDate: '2100-12-31', value: 20230401 }],
+};
+
+function DateHarness() {
+  const rows = useAdjustRows([PENSION_AGE_CUTOFF]);
+  return <AdjustRowList rows={rows} countryId="uk" noun="provision" allRemoved="All removed" />;
+}
+
 /** A list of credits a report set for two periods, the later one holding heat_pump twice. */
 const CREDITS: RunReportProvision = {
   path: 'gov.example.credits',
@@ -367,5 +382,16 @@ describe('Adjust panel rows for a list of names, by label', () => {
       { startDate: '2026-01-01', endDate: '2027-12-31', value: ['tanf'] },
       { startDate: '2028-01-01', endDate: '2100-12-31', value: ['tanf', 'state_program'] },
     ]);
+  });
+});
+
+describe('Adjust panel rows for a date', () => {
+  test("given a UK report's change to a date then current law beside it is written as the UK writes dates", () => {
+    // When
+    render(<DateHarness />, 'uk');
+
+    // Then
+    expect(screen.getByText(/1 April 2021/)).toBeInTheDocument();
+    expect(screen.queryByText(/2021-04-01/)).not.toBeInTheDocument();
   });
 });
