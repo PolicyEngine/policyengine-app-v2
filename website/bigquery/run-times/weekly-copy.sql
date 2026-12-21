@@ -12,7 +12,7 @@ USING (
   SELECT
     insert_id AS log_entry_id,
     timestamp AS finished_at,
-    IF(STARTS_WITH(JSON_VALUE(json_payload, '$."service.name"'), 'policyengine-stage12-'), 'v2', 'v1') AS api,
+    IF(STARTS_WITH(JSON_VALUE(json_payload, '$."service.name"'), 'policyengine-v2-economy-'), 'v2', 'v1') AS api,
     JSON_VALUE(json_payload, '$."operation.name"') AS operation_name,
     JSON_VALUE(json_payload, '$."service.name"') AS service_name,
     JSON_VALUE(json_payload, '$.attributes.modal_app_name') AS modal_app_name,
@@ -21,7 +21,7 @@ USING (
     SAFE_CAST(JSON_VALUE(json_payload, '$.duration_ms') AS FLOAT64) / 1000 AS duration_seconds,
     COALESCE(
       LOWER(JSON_VALUE(json_payload, '$.attributes.country')),
-      REGEXP_EXTRACT(JSON_VALUE(json_payload, '$."service.name"'), r'^policyengine-stage12-(us|uk)-')
+      REGEXP_EXTRACT(JSON_VALUE(json_payload, '$."service.name"'), r'^policyengine-v2-economy-(us|uk)-')
     ) AS country,
     JSON_VALUE(json_payload, '$.attributes.region') AS region,
     JSON_VALUE(json_payload, '$.attributes.breakdown') AS breakdown,
@@ -32,8 +32,6 @@ USING (
         THEN SAFE_CAST(JSON_VALUE(json_payload, '$.attributes.segmented') AS BOOL)
       WHEN JSON_VALUE(json_payload, '$.attributes.national_execution') IS NOT NULL
         THEN JSON_VALUE(json_payload, '$.attributes.national_execution') = 'segmented'
-      WHEN JSON_VALUE(json_payload, '$.attributes.stage12_execution') IS NOT NULL
-        THEN JSON_VALUE(json_payload, '$.attributes.stage12_execution') = 'segmented'
     END AS segmented,
     COALESCE(
       JSON_VALUE(json_payload, '$.attributes.function_call_id'),
@@ -49,9 +47,9 @@ USING (
     AND JSON_VALUE(json_payload, '$."deployment.environment.name"') = 'main'
     AND JSON_VALUE(json_payload, '$."operation.name"') IN (
       'run_simulation',
-      'stage12_coordinator_execution',
-      'stage12_simulation_execution',
-      'stage12_segment_execution'
+      'v2_economy_coordinator_execution',
+      'v2_economy_simulation_execution',
+      'v2_economy_segment_execution'
     )
   QUALIFY ROW_NUMBER() OVER (PARTITION BY insert_id, timestamp ORDER BY receive_timestamp) = 1
   -- Source query ends.
