@@ -221,5 +221,16 @@ describe('BudgetWindowCard', () => {
       expectAppTable(await screen.findByRole('table'));
       expect(screen.queryByRole('figure')).not.toBeInTheDocument();
     });
+
+    test("given the app's own page then its note scrolls with the table, as before", async () => {
+      mockFetchBudgetWindow.mockResolvedValue(COMPLETE);
+
+      renderCard(THREE_YEARS);
+
+      const table = await screen.findByRole('table');
+      const note = screen.getByText(/^Budgetary impact is the change in tax revenue/);
+      expect(note.parentElement).toBe(table.parentElement);
+      expect(table.parentElement).toHaveStyle({ overflowX: 'auto' });
+    });
   });
 });

@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { render, screen } from '@test-utils';
+import { render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { compareHouseholds } from '@/libs/flagship/householdRun';
@@ -46,6 +46,28 @@ describe('HouseholdImpactResult', () => {
     const tables = screen.getAllByRole('table');
     expect(tables.length).toBeGreaterThan(0);
     tables.forEach(expectPostTable);
+  });
+
+  /** The amounts in the box "What changes". */
+  function changedAmounts() {
+    const box = screen.getByText('What changes').parentElement!;
+    return within(box).getAllByText(/£/);
+  }
+
+  test('given a published report then each amount of what changes stays on one line', () => {
+    render(
+      <InArticle>
+        <HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />
+      </InArticle>
+    );
+
+    changedAmounts().forEach((amount) => expect(amount).toHaveStyle({ whiteSpace: 'nowrap' }));
+  });
+
+  test("given the app's own page then the amounts of what changes wrap as before", () => {
+    render(<HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />);
+
+    changedAmounts().forEach((amount) => expect(amount.style.whiteSpace).toBe(''));
   });
 
   test("given the app's own page then its tables keep their look", () => {
