@@ -286,6 +286,21 @@ describe('PublishedReportCard', () => {
     ).not.toBeInTheDocument();
   });
 
+  test("given the household's inputs then their headings come under the card's title", async () => {
+    renderCard('household_inputs', householdReportItem());
+
+    const figure = await screen.findByRole('figure', { name: 'Household inputs' });
+    await within(figure).findByRole('heading', { name: 'People' });
+    const headingLevels = within(figure)
+      .getAllByRole('heading')
+      .map((heading) => [heading.textContent, Number(heading.tagName.slice(1))]);
+    expect(headingLevels[0]).toEqual(['Household inputs', 3]);
+    for (const [, level] of headingLevels.slice(1)) {
+      expect(level).toBeGreaterThan(3);
+    }
+    expect(within(figure).getByRole('heading', { name: 'People' })).toHaveProperty('tagName', 'H4');
+  });
+
   test("given a household report without a year then its policy is shown in the stored household's year", async () => {
     const { unmount } = renderCard('reform_changes', householdReportItem());
     const withYear = await within(await screen.findByRole('figure', { name: 'Policy' })).findByRole(

@@ -18,6 +18,7 @@ import {
   markdownBlock,
   NEWEST_VERSION,
   OLDER_RUN_ID,
+  OLDER_VERSION,
   outputBlock,
   PUBLISHED_REPORT_AUTHORS,
   PUBLISHED_REPORT_ID,
@@ -225,6 +226,49 @@ describe('PublishedReportContent', () => {
       'href',
       `https://app.policyengine.org/us/report/${PUBLISHED_REPORT_ID}?run=${NEWEST_VERSION.run_id}`
     );
+  });
+
+  test.each([
+    ['neither', null, null, 'Published December 18, 2026.'],
+    [
+      'only policyengine.py',
+      '6.25.2',
+      null,
+      'Calculated with policyengine.py v. 6.25.2. Published December 18, 2026.',
+    ],
+    [
+      'only the country package',
+      null,
+      '1.653.0',
+      'Calculated with policyengine-us 1.653.0. Published December 18, 2026.',
+    ],
+  ])(
+    'given a version that names %s of its versions then the details say only what it names',
+    (_named, policyengineVersion, countryPackageVersion, details) => {
+      const shownVersion = {
+        ...NEWEST_VERSION,
+        policyengine_version: policyengineVersion,
+        country_package_version: countryPackageVersion,
+      };
+      renderItem(publishedReportWithPastVersion({ version: shownVersion }));
+
+      expect(screen.getByText(/Published December 18, 2026/)).toHaveTextContent(
+        new RegExp(`^${details.replaceAll('.', '\\.')}$`)
+      );
+    }
+  );
+
+  test('given a past version that names no country package version then its entry is its date alone', () => {
+    const unnamedVersion = { ...OLDER_VERSION, country_package_version: null };
+    renderItem(publishedReportWithPastVersion({ versions: [NEWEST_VERSION, unnamedVersion] }));
+
+    const entries = within(
+      screen.getByRole('navigation', { name: 'Versions of this page' })
+    ).getAllByRole('listitem');
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      'December 18, 2026, policyengine-us 1.653.0',
+      'November 2, 2026',
+    ]);
   });
 
   test('given past versions that readers may open then each has a link, as a path', () => {
