@@ -72,7 +72,8 @@ const HALF_WIDTH_GAP = spacing['2xl'];
 const halfWidthRowStyle: CSSProperties = {
   display: 'grid',
   gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(${HALF_WIDTH_MINIMUM}, calc((100% - ${HALF_WIDTH_GAP}) / 2))), 1fr))`,
-  gap: HALF_WIDTH_GAP,
+  // Where the text goes below the card, their own margins are the gap.
+  columnGap: HALF_WIDTH_GAP,
 };
 
 /** A day in full, the same for every reader: "December 18, 2026". */

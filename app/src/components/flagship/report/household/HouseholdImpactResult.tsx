@@ -382,6 +382,7 @@ export default function HouseholdImpactResult({
                     fontVariantNumeric: 'tabular-nums',
                     fontWeight: typography.fontWeight.medium,
                     color: effectColor(effect),
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   {signedMoney(amount, countryId)}

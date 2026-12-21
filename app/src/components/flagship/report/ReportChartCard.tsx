@@ -55,7 +55,7 @@ export function ReportFigure({ title, children }: { title: string; children: Rea
       title={title}
       watermark={
         <PolicyEngineWatermark
-          styles={{ root: { display: 'flex', justifyContent: 'flex-end', marginTop: 4 } }}
+          styles={{ root: { display: 'flex', justifyContent: 'flex-end', marginTop: spacing.md } }}
         />
       }
       caption={caption}

@@ -1,5 +1,7 @@
+import { useContext } from 'react';
 import { useSelector } from 'react-redux';
 import GroupEntityDisplay from '@/components/report/GroupEntityDisplay';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import type { Household } from '@/models/Household';
 import { RootState } from '@/store';
 import { UserHouseholdPopulation } from '@/types/ingredients/UserPopulation';
@@ -23,6 +25,7 @@ export default function HouseholdSubPage({
   reformHousehold,
   userHouseholds,
 }: HouseholdSubPageProps) {
+  const { look } = useContext(ReportLookContext);
   // Get metadata for variable formatting
   const variables = useSelector((state: RootState) => state.metadata.variables);
 
@@ -62,7 +65,12 @@ export default function HouseholdSubPage({
 
   return (
     <div>
-      <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900 tw:mb-md">Population information</h2>
+      {/* On a published report's page, the card's own title says what this is. */}
+      {look === 'app' && (
+        <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900 tw:mb-md">
+          Population information
+        </h2>
+      )}
 
       {sortedEntityTypes.map((entityType) => {
         // Find the group entities for this type in both baseline and reform

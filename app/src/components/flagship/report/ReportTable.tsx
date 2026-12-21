@@ -1,8 +1,9 @@
 import { useContext, type CSSProperties, type ReactNode } from 'react';
 import { articleTableStyles, TableScroll } from '@/components/article/ArticleMarkdown';
+import { blogSpacing } from '@/components/article/articleStyles';
 import { useDisplayCategory } from '@/components/article/useDisplayCategory';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
-import { typography } from '@/designTokens';
+import { spacing, typography } from '@/designTokens';
 
 /**
  * The styles of a report's table. Each function is given what app v3's own
@@ -30,25 +31,39 @@ const APP_STYLES: ReportTableStyles = {
   row: (_index, appStyle) => appStyle,
 };
 
-export function useReportTableStyles(): ReportTableStyles {
+export function useReportTableStyles({
+  manyColumns = false,
+}: {
+  /** On a published report's page, uses the smaller type that a post's table has on a phone. */
+  manyColumns?: boolean;
+} = {}): ReportTableStyles {
   const { look } = useContext(ReportLookContext);
-  const mobile = useDisplayCategory() === 'mobile';
+  const onPhone = useDisplayCategory() === 'mobile';
+  const mobile = onPhone || manyColumns;
   if (look === 'app') {
     return APP_STYLES;
   }
   return {
     article: true,
     table: () => ({ width: '100%', borderCollapse: 'separate', borderSpacing: 0 }),
-    head: () => articleTableStyles.head({ mobile }),
-    cell: () => articleTableStyles.cell({ mobile, firstColumn: false }),
-    rowName: () => ({
+    // A cell that must stay on one line in the app, such as an amount, does here too.
+    head: ({ whiteSpace }) => ({ ...articleTableStyles.head({ mobile }), whiteSpace }),
+    cell: ({ whiteSpace }) => ({
+      ...articleTableStyles.cell({ mobile, firstColumn: false }),
+      whiteSpace,
+    }),
+    rowName: ({ whiteSpace }) => ({
       ...articleTableStyles.cell({ mobile, firstColumn: true }),
+      whiteSpace,
       fontWeight: typography.fontWeight.normal,
     }),
     // A post counts its rows from the head.
     row: (index) => articleTableStyles.row(index + 1),
   };
 }
+
+/** Leaves as much space around a table in a figure as around a chart: less than a post's text has. */
+const articleTableMargin = `calc(${spacing.lg} - ${blogSpacing.marginTop.table}px) 0`;
 
 /** Lets a table wider than its card scroll within it: as a research post does, on a published report's page. */
 export function ReportTableScroll({
@@ -63,7 +78,9 @@ export function ReportTableScroll({
 }) {
   const { look } = useContext(ReportLookContext);
   return look === 'article' ? (
-    <TableScroll>{children}</TableScroll>
+    <div style={{ margin: articleTableMargin }}>
+      <TableScroll>{children}</TableScroll>
+    </div>
   ) : (
     <div className={className} style={style}>
       {children}

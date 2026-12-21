@@ -29,15 +29,15 @@ export const OUTPUT_CARD_TITLES = {
 export type OutputCardKey = keyof typeof OUTPUT_CARD_TITLES;
 
 /** A chart with the switches above it, its title and PolicyEngine's mark. */
-const CHART_CARD_HEIGHT = 380;
+const CHART_CARD_HEIGHT = 370;
 /** A table of a few rows, with its title and PolicyEngine's mark. */
-const TABLE_CARD_HEIGHT = 300;
+const TABLE_CARD_HEIGHT = 220;
 
 /** Each card's height in pixels while it loads, by its key. */
 export const OUTPUT_CARD_HEIGHTS: Record<OutputCardKey, number> = {
   reform_changes: TABLE_CARD_HEIGHT,
   dynamics: TABLE_CARD_HEIGHT,
-  headline_numbers: 160,
+  headline_numbers: 140,
   budgetary_impact: CHART_CARD_HEIGHT,
   income_change_by_decile: CHART_CARD_HEIGHT,
   winners_and_losers: CHART_CARD_HEIGHT,
@@ -45,11 +45,11 @@ export const OUTPUT_CARD_HEIGHTS: Record<OutputCardKey, number> = {
   inequality_impact: CHART_CARD_HEIGHT,
   income_change_by_wealth_decile: CHART_CARD_HEIGHT,
   winners_and_losers_by_wealth_decile: CHART_CARD_HEIGHT,
-  all_years: 420,
-  budget_by_year: 520,
-  household_result: 420,
-  household_net_income: 520,
-  household_inputs: 420,
+  all_years: 560,
+  budget_by_year: 620,
+  household_result: 550,
+  household_net_income: 330,
+  household_inputs: 760,
 };
 
 const ECONOMY_CARDS: readonly OutputCardKey[] = [

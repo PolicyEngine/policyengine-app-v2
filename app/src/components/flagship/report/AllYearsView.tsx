@@ -45,6 +45,9 @@ interface Row {
   cell: (output: SocietyWideReportOutput) => string;
 }
 
+/** On a published report's page, a table of more years than this has smaller type, so that its total stays in view. */
+const YEARS_IN_FULL_SIZE = 7;
+
 const ROWS: Row[] = [
   {
     label: 'People gaining income',
@@ -95,7 +98,7 @@ export default function AllYearsView({
   /** Asks for the years not run; absent where every year runs with the report (an API v2 budget window). */
   onCalculateAll?: () => void;
 }) {
-  const tableStyles = useReportTableStyles();
+  const tableStyles = useReportTableStyles({ manyColumns: years.length > YEARS_IN_FULL_SIZE });
   const window = useBudgetWindow(
     countryId,
     reformPolicyId,
