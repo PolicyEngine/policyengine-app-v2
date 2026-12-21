@@ -9,7 +9,7 @@ import {
   type ArticleLinkProps,
   type ArticleTagLink,
 } from '@/components/article/ArticleLayout';
-import { ArticleMarkdown } from '@/components/article/ArticleMarkdown';
+import { ArticleFootnotes, ArticleMarkdown } from '@/components/article/ArticleMarkdown';
 import { readingTimeForWords } from '@/components/article/readingTime';
 import { CALCULATOR_URL } from '@/constants';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
@@ -20,7 +20,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
 import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
-import { pageFootnotes } from './pageFootnotes';
+import { pageFootnoteNumbers } from './pageFootnotes';
 import type { PublishedReportCardProperties } from './PublishedReportCard';
 
 type Schemas = components['schemas'];
@@ -92,22 +92,19 @@ function offeredBlocks({ content, report, country_id: countryId }: PublishedRepo
 
 /** The texts of the page, in its order: the author's own, and those beside cards. */
 function textsOf(blocks: OfferedBlock[]): string[] {
-  return blocks.flatMap((block) =>
-    block.type === 'markdown' ? [block.markdown] : block.side_text ? [block.side_text] : []
-  );
+  return blocks.map(textOf).filter(Boolean);
 }
 
-/** The blocks with their footnotes renamed to the page's numbers, and the page's notes. */
-function withPageFootnotes(blocks: OfferedBlock[]) {
-  const footnotes = pageFootnotes(textsOf(blocks));
-  let nextText = 0;
-  const renamedBlocks = blocks.map((block): OfferedBlock => {
-    if (block.type === 'markdown') {
-      return { ...block, markdown: footnotes.texts[nextText++] };
-    }
-    return block.side_text ? { ...block, side_text: footnotes.texts[nextText++] } : block;
-  });
-  return { blocks: renamedBlocks, footnotesMarkdown: footnotes.footnotesMarkdown };
+/** A block's text: the author's own, or the text beside a card; empty for a card without one. */
+function textOf(block: OfferedBlock): string {
+  return block.type === 'markdown' ? block.markdown : (block.side_text ?? '');
+}
+
+/** Each block's text, in the page's order, with its footnotes' numbers on the page. */
+function numberedTexts(blocks: OfferedBlock[]) {
+  const texts = blocks.map(textOf);
+  const numbers = pageFootnoteNumbers(texts);
+  return texts.map((markdown, position) => ({ markdown, footnoteNumbers: numbers[position] }));
 }
 
 function wordsOf(blocks: OfferedBlock[]): number {
@@ -286,19 +283,25 @@ function ReportDetails({ shown }: { shown: PublishedReportShown }) {
 
 /** A published report, laid out as a research post. */
 export function PublishedReportContent({ shown, authors, Card }: PublishedReportContentProperties) {
-  const { blocks, footnotesMarkdown } = useMemo(
-    () => withPageFootnotes(offeredBlocks(shown)),
-    [shown]
-  );
+  const blocks = useMemo(() => offeredBlocks(shown), [shown]);
+  // The texts number their footnotes together, and the page lists them after the last.
+  const blockTexts = useMemo(() => numberedTexts(blocks), [blocks]);
   const newest = newestVersion(shown.versions);
   const isOlderVersion = newest !== undefined && newest.run_id !== shown.version.run_id;
   const baseline = shown.saved_report.baseline_reform;
   const baselineName = baseline ? (baseline.name ?? 'Untitled reform') : null;
 
-  // Each text's notes are listed with the page's, after its last text.
   const drawBlock = (block: OfferedBlock, position: number) => {
+    const { footnoteNumbers } = blockTexts[position];
     if (block.type === 'markdown') {
-      return <ArticleMarkdown key={position} markdown={block.markdown} hideFootnotes />;
+      return (
+        <ArticleMarkdown
+          key={position}
+          markdown={block.markdown}
+          footnoteNumbers={footnoteNumbers}
+          hideFootnotes
+        />
+      );
     }
     const halfWidth = block.width === 'half';
     const card = (
@@ -320,7 +323,13 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
       <div key={position} style={halfWidthRowStyle}>
         <div style={{ minWidth: 0 }}>{card}</div>
         <div style={{ minWidth: 0 }}>
-          {block.side_text && <ArticleMarkdown markdown={block.side_text} hideFootnotes />}
+          {block.side_text && (
+            <ArticleMarkdown
+              markdown={block.side_text}
+              footnoteNumbers={footnoteNumbers}
+              hideFootnotes
+            />
+          )}
         </div>
       </div>
     );
@@ -341,7 +350,7 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
         Link={ResearchLink}
       >
         {blocks.map(drawBlock)}
-        {footnotesMarkdown && <ArticleMarkdown markdown={footnotesMarkdown} footnotesOnly />}
+        <ArticleFootnotes texts={blockTexts} />
         <ReportDetails shown={shown} />
       </ArticleLayout>
     </ReportProviders>

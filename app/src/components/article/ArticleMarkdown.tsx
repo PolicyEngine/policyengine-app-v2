@@ -11,6 +11,8 @@
  * files import one another, and everything else in `app/src`, by relative path.
  */
 import React, { useEffect, useRef, useState, type ComponentType, type CSSProperties } from 'react';
+import type { Root as HtmlRoot } from 'hast';
+import type { Definition, Nodes, Parents, Root } from 'mdast';
 import ReactMarkdown, { type Components, type Options } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -49,10 +51,23 @@ export interface ArticleMarkdownProps {
    */
   footnotePrefix?: string;
   /**
-   * Draws only the footnotes, without the text that calls them: a page that
-   * draws its texts apart, each with `hideFootnotes`, gathers their notes here.
+   * The numbers of this text's footnotes on its page, for a page that draws
+   * its texts apart and numbers their footnotes together. With
+   * `hideFootnotes`, `ArticleFootnotes` lists the notes.
    */
-  footnotesOnly?: boolean;
+  footnoteNumbers?: FootnoteNumbers;
+}
+
+/**
+ * The numbers of a text's footnotes on its page, by label as the Markdown
+ * reader compares labels: its `identifier`.
+ */
+export type FootnoteNumbers = Readonly<Record<string, number>>;
+
+/** A text whose footnotes have their numbers on its page. */
+export interface NumberedText {
+  markdown: string;
+  footnoteNumbers: FootnoteNumbers;
 }
 
 /* ------------------------------------------------------------------ */
@@ -837,20 +852,108 @@ export const ARTICLE_REMARK_PLUGINS: NonNullable<Options['remarkPlugins']> = [
   [remarkLeaveAsTyped, HTML_BLOCKS],
 ];
 
-type RehypePlugin = NonNullable<Options['rehypePlugins']>[number];
+/**
+ * Renames footnotes to their numbers on the page. A note without a number is
+ * left out, as nothing calls it; a call without one, which only such a note
+ * holds, shows as typed.
+ */
+function numberFootnotes(parent: Parents, numbers: ReadonlyMap<string, number>): void {
+  const kept: Nodes[] = [];
+  for (const child of parent.children as Nodes[]) {
+    if (child.type === 'footnoteReference' || child.type === 'footnoteDefinition') {
+      const pageNumber = numbers.get(child.identifier);
+      if (pageNumber === undefined) {
+        if (child.type === 'footnoteReference') {
+          kept.push({ type: 'text', value: `[^${child.label ?? child.identifier}]` });
+        }
+        continue;
+      }
+      child.identifier = String(pageNumber);
+      child.label = String(pageNumber);
+    }
+    if ('children' in child) {
+      numberFootnotes(child, numbers);
+    }
+    kept.push(child);
+  }
+  (parent as { children: Nodes[] }).children = kept;
+}
+
+function remarkNumberFootnotes(footnoteNumbers: FootnoteNumbers) {
+  const numbers = new Map(Object.entries(footnoteNumbers));
+  return (tree: Root) => numberFootnotes(tree, numbers);
+}
+
+/** A text's link definitions, by label, as the reader picks them: the first typed. */
+function linkDefinitions(node: Nodes, found = new Map<string, Definition>()) {
+  if (node.type === 'definition' && !found.has(node.identifier.toUpperCase())) {
+    found.set(node.identifier.toUpperCase(), node);
+  }
+  if ('children' in node) {
+    for (const child of node.children) {
+      linkDefinitions(child, found);
+    }
+  }
+  return found;
+}
+
+/**
+ * Gives each link and picture that names its address by a label
+ * (`[text][label]`) the address that its own text defines, so that it no
+ * longer needs the definition.
+ */
+function fillInAddresses(parent: Parents, definitions: ReadonlyMap<string, Definition>): void {
+  const children = parent.children as Nodes[];
+  children.forEach((child, index) => {
+    if (child.type === 'linkReference' || child.type === 'imageReference') {
+      const definition = definitions.get(child.identifier.toUpperCase());
+      if (definition) {
+        const { url, title } = definition;
+        children[index] =
+          child.type === 'linkReference'
+            ? { type: 'link', url, title, children: child.children }
+            : { type: 'image', url, title, alt: child.alt };
+      }
+    }
+    const filledIn = children[index];
+    if ('children' in filledIn) {
+      fillInAddresses(filledIn, definitions);
+    }
+  });
+}
+
+/**
+ * Reads the texts given in place of the empty text, one after another, each
+ * with its footnotes numbered and its links' addresses filled in: the reader
+ * then lists all their notes together, and no text's labels meet another's.
+ */
+function remarkReadTexts(
+  this: { parse: (markdown: string) => unknown },
+  texts: readonly NumberedText[]
+) {
+  const parse = (markdown: string) => this.parse(markdown) as Root;
+  return (): Root => ({
+    type: 'root',
+    children: texts.flatMap(({ markdown, footnoteNumbers }) => {
+      const tree = parse(markdown);
+      fillInAddresses(tree, linkDefinitions(tree));
+      numberFootnotes(tree, new Map(Object.entries(footnoteNumbers)));
+      return tree.children;
+    }),
+  });
+}
 
 /** Keeps only the footnotes, which the Markdown reader puts at the end of a text. */
-const keepOnlyFootnotes: RehypePlugin = () => (tree) => {
-  const root = tree as unknown as {
-    children: { type: string; tagName?: string; properties?: { dataFootnotes?: unknown } }[];
+function rehypeKeepOnlyFootnotes() {
+  return (tree: HtmlRoot) => {
+    tree.children = tree.children.filter(
+      (node) =>
+        node.type === 'element' &&
+        node.tagName === 'section' &&
+        Boolean(node.properties.dataFootnotes)
+    );
   };
-  root.children = root.children.filter(
-    (node) =>
-      node.type === 'element' &&
-      node.tagName === 'section' &&
-      Boolean(node.properties?.dataFootnotes)
-  );
-};
+}
 
 export function ArticleMarkdown({
   markdown,
@@ -860,7 +963,7 @@ export function ArticleMarkdown({
   codeBlocks,
   rehypePlugins,
   footnotePrefix,
-  footnotesOnly = false,
+  footnoteNumbers,
 }: ArticleMarkdownProps) {
   const hookDisplayCategory = useDisplayCategory();
   const displayCategory = propDisplayCategory || hookDisplayCategory;
@@ -881,15 +984,61 @@ export function ArticleMarkdown({
     footnoteIdPrefix,
   });
 
+  const readingPlugins = rehypePlugins?.length ? [remarkGfm] : ARTICLE_REMARK_PLUGINS;
+
   return (
     <ReactMarkdown
-      remarkPlugins={rehypePlugins?.length ? [remarkGfm] : ARTICLE_REMARK_PLUGINS}
-      rehypePlugins={footnotesOnly ? [...(rehypePlugins ?? []), keepOnlyFootnotes] : rehypePlugins}
+      remarkPlugins={
+        footnoteNumbers
+          ? [...readingPlugins, [remarkNumberFootnotes, footnoteNumbers]]
+          : readingPlugins
+      }
+      rehypePlugins={rehypePlugins}
       remarkRehypeOptions={{ clobberPrefix: footnoteIdPrefix }}
       components={components}
     >
       {markdown}
     </ReactMarkdown>
+  );
+}
+
+export interface ArticleFootnotesProps {
+  /** A page's texts, each drawn by `ArticleMarkdown` with `hideFootnotes` and its numbers. */
+  texts: readonly NumberedText[];
+  backgroundColor?: string;
+  displayCategory?: ArticleMarkdownProps['displayCategory'];
+}
+
+/**
+ * The footnotes of a page's texts, as one list, as a research post lists its
+ * own. It reads texts as `ArticleMarkdown` does when given no rehype plugins.
+ */
+export function ArticleFootnotes({
+  texts,
+  backgroundColor,
+  displayCategory: propDisplayCategory,
+}: ArticleFootnotesProps) {
+  const hookDisplayCategory = useDisplayCategory();
+  const displayCategory = propDisplayCategory || hookDisplayCategory;
+
+  if (!texts.some((text) => Object.keys(text.footnoteNumbers).length > 0)) {
+    return null;
+  }
+
+  const components = articleComponents({
+    mobile: displayCategory === 'mobile',
+    backgroundColor,
+    hideFootnotes: false,
+    footnoteIdPrefix: DEFAULT_FOOTNOTE_ID_PREFIX,
+  });
+
+  return (
+    <ReactMarkdown
+      remarkPlugins={[...ARTICLE_REMARK_PLUGINS, [remarkReadTexts, texts]]}
+      rehypePlugins={[rehypeKeepOnlyFootnotes]}
+      remarkRehypeOptions={{ clobberPrefix: DEFAULT_FOOTNOTE_ID_PREFIX }}
+      components={components}
+    />
   );
 }
 

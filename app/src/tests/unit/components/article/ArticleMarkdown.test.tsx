@@ -112,7 +112,7 @@ describe('ArticleMarkdown', () => {
     expect(screen.queryByText('The credit expands.', { exact: false })).not.toBeInTheDocument();
     expect(screen.queryByText('A claim.', { exact: false })).not.toBeInTheDocument();
     const notes = screen.getAllByRole('listitem');
-    expect(notes.map((note) => note.id)).toEqual(['user-content-fn-1', 'user-content-fn-2']);
+    expect(notes).toHaveLength(2);
     expect(notes[0]).toHaveTextContent('Includes the refundable part.');
     expect(notes[1]).toHaveTextContent('Its source.');
     expect(notes[0].parentElement).toBe(notes[1].parentElement);

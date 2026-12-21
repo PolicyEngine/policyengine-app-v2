@@ -1,122 +1,84 @@
 /**
- * A published report's footnotes, numbered across the page and listed once,
- * at its end.
+ * The numbers of a published report's footnotes on its page.
  *
  * Each text of the page (a Markdown block, or the text beside a half-width
  * card) is its own Markdown document, whose footnotes would be numbered from 1
- * and listed below it. Here each text's footnotes are renamed to their numbers
- * on the page, in the order the page first calls them, so that every text
- * draws its calls with the page's numbers. The notes themselves are gathered
- * into one Markdown text, drawn after the last text.
+ * and listed below it. The page numbers them all together instead, as the
+ * Markdown reader would if the texts were one document, and lists them once,
+ * after its last text (`ArticleFootnotes`). Each text keeps its own labels, so
+ * texts never mix up each other's notes.
  */
+import type { FootnoteDefinition, Nodes } from 'mdast';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
-import { ARTICLE_REMARK_PLUGINS } from '@/components/article/ArticleMarkdown';
+import { ARTICLE_REMARK_PLUGINS, type FootnoteNumbers } from '@/components/article/ArticleMarkdown';
 
-export interface PageFootnotes {
-  /** Each text, in the order given, with its footnotes renamed to their numbers on the page. */
-  texts: string[];
-  /**
-   * The page's notes, in order, each called once so that the Markdown reader
-   * lists it; empty when the page has none. Draw it with `footnotesOnly`.
-   */
-  footnotesMarkdown: string;
-}
-
-/** The parts of a parsed Markdown text that are read here. */
-interface MarkdownNode {
-  type: string;
-  children?: MarkdownNode[];
-  /** A footnote's label, as compared: the label without case. */
-  identifier?: string;
-  /** A footnote's label, as typed. */
-  label?: string;
-  position?: { start: { offset?: number }; end: { offset?: number } };
-}
-
-/** One part of a text, from `start` up to `end`, replaced with `replacement`. */
-interface TextEdit {
-  start: number;
-  end: number;
-  replacement: string;
-}
-
-/** The nodes of a parsed text, each before its children, in the order they are typed. */
-function nodesInOrder(node: MarkdownNode): MarkdownNode[] {
-  return [node, ...(node.children ?? []).flatMap(nodesInOrder)];
-}
-
-/** The part of `text` from `from` up to `to`, with the edits inside that part made. */
-function editedPart(text: string, edits: TextEdit[], from: number, to: number): string {
-  const inside = edits
-    .filter((edit) => edit.start >= from && edit.end <= to)
-    .sort((first, second) => second.start - first.start);
-  let part = text.slice(from, to);
-  for (const edit of inside) {
-    part = part.slice(0, edit.start - from) + edit.replacement + part.slice(edit.end - from);
+/**
+ * The footnotes called under `node`, by label, in the order they are typed.
+ * Notes are left out: the reader draws a note's content only in the list.
+ */
+function footnoteCalls(node: Nodes): string[] {
+  if (node.type === 'footnoteReference') {
+    return [node.identifier];
   }
-  return part;
+  if (node.type === 'footnoteDefinition' || !('children' in node)) {
+    return [];
+  }
+  const calls: string[] = [];
+  for (const child of node.children) {
+    calls.push(...footnoteCalls(child));
+  }
+  return calls;
 }
 
-export function pageFootnotes(texts: readonly string[]): PageFootnotes {
+/** Each label's note, as the reader picks it: the first typed with that label. */
+function footnoteDefinitions(
+  node: Nodes,
+  found = new Map<string, FootnoteDefinition>()
+): Map<string, FootnoteDefinition> {
+  if (node.type === 'footnoteDefinition' && !found.has(node.identifier)) {
+    found.set(node.identifier, node);
+  }
+  if ('children' in node) {
+    for (const child of node.children) {
+      footnoteDefinitions(child, found);
+    }
+  }
+  return found;
+}
+
+/**
+ * Each text's footnotes' numbers on the page, by label, in the order given.
+ *
+ * As the Markdown reader numbers one document's footnotes: first those the
+ * texts call, in the order they first call them; then those that only notes
+ * call, in the order the list reaches them. A note that nothing calls has no
+ * number, and isn't listed.
+ */
+export function pageFootnoteNumbers(texts: readonly string[]): FootnoteNumbers[] {
   const parser = unified().use(remarkParse).use(ARTICLE_REMARK_PLUGINS);
-  // The note of each footnote on the page, by its number less one.
-  const notes: string[] = [];
-
-  const renamedTexts = texts.map((typedText) => {
-    // The parser drops leading byte-order marks and counts positions without them.
-    const text = typedText.replace(/^\uFEFF+/, '');
-    const nodes = nodesInOrder(parser.parse(text) as MarkdownNode);
-
-    // As the Markdown reader does, a label's first note is the one it uses.
-    const definitions = new Map<string, MarkdownNode>();
-    for (const node of nodes) {
-      if (node.type === 'footnoteDefinition' && !definitions.has(node.identifier!)) {
-        definitions.set(node.identifier!, node);
-      }
+  const trees = texts.map((text) => parser.parse(text));
+  const numbersByText = texts.map(() => new Map<string, number>());
+  // The page's notes in order: the text each is in, and its label there.
+  const listed: { textIndex: number; label: string }[] = [];
+  const giveNumber = (textIndex: number, label: string) => {
+    if (!numbersByText[textIndex].has(label)) {
+      listed.push({ textIndex, label });
+      numbersByText[textIndex].set(label, listed.length);
     }
-
-    const numbers = new Map<string, number>();
-    const edits: TextEdit[] = [];
-    for (const node of nodes) {
-      if (node.type !== 'footnoteReference' || !definitions.has(node.identifier!)) {
-        continue;
-      }
-      if (!numbers.has(node.identifier!)) {
-        numbers.set(node.identifier!, notes.length + numbers.size + 1);
-      }
-      edits.push({
-        start: node.position!.start.offset!,
-        end: node.position!.end.offset!,
-        replacement: `[^${numbers.get(node.identifier!)}]`,
-      });
-    }
-
-    const noteRanges: { pageNumber: number; start: number; end: number }[] = [];
-    for (const [identifier, definition] of definitions) {
-      const pageNumber = numbers.get(identifier);
-      if (pageNumber === undefined) {
-        continue; // Nothing calls it, so the Markdown reader leaves it out.
-      }
-      const typedLabel = `[^${definition.label}]`;
-      const labelStart = text.indexOf(typedLabel, definition.position!.start.offset!);
-      edits.push({
-        start: labelStart,
-        end: labelStart + typedLabel.length,
-        replacement: `[^${pageNumber}]`,
-      });
-      noteRanges.push({ pageNumber, start: labelStart, end: definition.position!.end.offset! });
-    }
-    for (const { pageNumber, start, end } of noteRanges) {
-      notes[pageNumber - 1] = editedPart(text, edits, start, end);
-    }
-
-    return edits.length > 0 ? editedPart(text, edits, 0, text.length) : typedText;
-  });
-
-  const calls = notes.map((_note, index) => `[^${index + 1}]`).join(' ');
-  return {
-    texts: renamedTexts,
-    footnotesMarkdown: notes.length > 0 ? [calls, ...notes].join('\n\n') : '',
   };
+
+  trees.forEach((tree, textIndex) => {
+    footnoteCalls(tree).forEach((label) => giveNumber(textIndex, label));
+  });
+  const definitionsByText = trees.map((tree) => footnoteDefinitions(tree));
+  // The list grows while it is read, as a note may call one not yet listed.
+  for (let listIndex = 0; listIndex < listed.length; listIndex++) {
+    const { textIndex, label } = listed[listIndex];
+    for (const child of definitionsByText[textIndex].get(label)?.children ?? []) {
+      footnoteCalls(child).forEach((called) => giveNumber(textIndex, called));
+    }
+  }
+
+  return numbersByText.map((numbers) => Object.fromEntries(numbers));
 }
