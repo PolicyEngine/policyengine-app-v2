@@ -425,6 +425,23 @@ describe('DraftTable', () => {
       expect(provision(PHASE_IN_RATE_PATH)?.intervals).toEqual(intervalsBefore);
     });
 
+    test('then on a phone the year control is as tall as its options and its more-years button a fingertip tall', async () => {
+      // Given
+      seedDeductionMetadata({ lastYear: 2035 });
+      const user = userEvent.setup();
+      await openSchedule(user);
+
+      // When
+      await user.click(screen.getByRole('tab', { name: 'By year' }));
+
+      // Then: the shell makes a segmented control 48px tall on a phone (h-12).
+      const yearControl = screen.getByRole('group', { name: 'Years shown' });
+      expect(yearControl).toHaveClass('tw:max-sm:h-12');
+      expect(within(yearControl).getByRole('button', { name: /^Add \d+ years$/ })).toHaveClass(
+        'tw:max-sm:h-10'
+      );
+    });
+
     test('then custom dates set the schedule over one range', async () => {
       const user = userEvent.setup();
       await openSchedule(user);
