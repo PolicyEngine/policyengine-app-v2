@@ -368,6 +368,22 @@ describe('ParameterSearchBox', () => {
     expect(screen.queryByRole('button', { name: /back to matches/i })).not.toBeInTheDocument();
   });
 
+  test('given a phone then the filters are two to a row and the page actions take a whole row', () => {
+    // Given / When
+    render(
+      <ParameterSearchBox
+        entries={ENTRIES}
+        onSelect={vi.fn()}
+        filterActions={<button type="button">Browse</button>}
+      />
+    );
+
+    // Then — the jurisdiction and contributed filters share a row; the actions fill the next
+    const actions = screen.getByRole('button', { name: 'Browse' }).parentElement!;
+    expect(actions).toHaveClass('tw:max-sm:col-span-2');
+    expect(actions.parentElement).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
+  });
+
   test('given the contributed filter then its meaning is available to the reader', () => {
     // Given / When
     render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);

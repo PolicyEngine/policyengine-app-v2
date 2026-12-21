@@ -115,6 +115,17 @@ describe('AddParameterBar policy tree', () => {
     store.dispatch(clearMetadata());
   });
 
+  test('given a phone then the button that opens the policy tree is as wide as its row', () => {
+    // Given / When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then
+    expect(screen.getByRole('button', { name: /browse the policy tree/i })).toHaveClass(
+      'tw:max-sm:w-full',
+      'tw:max-sm:justify-center'
+    );
+  });
+
   test('given the policy tree is open then typing a query closes it and shows the results', async () => {
     const user = userEvent.setup();
     render(<AddParameterBar onPick={vi.fn()} autoFocus />);
