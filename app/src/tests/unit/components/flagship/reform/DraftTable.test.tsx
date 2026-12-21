@@ -1218,7 +1218,7 @@ describe('DraftTable with a group of lists changed from different years', () => 
     expect(summary.title).toBe('Removed from 2026\nNorth:\n• n3\nRemoved from 2028\nSouth:\n• s3');
   });
 
-  test("given a group's lists added out of order then the row names them in the group's order, as its details do", () => {
+  test("given a group's lists added out of order then the row names them in the group's order", () => {
     clearDraftReform();
     startDraftReform('us', 'manual');
     for (const [path, names] of [

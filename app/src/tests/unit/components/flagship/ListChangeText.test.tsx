@@ -233,6 +233,8 @@ describe('ListChangeText', () => {
     ['2026-01-01', '2026-06-30', 'Removed from Jan 1, 2026 to Jun 30, 2026'],
     ['2026-07-01', FOREVER, 'Removed from Jul 1, 2026'],
     ['2026-01-01', '2027-12-31', 'Removed from 2026 to 2027'],
+    ['2026-12-31', '2026-12-31', 'Removed on Dec 31, 2026'],
+    ['2027-01-01', '2027-12-31', 'Removed in 2027'],
   ])(
     'given a change from %s to %s then both its dates read alike: "%s"',
     (startDate, endDate, heading) => {
