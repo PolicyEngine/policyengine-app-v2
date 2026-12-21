@@ -6,6 +6,8 @@ import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  loadProvisionsIntoDraft,
+  setDraftProvisionIntervals,
   setDraftYear,
   startDraftReform,
   useDraftReform,
@@ -14,14 +16,17 @@ import { clearProvisionFocus, focusProvision } from '@/libs/flagship/draftEditor
 import { selectParameterSearchEntries } from '@/libs/parameterSearch';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { bullets, shownText } from '@/tests/fixtures/components/flagship/bulletedLists';
 import {
   CTC_PATH,
+  DEDUCTION_PARAMETERS,
   EXEMPTION_PATH,
   JOINT_PATH,
   LIST_PATH,
   NO_LIMIT_PATH,
   PHASE_IN_RATE_PATH,
   seedDeductionMetadata,
+  seedMetadata,
   SINGLE_PATH,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 
@@ -728,8 +733,12 @@ describe('DraftTable', () => {
     expect(getDraftReform()!.provisions.map((p) => p.path)).toEqual([CTC_PATH]);
   });
 
-  test('given a list-valued parameter from an older reform then it shows read only', () => {
+  test('given a list of names then its row opens a checklist that drops a name from the report year on', async () => {
+    const user = userEvent.setup();
     const list = ['employee_social_security_tax', 'employee_medicare_tax'];
+    seedDeductionMetadata({
+      variables: { employee_medicare_tax: { label: 'Employee Medicare tax' } },
+    });
     addDraftProvision('us', {
       path: LIST_PATH,
       breadcrumb: 'IRS → Credits → Child tax credit → Refundability → Social security → Added',
@@ -739,8 +748,139 @@ describe('DraftTable', () => {
     });
     render(<TableHarness />);
 
+    // A checklist is too tall for the row: its options, by label, open the details.
+    expect(screen.queryByText(/can.t be changed here/i)).not.toBeInTheDocument();
+    const closedRow = screen.getByRole('button', {
+      name: 'employee_social_security_tax Employee Medicare tax',
+    });
+    expect(shownText(closedRow)).toBe(
+      bullets('employee_social_security_tax', 'Employee Medicare tax')
+    );
+    await user.click(closedRow);
+    // Open, the options show beside the checklist; the row says how many there are.
+    expect(screen.getByRole('button', { name: '2 options' })).toBeInTheDocument();
+    // A list sets one value or dated values: no value per year, no chart of its history.
+    expect(screen.getByText('Custom dates')).toBeInTheDocument();
+    expect(screen.queryByText('By year')).not.toBeInTheDocument();
+    expect(screen.queryByText(/historic values/i)).not.toBeInTheDocument();
+    // A variable reads by its label.
+    const medicare = screen.getByRole('checkbox', { name: 'Employee Medicare tax' });
+    expect(medicare).toBeChecked();
+    await user.click(medicare);
+
+    expect(provision(LIST_PATH)?.intervals).toEqual([
+      { startDate: '2026-01-01', endDate: FOREVER, value: ['employee_social_security_tax'] },
+    ]);
+    // The row says what the change removes, by label.
+    const changedRow = screen.getByRole('button', {
+      name: 'Removed from 2026 Employee Medicare tax',
+    });
+    expect(shownText(changedRow)).toBe(`Removed from 2026\n${bullets('Employee Medicare tax')}`);
+    expect(changedRow.title).toBe('Removed from 2026\n• Employee Medicare tax');
+    expect(screen.queryByText(/employee_medicare_tax/)).not.toBeInTheDocument();
+    // The last name stays ticked: the model reads an empty list as none at all.
+    expect(screen.getByRole('checkbox', { name: /employee_social_security_tax/ })).toBeDisabled();
+    // Ticked again, the list returns to current law with no retained interval overriding future law.
+    await user.click(screen.getByRole('checkbox', { name: /Employee Medicare tax/ }));
+    expect(provision(LIST_PATH)?.value).toEqual(list);
+    expect(provision(LIST_PATH)?.intervals ?? []).toEqual([]);
+  });
+
+  test('given a list held a name more often in a later period then ticking it again in Custom dates gives the first period its own count', async () => {
+    const user = userEvent.setup();
+    // Current law's two names, and one it doesn't hold.
+    const lawNames = ['employee_social_security_tax', 'employee_medicare_tax'];
+    const extra = 'additional_medicare_tax';
+    seedDeductionMetadata();
+    // As a report or saved reform brings it in: the extra name once in 2026, twice from 2027.
+    loadProvisionsIntoDraft(
+      'us',
+      [
+        {
+          path: LIST_PATH,
+          breadcrumb: 'IRS → Credits → Child tax credit → Refundability → Social security → Added',
+          unit: 'list',
+          baselineValue: lawNames,
+          value: [...lawNames, extra],
+          intervals: [
+            { startDate: '2026-01-01', endDate: '2026-12-31', value: [...lawNames, extra] },
+            { startDate: '2027-01-01', endDate: FOREVER, value: [...lawNames, extra, extra] },
+          ],
+        },
+      ],
+      { year: 2026 }
+    );
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Show Added details' }));
+
+    // Unticked for 2026 and added: 2026 is current law again. Then ticked again and added.
+    await user.click(screen.getByRole('checkbox', { name: extra }));
+    await user.click(screen.getByRole('button', { name: 'Add change' }));
+    expect(provision(LIST_PATH)?.intervals).toEqual([
+      { startDate: '2027-01-01', endDate: FOREVER, value: [...lawNames, extra, extra] },
+    ]);
+    await user.click(screen.getByRole('checkbox', { name: extra }));
+    await user.click(screen.getByRole('button', { name: 'Add change' }));
+
+    expect(provision(LIST_PATH)?.intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2026-12-31', value: [...lawNames, extra] },
+      { startDate: '2027-01-01', endDate: FOREVER, value: [...lawNames, extra, extra] },
+    ]);
+  });
+
+  test('given a pick lands on a list whose one name is locked then the pick is used up', () => {
+    const ONE_NAME_PATH = 'gov.usda.snap.income.sources.earned';
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        ...DEDUCTION_PARAMETERS,
+        [ONE_NAME_PATH]: {
+          parameter: ONE_NAME_PATH,
+          label: 'SNAP earned income sources',
+          type: 'parameter',
+          unit: 'list',
+          economy: true,
+          household: true,
+          values: { '2026-01-01': ['employment_income'] },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    addDraftProvision('us', {
+      path: ONE_NAME_PATH,
+      breadcrumb: 'USDA → SNAP → Income → Sources → Earned',
+      unit: 'list',
+      baselineValue: ['employment_income'],
+      value: ['employment_income'],
+    });
+    const { unmount } = render(<TableHarness />);
+
+    act(() => focusProvision(ONE_NAME_PATH));
+    // The row opens on its one name, which can't be unticked, so nothing takes focus.
+    const box = () =>
+      document.querySelector(`[data-path="${ONE_NAME_PATH}"] button[role="checkbox"]`);
+    expect(box()).toBeDisabled();
+
+    // Build opened again: the pick was used, so the row stays closed.
+    unmount();
+    render(<TableHarness />);
+    expect(box()).toBeNull();
+  });
+
+  test('given a text value from an older reform then it shows read only', () => {
+    addDraftProvision('us', {
+      path: 'gov.example.status',
+      breadcrumb: 'Example → Status',
+      unit: null,
+      baselineValue: 'CITIZEN',
+      value: 'CITIZEN',
+    });
+    render(<TableHarness />);
+
     expect(screen.getByText(/can.t be changed here/i)).toBeInTheDocument();
-    expect(document.querySelector(`[data-path="${LIST_PATH}"]`)).toBeNull();
+    expect(document.querySelector('[data-path="gov.example.status"]')).toBeNull();
   });
 
   test('given a parameter current law leaves without a limit then its row sets one in place', () => {
@@ -783,10 +923,431 @@ describe('DraftTable', () => {
     ]);
   });
 
-  test('given list-valued parameters then search and browse never offer them', () => {
+  test('given a list of names then search and browse offer it', () => {
     const offered = selectParameterSearchEntries(store.getState()).map((entry) => entry.path);
 
     expect(offered).toContain(CTC_PATH);
-    expect(offered).not.toContain(LIST_PATH);
+    expect(offered).toContain(LIST_PATH);
+  });
+});
+
+describe('DraftTable with a list that current law changes', () => {
+  const ITEMIZING_PATH = 'gov.irs.deductions.deductions_if_itemizing';
+  const ITEMIZING_2026 = [
+    'qualified_business_income_deduction',
+    'wagering_losses_deduction',
+    'itemized_taxable_income_deductions',
+    'tip_income_deduction',
+    'overtime_income_deduction',
+    'senior_deduction',
+    'auto_loan_interest_deduction',
+  ];
+  // Current law ends the four new deductions after 2028.
+  const ITEMIZING_2029 = ITEMIZING_2026.slice(0, 3);
+  const LABELS: Record<string, string> = {
+    qualified_business_income_deduction: 'Qualified business income deduction for tax unit',
+    wagering_losses_deduction: 'Wagering losses deduction',
+    itemized_taxable_income_deductions: 'Itemized taxable income deductions',
+    tip_income_deduction: 'Tip income deduction',
+    overtime_income_deduction: 'Overtime income deduction',
+    senior_deduction: 'Senior deduction',
+    auto_loan_interest_deduction: 'Auto loan interest deduction',
+  };
+  const pick = async (user: ReturnType<typeof userEvent.setup>, menu: string, option: string) => {
+    await user.click(screen.getByRole('combobox', { name: menu }));
+    await user.click(await screen.findByRole('option', { name: option }));
+  };
+
+  beforeEach(() => {
+    // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
+    Element.prototype.scrollIntoView ??= vi.fn();
+    Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        [ITEMIZING_PATH]: {
+          parameter: ITEMIZING_PATH,
+          label: 'Deductions if itemizing',
+          type: 'parameter',
+          unit: 'list',
+          economy: true,
+          household: true,
+          values: { '2026-01-01': ITEMIZING_2026, '2029-01-01': ITEMIZING_2029 },
+        },
+      },
+      variables: Object.fromEntries(
+        Object.entries(LABELS).map(([name, label]) => [name, { label }])
+      ),
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+    clearProvisionFocus();
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', {
+      path: ITEMIZING_PATH,
+      breadcrumb: 'IRS → Deductions → Deductions if itemizing',
+      unit: 'list',
+      baselineValue: ITEMIZING_2026,
+      value: [...ITEMIZING_2026],
+    });
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
+  test('given a name unticked then moved to 2029 then the same name goes from 2029, by label', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    // Current law's cell names the list by label.
+    expect(screen.queryByText(/wagering_losses_deduction/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+
+    await user.click(screen.getByRole('checkbox', { name: 'Wagering losses deduction' }));
+    // Each list current law takes loses it: the four new deductions still end after 2028.
+    expect(provision(ITEMIZING_PATH)?.intervals).toEqual([
+      {
+        startDate: '2026-01-01',
+        endDate: '2028-12-31',
+        value: ITEMIZING_2026.filter((name) => name !== 'wagering_losses_deduction'),
+      },
+      {
+        startDate: '2029-01-01',
+        endDate: FOREVER,
+        value: ['qualified_business_income_deduction', 'itemized_taxable_income_deductions'],
+      },
+    ]);
+    expect(
+      screen.getByRole('button', { name: 'Removed from 2026 Wagering losses deduction' })
+    ).toBeInTheDocument();
+
+    await pick(user, 'Applies from', '2029');
+
+    expect(provision(ITEMIZING_PATH)?.intervals).toEqual([
+      {
+        startDate: '2029-01-01',
+        endDate: FOREVER,
+        value: ['qualified_business_income_deduction', 'itemized_taxable_income_deductions'],
+      },
+    ]);
+    // 2029's checklist: current law's three names, without the four it ends.
+    expect(
+      screen.getAllByRole('checkbox').map((box) => box.closest('label')?.getAttribute('title'))
+    ).toEqual(
+      expect.arrayContaining([
+        'qualified_business_income_deduction',
+        'wagering_losses_deduction',
+        expect.stringMatching(/^itemized_taxable_income_deductions/),
+      ])
+    );
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+    expect(
+      screen.getByRole('button', { name: 'Removed from 2029 Wagering losses deduction' })
+    ).toBeInTheDocument();
+    // Unticking the itemized deductions would leave the QBI deduction alone.
+    expect(
+      screen.getByRole('checkbox', { name: 'Itemized taxable income deductions' })
+    ).toBeDisabled();
+    expect(screen.queryByText(/_deduction\b/)).not.toBeInTheDocument();
+  });
+
+  test('given a change that removes a name current law ends after 2028 then Applies from offers no later year', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+
+    await user.click(screen.getByRole('checkbox', { name: 'Tip income deduction' }));
+    await user.click(screen.getByRole('combobox', { name: 'Applies from' }));
+
+    // From 2029 current law has no tip income deduction to remove: the change would be lost.
+    expect(await screen.findByRole('option', { name: '2028' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '2029' })).not.toBeInTheDocument();
+  });
+
+  test('given custom dates widened past 2028 after unticking then a list the model cannot calculate is not added', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+    await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
+
+    // In 2026 alone, four other names stay beside the QBI deduction.
+    await user.click(screen.getByRole('checkbox', { name: 'Wagering losses deduction' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Itemized taxable income deductions' }));
+    expect(screen.getByRole('button', { name: 'Add change' })).toBeEnabled();
+    // From 2029 the QBI deduction would be left on its own.
+    await user.click(screen.getByRole('button', { name: 'To: Dec 31, 2026' }));
+    await user.click(screen.getByRole('button', { name: 'No end date' }));
+
+    expect(screen.getByRole('button', { name: 'Add change' })).toBeDisabled();
+    expect(
+      screen.getByText(
+        /From Jan 1, 2029 this change leaves a list the model can't calculate\. Keep at least one option besides Qualified business income deduction for tax unit/
+      )
+    ).toBeInTheDocument();
+  });
+
+  test('given a list in Custom dates then it reads as New value does: From and To first, then current law beside the checklist', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+    await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
+
+    // Current law lists its options, one a row, in the checklist's order.
+    const currentLaw = screen.getByRole('list', { name: 'Current law' });
+    expect(
+      within(currentLaw)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent)
+    ).toEqual(ITEMIZING_2026.map((name) => LABELS[name]));
+    // The two boxes share one width, wide enough that no option wraps.
+    const checklist = screen.getByRole('group', { name: /Deductions if itemizing/ });
+    expect(parseFloat(currentLaw.style.width)).toBeGreaterThan(320);
+    expect(checklist.style.width).toBe(currentLaw.style.width);
+    // The dates stand where "Applies from" does, before current law, in one row.
+    const dates = screen.getByRole('button', { name: /^From: / }).closest('[data-lead-stack]');
+    expect(dates).toContainElement(screen.getByRole('button', { name: /^To: / }));
+    expect(dates?.parentElement).toContainElement(currentLaw);
+    expect(
+      dates!.compareDocumentPosition(currentLaw) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  test("given one list kept to 2100, as Max's editor wrote it, then moving Applies from moves the list", async () => {
+    const user = userEvent.setup();
+    // 2026's list kept from 2026 on: it keeps the four deductions current law ends after 2028.
+    setDraftProvisionIntervals('us', provision(ITEMIZING_PATH)!, [
+      { startDate: '2026-01-01', endDate: FOREVER, value: [...ITEMIZING_2026] },
+    ]);
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+
+    await pick(user, 'Applies from', '2027');
+
+    expect(provision(ITEMIZING_PATH)?.intervals).toEqual([
+      { startDate: '2027-01-01', endDate: FOREVER, value: ITEMIZING_2026 },
+    ]);
+  });
+
+  test('given a change from 2026 then a name whose removal breaks a lock in 2029 stays ticked', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Deductions if itemizing' }));
+
+    await user.click(screen.getByRole('checkbox', { name: 'Wagering losses deduction' }));
+
+    // 2026 keeps five other names, but 2029 would keep only the QBI deduction.
+    const itemized = screen.getByRole('checkbox', { name: 'Itemized taxable income deductions' });
+    expect(itemized).toBeDisabled();
+    expect(itemized.closest('label')?.getAttribute('title')).toMatch(
+      /^itemized_taxable_income_deductions\nKeep at least one option besides Qualified business income deduction for tax unit/
+    );
+  });
+});
+
+describe('DraftTable with a group of lists changed from different years', () => {
+  const NORTH = 'gov.test.region.counties.NORTH';
+  const SOUTH = 'gov.test.region.counties.SOUTH';
+  const listMetadata = (path: string, names: string[]) => ({
+    parameter: path,
+    label: path.split('.').pop(),
+    type: 'parameter',
+    unit: 'list',
+    economy: true,
+    household: true,
+    values: { '2020-01-01': names },
+  });
+
+  beforeEach(() => {
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        'gov.test.region.counties': {
+          parameter: 'gov.test.region.counties',
+          label: 'Counties',
+          type: 'parameterNode',
+        },
+        [NORTH]: listMetadata(NORTH, ['n1', 'n2', 'n3']),
+        [SOUTH]: listMetadata(SOUTH, ['s1', 's2', 's3']),
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+    clearProvisionFocus();
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    for (const [path, names] of [
+      [NORTH, ['n1', 'n2', 'n3']],
+      [SOUTH, ['s1', 's2', 's3']],
+    ] as const) {
+      addDraftProvision('us', {
+        path,
+        breadcrumb: path,
+        unit: 'list',
+        baselineValue: [...names],
+        value: [...names],
+      });
+    }
+    // NORTH changes from 2026, SOUTH from 2028.
+    setDraftProvisionIntervals('us', provision(NORTH)!, [
+      { startDate: '2026-01-01', endDate: FOREVER, value: ['n1', 'n2'] },
+    ]);
+    setDraftProvisionIntervals('us', provision(SOUTH)!, [
+      { startDate: '2028-01-01', endDate: FOREVER, value: ['s1', 's2'] },
+    ]);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
+  test("given members changed then the group's row lists what went at each date, each list under its name", () => {
+    render(<TableHarness />);
+
+    const summary = screen.getByRole('button', { name: /^Removed from/ });
+    expect(shownText(summary)).toBe(
+      [
+        'Removed from 2026',
+        `North:\n${bullets('n3')}`,
+        'Removed from 2028',
+        `South:\n${bullets('s3')}`,
+      ].join('\n')
+    );
+    expect(summary.title).toBe('Removed from 2026\nNorth:\n• n3\nRemoved from 2028\nSouth:\n• s3');
+  });
+
+  test("given a group's lists added out of order then the row names them in the group's order", () => {
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    for (const [path, names] of [
+      [SOUTH, ['s1', 's2', 's3']],
+      [NORTH, ['n1', 'n2', 'n3']],
+    ] as const) {
+      addDraftProvision('us', {
+        path,
+        breadcrumb: path,
+        unit: 'list',
+        baselineValue: [...names],
+        value: names.slice(0, 2),
+      });
+    }
+
+    render(<TableHarness />);
+
+    expect(shownText(screen.getByRole('button', { name: /^Removed from/ }))).toBe(
+      ['Removed from 2026', `North:\n${bullets('n3')}`, `South:\n${bullets('s3')}`].join('\n')
+    );
+  });
+
+  test('given many lists of a group changed from one year then every one shows, under one heading', () => {
+    const regions = ['NORTH', 'SOUTH', 'EAST', 'WEST', 'MIDDLE'];
+    const pathOf = (region: string) => `gov.test.region.counties.${region}`;
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        'gov.test.region.counties': {
+          parameter: 'gov.test.region.counties',
+          label: 'Counties',
+          type: 'parameterNode',
+        },
+        ...Object.fromEntries(
+          regions.map((region) => [pathOf(region), listMetadata(pathOf(region), ['c1', 'c2'])])
+        ),
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    for (const region of regions) {
+      addDraftProvision('us', {
+        path: pathOf(region),
+        breadcrumb: pathOf(region),
+        unit: 'list',
+        baselineValue: ['c1', 'c2'],
+        value: ['c1'],
+      });
+    }
+
+    render(<TableHarness />);
+
+    const names = ['North', 'South', 'East', 'West', 'Middle'];
+    expect(shownText(screen.getByRole('button', { name: /^Removed from/ }))).toBe(
+      ['Removed from 2026', ...names.map((name) => `${name}:\n${bullets('c2')}`)].join('\n')
+    );
+  });
+
+  test('given the group in Custom dates then From and To stand once on the left, and each list has its two boxes under its name', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+
+    await user.click(screen.getAllByRole('button', { name: /^Open / })[0]);
+
+    const dates = screen.getByRole('button', { name: /^From: / }).closest('[data-lead-stack]')!;
+    expect(dates).toContainElement(screen.getByRole('button', { name: /^To: / }));
+    for (const [name, options] of [
+      ['North', ['n1', 'n2', 'n3']],
+      ['South', ['s1', 's2', 's3']],
+    ] as const) {
+      const list = screen.getByRole('group', { name });
+      expect(shownText(within(list).getByRole('list', { name: 'Current law' }))).toBe(
+        bullets(...options)
+      );
+      expect(within(list).getAllByRole('checkbox')).toHaveLength(3);
+      expect(dates.parentElement).toContainElement(list);
+    }
+  });
+
+  test('given a number beside the lists then "Effective" keeps the room its dates need', () => {
+    // The width of "Effective" in a table from 640 px wide, from its header's columns.
+    const effectiveWidth = () =>
+      screen
+        .getByText('Effective')
+        .parentElement!.className.match(/@min-\[640px\]:grid-cols-\[\S*_(\d+)px_64px\]/)?.[1];
+    const { unmount } = render(<TableHarness />);
+    // A list's change says when it applies, so "Effective" gives the lists room.
+    expect(effectiveWidth()).toBe('88');
+    unmount();
+
+    addDraftProvision('us', {
+      path: 'gov.test.amount',
+      breadcrumb: 'Amount',
+      unit: 'currency-USD',
+      baselineValue: 100,
+      value: 200,
+    });
+    render(<TableHarness />);
+
+    expect(effectiveWidth()).toBe('136');
+  });
+
+  test("given a list's changes in Custom dates then the table of changes says what each removes, as the row does", async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+
+    await user.click(screen.getAllByRole('button', { name: /^Open / })[0]);
+
+    const changes = screen
+      .getByText('Changes for this parameter')
+      .closest<HTMLElement>('[data-changes-card]')!;
+    expect(
+      [...changes.querySelectorAll('[data-bulleted-lists]')].map((change) => shownText(change))
+    ).toEqual([`Removed from 2026\n${bullets('n3')}`, `Removed from 2028\n${bullets('s3')}`]);
+  });
+
+  test('given members changed from different years then the group opens on its dates, not one year', async () => {
+    const user = userEvent.setup();
+    render(<TableHarness />);
+
+    await user.click(screen.getAllByRole('button', { name: /^Open / })[0]);
+
+    // One year's checklist would show SOUTH's 2028 change as no change.
+    expect(screen.getByRole('tab', { name: 'Custom dates' })).toHaveAttribute(
+      'data-state',
+      'active'
+    );
   });
 });

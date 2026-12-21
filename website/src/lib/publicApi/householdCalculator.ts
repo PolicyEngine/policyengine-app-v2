@@ -28,17 +28,20 @@ export interface WebsiteHouseholdCalculation {
 /**
  * A calculator for one household calculation, which notes the IDs of
  * API v2's answer to its submission. One per calculation, so calculations
- * running at the same time don't see each other's IDs.
+ * running at the same time don't see each other's IDs. Every request it
+ * sends names the dashboard the calculation is for, if one is given.
  */
-export function websiteHouseholdCalculation(): WebsiteHouseholdCalculation {
+export function websiteHouseholdCalculation(
+  dashboardName?: string,
+): WebsiteHouseholdCalculation {
   let submissionAnswerIds = NO_ANSWER_IDS;
   const calculator = createHouseholdCalculator({
     forwarder: {
       async fetchFromServer(request, options) {
-        const response = await websitePublicApi.fetchFromServer(
-          request,
-          options,
-        );
+        const response = await websitePublicApi.fetchFromServer(request, {
+          ...options,
+          dashboardName,
+        });
         // The helper sends only its submission with POST.
         if (request.method === "POST") {
           submissionAnswerIds = answerIdsOf(response);

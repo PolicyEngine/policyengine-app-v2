@@ -5,15 +5,19 @@ import { Input } from '@/components/ui';
 import { colors } from '@/designTokens';
 import { cn } from '@/lib/utils';
 import { isUnlimitedValue } from '@/libs/draftReform';
+import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import {
   CURRENCY_UNIT_SYMBOLS,
   formatValue,
+  getCurrentValue,
+  isNameList,
   isPercentageUnit,
   moneyDigits,
   SET_BY_FORMULA_SHORT,
 } from '@/utils/parameterValues';
 import { coerceByUnit } from '@/utils/valueCoercion';
+import ListValueInput, { type BesideLayout } from './ListValueInput';
 
 interface ValueInputProps {
   param: ParameterMetadata;
@@ -21,6 +25,16 @@ interface ValueInputProps {
   onChange: (value: any) => void;
   /** The box's name, where no labelled wrapper names it. */
   ariaLabel?: string;
+  /** Current law for the value's year, which a list's checklist leads with. */
+  baseline?: unknown;
+  /** For a list: the list it came in with, which a checklist gives back (see ListValueInput). */
+  original?: unknown;
+  /** For a list: other names it has held, which set a name's count in its checklist. */
+  listNames?: readonly string[];
+  /** For a list: the dates its change applies to, whose locks its checklist keeps. */
+  dates?: NameListWindow;
+  /** For a list: its checklist sits beside current law's list (see ListsSideBySide). */
+  beside?: BesideLayout;
 }
 
 /** What a value with no limit reads as, in place of "Infinity". */
@@ -45,9 +59,34 @@ function displayText(value: unknown, percentage: boolean, money: boolean): strin
  * refuses an empty field, so the last digit can't be deleted — and an
  * empty field left behind means 0. Finishing an edit (leaving the box,
  * or Enter) shows a check that the new value is kept. Yes/no values keep
- * the editor's switch.
+ * the editor's switch, and a list of names gets a checklist.
  */
-export default function ValueInput({ param, value, onChange, ariaLabel }: ValueInputProps) {
+export default function ValueInput({
+  param,
+  value,
+  onChange,
+  ariaLabel,
+  baseline,
+  original,
+  listNames,
+  dates,
+  beside,
+}: ValueInputProps) {
+  if (isNameList(value) || isNameList(baseline) || isNameList(getCurrentValue(param.values))) {
+    return (
+      <ListValueInput
+        param={param}
+        value={value}
+        onChange={onChange}
+        baseline={baseline}
+        ariaLabel={ariaLabel}
+        original={original}
+        listNames={listNames}
+        dates={dates}
+        beside={beside}
+      />
+    );
+  }
   if (param.unit === 'bool') {
     return <ValueInputBox param={param} value={value} onChange={onChange} />;
   }
