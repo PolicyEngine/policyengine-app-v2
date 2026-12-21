@@ -70,6 +70,22 @@ function renderItem(shown: PublishedReportItem) {
 const follows = (earlier: Node, later: Node) =>
   Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
 
+/**
+ * Each footnote call's number, checked against the note it leads to: the note
+ * with that number's place in the page's one list.
+ */
+function expectCallsToMatchTheList(container: HTMLElement): string[] {
+  const calls = [...container.querySelectorAll('sup a[href^="#user-content-fn-"]')];
+  const listedNotes = [...container.querySelectorAll('li')].filter((item) =>
+    item.querySelector('[id^="user-content-fn-"]')
+  );
+  for (const call of calls) {
+    const note = container.querySelector(`[id="${call.getAttribute('href')!.slice(1)}"]`);
+    expect(note?.closest('li')).toBe(listedNotes[Number(call.textContent) - 1]);
+  }
+  return listedNotes.map((note) => note.textContent ?? '');
+}
+
 /** The grid that holds a half-width card and its text. */
 const rowOf = (element: HTMLElement) =>
   element.closest<HTMLElement>('[style*="grid-template-columns"]');
@@ -281,6 +297,34 @@ describe('PublishedReportContent', () => {
         .getAllByRole('link')
         .map((link) => link.textContent)
     ).toEqual(['2']);
+  });
+
+  test("given a note defined inside a note that nothing calls then the list holds it, in its call's place", () => {
+    const { container } = renderPage({
+      content: [
+        markdownBlock('A[^a] then B[^b]\n\n[^x]: X\n\n    [^a]: A nested in x\n\n[^b]: B top'),
+      ],
+    });
+
+    const listed = expectCallsToMatchTheList(container);
+    expect(listed).toHaveLength(2);
+    expect(listed[0]).toContain('A nested in x');
+    expect(listed[1]).toContain('B top');
+  });
+
+  test("given a call in a table cell past the heading's columns then the next call is still footnote 1", () => {
+    const { container } = renderPage({
+      content: [
+        markdownBlock('| H |\n|---|\n| x | extra[^a] |\n\nB[^b]\n\n[^a]: Note A.\n\n[^b]: Note B.'),
+      ],
+    });
+
+    const listed = expectCallsToMatchTheList(container);
+    expect(
+      within(screen.getByText('B', { exact: false, selector: 'p' })).getByRole('link')
+    ).toHaveTextContent(/^1$/);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toContain('Note B.');
   });
 
   test('given headings in the texts then "Contents" lists them in order', () => {

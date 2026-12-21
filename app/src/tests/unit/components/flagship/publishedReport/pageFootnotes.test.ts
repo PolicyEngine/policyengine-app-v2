@@ -34,6 +34,20 @@ describe('pageFootnoteNumbers', () => {
     ).toEqual([{}, { '1': 1 }]);
   });
 
+  test("given a call in a table cell past the heading's columns, which the reader leaves out, then it has no number", () => {
+    expect(
+      pageFootnoteNumbers([
+        '| H |\n|---|\n| x | extra[^a] |\n\nB[^b]\n\n[^a]: Note A.\n\n[^b]: Note B.',
+      ])
+    ).toEqual([{ b: 1 }]);
+  });
+
+  test('given a note defined inside a note that nothing calls then it is numbered where its call is', () => {
+    expect(
+      pageFootnoteNumbers(['A[^a] then B[^b]\n\n[^x]: X\n\n    [^a]: A nested in x\n\n[^b]: B top'])
+    ).toEqual([{ a: 1, b: 2 }]);
+  });
+
   test('given texts without footnotes then they have no numbers', () => {
     expect(pageFootnoteNumbers(['No notes here.', ''])).toEqual([{}, {}]);
   });
