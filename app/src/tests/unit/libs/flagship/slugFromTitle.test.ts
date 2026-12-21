@@ -30,6 +30,10 @@ describe('slugFromTitle', () => {
     );
   });
 
+  test('given a ligature then its letters are written out', () => {
+    expect(slugFromTitle('The ﬁnancial eﬀect')).toBe('the-financial-effect');
+  });
+
   test('given signs around and between words then there is one hyphen between words and none at the ends', () => {
     expect(slugFromTitle('  --The “Family” Act / 2026?! ')).toBe('the-family-act-2026');
   });

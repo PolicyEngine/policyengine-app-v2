@@ -9,8 +9,10 @@ import {
   v2EconomyReport,
   v2EconomyRun,
   v2ErrorBody,
+  v2ItemEnvelope,
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { meItemOfType } from '@/tests/fixtures/api/v2UserMocks';
 import { outputBlock } from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
 import { makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
@@ -69,6 +71,29 @@ describe('PublishReportPage', () => {
 
       await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(REPORT_PAGE));
       expect(requestsTo(fetchStub, PUBLICATION_PATH)).toHaveLength(0);
+    });
+
+    test('given the user\'s account can\'t be read then the page says so, with a way back, and reads it again on "Try again"', async () => {
+      let meAnswers = 0;
+      const { navigation } = openPublishPage({
+        handlers: {
+          '/v2/me': () => {
+            meAnswers += 1;
+            return meAnswers === 1
+              ? jsonResponse(v2ErrorBody('The service is unavailable.'), 503)
+              : jsonResponse(v2ItemEnvelope(meItemOfType('author')));
+          },
+        },
+      });
+
+      expect(
+        await screen.findByText('Could not load your PolicyEngine account')
+      ).toBeInTheDocument();
+      expect(button('Back to the report')).toBeInTheDocument();
+      expect(navigation.replace).not.toHaveBeenCalled();
+      await press('Try again');
+
+      expect(await screen.findByLabelText('Title')).toBeInTheDocument();
     });
 
     test("given a standard user who owns the report then they go to the report's page", async () => {
