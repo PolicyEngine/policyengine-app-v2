@@ -319,11 +319,12 @@ export default function PublicationEditor({
   const showSettingsButton = useRef<HTMLButtonElement>(null);
   /**
    * Shows or hides the settings or the full preview. The button pressed goes
-   * with them, so the focus goes to the one that switches back.
+   * with them, so the focus goes to the one that switches back, without
+   * scrolling the page away from where the author was reading.
    */
   const switchView = (update: () => void, switchBack: () => HTMLButtonElement | null) => {
     flushSync(update);
-    switchBack()?.focus();
+    switchBack()?.focus({ preventScroll: true });
   };
   const addressField = useRef<HTMLInputElement>(null);
   const sendingNow = useRef(false);

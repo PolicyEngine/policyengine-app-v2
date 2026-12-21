@@ -95,6 +95,8 @@ interface FocusAfter {
   keys: string;
   /** Whether the preview draws the change, when that changes no key. */
   drawn?: (shown: ArrangedBlock[]) => boolean;
+  /** The card being added, which a second press before it is drawn doesn't add again. */
+  adding?: string;
   find: (editor: HTMLElement) => HTMLElement | null | undefined;
 }
 
@@ -149,6 +151,15 @@ export default function PublicationBlocks({
       return;
     }
     focusAfter.current = null;
+    // The author has gone on to write elsewhere while the preview caught up.
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== document.body &&
+      (!editor.current.contains(active) || active.matches('input, textarea, [contenteditable]'))
+    ) {
+      return;
+    }
     const target =
       pending.find(editor.current) ??
       editor.current.querySelector<HTMLElement>('[data-gap="top"] button');
@@ -160,9 +171,10 @@ export default function PublicationBlocks({
   /** Makes a change, and gives the focus to what `find` names once it is drawn. */
   const change = (
     update: (blocks: ArrangedBlock[]) => ArrangedBlock[],
-    find: FocusAfter['find']
+    find: FocusAfter['find'],
+    adding?: string
   ) => {
-    focusAfter.current = { keys: keysOf(update(arranged)), find };
+    focusAfter.current = { keys: keysOf(update(arranged)), find, adding };
     onChange(update);
   };
 
@@ -181,14 +193,19 @@ export default function PublicationBlocks({
       }
     );
   const addCard = (output: string) => () => {
+    // A second press can come before the preview draws the card: it is added,
+    // and given the focus, once.
+    if (focusAfter.current?.adding === output) {
+      return;
+    }
     const added = cardBlockFor(output);
     change(
-      // A second press can come before the preview draws the card: each card is there once.
       (blocks) =>
         blocks.some(({ block }) => block.type === 'output' && block.output === output)
           ? blocks
           : [...blocks, added],
-      (root) => controlOf(itemOf(root, added.key))
+      (root) => controlOf(itemOf(root, added.key)),
+      output
     );
   };
 
@@ -262,6 +279,7 @@ export default function PublicationBlocks({
         gap={belowKey ?? 'top'}
         label={label}
         offered={!writing && !full}
+        openOnTouch={belowKey === null}
         onAdd={() => open({ kind: 'new', belowKey, markdown: '' })}
       />
     );
@@ -286,7 +304,7 @@ export default function PublicationBlocks({
             }
           }
           return (
-            <li key={key} aria-label={name} data-block-key={key} className="tw:group/item">
+            <li key={key} aria-label={name} data-block-key={key}>
               <BlockFrame
                 controls={
                   writing ? null : (
@@ -321,6 +339,19 @@ export default function PublicationBlocks({
                           }
                         />
                       )}
+                      {/* A screen without hover opens no gap: the block offers it. */}
+                      <span className="tw:hidden tw:pointer-coarse:inline-flex">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          aria-label={`Add text below ${name}`}
+                          disabled={full}
+                          onClick={() => open({ kind: 'new', belowKey: key, markdown: '' })}
+                        >
+                          <IconPlus aria-hidden />
+                          Text below
+                        </Button>
+                      </span>
                       <Group gap="xs" wrap="nowrap">
                         <Button
                           variant="ghost"
@@ -490,21 +521,32 @@ function BlockGap({
   gap,
   label,
   offered,
+  openOnTouch,
   onAdd,
 }: {
   gap: string;
   label: string;
   offered: boolean;
+  /**
+   * Open throughout on a touch screen, which has no hover; this is the gap
+   * above the first block, which no block's controls offer.
+   */
+  openOnTouch: boolean;
   onAdd: () => void;
 }) {
   if (!offered) {
     return <div className="tw:h-lg" />;
   }
-  // It opens while the pointer is over it, or the focus is in it, as after a
-  // tap on it; on a touch screen, also while the block above it has the focus.
+  // It opens while the pointer is over it, or the focus is in it, as after a tap on it.
   return (
     <div data-gap={gap} tabIndex={-1} className="tw:group/gap tw:py-sm tw:outline-none">
-      <div className="tw:grid tw:h-0 tw:auto-cols-fr tw:grid-flow-col tw:gap-sm tw:overflow-hidden tw:rounded-md tw:border-dashed tw:border-gray-300 tw:opacity-0 tw:group-hover/gap:h-[72px] tw:group-hover/gap:border-2 tw:group-hover/gap:p-sm tw:group-hover/gap:opacity-100 tw:group-focus-within/gap:h-[72px] tw:group-focus-within/gap:border-2 tw:group-focus-within/gap:p-sm tw:group-focus-within/gap:opacity-100 tw:pointer-coarse:group-focus-within/item:h-[72px] tw:pointer-coarse:group-focus-within/item:border-2 tw:pointer-coarse:group-focus-within/item:p-sm tw:pointer-coarse:group-focus-within/item:opacity-100">
+      <div
+        className={`tw:grid tw:h-0 tw:auto-cols-fr tw:grid-flow-col tw:gap-sm tw:overflow-hidden tw:rounded-md tw:border-dashed tw:border-gray-300 tw:opacity-0 tw:group-hover/gap:h-[72px] tw:group-hover/gap:border-2 tw:group-hover/gap:p-sm tw:group-hover/gap:opacity-100 tw:group-focus-within/gap:h-[72px] tw:group-focus-within/gap:border-2 tw:group-focus-within/gap:p-sm tw:group-focus-within/gap:opacity-100 ${
+          openOnTouch
+            ? 'tw:pointer-coarse:h-[72px] tw:pointer-coarse:border-2 tw:pointer-coarse:p-sm tw:pointer-coarse:opacity-100'
+            : ''
+        }`}
+      >
         <Button variant="ghost" className="tw:h-full tw:w-full" aria-label={label} onClick={onAdd}>
           <IconPlus aria-hidden />
           {ADD_SECTION_TEXT}
