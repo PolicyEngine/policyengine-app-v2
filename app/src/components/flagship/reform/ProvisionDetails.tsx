@@ -778,11 +778,13 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               {mode === 'byYear' && (
                 <div className="tw:max-w-full tw:overflow-x-auto">
                   {/* More years are the control's last option: a button, not a
-                      year, so moving along the years never adds any. */}
+                      year, so moving along the years never adds any. On a
+                      phone the shell makes the options 48px tall, so the box
+                      grows with them, and the button is a fingertip tall. */}
                   <div
                     role="group"
                     aria-label="Years shown"
-                    className="tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-lg tw:bg-muted tw:pr-1"
+                    className="tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-lg tw:bg-muted tw:pr-1 tw:max-sm:h-12"
                   >
                     <SegmentedControl
                       animated
@@ -799,7 +801,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                       <button
                         type="button"
                         onClick={() => setYearSpan(shownYears + YEAR_COLUMNS)}
-                        className="tw:inline-flex tw:h-5 tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:px-2 tw:text-xs tw:font-medium tw:whitespace-nowrap tw:text-primary-700 tw:transition-colors tw:hover:bg-background"
+                        className="tw:inline-flex tw:h-5 tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:px-2 tw:text-xs tw:font-medium tw:whitespace-nowrap tw:text-primary-700 tw:transition-colors tw:hover:bg-background tw:max-sm:h-10"
                       >
                         <IconPlus size={12} aria-hidden />
                         {moreYearsLabel}
