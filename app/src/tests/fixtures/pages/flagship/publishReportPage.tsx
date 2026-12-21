@@ -64,14 +64,17 @@ const blockItems = () => Array.from(blockList().children) as HTMLElement[];
 /** The names of the page's blocks, in its order. */
 export const blockNames = () => blockItems().map((item) => item.getAttribute('aria-label'));
 
-/** One block, with its own controls. */
-export const inBlock = (name: string) => {
+/** The list item that holds one block and its own controls. */
+export const blockItem = (name: string) => {
   const item = blockItems().find((listed) => listed.getAttribute('aria-label') === name);
   if (!item) {
     throw new Error(`No block named ${name}: the page has ${blockNames().join(', ')}`);
   }
-  return within(item);
+  return item;
 };
+
+/** One block, with its own controls. */
+export const inBlock = (name: string) => within(blockItem(name));
 
 /** The width a card's block has chosen. */
 export const widthOf = (name: string) =>

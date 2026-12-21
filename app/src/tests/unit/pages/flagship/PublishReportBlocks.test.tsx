@@ -1,4 +1,4 @@
-import { screen, userEvent, waitFor } from '@test-utils';
+import { act, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { requestsSent } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
@@ -21,6 +21,7 @@ import {
   publicationItem,
 } from '@/tests/fixtures/pages/flagship/publishReportMocks';
 import {
+  blockItem,
   blockNames,
   button,
   inBlock,
@@ -50,6 +51,37 @@ const ECONOMY_BLOCK_NAMES = [
   'Poverty impact',
   'Inequality impact',
 ];
+
+type MediaQueryListener = (event: { matches: boolean }) => void;
+
+/**
+ * Lets a test narrow the window to a phone's width: the article draws its
+ * blocks in another place there, so React draws them again from scratch.
+ */
+function stubWindowWidths() {
+  const listeners: Array<{ query: string; listener: MediaQueryListener }> = [];
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: (_type: string, listener: MediaQueryListener) =>
+        listeners.push({ query, listener }),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }))
+  );
+  return function narrowToPhoneWidth() {
+    act(() => {
+      listeners
+        .filter(({ query }) => query === '(max-width: 768px)')
+        .forEach(({ listener }) => listener({ matches: true }));
+    });
+  };
+}
 
 /** What "Publish" sent as the page's blocks. */
 async function publishedContent(sent: { request: string; body: unknown }[]) {
@@ -198,6 +230,32 @@ describe("PublishReportPage's editing blocks", () => {
       });
     });
 
+    test("given the window narrowed to a phone's width, or the full preview opened, while a section is written then the editor keeps what was written", async () => {
+      const narrowToPhoneWidth = stubWindowWidths();
+      await openForm();
+
+      await press('Add new markdown section at the top');
+      await userEvent.paste('Words written before the window narrowed.');
+      narrowToPhoneWidth();
+      expect(screen.getByRole('textbox', { name: 'New markdown section' })).toHaveValue(
+        'Words written before the window narrowed.'
+      );
+      await userEvent.type(
+        screen.getByRole('textbox', { name: 'New markdown section' }),
+        ' And after.'
+      );
+      await press('Full preview');
+      await press('Back to editing');
+      expect(screen.getByRole('textbox', { name: 'New markdown section' })).toHaveValue(
+        'Words written before the window narrowed. And after.'
+      );
+      await press('Confirm');
+
+      expect(
+        inBlock('Text 1').getByText('Words written before the window narrowed. And after.')
+      ).toBeInTheDocument();
+    });
+
     test('given a section edited then "Cancel" keeps its text, and "Confirm" draws and saves the new one', async () => {
       const { sent } = await openForm({
         publication: publicationItem({
@@ -302,6 +360,31 @@ describe("PublishReportPage's editing blocks", () => {
       expect(button('Move Headline numbers up')).toHaveFocus();
     });
 
+    test('given a tap on a block or on the gap below it then the focus goes there, so that its controls show without a pointer that hovers', async () => {
+      await openForm();
+
+      await userEvent.click(inBlock('Poverty impact').getByRole('figure'));
+      expect(blockItem('Poverty impact')).toContainElement(document.activeElement as HTMLElement);
+      const gapBelow = button('Add new markdown section below Poverty impact').closest(
+        '[data-gap]'
+      ) as HTMLElement;
+      await userEvent.click(gapBelow);
+      expect(gapBelow).toContainElement(document.activeElement as HTMLElement);
+    });
+
+    test('given "Add" pressed twice before the preview draws the card again then the card is added once', async () => {
+      await openForm();
+      await press('Remove Policy changes');
+
+      const addPolicyChanges = button('Add Policy changes');
+      act(() => {
+        addPolicyChanges.click();
+        addPolicyChanges.click();
+      });
+
+      expect(blockNames().filter((name) => name === 'Policy changes')).toHaveLength(1);
+    });
+
     test('given a caption written then it is sent, and once cleared none is', async () => {
       const { sent } = await openForm({ publication: publicationItem() });
       const caption = inBlock('Budgetary impact').getByRole('textbox', { name: 'Caption' });
@@ -397,6 +480,26 @@ describe("PublishReportPage's editing blocks", () => {
           },
         ])
       );
+    });
+
+    test('given the text beside a half-width card cancelled, confirmed or cleared then the focus goes to the control for that text', async () => {
+      await openForm();
+
+      await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Half width' }));
+      await press('Cancel');
+      expect(button('Add text beside Poverty impact')).toHaveFocus();
+      await press('Add text beside Poverty impact');
+      await userEvent.paste('Poverty falls most among children.');
+      await press('Confirm');
+      expect(button('Edit the text beside Poverty impact')).toHaveFocus();
+      await press('Edit the text beside Poverty impact');
+      await press('Cancel');
+      expect(button('Edit the text beside Poverty impact')).toHaveFocus();
+      await press('Edit the text beside Poverty impact');
+      await userEvent.clear(screen.getByRole('textbox', { name: 'Text beside the chart' }));
+      await press('Confirm');
+
+      expect(button('Add text beside Poverty impact')).toHaveFocus();
     });
 
     test('given a half-width card with no text made full width then no text is left', async () => {

@@ -661,6 +661,19 @@ describe('PublishReportPage', () => {
       expect(field('Summary')).toHaveValue('Who gains.');
       expect(button('Publish')).toBeInTheDocument();
     });
+
+    test('given each button that hides or shows the settings or the full preview then the focus goes to the button that switches back', async () => {
+      await openForm();
+
+      await press('Full preview');
+      expect(button('Back to editing')).toHaveFocus();
+      await press('Back to editing');
+      expect(button('Full preview')).toHaveFocus();
+      await press('Hide the settings');
+      expect(button('Show the settings')).toHaveFocus();
+      await press('Show the settings');
+      expect(button('Hide the settings')).toHaveFocus();
+    });
   });
 
   describe('leaving and loading', () => {
