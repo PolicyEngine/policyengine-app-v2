@@ -151,11 +151,14 @@ export interface CatalogParameterChild {
   /** How many items are directly in a folder; null for a parameter. */
   readonly child_count: number | null;
   /**
-   * How many logical parameters are anywhere below a folder; null for a
-   * parameter. It counts them as the model explorer does: a bracket schedule,
-   * or a parameter broken down by household size or by a code in capitals
-   * such as a region, counts once, and a parameter whose name contains
-   * ".abolition" isn't counted.
+   * How many logical parameters a folder holds, as the model explorer's folder
+   * cards count them; null for a parameter. A bracket schedule, or a parameter
+   * broken down by household size or by a code in capitals such as a region,
+   * is one logical parameter, whose path leaves out the bracket and the
+   * breakdown. A folder counts the logical parameters whose path is the folder
+   * itself or below it, and a folder that holds only parts of one logical
+   * parameter above it, such as one region of a breakdown, counts 1.
+   * Parameters whose name contains ".abolition" aren't counted.
    */
   readonly logical_parameter_count: number | null;
   /** A folder's description; a parameter's own is in `parameter`. */

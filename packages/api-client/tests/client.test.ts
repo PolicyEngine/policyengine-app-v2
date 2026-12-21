@@ -1252,7 +1252,9 @@ describe("getParameterChildren", () => {
         label: "Contiguous US",
         type: "node",
         child_count: 8,
-        // Its eight parameters, one for each household size, count as one.
+        // Its eight parameters, one for each household size, are parts of one
+        // logical parameter above it (gov.usda.snap.max_allotment.main), so it
+        // counts 1.
         logical_parameter_count: 1,
         description: "The USDA gives these maximum SNAP allotments.",
         parameter: null,
