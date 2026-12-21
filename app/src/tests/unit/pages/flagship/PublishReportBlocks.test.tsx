@@ -1,5 +1,6 @@
 import { act, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { blogBreakpoints } from '@/components/article/articleStyles';
 import { requestsSent } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
@@ -77,7 +78,7 @@ function stubWindowWidths() {
   return function narrowToPhoneWidth() {
     act(() => {
       listeners
-        .filter(({ query }) => query === '(max-width: 768px)')
+        .filter(({ query }) => query === `(max-width: ${blogBreakpoints.mobile}px)`)
         .forEach(({ listener }) => listener({ matches: true }));
     });
   };
@@ -307,12 +308,15 @@ describe("PublishReportPage's editing blocks", () => {
 
     test('given a block moved down and another moved up then the page has the new order', async () => {
       const { sent } = await openForm();
+      const policyChangesCard = await previewedCard('reform_changes');
 
       await press('Move Policy changes down');
       // The button pressed keeps the focus, in the block's new place.
       expect(button('Move Policy changes down')).toHaveFocus();
       await press('Move Inequality impact up');
 
+      // A card that moves keeps its drawing: its chart isn't drawn again from scratch.
+      expect(await previewedCard('reform_changes')).toBe(policyChangesCard);
       expect(button('Move Policy changes up')).toBeEnabled();
       expect(button('Move Inequality impact up')).toBeEnabled();
       expect(blockNames()).toEqual([
@@ -372,6 +376,16 @@ describe("PublishReportPage's editing blocks", () => {
       expect(gapBelow).toContainElement(document.activeElement as HTMLElement);
     });
 
+    test("given a block's controls then they offer a markdown section below it, for screens without a pointer that hovers over the gaps", async () => {
+      await openForm();
+
+      await press('Add text below Poverty impact');
+
+      expect(
+        inBlock('Poverty impact').getByRole('textbox', { name: 'New markdown section' })
+      ).toHaveFocus();
+    });
+
     test('given "Add" pressed twice before the preview draws the card again then the card is added once', async () => {
       await openForm();
       await press('Remove Policy changes');
@@ -383,6 +397,8 @@ describe("PublishReportPage's editing blocks", () => {
       });
 
       expect(blockNames().filter((name) => name === 'Policy changes')).toHaveLength(1);
+      // The card added has the focus, on its first control that is on.
+      expect(button('Move Policy changes up')).toHaveFocus();
     });
 
     test('given a caption written then it is sent, and once cleared none is', async () => {

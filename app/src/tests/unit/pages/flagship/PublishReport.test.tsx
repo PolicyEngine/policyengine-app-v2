@@ -674,6 +674,18 @@ describe('PublishReportPage', () => {
       await press('Show the settings');
       expect(button('Hide the settings')).toHaveFocus();
     });
+
+    test('given "Back to editing" then the focus moves to "Full preview" without scrolling the page away from where the author was reading', async () => {
+      await openForm();
+      await press('Full preview');
+
+      const focusCalls = vi.spyOn(HTMLElement.prototype, 'focus');
+      await press('Back to editing');
+
+      expect(button('Full preview')).toHaveFocus();
+      expect(focusCalls).toHaveBeenLastCalledWith({ preventScroll: true });
+      focusCalls.mockRestore();
+    });
   });
 
   describe('leaving and loading', () => {
