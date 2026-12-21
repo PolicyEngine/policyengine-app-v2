@@ -681,6 +681,8 @@ describe('PublishReportPage', () => {
       expect(button('Full preview')).toHaveFocus();
       await press('Hide the settings');
       expect(button('Show the settings')).toHaveFocus();
+      // A click moved the focus there, not a key: no name shows beside the button.
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
       await press('Show the settings');
       expect(button('Hide the settings')).toHaveFocus();
     });

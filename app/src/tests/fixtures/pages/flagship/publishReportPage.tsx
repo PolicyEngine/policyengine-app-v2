@@ -1,4 +1,4 @@
-import { fireEvent, screen, userEvent, within } from '@test-utils';
+import { createEvent, fireEvent, screen, userEvent, within } from '@test-utils';
 import { vi } from 'vitest';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import PublishReportPage from '@/pages/flagship/PublishReport.page';
@@ -112,18 +112,46 @@ export function gapOf(label: string) {
   return gap;
 }
 
-/** Drags `dragged` onto `target`, and drops it there, as a pointer does. */
-export function dragOnto(dragged: HTMLElement, target: HTMLElement) {
-  const dataTransfer = {
-    dropEffect: 'none',
-    effectAllowed: 'all',
-    setData: vi.fn(),
-    getData: vi.fn(() => ''),
-    setDragImage: vi.fn(),
-  };
+/** The handle of a chart left out of the page, by the name of its "Add" button. */
+export function leftOutHandle(addButton: string) {
+  const handle =
+    button(addButton).parentElement?.querySelector<HTMLElement>('[title="Drag to move"]');
+  if (!handle) {
+    throw new Error(`No handle beside ${addButton}`);
+  }
+  return handle;
+}
+
+/** What a browser gives a drag's events: what is dragged, and how. */
+export const dragData = () => ({
+  dropEffect: 'none',
+  effectAllowed: 'all',
+  setData: vi.fn(),
+  getData: vi.fn(() => ''),
+  setDragImage: vi.fn(),
+});
+
+/** The marks that show where a drop puts what is dragged. */
+export const dropMarks = () => Array.from(document.querySelectorAll('[data-drop-mark]'));
+
+/**
+ * Drags `dragged` onto `target`, and drops it there, as a pointer does; a
+ * drop on a block goes above it with the pointer above its middle.
+ */
+export function dragOnto(
+  dragged: HTMLElement,
+  target: HTMLElement,
+  pointer: { clientY?: number } = {}
+) {
+  const dataTransfer = dragData();
   fireEvent.dragStart(dragged, { dataTransfer });
-  fireEvent.dragEnter(target, { dataTransfer });
-  fireEvent.dragOver(target, { dataTransfer });
-  fireEvent.drop(target, { dataTransfer });
+  // The test's window has no drag event that carries the pointer's place.
+  const atPointer = (event: Event) =>
+    pointer.clientY === undefined
+      ? event
+      : Object.defineProperty(event, 'clientY', { value: pointer.clientY });
+  fireEvent(target, atPointer(createEvent.dragEnter(target, { dataTransfer })));
+  fireEvent(target, atPointer(createEvent.dragOver(target, { dataTransfer })));
+  fireEvent(target, atPointer(createEvent.drop(target, { dataTransfer })));
   fireEvent.dragEnd(dragged, { dataTransfer });
 }

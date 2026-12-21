@@ -1,4 +1,4 @@
-import { act, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, fireEvent, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { blogBreakpoints } from '@/components/article/articleStyles';
 import { requestsSent } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
@@ -25,10 +25,13 @@ import {
   blockItem,
   blockNames,
   button,
+  dragData,
   dragHandle,
   dragOnto,
+  dropMarks,
   gapOf,
   inBlock,
+  leftOutHandle,
   openForm,
   press,
   preview,
@@ -473,12 +476,56 @@ describe("PublishReportPage's editing blocks", () => {
       ]);
     });
 
+    test("given a block dropped on another's upper or lower half then it goes above or below it", async () => {
+      await openForm();
+      const frameOf = (name: string) =>
+        blockItem(name).querySelector<HTMLElement>('[data-block-frame]')!;
+
+      // In the test's window every block is drawn 0 px high at the top.
+      dragOnto(dragHandle('Inequality impact'), frameOf('Headline numbers'), { clientY: -1 });
+      dragOnto(dragHandle('Policy changes'), frameOf('Budgetary impact'), { clientY: 1 });
+
+      expect(blockNames().slice(0, 4)).toEqual([
+        'Inequality impact',
+        'Headline numbers',
+        'Budgetary impact',
+        'Policy changes',
+      ]);
+    });
+
+    test('given a block dragged over its own gaps, over the charts left out, or out of the page, then no mark shows where it would land', async () => {
+      await openForm();
+      await press('Remove Policy changes');
+      const dataTransfer = dragData();
+      const below = gapOf('Add new markdown section below Budgetary impact');
+      const leftOut = screen.getByRole('group', { name: 'Charts and tables left out' });
+
+      fireEvent.dragStart(dragHandle('Poverty impact'), { dataTransfer });
+      fireEvent.dragEnter(below, { dataTransfer });
+      fireEvent.dragOver(below, { dataTransfer });
+      expect(dropMarks()).toHaveLength(1);
+      // Safari names no element left for, at each element's edge: the mark stays.
+      fireEvent.dragEnter(leftOut, { dataTransfer });
+      fireEvent.dragLeave(below, { dataTransfer, relatedTarget: null });
+      expect(dropMarks()).toHaveLength(1);
+      fireEvent.dragOver(leftOut, { dataTransfer });
+      expect(dropMarks()).toHaveLength(0);
+      fireEvent.dragOver(gapOf('Add new markdown section below Poverty impact'), {
+        dataTransfer,
+      });
+      expect(dropMarks()).toHaveLength(0);
+      fireEvent.dragOver(below, { dataTransfer });
+      fireEvent.dragLeave(leftOut, { dataTransfer, relatedTarget: null });
+      expect(dropMarks()).toHaveLength(0);
+      fireEvent.dragEnd(dragHandle('Poverty impact'), { dataTransfer });
+    });
+
     test('given a chart left out dragged onto a gap then it is added there', async () => {
       await openForm();
       await press('Remove Policy changes');
 
       dragOnto(
-        button('Add Policy changes'),
+        leftOutHandle('Add Policy changes'),
         gapOf('Add new markdown section below Budgetary impact')
       );
 
@@ -510,6 +557,8 @@ describe("PublishReportPage's editing blocks", () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(await previewedCard('budgetary_impact')).toHaveTextContent('In billions of dollars.');
       expect(button('Edit caption of Budgetary impact')).toHaveFocus();
+      // The focus came back after a click: no name shows beside the button.
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
       await press('Save');
       await screen.findByText('Saved.');
       await press('Edit caption of Budgetary impact');
