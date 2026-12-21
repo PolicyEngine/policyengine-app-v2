@@ -95,6 +95,14 @@ describe('ArticleMarkdown', () => {
     expect(screen.getByRole('link', { name: '1' })).toHaveAttribute('href', '#user-content-fn-1');
   });
 
+  test('given only its footnotes then the text is left out and its notes are drawn, with the ids research posts have', () => {
+    const { container } = render(<ArticleMarkdown markdown={FOOTNOTE_MARKDOWN} footnotesOnly />);
+
+    expect(screen.queryByText('The credit expands.', { exact: false })).not.toBeInTheDocument();
+    expect(screen.getByText('Includes the refundable part.', { exact: false })).toBeInTheDocument();
+    expect(elementIds(container)).toEqual(['user-content-fn-1']);
+  });
+
   test('given HTML and no plugin that reads it then it shows as text', () => {
     const { container } = render(<ArticleMarkdown markdown={HTML_MARKDOWN} />);
 

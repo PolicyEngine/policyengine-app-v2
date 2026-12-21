@@ -66,6 +66,10 @@ function renderItem(shown: PublishedReportItem) {
   return { ...view, queryClient };
 }
 
+/** Whether `later` comes after `earlier` on the page. */
+const follows = (earlier: Node, later: Node) =>
+  Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+
 /** The grid that holds a half-width card and its text. */
 const rowOf = (element: HTMLElement) =>
   element.closest<HTMLElement>('[style*="grid-template-columns"]');
@@ -175,6 +179,36 @@ describe('PublishedReportContent', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  test('given a footnote 1 in each of two texts then the page numbers them 1 and 2, and lists both after its last text', () => {
+    const { container } = renderPage({
+      content: [
+        markdownBlock('The first claim.[^1]\n\n[^1]: The first source.'),
+        outputBlock('poverty_impact', {
+          width: 'half',
+          side_text: 'The second claim.[^1]\n\n[^1]: The second source.',
+        }),
+        markdownBlock('The last word.'),
+      ],
+    });
+
+    const callIn = (claim: string) =>
+      within(screen.getByText(claim, { exact: false })).getByRole('link');
+    expect(callIn('The first claim.')).toHaveTextContent(/^1$/);
+    expect(callIn('The second claim.')).toHaveTextContent(/^2$/);
+    const noteOf = (call: HTMLElement) =>
+      container.querySelector(`[id="${call.getAttribute('href')!.slice(1)}"]`)!.closest('li')!;
+    const [firstNote, secondNote] = [
+      noteOf(callIn('The first claim.')),
+      noteOf(callIn('The second claim.')),
+    ];
+    expect(firstNote).toHaveTextContent('The first source.');
+    expect(secondNote).toHaveTextContent('The second source.');
+    // One list, between the last text and the details.
+    expect(firstNote.parentElement).toBe(secondNote.parentElement);
+    expect(follows(screen.getByText('The last word.'), firstNote)).toBe(true);
+    expect(follows(secondNote, screen.getByText(/Published December 18, 2026/))).toBe(true);
+  });
+
   test('given headings in the texts then "Contents" lists them in order', () => {
     renderPage({
       content: [
@@ -269,6 +303,28 @@ describe('PublishedReportContent', () => {
       'December 18, 2026, policyengine-us 1.653.0',
       'November 2, 2026',
     ]);
+  });
+
+  test('given an older version then its heading says so in italics, with a link to the newest', () => {
+    renderItem(publishedReportWithPastVersion({ version: OLDER_VERSION }));
+
+    const notice = screen.getByText(/This page displays an older version of this report\./);
+    expect(notice).toHaveTextContent(
+      'This page displays an older version of this report. You can view the latest version here.'
+    );
+    expect(notice).toHaveStyle({ fontStyle: 'italic' });
+    expect(within(notice).getByRole('link', { name: 'here' })).toHaveAttribute(
+      'href',
+      `/us/research/${PUBLISHED_REPORT_SLUG}`
+    );
+    expect(follows(screen.getByText(PUBLISHED_REPORT_SUMMARY), notice)).toBe(true);
+    expect(follows(notice, screen.getAllByRole('figure')[0])).toBe(true);
+  });
+
+  test('given the newest version then its heading has no such note', () => {
+    renderItem(publishedReportWithPastVersion());
+
+    expect(screen.queryByText(/an older version of this report/)).not.toBeInTheDocument();
   });
 
   test('given past versions that readers may open then each has a link, as a path', () => {
