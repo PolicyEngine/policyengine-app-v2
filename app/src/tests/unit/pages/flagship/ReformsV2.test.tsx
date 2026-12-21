@@ -48,6 +48,9 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
   getReformStore: () => ({ findMine: mockFindMine }),
 }));
 
+/** The saved reform page's run, in its box: "Run 2026 report", or "Run 2026–2028 report" with a window. */
+const RUN_REPORT_BUTTON = /^Run \d{4}(–\d{4})? report$/;
+
 const mockRun = vi.fn();
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
   useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
@@ -311,7 +314,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('A larger standard deduction'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the parameters');
-    expect(screen.getByRole('button', { name: /View full impact report/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
 
     // When
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -319,7 +322,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     // Then
     const table = await screen.findByRole('table', { name: 'Parameters' });
     expect(await within(table).findByText('$15,000')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /View full impact report/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeEnabled();
     expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2);
   });
   test("given a report's changes include a parameter the catalog lacks, which its reform no longer sets, then Re-run names it and runs nothing", async () => {
@@ -360,7 +363,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     ).toEqual([REMOVED_US_PARAMETER]);
     expect(mockRun).not.toHaveBeenCalled();
   });
-  test('given a report of the reform kept only in this browser then View full impact report is not drawn', async () => {
+  test('given a report of the reform kept only in this browser then no run is offered', async () => {
     // Given: a browser record of an API v2 report of the same values, against current law
     releaseParameters();
     const sameReport = v2EconomyReport({ year: 2026 });
@@ -409,9 +412,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     // Then: once its reports are in, the list holds one
     const reports = await screen.findByRole('region', { name: 'Reports' });
     await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
-    expect(
-      screen.queryByRole('button', { name: /View full impact report/ })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: RUN_REPORT_BUTTON })).not.toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });
 
@@ -475,14 +476,14 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     expect(runChanges()).toEqual([[STANDARD_DEDUCTION_SINGLE, 25000]]);
   });
 
-  test('given a browser-saved reform setting a dynamic parameter then View full impact report runs its policy and passes the dynamic apart', async () => {
+  test('given a browser-saved reform setting a dynamic parameter then its run runs its policy and passes the dynamic apart', async () => {
     // Given
     releaseParameters();
     mockFindMine.mockResolvedValue([DEDUCTION_WITH_ELASTICITY_REFORM]);
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText(DEDUCTION_WITH_ELASTICITY_REFORM.label!));
-    const viewReport = screen.getByRole('button', { name: /View full impact report/ });
+    const viewReport = screen.getByRole('button', { name: RUN_REPORT_BUTTON });
     await waitFor(() => expect(viewReport).toBeEnabled());
 
     // When

@@ -14,6 +14,7 @@ export default function DeleteConfirmationDialog({
   disabled,
   onConfirm,
   compact = false,
+  triggerLabel = 'Delete',
 }: {
   /** What is deleted, as the dialog's title names it. */
   name: string;
@@ -25,6 +26,8 @@ export default function DeleteConfirmationDialog({
   onConfirm: () => void;
   /** A small, borderless Delete button, for a row of a list. */
   compact?: boolean;
+  /** The button's own words: "Delete" unless it names what it deletes. */
+  triggerLabel?: string;
 }) {
   return (
     <AlertDialog.Root>
@@ -35,7 +38,7 @@ export default function DeleteConfirmationDialog({
           disabled={disabled}
         >
           <IconTrash size={compact ? 14 : 16} aria-hidden />
-          Delete
+          {triggerLabel}
         </Button>
       </AlertDialog.Trigger>
       <AlertDialog.Portal>

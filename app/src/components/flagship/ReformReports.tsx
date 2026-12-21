@@ -391,7 +391,7 @@ export default function ReformReports({
   reformName,
   openIn = 'thisTab',
   cannotOpenReason,
-  emptyNote = 'No reports yet. Run one with “View full impact report”.',
+  emptyNote = 'No reports yet.',
 }: {
   countryId: CountryId;
   reports: FlagshipReportRecord[];

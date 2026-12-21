@@ -95,7 +95,7 @@ const MODEL_ASSUMPTIONS_EXPLANATION =
   'Optional settings for how the model simulates the reform, such as how much people change their work hours in response to it.';
 
 /** Budget spans offered: the year alone, or the common scoring windows. */
-const WINDOW_YEARS = [1, 3, 5, 10];
+export const WINDOW_YEARS = [1, 3, 5, 10];
 
 /** "2026", or "2026–2035" for a window of years. */
 export function yearsLabel(year: number, windowYears: number): string {
@@ -115,7 +115,7 @@ const fieldLabel: React.CSSProperties = {
  * window keeps its length when the year moves, up to the last year the
  * model covers.
  */
-function YearsPicker({
+export function YearsPicker({
   year,
   windowYears,
   yearOptions,

@@ -132,6 +132,7 @@ export default function SavedReformView({
   notes,
   actions,
   reports,
+  footer,
 }: {
   /** Above the heading, such as the reforms page's way back to its list. */
   lead?: ReactNode;
@@ -149,6 +150,8 @@ export default function SavedReformView({
   /** After the parameters: what can be done with the reform, and how that went. */
   actions?: ReactNode;
   reports: ComponentProps<typeof ReformReports>;
+  /** Last, under the reports, such as the reforms page's Delete. */
+  footer?: ReactNode;
 }) {
   const summary = savedReformSummary(
     changes.unavailable
@@ -185,6 +188,7 @@ export default function SavedReformView({
       )}
       {actions}
       <ReformReports {...reports} />
+      {footer}
     </Stack>
   );
 }

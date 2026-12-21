@@ -58,6 +58,9 @@ vi.mock('@/api/reformStore', async (importOriginal) => {
   };
 });
 
+/** The saved reform page's run, in its box: "Run 2026 report", or "Run 2026–2028 report" with a window. */
+const RUN_REPORT_BUTTON = /^Run \d{4}(–\d{4})? report$/;
+
 const mockRun = vi.fn();
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
@@ -421,7 +424,7 @@ describe('ReformsPage', () => {
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
     // Then
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeEnabled();
     expect(screen.queryByText('Could not load the parameters')).not.toBeInTheDocument();
   });
 
@@ -724,16 +727,16 @@ describe('ReformsPage', () => {
     for (const name of [/save changes/i, /duplicate/i, /add parameters in build/i]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeInTheDocument();
     expect(screen.queryByText('From a question')).not.toBeInTheDocument();
   });
-  test('given view full impact report in the reform detail then the run links the saved reform', async () => {
+  test('given the run in the reform detail then it links the saved reform', async () => {
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
-    await user.click(screen.getByRole('button', { name: /view full impact report/i }));
+    await user.click(screen.getByRole('button', { name: RUN_REPORT_BUTTON }));
 
     expect(mockRun).toHaveBeenCalledTimes(1);
     const [runTitle, , , reformId] = mockRun.mock.calls[0];
@@ -775,7 +778,7 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
-    await user.click(screen.getByRole('button', { name: /view full impact report/i }));
+    await user.click(screen.getByRole('button', { name: RUN_REPORT_BUTTON }));
 
     expect(mockRun).toHaveBeenCalledTimes(1);
     const [, , provisions, reformId, year] = mockRun.mock.calls[0];
@@ -1162,7 +1165,7 @@ describe('ReformsPage', () => {
     await user.click(screen.getByText('Unloadable reform'));
 
     expect(screen.getByRole('alert')).toHaveTextContent(/changes could not be loaded/i);
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
     expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
   });
 
@@ -1193,7 +1196,7 @@ describe('ReformsPage', () => {
     const notice = screen.getByRole('alert');
     expect(notice).toHaveTextContent(/cannot be run/i);
     expect(within(notice).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
     expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
   });
 
@@ -1298,7 +1301,7 @@ describe('ReformsPage', () => {
       // Then
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(within(screen.getByRole('alert')).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
       expect(mockUpdate).not.toHaveBeenCalled();
     });
 
@@ -1338,7 +1341,7 @@ describe('ReformsPage', () => {
       expect(screen.getByRole('table', { name: 'Parameters' })).toHaveTextContent('3600')
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeEnabled();
   });
 
   test('given a saved reform that changes nothing then its report cannot run, and it says why', async () => {
@@ -1363,7 +1366,7 @@ describe('ReformsPage', () => {
       await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
       // Then
-      expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
       expect(
         screen.getByText(/nothing in this reform differs from current law/i)
       ).toBeInTheDocument();
@@ -1872,7 +1875,7 @@ describe('ReformsPage', () => {
       expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${ACCOUNT_REPORT_ROW_ID}`);
     });
 
-    test('given the reform has a report then neither the run box nor View full impact report is drawn', async () => {
+    test('given the reform has a report then neither the run box nor its run button is drawn', async () => {
       // When: against current law, in the reform's year (its v1 report's: 2026)
       await openReform([
         { ...ACCOUNT_REPORT, apiReportId: '905', budgetWindowYears: null, baselineReformId: null },
@@ -1881,9 +1884,7 @@ describe('ReformsPage', () => {
       // Then: once its reports are in, the list holds one
       const reports = await screen.findByRole('region', { name: 'Reports' });
       await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
-      expect(
-        screen.queryByRole('button', { name: /view full impact report/i })
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RUN_REPORT_BUTTON })).not.toBeInTheDocument();
       expect(
         screen.queryByRole('region', { name: 'Run a report for this reform' })
       ).not.toBeInTheDocument();
