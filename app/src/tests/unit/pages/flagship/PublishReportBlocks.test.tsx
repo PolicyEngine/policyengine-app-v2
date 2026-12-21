@@ -163,7 +163,12 @@ describe("PublishReportPage's editing blocks", () => {
 
       await press('Add new markdown section at the top');
       expect(screen.getByRole('textbox', { name: 'New markdown section' })).toHaveFocus();
-      expect(screen.getByText('Input markdown')).toBeInTheDocument();
+      // The empty field says what to write; nothing else does.
+      expect(screen.getByRole('textbox', { name: 'New markdown section' })).toHaveAttribute(
+        'placeholder',
+        'Input markdown'
+      );
+      expect(screen.queryByText(/Write in Markdown/)).not.toBeInTheDocument();
       await userEvent.paste('## Costs');
       await press('Confirm');
       await writeSection(
@@ -534,7 +539,10 @@ describe("PublishReportPage's editing blocks", () => {
 
       await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Half width' }));
       expect(screen.getByRole('textbox', { name: 'Text beside the chart' })).toHaveFocus();
-      expect(inBlock('Poverty impact').getByText('Input markdown')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Text beside the chart' })).toHaveAttribute(
+        'placeholder',
+        'Input markdown'
+      );
       expect(
         screen.getByText('Write the text beside “Poverty impact”, or make it full width.')
       ).toBeInTheDocument();
