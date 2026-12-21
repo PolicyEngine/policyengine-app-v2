@@ -694,13 +694,10 @@ export default function DistrictImpactCard({
         background: colors.background.primary,
       }}
     >
+      {/* On a phone each control is a row of its own, its options sharing the row. */}
       <div
-        style={{
-          display: 'flex',
-          gap: spacing.md,
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-        }}
+        className="tw:flex tw:flex-wrap tw:justify-between tw:max-sm:flex-col tw:max-sm:items-stretch tw:max-sm:[&_[data-slot=segmented-control]]:flex tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1"
+        style={{ gap: spacing.md }}
       >
         <MapTypeToggle value={mapVisualizationType} onChange={setMapVisualizationType} />
         <SegmentedControl
