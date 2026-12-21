@@ -853,30 +853,23 @@ export const ARTICLE_REMARK_PLUGINS: NonNullable<Options['remarkPlugins']> = [
 ];
 
 /**
- * Renames footnotes to their numbers on the page. A note without a number is
- * left out, as nothing calls it; a call without one, which only such a note
- * holds, shows as typed.
+ * Renames footnotes to their numbers on the page. The reader draws no call
+ * without a number, so none is listed; a note without one keeps its place
+ * under a label that no number takes, as it may hold a note that has one.
  */
 function numberFootnotes(parent: Parents, numbers: ReadonlyMap<string, number>): void {
-  const kept: Nodes[] = [];
   for (const child of parent.children as Nodes[]) {
     if (child.type === 'footnoteReference' || child.type === 'footnoteDefinition') {
       const pageNumber = numbers.get(child.identifier);
-      if (pageNumber === undefined) {
-        if (child.type === 'footnoteReference') {
-          kept.push({ type: 'text', value: `[^${child.label ?? child.identifier}]` });
-        }
-        continue;
-      }
-      child.identifier = String(pageNumber);
-      child.label = String(pageNumber);
+      const pageLabel =
+        pageNumber === undefined ? `unnumbered-${child.identifier}` : String(pageNumber);
+      child.identifier = pageLabel;
+      child.label = pageLabel;
     }
     if ('children' in child) {
       numberFootnotes(child, numbers);
     }
-    kept.push(child);
   }
-  (parent as { children: Nodes[] }).children = kept;
 }
 
 function remarkNumberFootnotes(footnoteNumbers: FootnoteNumbers) {
