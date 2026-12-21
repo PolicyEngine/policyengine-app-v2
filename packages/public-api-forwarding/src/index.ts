@@ -17,6 +17,7 @@ export {
   type OriginCheck,
 } from "./cors";
 export {
+  DASHBOARD_NAME_HEADER,
   DEFAULT_RESPONSE_HEADERS_TIMEOUT_MILLISECONDS,
   DEFAULT_SERVER_REQUEST_TIMEOUT_MILLISECONDS,
   PublicApiUnavailableError,

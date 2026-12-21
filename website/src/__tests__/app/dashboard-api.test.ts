@@ -266,6 +266,7 @@ function dashboardRequest(
   {
     method = "GET",
     origin,
+    referer,
     body,
     contentType = "application/json",
     fetchSite,
@@ -274,6 +275,7 @@ function dashboardRequest(
   }: {
     method?: string;
     origin?: string;
+    referer?: string;
     body?: unknown;
     contentType?: string;
     fetchSite?: string;
@@ -290,6 +292,9 @@ function dashboardRequest(
   }
   if (origin !== undefined) {
     headers.set("origin", origin);
+  }
+  if (referer !== undefined) {
+    headers.set("referer", referer);
   }
   if (fetchSite !== undefined) {
     headers.set("sec-fetch-site", fetchSite);
@@ -973,6 +978,80 @@ describe("the dashboard API's server credential", () => {
     // Then
     expect(response.status).toBe(503);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("the dashboard's name", () => {
+  const DASHBOARD_PAGE = `${SITE_URL}/us/keep-your-pay-act`;
+
+  test.each<[string, () => Promise<Response>]>([
+    [
+      "/api/household/calculate",
+      () =>
+        householdCalculateRoute.POST(
+          dashboardRequest("/api/household/calculate", {
+            method: "POST",
+            referer: DASHBOARD_PAGE,
+            body: { country: "us", household: HOUSEHOLD },
+          }),
+        ),
+    ],
+    [
+      "/api/policies",
+      () =>
+        policiesRoute.POST(
+          dashboardRequest("/api/policies", {
+            method: "POST",
+            referer: DASHBOARD_PAGE,
+            body: { country: "us", parameters: REFORM_PARAMETERS },
+          }),
+        ),
+    ],
+    [
+      "/api/economy/compare",
+      () =>
+        economyCompareRoute.GET(
+          dashboardRequest(
+            "/api/economy/compare?country=us&policy=12&baseline=2&region=us&year=2026",
+            { referer: DASHBOARD_PAGE },
+          ),
+        ),
+    ],
+    [
+      "/api/metadata/us",
+      () =>
+        metadataRoute.GET(
+          dashboardRequest("/api/metadata/us", { referer: DASHBOARD_PAGE }),
+          metadataContext("us"),
+        ),
+    ],
+  ])(
+    "given a dashboard's page calls %s then every request to the back end names the dashboard",
+    async (_route, callRoute) => {
+      // When
+      await callRoute();
+
+      // Then
+      expect(fetchMock).toHaveBeenCalled();
+      for (const callIndex of fetchMock.mock.calls.keys()) {
+        expect(
+          publicApiCall(callIndex).headers.get("policyengine-dashboard"),
+        ).toBe("keep-your-pay-act");
+      }
+    },
+  );
+
+  test("given a page that is no dashboard then the request names none", async () => {
+    // When
+    await metadataRoute.GET(
+      dashboardRequest("/api/metadata/us", {
+        referer: `${SITE_URL}/us/research`,
+      }),
+      metadataContext("us"),
+    );
+
+    // Then
+    expect(publicApiCall().headers.has("policyengine-dashboard")).toBe(false);
   });
 });
 

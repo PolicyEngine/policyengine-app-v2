@@ -8,6 +8,7 @@
 
 import { errorResponse } from "@policyengine/public-api-forwarding";
 
+import { dashboardNameOf } from "@/lib/dashboardApi/dashboardName";
 import {
   dashboardApiPreflight,
   handleDashboardApiRequest,
@@ -44,7 +45,7 @@ export async function POST(request: Request): Promise<Response> {
     if (!operation.ok) {
       return errorResponse(400, operation.message, corsHeaders);
     }
-    const calculation = websiteHouseholdCalculation();
+    const calculation = websiteHouseholdCalculation(dashboardNameOf(request));
     return householdCalculationAnswer(
       calculation.calculator,
       operation.request,
