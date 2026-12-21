@@ -17,6 +17,7 @@ import {
   isEditableValue,
   isUnlimitedValue,
   provisionChanged,
+  provisionFromSearchEntry,
   provisionIntervals,
   provisionValueInYear,
   provisionVariesOverTime,
@@ -31,6 +32,7 @@ import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups'
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
 import { formatCurrentLaw, formatValue, isNameList, nameListCount } from '@/utils/parameterValues';
+import { bracketColumnHeading, bracketRowName } from './BracketTable';
 import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
 import ProvisionDetails from './ProvisionDetails';
 import ValueInput, { NO_LIMIT } from './ValueInput';
@@ -70,6 +72,9 @@ export const ACTIONS_CELL = 'tw:@max-[480px]:col-start-2 tw:@max-[480px]:row-sta
 const VALUE_BOX_SIZE = 'tw:@min-[480px]:max-w-[150px]';
 const ROW_BUTTON =
   'tw:@max-[480px]:size-10 tw:@max-[480px]:items-center tw:@max-[480px]:justify-center';
+
+/** A schedule's bracket rows sit in from its name, under it. */
+const BRACKET_INDENT = `calc(${spacing.lg} + 20px)`;
 
 /** One row of text, ending with an ellipsis where it doesn't fit. */
 const truncate: React.CSSProperties = {
@@ -225,6 +230,34 @@ export default function DraftTable({
   const valueInYear = (provision: DraftProvision) =>
     (provisionChanged(provision) ? provisionValueInYear(provision, year, draft.countryId) : null) ??
     currentLawInYear(provision);
+  /** A schedule member's value in the report year: the reform's where it changes it. */
+  const memberValueInYear = (path: string, provision: DraftProvision | undefined) =>
+    (provision && provisionChanged(provision)
+      ? provisionValueInYear(provision, year, draft.countryId)
+      : null) ?? currentLawForYear(parameters?.[path]?.values, year, draft.countryId);
+  /**
+   * Sets a schedule member from the report year on, as its details do. A
+   * member the reform leaves out joins it, as its search entry adds it.
+   */
+  const setMemberValue = (path: string, provision: DraftProvision | undefined, value: unknown) => {
+    const param = parameters?.[path];
+    const entry = editor.catalog.entriesByPath.get(path);
+    const base = provision ?? (entry ? provisionFromSearchEntry(entry, param?.values) : null);
+    if (!base || !param) {
+      return;
+    }
+    setValueFromYear({
+      countryId: draft.countryId,
+      provision: base,
+      year,
+      value,
+      growth: growthOf(base, param),
+      param,
+      parameters: parameters ?? {},
+      lastYear,
+      list: editor.list,
+    });
+  };
   const nameLabels = useNameLabels();
   // A value as text: one with no limit reads as such, not as "Infinity",
   // and a list, for hover text, an option a row by label.
@@ -497,6 +530,21 @@ export default function DraftTable({
         const baselineText = lone
           ? formatRowValue(currentLawInYear(lone), lone.unit, lone.path)
           : '';
+        // A schedule lists every bracket in its row, each field with current
+        // law, its box and when it changes, as a lone parameter reads. One
+        // whose values change over several periods without a growth rule,
+        // start in another year or hold lists keeps its summary.
+        const brackets =
+          row.group?.brackets &&
+          !row.provisions.some(isList) &&
+          row.provisions.every(
+            (provision) =>
+              (!provisionVariesOverTime(provision) ||
+                growthPhrase(provision.growth, draft.countryId)) &&
+              !startsInOtherYear(provision, year)
+          )
+            ? row.group.brackets
+            : null;
 
         return (
           <Fragment key={row.key}>
@@ -649,20 +697,35 @@ export default function DraftTable({
                   {/* A breakdown has a value for each member: its details list them. */}
                   <span className={WIDE_ONLY} />
                   <div className={VALUE_CELL}>
-                    <SummaryButton
-                      onClick={() => toggle(row.key, true)}
-                      title={groupSummary || undefined}
-                      accent={changed.length > 0}
-                      bulleted={bulleted}
-                    >
-                      {listGroupSummary || groupSummary || 'No values changed yet'}
-                    </SummaryButton>
+                    {brackets ? (
+                      // Its brackets below say which values changed.
+                      <span
+                        style={{
+                          fontSize: typography.fontSize.sm,
+                          color: colors.text.tertiary,
+                        }}
+                      >
+                        {changed.length === 0
+                          ? 'No values changed yet'
+                          : `${changed.length} ${changed.length === 1 ? 'value' : 'values'} changed`}
+                      </span>
+                    ) : (
+                      <SummaryButton
+                        onClick={() => toggle(row.key, true)}
+                        title={groupSummary || undefined}
+                        accent={changed.length > 0}
+                        bulleted={bulleted}
+                      >
+                        {listGroupSummary || groupSummary || 'No values changed yet'}
+                      </SummaryButton>
+                    )}
                   </div>
                 </>
               )}
 
+              {/* A schedule's dates are its fields' own, below. */}
               <span className={WIDE_ONLY}>
-                {when ? <Chip title={whenTitle}>{when}</Chip> : null}
+                {when && !brackets ? <Chip title={whenTitle}>{when}</Chip> : null}
               </span>
 
               <span
@@ -709,6 +772,130 @@ export default function DraftTable({
                 </button>
               </span>
             </div>
+
+            {/* Open, its details' table edits the schedule instead. */}
+            {brackets &&
+              !open &&
+              brackets.rows.map((bracket) => {
+                const bracketName = bracketRowName(bracket);
+                const fields = brackets.fields.filter((field) => bracket.cells[field]);
+                return (
+                  <Fragment key={bracket.index}>
+                    {/* Narrow, the bracket's name heads its fields; wide, it leads the first. */}
+                    <div
+                      className="tw:@min-[640px]:hidden"
+                      style={{
+                        padding: `${spacing.sm} ${spacing.lg} 0 ${BRACKET_INDENT}`,
+                        borderTop: `1px solid ${colors.border.light}`,
+                        fontSize: typography.fontSize.sm,
+                        fontWeight: typography.fontWeight.medium,
+                        color: colors.text.primary,
+                      }}
+                    >
+                      {bracketName}
+                    </div>
+                    {fields.map((field, fieldIndex) => {
+                      const path = bracket.cells[field];
+                      const memberParam = parameters?.[path];
+                      const provision = row.provisions.find((candidate) => candidate.path === path);
+                      const memberChanged = provision ? provisionChanged(provision) : false;
+                      const memberChange = memberChanged
+                        ? changed.find((change) => change.provision.path === path)
+                        : undefined;
+                      const heading = bracketColumnHeading(field, memberParam?.unit, path);
+                      return (
+                        <div
+                          key={path}
+                          data-bracket-field={path}
+                          className={`${rowGrid} tw:items-center ${fieldIndex === 0 ? 'tw:@min-[640px]:border-t tw:border-border-light' : ''}`}
+                          style={{
+                            padding: `${fieldIndex === 0 ? spacing.sm : spacing.xs} ${spacing.lg} ${spacing.sm} ${BRACKET_INDENT}`,
+                          }}
+                        >
+                          <span
+                            style={{
+                              display: 'flex',
+                              alignItems: 'baseline',
+                              gap: spacing.md,
+                              minWidth: 0,
+                            }}
+                          >
+                            <span
+                              className={WIDE_ONLY}
+                              style={{
+                                flex: '0 0 9.5rem',
+                                fontSize: typography.fontSize.sm,
+                                fontWeight: typography.fontWeight.medium,
+                                color: colors.text.primary,
+                                // The name leads its first field; the rest keep its column.
+                                visibility: fieldIndex === 0 ? 'visible' : 'hidden',
+                              }}
+                            >
+                              {bracketName}
+                            </span>
+                            <span
+                              title={provision?.breadcrumb || path}
+                              style={{
+                                fontSize: typography.fontSize.sm,
+                                color: colors.text.secondary,
+                              }}
+                            >
+                              {heading}
+                            </span>
+                          </span>
+                          <span
+                            className={WIDE_ONLY}
+                            style={{
+                              ...truncate,
+                              fontSize: typography.fontSize.sm,
+                              color: colors.text.secondary,
+                            }}
+                          >
+                            {formatRowValue(
+                              currentLawForYear(memberParam?.values, year, draft.countryId),
+                              memberParam?.unit ?? null,
+                              path
+                            )}
+                          </span>
+                          <div
+                            className={holdsLists ? `${VALUE_CELL} ${VALUE_BOX_SIZE}` : VALUE_CELL}
+                          >
+                            {memberParam ? (
+                              <div
+                                data-path={path}
+                                // Changed reads tinted, as a lone parameter's box does.
+                                className={memberChanged ? undefined : 'tw:[&_input]:text-gray-500'}
+                                style={{
+                                  borderRadius: spacing.radius.container,
+                                  boxShadow: memberChanged
+                                    ? `0 0 0 2px ${colors.primary[200]}`
+                                    : undefined,
+                                  background: memberChanged ? colors.primary[50] : undefined,
+                                }}
+                              >
+                                <ValueInput
+                                  param={memberParam}
+                                  value={memberValueInYear(path, provision)}
+                                  onChange={(next) => setMemberValue(path, provision, next)}
+                                  ariaLabel={`New value for ${name}, ${bracketName}, ${heading.toLowerCase()}`}
+                                />
+                              </div>
+                            ) : null}
+                          </div>
+                          <span className={WIDE_ONLY}>
+                            {memberChange?.when ? (
+                              <Chip title={memberChange.whenFull ?? memberChange.when}>
+                                {memberChange.when}
+                              </Chip>
+                            ) : null}
+                          </span>
+                          <span className={ACTIONS_CELL} />
+                        </div>
+                      );
+                    })}
+                  </Fragment>
+                );
+              })}
 
             {open && (
               <div
