@@ -127,6 +127,11 @@ describe("PublishReportPage's editing blocks", () => {
 
       await press('Add new markdown section at the top');
       expect(screen.getByRole('textbox', { name: 'New markdown section' })).toHaveFocus();
+      expect(
+        screen.getByText(
+          'Write in Markdown: it can have headings, lists, links, quotes, tables and footnotes.'
+        )
+      ).toBeInTheDocument();
       await userEvent.paste('## Costs');
       await press('Confirm');
       await writeSection(
@@ -318,21 +323,22 @@ describe("PublishReportPage's editing blocks", () => {
       expect(withoutCaption).toEqual(outputBlock('budgetary_impact'));
     });
 
-    test('given a half-width card then it needs its text beside it, written in its place and sent with it', async () => {
+    test('given a half-width card then the field for its text beside it opens there, and the page needs that text, which is sent with it', async () => {
       const { sent } = await openForm();
       await writeWhatIsNeeded();
 
       await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Half width' }));
+      expect(screen.getByRole('textbox', { name: 'Text beside the chart' })).toHaveFocus();
       expect(
         screen.getByText('Write the text beside “Poverty impact”, or make it full width.')
       ).toBeInTheDocument();
       expect(button('Publish')).toBeDisabled();
-      await writeSection(
-        'Add text beside Poverty impact',
-        'Text beside Poverty impact',
-        'Poverty falls most among children.'
-      );
+      await userEvent.paste('Poverty falls most among children.');
+      await press('Confirm');
 
+      expect(
+        inBlock('Poverty impact').getByText('On a phone, the text goes below the chart.')
+      ).toBeInTheDocument();
       expect(button('Publish')).toBeEnabled();
       expect(await previewedCard('poverty_impact')).toHaveAttribute('data-full-width', 'false');
       expect(
@@ -365,7 +371,7 @@ describe("PublishReportPage's editing blocks", () => {
         inBlock('Poverty impact').getByText('Poverty falls most among children.')
       ).toBeInTheDocument();
       await press('Edit the text beside Poverty impact');
-      expect(screen.getByRole('textbox', { name: 'Text beside Poverty impact' })).toHaveValue(
+      expect(screen.getByRole('textbox', { name: 'Text beside the chart' })).toHaveValue(
         'Poverty falls most among children.'
       );
       await press('Cancel');
@@ -397,6 +403,8 @@ describe("PublishReportPage's editing blocks", () => {
       await openForm();
 
       await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Half width' }));
+      await press('Cancel');
+      expect(button('Add text beside Poverty impact')).toBeInTheDocument();
       await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Full width' }));
 
       expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);

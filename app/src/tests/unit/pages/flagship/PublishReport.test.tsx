@@ -630,19 +630,20 @@ describe('PublishReportPage', () => {
       ).toBeInTheDocument();
     });
 
-    test('given "Full preview" then the editing controls are hidden until "Back to editing", and the settings stay', async () => {
+    test('given "Full preview" then the settings and the editing controls are hidden, and kept until "Back to editing"', async () => {
       await openForm();
       await write('Summary', 'Who gains.');
 
       await press('Full preview');
       expect(await previewedCard('budgetary_impact')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Summary')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Move Policy changes up' })).toBeNull();
       expect(
         screen.queryByRole('button', { name: 'Add new markdown section at the top' })
       ).toBeNull();
-      expect(field('Summary')).toHaveValue('Who gains.');
       await press('Back to editing');
 
+      expect(field('Summary')).toHaveValue('Who gains.');
       expect(button('Move Policy changes down')).toBeInTheDocument();
       expect(button('Add new markdown section at the top')).toBeInTheDocument();
     });
