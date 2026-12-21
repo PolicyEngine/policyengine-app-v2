@@ -428,9 +428,9 @@ describe('PublishedReportContent', () => {
   test('given an older version then its heading says so in italics, with a link to the newest', () => {
     renderItem(publishedReportWithPastVersion({ version: OLDER_VERSION }));
 
-    const notice = screen.getByText(/This page displays an older version of this report\./);
+    const notice = screen.getByText(/You’re viewing an older version of this report\./);
     expect(notice).toHaveTextContent(
-      'This page displays an older version of this report. You can view the latest version here.'
+      'You’re viewing an older version of this report. View the latest version here.'
     );
     expect(notice).toHaveStyle({ fontStyle: 'italic' });
     expect(within(notice).getByRole('link', { name: 'here' })).toHaveAttribute(
