@@ -1,3 +1,5 @@
+*As of November 30, 2026: we computed this post's examples in GiveCalc with policyengine-us 2.156.4. GiveCalc may give different figures after that date.*
+
 Congress changed three federal tax rules that affect charitable gifts from the 2026 tax year on, so the new rules cover what you give by December 31. It enacted them in sections 70424, 70425 and 70111 of the [One Big Beautiful Bill Act](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm) (Public Law 119-21), which President Trump signed on July 4, 2025. [GiveCalc](https://www.policyengine.org/us/givecalc), our free calculator, applies all three, along with state income taxes, and shows what a gift costs you after tax.
 
 <div style="text-align: center; margin: 24px 0;"><a class="cta-button" href="https://www.policyengine.org/us/givecalc">Try GiveCalc →</a></div>
@@ -41,7 +43,7 @@ GiveCalc runs PolicyEngine's open-source model of your household twice, with and
 
 ## Update
 
-On November 30, 2026, we reran this post's examples with version 2.156.4 of PolicyEngine's US model, which GiveCalc now runs. We first ran them on November 27 with version 2.49.2. We made these changes:
+On November 30, 2026, we reran this post's examples with version 2.156.4 of PolicyEngine's US model, the version GiveCalc ran that day. We first ran them on November 27 with version 2.49.2. We made these changes:
 
 - For the $1 million earner, we updated the estimated savings from $27,978 to $27,864 for a $100,000 gift and from $31,478 to $31,364 for a $110,000 gift. They still save $3,500 on the extra $10,000.
 - For the filer who gives $20,000 in 2026 and nothing in 2027, we updated the estimated two-year savings from $2,314 to $2,269, and the gain over giving $10,000 in each year from $1,874 to $1,829.

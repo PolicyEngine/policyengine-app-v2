@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import appsData from "@/data/apps.json";
-import { appZoneRewrites } from "@/data/appZoneRoutes";
+import { appZoneRewrites, appZoneRoutes } from "@/data/appZoneRoutes";
 import { getPostsSorted } from "@/data/posts/postTransformers";
 import { toPostIsoDate } from "@/lib/postDate";
 
@@ -22,10 +22,14 @@ const DAILY_PAGES = new Set(["/us/bill-tracker"]);
  * zone's page, and each apps.json app at a path a zone serves for every
  * country, such as /us/bill-tracker. An apps.json slug that now redirects to
  * another (next.config.ts) has no zone of its own, so the sitemap leaves it
- * out. Each carries its apps.json date, where apps.json lists it.
+ * out, as it does a zone that asks not to be indexed. Each carries its
+ * apps.json date, where apps.json lists it.
  */
 function getAppZonePages(): { path: string; date?: string }[] {
   const sources = new Set(appZoneRewrites.map((route) => route.source));
+  for (const route of appZoneRoutes) {
+    if (route.noindex) sources.delete(route.source);
+  }
   const served = (path: string) =>
     sources.has(path) ||
     sources.has(`/:countryId/${path.split("/").slice(2).join("/")}`);

@@ -1195,7 +1195,6 @@ describe("dashboard API origins", () => {
   // dashboard API once their phase 4.1 changes ship, and that the zone
   // routes' *.vercel.app hosts don't cover, with the repository each serves.
   test.each([
-    ["autumn-budget-2025-in-review", "autumn-budget-2025-in-review.vercel.app"],
     ["montana-flat-tax-dashboard", "montana-flat-tax-dashboard.vercel.app"],
     ["nc-stein-2027-tax-proposals", "nc-governor-tax-proposals.vercel.app"],
     [
