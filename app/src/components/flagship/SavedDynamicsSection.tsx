@@ -3,7 +3,7 @@ import { IconPencil } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SavedDynamicStore } from '@/api/savedDynamicStore';
 import DeleteConfirmationDialog from '@/components/flagship/DeleteConfirmationDialog';
-import { ErrorState, SkeletonLine, SkeletonRegion } from '@/components/flagship/states';
+import { ErrorState } from '@/components/flagship/states';
 import { Button, Input, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -27,6 +27,10 @@ const secondaryText = {
  * parameters it sets, with rename and delete. Build's model assumptions
  * panel loads one ("Load saved"), not here. `query` is the page's search, which
  * matches names and parameter labels.
+ *
+ * Drawn only once the list holds a saved dynamic: nothing while it loads
+ * or when there are none. A list that could not be read still shows, with
+ * its way to try again.
  */
 export default function SavedDynamicsSection({ query }: { query: string }) {
   const countryId = useCurrentCountry();
@@ -58,6 +62,10 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
       ].some((text) => text.toLowerCase().includes(searched))
   );
 
+  if (!isError && (isPending || savedDynamics.length === 0)) {
+    return null;
+  }
+
   return (
     <section
       aria-labelledby="saved-dynamics-heading"
@@ -71,20 +79,8 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
         under Model assumptions in Build.
       </Text>
 
-      {isPending && (
-        <SkeletonRegion
-          label="Loading your dynamics"
-          style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}
-        >
-          <SkeletonLine width="40%" />
-          <SkeletonLine width="60%" />
-        </SkeletonRegion>
-      )}
       {isError && (
         <ErrorState compact title="Could not load your dynamics" onRetry={() => refetch()} />
-      )}
-      {savedDynamics && savedDynamics.length === 0 && (
-        <Text style={secondaryText}>No saved dynamics yet.</Text>
       )}
       {savedDynamics && savedDynamics.length > 0 && visible.length === 0 && (
         <Text style={secondaryText}>No dynamics match.</Text>
