@@ -42,7 +42,7 @@ const noindex = new Set(
   appZoneRoutes.filter((route) => route.noindex).map((route) => route.source),
 );
 
-const entries = sitemap();
+const entries = await sitemap();
 const pathOf = (url: string) => url.slice(SITE.length) || "/";
 const paths = entries.map((entry) => pathOf(entry.url));
 // Interactives share priority 0.8 with the research index pages only

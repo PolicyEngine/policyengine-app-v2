@@ -487,8 +487,8 @@ describe("links to the users page", () => {
 
   test.each([US, UK])(
     "given %s then the sitemap lists its users page",
-    (countryId) => {
-      expect(sitemap().map((entry) => entry.url)).toContain(
+    async (countryId) => {
+      expect((await sitemap()).map((entry) => entry.url)).toContain(
         `https://www.policyengine.org/${countryId}/users`,
       );
     },

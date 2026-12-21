@@ -181,9 +181,9 @@ describe("llms article files from the real posts", () => {
     expect(recent.length).toBeLessThan(full.length);
   });
 
-  test("given every article URL then it is a page the site builds", () => {
+  test("given every article URL then it is a page the site builds", async () => {
     const slugs = new Set(getAllSlugs());
-    const sitemapUrls = new Set(sitemap().map((entry) => entry.url));
+    const sitemapUrls = new Set((await sitemap()).map((entry) => entry.url));
 
     for (const url of urlLines(files["llms-full.txt"])) {
       const match = new RegExp(

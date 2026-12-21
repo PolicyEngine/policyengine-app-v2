@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   ALLOWED_OPERATIONS,
   CACHE_CONTROL,
+  FORWARDED_METHODS,
   matchAllowedOperation,
 } from '@/libs/publicApiRoute/allowList';
 
@@ -68,6 +69,10 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
     `/v2/user-reports/${SAVED_RECORD_ID}/households/${SAVED_RECORD_ID}`,
     'saved report household',
   ],
+  ['PUT', `/v2/user-reports/${SAVED_RECORD_ID}/publication/image`, 'publication image'],
+  ['DELETE', `/v2/user-reports/${SAVED_RECORD_ID}/publication/image`, 'publication image'],
+  // The picture on a published report's card and page, which anyone reads.
+  ['GET', `/v2/published-reports/${SAVED_RECORD_ID}/image`, 'published report image'],
   ['GET', '/v2/user-households', 'saved households'],
   ['POST', '/v2/user-households', 'saved households'],
   ['GET', `/v2/user-households/${SAVED_RECORD_ID}`, 'saved household'],
@@ -144,6 +149,14 @@ const REFUSED_REQUESTS: ReadonlyArray<[string, string]> = [
   ['PUT', `/v2/user-dynamics/${SAVED_RECORD_ID}`],
   ['GET', '/v2/households'],
   ['GET', '/v2/households/not-a-uuid'],
+  ['GET', `/v2/user-reports/${SAVED_RECORD_ID}/publication/image`],
+  ['PATCH', `/v2/user-reports/${SAVED_RECORD_ID}/publication/image`],
+  ['PUT', `/v2/user-reports/not-a-uuid/publication/image`],
+  ['PUT', `/v2/published-reports/${SAVED_RECORD_ID}/image`],
+  ['DELETE', `/v2/published-reports/${SAVED_RECORD_ID}/image`],
+  ['GET', '/v2/published-reports/not-a-uuid/image'],
+  // The website reads the list on its own server, never through this route.
+  ['GET', '/v2/published-reports'],
   ['PATCH', `/v2/households/${SAVED_RECORD_ID}`],
   ['DELETE', `/v2/households/${SAVED_RECORD_ID}`],
   ['GET', '/v2/household-calculations'],
@@ -237,7 +250,38 @@ describe('CACHE_CONTROL', () => {
         'model catalog',
         'parameter children',
         'parameter search file',
+        'published report image',
       ].sort()
     );
+  });
+
+  test("given a published report's picture then any cache may keep it for 5 minutes, as API v2 allows", () => {
+    // When
+    const operation = matchAllowedOperation(
+      'GET',
+      `/v2/published-reports/${SAVED_RECORD_ID}/image`
+    );
+
+    // Then
+    expect(CACHE_CONTROL[operation!.cache]).toBe('public, max-age=300');
+  });
+});
+
+describe('request bodies', () => {
+  test('given the operations then only the upload of a picture takes a picture, and every other takes JSON', () => {
+    // When
+    const bodies = Object.fromEntries(
+      ALLOWED_OPERATIONS.map((operation) => [operation.name, operation.body])
+    );
+
+    // Then
+    expect(Object.entries(bodies).filter(([, body]) => body !== 'json')).toEqual([
+      ['publication image', 'image'],
+    ]);
+  });
+
+  test('given the methods some operation allows then PUT is among them', () => {
+    // Then
+    expect(FORWARDED_METHODS).toContain('PUT');
   });
 });
