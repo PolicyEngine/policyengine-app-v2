@@ -119,7 +119,7 @@ async function readCountry(countryId: string): Promise<PublishedReportCard[]> {
     () =>
       timeout.abort(
         new Error(
-          `API v2 did not answer within ${LISTING_TIMEOUT_MILLISECONDS / 1000} seconds.`,
+          `The read of API v2's list, the server credential's request included, took more than ${LISTING_TIMEOUT_MILLISECONDS / 1000} seconds.`,
         ),
       ),
     LISTING_TIMEOUT_MILLISECONDS,

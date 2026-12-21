@@ -6,8 +6,8 @@ import {
 } from "@/lib/publishedReports";
 import ResearchClient from "./ResearchClient";
 
-// Published reports come from API v2: Next.js draws the page again for the
-// first request 5 minutes after it last did
+// Published reports come from API v2: Next.js regenerates the page on the
+// first request more than 5 minutes after it last did
 // (PUBLISHED_REPORTS_REVALIDATE_SECONDS).
 export const revalidate = 300;
 

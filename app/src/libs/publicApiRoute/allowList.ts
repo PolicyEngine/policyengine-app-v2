@@ -229,8 +229,8 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
     'image'
   ),
   // A published report's picture, which anyone reads: on its card on
-  // policyengine.org's research page, on its public page, in sharing cards,
-  // and on its author's page.
+  // policyengine.org's research page, on its public page, as the og:image of
+  // link previews, and on its author's page.
   operation('published report image', ['GET'], `/v2/published-reports/${UUID}/image`, 'image'),
   operation('saved households', ['GET', 'POST'], '/v2/user-households'),
   // A saved household's read, its changes (a new name, or the stored
