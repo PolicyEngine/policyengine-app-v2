@@ -20,9 +20,7 @@ import {
   v2EconomyReport,
   v2ItemEnvelope,
   v2ItemsEnvelope,
-  v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
