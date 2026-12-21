@@ -35,6 +35,7 @@
         "fuse.js": "^7.0.0",
         "html-to-image": "^1.11.13",
         "lucide-react": "^0.575.0",
+        "mdast-util-to-hast": "^13.2.1",
         "openapi-fetch": "0.17.0",
         "policyengine-household-wizard": "^0.1.0",
         "radix-ui": "^1.4.3",
@@ -46,8 +47,10 @@
         "react-simple-maps": "^3.0.0",
         "recharts": "^3.7.0",
         "remark-gfm": "^4.0.1",
+        "remark-parse": "^11.0.0",
         "tailwind-merge": "^3.5.0",
         "tailwindcss": "^4.2.0",
+        "unified": "^11.0.5",
         "wordwrapjs": "^5.1.1",
       },
       "devDependencies": {
@@ -102,7 +105,7 @@
         "@auth0/auth0-react": "2.27.0",
         "@normy/react-query": "^0.20.0",
         "@policyengine/public-api-forwarding": "workspace:*",
-        "@policyengine/ui-kit": "^0.4.0",
+        "@policyengine/ui-kit": "^0.15.0",
         "@reduxjs/toolkit": "^2.8.2",
         "@tabler/icons-react": "^3.34.0",
         "@tanstack/react-query": "^5.84.1",
@@ -114,17 +117,22 @@
         "fuse.js": "^7.0.0",
         "html-to-image": "^1.11.13",
         "lucide-react": "^0.575.0",
+        "mdast-util-to-hast": "^13.2.1",
         "next": "^15.3.3",
         "openapi-fetch": "0.17.0",
         "radix-ui": "^1.4.3",
         "react": "^19.1.0",
         "react-dom": "^19.1.0",
+        "react-markdown": "^10.1.0",
         "react-redux": "^9.2.0",
         "react-router-dom": "^7.9.3",
         "react-simple-maps": "^3.0.0",
         "recharts": "^3.7.0",
+        "remark-gfm": "^4.0.1",
+        "remark-parse": "^11.0.0",
         "tailwind-merge": "^3.5.0",
         "tailwindcss": "^4.2.0",
+        "unified": "^11.0.5",
       },
       "devDependencies": {
         "@eslint/eslintrc": "^3",
@@ -142,7 +150,7 @@
     },
     "packages/api-client": {
       "name": "@policyengine/api-client",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "prettier": "^3.5.3",
         "typescript": "^5.8.0",
@@ -2734,6 +2742,8 @@
 
     "@plotly/d3-sankey-circular/d3-shape": ["d3-shape@1.3.7", "", { "dependencies": { "d3-path": "1" } }, "sha512-EUkvKjqPFUAZyOlhY5gzCxCeI0Aep04LwIRpsZ/mLFelJiUfnK56jo5JMDSE7yyP2kLSb6LtF+S5chMk7uqPqw=="],
 
+    "@policyengine/calculator/@policyengine/ui-kit": ["@policyengine/ui-kit@0.15.1", "", { "dependencies": { "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "cmdk": "^1.1.1", "d3-geo": "^3.1.0", "dayjs": "^1.11.13", "lucide-react": "^0.577.0", "radix-ui": "^1.4.3", "tailwind-merge": "^3.5.0", "tw-animate-css": "^1.4.0" }, "peerDependencies": { "react": ">=19", "react-dom": ">=19", "recharts": ">=2.12" } }, "sha512-/BW9NFRbFiuvT6mZGL5V08dRrNVD/f5e4Ef0EyHnEYnnwjG46rJrCAn5B7MPQ5RViCnpeXvXEFb3Mfz2nklj3w=="],
+
     "@policyengine/ui-kit/lucide-react": ["lucide-react@0.577.0", "", { "peerDependencies": { "react": "^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0" } }, "sha512-4LjoFv2eEPwYDPg/CUdBJQSDfPyzXCRrVW1X7jrx/trgxnxkHFjnVZINbzvzxjN70dxychOfg+FTYwBiS3pQ5A=="],
 
     "@redocly/ajv/json-schema-traverse": ["json-schema-traverse@1.0.0", "", {}, "sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug=="],
@@ -2945,6 +2955,8 @@
     "@plotly/d3-sankey-circular/d3-shape/d3-path": ["d3-path@1.0.9", "", {}, "sha512-VLaYcn81dtHVTjEHd8B+pbe9yHWpXKZUC87PzoFmsFrJqgFwDe/qxfp5MlfsfM1V5E/iVt0MmEbWQ7FVIXh/bg=="],
 
     "@plotly/d3-sankey/d3-shape/d3-path": ["d3-path@1.0.9", "", {}, "sha512-VLaYcn81dtHVTjEHd8B+pbe9yHWpXKZUC87PzoFmsFrJqgFwDe/qxfp5MlfsfM1V5E/iVt0MmEbWQ7FVIXh/bg=="],
+
+    "@policyengine/calculator/@policyengine/ui-kit/lucide-react": ["lucide-react@0.577.0", "", { "peerDependencies": { "react": "^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0" } }, "sha512-4LjoFv2eEPwYDPg/CUdBJQSDfPyzXCRrVW1X7jrx/trgxnxkHFjnVZINbzvzxjN70dxychOfg+FTYwBiS3pQ5A=="],
 
     "@redocly/openapi-core/minimatch/brace-expansion": ["brace-expansion@2.0.2", "", { "dependencies": { "balanced-match": "^1.0.0" } }, "sha512-Jt0vHyM+jmUBqojB7E1NIYadt0vI0Qxjxd2TErW94wDz+E2LAm5vKMXXwg6ZZBTHPuUlDgQHKXvjGBdfcF1ZDQ=="],
 

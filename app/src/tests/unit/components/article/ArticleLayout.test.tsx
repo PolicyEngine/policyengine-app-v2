@@ -176,6 +176,29 @@ describe('ArticleLayout', () => {
     ).toBeTruthy();
   });
 
+  test.each([
+    ['a wide window', WINDOW_WIDTHS.DESKTOP],
+    ['a phone', WINDOW_WIDTHS.PHONE],
+  ])('given a notice in %s then the heading shows it below the description', (_window, width) => {
+    mockWindowWidth(width);
+
+    render(
+      <ArticleLayout {...ARTICLE_LAYOUT_PROPERTIES} notice={<p>An older version.</p>}>
+        {ARTICLE_TEXT}
+      </ArticleLayout>
+    );
+
+    const description = screen.getByText(ARTICLE_LAYOUT_PROPERTIES.description);
+    const notice = screen.getByText('An older version.');
+    expect(
+      description.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      notice.compareDocumentPosition(screen.getByText(ARTICLE_TEXT)) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
   test('given a page drawn on the server then its share links get its address in the browser', () => {
     mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
     const page = <ArticleLayout {...ARTICLE_LAYOUT_PROPERTIES}>{ARTICLE_TEXT}</ArticleLayout>;

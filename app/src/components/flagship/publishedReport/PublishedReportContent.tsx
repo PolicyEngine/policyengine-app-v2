@@ -1,0 +1,358 @@
+'use client';
+
+import { useMemo, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
+import type { components } from '@/api/publicApi/schema';
+import {
+  ArticleLayout,
+  type ArticleAuthor,
+  type ArticleLinkProps,
+  type ArticleTagLink,
+} from '@/components/article/ArticleLayout';
+import { ArticleFootnotes, ArticleMarkdown } from '@/components/article/ArticleMarkdown';
+import { readingTimeForWords } from '@/components/article/readingTime';
+import { CALCULATOR_URL } from '@/constants';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
+import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
+import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
+import { getTopicLabel, locationLabels, topicLabels } from '@/data/posts/tagLabels';
+import { colors, spacing, typography } from '@/designTokens';
+import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
+import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
+import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
+import { pageFootnoteNumbers } from './pageFootnotes';
+import type { PublishedReportCardProperties } from './PublishedReportCard';
+
+type Schemas = components['schemas'];
+
+/** What the page shows of a published report, as `GET /v2/published-reports/{id}` answers it. */
+export type PublishedReportShown = Pick<
+  Schemas['PublishedReportItem'],
+  | 'id'
+  | 'slug'
+  | 'country_id'
+  | 'title'
+  | 'summary'
+  | 'author_ids'
+  | 'tags'
+  | 'content'
+  | 'show_past_versions'
+  | 'saved_report'
+  | 'version'
+  | 'versions'
+  | 'updated_at'
+  | 'report'
+>;
+
+export interface PublishedReportContentProperties {
+  shown: PublishedReportShown;
+  /** The page's authors, in its order. */
+  authors: ArticleAuthor[];
+  /** Draws one card of the report. */
+  Card: ComponentType<PublishedReportCardProperties>;
+}
+
+type ContentBlock = PublishedReportShown['content'][number];
+type OfferedBlock =
+  | Extract<ContentBlock, { type: 'markdown' }>
+  | (Extract<ContentBlock, { type: 'output' }> & { output: OutputCardKey });
+
+/** "Try again" on a card reads again; nothing here starts a calculation. */
+const NO_RERUN: ReportRerun = {
+  state: { status: 'idle' },
+  rerun: async () => {},
+  canRerun: false,
+};
+
+/**
+ * The narrowest that a half-width card and the text beside it may each be:
+ * in a narrower column, the text goes below the card.
+ */
+const HALF_WIDTH_MINIMUM = '300px';
+const HALF_WIDTH_GAP = spacing['2xl'];
+const halfWidthRowStyle: CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(${HALF_WIDTH_MINIMUM}, calc((100% - ${HALF_WIDTH_GAP}) / 2))), 1fr))`,
+  // Where the text goes below the card, their own margins are the gap.
+  columnGap: HALF_WIDTH_GAP,
+};
+
+/** A day in full, the same for every reader: "December 18, 2026". */
+function fullDate(timestamp: string): string {
+  return new Date(timestamp).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+}
+
+/** The blocks this kind of report can show: every text, and each card it offers. */
+function offeredBlocks({ content, report, country_id: countryId }: PublishedReportShown) {
+  const offered = new Set<string>(outputCardsFor(report, countryId).map((card) => card.key));
+  return content.filter(
+    (block): block is OfferedBlock => block.type === 'markdown' || offered.has(block.output)
+  );
+}
+
+/** The texts of the page, in its order: the author's own, and those beside cards. */
+function textsOf(blocks: OfferedBlock[]): string[] {
+  return blocks.map(textOf).filter(Boolean);
+}
+
+/** A block's text: the author's own, or the text beside a card; empty for a card without one. */
+function textOf(block: OfferedBlock): string {
+  return block.type === 'markdown' ? block.markdown : (block.side_text ?? '');
+}
+
+/** Each block's text, in the page's order, with its footnotes' numbers on the page. */
+function numberedTexts(blocks: OfferedBlock[]) {
+  const texts = blocks.map(textOf);
+  const numbers = pageFootnoteNumbers(texts);
+  return texts.map((markdown, position) => ({ markdown, footnoteNumbers: numbers[position] }));
+}
+
+function wordsOf(blocks: OfferedBlock[]): number {
+  const captions = blocks.flatMap((block) =>
+    block.type === 'output' && block.caption ? [block.caption] : []
+  );
+  return [...textsOf(blocks), ...captions].join(' ').split(/\s+/).filter(Boolean).length;
+}
+
+/** The page's tags, each with the name the website's research page gives it. */
+function tagLinksOf({ tags, country_id: countryId }: PublishedReportShown): ArticleTagLink[] {
+  return tags.flatMap((tag) => {
+    if (Object.hasOwn(topicLabels, tag)) {
+      return [
+        { label: getTopicLabel(tag, countryId), href: `/${countryId}/research?topics=${tag}` },
+      ];
+    }
+    return Object.hasOwn(locationLabels, tag)
+      ? [{ label: locationLabels[tag], href: `/${countryId}/research?locations=${tag}` }]
+      : [];
+  });
+}
+
+/** A link to the research page, which the website draws, whichever host this page is on. */
+function ResearchLink({ href, children, ...linkProperties }: ArticleLinkProps) {
+  return (
+    <a {...linkProperties} href={`${WEBSITE_ORIGIN}${href}`}>
+      {children}
+    </a>
+  );
+}
+
+/** What the views inside a card read from the page around them. */
+function ReportProviders({
+  shown: { report, version, country_id: countryId },
+  children,
+}: {
+  shown: PublishedReportShown;
+  children: ReactNode;
+}) {
+  // The cards that read the report themselves find it as the server read it.
+  const cachedReport = useMemo(() => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(
+      v2ReportQueryKeys.report(countryId, report.id, version.run_id),
+      report
+    );
+    return dehydrate(queryClient);
+  }, [countryId, report, version.run_id]);
+  const isBudgetWindow = report.kind === 'budget_window';
+  return (
+    <HydrationBoundary state={cachedReport}>
+      <ReportCalculationRoutesContext.Provider value="v2">
+        <ReportRerunContext.Provider value={NO_RERUN}>
+          <V2BudgetWindowContext.Provider value={isBudgetWindow ? report.id : null}>
+            <V2BudgetWindowRunContext.Provider value={isBudgetWindow ? version.run_id : null}>
+              {children}
+            </V2BudgetWindowRunContext.Provider>
+          </V2BudgetWindowContext.Provider>
+        </ReportRerunContext.Provider>
+      </ReportCalculationRoutesContext.Provider>
+    </HydrationBoundary>
+  );
+}
+
+const detailsStyle: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: spacing.sm,
+  marginTop: spacing['4xl'],
+  paddingTop: spacing.lg,
+  borderTop: `1px solid ${colors.border.light}`,
+  fontFamily: typography.fontFamily.primary,
+  fontSize: typography.fontSize.sm,
+  color: colors.text.secondary,
+};
+const noteStyle: CSSProperties = { margin: 0, fontStyle: 'italic' };
+const detailsLinkStyle: CSSProperties = { color: colors.primary[600] };
+const olderVersionStyle: CSSProperties = {
+  ...noteStyle,
+  fontSize: typography.fontSize.base,
+  color: colors.text.secondary,
+};
+
+/** The version that a reader of the page's address without `?run=` sees: the newest. */
+function newestVersion(versions: PublishedReportShown['versions']) {
+  return versions.reduce<PublishedReportShown['version'] | undefined>(
+    (newest, listed) =>
+      !newest || Date.parse(listed.published_at) > Date.parse(newest.published_at)
+        ? listed
+        : newest,
+    undefined
+  );
+}
+
+/** Says, on an older version, that it is one, and links to the newest. */
+function OlderVersionNotice({ shown }: { shown: PublishedReportShown }) {
+  return (
+    <p style={olderVersionStyle}>
+      You’re viewing an older version of this report. View the latest version{' '}
+      <a href={publishedReportPath(shown.country_id, shown.slug)} style={detailsLinkStyle}>
+        here
+      </a>
+      .
+    </p>
+  );
+}
+
+/**
+ * "Calculated with policyengine.py v. 6.25.2 and policyengine-us 1.653.0. ",
+ * naming only the versions that the published version names; API v2 gives
+ * null for one it didn't record. Empty when it names neither.
+ */
+function calculatedWithText(version: PublishedReportShown['version'], countryPackage: string) {
+  const named = [
+    version.policyengine_version && `policyengine.py v. ${version.policyengine_version}`,
+    version.country_package_version && `${countryPackage} ${version.country_package_version}`,
+  ].filter(Boolean);
+  return named.length > 0 ? `Calculated with ${named.join(' and ')}. ` : '';
+}
+
+/** What calculated the report, when it was published, its other versions, and the report itself. */
+function ReportDetails({ shown }: { shown: PublishedReportShown }) {
+  const { country_id: countryId, version, versions } = shown;
+  const countryPackage = `policyengine-${countryId}`;
+  return (
+    <div style={detailsStyle}>
+      <p style={noteStyle}>
+        {`${calculatedWithText(version, countryPackage)}Published ${fullDate(version.published_at)}.`}
+      </p>
+      {shown.show_past_versions && versions.length > 1 && (
+        <nav aria-label="Versions of this page">
+          <p style={noteStyle}>You can open older versions of this page:</p>
+          <ul
+            style={{
+              margin: 0,
+              paddingLeft: spacing.xl,
+              listStyleType: 'disc',
+            }}
+          >
+            {versions.map((listed) => {
+              const isShown = listed.run_id === version.run_id;
+              return (
+                <li key={listed.run_id}>
+                  <a
+                    href={publishedReportPath(countryId, shown.slug, listed.run_id)}
+                    aria-current={isShown ? 'page' : undefined}
+                    style={{
+                      ...detailsLinkStyle,
+                      fontWeight: isShown
+                        ? typography.fontWeight.semibold
+                        : typography.fontWeight.normal,
+                    }}
+                  >
+                    {fullDate(listed.published_at)}
+                  </a>
+                  {listed.country_package_version &&
+                    `, ${countryPackage} ${listed.country_package_version}`}
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
+      <p style={{ margin: 0 }}>
+        <a
+          href={`${CALCULATOR_URL}/${countryId}/report/${shown.id}?run=${version.run_id}`}
+          style={detailsLinkStyle}
+        >
+          Open this report in PolicyEngine
+        </a>
+      </p>
+    </div>
+  );
+}
+
+/** A published report, laid out as a research post. */
+export function PublishedReportContent({ shown, authors, Card }: PublishedReportContentProperties) {
+  const blocks = useMemo(() => offeredBlocks(shown), [shown]);
+  // The texts number their footnotes together, and the page lists them after the last.
+  const blockTexts = useMemo(() => numberedTexts(blocks), [blocks]);
+  const newest = newestVersion(shown.versions);
+  const isOlderVersion = newest !== undefined && newest.run_id !== shown.version.run_id;
+  const baseline = shown.saved_report.baseline_reform;
+  const baselineName = baseline ? (baseline.name ?? 'Untitled reform') : null;
+
+  const drawBlock = (block: OfferedBlock, position: number) => {
+    const { footnoteNumbers } = blockTexts[position];
+    if (block.type === 'markdown') {
+      return (
+        <ArticleMarkdown
+          key={position}
+          markdown={block.markdown}
+          footnoteNumbers={footnoteNumbers}
+          hideFootnotes
+        />
+      );
+    }
+    const halfWidth = block.width === 'half';
+    const card = (
+      <Card
+        key={position}
+        cardKey={block.output}
+        fullWidth={!halfWidth}
+        caption={block.caption}
+        countryId={shown.country_id}
+        report={shown.report}
+        version={shown.version}
+        baselineName={baselineName}
+      />
+    );
+    if (!halfWidth) {
+      return card;
+    }
+    return (
+      <div key={position} style={halfWidthRowStyle}>
+        <div style={{ minWidth: 0 }}>{card}</div>
+        <div style={{ minWidth: 0 }}>
+          {block.side_text && (
+            <ArticleMarkdown
+              markdown={block.side_text}
+              footnoteNumbers={footnoteNumbers}
+              hideFootnotes
+            />
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <ReportProviders shown={shown}>
+      <ArticleLayout
+        title={shown.title ?? ''}
+        description={shown.summary}
+        notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
+        date={fullDate(shown.updated_at)}
+        readingTime={readingTimeForWords(wordsOf(blocks))}
+        authors={authors}
+        tagLinks={tagLinksOf(shown)}
+        contentsMarkdown={textsOf(blocks).join('\n\n')}
+        countryId={shown.country_id}
+        Link={ResearchLink}
+      >
+        {blocks.map(drawBlock)}
+        <ArticleFootnotes texts={blockTexts} />
+        <ReportDetails shown={shown} />
+      </ArticleLayout>
+    </ReportProviders>
+  );
+}

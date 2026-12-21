@@ -16,13 +16,15 @@ import {
 import { fetchV2Household } from '@/api/v2Households';
 import { fetchNewestV2ReportRun, type V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
-import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
-import PolicyValuesTable, { reportPolicyColumns } from '@/components/flagship/PolicyValuesTable';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
-import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
-import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
-import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
+import { householdReportDetails } from '@/components/flagship/report/household/householdReportDetails';
+import HouseholdReportPolicies from '@/components/flagship/report/household/HouseholdReportPolicies';
+import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
+import {
+  householdResultCardStyle,
+  LoadingStatus,
+} from '@/components/flagship/report/household/householdResultParts';
 import { HOUSEHOLD_RUN_EXPECTED_MS } from '@/components/flagship/report/household/householdRunParts';
 import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
@@ -39,7 +41,7 @@ import {
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
-import { Spinner, Stack, Tabs, Text, Title } from '@/components/ui';
+import { Stack, Tabs, Text, Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
@@ -55,11 +57,8 @@ import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
-import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import type { CountryId } from '@/libs/countries';
-import { describeHousehold } from '@/libs/flagship/householdDescription';
-import { householdAmountInputs } from '@/libs/flagship/householdReport';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
@@ -77,16 +76,6 @@ export interface SavedHouseholdReportPageProps {
   link: string;
   /** The run the link's `?run=` names; null when it names none. */
   runId: string | null;
-}
-
-/** A short wait the page names: opening the link, or reading the household. */
-function LoadingStatus({ children }: { children: ReactNode }) {
-  return (
-    <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-      <Spinner size="sm" />
-      <Text style={{ margin: 0, fontSize: typography.fontSize.sm }}>{children}</Text>
-    </div>
-  );
 }
 
 /** One section of the report, named for assistive technology. */
@@ -363,27 +352,26 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
       return { run: null, household: null, error: plainV2HouseholdError(error) };
     }
   }, [completedReport, stored.data]);
-  const householdInputs = useMemo(
-    () => (opened?.household ? householdAmountInputs(opened.household) : []),
-    [opened]
+  const details = useMemo(
+    () =>
+      opened?.run && opened.household && report.data && stored.data
+        ? householdReportDetails({
+            countryId,
+            report: report.data,
+            stored: stored.data,
+            run: opened.run,
+            household: opened.household,
+            metadata,
+          })
+        : null,
+    [countryId, opened, report.data, stored.data, metadata]
   );
-  // The policies the report links (`/v2/policies`), for its Policy section,
-  // with the parameters they set; current law has no policy to read.
+  // The policies the report links (`/v2/policies`), checked against the
+  // current model; its Policy section reads them too.
   const reportPolicies = useV2ReportPolicies(countryId, [
     shownReport?.baseline_simulation?.policy_id ?? undefined,
     shownReport?.reform_simulation?.policy_id ?? undefined,
   ]);
-  const policyParameterNames = useMemo(
-    () => [
-      ...new Set(
-        reportPolicies.policies.flatMap(
-          (policy) => policy.parameters?.map((parameter) => parameter.name) ?? []
-        )
-      ),
-    ],
-    [reportPolicies.policies]
-  );
-  const policyParameters = useEnsureV3Parameters(policyParameterNames);
 
   // A report whose policies set parameters the current model no longer has
   // cannot be run again, and until its policies are read, none is offered;
@@ -584,47 +572,12 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
       );
   } else if (variablesError) {
     body = variablesError;
-  } else if (!opened?.run || !opened.household) {
+  } else if (!opened?.run || !opened.household || !details) {
     body = <LoadingStatus>Reading the household</LoadingStatus>;
   } else {
     const { run, household } = opened;
-    const year = String(report.data.year ?? stored.data?.default_year);
-    const runsReform = !!report.data.reform_simulation;
-    // The policies as app v3 holds them: the catalog's current-law ID for none.
-    const currentLaw = String(metadata.currentLawId);
-    const baselinePolicyId = report.data.baseline_simulation?.policy_id ?? currentLaw;
-    const reformPolicyId = runsReform
-      ? (report.data.reform_simulation?.policy_id ?? currentLaw)
-      : baselinePolicyId;
-    const summary = `${describeHousehold(household, year, countryId, metadata?.variables)} · ${year}`;
-    // The Policy section's columns: the baseline unless it is current law,
-    // then the reform when the report runs one.
-    const policyColumns = reportPolicyColumns({
-      baselinePolicyId,
-      reformPolicyId: runsReform ? reformPolicyId : null,
-      currentLawPolicyId: currentLaw,
-      policies: reportPolicies.policies,
-    });
-    const policiesFailed =
-      reportPolicies.failedPolicyIds.length > 0 || policyParameters.status === 'error';
-    const retryPolicies = () => {
-      void reportPolicies.retry();
-      if (policyParameters.status === 'error') {
-        void policyParameters.retry();
-      }
-    };
-    const breakdowns: HouseholdBreakdownSource = {
-      countryId,
-      year,
-      householdId: run.householdId,
-      baselinePolicyId,
-      reformPolicyId,
-      baseline: run.baseline,
-      reform: runsReform ? run.reform : run.baseline,
-      gains: runsReform && Math.round(run.netIncome.change) > 0,
-      householdInputs,
-      report: run.report,
-    };
+    const { year, runsReform, summary, breakdowns } = details;
+    const { baseline_simulation: baseline, reform_simulation: reform } = report.data;
     body = (
       <V3VariablesGate label="Loading the household report">
         {completion.data && completion.data.lacking.length > 0 && (
@@ -635,55 +588,26 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
         )}
         <Text style={quietText}>
           {runsReform
-            ? `Reform compared with ${report.data.baseline_simulation?.policy_id ? 'its baseline policy' : 'current law'}`
+            ? `Reform compared with ${baseline?.policy_id ? 'its baseline policy' : 'current law'}`
             : 'Under one policy'}
         </Text>
-        {runsReform ? (
-          <div style={{ ...householdResultCardStyle, gap: spacing.xs, minWidth: 0 }}>
-            <Title order={3} style={{ margin: 0 }}>
-              Household impact
-            </Title>
-            <HouseholdImpactResult
-              impact={run}
-              countryId={countryId as CountryId}
-              summary={summary}
-              breakdowns={breakdowns}
-            />
-          </div>
-        ) : (
-          <HouseholdNetIncomeResult
-            netIncome={run.netIncome.baseline}
-            countryId={countryId as CountryId}
-            summary={summary}
-            breakdowns={breakdowns}
-          />
-        )}
+        <HouseholdReportResult
+          run={run}
+          countryId={countryId as CountryId}
+          summary={summary}
+          runsReform={runsReform}
+          breakdowns={breakdowns}
+        />
         <ReportSection label="Household inputs">
           <HouseholdSubPage baselineHousehold={household} />
         </ReportSection>
         <ReportSection label="Policy">
-          {/* The other sections' components draw their own h2; the table draws none. */}
-          <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900">Policy</h2>
-          {policiesFailed ? (
-            <ErrorState
-              compact
-              title="The report's policies could not be loaded"
-              description={
-                policyParameters.status === 'error'
-                  ? (policyParameters.message ?? undefined)
-                  : undefined
-              }
-              onRetry={retryPolicies}
-            />
-          ) : reportPolicies.isLoading || policyParameters.waiting ? (
-            <LoadingStatus>Loading the report&apos;s policies</LoadingStatus>
-          ) : (
-            <PolicyValuesTable
-              columns={policyColumns}
-              year={year}
-              emptyText="No policy changes for this report"
-            />
-          )}
+          <HouseholdReportPolicies
+            countryId={countryId}
+            year={year}
+            baselinePolicyId={baseline?.policy_id ?? null}
+            reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
+          />
         </ReportSection>
       </V3VariablesGate>
     );

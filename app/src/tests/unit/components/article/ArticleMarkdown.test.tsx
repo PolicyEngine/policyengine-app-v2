@@ -1,6 +1,10 @@
 import { render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
-import { ArticleInlineMarkdown, ArticleMarkdown } from '@/components/article/ArticleMarkdown';
+import {
+  ArticleFootnotes,
+  ArticleInlineMarkdown,
+  ArticleMarkdown,
+} from '@/components/article/ArticleMarkdown';
 import {
   FOOTNOTE_MARKDOWN,
   HEADING_MARKDOWN,
@@ -93,6 +97,48 @@ describe('ArticleMarkdown', () => {
 
     expect(elementIds(container)).toEqual(['user-content-fnref-1', 'user-content-fn-1']);
     expect(screen.getByRole('link', { name: '1' })).toHaveAttribute('href', '#user-content-fn-1');
+  });
+
+  test('given the footnotes of two texts then one list holds their notes, without the texts, with the ids research posts have', () => {
+    const { container } = render(
+      <ArticleFootnotes
+        texts={[
+          { markdown: FOOTNOTE_MARKDOWN, footnoteNumbers: { '1': 1 } },
+          { markdown: 'A claim.[^1]\n\n[^1]: Its source.', footnoteNumbers: { '1': 2 } },
+        ]}
+      />
+    );
+
+    expect(screen.queryByText('The credit expands.', { exact: false })).not.toBeInTheDocument();
+    expect(screen.queryByText('A claim.', { exact: false })).not.toBeInTheDocument();
+    const notes = screen.getAllByRole('listitem');
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toHaveTextContent('Includes the refundable part.');
+    expect(notes[1]).toHaveTextContent('Its source.');
+    expect(notes[0].parentElement).toBe(notes[1].parentElement);
+    expect(elementIds(container)).toEqual(['user-content-fn-1', 'user-content-fn-2']);
+  });
+
+  test('given texts without footnotes then the list draws nothing', () => {
+    const { container } = render(
+      <ArticleFootnotes texts={[{ markdown: 'No notes here.', footnoteNumbers: {} }]} />
+    );
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  test("given the page's footnote numbers then its call shows its number and a note without one is left out", () => {
+    const { container } = render(
+      <ArticleMarkdown
+        markdown={'A claim.[^a]\n\n[^a]: The source.\n\n[^unused]: Nothing calls this.'}
+        footnoteNumbers={{ a: 3 }}
+      />
+    );
+
+    expect(screen.getByRole('link', { name: '3' })).toHaveAttribute('href', '#user-content-fn-3');
+    expect(screen.getByText('The source.', { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText('Nothing calls this.', { exact: false })).not.toBeInTheDocument();
+    expect(elementIds(container)).toEqual(['user-content-fnref-3', 'user-content-fn-3']);
   });
 
   test('given HTML and no plugin that reads it then it shows as text', () => {

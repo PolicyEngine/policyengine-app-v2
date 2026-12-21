@@ -372,6 +372,11 @@ export const appZoneRoutes: AppZoneRoute[] = [
 ];
 
 export const appZoneAssetRoutes: AppZoneRoute[] = [
+  // App v3's script and style files, for a published report's page.
+  {
+    source: "/_zones/policyengine-app/:path*",
+    destination: "https://app.policyengine.org/_zones/policyengine-app/:path*",
+  },
   {
     source: "/_zones/property-tax-relief/:path*",
     destination:
@@ -414,4 +419,29 @@ export const appZoneRewrites: AppZoneRoute[] = [
   },
   ...appZoneRoutes.flatMap(withDeepRoute),
   ...appZoneAssetRoutes,
+];
+
+/**
+ * What a published report's page reads from the browser. App v3 draws that
+ * page (src/lib/publishedReportRewrite.ts) and answers these paths, only for
+ * GET. Not part of `appZoneRewrites`, whose sources the sitemap lists as pages.
+ */
+export const appZoneApiRewrites: AppZoneRoute[] = [
+  {
+    source:
+      "/api/policyengine/v2/:resource(policies|dynamics|households|reports)/:id",
+    destination:
+      "https://app.policyengine.org/api/policyengine/v2/:resource/:id",
+  },
+  {
+    source: "/api/policyengine/v2/model-catalog",
+    destination:
+      "https://app.policyengine.org/api/policyengine/v2/model-catalog",
+  },
+  {
+    source:
+      "/api/policyengine/v2/model-catalog/:part(parameters|variables|dynamic-parameters)",
+    destination:
+      "https://app.policyengine.org/api/policyengine/v2/model-catalog/:part",
+  },
 ];
