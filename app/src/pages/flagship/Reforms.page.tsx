@@ -839,6 +839,8 @@ export default function ReformsPage() {
       countryId
     );
     const changesNothing = !selectedReform.parametersUnavailable && runProvisions.length === 0;
+    // A reform with a report opens it from its Reports list, so it offers no run of its own.
+    const hasReports = reportsFor(selectedReform.id).length > 0;
     // Its policy sets parameters the model no longer has: nothing may run it.
     const missingParameters = reformMissingParameters(policyReform);
     return (
@@ -893,79 +895,83 @@ export default function ReformsPage() {
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  // Delete stays at the right edge, on its own too.
+                  justifyContent: hasReports ? 'flex-end' : 'space-between',
                   flexWrap: 'wrap',
                   gap: spacing.sm,
                 }}
               >
-                <Button
-                  onClick={async () => {
-                    // A report of these values already exists, done or still
-                    // computing: open it at its link rather than starting the
-                    // wait again. Each report's changes are its reform
-                    // policy's, read from the API; one whose policy cannot be
-                    // read does not match. A reform that sets dynamic
-                    // parameters matches none, and no report that ran with
-                    // a dynamic matches: the reform alone ran neither.
-                    const reformReports =
-                      runDynamics.length > 0
-                        ? []
-                        : await Promise.all(
-                            reportsFor(selectedReform.id).map(async (report) => ({
-                              ...report,
-                              ...(readsV2Report(report)
-                                ? await v2ReportStanding(report.reportId)
-                                : {
-                                    year: await reportYear(report),
-                                    baselinePolicyId: await reportBaselinePolicyId(report),
-                                  }),
-                              reformParameters: await savedReportReformParameters(
-                                queryClient,
-                                countryId,
-                                report,
-                                metadataStore.getState().metadata.parameters
-                              ).catch(() => undefined),
-                            }))
-                          );
-                    const latest = latestMatchingReport(
-                      policyReform,
-                      reformReports,
-                      runYear,
-                      currentLawPolicyId
-                    );
-                    if (latest) {
-                      nav.push(reportPath(countryId, latest));
-                      return;
+                {/* A reform with a report opens it from its Reports list. */}
+                {!hasReports && (
+                  <Button
+                    onClick={async () => {
+                      // A report of these values already exists, done or still
+                      // computing: open it at its link rather than starting the
+                      // wait again. Each report's changes are its reform
+                      // policy's, read from the API; one whose policy cannot be
+                      // read does not match. A reform that sets dynamic
+                      // parameters matches none, and no report that ran with
+                      // a dynamic matches: the reform alone ran neither.
+                      const reformReports =
+                        runDynamics.length > 0
+                          ? []
+                          : await Promise.all(
+                              reportsFor(selectedReform.id).map(async (report) => ({
+                                ...report,
+                                ...(readsV2Report(report)
+                                  ? await v2ReportStanding(report.reportId)
+                                  : {
+                                      year: await reportYear(report),
+                                      baselinePolicyId: await reportBaselinePolicyId(report),
+                                    }),
+                                reformParameters: await savedReportReformParameters(
+                                  queryClient,
+                                  countryId,
+                                  report,
+                                  metadataStore.getState().metadata.parameters
+                                ).catch(() => undefined),
+                              }))
+                            );
+                      const latest = latestMatchingReport(
+                        policyReform,
+                        reformReports,
+                        runYear,
+                        currentLawPolicyId
+                      );
+                      if (latest) {
+                        nav.push(reportPath(countryId, latest));
+                        return;
+                      }
+                      void runReport.run(
+                        reformName,
+                        SOURCE_LABELS[selectedReform.provenance.source],
+                        runProvisions,
+                        // Links the report record to the saved reform it came from.
+                        selectedReform.id,
+                        runYear,
+                        runDynamics.length > 0 ? { dynamics: runDynamics } : undefined
+                      );
+                    }}
+                    disabled={
+                      runReport.isRunning ||
+                      // Which of its changes are dynamic parameters is not known yet.
+                      dynamicsLoading ||
+                      selectedReform.parametersUnavailable ||
+                      missingParameters.length > 0 ||
+                      changesNothing ||
+                      parametersWaiting ||
+                      parametersFailed
                     }
-                    void runReport.run(
-                      reformName,
-                      SOURCE_LABELS[selectedReform.provenance.source],
-                      runProvisions,
-                      // Links the report record to the saved reform it came from.
-                      selectedReform.id,
-                      runYear,
-                      runDynamics.length > 0 ? { dynamics: runDynamics } : undefined
-                    );
-                  }}
-                  disabled={
-                    runReport.isRunning ||
-                    // Which of its changes are dynamic parameters is not known yet.
-                    dynamicsLoading ||
-                    selectedReform.parametersUnavailable ||
-                    missingParameters.length > 0 ||
-                    changesNothing ||
-                    parametersWaiting ||
-                    parametersFailed
-                  }
-                  title={
-                    changesNothing
-                      ? 'Adjust at least one value from current law to run the report'
-                      : undefined
-                  }
-                >
-                  <IconChartBar size={16} />
-                  {runReport.isRunning ? 'Starting report…' : 'View full impact report'}
-                </Button>
+                    title={
+                      changesNothing
+                        ? 'Adjust at least one value from current law to run the report'
+                        : undefined
+                    }
+                  >
+                    <IconChartBar size={16} />
+                    {runReport.isRunning ? 'Starting report…' : 'View full impact report'}
+                  </Button>
+                )}
                 <DeleteReformDialog
                   name={reformName}
                   reportCount={reportsFor(selectedReform.id).length}
@@ -973,7 +979,7 @@ export default function ReformsPage() {
                   onConfirm={() => deleteMutation.mutate(selectedReform.id!)}
                 />
               </div>
-              {changesNothing && (
+              {changesNothing && !hasReports && (
                 <Text
                   style={{
                     margin: 0,
