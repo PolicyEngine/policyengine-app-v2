@@ -47,6 +47,7 @@ const CTC_CURRENT_LAW: components['schemas']['MetadataCatalogParameter'] = {
   description: null,
   data_type: 'float',
   unit: 'currency-USD',
+  period: null,
   economy: true,
   household: true,
   values: [{ start_date: '2025-01-01T00:00:00', end_date: null, value: 2000 }],
