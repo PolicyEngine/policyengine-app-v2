@@ -150,6 +150,14 @@ export interface CatalogParameterChild {
   readonly type: "node" | "parameter";
   /** How many items are directly in a folder; null for a parameter. */
   readonly child_count: number | null;
+  /**
+   * How many logical parameters are anywhere below a folder; null for a
+   * parameter. It counts them as the model explorer does: a bracket schedule,
+   * or a parameter broken down by household size or by a code in capitals
+   * such as a region, counts once, and a parameter whose name contains
+   * ".abolition" isn't counted.
+   */
+  readonly logical_parameter_count: number | null;
   /** A folder's description; a parameter's own is in `parameter`. */
   readonly description: string | null;
   /** A parameter without its values; null for a folder. */
