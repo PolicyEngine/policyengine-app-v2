@@ -282,7 +282,8 @@ export default function DraftHeader({ draft }: { draft: DraftReform }) {
           }}
         >
           <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-            {named ? draft.label : 'Name your reform'}
+            {/* Unnamed, it reads as the report will be called. */}
+            {named ? draft.label : UNTITLED_REFORM}
           </span>
           <IconPencil
             size={18}
@@ -477,8 +478,6 @@ export function DraftRunBar({
   });
 
   const empty = draft.provisions.length === 0;
-  // The quick name box under the run bar, open while the reader types.
-  const [naming, setNaming] = useState(false);
   // The report models what the reform changes: a parameter added but
   // left at current law stays in the draft, out of the run.
   const adjusted = draft.provisions.filter((provision) =>
@@ -669,52 +668,6 @@ export function DraftRunBar({
           className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
           style={{ gap: spacing.sm }}
         >
-          {/* An unnamed reform runs as "Untitled reform": said in the bar's own row, with a quick way to name it. */}
-          {adjusted.length > 0 &&
-            (!draft.label.trim() || naming) &&
-            (naming ? (
-              <input
-                autoFocus
-                value={draft.label}
-                onChange={(event) => setDraftLabel(event.target.value)}
-                onBlur={() => setNaming(false)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === 'Escape') {
-                    setNaming(false);
-                  }
-                }}
-                placeholder="Name your reform"
-                aria-label="Reform name"
-                className="tw:w-[220px] tw:max-w-full tw:max-sm:col-span-2"
-                style={{
-                  height: 36,
-                  padding: `0 ${spacing.sm}`,
-                  border: `1px solid ${colors.border.light}`,
-                  borderRadius: 6,
-                  background: colors.background.primary,
-                  fontSize: typography.fontSize.sm,
-                  fontFamily: typography.fontFamily.primary,
-                  color: colors.text.primary,
-                }}
-              />
-            ) : (
-              <span
-                className="tw:max-sm:col-span-2"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: spacing.xs,
-                  fontSize: typography.fontSize.sm,
-                  color: colors.text.secondary,
-                }}
-              >
-                <span>No name yet. The report will be called “{UNTITLED_REFORM}”.</span>
-                <Button size="sm" variant="ghost" onClick={() => setNaming(true)}>
-                  <IconPencil size={14} aria-hidden />
-                  Name it
-                </Button>
-              </span>
-            ))}
           <Button variant="ghost" onClick={() => clearDraftReform()}>
             Discard
           </Button>
