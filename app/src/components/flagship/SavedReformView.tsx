@@ -1,16 +1,17 @@
-import dayjs from 'dayjs';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import PolicyValuesTable from '@/components/flagship/PolicyValuesTable';
 import ReformReports from '@/components/flagship/ReformReports';
 import { Stack, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import type { CountryId } from '@/libs/countries';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
+import { formatLocalDate } from '@/utils/dateUtils';
 
-/** "Oct 12, 2026", as a saved item's summary says when it was saved. */
-export function savedOn(createdAt: string): string {
-  return dayjs(createdAt).format('MMM D, YYYY');
+/** "Oct 12, 2026" ("12 Oct 2026" in the UK), as a saved item's summary says when it was saved. */
+export function savedOn(createdAt: string, countryId: CountryId = 'us'): string {
+  return formatLocalDate(createdAt, 'short-month-day-year', countryId);
 }
 
 /**
@@ -27,7 +28,8 @@ export type SavedReformChangesSummary = { count: number } | 'unavailable' | 'rea
  */
 export function savedReformSummary(
   changes: SavedReformChangesSummary,
-  savedAt: string | null | undefined
+  savedAt: string | null | undefined,
+  countryId: CountryId = 'us'
 ): string {
   const changesText =
     changes === 'unavailable'
@@ -35,7 +37,7 @@ export function savedReformSummary(
       : changes === 'reading'
         ? null
         : `${changes.count} ${changes.count === 1 ? 'provision' : 'provisions'}`;
-  const saved = savedAt ? savedOn(savedAt) : null;
+  const saved = savedAt ? savedOn(savedAt, countryId) : null;
   if (changesText === null) {
     return saved ? `Saved ${saved}` : '';
   }
@@ -154,7 +156,8 @@ export default function SavedReformView({
       : changes.read
         ? { count: changes.parameters.length }
         : 'reading',
-    savedAt
+    savedAt,
+    reports.countryId
   );
   return (
     <Stack style={{ gap: spacing.xl }}>
