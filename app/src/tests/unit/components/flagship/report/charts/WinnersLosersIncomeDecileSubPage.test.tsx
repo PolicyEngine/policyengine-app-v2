@@ -110,3 +110,20 @@ describe('WinnersLosersIncomeDecileSubPage download', () => {
     );
   });
 });
+
+describe('WinnersLosersIncomeDecileSubPage on a phone', () => {
+  test.each([
+    ['its card', true],
+    ['its own page', false],
+  ])('given %s then the key sits under the chart', (_place, fillHeight) => {
+    // When
+    render(
+      <WinnersLosersIncomeDecileSubPage output={REPORT_4332_OUTPUT} fillHeight={fillHeight} />
+    );
+
+    // Then
+    const key = screen.getByLabelText('Legend').parentElement!;
+    expect(key).toHaveClass('tw:max-sm:px-0');
+    expect(key.parentElement).toHaveClass('tw:flex', 'tw:max-sm:flex-col');
+  });
+});
