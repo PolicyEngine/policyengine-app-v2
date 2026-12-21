@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import nextConfig from "../../../next.config";
 import { ALLOWED_WIDTHS } from "../../components/ui/OptimisedImage";
+import { REDIRECTED_RESEARCH_SLUGS } from "../../../../app/src/data/posts/postSlugs";
 
 const tealSquareLogoPath = "/assets/logos/policyengine/teal-square.png";
 
@@ -341,5 +342,20 @@ describe("OBBBA household explorer routes", () => {
     for (const redirect of obbbaRedirects) {
       expect(proxied).toContain(redirect.destination);
     }
+  });
+});
+
+describe("research addresses that the settings redirect", () => {
+  test("lists each one where app v3's authors can't publish a report", async () => {
+    const redirects = await getRedirects();
+
+    const redirectedNames = redirects.flatMap(({ source }) => {
+      const match = /^\/[a-z]+\/research\/([a-z0-9-]+)$/.exec(source);
+      return match ? [match[1]] : [];
+    });
+
+    expect([...new Set(redirectedNames)].sort()).toEqual(
+      [...REDIRECTED_RESEARCH_SLUGS].sort(),
+    );
   });
 });

@@ -6,6 +6,7 @@ import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
+import { saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
@@ -130,6 +131,25 @@ describe("FlagshipReportPage's cover on the API v2 routes", () => {
       within(cover).getByRole('heading', { level: 1, name: SAVED_REPORT_NAME })
     ).toBeInTheDocument();
     expect(within(cover).queryByText(/the Child Tax Credit$/)).not.toBeInTheDocument();
+  });
+
+  test("given a title stored with the run that differs from the saved report's name then the cover is headed by the name", async () => {
+    // Given: the title the run was given, before its owner renamed the saved report
+    saveReportMeta(ROW_ID, {
+      title: 'The title the run was given',
+      sourceNote: '',
+      createdAt: '2026-10-29T12:00:00Z',
+    });
+
+    // When
+    renderPage();
+
+    // Then
+    const cover = await screen.findByRole('banner');
+    expect(
+      await within(cover).findByRole('heading', { level: 1, name: SAVED_REPORT_NAME })
+    ).toBeInTheDocument();
+    expect(within(cover).queryByText('The title the run was given')).not.toBeInTheDocument();
   });
 
   test("given the run shown then the cover's place and year go on to its .py version and the day it was calculated, without the country package's version", async () => {

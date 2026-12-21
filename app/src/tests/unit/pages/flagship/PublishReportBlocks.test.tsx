@@ -1,0 +1,343 @@
+import { screen, userEvent, waitFor } from '@test-utils';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { requestsSent } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  V2_BUDGET_WINDOW_REPORT_ID,
+  V2_BUDGET_WINDOW_RUN_ID,
+  v2FinishedBudgetWindowReport,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  householdReportItem,
+  V2_HOUSEHOLD_REPORT_IDS,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import {
+  markdownBlock,
+  outputBlock,
+} from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
+import {
+  ECONOMY_CARD_KEYS,
+  ownReportItem,
+  PUBLICATION_PATH,
+  publicationItem,
+} from '@/tests/fixtures/pages/flagship/publishReportMocks';
+import {
+  blockNames,
+  button,
+  inBlock,
+  openForm,
+  press,
+  preview,
+  previewedCard,
+  previewedCards,
+  widthOf,
+  writeWhatIsNeeded,
+} from '@/tests/fixtures/pages/flagship/publishReportPage';
+
+vi.mock('@/components/flagship/publishedReport/PublishedReportCard', async () => ({
+  PublishedReportCard: (await import('@/tests/fixtures/pages/flagship/cardStandIn')).CardStandIn,
+}));
+
+const PUBLISH = `POST ${PUBLICATION_PATH}`;
+const SAVE = `PATCH ${PUBLICATION_PATH}`;
+
+const ECONOMY_BLOCK_NAMES = [
+  'Policy changes',
+  'Headline numbers',
+  'Budgetary impact',
+  'Income change by decile',
+  'Winners and losers',
+  'Poverty impact',
+  'Inequality impact',
+];
+
+/** What "Publish" sent as the page's blocks. */
+async function publishedContent(sent: { request: string; body: unknown }[]) {
+  await writeWhatIsNeeded();
+  await press('Publish');
+  await screen.findByText('Published.');
+  const publishing = sent.find(({ request }) => request === PUBLISH);
+  return (publishing?.body as { content: unknown[] }).content;
+}
+
+describe("PublishReportPage's charts and text", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  describe('the cards a new page starts with', () => {
+    test("given an economy report then it has the report's every card, in the standard order, each at full width", async () => {
+      const { sent } = await openForm();
+
+      expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
+      for (const name of ECONOMY_BLOCK_NAMES) {
+        expect(widthOf(name)).toBe('Full width');
+      }
+      expect(await publishedContent(sent)).toEqual(
+        ECONOMY_CARD_KEYS.map((key) => outputBlock(key))
+      );
+    });
+
+    test("given a report over several years then it has the window's cards", async () => {
+      await openForm({
+        ownReport: ownReportItem({
+          report_id: V2_BUDGET_WINDOW_REPORT_ID,
+          current_run_id: V2_BUDGET_WINDOW_RUN_ID,
+          budget_window_years: 3,
+        }),
+        reports: [v2FinishedBudgetWindowReport()],
+      });
+
+      expect(blockNames()).toEqual(['Policy changes', 'All years', 'Budget window']);
+    });
+
+    test('given a household report then it has its cards, read once, and says its details will be public', async () => {
+      const { fetchStub } = await openForm({
+        ownReport: ownReportItem({
+          report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+          current_run_id: V2_HOUSEHOLD_REPORT_IDS.RUN,
+        }),
+        reports: [householdReportItem()],
+      });
+
+      expect(blockNames()).toEqual([
+        'Household impact',
+        'Net income',
+        'Household inputs',
+        'Policy',
+      ]);
+      expect(
+        screen.getByText("The household's ages, incomes and other details will be public.")
+      ).toBeInTheDocument();
+      expect(await previewedCard('household_result')).toHaveAttribute(
+        'data-run',
+        V2_HOUSEHOLD_REPORT_IDS.RUN
+      );
+      expect(
+        requestsSent(fetchStub).filter(
+          (request) => request === `GET /v2/reports/${V2_HOUSEHOLD_REPORT_IDS.REPORT}`
+        )
+      ).toHaveLength(1);
+    });
+  });
+
+  describe('texts', () => {
+    test('given texts added at the top and below a card then each goes where it was added, as written', async () => {
+      const { sent } = await openForm();
+
+      await press('Add text at the top');
+      await userEvent.type(screen.getByRole('textbox', { name: 'Text 1' }), '## Costs');
+      await userEvent.click(
+        inBlock('Budgetary impact').getByRole('button', { name: 'Add text below' })
+      );
+      expect(screen.getByRole('textbox', { name: 'Text 2' })).toHaveFocus();
+      await userEvent.type(screen.getByRole('textbox', { name: 'Text 2' }), 'In billions.');
+
+      expect(blockNames().slice(0, 5)).toEqual([
+        'Text 1',
+        'Policy changes',
+        'Headline numbers',
+        'Budgetary impact',
+        'Text 2',
+      ]);
+      expect(
+        await preview().findByRole('heading', { level: 2, name: /^Costs/ })
+      ).toBeInTheDocument();
+      const content = await publishedContent(sent);
+      expect(content[0]).toEqual(markdownBlock('## Costs'));
+      expect(content[4]).toEqual(markdownBlock('In billions.'));
+    }, 15_000);
+
+    test('given an empty text then it can’t be published until it is written in or removed', async () => {
+      const { sent } = await openForm();
+      await writeWhatIsNeeded();
+
+      await press('Add text at the top');
+      expect(screen.getByText('Write something in each text, or remove it.')).toBeInTheDocument();
+      expect(button('Publish')).toBeDisabled();
+      await press('Remove Text 1');
+
+      expect(button('Publish')).toBeEnabled();
+      expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
+      await press('Publish');
+      await screen.findByText('Published.');
+      expect(sent.at(-1)?.body).toMatchObject({
+        content: ECONOMY_CARD_KEYS.map((key) => outputBlock(key)),
+      });
+    });
+  });
+
+  describe('cards', () => {
+    test('given a card removed then it can be added back, at the end', async () => {
+      const { sent } = await openForm();
+
+      await press('Remove Policy changes');
+      expect(blockNames()).not.toContain('Policy changes');
+      expect(previewedCards()).not.toContain('reform_changes');
+      await press('Add Policy changes');
+
+      expect(blockNames().at(-1)).toBe('Policy changes');
+      expect(screen.queryByRole('button', { name: 'Add Policy changes' })).not.toBeInTheDocument();
+      expect(
+        (await publishedContent(sent)).map((block) => (block as { output: string }).output)
+      ).toEqual([...ECONOMY_CARD_KEYS.slice(1), 'reform_changes']);
+    });
+
+    test('given a block moved down and another moved up then the page has the new order', async () => {
+      const { sent } = await openForm();
+
+      await press('Move Policy changes down');
+      // The button pressed keeps the focus, in the block's new place.
+      expect(button('Move Policy changes down')).toHaveFocus();
+      await press('Move Inequality impact up');
+
+      expect(button('Move Policy changes up')).toBeEnabled();
+      expect(button('Move Inequality impact up')).toBeEnabled();
+      expect(blockNames()).toEqual([
+        'Headline numbers',
+        'Policy changes',
+        'Budgetary impact',
+        'Income change by decile',
+        'Winners and losers',
+        'Inequality impact',
+        'Poverty impact',
+      ]);
+      expect(previewedCards().slice(0, 2)).toEqual(['headline_numbers', 'reform_changes']);
+      expect(
+        (await publishedContent(sent)).map((block) => (block as { output: string }).output)
+      ).toEqual([
+        'headline_numbers',
+        'reform_changes',
+        'budgetary_impact',
+        'income_change_by_decile',
+        'winners_and_losers',
+        'inequality_impact',
+        'poverty_impact',
+      ]);
+    });
+
+    test('given a caption written then it is sent, and once cleared none is', async () => {
+      const { sent } = await openForm({ publication: publicationItem() });
+      const caption = inBlock('Budgetary impact').getByRole('textbox', { name: 'Caption' });
+
+      await userEvent.type(caption, 'In billions of dollars.');
+      expect(await previewedCard('budgetary_impact')).toHaveTextContent('In billions of dollars.');
+      await press('Save');
+      await screen.findByText('Saved.');
+      await userEvent.clear(caption);
+      await press('Save');
+
+      await waitFor(() => expect(sent.filter(({ request }) => request === SAVE)).toHaveLength(2));
+      const [withCaption, withoutCaption] = sent.map(
+        ({ body }) => (body as { content: { caption: string | null }[] }).content[2]
+      );
+      expect(withCaption).toEqual(
+        outputBlock('budgetary_impact', { caption: 'In billions of dollars.' })
+      );
+      expect(withoutCaption).toEqual(outputBlock('budgetary_impact'));
+    });
+
+    test('given a half-width card then it needs its text beside it, which is sent with it', async () => {
+      const { sent } = await openForm();
+      await writeWhatIsNeeded();
+
+      await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Half width' }));
+      expect(
+        screen.getByText('Write the text beside “Poverty impact”, or make it full width.')
+      ).toBeInTheDocument();
+      expect(button('Publish')).toBeDisabled();
+      await userEvent.type(
+        inBlock('Poverty impact').getByRole('textbox', { name: 'Text beside the chart' }),
+        'Poverty falls most among children.'
+      );
+
+      expect(button('Publish')).toBeEnabled();
+      expect(await previewedCard('poverty_impact')).toHaveAttribute('data-full-width', 'false');
+      expect(preview().getByText('Poverty falls most among children.')).toBeInTheDocument();
+      await press('Publish');
+      await screen.findByText('Published.');
+      expect((sent[0].body as { content: unknown[] }).content[5]).toEqual(
+        outputBlock('poverty_impact', {
+          width: 'half',
+          side_text: 'Poverty falls most among children.',
+        })
+      );
+    });
+
+    test('given a half-width card moved, then made full width, then its text moves with it and is left below it', async () => {
+      const halfWidth = outputBlock('poverty_impact', {
+        width: 'half',
+        side_text: 'Poverty falls most among children.',
+      });
+      const { sent } = await openForm({
+        publication: publicationItem({
+          content: [outputBlock('budgetary_impact'), halfWidth],
+        }),
+      });
+
+      await press('Move Poverty impact up');
+      expect(blockNames()).toEqual(['Poverty impact', 'Budgetary impact']);
+      expect(
+        inBlock('Poverty impact').getByRole('textbox', { name: 'Text beside the chart' })
+      ).toHaveValue('Poverty falls most among children.');
+      await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Full width' }));
+
+      expect(blockNames()).toEqual(['Poverty impact', 'Text 1', 'Budgetary impact']);
+      expect(screen.getByRole('textbox', { name: 'Text 1' })).toHaveValue(
+        'Poverty falls most among children.'
+      );
+      expect(
+        inBlock('Poverty impact').queryByRole('textbox', { name: 'Text beside the chart' })
+      ).not.toBeInTheDocument();
+      await press('Save');
+      await waitFor(() =>
+        expect(sent).toEqual([
+          {
+            request: SAVE,
+            body: {
+              content: [
+                outputBlock('poverty_impact'),
+                markdownBlock('Poverty falls most among children.'),
+                outputBlock('budgetary_impact'),
+              ],
+            },
+          },
+        ])
+      );
+    });
+
+    test('given a half-width card with no text made full width then no text is left', async () => {
+      await openForm();
+
+      await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Half width' }));
+      await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Full width' }));
+
+      expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
+    });
+  });
+
+  test("given a baseline reform then the preview's cards are compared with it by its name", async () => {
+    await openForm({ shared: { baseline_reform: { name: 'Senate version' } } });
+
+    expect(await previewedCard('budgetary_impact')).toHaveAttribute(
+      'data-baseline',
+      'Senate version'
+    );
+  });
+
+  test('given the published page then the form opens with its blocks, as stored', async () => {
+    await openForm({
+      publication: publicationItem({
+        content: [
+          markdownBlock('Opening words.'),
+          outputBlock('poverty_impact', { caption: 'Share.' }),
+        ],
+      }),
+    });
+
+    expect(blockNames()).toEqual(['Text 1', 'Poverty impact']);
+    expect(screen.getByRole('textbox', { name: 'Text 1' })).toHaveValue('Opening words.');
+    expect(inBlock('Poverty impact').getByRole('textbox', { name: 'Caption' })).toHaveValue(
+      'Share.'
+    );
+  });
+});

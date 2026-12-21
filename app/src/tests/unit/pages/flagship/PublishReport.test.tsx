@@ -1,0 +1,580 @@
+import { screen, userEvent, waitFor, within } from '@test-utils';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
+import { jsonResponse, requestsTo } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  V2_OTHER_REPORT_RUN_ID,
+  V2_REPORT_RUN_ID,
+  v2EconomyReport,
+  v2EconomyRun,
+  v2ErrorBody,
+  v2RunningEconomyReport,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { outputBlock } from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
+import { makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
+import {
+  AUTHOR_LABELS,
+  ECONOMY_CARD_KEYS,
+  newerReport,
+  ownReportItem,
+  POST_ADDRESS,
+  PUBLICATION_PATH,
+  publicationItem,
+  REPORT_ADDRESS,
+  REPORT_PATH,
+  REPORT_TITLE,
+  SHARED_REPORT_PATH,
+  USER_REPORT_PATH,
+  VERSIONS_PATH,
+} from '@/tests/fixtures/pages/flagship/publishReportMocks';
+import {
+  button,
+  field,
+  openForm,
+  openPublishPage,
+  press,
+  preview,
+  previewedCard,
+  write,
+  writeWhatIsNeeded,
+} from '@/tests/fixtures/pages/flagship/publishReportPage';
+import { REPORT_PAGE } from '@/tests/fixtures/pages/flagship/renderForAuthor';
+
+vi.mock('@/components/flagship/publishedReport/PublishedReportCard', async () => ({
+  PublishedReportCard: (await import('@/tests/fixtures/pages/flagship/cardStandIn')).CardStandIn,
+}));
+
+const PUBLISH = `POST ${PUBLICATION_PATH}`;
+const SAVE = `PATCH ${PUBLICATION_PATH}`;
+const RENAME = `PATCH ${USER_REPORT_PATH}`;
+const USE_NEWER_RESULTS = `POST ${VERSIONS_PATH}`;
+const TAKE_DOWN = `DELETE ${PUBLICATION_PATH}`;
+
+/** A published report whose owner has since run it again, and chosen the new run. */
+const WITH_NEWER_RESULTS = {
+  ownReport: ownReportItem({ current_run_id: V2_OTHER_REPORT_RUN_ID }),
+  publication: publicationItem(),
+  reports: [v2EconomyReport(), newerReport()],
+};
+
+describe('PublishReportPage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  describe('who can open it', () => {
+    test("given a signed-out reader then they go to the report's page", async () => {
+      const { navigation, fetchStub } = openPublishPage({}, makeAuthValue());
+
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(REPORT_PAGE));
+      expect(requestsTo(fetchStub, PUBLICATION_PATH)).toHaveLength(0);
+    });
+
+    test("given a standard user who owns the report then they go to the report's page", async () => {
+      const { navigation, fetchStub } = openPublishPage({ userType: 'standard' });
+
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(REPORT_PAGE));
+      expect(requestsTo(fetchStub, PUBLICATION_PATH)).toHaveLength(0);
+    });
+
+    test("given an author who doesn't own the report then they go to the report's page", async () => {
+      const { navigation } = openPublishPage({ ownReport: null });
+
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith(REPORT_PAGE));
+      expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('the address', () => {
+    test('given a report with a name then the address has its words and follows the title', async () => {
+      await openForm();
+
+      expect(field('Title')).toHaveValue(REPORT_TITLE);
+      expect(field('Address')).toHaveValue(REPORT_ADDRESS);
+      expect(screen.getByText('policyengine.org/us/research/')).toBeInTheDocument();
+      await write('Title', "Utah's credit");
+      expect(field('Address')).toHaveValue('utahs-credit');
+    });
+
+    test('given an address its author wrote then it takes the form of an address, and a new title leaves it', async () => {
+      const { sent } = await openForm();
+
+      await write('Address', 'My Own Page!');
+      await userEvent.tab();
+      expect(field('Address')).toHaveValue('my-own-page');
+      await write('Title', 'Another title');
+      expect(field('Address')).toHaveValue('my-own-page');
+
+      await writeWhatIsNeeded();
+      await press('Publish');
+      await waitFor(() =>
+        expect(sent).toContainEqual({
+          request: PUBLISH,
+          body: expect.objectContaining({ slug: 'my-own-page' }),
+        })
+      );
+    });
+
+    test("given a research post's address, or none, then it can't be published, and the reason shows", async () => {
+      await openForm();
+      await writeWhatIsNeeded();
+
+      await write('Address', POST_ADDRESS);
+      expect(
+        screen.getByText('policyengine.org already has a page at this address.')
+      ).toBeInTheDocument();
+      expect(field('Address')).toBeInvalid();
+      expect(button('Publish')).toBeDisabled();
+
+      await userEvent.clear(field('Address'));
+      expect(screen.getByText('Write an address.')).toBeInTheDocument();
+      expect(button('Publish')).toBeDisabled();
+
+      await write('Address', 'a-free-address');
+      expect(button('Publish')).toBeEnabled();
+    });
+
+    test('given a published page then a new title leaves its address, and only a changed address is sent', async () => {
+      const { sent } = await openForm({ publication: publicationItem() });
+
+      await write('Title', 'Another title');
+      expect(field('Address')).toHaveValue(REPORT_ADDRESS);
+      expect(
+        screen.getByText('Links to the earlier address keep working when you change it.')
+      ).toBeInTheDocument();
+
+      await write('Address', 'a-new-address');
+      await press('Save');
+      await waitFor(() =>
+        expect(sent).toEqual([
+          { request: RENAME, body: { name: 'Another title' } },
+          { request: SAVE, body: { slug: 'a-new-address' } },
+        ])
+      );
+    });
+
+    test('given an address that another page has then API v2’s message shows at the address, until it changes', async () => {
+      const message = `Another published report has the slug ${REPORT_ADDRESS}`;
+      await openForm({
+        answers: { [PUBLISH]: () => jsonResponse(v2ErrorBody(message), 409) },
+      });
+      await writeWhatIsNeeded();
+      await press('Full preview');
+
+      await press('Publish');
+
+      await waitFor(() => expect(field('Address')).toHaveAccessibleDescription(message));
+      expect(field('Address')).toHaveFocus();
+      expect(field('Summary')).toHaveValue('Who gains.');
+      await write('Address', 'another-address');
+      expect(screen.queryByText(message)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('publishing', () => {
+    test('given a summary and an author then "Publish" sends the whole page at the current run', async () => {
+      const { sent } = await openForm();
+      expect(button('Publish')).toBeDisabled();
+      expect(screen.getByText('Write a summary.')).toBeInTheDocument();
+      expect(screen.getByText('Choose at least one author.')).toBeInTheDocument();
+
+      await writeWhatIsNeeded();
+      await press('Tags');
+      await userEvent.click(screen.getByRole('checkbox', { name: 'California' }));
+      await userEvent.click(screen.getByLabelText('Let readers open older versions'));
+      await press('Publish');
+
+      expect(await screen.findByText('Published.')).toBeInTheDocument();
+      expect(sent).toEqual([
+        {
+          request: PUBLISH,
+          body: {
+            run_id: V2_REPORT_RUN_ID,
+            slug: REPORT_ADDRESS,
+            summary: 'Who gains.',
+            author_ids: ['max-ghenis'],
+            tags: ['us-ca'],
+            content: ECONOMY_CARD_KEYS.map((key) => outputBlock(key)),
+            show_past_versions: true,
+          },
+        },
+      ]);
+      expect(screen.getByRole('heading', { name: 'Edit public page' })).toBeInTheDocument();
+      expect(button('Save')).toBeDisabled();
+      expect(screen.getByRole('link', { name: 'Open public page' })).toHaveAttribute(
+        'href',
+        `/us/research/${REPORT_ADDRESS}`
+      );
+    });
+
+    test('given two authors then they are sent in the order they were chosen, and offered by last name', async () => {
+      const { sent } = await openForm();
+      await write('Summary', 'Who gains.');
+      await press('Authors');
+      // Each author's label, in the order the list offers them: by last name.
+      const offered = within(screen.getByRole('group', { name: 'Authors' }))
+        .getAllByText(/, /)
+        .map((label) => label.textContent);
+      expect(offered).toEqual([AUTHOR_LABELS.MAX, AUTHOR_LABELS.NIKHIL]);
+      await userEvent.click(screen.getByRole('checkbox', { name: AUTHOR_LABELS.NIKHIL }));
+      await userEvent.click(screen.getByRole('checkbox', { name: AUTHOR_LABELS.MAX }));
+
+      await press('Publish');
+
+      await waitFor(() =>
+        expect(sent).toEqual([
+          {
+            request: PUBLISH,
+            body: expect.objectContaining({ author_ids: ['nikhil-woodruff', 'max-ghenis'] }),
+          },
+        ])
+      );
+    });
+
+    test('given a new title then it is sent before the page, and the reads that show it are made again', async () => {
+      const { sent, queryClient } = await openForm();
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+      await writeWhatIsNeeded();
+      await write('Title', 'A larger credit');
+
+      await press('Publish');
+
+      await screen.findByText('Published.');
+      expect(sent.map(({ request }) => request)).toEqual([RENAME, PUBLISH]);
+      expect(sent[0].body).toEqual({ name: 'A larger credit' });
+      for (const queryKey of [
+        savedReportQueryKeys.record,
+        savedReportQueryKeys.shared,
+        flagshipReportQueryKeys.all,
+      ]) {
+        expect(invalidate).toHaveBeenCalledWith({ queryKey });
+      }
+    });
+
+    test('given a title saved before a refusal then trying again sends only the page', async () => {
+      const answers: Record<string, () => Response> = {
+        [PUBLISH]: () => jsonResponse(v2ErrorBody('Something went wrong'), 500),
+      };
+      const { sent } = await openForm({ answers });
+      await writeWhatIsNeeded();
+      await write('Title', 'A larger credit');
+      await press('Publish');
+      await screen.findByRole('alert');
+
+      delete answers[PUBLISH];
+      await press('Publish');
+
+      await screen.findByText('Published.');
+      expect(sent.map(({ request }) => request)).toEqual([RENAME, PUBLISH, PUBLISH]);
+    });
+
+    test('given a report without a name then a title is needed first', async () => {
+      await openForm({ ownReport: ownReportItem({ name: null }) });
+      await writeWhatIsNeeded();
+
+      expect(screen.getByText('Write a title.')).toBeInTheDocument();
+      expect(button('Publish')).toBeDisabled();
+      await write('Title', 'A larger credit');
+      expect(button('Publish')).toBeEnabled();
+    });
+
+    test.each([
+      [403, 'Publishing needs the author or admin user type'],
+      [404, 'Saved report not found'],
+      [409, 'Saved report is already published'],
+      [413, 'The page is too large'],
+      [422, 'summary: too long'],
+    ])('given a %i answer then its message shows beside the action', async (code, message) => {
+      await openForm({ answers: { [PUBLISH]: () => jsonResponse(v2ErrorBody(message), code) } });
+      await writeWhatIsNeeded();
+
+      await press('Publish');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(field('Summary')).toHaveValue('Who gains.');
+      expect(button('Publish')).toBeEnabled();
+    });
+  });
+
+  describe('a report that can’t be published yet', () => {
+    test.each([
+      [
+        'is still calculating',
+        [v2RunningEconomyReport()],
+        'The report is still calculating. You can publish it once it has results.',
+      ],
+      [
+        'failed',
+        [
+          v2EconomyReport({
+            status: 'failed',
+            run: v2EconomyRun({ status: 'failed' }),
+            result: null,
+          }),
+        ],
+        "The report's calculation failed. Run it again, then publish it.",
+      ],
+    ])(
+      'given a run that %s then "Publish" is off, with the reason',
+      async (_state, reports, reason) => {
+        await openForm({ reports });
+        await writeWhatIsNeeded();
+
+        expect(screen.getByText(reason)).toBeInTheDocument();
+        expect(button('Publish')).toBeDisabled();
+        expect(
+          screen.getByText('The preview shows once the report has results')
+        ).toBeInTheDocument();
+      }
+    );
+
+    test.each([
+      [
+        'names only an API v1 report',
+        { report_id: null, current_run_id: null, legacy_report_id: 615 },
+        "This report was saved in an older format, which can't be published yet.",
+      ],
+      [
+        'has no current run',
+        { current_run_id: null },
+        'This report has not been calculated yet. Open it to calculate it, then publish it.',
+      ],
+    ])(
+      'given a saved report that %s then it says why, without the form',
+      async (_state, row, reason) => {
+        openPublishPage({ ownReport: ownReportItem(row) });
+
+        expect(await screen.findByText(reason)).toBeInTheDocument();
+        expect(button('Publish')).toBeDisabled();
+        expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
+      }
+    );
+  });
+
+  describe('editing the public page', () => {
+    test('given a change then "Save" sends only the fields that changed', async () => {
+      const { sent } = await openForm({ publication: publicationItem() });
+      expect(button('Save')).toBeDisabled();
+
+      await write('Summary', 'A shorter one.');
+      await press('Save');
+
+      expect(await screen.findByText('Saved.')).toBeInTheDocument();
+      expect(sent).toEqual([{ request: SAVE, body: { summary: 'A shorter one.' } }]);
+      expect(button('Save')).toBeDisabled();
+    });
+
+    test('given only a new title then the public page itself is not sent', async () => {
+      const { sent } = await openForm({ publication: publicationItem() });
+
+      await write('Title', 'A larger credit');
+      await press('Save');
+
+      await screen.findByText('Saved.');
+      expect(sent).toEqual([{ request: RENAME, body: { name: 'A larger credit' } }]);
+    });
+
+    test('given the answer "Cancel" then the page stays, and given "Take down the page" it goes', async () => {
+      const { sent, stored } = await openForm({ publication: publicationItem() });
+
+      await press('Take down the page');
+      await press('Cancel');
+      expect(sent).toEqual([]);
+
+      await press('Take down the page');
+      await press('Take down the page');
+
+      expect(await screen.findByText('The public page is taken down.')).toBeInTheDocument();
+      expect(sent).toEqual([{ request: TAKE_DOWN, body: undefined }]);
+      expect(stored.publication).toBeNull();
+      expect(button('Publish')).toBeEnabled();
+      expect(field('Address')).toHaveValue(REPORT_ADDRESS);
+    });
+  });
+
+  describe('newer results', () => {
+    test('given a newer run that succeeded then the preview stays at the published run until "Use the newer results"', async () => {
+      const { sent } = await openForm(WITH_NEWER_RESULTS);
+
+      const card = await previewedCard('budgetary_impact');
+      expect(card).toHaveAttribute('data-run', V2_REPORT_RUN_ID);
+      expect(card).toHaveAttribute('data-version', V2_REPORT_RUN_ID);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Use the newer results' }));
+
+      await waitFor(async () =>
+        expect(await previewedCard('budgetary_impact')).toHaveAttribute(
+          'data-run',
+          V2_OTHER_REPORT_RUN_ID
+        )
+      );
+      expect(sent).toEqual([
+        { request: USE_NEWER_RESULTS, body: { run_id: V2_OTHER_REPORT_RUN_ID } },
+      ]);
+      expect(
+        screen.queryByRole('button', { name: 'Use the newer results' })
+      ).not.toBeInTheDocument();
+    });
+
+    test('given text written but not saved then using the newer results keeps it', async () => {
+      await openForm(WITH_NEWER_RESULTS);
+      await write('Summary', 'Not saved yet.');
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Use the newer results' }));
+
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: 'Use the newer results' })
+        ).not.toBeInTheDocument()
+      );
+      expect(field('Summary')).toHaveValue('Not saved yet.');
+      expect(button('Save')).toBeEnabled();
+    });
+
+    test.each([
+      ['the current run is the published one', { publication: publicationItem() }],
+      [
+        'the newer run is still calculating',
+        {
+          ...WITH_NEWER_RESULTS,
+          reports: [
+            v2EconomyReport(),
+            v2RunningEconomyReport({
+              run: v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID, status: 'running' }),
+            }),
+          ],
+        },
+      ],
+    ])('given %s then "Use the newer results" doesn’t show', async (_state, options) => {
+      const { queryClient } = await openForm(options);
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      expect(
+        screen.queryByRole('button', { name: 'Use the newer results' })
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('the preview', () => {
+    test("given the author's words then the preview has them, and the owner's own label and description stay out", async () => {
+      await openForm({
+        reports: [v2EconomyReport({ label: 'My label', description: 'My notes' })],
+      });
+      await write('Title', 'A larger credit');
+      await writeWhatIsNeeded();
+
+      expect(
+        await preview().findByRole('heading', { level: 1, name: 'A larger credit' })
+      ).toBeInTheDocument();
+      expect(preview().getByText('Who gains.')).toBeInTheDocument();
+      expect(preview().getAllByRole('link', { name: 'Max Ghenis' })).not.toHaveLength(0);
+      await waitFor(async () =>
+        expect(await previewedCard('budgetary_impact')).toHaveAttribute(
+          'data-label',
+          'A larger credit'
+        )
+      );
+      expect(await previewedCard('budgetary_impact')).toHaveAttribute('data-description', '');
+    });
+
+    test('given the preview then the report the app has read keeps its own label', async () => {
+      const { queryClient } = await openForm({ reports: [v2EconomyReport({ label: 'My label' })] });
+      await previewedCard('budgetary_impact');
+
+      const reads = queryClient.getQueriesData<{ label: string }>({ queryKey: ['v2-report'] });
+      // Reads not sent yet, such as one waiting for the public page, hold nothing.
+      expect(reads.flatMap(([, report]) => (report ? [report.label] : []))).toEqual(['My label']);
+    });
+
+    test('given older versions then the preview lists them only once readers may open them', async () => {
+      const [published] = publicationItem().versions;
+      await openForm({
+        publication: publicationItem({
+          versions: [
+            published,
+            { ...published, run_id: V2_OTHER_REPORT_RUN_ID, published_at: '2026-11-02T15:00:00Z' },
+          ],
+        }),
+      });
+      await previewedCard('budgetary_impact');
+      expect(preview().queryByText('Versions of this page:')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByLabelText('Let readers open older versions'));
+
+      expect(await preview().findByText('Versions of this page:')).toBeInTheDocument();
+    });
+
+    test('given "Full preview" then the form is hidden, and kept', async () => {
+      await openForm();
+      await write('Summary', 'Who gains.');
+
+      await press('Full preview');
+      expect(field('Summary')).not.toBeVisible();
+      await press('Show the form');
+
+      expect(field('Summary')).toBeVisible();
+      expect(field('Summary')).toHaveValue('Who gains.');
+    });
+  });
+
+  describe('leaving and loading', () => {
+    test('given nothing changed then the link back opens the report, and given changes it asks first', async () => {
+      const { navigation } = await openForm();
+      await press('Back to the report');
+      expect(navigation.push).toHaveBeenCalledTimes(1);
+      expect(navigation.push).toHaveBeenCalledWith(REPORT_PAGE);
+
+      await write('Summary', 'Who gains.');
+      await press('Back to the report');
+      await press('Stay here');
+      expect(navigation.push).toHaveBeenCalledTimes(1);
+
+      await press('Back to the report');
+      await press('Leave');
+      expect(navigation.push).toHaveBeenCalledTimes(2);
+    });
+
+    test('given changes not saved then the browser asks before the page closes, and not once they are', async () => {
+      await openForm({ publication: publicationItem() });
+      const closing = () => {
+        const event = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(event);
+        return event;
+      };
+      expect(closing().defaultPrevented).toBe(false);
+
+      await write('Summary', 'Who gains.');
+      expect(closing().defaultPrevented).toBe(true);
+
+      await press('Save');
+      await screen.findByText('Saved.');
+      expect(closing().defaultPrevented).toBe(false);
+    });
+
+    test.each([SHARED_REPORT_PATH, PUBLICATION_PATH, REPORT_PATH])(
+      'given %s can’t be read then the page says so and reads it again when asked',
+      async (path) => {
+        let failing = true;
+        const { fetchStub } = openPublishPage({
+          handlers: undefined,
+          answers: {},
+        });
+        const answer = fetchStub.getMockImplementation()!;
+        fetchStub.mockImplementation(async (input, init) => {
+          const url = input instanceof Request ? input.url : String(input);
+          return failing && new URL(url, 'http://localhost').pathname.endsWith(path)
+            ? jsonResponse(v2ErrorBody('Something went wrong'), 500)
+            : answer(input, init);
+        });
+
+        const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 9000 });
+        failing = false;
+        await userEvent.click(retry);
+
+        expect(await screen.findByLabelText('Title')).toBeInTheDocument();
+      },
+      12_000
+    );
+  });
+});
