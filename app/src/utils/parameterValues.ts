@@ -3,7 +3,7 @@
  * Used by the flagship (v3) Build page, reform editor and reports.
  */
 
-import { countryIds, type CountryId } from '@/libs/countries';
+import { isCountryId } from '@/libs/countries';
 import { formatDate } from '@/utils/dateUtils';
 
 /** Latest value whose start date is not in the future. */
@@ -162,10 +162,6 @@ function formatDateValue(value: unknown, countryId?: string): string | undefined
   }
   const isoDate = `${match[1]}-${match[2]}-${match[3]}`;
   return isCountryId(countryId) ? formatDate(isoDate, 'full-date', countryId) : isoDate;
-}
-
-function isCountryId(countryId: string | undefined): countryId is CountryId {
-  return (countryIds as readonly (string | undefined)[]).includes(countryId);
 }
 
 /**
