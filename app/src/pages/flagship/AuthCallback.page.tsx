@@ -47,8 +47,6 @@ export default function AuthCallbackPage() {
     return (
       <Stack
         style={{
-          maxWidth: 480,
-          margin: '0 auto',
           padding: spacing['3xl'],
           gap: spacing.md,
           alignItems: 'flex-start',

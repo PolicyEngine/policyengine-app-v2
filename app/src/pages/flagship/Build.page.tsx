@@ -148,11 +148,8 @@ export default function BuildPage() {
   };
 
   return (
-    <WorkspaceLayout fill>
+    <WorkspaceLayout>
       <div
-        // Side margins a share of the width at each breakpoint, the content
-        // filling the rest, rather than a column of fixed width.
-        className="tw:sm:px-[2%] tw:md:px-[4%] tw:lg:px-[6%] tw:2xl:px-[8%]"
         style={{
           display: 'flex',
           flexDirection: 'column',

@@ -1180,7 +1180,7 @@ export default function ReformsPage() {
     </Button>
   );
   return (
-    <WorkspaceLayout wide>
+    <WorkspaceLayout>
       <Stack style={{ gap: spacing.lg }}>
         <Stack
           style={{
