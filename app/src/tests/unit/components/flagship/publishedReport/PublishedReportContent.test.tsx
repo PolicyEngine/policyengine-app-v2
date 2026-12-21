@@ -447,6 +447,28 @@ describe('PublishedReportContent', () => {
     expect(screen.queryByText(/a previous version of this report/)).not.toBeInTheDocument();
   });
 
+  test('given a UK report then its heading and details write the date the UK way', () => {
+    renderPage({ country_id: 'uk' });
+
+    expect(screen.getByText('18 December 2026')).toBeInTheDocument();
+    expect(screen.getByText(/Published 18 December 2026\./)).toBeInTheDocument();
+    expect(screen.queryByText(/December 18, 2026/)).not.toBeInTheDocument();
+  });
+
+  test('given an older version of a UK report then its note and version links write dates the UK way', () => {
+    renderItem(publishedReportWithPastVersion({ country_id: 'uk', version: OLDER_VERSION }));
+
+    expect(screen.getByText(/You’re viewing a previous version of this report/)).toHaveTextContent(
+      'You’re viewing a previous version of this report from 2 November 2026. View the latest version here.'
+    );
+    const versions = screen.getByRole('navigation', { name: 'Versions of this page' });
+    expect(within(versions).getByRole('link', { name: /^2 November 2026/ })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(within(versions).getByRole('link', { name: /^18 December 2026/ })).toBeInTheDocument();
+  });
+
   test('given past versions that readers may open then each has a link, as a path', () => {
     renderItem(publishedReportWithPastVersion());
 
