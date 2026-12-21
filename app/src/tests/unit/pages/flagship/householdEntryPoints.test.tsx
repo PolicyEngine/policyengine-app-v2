@@ -6,11 +6,18 @@ import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
 import * as householdEntryPoints from '@/pages/flagship/householdEntryPoints';
 
 /**
- * v3's standalone household report and saved households work only on
- * API v1's v2 routes, so until v3 moves to them nothing a user can
- * reach leads there. These checks keep it so: the change that moves v3
- * changes them on purpose. (A report whose simulations are households
- * still shows "This report cannot open here": see ReportLoadStates.test.tsx.)
+ * App v3's standalone household report and saved households page work only
+ * on API v2, and nothing a user can reach leads there until Build starts
+ * reports from a household and saved households get a page of their own.
+ * These checks keep it so: the changes that add those change them on
+ * purpose. One way in is there already: API v2's report link page opens a
+ * household report's link on the saved household report page, so that page
+ * and the net income result it shows are not on the list below. The
+ * economy report page that link page opens gives the Household tab the
+ * saved household picker, so it alone may import the modules below
+ * (API_V2_ONLY_IMPORTERS). (A report on API v1 whose simulations are
+ * households shows "This report cannot open here": see
+ * ReportLoadStates.test.tsx.)
  */
 
 /** app/src, whether the tests run from the app's directory or the repository's. */
@@ -19,20 +26,31 @@ const APP_SOURCE = existsSync(resolve(process.cwd(), 'src/pages/flagship'))
   : resolve(process.cwd(), 'app/src');
 const CALCULATOR_SOURCE = resolve(APP_SOURCE, '../../calculator-app/src');
 
-/** The modules only the household features use, by the specifier the app imports them with. */
+/**
+ * The modules only the household features use, by the specifier the app
+ * imports them with. The v2 household codec is not one of them: the
+ * household calculations on the v2 routes store households and read their
+ * calculations with it (api/v2Households, libs/flagship/v2HouseholdRun).
+ */
 const UNROUTED_MODULES = [
   '@/pages/flagship/householdEntryPoints',
   '@/pages/flagship/HouseholdReport.page',
   '@/pages/flagship/SavedHouseholds.page',
   '@/components/flagship/household/SaveHouseholdForm',
+  '@/components/flagship/household/SaveHouseholdReportForm',
   '@/components/flagship/household/SavedHouseholdPicker',
   '@/components/flagship/household/SavedHouseholdsList',
   '@/components/flagship/household/savedHouseholdDisplay',
-  '@/components/flagship/household/HouseholdNetIncomeResult',
   '@/hooks/useSavedHouseholds',
   '@/api/savedHouseholdStore',
-  '@/models/household/v2DocumentCodec',
 ];
+
+/**
+ * Modules shown only with V3_API_ROUTES at 'v2' that may import the
+ * household modules: API v2's economy report page, opened only by API v2's
+ * report link page, which gives the Household tab "Add a saved household".
+ */
+const API_V2_ONLY_IMPORTERS = ['@/components/flagship/report/V2EconomyReportPage'];
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -81,7 +99,7 @@ function importsAHouseholdModule(importer: string, source: string): boolean {
   );
 }
 
-describe('household entry points before v3 moves to the v2 routes', () => {
+describe('household entry points before Build starts household reports', () => {
   test('given Build\'s population picker then "A household" is listed, but cannot be chosen', async () => {
     const user = userEvent.setup();
     render(<PopulationPicker value="" onChange={() => {}} regions={[]} countryId="us" />);
@@ -97,6 +115,7 @@ describe('household entry points before v3 moves to the v2 routes', () => {
   test('given the app and calculator sources then only the household modules import one another', () => {
     const importers = [...sourceFiles(APP_SOURCE), ...sourceFiles(CALCULATOR_SOURCE)]
       .filter((path) => !UNROUTED_MODULES.includes(specifierOf(path) ?? ''))
+      .filter((path) => !API_V2_ONLY_IMPORTERS.includes(specifierOf(path) ?? ''))
       .filter((path) => importsAHouseholdModule(path, readFileSync(path, 'utf8')))
       .map((path) => relative(resolve(APP_SOURCE, '../..'), path));
 
@@ -112,11 +131,12 @@ describe('household entry points before v3 moves to the v2 routes', () => {
     expect(importsAHouseholdModule(routedPage, source)).toBe(true);
   });
 
-  test('given the entry points then the report, the saved households page, the picker and the save form are gathered there', () => {
+  test('given the entry points then the report, the saved household report, the saved households page, the picker and the save form are gathered there', () => {
     expect(Object.keys(householdEntryPoints).sort()).toEqual([
       'HouseholdReportPage',
       'SaveHouseholdForm',
       'SavedHouseholdPicker',
+      'SavedHouseholdReportPage',
       'SavedHouseholdsPage',
     ]);
   });

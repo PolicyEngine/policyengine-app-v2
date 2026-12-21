@@ -1,15 +1,17 @@
-Congress changed three federal tax rules that affect charitable gifts from the 2026 tax year on, so the new rules cover what you give by December 31. It enacted them in sections 70424, 70425 and 70111 of the [One Big Beautiful Bill Act](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm) (Public Law 119-21), which President Trump signed on July 4, 2025. [GiveCalc](https://givecalc.org), our free calculator, applies all three, along with state income taxes, and shows what a gift costs you after tax.
+*As of November 30, 2026: we computed this post's examples in GiveCalc with policyengine-us 2.156.4. GiveCalc may give different figures after that date.*
 
-<div style="text-align: center; margin: 24px 0;"><a class="cta-button" href="https://givecalc.org">Try GiveCalc →</a></div>
+Congress changed three federal tax rules that affect charitable gifts from the 2026 tax year on, so the new rules cover what you give by December 31. It enacted them in sections 70424, 70425 and 70111 of the [One Big Beautiful Bill Act](https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm) (Public Law 119-21), which President Trump signed on July 4, 2025. [GiveCalc](https://www.policyengine.org/us/givecalc), our free calculator, applies all three, along with state income taxes, and shows what a gift costs you after tax.
+
+<div style="text-align: center; margin: 24px 0;"><a class="cta-button" href="https://www.policyengine.org/us/givecalc">Try GiveCalc →</a></div>
 
 Each household below lives in Texas, which has no state income tax, so the table shows federal income tax only. Open the links to see the 2026 GiveCalc calculations.
 
 | Household | Gift | Tax saved, 2025 | Tax saved, 2026 |
 | --- | --- | --- | --- |
-| [Single, $75,000 in wages](https://givecalc.org/?amount=1000&income=75000&state=TX&year=2026) | $1,000 | $0 | $220 |
-| [Married filing jointly, $150,000 in wages](https://givecalc.org/?amount=2000&income=150000&married=1&state=TX&year=2026) | $2,000 | $0 | $440 |
-| [Single, $200,000 in wages, itemizes](https://givecalc.org/?amount=10000&income=200000&state=TX&year=2026&mortgage=20000&property_tax=8000) | $10,000 | $2,400 | $2,160 |
-| Single, $1 million in wages | $10,000 more, from [$100,000](https://givecalc.org/?amount=100000&income=1000000&state=TX&year=2026) to [$110,000](https://givecalc.org/?amount=110000&income=1000000&state=TX&year=2026) | $3,700 | $3,500 |
+| [Single, $75,000 in wages](https://www.policyengine.org/us/givecalc?amount=1000&income=75000&state=TX&year=2026) | $1,000 | $0 | $220 |
+| [Married filing jointly, $150,000 in wages](https://www.policyengine.org/us/givecalc?amount=2000&income=150000&married=1&state=TX&year=2026) | $2,000 | $0 | $440 |
+| [Single, $200,000 in wages, itemizes](https://www.policyengine.org/us/givecalc?amount=10000&income=200000&state=TX&year=2026&mortgage=20000&property_tax=8000) | $10,000 | $2,400 | $2,160 |
+| Single, $1 million in wages | $10,000 more, from [$100,000](https://www.policyengine.org/us/givecalc?amount=100000&income=1000000&state=TX&year=2026) to [$110,000](https://www.policyengine.org/us/givecalc?amount=110000&income=1000000&state=TX&year=2026) | $3,700 | $3,500 |
 
 ## Filers who take the standard deduction
 
@@ -29,7 +31,7 @@ For example, we estimate the $1 million earner saves $27,864 by giving $100,000 
 
 ## Giving two years at once
 
-For a 2026 gift, GiveCalc also compares giving it in each of 2026 and 2027 with giving twice as much in 2026 and nothing in 2027. It keeps your income and expenses the same in 2027 and adds a year to each person's age. For example, a [single filer in Texas earning $120,000](https://givecalc.org/?amount=10000&income=120000&state=TX&year=2026&property_tax=6000) pays $6,000 in property tax. If they give $10,000 in each of 2026 and 2027, they take the standard deduction both years, deduct $1,000 of each gift and save $220 a year, $440 in all. If they give $20,000 in 2026 and nothing in 2027, they itemize in 2026, and we estimate they save $2,269 over the two years, $1,829 more. That year, they deduct the gift above the floor along with their property tax and the sales tax we estimate from their income.
+For a 2026 gift, GiveCalc also compares giving it in each of 2026 and 2027 with giving twice as much in 2026 and nothing in 2027. It keeps your income and expenses the same in 2027 and adds a year to each person's age. For example, a [single filer in Texas earning $120,000](https://www.policyengine.org/us/givecalc?amount=10000&income=120000&state=TX&year=2026&property_tax=6000) pays $6,000 in property tax. If they give $10,000 in each of 2026 and 2027, they take the standard deduction both years, deduct $1,000 of each gift and save $220 a year, $440 in all. If they give $20,000 in 2026 and nothing in 2027, they itemize in 2026, and we estimate they save $2,269 over the two years, $1,829 more. That year, they deduct the gift above the floor along with their property tax and the sales tax we estimate from their income.
 
 ## What GiveCalc counts
 
@@ -37,11 +39,11 @@ GiveCalc runs PolicyEngine's open-source model of your household twice, with and
 
 <center><iframe width="560" height="315" src="https://www.youtube.com/embed/zHXum_L1vIk" frameborder="0" allowfullscreen></iframe></center>
 
-[Try GiveCalc](https://givecalc.org) with your own household, or read its [code](https://github.com/PolicyEngine/givecalc).
+[Try GiveCalc](https://www.policyengine.org/us/givecalc) with your own household, or read its [code](https://github.com/PolicyEngine/givecalc).
 
 ## Update
 
-On November 30, 2026, we reran this post's examples with version 2.156.4 of PolicyEngine's US model, which GiveCalc now runs. We first ran them on November 27 with version 2.49.2. We made these changes:
+On November 30, 2026, we reran this post's examples with version 2.156.4 of PolicyEngine's US model, the version GiveCalc ran that day. We first ran them on November 27 with version 2.49.2. We made these changes:
 
 - For the $1 million earner, we updated the estimated savings from $27,978 to $27,864 for a $100,000 gift and from $31,478 to $31,364 for a $110,000 gift. They still save $3,500 on the extra $10,000.
 - For the filer who gives $20,000 in 2026 and nothing in 2027, we updated the estimated two-year savings from $2,314 to $2,269, and the gain over giving $10,000 in each year from $1,874 to $1,829.

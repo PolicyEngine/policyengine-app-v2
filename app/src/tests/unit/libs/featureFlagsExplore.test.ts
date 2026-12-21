@@ -19,23 +19,18 @@ describe('isExploreEnabled', () => {
   });
 
   test('given a deployment that allows the override then localStorage turns it on', () => {
-    vi.stubEnv('VITE_FLAGSHIP_OVERRIDE', 'allow');
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_EXPLORE_OVERRIDE', 'allow');
     setExploreEnabled(true);
 
     expect(isExploreEnabled('us')).toBe(true);
   });
 
   test('given a deployment that does not allow the override then localStorage cannot turn it on', () => {
-    vi.stubEnv('VITE_FLAGSHIP_OVERRIDE', '');
+    vi.stubEnv('DEV', false);
     vi.stubEnv('NODE_ENV', 'production');
     setExploreEnabled(true);
-
-    expect(isExploreEnabled('us')).toBe(false);
-  });
-
-  test('given the v2 app then Explore is off, whatever its own flag says', () => {
-    vi.stubEnv('NEXT_PUBLIC_EXPLORE', 'true');
-    vi.stubEnv('NEXT_PUBLIC_FLAGSHIP_SHELL', 'false');
 
     expect(isExploreEnabled('us')).toBe(false);
   });

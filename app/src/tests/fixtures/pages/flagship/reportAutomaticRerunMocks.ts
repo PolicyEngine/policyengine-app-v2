@@ -22,6 +22,7 @@ import {
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
+import { reportHouseholdRoutes } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import {
   ASSOCIATION_IDS,
   errorResponse,
@@ -43,11 +44,10 @@ export const REMOVED_PARAMETER = 'gov.irs.credits.ctc.refundable.removed_amount'
 /** The versions API v2 runs now: newer than the fixtures' runs. */
 export const NEW_VERSIONS = { country_package_version: '1.430.0', policyengine_version: '4.20.0' };
 export const NEW_VERSIONS_TEXT = 'PolicyEngine.py 4.20.0, policyengine-us 1.430.0';
-/** The cover's line for the stored run, on the fixtures' older versions. */
-export const OLD_LINE =
-  'Calculated with PolicyEngine.py 4.18.11, policyengine-us 1.420.0 on October 29, 2026';
-/** The cover's line for the new run. */
-export const NEW_LINE = `Calculated with ${NEW_VERSIONS_TEXT} on November 26, 2026`;
+/** The cover's details of the stored run, after its place and year, on the fixtures' older .py version. */
+export const OLD_LINE = 'policyengine.py v. 4.18.11 · Calculated Oct. 29, 2026';
+/** The cover's details of the new run. */
+export const NEW_LINE = 'policyengine.py v. 4.20.0 · Calculated Nov. 26, 2026';
 export const NEW_RUN_ID = 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b';
 export const NEW_WINDOW_RUN_ID = 'f2a3b4c5-d6e7-4f8a-9b0c-1d2e3f4a5b6c';
 /** A later re-run's run, after NEW_RUN_ID. */
@@ -194,7 +194,10 @@ export function holdAnswer(): HeldAnswer {
  * A saved report's routes: its shared read, and its owner's read and
  * update, which stores the current run it is sent. A reader who isn't its
  * owner gets no owner's read (`owner: false`). With `failFirstUpdate`, the
- * first update is refused and stores nothing.
+ * first update is refused and stores nothing. With `ownerChoosesRun`, both
+ * reads say its current run changes only when its owner chooses (an
+ * author's or admin's user-report association, a team report, or a
+ * reader's copy of one of those).
  */
 function savedReportRoutes({
   rowId,
@@ -202,17 +205,26 @@ function savedReportRoutes({
   currentRunId,
   owner = true,
   failFirstUpdate = false,
+  ownerChoosesRun,
 }: {
   rowId: string;
   reportId: string;
   currentRunId: string | null;
   owner?: boolean;
   failFirstUpdate?: boolean;
+  ownerChoosesRun?: boolean;
 }): Record<string, RouteHandler> {
   let storedRunId = currentRunId;
   let updatesToRefuse = failFirstUpdate ? 1 : 0;
-  const row = () => ({ report_id: reportId, current_run_id: storedRunId, legacy_report_id: null });
+  const row = () => ({
+    report_id: reportId,
+    current_run_id: storedRunId,
+    legacy_report_id: null,
+    ...(ownerChoosesRun === undefined ? {} : { owner_chooses_run: ownerChoosesRun }),
+  });
   return {
+    // The households on its Household tab, read as a re-run starts: none.
+    ...reportHouseholdRoutes({ userReportId: rowId }),
     [sharedReportPath(rowId)]: () =>
       jsonResponse(v2ItemEnvelope(sharedReportItem({ id: rowId, ...row() }))),
     [savedReportPath(rowId)]: async (_url, request) => {
@@ -240,6 +252,8 @@ function savedReportRoutes({
  * that run as the newest, and its re-run, whose answer (a report, or a
  * Response for an error) may come later. The saved report's current run
  * is the fixtures' run, unless `currentRunId` says otherwise (null: none).
+ * `ownerChoosesRun` is the saved report's `owner_chooses_run`; left out,
+ * its reads leave it out.
  */
 export function reportRoutes({
   currentRead,
@@ -248,6 +262,7 @@ export function reportRoutes({
   owner,
   currentRunId = V2_REPORT_RUN_ID,
   failFirstUpdate,
+  ownerChoosesRun,
 }: {
   currentRead: () => unknown;
   readByRun?: Record<string, () => unknown>;
@@ -255,6 +270,7 @@ export function reportRoutes({
   owner?: boolean;
   currentRunId?: string | null;
   failFirstUpdate?: boolean;
+  ownerChoosesRun?: boolean;
 }): Record<string, RouteHandler> {
   const reads: Record<string, () => unknown> = { [V2_REPORT_RUN_ID]: currentRead, ...readByRun };
   return {
@@ -264,6 +280,7 @@ export function reportRoutes({
       currentRunId,
       owner,
       failFirstUpdate,
+      ownerChoosesRun,
     }),
     [reportPath(V2_ECONOMY_REPORT_ID)]: async (url) => {
       const runId = url.searchParams.get('run_id');
@@ -410,7 +427,7 @@ export function windowRoutes({
 type FetchStub = ReturnType<typeof stubPublicApiFetch>;
 
 /** The requests the stub received with this method, in order. */
-const requestsWithMethod = (fetchStub: FetchStub, method: string) =>
+export const requestsWithMethod = (fetchStub: FetchStub, method: string) =>
   fetchStub.mock.calls
     .map(([input, init]) =>
       input instanceof Request

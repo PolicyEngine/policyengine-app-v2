@@ -1,16 +1,29 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { hasUKLocalAreaImpacts } from '@/adapters/societyWideOutputNormalizer';
 import { outputServesLocalAreaBreakdowns } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import type { BillChange } from '@/api/billFeed';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
+import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
+import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
-import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
+import HouseholdImpactSection, {
+  type ReportHouseholdsSource,
+} from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
-import ReportChanges from '@/components/flagship/report/ReportChanges';
+import {
+  OVERVIEW_SECTION,
+  PYTHON_CODE_SECTION,
+  ReportRunHistorySection,
+  ReportSectionHeading,
+  ReportTabList,
+  ReportTabPanel,
+  RUN_HISTORY_SECTION,
+  useReportTabs,
+} from '@/components/flagship/report/ReportTabs';
 import ReportValidation from '@/components/flagship/report/ReportValidation';
 import UKLocalAreaAutoStart from '@/components/flagship/report/UKLocalAreaAutoStart';
 import UKLocalAreaMaps from '@/components/flagship/report/UKLocalAreaMaps';
@@ -24,30 +37,45 @@ import ReportContents, {
 } from '@/components/flagship/ReportContents';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import type { ModelTrackRecord } from '@/components/flagship/ValidationPanel';
-import { Stack, Tabs, TabsContent, TabsList, TabsTrigger, Text, Title } from '@/components/ui';
+import { Stack, Tabs, Text, Title } from '@/components/ui';
 import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { useV2ShownReport } from '@/contexts/V2ShownReportContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useReportTabHistory } from '@/hooks/useReportTabHistory';
+import { REPORT_OVERVIEW_TAB } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
+import { canShowCongressionalDistrictImpactCard } from '@/libs/flagship/districtOutcomes';
 import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
-import { canShowCongressionalDistrictImpactCard } from '@/pages/report-output/MigrationSubPage';
 import { regionKindOf, trackReportTabViewed } from '@/utils/analytics';
 import { isUKLocalLevelRegion } from '@/utils/geographyUtils';
 import { isSocietyWideReportNoOp } from '@/utils/isSocietyWideReportNoOp';
 
 const SECTIONS = [
-  { id: 'policy', label: 'Overview' },
+  OVERVIEW_SECTION,
   { id: 'economy', label: 'Economic impacts' },
   { id: 'districts', label: 'Districts' },
   { id: 'household', label: 'Household' },
   { id: 'validation', label: 'Validation' },
 ];
+
+/**
+ * The cover's padding, the same on every side, and the gap between its title
+ * and details and its actions: the actions sit as far from the details as
+ * from the bottom and left edges.
+ */
+const COVER_PADDING = spacing['2xl'];
+/**
+ * The least height of the cover's actions' row: a small Button's (its
+ * `tw:h-8`), as every state of ReportCopyButton is (its tests check the
+ * size). The row keeps it when empty, so a cover is as tall without its
+ * actions as with a button alone, and nothing under it moves when the
+ * button appears. A message under the button makes the row taller.
+ */
+const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
 
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
@@ -88,28 +116,19 @@ const US_DISTRICTS_COMPUTE_CARD_COPY: DistrictsCardCopy = {
   preview:
     'Compare income changes across districts on a map. Each state’s districts come from a run on its own data, which takes a few minutes.',
 };
-
-function SectionHeading({ id, title }: { id: string; title: string }) {
-  return (
-    <Title
-      id={id}
-      order={2}
-      style={{
-        margin: 0,
-        fontSize: typography.fontSize.xl,
-        scrollMarginTop: 96,
-      }}
-    >
-      {title}
-    </Title>
-  );
-}
+/**
+ * The same card on the API v2 routes, where the Districts tab asks for
+ * each state's report when it opens, and nothing calculates before.
+ */
+const US_DISTRICTS_ON_OPEN_CARD_COPY: DistrictsCardCopy = {
+  ...US_DISTRICTS_COMPUTE_CARD_COPY,
+  preview:
+    'Compare income changes across districts on a map. Each state’s districts calculate on its own data when you open the tab, in a few minutes.',
+};
 
 export interface ReportViewProps {
-  /** The reform's name, for the adjust panel. */
+  /** The report's name: the cover's heading, and the adjust panel's name for it. */
   title: string;
-  /** The cover heading; defaults to the title. */
-  heading?: string;
   /** How the reform came about, e.g. "Hand-built"; carried to the adjust panel's runs. */
   sourceNote: string;
   /**
@@ -148,6 +167,11 @@ export interface ReportViewProps {
   /** What the results are compared with, by name; current law when unset. */
   customBaselineLabel?: string | null;
   /**
+   * What that saved reform changes, against current law: the changes
+   * card shows its values in a column of their own, under its name.
+   */
+  baselineProvisions?: RunReportProvision[];
+  /**
    * The baseline policy could not be loaded: the adjust panel cannot
    * recompute against it.
    */
@@ -164,6 +188,11 @@ export interface ReportViewProps {
   region?: string;
   reformPolicyId?: string;
   baselinePolicyId?: string;
+  /**
+   * On API v2, where the Household tab's households are saved and listed:
+   * the report's saved report and dynamic. Absent, nothing is saved.
+   */
+  savedHouseholds?: ReportHouseholdsSource;
   /** Full society-wide results; null while they calculate. */
   output: SocietyWideReportOutput | null;
   /** Headline numbers shown before `output` arrives, e.g. a bill's stored estimates. */
@@ -179,16 +208,47 @@ export interface ReportViewProps {
   overviewLead?: ReactNode;
   /** Above the section tabs: which year the results show, for a budget window. */
   yearSwitcher?: ReactNode;
-  /** In place of the section tabs, e.g. a budget window's all-years view. */
+  /**
+   * In place of the sections, e.g. a budget window's all-years view: alone,
+   * or, with `pythonCode` or `runHistory`, in an Overview tab beside the
+   * Python or Run history tab.
+   */
   sectionsOverride?: ReactNode;
   /** The cover's year as written, when it differs from `year` (a window's span). */
   coverYear?: string;
   /** Content below the overview's section cards, e.g. data provenance. */
   overviewFooter?: ReactNode;
-  /** Under the cover's heading and population, e.g. the versions of the model that ran. */
-  coverDetails?: ReactNode;
+  /**
+   * The shown run's details, after the population and year on the cover's
+   * line, each after an interpunct: its .py version and the day it was
+   * calculated (runDetailsParts). That line shows only with a
+   * populationLabel.
+   */
+  coverRunDetails?: readonly string[];
+  /**
+   * Python code that calculates the report (PythonCodeBlock), in a "Python"
+   * tab after the other sections and before "Run history", also beside a
+   * view in their place (`sectionsOverride`). Without it the report has no
+   * such tab, and an address naming it opens the Overview.
+   */
+  pythonCode?: ReactNode;
+  /**
+   * The report's runs (ReportRunHistory), in a "Run history" tab after the
+   * other sections. Without it the report has no such tab, and an address
+   * naming it opens the Overview.
+   */
+  runHistory?: ReactNode;
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
+  /**
+   * In the cover's bottom row, under its title and every detail, e.g. a
+   * reader's "Save to my reports": in the bottom left corner, as far from
+   * the details as from the bottom and left edges. The row is there, at least
+   * a small button's height, with or without them. Text in it outside its
+   * buttons, such as a message under a button, should be trimmed to its
+   * letters (TRIMMED_TO_LETTERS), as the cover's own is.
+   */
+  coverActions?: ReactNode;
   calibration: CalibrationMatches | null | undefined;
   calibrationPin?: CalibrationPin;
   trackRecord: ModelTrackRecord;
@@ -208,7 +268,6 @@ export interface ReportViewProps {
  */
 export default function ReportView({
   title,
-  heading = title,
   sourceNote,
   populationLabel,
   budgetWindow,
@@ -220,6 +279,7 @@ export default function ReportView({
   priorLawBaseline = false,
   provisionsLoading = false,
   customBaselineLabel,
+  baselineProvisions,
   baselineUnknown = false,
   baseline,
   runsBlocked = false,
@@ -227,6 +287,7 @@ export default function ReportView({
   region,
   reformPolicyId,
   baselinePolicyId,
+  savedHouseholds,
   output,
   storedMetrics,
   storedMetricsNote,
@@ -238,46 +299,63 @@ export default function ReportView({
   sectionsOverride,
   coverYear,
   overviewFooter,
-  coverDetails,
+  coverRunDetails,
+  pythonCode,
+  runHistory,
   notice,
+  coverActions,
   calibration,
   calibrationPin,
   trackRecord,
   externalEstimates,
   externalEstimatesNote,
 }: ReportViewProps) {
-  // A v2 report's nationwide districts come from no state's run (see CongressionalDistrictSection).
   const calculationRoutes = useReportCalculationRoutes();
+  // The saved reform the results are compared with, when it changes anything.
+  const comparedProvisions =
+    customBaselineLabel && baselineProvisions && baselineProvisions.length > 0
+      ? baselineProvisions
+      : undefined;
   const countryId = useCurrentCountry();
   // On the API v2 routes the Local areas tab finds or creates the
   // report's local-area report when it opens: nothing starts before
   // (UKLocalAreaAutoStart starts nothing on them).
   const localAreasOnOpen = calculationRoutes === 'v2';
-  // A national run on older versions gets no local areas until it is run
-  // again, so the card promises none.
+  // A national run on older versions gets no local areas or state
+  // districts until it is run again, so the card promises none.
   const shownV2Report = useV2ShownReport()?.report;
-  const localAreasNeedRerun =
+  const shownRunOutOfDate =
     !!shownV2Report && isRunOutOfDate(shownV2Report.run, shownV2Report.current_versions);
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
-  const sections = SECTIONS.filter(
-    (section) => section.id !== 'districts' || showDistrictsSection
-  ).map((section) =>
-    isUK && section.id === 'districts' ? { ...section, label: UK_DISTRICTS_TAB_LABEL } : section
-  );
+  // A view in place of the sections shows as the Overview, which is
+  // then the only section beside the Python code and the run history.
+  const sections = [
+    ...(sectionsOverride
+      ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
+      : SECTIONS.filter((section) => section.id !== 'districts' || showDistrictsSection).map(
+          (section) =>
+            isUK && section.id === 'districts'
+              ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
+              : section
+        )),
+    ...(pythonCode ? [PYTHON_CODE_SECTION] : []),
+    ...(runHistory ? [RUN_HISTORY_SECTION] : []),
+  ];
   // The open section is in the URL, so Back and Forward move between the
-  // sections opened. One this report doesn't have opens the Overview.
-  const { activeTab, openTab } = useReportTabHistory(sections.map((section) => section.id));
-  const [visitedTabs, setVisitedTabs] = useState(() => new Set([activeTab]));
-  // A section opened by the URL (Back, Forward or a link) draws its
-  // content like one opened by a click, and keeps it.
-  useEffect(() => {
-    setVisitedTabs((visited) =>
-      visited.has(activeTab) ? visited : new Set([...visited, activeTab])
-    );
-  }, [activeTab]);
+  // sections opened. One this report doesn't have opens the Overview. Each
+  // tab opened is sent to analytics, once per opening.
+  const reportTabs = useReportTabs(sections, {
+    onOpened: (section) =>
+      trackReportTabViewed({
+        countryId,
+        tab: section,
+        regionKind: regionKindOf(region, countryId),
+      }),
+  });
+  const { activeTab, selectTab, markTabFocused } = reportTabs;
   // What to bring into view once a section opened from the overview shows.
   // The URL can update after the click's frame, so this waits for the tab.
   const [pendingReveal, setPendingReveal] = useState<{
@@ -290,30 +368,6 @@ export default function ReportView({
       pendingReveal.reveal();
     }
   }, [pendingReveal, activeTab]);
-  // Radix Tabs opens the tab that takes focus, which is how the arrow,
-  // Home and End keys move between tabs. A click opens its tab on press,
-  // before focus arrives, so a tab opening on focus was reached by keyboard.
-  const openingOnFocusRef = useRef(false);
-  function markTabFocused() {
-    openingOnFocusRef.current = true;
-    // Radix opens the tab in the same focus event, right after this.
-    queueMicrotask(() => {
-      openingOnFocusRef.current = false;
-    });
-  }
-  function selectTab(section: string) {
-    const keyboardMove = openingOnFocusRef.current;
-    openingOnFocusRef.current = false;
-    // Sent per tab opened, from the click: the open tab again sends
-    // nothing and adds no history entry.
-    if (openTab(section, { keyboardMove })) {
-      trackReportTabViewed({
-        countryId,
-        tab: section,
-        regionKind: regionKindOf(region, countryId),
-      });
-    }
-  }
   /** The Economic impacts tab, at its Budget window section. */
   function openBudgetWindow() {
     setPendingReveal({
@@ -364,19 +418,15 @@ export default function ReportView({
 
   // One heading for the household tab's states that draw one: waiting for
   // the variables, the section itself, and the policies not known yet.
-  const householdHeading = <SectionHeading id="household" title="Household" />;
+  const householdHeading = <ReportSectionHeading id="household" title="Household" />;
   const tabPanel = (id: string, content: ReactNode) => (
-    <TabsContent
-      value={id}
-      forceMount
-      hidden={activeTab !== id}
-      // Shown again, a section fades in rather than snapping into place.
-      className="tw:motion-safe:fade-in-soft"
-      style={{ display: activeTab === id ? undefined : 'none' }}
-    >
-      {(visitedTabs.has(id) || activeTab === id) && content}
-    </TabsContent>
+    <ReportTabPanel id={id} tabs={reportTabs}>
+      {content}
+    </ReportTabPanel>
   );
+  // The report's own sections, drawn only when no view is in their place.
+  const sectionPanel = (id: string, content: ReactNode) =>
+    sectionsOverride ? null : tabPanel(id, content);
 
   return (
     <div style={{ width: '100%', minWidth: 0 }}>
@@ -390,38 +440,55 @@ export default function ReportView({
       >
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
+            {/*
+              The title and each detail clustered 8px apart in one column, each
+              trimmed to its letters so the 8px is the space between them, then
+              the actions' row in the bottom left corner: as tall as the
+              actions, and never less than a small button, so the row keeps
+              that height when it's empty. A detail that's missing leaves no
+              gap.
+            */}
             <header
               style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: spacing.xl,
+                display: 'grid',
+                gridTemplateRows: `1fr minmax(${COVER_ACTIONS_MIN_HEIGHT}, min-content)`,
+                rowGap: COVER_PADDING,
                 borderRadius: spacing.radius.feature,
-                padding: `${spacing['4xl']} ${spacing['2xl']}`,
+                padding: COVER_PADDING,
                 background: `linear-gradient(105deg, ${colors.primary[900]} 0%, ${colors.primary[800]} 55%, ${colors.primary[700]} 100%)`,
               }}
             >
-              <Title
-                order={1}
+              <div
                 style={{
-                  margin: 0,
-                  maxWidth: '32ch',
-                  color: colors.text.inverse,
-                  fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
-                  lineHeight: typography.lineHeight.tight,
-                  letterSpacing: '-0.035em',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignContent: 'space-around',
+                  gap: spacing.sm,
                 }}
               >
-                {heading}
-              </Title>
-              <Stack style={{ gap: spacing.sm }}>
+                <Title
+                  order={1}
+                  style={{
+                    ...TRIMMED_TO_LETTERS,
+                    margin: 0,
+                    maxWidth: '32ch',
+                    color: colors.text.inverse,
+                    fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
+                    lineHeight: typography.lineHeight.tight,
+                    letterSpacing: '-0.035em',
+                  }}
+                >
+                  {title}
+                </Title>
                 {customBaselineLabel && (
-                  <Text style={{ margin: 0, color: colors.primary[100] }}>
+                  <Text style={{ ...TRIMMED_TO_LETTERS, margin: 0, color: colors.primary[100] }}>
                     Compared with {customBaselineLabel}
                   </Text>
                 )}
                 {populationLabel && (
                   <Text
                     style={{
+                      ...TRIMMED_TO_LETTERS,
                       margin: 0,
                       color: colors.primary[100],
                       fontSize: typography.fontSize.sm,
@@ -430,11 +497,18 @@ export default function ReportView({
                     {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
                       .filter(Boolean)
                       .join(' · ')}
+                    {coverRunDetails && coverRunDetails.length > 0 && (
+                      <>
+                        {' · '}
+                        <span>{coverRunDetails.join(' · ')}</span>
+                      </>
+                    )}
                   </Text>
                 )}
                 {isUK && (
                   <Text
                     style={{
+                      ...TRIMMED_TO_LETTERS,
                       margin: 0,
                       color: colors.primary[100],
                       fontSize: typography.fontSize.xs,
@@ -443,44 +517,21 @@ export default function ReportView({
                     {UK_FISCAL_YEAR_NOTE}
                   </Text>
                 )}
-                {coverDetails}
-              </Stack>
+              </div>
+              {coverActions && <div>{coverActions}</div>}
             </header>
 
             {notice}
 
             {yearSwitcher}
 
-            {sectionsOverride ?? (
+            {sectionsOverride && !pythonCode && !runHistory ? (
+              sectionsOverride
+            ) : (
               <Tabs value={activeTab} onValueChange={selectTab} style={{ gap: spacing.xl }}>
-                <TabsList
-                  aria-label="Report sections"
-                  variant="line"
-                  style={{
-                    flexWrap: 'wrap',
-                    height: 'auto',
-                    width: '100%',
-                    justifyContent: 'flex-start',
-                    borderBottom: `1px solid ${colors.border.light}`,
-                    paddingBottom: spacing.sm,
-                  }}
-                >
-                  {sections.map((section) => (
-                    <TabsTrigger
-                      key={section.id}
-                      value={section.id}
-                      onFocus={markTabFocused}
-                      style={{
-                        flex: '0 0 auto',
-                        padding: `${spacing.sm} ${spacing.md}`,
-                        fontSize: typography.fontSize.sm,
-                      }}
-                    >
-                      {section.label}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-                {tabPanel(
+                <ReportTabList sections={sections} onTabFocus={markTabFocused} />
+                {sectionsOverride && tabPanel(REPORT_OVERVIEW_TAB, sectionsOverride)}
+                {sectionPanel(
                   'policy',
                   <Stack style={{ gap: spacing.xl }}>
                     {/* Said first, before a page of results that all read "no change". */}
@@ -492,12 +543,26 @@ export default function ReportView({
                       />
                     )}
                     {overviewLead}
-                    <ReportChanges
-                      provisions={provisions}
-                      changes={changes}
+                    <PolicyValuesTable
+                      title="Policy changes"
+                      columns={
+                        comparedProvisions
+                          ? [
+                              {
+                                ...provisionsColumn(comparedProvisions, customBaselineLabel!),
+                                comparedWith: true,
+                              },
+                              provisionsColumn(provisions, 'After'),
+                            ]
+                          : [provisionsColumn(provisions, 'After')]
+                      }
+                      recorded={
+                        comparedProvisions ? [...comparedProvisions, ...provisions] : provisions
+                      }
+                      billChanges={changes}
                       priorLawBaseline={priorLawBaseline}
-                      loading={provisionsLoading}
-                      beforeLabel={customBaselineLabel ? 'Current law' : undefined}
+                      currentLawHeading={priorLawBaseline ? 'Before the bill' : undefined}
+                      status={provisionsLoading ? 'loading' : 'ready'}
                     />
                     <ReportContents
                       metrics={metrics}
@@ -508,7 +573,7 @@ export default function ReportView({
                           ? output && !runsBlocked && !hasUKLocalAreaImpacts(output)
                             ? // API v2 results name no .py version: their tab finds or creates the areas.
                               localAreasOnOpen
-                              ? localAreasNeedRerun
+                              ? shownRunOutOfDate
                                 ? UK_DISTRICTS_CARD_COPY
                                 : UK_DISTRICTS_ON_OPEN_CARD_COPY
                               : outputServesLocalAreaBreakdowns(output)
@@ -517,9 +582,13 @@ export default function ReportView({
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
                               showUSDistricts &&
-                              calculationRoutes === 'v1' &&
                               congressionalDistrictScope(region) === 'nationwide'
-                            ? US_DISTRICTS_COMPUTE_CARD_COPY
+                            ? calculationRoutes === 'v1'
+                              ? US_DISTRICTS_COMPUTE_CARD_COPY
+                              : // On an API v2 report page the tab asks for each state's report when it opens.
+                                shownV2Report && !shownRunOutOfDate
+                                ? US_DISTRICTS_ON_OPEN_CARD_COPY
+                                : undefined
                             : undefined
                       }
                       showDistricts={showDistrictsSection}
@@ -540,16 +609,21 @@ export default function ReportView({
                   </Stack>
                 )}
                 {/* On the API v1 routes the local-area run starts with the results, not when its tab opens; never when blocked. On the API v2 routes it starts nothing: the Local areas tab finds or creates the local-area report when it opens. */}
-                {output && isUK && showDistrictsSection && !showUSDistricts && !runsBlocked && (
-                  <UKLocalAreaAutoStart
-                    output={output}
-                    region={region}
-                    year={year}
-                    reformPolicyId={reformPolicyId}
-                    baselinePolicyId={baselinePolicyId}
-                  />
-                )}
-                {tabPanel(
+                {!sectionsOverride &&
+                  output &&
+                  isUK &&
+                  showDistrictsSection &&
+                  !showUSDistricts &&
+                  !runsBlocked && (
+                    <UKLocalAreaAutoStart
+                      output={output}
+                      region={region}
+                      year={year}
+                      reformPolicyId={reformPolicyId}
+                      baselinePolicyId={baselinePolicyId}
+                    />
+                  )}
+                {sectionPanel(
                   'economy',
                   <Stack style={{ gap: spacing.md }}>
                     {output ? <EconomicImpactCharts output={output} /> : economyPending}
@@ -566,10 +640,10 @@ export default function ReportView({
                   </Stack>
                 )}
                 {showDistrictsSection &&
-                  tabPanel(
+                  sectionPanel(
                     'districts',
                     <Stack style={{ gap: spacing.md }}>
-                      <SectionHeading
+                      <ReportSectionHeading
                         id="districts"
                         title={isUK ? UK_DISTRICTS_HEADING : 'Districts'}
                       />
@@ -581,7 +655,10 @@ export default function ReportView({
                           year={year}
                           region={region}
                         >
-                          <CongressionalDistrictSection output={output} />
+                          <CongressionalDistrictSection
+                            output={output}
+                            open={activeTab === 'districts'}
+                          />
                         </CongressionalDistrictDataProvider>
                       )}
                       {/* Blocked, the maps show what the stored results hold, with no breakdown to run. */}
@@ -621,7 +698,7 @@ export default function ReportView({
                       )}
                     </Stack>
                   )}
-                {tabPanel(
+                {sectionPanel(
                   'household',
                   <Stack style={{ gap: spacing.md }}>
                     {/* A household runs on the report's own policies, once they exist. */}
@@ -652,6 +729,7 @@ export default function ReportView({
                           reformPolicyId={reformPolicyId}
                           reformPaths={provisions.map((provision) => provision.path)}
                           reformChangesNothing={!!output && isSocietyWideReportNoOp(output)}
+                          savedHouseholds={savedHouseholds}
                         />
                       </V3VariablesGate>
                     ) : (
@@ -667,10 +745,10 @@ export default function ReportView({
                     )}
                   </Stack>
                 )}
-                {tabPanel(
+                {sectionPanel(
                   'validation',
                   <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
-                    <SectionHeading id="validation" title="Validation" />
+                    <ReportSectionHeading id="validation" title="Validation" />
                     <ReportValidation
                       countryId={countryId}
                       paths={provisions.map((p) => p.path)}
@@ -684,6 +762,22 @@ export default function ReportView({
                     />
                   </Stack>
                 )}
+                {pythonCode &&
+                  tabPanel(
+                    PYTHON_CODE_SECTION.id,
+                    <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
+                      <ReportSectionHeading
+                        id={PYTHON_CODE_SECTION.id}
+                        title={PYTHON_CODE_SECTION.label}
+                      />
+                      {pythonCode}
+                    </Stack>
+                  )}
+                {runHistory &&
+                  tabPanel(
+                    RUN_HISTORY_SECTION.id,
+                    <ReportRunHistorySection>{runHistory}</ReportRunHistorySection>
+                  )}
               </Tabs>
             )}
           </Stack>

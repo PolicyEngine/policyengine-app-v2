@@ -219,7 +219,7 @@ export const DELETE_FAILED_MESSAGE = (status: number, detail: string) =>
   `Economy DELETE failed (${status}): ${detail}`;
 
 // Mock US report output
-export const mockUSReportOutput: ReportOutputSocietyWideUS = {
+const mockUSReportOutput: ReportOutputSocietyWideUS = {
   budget: {
     baseline_net_income: 1000000,
     benefit_spending_impact: -50000,

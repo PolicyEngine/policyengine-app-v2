@@ -1,13 +1,13 @@
 /**
- * The app v3 pages: Explore, Build, Reforms, a report and a bill report (and the
- * Ask redirect), under a country (`/us/build`, `/uk/report/bill/abc`).
- * With the flagship flag on, the shell also hosts the legacy v2 pages
- * (`/us/report-output/…`, `/us/reports`, `/us/policies` …); those are not
- * v3 pages and keep their own layout.
+ * The app v3 pages: Explore, Build, Reforms, a report and a bill report
+ * (and the paused Ask page's address), under a country (`/us/build`,
+ * `/uk/report/bill/abc`). The workspace's account, administration,
+ * invitation and sign-in callback pages are not among them, and
+ * FlagshipShell gives those another layout.
  */
 const FLAGSHIP_PAGE_PATH = /^\/[^/]+\/(?:explore|build|reforms|ask|report\/[^/]+)(?:[/?#]|$)/;
 
-/** Whether `pathname` is an app v3 page. */
+/** Whether `pathname` is one of those pages. */
 export function isFlagshipPagePath(pathname: string): boolean {
   return FLAGSHIP_PAGE_PATH.test(pathname);
 }

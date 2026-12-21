@@ -1,10 +1,12 @@
 import type { CountryId } from '@/libs/countries';
 import { Household } from '@/models/Household';
 import type {
+  V1HouseholdCreateEnvelope,
   V1HouseholdData,
   V1HouseholdGroupData,
   V1HouseholdPersonData,
 } from '@/models/household/v1Types';
+import type { HouseholdCalculationData } from '@/types/calculation/household';
 import type { SPMSelection } from '@/types/spm';
 import type {
   V2HouseholdCreateBody,
@@ -196,12 +198,75 @@ export function v1DataFromV2Document(
   return { data, ...(spm ? { spm } : {}) };
 }
 
+/**
+ * A household as `/v2/household-calculations` calculated it, named as the
+ * v1 household routes name it: the calculation answers with the situation
+ * the country model took, whose people and groups are named by their
+ * record IDs ("person-1"), so each takes its record's v1 name (else its
+ * ID) from the stored document, and so does each group's list of members.
+ * Collections the document does not hold (such as axes) pass through.
+ */
+export function householdDataFromV2Calculation(
+  countryId: string,
+  document: V2HouseholdDocument,
+  situation: Record<string, unknown>
+): HouseholdCalculationData {
+  const collections = collectionsFor(countryId);
+  const nameOf = (record: V2HouseholdEntityRecord) => record.source_name ?? record.id;
+  const personNames = new Map(document.people.map((person) => [person.id, nameOf(person)]));
+  const personName = (id: string) => {
+    const name = personNames.get(id);
+    if (name === undefined) {
+      throw new V2HouseholdDocumentError(`The calculation names ${id}, who is not a person.`);
+    }
+    return name;
+  };
+  const groupsByCollection: V2DocumentCollections = document;
+  const renamed: Record<string, unknown> = { ...situation };
+  const people = (situation.people ?? {}) as Record<string, unknown>;
+  renamed.people = Object.fromEntries(
+    Object.entries(people).map(([id, values]) => [personName(id), values])
+  );
+  for (const [collection, v1Name] of collections) {
+    const groups = situation[v1Name] as Record<string, Record<string, unknown>> | undefined;
+    if (!groups) {
+      continue;
+    }
+    const groupNames = new Map(
+      (groupsByCollection[collection] ?? []).map((group) => [group.id, nameOf(group)])
+    );
+    renamed[v1Name] = Object.fromEntries(
+      Object.entries(groups).map(([id, group]) => {
+        const name = groupNames.get(id);
+        if (name === undefined) {
+          throw new V2HouseholdDocumentError(
+            `The calculation names ${id}, which is not a ${COLLECTION_NOUNS[collection]} of the household.`
+          );
+        }
+        const members = Array.isArray(group.members) ? group.members.map(String) : [];
+        return [name, { ...group, members: members.map(personName) }];
+      })
+    );
+  }
+  return renamed as unknown as HouseholdCalculationData;
+}
+
 /** What `POST /v2/households` takes for a household: its content, in its year, without its label. */
 export function householdToV2CreateBody(household: Household): V2HouseholdCreateBody {
-  const countryId = household.countryId;
+  return v2CreateBodyFromV1Payload(household.toV1CreationPayload(), household.year);
+}
+
+/**
+ * What `POST /v2/households` takes for a household as it is sent in its v1
+ * form (which may carry more than the household model, such as a UK
+ * household's claimant and partner roles), in the household's year.
+ */
+export function v2CreateBodyFromV1Payload(
+  payload: V1HouseholdCreateEnvelope,
+  year: number | null
+): V2HouseholdCreateBody {
+  const countryId = payload.country_id;
   collectionsFor(countryId);
-  const payload = household.toV1CreationPayload();
-  const year = household.year;
   if (year === null || !Number.isInteger(year)) {
     throw new V2HouseholdDocumentError('The household has no year to save it in.');
   }
@@ -226,17 +291,61 @@ function sortedKeyJson(value: unknown): string {
 }
 
 /**
- * Whether two households would be the same stored household: compared as
- * `POST /v2/households` takes them, whatever their ids, labels and the
- * order of their people, groups and inputs. A household read back from
- * API v1 lists its groups in name order, so it can differ in order
- * alone from the same household as the builder holds it.
+ * A household as `POST /v2/households` takes it, except that each geography
+ * id stays as the household holds it instead of becoming the code saving
+ * sends. It never refuses a geography id, so a household that holds one as 0
+ * can still be compared.
+ */
+function createBodyAsHeld(household: Household): V2HouseholdCreateBody {
+  return v2CreateBodyFromV1Payload(
+    household.toV1CreationPayload({ geographyIdsAsHeld: true }),
+    household.year
+  );
+}
+
+/**
+ * Whether the first household has no content to save over the second, a
+ * stored household, whatever their ids, labels and the order of their
+ * people, groups and inputs. It has none when it holds the stored
+ * household's values, geography ids included, so an unedited household needs
+ * no saving even when saving would send one of its geography ids as a code
+ * or could not send it. It also has none when saving it, as
+ * `POST /v2/households` takes it, would store the stored household as that
+ * household holds its values. A household that v2 cannot store at all, such
+ * as one with a person in no marital unit, compares as changed, as on main.
+ * A household read back from API v1 lists its groups in name order, so it
+ * can differ in order alone from the same household as the builder holds it.
  */
 export function haveSameStoredContent(first: Household, second: Household): boolean {
   try {
+    // The stored household keeps each geography id as it holds it, not as
+    // the code saving sends: one stored as a number, before ids were sent
+    // as codes, differs from its code, so correcting it can be saved.
+    const stored = sortedKeyJson(createBodyAsHeld(second));
     return (
+      sortedKeyJson(createBodyAsHeld(first)) === stored ||
+      sortedKeyJson(householdToV2CreateBody(first)) === stored
+    );
+  } catch {
+    // A household that cannot be stored is compared as changed; saving it says why.
+    return false;
+  }
+}
+
+/**
+ * Whether the two households hold the same content to save: the same
+ * values, or values that `POST /v2/households` would store the same,
+ * whatever their ids, labels and the order of their people, groups and
+ * inputs. Unlike `haveSameStoredContent`, it encodes both, so a geography id
+ * held as a number and its code compare the same: saving either sends the
+ * code.
+ */
+export function wouldStoreSameContent(first: Household, second: Household): boolean {
+  try {
+    return (
+      sortedKeyJson(createBodyAsHeld(first)) === sortedKeyJson(createBodyAsHeld(second)) ||
       sortedKeyJson(householdToV2CreateBody(first)) ===
-      sortedKeyJson(householdToV2CreateBody(second))
+        sortedKeyJson(householdToV2CreateBody(second))
     );
   } catch {
     // A household that cannot be stored is compared as changed; saving it says why.

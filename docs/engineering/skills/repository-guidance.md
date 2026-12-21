@@ -4,9 +4,9 @@
 
 The `app/` directory holds the calculator code. `calculator-app/` (Next.js) compiles it through `externalDir`, with `@/*` mapped to `app/src/*`; `app/` has no build of its own, and Vite there only runs Storybook and Vitest. The website lives only in `website/`: the Vite copies of its pages were deleted after the Next.js cutover (#817), and the Vite calculator build after it.
 
-- Calculator components and pages (report builder, household, charts, sidebar, report output, pathways, etc.) live in `app/src/`.
-- `homeHeader/` and `shared/HomeHeader.tsx` are the calculator's header, rendered by `StandardLayout`. The website's header is `website/src/components/Header.tsx`; keep the calculator header in sync when the website one changes.
-- `app/src/libs/countries.ts` holds the calculator's country list, `countryIds`. The website imports it by relative path to decide which country pages link to the calculator, so the module must not use the `@/` alias.
+- Calculator components and pages (Build, Reforms, reports, household, charts, etc.) live in `app/src/`.
+- `flagship/FlagshipTopBar.tsx` is the calculator's header, which `StandardLayout` renders through `FlagshipShell`. The website's header is `website/src/components/Header.tsx`.
+- `app/src/libs/countries.ts` holds the calculator's country list, `countryIds`. The website imports it by relative path to decide which country pages link to the calculator, and `calculator-app/next.config.ts` to build its redirects, so the module must not use the `@/` alias.
 - `app/src/data/` holds data the website shares (posts.json and the article files, authors.json, citations.json, apps.json, events.json); `website/src/data/` links to these files.
 - `app/public/assets/` holds static assets that the website build copies in. `calculator-app/public` is a symlink to `app/public`, so everything in `app/public` is served on app.policyengine.org.
 - Website pages and components go in `website/src/`. Add multizone rewrites to `website/src/data/appZoneRoutes.ts` and other new website rewrites to `website/next.config.ts`.
@@ -17,7 +17,6 @@ Detailed visual standards are documented in `docs/engineering/skills/`. Read the
 
 - `docs/engineering/skills/design-tokens.md` - Color, spacing, typography tokens
 - `docs/engineering/skills/chart-standards.md` - Recharts + Plotly chart patterns
-- `docs/engineering/skills/ingredient-patterns.md` - CRUD page patterns
 
 ### Critical rules
 
@@ -41,11 +40,6 @@ Detailed visual standards are documented in `docs/engineering/skills/`. Read the
    - Positive/gains: `colors.primary[500]` (teal)
    - Negative/losses: `colors.gray[600]`
    - Always wrap charts in `<ChartContainer>`
-
-4. **Ingredient pages** — Follow the standard pattern in `ingredient-patterns.md`:
-   - Use `IngredientReadView` component
-   - Use `RenameIngredientModal` for rename
-   - Transform data to `IngredientRecord[]`
 
 ## Branding and logos
 
@@ -244,6 +238,29 @@ No route embeds a GitHub Pages site as a whole page any more: the 2025 year in r
 ### Host-only `website/vercel.json` rewrites
 
 `website/vercel.json` is still used for host-internal rewrites and a handful of pre-multizone external proxies. Treat any `/us/*` → `*.vercel.app` shape there as legacy — do not add to it.
+
+## Check for related work first
+
+Before you start a research post, an interactive tool or an analysis, search PolicyEngine's open
+and recent issues and PRs for the same policy or program:
+
+```bash
+gh search issues --owner PolicyEngine "<policy or program>" --limit 30
+gh search prs --owner PolicyEngine "<policy or program>" --limit 30
+```
+
+Search the program's name and the rule or bill. Search the whole organization, not only this
+repository: an estimate of the same policy can live in microcosm or policyengine-us. Check team
+Slack threads and meeting notes where you can reach them.
+
+When a colleague's work estimates the same policy or changes the same code:
+
+- Tell the person you work for before you start.
+- Agree with the colleague, on their PR or in Slack, who owns which piece.
+- Use the same data build and model version before either estimate goes out.
+
+Avoiding a merge conflict is not enough. Two PolicyEngine numbers for one policy confuse
+readers, even when the code merges cleanly.
 
 ## Before committing
 

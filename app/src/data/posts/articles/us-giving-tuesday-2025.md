@@ -1,10 +1,12 @@
-This Giving Tuesday, we're launching [**GiveCalc**](https://givecalc.org) as a standalone web application at [givecalc.org](https://givecalc.org). The free calculator computes how charitable donations affect your federal and state taxes, helping you understand the true cost of giving—to any charity, including a gift to [PolicyEngine](https://policyengine.org/us/donate) through our fiscal sponsor, the PSL Foundation.
+*As of November 17, 2026: we last reran this post's GiveCalc example with policyengine-us 2.49.2. GiveCalc may give different figures after that date.*
+
+This Giving Tuesday, we're launching [**GiveCalc**](https://www.policyengine.org/us/givecalc) as a standalone web application at givecalc.org. The free calculator computes how charitable donations affect your federal and state taxes, helping you understand the true cost of giving—to any charity, including a gift to [PolicyEngine](https://policyengine.org/us/donate) through our fiscal sponsor, the PSL Foundation.
 
 ## What's new
 
 Since [launching GiveCalc last year](/us/research/givecalc), we've rebuilt it from the ground up:
 
-- **New domain**: Access GiveCalc directly at [givecalc.org](https://givecalc.org)
+- **New domain**: Access GiveCalc directly at givecalc.org
 - **UK Gift Aid support**: Calculate tax relief on charitable donations in the UK, including [Scottish income tax rates](/uk/research/uk-giving-tuesday-2025)
 - **React frontend**: Faster, more responsive interface
 - **2025 tax year support**: Calculate impacts for 2024, 2025, or 2026, including HR1's charitable contribution changes and downstream state tax effects
@@ -32,7 +34,7 @@ PolicyEngine builds open-source infrastructure for evidence-based policy analysi
 
 ### Policy understanding
 
-[PolicyEngine's calculator](https://app.policyengine.org/us/reports) lets anyone see how taxes and benefits affect their specific situation—and how proposed reforms would change it.
+[PolicyEngine's calculator](https://app.policyengine.org/us/reforms?filter=yours) lets anyone see how taxes and benefits affect their specific situation—and how proposed reforms would change it.
 
 ![PolicyEngine calculator showing Nebraska EITC analysis](/assets/posts/us-giving-tuesday-2025/policyengine-calculator.webp)
 
@@ -58,17 +60,17 @@ Donations to PolicyEngine are tax-deductible in the US and support:
 - **Better data**: Improving accuracy for poverty and distributional analysis
 - **Open infrastructure**: Sustaining free access for researchers, governments, and the public
 
-[Donate to PolicyEngine](https://policyengine.org/us/donate) and use [GiveCalc](https://givecalc.org) to calculate your tax savings.
+[Donate to PolicyEngine](https://policyengine.org/us/donate) and use [GiveCalc](https://www.policyengine.org/us/givecalc) to calculate your tax savings.
 
 ## Try GiveCalc
 
-Visit [givecalc.org](https://givecalc.org) to calculate how your charitable giving affects your taxes. The [source code](https://github.com/PolicyEngine/givecalc) is open source, and we welcome [contributions and feedback](https://github.com/PolicyEngine/givecalc/issues).
+Visit [GiveCalc](https://www.policyengine.org/us/givecalc) to calculate how your charitable giving affects your taxes. The [source code](https://github.com/PolicyEngine/givecalc) is open source, and we welcome [contributions and feedback](https://github.com/PolicyEngine/givecalc/issues).
 
 ## Correction
 
 On November 17, 2026, we made these changes to this post:
 
-- We corrected the GiveCalc example. It first said this filer saves $5,857 and pays a net $14,143, with a 33% marginal savings rate. When we published, GiveCalc left mortgage interest out of its calculations, a bug we fixed in October 2026 ([PolicyEngine/givecalc#85](https://github.com/PolicyEngine/givecalc/pull/85)). We reran the example in GiveCalc on November 17, 2026, for the 2025 tax year. The screenshot above still shows the earlier figures.
+- We corrected the GiveCalc example. It first said this filer saves $5,857 and pays a net $14,143, with a 33% marginal savings rate. When we published, GiveCalc left mortgage interest out of its calculations, a bug we fixed in October 2026 ([PolicyEngine/givecalc#85](https://github.com/PolicyEngine/givecalc/pull/85)). We reran the example in GiveCalc on November 17, 2026, for the 2025 tax year, with policyengine-us 2.49.2. The screenshot above still shows the earlier figures.
 - We replaced the figures for MyFriendBen and Amplifi with the ones each publishes on its own website. We removed a combined figure of over $1 billion for the four tools, which none of their websites reports.
 - We corrected the NBER line: PolicyEngine's model computes GiveCalc's taxes, and we validate that model against NBER's TAXSIM.
 - We added that gifts to PolicyEngine go through our fiscal sponsor, the PSL Foundation.

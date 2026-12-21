@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconCheck } from '@tabler/icons-react';
+import { ValueInputBox } from '@/components/flagship/reform/ValueInputBox';
 import { Input } from '@/components/ui';
 import { colors } from '@/designTokens';
 import { cn } from '@/lib/utils';
 import { isUnlimitedValue } from '@/libs/draftReform';
-import { ValueInputBox } from '@/pathways/report/components/valueSetters/ValueInputBox';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import {
   CURRENCY_UNIT_SYMBOLS,

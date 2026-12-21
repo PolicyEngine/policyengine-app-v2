@@ -5,37 +5,40 @@ import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuil
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import SaveHouseholdForm from '@/components/flagship/household/SaveHouseholdForm';
+import SaveHouseholdReportForm from '@/components/flagship/household/SaveHouseholdReportForm';
+import PolicyValuesTable, { reportPolicyColumns } from '@/components/flagship/PolicyValuesTable';
 import {
   HouseholdVariationKeeper,
   type HouseholdBreakdownSource,
   type HouseholdVariationSource,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
+import HouseholdReproducibility from '@/components/flagship/report/household/HouseholdReproducibility';
 import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
 import {
   HouseholdCalculateRow,
   HouseholdRunFailure,
   HouseholdRunProgress,
 } from '@/components/flagship/report/household/householdRunParts';
+import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { Label, Spinner, Stack, Text, Title } from '@/components/ui';
-import { ReportYearProvider } from '@/contexts/ReportYearContext';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   useFlagshipHouseholdPolicies,
   useRequestedHouseholdRun,
   type RequestedHousehold,
 } from '@/hooks/useFlagshipHousehold';
+import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
 import { householdAmountInputs, newV3Household } from '@/libs/flagship/householdReport';
 import type { HouseholdCalculationProvenance } from '@/libs/flagship/householdRun';
+import { isV2CurrentLawPolicy } from '@/libs/flagship/v2HouseholdRun';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { getTaxYears } from '@/libs/metadataUtils';
 import type { Household } from '@/models/Household';
-import HouseholdSubPage from '@/pages/report-output/HouseholdSubPage';
-import PolicySubPage from '@/pages/report-output/PolicySubPage';
-import HouseholdReproducibility from '@/pages/report-output/reproduce-in-python/HouseholdReproducibility';
-import { copyHouseholdToYear } from '@/pages/reportBuilder/utils/changeReportYear';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationData } from '@/types/calculation/household';
 import type { AssociationCountryId } from '@/types/v2User';
@@ -62,6 +65,13 @@ export interface HouseholdReportPageProps {
   reformPolicyId?: string;
   /** What the reform is called, for the heading. */
   reformLabel?: string;
+  /**
+   * The saved reforms (`/v2/user-policies` rows) the reform and the
+   * baseline are, when they are saved ones: a saved report records them,
+   * and the report list shows it under its reform.
+   */
+  reformId?: string;
+  baselineReformId?: string;
   title?: string;
 }
 
@@ -149,25 +159,52 @@ function ReportSection({ label, children }: { label: string; children: ReactNode
  * pandas DataFrame option, issue #1095). With accounts, a saved household
  * can be opened, and the household saved or its changes saved.
  *
- * It calculates through API v1's `/{country}/household` routes, as the
- * report section does, until v3's household calculations move to v2. No
- * route renders it yet: see `pages/flagship/householdEntryPoints.ts`.
+ * It calculates as the report section does: as an API v2 household report
+ * (`/v2/reports`) with V3_API_ROUTES at 'v2', which "Save this report"
+ * then keeps at the run it calculated, without calculating it again, and
+ * through API v1's `/{country}/household` routes at 'v1'. No route
+ * renders it yet: see `pages/flagship/householdEntryPoints.ts`.
+ *
+ * Its policies are on the API app v3 uses (V3_API_ROUTES), so its
+ * sections calculate there (ReportCalculationRoutesContext).
  */
-export default function HouseholdReportPage({
+export default function HouseholdReportPage(props: HouseholdReportPageProps) {
+  return (
+    <ReportCalculationRoutesContext.Provider value={V3_API_ROUTES}>
+      <HouseholdReportContent {...props} />
+    </ReportCalculationRoutesContext.Provider>
+  );
+}
+
+/** The standalone household report, inside HouseholdReportPage's context. */
+function HouseholdReportContent({
   countryId,
   year: initialYear,
   household: initialHousehold,
   savedHousehold: initialSaved = null,
   baselinePolicyId: givenBaselinePolicyId,
   baselineLabel = 'current law',
-  reformPolicyId,
+  reformPolicyId: givenReformPolicyId,
   reformLabel,
+  reformId,
+  baselineReformId,
   title = 'Household report',
 }: HouseholdReportPageProps) {
   const yearId = useId();
   const metadata = useSelector((state: RootState) => state.metadata);
   const taxYears = useSelector(getTaxYears);
-  const baselinePolicyId = givenBaselinePolicyId ?? String(metadata.currentLawId);
+  // Current law under one ID, the model's current-law ID, however it was
+  // named (API v2's own 'current-law', say): the Policy section knows it as
+  // current law only by that ID.
+  const currentLawPolicyId = String(metadata.currentLawId);
+  const baselinePolicyId =
+    givenBaselinePolicyId && !isV2CurrentLawPolicy(givenBaselinePolicyId, metadata.currentLawId)
+      ? givenBaselinePolicyId
+      : currentLawPolicyId;
+  const reformPolicyId =
+    givenReformPolicyId && isV2CurrentLawPolicy(givenReformPolicyId, metadata.currentLawId)
+      ? currentLawPolicyId
+      : givenReformPolicyId;
   const runsReform = !!reformPolicyId && reformPolicyId !== baselinePolicyId;
   const [opening] = useState(() =>
     openingHousehold(
@@ -218,6 +255,7 @@ export default function HouseholdReportPage({
               baselinePolicyId,
               reformPolicyId: runReformPolicyId,
               household: requested.payload.data as unknown as HouseholdCalculationData,
+              report: result?.report,
             },
             startedAt: Date.now(),
           }
@@ -230,6 +268,7 @@ export default function HouseholdReportPage({
     year,
     baselinePolicyId,
     runReformPolicyId,
+    result?.report,
   ]);
   // Only the shown result's run: another request's is let go.
   const shownVariation = isKeptFor(variationRun, requested, variationKey) ? variationRun : null;
@@ -305,6 +344,7 @@ export default function HouseholdReportPage({
         reform: runsReform ? result.reform : result.baseline,
         gains: runsReform && Math.round(result.netIncome.change) > 0,
         householdInputs,
+        report: result.report,
       }
     : null;
 
@@ -446,11 +486,28 @@ export default function HouseholdReportPage({
             )}
             {shownVariation && <HouseholdVariationKeeper source={shownVariation.source} />}
 
+            {result.report && (
+              // Only an API v2 household report can be saved; a save keeps the
+              // run it calculated, so each run is a report of its own to save.
+              <ReportSection label="Save this report">
+                <SaveHouseholdReportForm
+                  key={`${result.report.reportId}:${result.report.runId}`}
+                  countryId={countryId}
+                  year={year}
+                  report={result.report}
+                  reformId={runsReform ? (reformId ?? null) : null}
+                  baselineReformId={baselineReformId ?? null}
+                />
+              </ReportSection>
+            )}
+
             <ReportSection label="Household inputs">
               <HouseholdSubPage baselineHousehold={requested.household} />
             </ReportSection>
 
             <ReportSection label="Policy">
+              {/* The other sections' components draw their own h2; the table draws none. */}
+              <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900">Policy</h2>
               {policyQuery.error ? (
                 <ErrorState
                   compact
@@ -467,9 +524,16 @@ export default function HouseholdReportPage({
                   <Text style={quietText}>Loading the report&apos;s policies...</Text>
                 </div>
               ) : (
-                <ReportYearProvider year={year}>
-                  <PolicySubPage policies={policyQuery.policies} reportType="household" />
-                </ReportYearProvider>
+                <PolicyValuesTable
+                  columns={reportPolicyColumns({
+                    baselinePolicyId,
+                    reformPolicyId: runsReform ? (reformPolicyId ?? null) : null,
+                    currentLawPolicyId,
+                    policies: policyQuery.policies,
+                  })}
+                  year={year}
+                  emptyText="No policy changes for this report"
+                />
               )}
             </ReportSection>
 

@@ -42,10 +42,10 @@ const FULL_BLEED_LAYOUT = {
 };
 
 /**
- * The legacy v2 pages the shell also hosts while the flag is on keep the
- * layout they have always had, on every screen.
+ * The layout of the workspace's other pages (account, administration,
+ * invitation and sign-in callback), the same on every screen.
  */
-const LEGACY_LAYOUT = {
+const ACCOUNT_PAGES_LAYOUT = {
   root: 'tw:h-screen tw:overflow-hidden tw:flex tw:flex-col',
   row: 'tw:flex tw:flex-1 tw:min-h-0',
   main: 'tw:flex-1 tw:min-w-0 tw:overflow-y-auto tw:overflow-x-hidden tw:p-[24px] tw:bg-gray-50',
@@ -65,7 +65,7 @@ export default function FlagshipShell({ children }: FlagshipShellProps) {
     ? FULL_BLEED_LAYOUT
     : isFlagshipPagePath(pathname)
       ? FLAGSHIP_LAYOUT
-      : LEGACY_LAYOUT;
+      : ACCOUNT_PAGES_LAYOUT;
 
   // data-flagship-shell: where a phone's drawer finds the page it covers (see SidePanel).
   return (

@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import {
   haveSameStoredContent,
+  householdDataFromV2Calculation,
   householdFromV2Item,
   householdToV2CreateBody,
+  v2CreateBodyFromV1Payload,
   V2HouseholdDocumentError,
+  wouldStoreSameContent,
 } from '@/models/household/v2DocumentCodec';
 import {
   STORED_V2_HOUSEHOLD_ID,
@@ -16,9 +19,28 @@ import {
   US_COUPLE_WITH_TWO_CHILDREN,
   US_PERSON_WITHOUT_MARITAL_UNIT,
   US_SINGLE_PARENT,
+  US_SINGLE_PARENT_CALCULATED_IN_V1_NAMES,
+  US_SINGLE_PARENT_CALCULATED_SITUATION,
   US_SINGLE_PARENT_V2_BODY,
+  US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT,
+  US_SINGLE_PARENT_WITH_TRACT_GEOID,
+  US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT,
   V2_CODEC_YEAR,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
+
+describe('v2CreateBodyFromV1Payload', () => {
+  test("given a household's own v1 payload and its year then the body is the household's", () => {
+    expect(v2CreateBodyFromV1Payload(US_SINGLE_PARENT.toV1CreationPayload(), 2026)).toEqual(
+      US_SINGLE_PARENT_V2_BODY
+    );
+  });
+
+  test('given no year then it cannot be stored', () => {
+    expect(() => v2CreateBodyFromV1Payload(US_SINGLE_PARENT.toV1CreationPayload(), null)).toThrow(
+      new V2HouseholdDocumentError('The household has no year to save it in.')
+    );
+  });
+});
 
 describe('householdToV2CreateBody', () => {
   test('given a US household then it is the document API v1 translates its v1 form into', () => {
@@ -143,5 +165,113 @@ describe('haveSameStoredContent', () => {
     expect(
       haveSameStoredContent(US_PERSON_WITHOUT_MARITAL_UNIT, US_PERSON_WITHOUT_MARITAL_UNIT)
     ).toBe(false);
+  });
+
+  test('given a stored household that holds a tract GEOID as a number and the household with it corrected to its code then they differ', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, stored)).toBe(false);
+  });
+
+  test('given a stored household that holds a tract GEOID as a number then unedited it is the same, as on main', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(stored, stored)).toBe(true);
+  });
+
+  test('given a draft that holds a tract GEOID as a number and the household stored with its code then they are the same, since saving the draft stores that code', () => {
+    const draft = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(draft, US_SINGLE_PARENT_WITH_TRACT_GEOID)).toBe(true);
+  });
+
+  test('given a stored household that holds a tract GEOID of 0 then unedited it is the same, though saving could not send it', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT)
+    );
+
+    expect(haveSameStoredContent(stored, stored)).toBe(true);
+  });
+
+  test('given a stored household that holds a tract GEOID of 0 and the household with a changed input then they differ', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT)
+    );
+    const edited = stored.setPersonVariableAtYear('you', 'employment_income', V2_CODEC_YEAR, 40000);
+
+    expect(haveSameStoredContent(edited, stored)).toBe(false);
+  });
+
+  test('given a household with a tract GEOID and the same household read back from API v1 then they are the same', () => {
+    const body = householdToV2CreateBody(US_SINGLE_PARENT_WITH_TRACT_GEOID);
+    const readBack = householdFromV2Item(storedV2Household(body.country_id, body.household_data));
+
+    expect(haveSameStoredContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, readBack)).toBe(true);
+  });
+});
+
+describe('wouldStoreSameContent', () => {
+  test('given a stored household that keeps a tract GEOID as a number and the same household with its code then saving either stores the same content', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_NUMERIC_TRACT_DOCUMENT)
+    );
+
+    expect(wouldStoreSameContent(stored, US_SINGLE_PARENT_WITH_TRACT_GEOID)).toBe(true);
+    // The other order fails under haveSameStoredContent, which reads its second side as held.
+    expect(wouldStoreSameContent(US_SINGLE_PARENT_WITH_TRACT_GEOID, stored)).toBe(true);
+  });
+
+  test('given the same household holding a tract GEOID of 0 twice then saving either stores the same content', () => {
+    const stored = householdFromV2Item(
+      storedV2Household('us', US_SINGLE_PARENT_WITH_ZERO_TRACT_DOCUMENT)
+    );
+
+    expect(wouldStoreSameContent(stored, stored)).toBe(true);
+  });
+
+  test('given a household that cannot be stored then saving it is compared as storing something else', () => {
+    expect(
+      wouldStoreSameContent(US_PERSON_WITHOUT_MARITAL_UNIT, US_PERSON_WITHOUT_MARITAL_UNIT)
+    ).toBe(false);
+  });
+});
+
+describe('householdDataFromV2Calculation', () => {
+  test('given a calculated household named by record IDs then people, groups and members take their v1 names', () => {
+    const data = householdDataFromV2Calculation(
+      'us',
+      US_SINGLE_PARENT_V2_BODY.household_data,
+      US_SINGLE_PARENT_CALCULATED_SITUATION
+    );
+
+    expect(data).toEqual(US_SINGLE_PARENT_CALCULATED_IN_V1_NAMES);
+  });
+
+  test('given a household stored without v1 names then the calculation keeps its record IDs', () => {
+    const data = householdDataFromV2Calculation('uk', UK_DOCUMENT_WITHOUT_SOURCE_NAMES, {
+      people: { adult: { age: { 2026: 45 } } },
+      households: { home: { members: ['adult'] } },
+      benunits: { family: { members: ['adult'] } },
+    });
+
+    expect(data).toEqual({
+      people: { adult: { age: { 2026: 45 } } },
+      households: { home: { members: ['adult'] } },
+      benunits: { family: { members: ['adult'] } },
+    });
+  });
+
+  test('given a calculation that names a record the household lacks then it fails, naming it', () => {
+    expect(() =>
+      householdDataFromV2Calculation('uk', UK_SINGLE_PARENT_V2_BODY.household_data, {
+        people: { 'person-9': { age: { 2026: 45 } } },
+      })
+    ).toThrow(new V2HouseholdDocumentError('The calculation names person-9, who is not a person.'));
   });
 });

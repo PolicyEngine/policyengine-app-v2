@@ -2,7 +2,6 @@
 
 import { use } from "react";
 import dynamic from "next/dynamic";
-import FlagshipGate from "../../../FlagshipGate";
 
 // Client-only: bill reports render the browser-only chart stack.
 const BillReportPage = dynamic(
@@ -17,9 +16,5 @@ export default function BillReportRoute({
 }) {
   const { billId } = use(params);
 
-  return (
-    <FlagshipGate>
-      <BillReportPage billId={billId} />
-    </FlagshipGate>
-  );
+  return <BillReportPage billId={billId} />;
 }

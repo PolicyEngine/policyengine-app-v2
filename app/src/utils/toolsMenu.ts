@@ -18,8 +18,6 @@ interface AppEntry {
   toolsMenu?: { label: string };
 }
 
-export const MAIN_APP_LABEL = 'PolicyEngine app';
-
 /** A country's tools, sorted by label. */
 export function getToolsMenuEntries(countryId: string): ToolsMenuEntry[] {
   return (appsData as AppEntry[])

@@ -80,7 +80,7 @@ export type PartialChoroplethMapConfig = Partial<ChoroplethMapConfig> & {
 };
 
 /**
- * Props for the USDistrictChoroplethMap component
+ * Props for the DistrictChoroplethMap component
  */
 export interface USDistrictChoroplethMapProps {
   /** Array of data points to visualize */

@@ -1,6 +1,7 @@
-// Run times of API v1's simulation workers, for the developer tools' Run
-// times page. A weekly BigQuery job writes a public summary file; the
-// website's server route reads it from the address in RUN_TIMES_SUMMARY_URL.
+// Run times of API v1's and then API v2's simulation workers, for the
+// developer tools' Run times page. A weekly BigQuery job writes a public
+// summary file; the website's server route reads it from the address in
+// RUN_TIMES_SUMMARY_URL.
 // Isomorphic types; the loader takes an injected `fetch` so it can be tested
 // without the network.
 

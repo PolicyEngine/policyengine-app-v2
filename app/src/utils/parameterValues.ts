@@ -91,8 +91,7 @@ export function moneyDigits(amount: number): Intl.NumberFormatOptions {
 }
 
 /**
- * A parameter value as the flagship (v3) pages show it as text. Only
- * flagship code reads it; legacy pages format values on their own.
+ * A parameter value as the app v3 pages show it as text.
  */
 export function formatValue(value: any, unit: string | null): string {
   if (value === undefined || value === null) {
@@ -110,6 +109,11 @@ export function formatValue(value: any, unit: string | null): string {
     return `${Math.round(value * 100 * 100) / 100}%`;
   }
   return String(value);
+}
+
+/** A value as the row reads it: True/False, as Build's switch says. */
+export function displayValue(value: unknown, unit: string | null): string {
+  return typeof value === 'boolean' ? (value ? 'True' : 'False') : formatValue(value, unit);
 }
 
 /**

@@ -69,8 +69,7 @@ export const FLAGSHIP_TOP_BAR_HEIGHT = 56;
  * destinations do not earn a sidebar's width. On a phone the sections
  * and the links fold into one menu, so the bar keeps room for the brand,
  * the draft, the country selector and the account menu. The country
- * selector is the legacy header's (HomeHeader), placed as it is there:
- * after the sections, and just before a phone's menu button.
+ * selector sits after the sections, and just before a phone's menu button.
  */
 export default function FlagshipTopBar() {
   const nav = useAppNavigate();

@@ -48,7 +48,7 @@ export type V2ReportItem = Schemas['ReportDetailResult']['item'];
 export type V2ReportSummary = Schemas['ReportListResult']['items'][number];
 
 /** A submission answered with a report of the other kind: the API broke its contract. */
-class UnexpectedReportKindError extends Error {
+export class UnexpectedReportKindError extends Error {
   constructor(expected: V2ReportItem['kind']) {
     super(`API v2 answered a report that is not of the ${expected} kind.`);
     this.name = 'UnexpectedReportKindError';

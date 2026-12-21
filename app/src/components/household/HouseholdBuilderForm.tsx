@@ -1,11 +1,14 @@
 /**
  * HouseholdBuilderForm - Pure presentation component for household building UI
  *
- * Implements the Mockup 3 design with:
- * - Tax Year (read-only, from report context), Marital Status, Number of Children controls
- * - Individuals accordion with basic inputs (age, employment_income) + custom variables
- * - Household Variables accordion with basic inputs (state_name, etc.) + custom variables
- * - Inline search for adding custom variables per person or household-level
+ * Its sections, in order:
+ * - "Household details": marital status, number of children, the household's
+ *   basic inputs (state_name, etc.) and the variables added to it
+ * - "People": a card for each person, with their basic inputs (age,
+ *   employment_income) and the variables added to them
+ * - "Advanced features", closed at the start
+ *
+ * Each person's card, and the household, has its own search for adding variables.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -30,6 +33,7 @@ import {
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { Household as HouseholdModel } from '@/models/Household';
+import { getModelMetadataError, offersSPMGeographyChoice } from '@/utils/spmSelection';
 import {
   addVariable,
   addVariableToEntity,
@@ -40,7 +44,7 @@ import {
   resolveEntity,
   VariableInfo,
 } from '@/utils/VariableResolver';
-import SPMGeographyChoice from './SPMGeographyChoice';
+import HouseholdAdvancedFeatures from './HouseholdAdvancedFeatures';
 import { WholeNumberStepper } from './VariableInput';
 import type { CommonInput, VariablePickSource } from './VariablePickerDialog';
 import VariableRow from './VariableRow';
@@ -59,8 +63,6 @@ export interface HouseholdBuilderFormProps {
   onNumChildrenChange: (num: number) => void;
   disabled?: boolean;
   isReadOnly?: boolean;
-  /** "columns" sets the sections side by side on a wide screen; stacked by default. */
-  layout?: 'stacked' | 'columns';
   /** Variables to list first in the variable search, in order, under their own heading. */
   suggestedVariables?: string[];
   /** The heading over the suggested variables. */
@@ -165,7 +167,7 @@ export function rankVariablesBySearch(variables: VariableInfo[], search: string)
 const MAX_TYPED_CHILDREN = 10;
 
 /**
- * In columns, the people's cards by the width the Individuals section has:
+ * The people's cards by the width the People section has:
  * one column, then two, three and at most four. Each step is where one more
  * card of at least 260px fits, with the 12px gaps. A wider section spreads
  * four cards out rather than adding a fifth or sixth, so the values typed
@@ -257,7 +259,6 @@ export default function HouseholdBuilderForm({
   onChange,
   onMaritalStatusChange,
   onNumChildrenChange,
-  layout = 'stacked',
   suggestedVariables,
   suggestedLabel = 'Suggested',
   searchRanking = 'substring',
@@ -397,6 +398,11 @@ export default function HouseholdBuilderForm({
     };
   };
 
+  // Under local thresholds the SPM geography choice's county list sets the
+  // household's county code, so neither the searches nor the added fields list
+  // it (without searchByEntity, a person's search lists household inputs too).
+  const spmSetsCounty = household.spm?.geography_kind === 'county';
+
   // Memoized filtered variables for person search
   const filteredPersonVariables = useMemo(() => {
     // Scoped, the search leaves out what the person already has.
@@ -405,11 +411,21 @@ export default function HouseholdBuilderForm({
         ? [...basicPersonFields, ...household.getPersonLevelVariables(activePersonSearch)]
         : []
     );
+    if (spmSetsCounty) {
+      has.add('county_fips');
+    }
     return filterVariables(
       personSearchValue,
       has.size > 0 ? scopedInputs.person.filter((v) => !has.has(v.name)) : scopedInputs.person
     );
-  }, [personSearchValue, scopedInputs, suggestedOrder, activePersonSearch, household]);
+  }, [
+    personSearchValue,
+    scopedInputs,
+    suggestedOrder,
+    activePersonSearch,
+    household,
+    spmSetsCounty,
+  ]);
 
   // Memoized filtered variables for household search
   const filteredHouseholdVariables = useMemo(() => {
@@ -422,11 +438,14 @@ export default function HouseholdBuilderForm({
           ]
         : []
     );
+    if (spmSetsCounty) {
+      has.add('county_fips');
+    }
     return filterVariables(
       householdSearchValue,
       has.size > 0 ? scopedInputs.group.filter((v) => !has.has(v.name)) : scopedInputs.group
     );
-  }, [householdSearchValue, scopedInputs, suggestedOrder, household]);
+  }, [householdSearchValue, scopedInputs, suggestedOrder, household, spmSetsCounty]);
 
   const resolveDefaultGroupInstanceName = (variableName: string): string | undefined => {
     const entityInfo = resolveEntity(variableName, metadata);
@@ -468,12 +487,13 @@ export default function HouseholdBuilderForm({
       );
   };
 
-  // Exclude basic inputs which are shown permanently.
+  // Exclude basic inputs which are shown permanently, and the county code
+  // while the county list sets it (see spmSetsCounty).
   const householdLevelVariables = useMemo(() => {
     return household
       .getHouseholdLevelVariables()
       .filter(({ name }) => {
-        if (basicNonPersonFields.includes(name)) {
+        if (basicNonPersonFields.includes(name) || (spmSetsCounty && name === 'county_fips')) {
           return false;
         }
 
@@ -485,7 +505,7 @@ export default function HouseholdBuilderForm({
           `${inputVariableLookup.get(right.name)?.label || right.name}:${right.entityName}`
         )
       );
-  }, [basicNonPersonFields, household, inputVariableLookup, metadata]);
+  }, [basicNonPersonFields, household, inputVariableLookup, metadata, spmSetsCounty]);
 
   // Handle opening person search
   const handleOpenPersonSearch = (person: string) => {
@@ -592,28 +612,317 @@ export default function HouseholdBuilderForm({
     onChange(newHousehold);
   };
 
-  const columns = layout === 'columns';
   const childCountId = useId();
+  // Saving and calculating wait for model information; the builder says so above its fields.
+  const modelMetadataError = getModelMetadataError(household.countryId, metadata);
+  // Advanced features (when offered) follows People, which then drops its own
+  // bottom padding: the people's cards are as far from "Advanced features" as
+  // the Household details card is from "People".
+  const advancedFeaturesFollowPeople = offersSPMGeographyChoice(household, metadata);
+
+  // The pieces of the form: the family's and the household's go inside
+  // "Household details", then come the people, then Advanced features.
+
+  // Settings most households leave as they are, closed at the start, and
+  // always the last section.
+  const advancedFeatures = (
+    <HouseholdAdvancedFeatures
+      household={household}
+      year={year}
+      metadata={metadata}
+      onChange={onChange}
+      disabled={disabled}
+      isReadOnly={isReadOnly}
+      className="tw:w-full"
+    />
+  );
+
+  const familyFields = (
+    <>
+      <div className="tw:flex tw:flex-col tw:gap-[6px]">
+        <Label>Marital status</Label>
+        <Select
+          value={maritalStatus}
+          onValueChange={(val) => onMaritalStatusChange((val || 'single') as 'single' | 'married')}
+          disabled={disabled}
+        >
+          <SelectTrigger
+            className="tw:w-40"
+            aria-label={labelInputs ? 'Marital status' : undefined}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="single">Single</SelectItem>
+            <SelectItem value="married">Married</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="tw:flex tw:flex-col tw:gap-[6px]">
+        <Label htmlFor={childCountId}>Number of children</Label>
+        <ChildCountInput
+          id={childCountId}
+          value={numChildren}
+          onChange={onNumChildrenChange}
+          disabled={disabled}
+        />
+      </div>
+    </>
+  );
+
+  const householdFields = (
+    <>
+      {/* Basic household inputs (like state_name) */}
+      {basicNonPersonFields.map((fieldName) => {
+        const variable = getVariableInfo(fieldName, metadata);
+        if (!variable) {
+          return null;
+        }
+        const entityName = resolveDefaultGroupInstanceName(fieldName);
+        const field = named(variable);
+        return (
+          <VariableRow
+            key={fieldName}
+            variable={field}
+            inputLabel={inputLabelOf(field)}
+            household={household}
+            metadata={metadata}
+            year={year}
+            entityName={entityName}
+            onChange={onChange}
+            disabled={disabled}
+            showRemoveColumn
+            wholeNumbers
+            width={208}
+          />
+        );
+      })}
+
+      {/* Custom household-level variables */}
+      {householdLevelVariables.map(({ name: varName, entity, entityName }) => {
+        const variable = inputVariableLookup.get(varName);
+        if (!variable) {
+          return null;
+        }
+        const field = named(variable);
+        return (
+          <VariableRow
+            key={`${entity}-${entityName}-${varName}`}
+            variable={field}
+            inputLabel={inputLabelOf(field)}
+            household={household}
+            metadata={metadata}
+            year={year}
+            entityName={entityName}
+            onChange={onChange}
+            onRemove={
+              isReadOnly ? undefined : () => handleRemoveHouseholdVariable(varName, entityName)
+            }
+            disabled={disabled}
+            wholeNumbers
+            width={208}
+          />
+        );
+      })}
+    </>
+  );
+
+  const addHouseholdVariable = isReadOnly ? null : isHouseholdSearchActive ? (
+    // An inline search list is kept from spanning the whole page.
+    <div className="tw:w-full tw:max-w-[42rem]">
+      <VariableSearchDropdown
+        searchValue={householdSearchValue}
+        onSearchChange={setHouseholdSearchValue}
+        onFocusChange={setIsHouseholdSearchFocused}
+        filteredVariables={filteredHouseholdVariables.variables}
+        truncated={filteredHouseholdVariables.truncated}
+        suggested={
+          suggestedOrder.size > 0 && !householdSearchValue.trim() ? suggestedOrder : undefined
+        }
+        suggestedLabel={suggestedLabel}
+        groupOf={variableGroupOf}
+        groupOrder={variableGroupOrder}
+        subgroupOf={variableSubgroupOf}
+        subgroupOrder={variableSubgroupOrder}
+        common={variablePickerCommon}
+        groupIcon={variableGroupIcon}
+        nameOf={variableNameOf}
+        describe={variableDescribe}
+        onSelect={handleHouseholdVariableSelect}
+        title="Add a variable to your household"
+        getEntityHint={(variable) => {
+          const { isPerson } = getVariableEntityDisplayInfo(variable.name, metadata);
+          return { show: !searchByEntity && isPerson, label: 'Person' };
+        }}
+        disabled={disabled}
+        onClose={() => {
+          setIsHouseholdSearchActive(false);
+          setHouseholdSearchValue('');
+          setIsHouseholdSearchFocused(false);
+        }}
+      />
+    </div>
+  ) : (
+    <Button variant="ghost" size="sm" onClick={handleOpenHouseholdSearch} className="tw:self-start">
+      <IconPlus size={14} />
+      Add variable to your household
+    </Button>
+  );
+
+  const peopleSection = (
+    <AccordionItem
+      value="individuals"
+      // The section's own width sets how many people's cards share a row.
+      className="tw:@container tw:border-b-0"
+    >
+      <AccordionTrigger>
+        <Text fw={typography.fontWeight.medium}>People</Text>
+      </AccordionTrigger>
+      <AccordionContent className={advancedFeaturesFollowPeople ? 'tw:pb-0' : undefined}>
+        <Accordion
+          type="multiple"
+          key={people.join(',')}
+          defaultValue={people}
+          className={PEOPLE_GRID_CLASSES}
+        >
+          {people.map((person) => {
+            const personVars = getPersonVariables(person);
+
+            return (
+              <AccordionItem
+                key={person}
+                value={person}
+                className="tw:rounded-lg tw:border tw:last:border-b tw:border-border-light tw:px-3"
+              >
+                <AccordionTrigger>
+                  <Text fw={typography.fontWeight.semibold} size="sm">
+                    {getPersonDisplayNameCapitalized(person)}
+                  </Text>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <Stack gap="md">
+                    {/* Basic person inputs (dynamically from metadata) */}
+                    {basicPersonFields.map((fieldName) => {
+                      const variable = getVariableInfo(fieldName, metadata);
+                      if (!variable) {
+                        return null;
+                      }
+                      const field = named(variable);
+                      return (
+                        <VariableRow
+                          key={fieldName}
+                          variable={field}
+                          household={household}
+                          metadata={metadata}
+                          year={year}
+                          entityName={person}
+                          onChange={onChange}
+                          disabled={disabled}
+                          showRemoveColumn
+                          wholeNumbers
+                          inputLabel={inputLabelOf(field, person)}
+                        />
+                      );
+                    })}
+
+                    {/* Custom variables for this person */}
+                    {personVars.map((varName) => {
+                      const variable = inputVariableLookup.get(varName);
+                      if (!variable) {
+                        return null;
+                      }
+                      const field = named(variable);
+                      return (
+                        <VariableRow
+                          key={varName}
+                          variable={field}
+                          inputLabel={inputLabelOf(field, person)}
+                          household={household}
+                          metadata={metadata}
+                          year={year}
+                          entityName={person}
+                          onChange={onChange}
+                          onRemove={
+                            isReadOnly
+                              ? undefined
+                              : () => handleRemovePersonVariable(varName, person)
+                          }
+                          disabled={disabled}
+                          wholeNumbers
+                        />
+                      );
+                    })}
+
+                    {/* Add variable search or link */}
+                    {!isReadOnly && activePersonSearch === person ? (
+                      <VariableSearchDropdown
+                        searchValue={personSearchValue}
+                        onSearchChange={setPersonSearchValue}
+                        onFocusChange={setIsPersonSearchFocused}
+                        filteredVariables={filteredPersonVariables.variables}
+                        truncated={filteredPersonVariables.truncated}
+                        suggested={
+                          suggestedOrder.size > 0 && !personSearchValue.trim()
+                            ? suggestedOrder
+                            : undefined
+                        }
+                        suggestedLabel={suggestedLabel}
+                        groupOf={variableGroupOf}
+                        groupOrder={variableGroupOrder}
+                        subgroupOf={variableSubgroupOf}
+                        subgroupOrder={variableSubgroupOrder}
+                        common={variablePickerCommon}
+                        groupIcon={variableGroupIcon}
+                        nameOf={variableNameOf}
+                        describe={variableDescribe}
+                        onSelect={(variable, source) =>
+                          handlePersonVariableSelect(variable, person, source)
+                        }
+                        title={`Add a variable to ${getPersonDisplayName(person)}`}
+                        getEntityHint={(variable) => {
+                          const { isPerson } = getVariableEntityDisplayInfo(
+                            variable.name,
+                            metadata
+                          );
+                          return { show: !searchByEntity && !isPerson, label: 'Household' };
+                        }}
+                        disabled={disabled}
+                        onClose={() => {
+                          setActivePersonSearch(null);
+                          setPersonSearchValue('');
+                          setIsPersonSearchFocused(false);
+                        }}
+                      />
+                    ) : !isReadOnly ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleOpenPersonSearch(person)}
+                        // A long name wraps in a narrow card rather than being cut off.
+                        className="tw:self-start tw:h-auto tw:min-h-8 tw:whitespace-normal tw:text-left"
+                      >
+                        <IconPlus size={14} />
+                        Add variable to {getPersonDisplayName(person)}
+                      </Button>
+                    ) : null}
+                  </Stack>
+                </AccordionContent>
+              </AccordionItem>
+            );
+          })}
+        </Accordion>
+      </AccordionContent>
+    </AccordionItem>
+  );
 
   return (
-    // In columns, the family and household sections share a row; the people
-    // follow across the full width, one card each, up to four to a row.
-    <Stack
-      gap="lg"
-      className={
-        columns
-          ? 'tw:lg:flex-row tw:lg:flex-wrap tw:lg:items-start tw:lg:gap-x-6 tw:lg:gap-y-2'
-          : undefined
-      }
-    >
-      <SPMGeographyChoice
-        household={household}
-        year={year}
-        metadata={metadata}
-        onChange={onChange}
-        disabled={disabled}
-        isReadOnly={isReadOnly}
-      />
+    <Stack gap="lg">
+      {modelMetadataError && (
+        <Text size="sm" role="status">
+          {modelMetadataError}
+        </Text>
+      )}
       {/* Floating notification when variable added to different entity */}
       {warningMessage && (
         <div
@@ -648,380 +957,36 @@ export default function HouseholdBuilderForm({
         </div>
       )}
 
-      {/* Household Information */}
-      <Stack gap="md">
-        {/* Marital Status and Children - side by side */}
-        <div
-          className={
-            columns
-              ? 'tw:flex tw:flex-wrap tw:items-end tw:gap-4'
-              : 'tw:grid tw:grid-cols-2 tw:gap-4'
-          }
-        >
-          <div className="tw:flex tw:flex-col tw:gap-[6px]">
-            <Label>Marital status</Label>
-            <Select
-              value={maritalStatus}
-              onValueChange={(val) =>
-                onMaritalStatusChange((val || 'single') as 'single' | 'married')
-              }
-              disabled={disabled}
-            >
-              <SelectTrigger
-                className={columns ? 'tw:w-40' : undefined}
-                aria-label={labelInputs ? 'Marital status' : undefined}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="single">Single</SelectItem>
-                <SelectItem value="married">Married</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="tw:flex tw:flex-col tw:gap-[6px]">
-            <Label htmlFor={columns ? childCountId : undefined}>Number of children</Label>
-            {columns ? (
-              <ChildCountInput
-                id={childCountId}
-                value={numChildren}
-                onChange={onNumChildrenChange}
-                disabled={disabled}
-              />
-            ) : (
-              <Select
-                value={numChildren.toString()}
-                onValueChange={(val) => onNumChildrenChange(parseInt(val || '0', 10))}
-                disabled={disabled}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="0">0</SelectItem>
-                  <SelectItem value="1">1</SelectItem>
-                  <SelectItem value="2">2</SelectItem>
-                  <SelectItem value="3">3</SelectItem>
-                  <SelectItem value="4">4</SelectItem>
-                  <SelectItem value="5">5</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-        </div>
-      </Stack>
-
-      {!columns && <hr className="tw:border-border-light" />}
-
-      {/* Main Accordion Sections - all open by default */}
+      {/* Main accordion sections, open at the start; Advanced features, a section of its own, starts closed. */}
       <Accordion
         type="multiple"
         defaultValue={['individuals', 'household-vars']}
-        className={columns ? 'tw:lg:contents' : undefined}
+        className="tw:flex tw:flex-col tw:gap-4"
       >
-        {/* Individuals / Members Section */}
-        <AccordionItem
-          value="individuals"
-          // The section's own width sets how many people's cards share a row.
-          className={
-            columns ? 'tw:@container tw:lg:order-last tw:lg:w-full tw:border-b-0' : undefined
-          }
-        >
-          <AccordionTrigger>
-            <Text fw={typography.fontWeight.medium}>Individuals</Text>
-          </AccordionTrigger>
-          <AccordionContent>
-            <Accordion
-              type="multiple"
-              key={people.join(',')}
-              defaultValue={people}
-              className={columns ? PEOPLE_GRID_CLASSES : undefined}
-            >
-              {people.map((person) => {
-                const personVars = getPersonVariables(person);
-
-                return (
-                  <AccordionItem
-                    key={person}
-                    value={person}
-                    className={
-                      columns
-                        ? 'tw:rounded-lg tw:border tw:last:border-b tw:border-border-light tw:px-3'
-                        : undefined
-                    }
-                  >
-                    <AccordionTrigger>
-                      <Text fw={typography.fontWeight.semibold} size="sm">
-                        {getPersonDisplayNameCapitalized(person)}
-                      </Text>
-                    </AccordionTrigger>
-                    <AccordionContent>
-                      <Stack gap="md">
-                        {/* Basic person inputs (dynamically from metadata) */}
-                        {basicPersonFields.map((fieldName) => {
-                          const variable = getVariableInfo(fieldName, metadata);
-                          if (!variable) {
-                            return null;
-                          }
-                          const field = named(variable);
-                          return (
-                            <VariableRow
-                              key={fieldName}
-                              variable={field}
-                              household={household}
-                              metadata={metadata}
-                              year={year}
-                              entityName={person}
-                              onChange={onChange}
-                              disabled={disabled}
-                              showRemoveColumn
-                              stacked={columns}
-                              wholeNumbers={columns}
-                              inputLabel={inputLabelOf(field, person)}
-                            />
-                          );
-                        })}
-
-                        {/* Custom variables for this person */}
-                        {personVars.map((varName) => {
-                          const variable = inputVariableLookup.get(varName);
-                          if (!variable) {
-                            return null;
-                          }
-                          const field = named(variable);
-                          return (
-                            <VariableRow
-                              key={varName}
-                              variable={field}
-                              inputLabel={inputLabelOf(field, person)}
-                              household={household}
-                              metadata={metadata}
-                              year={year}
-                              entityName={person}
-                              onChange={onChange}
-                              onRemove={
-                                isReadOnly
-                                  ? undefined
-                                  : () => handleRemovePersonVariable(varName, person)
-                              }
-                              disabled={disabled}
-                              stacked={columns}
-                              wholeNumbers={columns}
-                            />
-                          );
-                        })}
-
-                        {/* Add variable search or link */}
-                        {!isReadOnly && activePersonSearch === person ? (
-                          <VariableSearchDropdown
-                            searchValue={personSearchValue}
-                            onSearchChange={setPersonSearchValue}
-                            onFocusChange={setIsPersonSearchFocused}
-                            filteredVariables={filteredPersonVariables.variables}
-                            truncated={filteredPersonVariables.truncated}
-                            suggested={
-                              suggestedOrder.size > 0 && !personSearchValue.trim()
-                                ? suggestedOrder
-                                : undefined
-                            }
-                            suggestedLabel={suggestedLabel}
-                            groupOf={variableGroupOf}
-                            groupOrder={variableGroupOrder}
-                            subgroupOf={variableSubgroupOf}
-                            subgroupOrder={variableSubgroupOrder}
-                            common={variablePickerCommon}
-                            groupIcon={variableGroupIcon}
-                            nameOf={variableNameOf}
-                            describe={variableDescribe}
-                            onSelect={(variable, source) =>
-                              handlePersonVariableSelect(variable, person, source)
-                            }
-                            title={`Add a variable to ${getPersonDisplayName(person)}`}
-                            getEntityHint={(variable) => {
-                              const { isPerson } = getVariableEntityDisplayInfo(
-                                variable.name,
-                                metadata
-                              );
-                              return { show: !searchByEntity && !isPerson, label: 'Household' };
-                            }}
-                            disabled={disabled}
-                            onClose={() => {
-                              setActivePersonSearch(null);
-                              setPersonSearchValue('');
-                              setIsPersonSearchFocused(false);
-                            }}
-                          />
-                        ) : !isReadOnly ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleOpenPersonSearch(person)}
-                            // In columns, a long name wraps in a narrow card rather than being cut off.
-                            className={
-                              columns
-                                ? 'tw:self-start tw:h-auto tw:min-h-8 tw:whitespace-normal tw:text-left'
-                                : 'tw:self-start'
-                            }
-                          >
-                            <IconPlus size={14} />
-                            Add variable to {getPersonDisplayName(person)}
-                          </Button>
-                        ) : null}
-                      </Stack>
-                    </AccordionContent>
-                  </AccordionItem>
-                );
-              })}
-            </Accordion>
-          </AccordionContent>
-        </AccordionItem>
-
         {/* Household Variables Section */}
         <AccordionItem
           value="household-vars"
-          // In columns, the household's fields join the family's row, and its
-          // add link starts the next line at the left.
-          className={columns ? 'tw:lg:contents' : undefined}
+          // One card like the people's, holding all that applies to everyone.
+          className="tw:rounded-lg tw:border tw:last:border-b tw:border-border-light"
         >
-          {/* In columns, the household's fields sit beside the family's, under their own labels. */}
-          <AccordionTrigger className={columns ? 'tw:lg:hidden' : undefined}>
-            <Text fw={typography.fontWeight.medium}>
-              {columns ? 'Household details' : 'Household'}
-            </Text>
+          <AccordionTrigger className="tw:px-4">
+            <Text fw={typography.fontWeight.medium}>Household details</Text>
           </AccordionTrigger>
-          <AccordionContent
-            className={
-              columns ? 'tw:lg:contents tw:flex tw:flex-wrap tw:items-end tw:gap-4' : undefined
-            }
-            style={columns ? { display: 'contents' } : undefined}
-          >
-            <div
-              className={
-                // Never wider than the screen: an open search list would widen it.
-                columns
-                  ? 'tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:gap-3 tw:lg:contents'
-                  : 'tw:flex tw:flex-col tw:gap-3'
-              }
-            >
-              {/* Basic household inputs (like state_name) */}
-              {basicNonPersonFields.map((fieldName) => {
-                const variable = getVariableInfo(fieldName, metadata);
-                if (!variable) {
-                  return null;
-                }
-                const entityName = resolveDefaultGroupInstanceName(fieldName);
-                const field = named(variable);
-                return (
-                  <VariableRow
-                    key={fieldName}
-                    variable={field}
-                    inputLabel={inputLabelOf(field)}
-                    household={household}
-                    metadata={metadata}
-                    year={year}
-                    entityName={entityName}
-                    onChange={onChange}
-                    disabled={disabled}
-                    showRemoveColumn
-                    stacked={columns}
-                    wholeNumbers={columns}
-                    width={columns ? 208 : undefined}
-                  />
-                );
-              })}
-
-              {/* Custom household-level variables */}
-              {householdLevelVariables.map(({ name: varName, entity, entityName }) => {
-                const variable = inputVariableLookup.get(varName);
-                if (!variable) {
-                  return null;
-                }
-                const field = named(variable);
-                return (
-                  <VariableRow
-                    key={`${entity}-${entityName}-${varName}`}
-                    variable={field}
-                    inputLabel={inputLabelOf(field)}
-                    household={household}
-                    metadata={metadata}
-                    year={year}
-                    entityName={entityName}
-                    onChange={onChange}
-                    onRemove={
-                      isReadOnly
-                        ? undefined
-                        : () => handleRemoveHouseholdVariable(varName, entityName)
-                    }
-                    disabled={disabled}
-                    stacked={columns}
-                    wholeNumbers={columns}
-                    width={columns ? 208 : undefined}
-                  />
-                );
-              })}
-
-              {/* Add variable search or link */}
-              {!isReadOnly && isHouseholdSearchActive ? (
-                <>
-                  {/* In columns, the search takes the add link's place: a line of
-                      its own under the fields. A width cap alone keeps it in their
-                      row, where it has no label and sits above their boxes. */}
-                  {columns && <div aria-hidden className="tw:basis-full tw:h-0" />}
-                  <div className={columns ? 'tw:w-full tw:max-w-[42rem]' : undefined}>
-                    <VariableSearchDropdown
-                      searchValue={householdSearchValue}
-                      onSearchChange={setHouseholdSearchValue}
-                      onFocusChange={setIsHouseholdSearchFocused}
-                      filteredVariables={filteredHouseholdVariables.variables}
-                      truncated={filteredHouseholdVariables.truncated}
-                      suggested={
-                        suggestedOrder.size > 0 && !householdSearchValue.trim()
-                          ? suggestedOrder
-                          : undefined
-                      }
-                      suggestedLabel={suggestedLabel}
-                      groupOf={variableGroupOf}
-                      groupOrder={variableGroupOrder}
-                      subgroupOf={variableSubgroupOf}
-                      subgroupOrder={variableSubgroupOrder}
-                      common={variablePickerCommon}
-                      groupIcon={variableGroupIcon}
-                      nameOf={variableNameOf}
-                      describe={variableDescribe}
-                      onSelect={handleHouseholdVariableSelect}
-                      title="Add a variable to your household"
-                      getEntityHint={(variable) => {
-                        const { isPerson } = getVariableEntityDisplayInfo(variable.name, metadata);
-                        return { show: !searchByEntity && isPerson, label: 'Person' };
-                      }}
-                      disabled={disabled}
-                      onClose={() => {
-                        setIsHouseholdSearchActive(false);
-                        setHouseholdSearchValue('');
-                        setIsHouseholdSearchFocused(false);
-                      }}
-                    />
-                  </div>
-                </>
-              ) : !isReadOnly ? (
-                <>
-                  {/* In columns, the add link starts a line of its own, under the fields. */}
-                  {columns && <div aria-hidden className="tw:basis-full tw:h-0" />}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleOpenHouseholdSearch}
-                    className="tw:self-start"
-                  >
-                    <IconPlus size={14} />
-                    Add variable to your household
-                  </Button>
-                </>
-              ) : null}
-            </div>
+          <AccordionContent className="tw:px-4">
+            {/* The fields start straight under the heading, as People's cards do. Every row
+                here is 12 px from the next, as the fields in a person's card are. */}
+            <Stack gap="md">
+              <div className="tw:flex tw:flex-wrap tw:items-end tw:gap-x-4 tw:gap-y-3">
+                {familyFields}
+                {householdFields}
+              </div>
+              {addHouseholdVariable}
+            </Stack>
           </AccordionContent>
         </AccordionItem>
+
+        {peopleSection}
+        {advancedFeatures}
       </Accordion>
     </Stack>
   );

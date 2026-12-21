@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
+import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import {
@@ -12,6 +14,7 @@ import {
   requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { STANDARD_DEDUCTION_JOINT } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
@@ -20,6 +23,7 @@ import {
   V2_OTHER_REPORT_RUN_ID,
   V2_REFORM_POLICY_ID,
   V2_REPORT_RUN_ID,
+  V2_SAVED_BASELINE_POLICY_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
   v2BudgetWindowYear,
@@ -36,10 +40,16 @@ import { ASSOCIATION_IDS, LEGACY_IDS, sharedReportItem } from '@/tests/fixtures/
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
+  CPI_U_GROWTH,
+  CPI_U_GROWTH_WIRE,
+} from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
+import {
   budgetWindowPageRoutes,
+  CTC_AMOUNT,
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
+  V2_REFORM_POLICY,
   V2_REPORT_PAGE_ROUTES,
 } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 
@@ -74,7 +84,11 @@ interface RenderPageOptions {
   navigation?: { push: () => void; replace: () => void; back: () => void };
   /** The session; without one, sign-in is off and reports are saved only in this browser. */
   auth?: AuthContextValue;
+  /** The page's query cache, for a test that reads a query's state; a new one by default. */
+  queryClient?: QueryClient;
 }
+
+const newQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 function renderPage(
   link: string,
@@ -82,9 +96,9 @@ function renderPage(
     search = '',
     navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
     auth,
+    queryClient = newQueryClient(),
   }: RenderPageOptions = {}
 ) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const page = (
     <QueryClientProvider client={queryClient}>
       <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
@@ -108,13 +122,21 @@ const atRun = (runId: string, otherParameters = '') => `?run=${runId}${otherPara
 const runsPath = (reportId: string) => `${reportPath(reportId)}/runs`;
 
 /**
- * Opens the page's run history and waits for its list. By then the page has
- * sent every request listing the report's runs: the history lists them only
- * once the report has been read, after any look-up of the newest run.
+ * Checks that the report's runs were listed `count` times in all, once the
+ * page has read them for its run history. The page reads them for its run
+ * history only once the report has been read, after any look-up of the
+ * newest run, so no other listing follows.
  */
-async function openRunHistory() {
-  await userEvent.click(await screen.findByRole('button', { name: 'Run history' }));
-  await screen.findByRole('list', { name: 'Run history' });
+async function expectRunListings(
+  fetchStub: ReturnType<typeof stubPublicApiFetch>,
+  queryClient: QueryClient,
+  reportId: string,
+  count: number
+) {
+  await waitFor(() =>
+    expect(queryClient.getQueryState(v2ReportRunsQueryKey('us', reportId))?.status).toBe('success')
+  );
+  expect(requestsTo(fetchStub, runsPath(reportId))).toHaveLength(count);
 }
 
 /** API v2's answer listing a report's runs, newest first, whatever their status. */
@@ -174,8 +196,10 @@ describe('FlagshipReportPage on the v2 report routes', () => {
         jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [v2EconomyRun()])),
     });
 
+    const queryClient = newQueryClient();
+
     // When
-    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID), queryClient });
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
@@ -185,8 +209,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       reads.map(() => V2_REPORT_RUN_ID)
     );
     // The one listing of its runs is the run history's: the link looked up no newest run
-    await openRunHistory();
-    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(1);
+    await expectRunListings(fetchStub, queryClient, V2_ECONOMY_REPORT_ID, 1);
   });
 
   test("given a report's own link naming no run then it shows the report's newest run, whatever its status", async () => {
@@ -261,7 +284,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
   });
 
-  test("given a household report's own link naming no run then it says the report is not found", async () => {
+  test("given a household report's own link naming no run, with no run yet, then the household report page says it has not been calculated", async () => {
     // Given: a household report, with no run yet
     stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
@@ -273,7 +296,10 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     renderPage(V2_ECONOMY_REPORT_ID);
 
     // Then
-    expect(await screen.findByText('Report not found')).toBeInTheDocument();
+    expect(
+      await screen.findByText('This household report has not been calculated')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
 
   test("given a report's own link naming no run whose runs can't be read then trying again reads them again", async () => {
@@ -284,7 +310,8 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       [runsPath(V2_ECONOMY_REPORT_ID)]: () => runsAnswer(),
       [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
     });
-    renderPage(V2_ECONOMY_REPORT_ID);
+    const queryClient = newQueryClient();
+    renderPage(V2_ECONOMY_REPORT_ID, { queryClient });
     expect(await screen.findByText('Could not load the report')).toBeInTheDocument();
 
     // When
@@ -295,8 +322,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     // Two look-ups of the newest run (refused, then tried again), and the run history's listing
-    await openRunHistory();
-    expect(requestsTo(fetchStub, runsPath(V2_ECONOMY_REPORT_ID))).toHaveLength(3);
+    await expectRunListings(fetchStub, queryClient, V2_ECONOMY_REPORT_ID, 3);
   });
 
   test("given two browser records of one report then its link's run picks the record of that run", async () => {
@@ -324,6 +350,47 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 
     // Then
     expect(await screen.findByRole('heading', { level: 1, name: 'First run' })).toBeInTheDocument();
+  });
+
+  test("given a report saved only in this browser opened at another run then its Run history tab links the record's run by its report's ID and ?run=", async () => {
+    // Given: this browser's record is of the older run; API v2 lists a newer run, which the link names
+    const newerRun = v2EconomyRun({
+      id: V2_OTHER_REPORT_RUN_ID,
+      created_at: '2026-11-26T12:00:00Z',
+    });
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: (url) =>
+        jsonResponse(
+          v2ItemEnvelope(
+            url.searchParams.get('run_id') === V2_OTHER_REPORT_RUN_ID
+              ? v2EconomyReport({ run: newerRun })
+              : v2EconomyReport()
+          )
+        ),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [newerRun, v2EconomyRun()])),
+    });
+    await new LocalStorageFlagshipReportStore('v2').create({
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+      title: 'Browser report',
+      sourceNote: null,
+      year: '2026',
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_OTHER_REPORT_RUN_ID, '&tab=runs') });
+
+    // Then: a link without ?run= would open the newest run, the one shown
+    const history = await screen.findByRole('list', { name: 'Run history' });
+    expect(
+      within(history)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href'))
+    ).toEqual([`/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`]);
   });
 
   test('given a v2 report still running then its run shows, with the region', async () => {
@@ -471,6 +538,58 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       expect(requestsTo(fetchStub, `/us/report/${LEGACY_IDS.REPORT}`).length).toBeGreaterThan(0)
     );
     expect(requestsTo(fetchStub, reportPath(ASSOCIATION_IDS.REPORT))).toHaveLength(0);
+  });
+
+  test("given a report compared with a saved reform then the changes card shows that reform's values between current law and the reform's", async () => {
+    // Given: the saved reform raises the joint standard deduction, which the reform leaves
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [`/v2/policies/${V2_SAVED_BASELINE_POLICY_ID}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: V2_SAVED_BASELINE_POLICY_ID,
+            parameter_values: [
+              {
+                id: 'b0000000-0000-4000-8000-000000000002',
+                parameter_id: 'c0000000-0000-4000-8000-000000000002',
+                parameter_name: STANDARD_DEDUCTION_JOINT,
+                value: 32000,
+                start_date: '2026-01-01T00:00:00Z',
+                end_date: null,
+              },
+            ],
+          })
+        ),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2EconomyReport({
+              baseline_simulation: v2Simulation({ policy_id: V2_SAVED_BASELINE_POLICY_ID }),
+            })
+          )
+        ),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    const card = await screen.findByRole('region', { name: 'Policy changes' });
+    await waitFor(() =>
+      expect(
+        within(card)
+          .getAllByRole('columnheader')
+          .map((heading) => heading.textContent)
+      ).toEqual(['Change', 'Current law', 'Custom baseline policy', 'After', 'Start', 'End'])
+    );
+    const deductionRow = within(card).getByRole('row', { name: /Standard deduction \(joint\)/ });
+    // Current law from the catalog; the reform sets none, so it reads current law too.
+    expect(
+      within(deductionRow)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+    ).toEqual(['$30,000', '$32,000', '$30,000', 'Jan 1, 2026', 'No end date']);
   });
 
   test('given a v1 report number then the v1 report shows, and no v2 report is looked up', async () => {
@@ -964,7 +1083,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(screen.getByRole('button', { name: /open modify reform/i }));
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
   });
@@ -989,10 +1108,41 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
 
     // When
-    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
 
     // Then
     expect(await screen.findByDisplayValue('2500')).toBeInTheDocument();
     expect(screen.queryByDisplayValue('3600')).not.toBeInTheDocument();
+  });
+
+  test("given a saved report that keeps its indexed change's growth settings then Edit in Build reopens the change as indexed", async () => {
+    // Given: the row keeps how Build indexed the Child Tax Credit's amount
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            sharedReportItem({
+              report_id: V2_ECONOMY_REPORT_ID,
+              current_run_id: V2_REPORT_RUN_ID,
+              legacy_report_id: null,
+              provisions: [{ path: CTC_AMOUNT, ...CPI_U_GROWTH_WIRE }],
+            })
+          )
+        ),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+    });
+    clearDraftReform();
+    renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
+    await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
+    await screen.findByDisplayValue('2500');
+
+    // When
+    await userEvent.click(screen.getByRole('button', { name: /edit in build/i }));
+
+    // Then
+    expect(getDraftReform()?.provisions[0]).toMatchObject({ path: CTC_AMOUNT, ...CPI_U_GROWTH });
+    clearDraftReform();
   });
 });

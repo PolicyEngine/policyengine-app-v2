@@ -1,17 +1,21 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
+import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import HouseholdBreakdown from '@/components/household/HouseholdBreakdown';
 import { Spinner, Stack, Text } from '@/components/ui';
+import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
+import { useV2HouseholdRunVariation } from '@/hooks/useV2HouseholdVariation';
+import type { CountryId } from '@/libs/countries';
+import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVariables';
+import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
 import { normalizeHouseholdGroupAppKey } from '@/models/household/schema';
-import EarningsVariationSubPage from '@/pages/report-output/earnings-variation/EarningsVariationSubPage';
-import MarginalTaxRatesSubPage from '@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage';
 import type { RootState } from '@/store';
 import type {
   HouseholdCalculationData,
@@ -19,6 +23,7 @@ import type {
 } from '@/types/calculation/household';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
+import V2HouseholdVariation from './V2HouseholdVariation';
 
 /** The v2 household outputs a v3 household result offers, after its own summary. */
 export const HOUSEHOLD_BREAKDOWN_VIEWS = [
@@ -34,6 +39,14 @@ export type HouseholdBreakdownView = (typeof HOUSEHOLD_BREAKDOWN_VIEWS)[number][
  * each policy: like a household run, a few minutes on the API today.
  */
 const VARIATION_EXPECTED_MS = 3 * 60 * 1000;
+
+/** How a variation's progress is shown: from when it started, and whether one view alone uses it. */
+export interface VariationProgress {
+  /** When the calculation shown started, if not when the caller started the variation. */
+  startedAt?: number;
+  /** A picked variable's calculation, which only Varying earnings uses. */
+  forOneView?: boolean;
+}
 
 /** What the v2 breakdowns read: the household run, its policies and its year. */
 export interface HouseholdBreakdownSource {
@@ -53,6 +66,11 @@ export interface HouseholdBreakdownSource {
    * beside its calculated variables (issue #1096); none unless given.
    */
   householdInputs?: string[];
+  /**
+   * On API v2, the household report and run the result is: the variations
+   * are stored extra calculations of that run.
+   */
+  report?: V2HouseholdReportRun;
 }
 
 /**
@@ -121,20 +139,28 @@ export interface HouseholdVariationSource {
   reformPolicyId: string;
   /** The household's people and groups, as sent to the API. */
   household: HouseholdCalculationData;
+  /** On API v2, the household report and run the variation calculates. */
+  report?: V2HouseholdReportRun;
 }
 
 /**
- * Runs a household's variation (Varying earnings, Marginal tax rates) in
- * the background, beside its own run: either output then opens on the
- * chart, or on the bar already running. The v2 outputs ask for the same
- * two variations (the same query keys), so they read this run rather than
- * start one; and while its caller renders it, the run carries on with
- * neither output open. The Household tab's card starts it once the
- * household is stored and keeps it while another household or tab is
- * open; the standalone household report starts it when either output
- * first opens and keeps it while that result shows. It shows nothing.
+ * The person a variation varies: the household's head, found as the
+ * outputs find it, by the country's groups. Every v3 household has "you",
+ * whom the lookup returns first, so the background variation and the
+ * charts name the same person and share one calculation.
  */
-export function HouseholdVariationKeeper({ source }: { source: HouseholdVariationSource }) {
+function variationPersonName(source: HouseholdVariationSource): string | null {
+  return getHeadOfHouseholdPersonName(
+    {
+      countryId: source.countryId as CountryId,
+      householdData: toAppCalculationData(source.household),
+    },
+    source.year
+  );
+}
+
+/** On API v1: each policy's variation sends the policy's parameters (`/calculate-full`). */
+function V1HouseholdVariationKeeper({ source }: { source: HouseholdVariationSource }) {
   const { countryId, year, householdId, baselinePolicyId, reformPolicyId } = source;
   const samePolicy = baselinePolicyId === reformPolicyId;
   const policyIds = useMemo(
@@ -157,14 +183,7 @@ export function HouseholdVariationKeeper({ source }: { source: HouseholdVariatio
   );
   // The person the outputs vary, as they choose it: the same people under
   // each policy, so the same person for both.
-  const personName = useMemo(
-    () =>
-      getHeadOfHouseholdPersonName(
-        { householdData: toAppCalculationData(source.household) } as HouseholdCalculationOutput,
-        year
-      ),
-    [source.household, year]
-  );
+  const personName = useMemo(() => variationPersonName(source), [source]);
   useHouseholdVariation({
     householdId,
     policyId: baselinePolicyId,
@@ -184,6 +203,48 @@ export function HouseholdVariationKeeper({ source }: { source: HouseholdVariatio
     enabled: !!reformPolicy,
   });
   return null;
+}
+
+/**
+ * On API v2: the variation is a stored extra calculation of the household
+ * report's run, both sides at once, with the variables the charts read; it
+ * needs the report's run, so it starts once the report is created.
+ */
+function V2HouseholdVariationKeeper({ source }: { source: HouseholdVariationSource }) {
+  const { countryId, year, householdId, report } = source;
+  const personName = useMemo(() => variationPersonName(source), [source]);
+  useV2HouseholdRunVariation({
+    countryId,
+    year,
+    householdId,
+    report,
+    personName,
+    variables: HOUSEHOLD_VARIATION_VARIABLES,
+    enabled: true,
+  });
+  return null;
+}
+
+/**
+ * Runs a household's variation (Varying earnings, Marginal tax rates) in
+ * the background, beside its own run: either output then opens on the
+ * chart, or on the bar already running. The v2 outputs ask for the same
+ * variation (the same query key), so they read this run rather than start
+ * one; and while its caller renders it, the run carries on with neither
+ * output open. The Household tab's card starts it once the household is
+ * stored (on API v2, once its household report is created) and keeps it
+ * while another household or tab is open; the standalone household report starts it when either output
+ * first opens and keeps it while that result shows. It shows nothing. The
+ * variation is calculated on the API the report's policies are on, as
+ * ReportCalculationRoutesContext says: API v1 for an API v1 report, API
+ * v2 for an API v2 report.
+ */
+export function HouseholdVariationKeeper({ source }: { source: HouseholdVariationSource }) {
+  return useReportCalculationRoutes() === 'v2' ? (
+    <V2HouseholdVariationKeeper source={source} />
+  ) : (
+    <V1HouseholdVariationKeeper source={source} />
+  );
 }
 
 /**
@@ -216,11 +277,34 @@ export default function HouseholdBreakdowns({
       onVariationOpen?.();
     }
   }, [needsPolicies, onVariationOpen]);
+  // The API the report's policies are on: an API v1 report's variation
+  // sends its policies' changes, so reads them; an API v2 report's variation
+  // needs only the policies' IDs.
+  const routes = useReportCalculationRoutes();
   const policyQuery = useFlagshipHouseholdPolicies({
     countryId,
     policyIds,
-    enabled: needsPolicies,
+    enabled: needsPolicies && routes === 'v1',
   });
+  // The variation's progress, from when the caller started it. On API v2
+  // a calculation started again (Try again) counts from then, and a
+  // variable picked on Varying earnings that the variation lacks is
+  // calculated on its own, from when it was picked, for that view alone.
+  const renderVariationLoading = ({ startedAt, forOneView = false }: VariationProgress = {}) => (
+    <RunProgress
+      key={startedAt ?? 'variation'}
+      title={
+        view === 'earnings-variation'
+          ? 'Calculating the household across earnings'
+          : 'Calculating marginal tax rates across earnings'
+      }
+      expectedMs={VARIATION_EXPECTED_MS}
+      startedAt={startedAt ?? variationStartedAt}
+      note={
+        forOneView ? undefined : 'Both views use this one calculation, so the other opens at once.'
+      }
+    />
+  );
 
   let content: ReactNode;
   if (view === 'net-income') {
@@ -244,6 +328,19 @@ export default function HouseholdBreakdowns({
         </Text>
       </Stack>
     );
+  } else if (routes === 'v2') {
+    content = (
+      <V2HouseholdVariation
+        // A variable picked on Varying earnings belongs to one household under one pair of policies.
+        key={`${source.householdId} ${source.baselinePolicyId} ${source.reformPolicyId}`}
+        view={view}
+        source={source}
+        baseline={baseline}
+        reform={reform}
+        simulations={simulations}
+        renderLoading={renderVariationLoading}
+      />
+    );
   } else if (policyQuery.error) {
     content = (
       <ErrorState
@@ -263,37 +360,17 @@ export default function HouseholdBreakdowns({
       </div>
     );
   } else {
-    const outputProps = {
-      baseline,
-      reform,
-      simulations,
-      policies: policyQuery.policies,
-      // App v3 doesn't show the SPM methodology footnote; app v2's household
-      // report does.
-      hideSpmFootnote: true,
-      renderLoading: () => (
-        <RunProgress
-          title={
-            view === 'earnings-variation'
-              ? 'Calculating the household across earnings'
-              : 'Calculating marginal tax rates across earnings'
-          }
-          expectedMs={VARIATION_EXPECTED_MS}
-          startedAt={variationStartedAt}
-          note="Both views use this one calculation, so the other opens at once."
-        />
-      ),
-    };
-    content =
-      view === 'earnings-variation' ? (
-        <EarningsVariationSubPage
-          {...outputProps}
-          alsoOfferInputs={source.householdInputs}
-          tidyChart
-        />
-      ) : (
-        <MarginalTaxRatesSubPage {...outputProps} currencyAwareText tidyChart />
-      );
+    content = (
+      <HouseholdVariationPage
+        view={view}
+        householdInputs={source.householdInputs}
+        baseline={baseline}
+        reform={reform}
+        simulations={simulations}
+        policies={policyQuery.policies}
+        renderLoading={renderVariationLoading}
+      />
+    );
   }
 
   return <ReportYearProvider year={year}>{content}</ReportYearProvider>;

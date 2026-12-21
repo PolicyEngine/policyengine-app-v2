@@ -141,6 +141,8 @@ export interface V2ReportData {
   error: Error | null;
   /** No economy or budget-window report has this ID in the country. */
   notFound: boolean;
+  /** The kind of report read, whatever it is: a household report has a page of its own. */
+  kind: V2ReportItem['kind'] | null;
   refetch: () => Promise<unknown>;
 }
 
@@ -217,6 +219,7 @@ export function useV2Report(
     isLoading: query.isLoading,
     error: unloadedError,
     notFound: (!!unloadedError && isMissing(unloadedError)) || (!!read && !report),
+    kind: read?.kind ?? null,
     refetch: () => query.refetch(),
   };
 }
@@ -426,13 +429,30 @@ export function useV2WindowYearEconomies({
   );
 }
 
+/** One year's economy report of a comparison (useV2ReportYearEconomies). */
+export interface V2ReportYearEconomy extends ReportYearEconomy {
+  /** The year's report at the run read, once submitted or read. */
+  report: V2EconomyReportItem | undefined;
+}
+
+/** When a report's run was made (epoch ms), while it calculates. */
+function runMadeAt(state: ReturnType<typeof economyReportState> | undefined): number | undefined {
+  const madeAt =
+    state?.status === 'pending' && state.startedAt ? Date.parse(state.startedAt) : Number.NaN;
+  return Number.isFinite(madeAt) ? madeAt : undefined;
+}
+
 /**
  * A comparison's economy report for each year asked for, in full, read
  * again while it runs (a bill's page asks for its run year). This
  * session's report of a year is read when it knows one; otherwise one is
- * submitted and kept for the session. Years not asked for do not run.
- * Trying a failed year again submits a new report of it; a year that
- * could not be read is read again.
+ * submitted and kept for the session, with the run the submission
+ * answered. Each read names that run: without one, API v2 answers the
+ * report's newest run that succeeded, which after a model release is an
+ * older version's until the run just started finishes. Each year answers
+ * its report and, while its run calculates, when the run was made. Years
+ * not asked for do not run. Trying a failed year again submits a new
+ * report of it; a year that could not be read is read again.
  */
 export function useV2ReportYearEconomies({
   countryId,
@@ -447,7 +467,7 @@ export function useV2ReportYearEconomies({
   /** The report's region, by catalog code. */
   region?: string;
   years: string[];
-}): Record<string, ReportYearEconomy> {
+}): Record<string, V2ReportYearEconomy> {
   const comparison = v2Comparison(countryId, reformPolicyId ?? '', baselinePolicyId, region ?? '');
   const ready = !!reformPolicyId && !!baselinePolicyId && !!region;
   const results = useQueries({
@@ -456,12 +476,15 @@ export function useV2ReportYearEconomies({
       queryFn: async (): Promise<V2EconomyReportItem> => {
         const known = comparisonReports.year(comparison, Number(year));
         const report = known
-          ? await fetchV2Report(countryId, known)
+          ? await fetchV2Report(countryId, known.reportId, { runId: known.runId })
           : await submitV2EconomyReport({ ...comparison, year: Number(year) });
         if (report.kind !== 'economy') {
           throw new Error('The year’s report is not an economy report.');
         }
-        comparisonReports.rememberYear(comparison, Number(year), report.id);
+        comparisonReports.rememberYear(comparison, Number(year), {
+          reportId: report.id,
+          runId: report.run?.id ?? null,
+        });
         return report;
       },
       enabled: ready,
@@ -496,6 +519,8 @@ export function useV2ReportYearEconomies({
               ? (state?.message ?? (query.error as Error | null)?.message)
               : undefined,
           runStage: state?.runStage,
+          startedAt: runMadeAt(state),
+          report: query.data,
           retry: () => {
             if (state?.status === 'error') {
               comparisonReports.forgetYear(comparison, Number(year));
@@ -549,10 +574,10 @@ export function useV2ReportSummary(countryId: string, reportId: string | null | 
 /**
  * The newest run of a v2 report, whatever its status, for a link that
  * names none: a report saved only in this browser, linked by its own ID
- * without `?run=`. `runId` is null for a report with no run. `notFound`
- * says the link opens no economy report or budget window: there is no
- * such report, it is a household report, or the v2 routes don't serve
- * the country. Nothing is read without an ID.
+ * without `?run=`. `runId` is null for a report with no run, and `kind`
+ * says which page shows the report (a household report has its own).
+ * `notFound` says the link opens no report: there is no such report, or
+ * the v2 routes don't serve the country. Nothing is read without an ID.
  */
 export function useNewestV2ReportRun(countryId: string, reportId: string | undefined) {
   const servedCountry = isPublicApiCountryId(countryId);
@@ -577,13 +602,11 @@ export function useNewestV2ReportRun(countryId: string, reportId: string | undef
   const unloadedError = read === undefined ? query.error : null;
   return {
     runId: read?.runId ?? null,
+    kind: read?.kind ?? null,
     // Pending, not fetching: a first read held while offline, or while a
     // hidden tab holds its retry, is still loading.
     isLoading: enabled && query.isPending,
-    notFound:
-      (!!reportId && !servedCountry) ||
-      (!!unloadedError && isMissing(unloadedError)) ||
-      read?.kind === 'household',
+    notFound: (!!reportId && !servedCountry) || (!!unloadedError && isMissing(unloadedError)),
     error: unloadedError,
     refetch: () => query.refetch(),
   };

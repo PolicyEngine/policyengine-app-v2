@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { renderWithCountry, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { setExploreEnabled } from '@/libs/featureFlags';
 import ExplorePage from '@/pages/flagship/Explore.page';
+import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { BASELINE_FIXTURE } from '@/tests/fixtures/libs/flagship/explore/baselineFixtures';
 
 const ready = <T,>(data: T) => ({ data, error: null, refetch: vi.fn() });
@@ -55,10 +57,10 @@ function Where() {
 
 function renderPage(path = '/us/explore') {
   return renderWithCountry(
-    <>
+    <QueryClientProvider client={testQueryClient()}>
       <ExplorePage />
       <Where />
-    </>,
+    </QueryClientProvider>,
     'us',
     path
   );

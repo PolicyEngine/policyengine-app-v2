@@ -12,10 +12,16 @@ import {
 } from '@/tests/fixtures/components/flagship/report/householdBreakdownsSPMMocks';
 import { reviewMetadata } from '@/tests/fixtures/spm/spmReviewMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /**
  * App v3's Household tab hides the SPM methodology footnote under its
  * variation views, as it did before the US SPM geography choice: the
- * footnote is app v2's report's. The calculations still carry their SPM
+ * footnote was app v2's report's. The calculations still carry their SPM
  * settings and receipt.
  */
 
@@ -39,10 +45,10 @@ vi.mock('@/hooks/useHouseholdVariation', () => ({
   useHouseholdVariation: (params: unknown) => mockUseHouseholdVariation(params),
 }));
 // The earnings charts, tested on their own: stand-ins show that the chart drew.
-vi.mock('@/pages/report-output/earnings-variation/BaselineAndReformChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineAndReformChart', () => ({
   default: () => <div>Earnings chart</div>,
 }));
-vi.mock('@/pages/report-output/earnings-variation/BaselineOnlyChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineOnlyChart', () => ({
   default: () => <div>Earnings chart</div>,
 }));
 // jsdom has no layout, so the container hands each chart a fixed size.

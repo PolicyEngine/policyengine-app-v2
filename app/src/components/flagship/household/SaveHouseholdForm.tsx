@@ -10,9 +10,9 @@ import {
   useSaveHousehold,
   useSaveHouseholdChanges,
 } from '@/hooks/useSavedHouseholds';
+import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
 import type { Household } from '@/models/Household';
-import { haveSameStoredContent } from '@/models/household/v2DocumentCodec';
-import { copyHouseholdToYear } from '@/pages/reportBuilder/utils/changeReportYear';
+import { haveSameStoredContent, wouldStoreSameContent } from '@/models/household/v2DocumentCodec';
 import type { RootState } from '@/store';
 import { householdAsSent } from '@/utils/householdAsSent';
 
@@ -107,10 +107,16 @@ export default function SaveHouseholdForm({
     !savedInBuilderYear || !haveSameStoredContent(householdToStore, savedInBuilderYear);
   const labelChanged = !editing || label.trim() !== (editing.label ?? '');
   const nothingToSave = !!editing && !contentChanged && !labelChanged;
+  // The two comparisons differ. contentChanged compares the draft with a
+  // stored household as it holds its values, so correcting a geography id
+  // stored as a number to its code is a change to save, while an unedited
+  // draft that v2 can store is not. "Saved" compares the draft with the
+  // draft the last save was given, as held or as the codec would send both,
+  // so a draft that a save sent as codes still shows as saved.
   const showsSaved =
     !!lastSaved &&
     lastSaved.label === label.trim() &&
-    haveSameStoredContent(householdToStore, householdAsSent(lastSaved.household, metadata));
+    wouldStoreSameContent(householdToStore, householdAsSent(lastSaved.household, metadata));
 
   const save = async () => {
     setSaving(true);
