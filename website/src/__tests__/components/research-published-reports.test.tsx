@@ -225,7 +225,7 @@ describe("BlogPostCard for a published report", () => {
     expect(card).not.toHaveAttribute("data-next-link");
   });
 
-  test("given a report with a picture then the card shows it from its own address, not through the image service", () => {
+  test("given a report with a picture then the card shows it from its own address, not through Vercel's image optimization", () => {
     // When
     render(<BlogPostCard item={REPORT_WITH_PICTURE} countryId="us" />);
 

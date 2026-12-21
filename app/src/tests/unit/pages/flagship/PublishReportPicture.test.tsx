@@ -155,7 +155,7 @@ describe('PublishReportPage: the picture', () => {
       { country: 'us', cache: 'no-cache' },
       { country: 'us', cache: 'no-cache' },
     ]);
-    // Let go once the page draws again, which follows the picture's change.
+    // Revoked once the field renders again, after the picture's change.
     await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picture-1'));
     expect(screen.getByRole('status')).toHaveTextContent('The picture is saved.');
   });
@@ -200,7 +200,7 @@ describe('PublishReportPage: the picture', () => {
     await waitFor(() => expect(shownPicture()).not.toBeInTheDocument());
     expect(removals).toEqual([PICTURE_PATH]);
     expect(requestsTo(fetchStub, PUBLICATION_PATH).length).toBeGreaterThan(publicationReads);
-    // Let go once the page draws again, which follows the picture's change.
+    // Revoked once the field renders again, after the picture's change.
     await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picture-1'));
     expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('The picture is removed.');

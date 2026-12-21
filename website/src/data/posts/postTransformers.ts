@@ -62,6 +62,13 @@ let _postsSorted: BlogPost[] | null = null;
 let _locationTags: string[] | null = null;
 let _topicTags: string[] | null = null;
 
+/** Whether a tag names a place (a country, or a place within one). */
+function isLocationTag(tag: string): boolean {
+  return COUNTRY_IDS.some(
+    (countryId) => tag.startsWith(`${countryId}-`) || tag === countryId,
+  );
+}
+
 function initPosts() {
   if (_postsSorted) return;
 
@@ -77,11 +84,7 @@ function initPosts() {
 
   const allTags = [...new Set(_postsSorted.flatMap((p) => p.tags))].sort();
 
-  _locationTags = allTags.filter((tag) =>
-    COUNTRY_IDS.some(
-      (countryId) => tag.startsWith(`${countryId}-`) || tag === countryId,
-    ),
-  );
+  _locationTags = allTags.filter(isLocationTag);
 
   _topicTags = allTags.filter((tag) => !_locationTags!.includes(tag)).sort();
 }
@@ -216,6 +219,27 @@ export const locationLabels: TagLabels = {
   "us-wv": "West Virginia",
   "us-wy": "Wyoming",
 };
+
+/**
+ * The research page's filter options: the tags of the posts and of `items`,
+ * split into places and topics, each sorted. A published report can carry a
+ * place or a topic that no post has.
+ */
+export function getFilterTags(
+  items: ReadonlyArray<Pick<ResearchItem, "tags">>,
+): { locationTags: string[]; topicTags: string[] } {
+  const allTags = [
+    ...new Set([
+      ...getLocationTags(),
+      ...getTopicTags(),
+      ...items.flatMap((item) => item.tags),
+    ]),
+  ].sort();
+  return {
+    locationTags: allTags.filter(isLocationTag),
+    topicTags: allTags.filter((tag) => !isLocationTag(tag)),
+  };
+}
 
 /**
  * The React key for a research card. Post slugs are unique, but an app slug

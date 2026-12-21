@@ -204,8 +204,10 @@ export const DASHBOARD_NAME_HEADER = "PolicyEngine-Dashboard";
 // The only Public API response headers a browser sees. Content-Encoding and
 // Content-Length are left out on purpose: fetch has already decompressed the
 // body, so the Public API's values no longer describe it.
-// X-Content-Type-Options and Content-Security-Policy come with a published
-// report's picture, so that a browser never reads its bytes as a page.
+// X-Content-Type-Options (nosniff) and Content-Security-Policy are passed on
+// for every answer. API v2 sends them with a published report's picture, so
+// that a browser uses its bytes only as an image of its stated type: never as
+// a script or a page.
 const FORWARDED_RESPONSE_HEADERS = [
   "content-type",
   "etag",

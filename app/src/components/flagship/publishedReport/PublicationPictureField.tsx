@@ -39,10 +39,12 @@ function pictureRefusal(file: File): string | null {
 }
 
 /**
- * The page's picture, as the browser holds it: read from the public address
- * whenever its SHA-256 changes, past the browser's own copy, which that
- * address lets it keep for 5 minutes. The picture it replaces shows until
- * the new one is read. Null when the page has none, or it can't be read.
+ * An object URL for the page's picture. It is read from the public address
+ * whenever its SHA-256 changes, with `cache: 'no-cache'`: that address lets
+ * the browser cache a picture for 5 minutes, so the browser revalidates its
+ * copy with API v2 instead of showing the previous picture. The previous
+ * picture shows until the new one is read. Null when the page has none, or
+ * it can't be read.
  */
 function usePictureAddress(countryId: string, userReportId: string, sha256: string | null) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
@@ -71,7 +73,7 @@ function usePictureAddress(countryId: string, userReportId: string, sha256: stri
     return () => reading.abort();
   }, [countryId, userReportId, sha256]);
 
-  // Each address is let go once another replaces it, and when the field goes.
+  // Each object URL is revoked once another replaces it, and on unmount.
   useEffect(
     () => () => {
       if (objectUrl !== null) {
@@ -138,6 +140,8 @@ export default function PublicationPictureField({
     >
       {(field) => (
         <Stack gap="xs">
+          {/* The label opens the file dialog through this input; keyboards and
+              screen readers use the button below, which opens it too. */}
           <input
             {...field}
             ref={fileInput}
@@ -145,6 +149,8 @@ export default function PublicationPictureField({
             accept={PUBLICATION_IMAGE_MEDIA_TYPES.join(',')}
             className="tw:sr-only"
             tabIndex={-1}
+            aria-hidden
+            disabled={change.isPending}
             onChange={choose}
           />
           {shownPicture && (
@@ -161,6 +167,7 @@ export default function PublicationPictureField({
               variant="outline"
               size="sm"
               disabled={change.isPending}
+              aria-describedby={field['aria-describedby']}
               onClick={() => fileInput.current?.click()}
             >
               {change.isPending && change.variables !== null ? 'Saving…' : 'Choose a picture'}
@@ -177,11 +184,11 @@ export default function PublicationPictureField({
               </Button>
             )}
           </Group>
-          {change.isSuccess && (
-            <Text role="status" size="xs" style={{ margin: 0, color: colors.text.secondary }}>
-              {change.variables === null ? 'The picture is removed.' : 'The picture is saved.'}
-            </Text>
-          )}
+          {/* Always present, so that screen readers announce a change of text. */}
+          <Text role="status" size="xs" style={{ margin: 0, color: colors.text.secondary }}>
+            {change.isSuccess &&
+              (change.variables === null ? 'The picture is removed.' : 'The picture is saved.')}
+          </Text>
         </Stack>
       )}
     </PublicationField>

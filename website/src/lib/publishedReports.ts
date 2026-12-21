@@ -24,7 +24,10 @@ export const PUBLISHED_REPORTS_PER_COUNTRY = 500;
 /** How long Next.js keeps a country's list before reading it again: 5 minutes. */
 export const PUBLISHED_REPORTS_REVALIDATE_SECONDS = 300;
 
-/** How long a read of the list may take before the page goes without it. */
+/**
+ * How long a read of a country's list may take in all, the server
+ * credential's request included, before the page goes without it.
+ */
 const LISTING_TIMEOUT_MILLISECONDS = 10_000;
 
 /** A published report's card, as API v2's `PublishedReportCardItem` gives it. */
@@ -74,22 +77,64 @@ function isPublishedReportCard(value: unknown): value is PublishedReportCard {
   );
 }
 
-/** The listing's page, when the answer's body is one; otherwise null. */
-function publishedReportPage(body: unknown): PublishedReportPage | null {
+/**
+ * The listing's page, when the answer's body is one; otherwise null. A card
+ * the website can't read is left out, and the log names it, so that the
+ * country's other cards still show.
+ */
+function publishedReportPage(
+  body: unknown,
+  countryId: string,
+): PublishedReportPage | null {
   const result = isRecord(body) ? body.result : undefined;
   if (
     !isRecord(result) ||
     !Array.isArray(result.items) ||
-    !result.items.every(isPublishedReportCard) ||
     typeof result.has_more !== "boolean"
   ) {
     return null;
   }
-  return { items: result.items, has_more: result.has_more };
+  const items = result.items.filter(
+    (item: unknown): item is PublishedReportCard => {
+      if (isPublishedReportCard(item)) {
+        return true;
+      }
+      const id =
+        isRecord(item) && isString(item.id) ? item.id : "without an ID";
+      console.error(
+        `Published reports for ${countryId}: the card of ${id} is not one the research page can read, so it doesn't list it.`,
+      );
+      return false;
+    },
+  );
+  return { items, has_more: result.has_more };
 }
 
 /** One country's newest published reports. Throws an Error that says why it can't. */
 async function readCountry(countryId: string): Promise<PublishedReportCard[]> {
+  // fetchFromServer's own limit covers only the request for the list, not
+  // the request for the server credential before it.
+  const timeout = new AbortController();
+  const timer = setTimeout(
+    () =>
+      timeout.abort(
+        new Error(
+          `API v2 did not answer within ${LISTING_TIMEOUT_MILLISECONDS / 1000} seconds.`,
+        ),
+      ),
+    LISTING_TIMEOUT_MILLISECONDS,
+  );
+  try {
+    return await readCountryUntil(countryId, timeout.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function readCountryUntil(
+  countryId: string,
+  signal: AbortSignal,
+): Promise<PublishedReportCard[]> {
   const response = await websitePublicApi.fetchFromServer(
     {
       method: "GET",
@@ -102,12 +147,16 @@ async function readCountry(countryId: string): Promise<PublishedReportCard[]> {
     {
       next: { revalidate: PUBLISHED_REPORTS_REVALIDATE_SECONDS },
       timeoutMilliseconds: LISTING_TIMEOUT_MILLISECONDS,
+      signal,
     },
   );
   if (!response.ok) {
     throw new Error(`API v2 answered HTTP ${response.status}.`);
   }
-  const page = publishedReportPage(await response.json().catch(() => null));
+  const page = publishedReportPage(
+    await response.json().catch(() => null),
+    countryId,
+  );
   if (page === null) {
     throw new Error("API v2's answer is not a page of published reports.");
   }
@@ -167,6 +216,9 @@ export function publishedReportItems(
   const postAddresses = new Set(getPostsSorted().map((post) => post.slug));
   return cards.flatMap((card) => {
     if (card.title === null) {
+      console.error(
+        `The published report ${card.id} has no title, so the research page doesn't list it.`,
+      );
       return [];
     }
     if (postAddresses.has(card.slug)) {

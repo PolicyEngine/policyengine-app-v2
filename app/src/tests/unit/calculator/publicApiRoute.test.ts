@@ -561,7 +561,7 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
     expect(init?.body).toBeUndefined();
   });
 
-  test("given a reader's request for a published report's picture then its bytes come back, kept for 5 minutes, and never read as a page", async () => {
+  test("given a reader's request for a published report's picture then its bytes come back, cacheable for 5 minutes, with nosniff and a sandboxing Content-Security-Policy", async () => {
     // Given
     fetchMock.mockImplementation(
       async () =>

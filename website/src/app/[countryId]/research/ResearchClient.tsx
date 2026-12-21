@@ -47,11 +47,10 @@ import HeroSection from "@/components/static/HeroSection";
 import { useDisplayCategory } from "../../../../../app/src/components/article/useDisplayCategory";
 import {
   compareResearchItems,
-  getLocationTags,
   getResearchItemKey,
   getResearchItems,
   getTopicLabel,
-  getTopicTags,
+  getFilterTags,
   locationLabels,
   topicLabels,
   type ResearchItem,
@@ -74,6 +73,9 @@ import {
 const allAuthors = buildAuthorFilterOptions(
   authorsData as Record<string, { name: string }>,
 );
+
+/** The filter options when the page lists no published report. */
+const POST_FILTER_TAGS = getFilterTags([]);
 
 const typeOptions = [
   { value: "article", label: "Article" },
@@ -140,8 +142,9 @@ export function BlogPostCard({
       ? `/${item.countryId}/${item.slug}`
       : `/${countryId}/research/${item.slug}`);
   // A path on this site, such as a published report's picture, keeps its
-  // address when the picture changes, and the image service would keep the
-  // old one for a day; so it is shown as it is, at most 1 MB.
+  // address when the picture changes, and Vercel's image optimization
+  // (`/_vercel/image`) would cache the old one for a day (minimumCacheTTL);
+  // so it is loaded from its own address, at most 1 MiB.
   const imageIsPath = item.image.startsWith("/");
 
   const formattedDate = formatPostDate(item.date, "short");
@@ -629,6 +632,9 @@ interface ResearchFiltersProps {
   selectedTypes: string[];
   onTypesChange: (types: string[]) => void;
   availableAuthors: { key: string; name: string }[];
+  /** The places and topics offered: the posts', and the published reports'. */
+  locationTags?: string[];
+  topicTags?: string[];
   countryId?: string;
 }
 
@@ -645,6 +651,8 @@ export function ResearchFilters({
   selectedTypes,
   onTypesChange,
   availableAuthors,
+  locationTags = POST_FILTER_TAGS.locationTags,
+  topicTags = POST_FILTER_TAGS.topicTags,
   countryId = "us",
 }: ResearchFiltersProps) {
   const [expandedSection, setExpandedSection] = useState<ExpandedSection>(null);
@@ -787,7 +795,7 @@ export function ResearchFilters({
           maxHeight={availableHeight - 16}
         >
           <Stack gap="xs">
-            {getTopicTags().map((tag) => (
+            {topicTags.map((tag) => (
               <CheckboxRow
                 key={tag}
                 id={`topic-${tag}`}
@@ -807,7 +815,7 @@ export function ResearchFilters({
           maxHeight={availableHeight - 16}
         >
           <Stack gap="xs">
-            {getLocationTags()
+            {locationTags
               .filter((tag) => !tag.startsWith("us-"))
               .map((tag) => (
                 <div key={tag}>
@@ -854,7 +862,7 @@ export function ResearchFilters({
                 </div>
               ))}
             {usStatesExpanded &&
-              getLocationTags()
+              locationTags
                 .filter((tag) => tag.startsWith("us-"))
                 .map((tag) => (
                   <CheckboxRow
@@ -912,6 +920,10 @@ export default function ResearchClient({
   const allItems = useMemo(
     () =>
       [...getResearchItems(), ...publishedReports].sort(compareResearchItems),
+    [publishedReports],
+  );
+  const filterTags = useMemo(
+    () => getFilterTags(publishedReports),
     [publishedReports],
   );
 
@@ -1123,6 +1135,8 @@ export default function ResearchClient({
               selectedAuthors={selectedAuthors}
               onAuthorsChange={setSelectedAuthors}
               availableAuthors={allAuthors}
+              locationTags={filterTags.locationTags}
+              topicTags={filterTags.topicTags}
               countryId={countryId}
             />
           </div>
