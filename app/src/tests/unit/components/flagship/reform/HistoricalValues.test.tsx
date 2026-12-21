@@ -2,6 +2,7 @@ import { render, screen } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   HistoricalTooltip,
+  historicalValueTickLabel,
   historicalYearLabel,
 } from '@/components/flagship/reform/HistoricalValues';
 
@@ -37,6 +38,28 @@ describe('The historic values chart', () => {
       expect(screen.getByText(expected)).toBeInTheDocument();
     }
   );
+
+  test('given a parameter whose values are dates then the hovered value reads as a UK date', () => {
+    // When
+    render(
+      <HistoricalTooltip
+        active
+        label={TAX_YEAR_START}
+        payload={[{ name: 'Current law', value: 20210401, stroke: '#000000' }]}
+        param={{ unit: 'date' }}
+      />,
+      'uk'
+    );
+
+    // Then
+    expect(screen.getByText('Current law: 1 April 2021')).toBeInTheDocument();
+  });
+
+  test('given a parameter whose values are dates then the value axis reads years, not amounts', () => {
+    // Then: dates stored as 20200000 and 20250000 mark the years 2020 and 2025.
+    expect(historicalValueTickLabel('date')(20200000)).toBe('2020');
+    expect(historicalValueTickLabel('date')(20250000)).toBe('2025');
+  });
 
   test('given a reader west of UTC then each year tick reads its own year', () => {
     // Given
