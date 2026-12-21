@@ -396,7 +396,12 @@ function AdjustPanel({
           <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             Reform name
           </span>
-          <Input value={name} onChange={(event) => setName(event.target.value)} />
+          {/* Every box, menu and button here is 44px high, as Build's run bar. */}
+          <Input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className="tw:h-11"
+          />
         </label>
         <PopulationPicker
           value={population ?? ''}
@@ -417,7 +422,7 @@ function AdjustPanel({
           >
             <SelectTrigger
               aria-label="Years"
-              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500"
+              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:data-[size=default]:h-11"
               style={{ fontFamily: typography.fontFamily.primary }}
             >
               <SelectValue />
@@ -519,6 +524,7 @@ function AdjustPanel({
           </Text>
         )}
         <Button
+          className="tw:h-11"
           onClick={recompute}
           disabled={
             loading ||
@@ -535,6 +541,7 @@ function AdjustPanel({
         </Button>
         <Button
           variant="outline"
+          className="tw:h-11"
           onClick={editInBuild}
           disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
         >
@@ -682,6 +689,7 @@ function AssumptionsSection({
               Assumptions name
             </span>
             <Input
+              className="tw:h-11"
               value={name}
               maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
               placeholder={UNTITLED_ASSUMPTIONS}

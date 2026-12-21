@@ -363,7 +363,11 @@ function AdjustRow({
                     ariaLabel={label}
                   />
                 ) : (
-                  <div style={{ width: listValue ? undefined : 150 }}>
+                  <div
+                    // 44px high, as every box in the panel.
+                    className="tw:[&_[data-slot=input]]:h-11"
+                    style={{ width: listValue ? undefined : 150 }}
+                  >
                     <NumberInput
                       param={inputParam}
                       value={rows.periodValues[provision.path]?.[index]}
@@ -404,7 +408,11 @@ function AdjustRow({
           ) : (
             // Build's box: rates as percentages, amounts with their currency;
             // a list of names, Build's checklist.
-            <div style={{ width: listValue ? undefined : 150 }}>
+            <div
+              // 44px high, as every box in the panel.
+              className="tw:[&_[data-slot=input]]:h-11"
+              style={{ width: listValue ? undefined : 150 }}
+            >
               <NumberInput
                 param={inputParam}
                 value={value}
