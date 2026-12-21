@@ -20,6 +20,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
 import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
+import { localeCode } from '@/utils/formatters';
 import { pageFootnoteNumbers } from './pageFootnotes';
 import type { PublishedReportCardProperties } from './PublishedReportCard';
 
@@ -99,9 +100,15 @@ const halfWidthRowStyle: CSSProperties = {
   columnGap: HALF_WIDTH_GAP,
 };
 
-/** A day in full, the same for every reader: "December 18, 2026". */
-function fullDate(timestamp: string): string {
-  return new Date(timestamp).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+/**
+ * A day in full, as the report's country writes it and the same for every
+ * reader: "December 18, 2026" in the US, "18 December 2026" in the UK.
+ */
+function fullDate(timestamp: string, countryId: PublishedReportShown['country_id']): string {
+  return new Date(timestamp).toLocaleDateString(localeCode(countryId), {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  });
 }
 
 /** The blocks this kind of report can show: every text, and each card it offers. */
@@ -222,11 +229,12 @@ function newestVersion(versions: PublishedReportShown['versions']) {
   );
 }
 
-/** Says, on an older version, that it is one, and links to the newest. */
+/** Says, on an older version, that it is one and when it was published, and links to the newest. */
 function OlderVersionNotice({ shown }: { shown: PublishedReportShown }) {
   return (
     <p style={olderVersionStyle}>
-      You’re viewing an older version of this report. View the latest version{' '}
+      You’re viewing a previous version of this report from{' '}
+      {fullDate(shown.version.published_at, shown.country_id)}. View the latest version{' '}
       <a href={publishedReportPath(shown.country_id, shown.slug)} style={detailsLinkStyle}>
         here
       </a>
@@ -255,7 +263,7 @@ function ReportDetails({ shown }: { shown: PublishedReportShown }) {
   return (
     <div style={detailsStyle}>
       <p style={noteStyle}>
-        {`${calculatedWithText(version, countryPackage)}Published ${fullDate(version.published_at)}.`}
+        {`${calculatedWithText(version, countryPackage)}Published ${fullDate(version.published_at, shown.country_id)}.`}
       </p>
       {shown.show_past_versions && versions.length > 1 && (
         <nav aria-label="Versions of this page">
@@ -281,7 +289,7 @@ function ReportDetails({ shown }: { shown: PublishedReportShown }) {
                         : typography.fontWeight.normal,
                     }}
                   >
-                    {fullDate(listed.published_at)}
+                    {fullDate(listed.published_at, shown.country_id)}
                   </a>
                   {listed.country_package_version &&
                     `, ${countryPackage} ${listed.country_package_version}`}
@@ -386,7 +394,7 @@ export function PublishedReportContent({
         title={shown.title ?? ''}
         description={shown.summary}
         notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
-        date={fullDate(shown.updated_at)}
+        date={fullDate(shown.updated_at, shown.country_id)}
         readingTime={readingTimeForWords(wordsOf(blocks))}
         authors={authors}
         tagLinks={tagLinksOf(shown)}
