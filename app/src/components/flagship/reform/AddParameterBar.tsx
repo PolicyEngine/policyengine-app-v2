@@ -51,9 +51,9 @@ interface AddParameterBarProps {
   onPick: (entry: ParameterSearchEntry) => void;
   autoFocus?: boolean;
   /**
-   * The bar as the reform table's last row: it asks for another
-   * parameter, and its results and the policy tree open in the page's
-   * flow under it — scrolled into view — rather than over the page.
+   * The bar under the reform table: it asks for another parameter, and
+   * its results and the policy tree open in the page's flow under it —
+   * scrolled into view — rather than over the page.
    */
   inTable?: boolean;
 }

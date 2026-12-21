@@ -172,8 +172,8 @@ export default function BuildPage() {
                 loader={loader}
               />
             ) : (
-              // The next parameter is added at the foot of the reform, where
-              // the last one ends: a reform takes as many as it needs.
+              // The next parameter is added under the reform, in its own
+              // block: a reform takes as many as it needs.
               <DraftTable draft={current} addRow={<AddParameterBar onPick={pick} inTable />} />
             )}
             {showAssumptions && (

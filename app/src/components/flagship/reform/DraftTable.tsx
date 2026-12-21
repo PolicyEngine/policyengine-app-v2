@@ -198,7 +198,7 @@ export default function DraftTable({
   addRow,
 }: {
   draft: DraftReform;
-  /** The table's last row: where the next parameter is added. */
+  /** Where the next parameter is added: its own block, after the table. */
   addRow?: React.ReactNode;
 }) {
   // The reform's changes, or the run's model assumptions: the same table edits either.
@@ -382,7 +382,7 @@ export default function DraftTable({
     color: colors.text.secondary,
   };
 
-  return (
+  const table = (
     <div
       ref={tableRef}
       className="tw:@container"
@@ -732,19 +732,15 @@ export default function DraftTable({
           </Fragment>
         );
       })}
-
-      {addRow && (
-        <div
-          style={{
-            padding: `${spacing.md} ${spacing.lg}`,
-            borderTop: `1px solid ${colors.border.light}`,
-            borderRadius: `0 0 ${spacing.radius.feature} ${spacing.radius.feature}`,
-            background: colors.gray[50],
-          }}
-        >
-          {addRow}
-        </div>
-      )}
     </div>
+  );
+
+  return addRow ? (
+    <div className="tw:flex tw:flex-col" style={{ gap: spacing.md }}>
+      {table}
+      {addRow}
+    </div>
+  ) : (
+    table
   );
 }

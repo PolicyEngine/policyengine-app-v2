@@ -3,6 +3,7 @@ import {
   IconCalendarEvent,
   IconChartBar,
   IconChevronDown,
+  IconInfoCircle,
   IconPencil,
   IconPlus,
 } from '@tabler/icons-react';
@@ -24,6 +25,9 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
@@ -85,6 +89,10 @@ const SOURCE_NOTES: Record<string, string> = {
   bill: 'Drafted from a bill',
   tool: 'Drafted from a tool',
 };
+
+/** What model assumptions are, beside the button that adds them. */
+const MODEL_ASSUMPTIONS_EXPLANATION =
+  'Optional settings for how the model simulates the reform, such as how much people change their work hours in response to it.';
 
 /** Budget spans offered: the year alone, or the common scoring windows. */
 const WINDOW_YEARS = [1, 3, 5, 10];
@@ -190,7 +198,7 @@ function YearsPicker({
             </Select>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            <span style={fieldLabel}>Budget</span>
+            <span style={fieldLabel}>View budgetary impacts over</span>
             <SegmentedControl
               animated
               value={String(windowYears)}
@@ -593,16 +601,15 @@ export function DraftRunBar({
         background: colors.gray[50],
       }}
     >
+      {/* On a phone the controls are two to a row, and the run takes the last row. */}
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: spacing.sm,
-        }}
+        className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:max-sm:flex-col tw:max-sm:items-stretch"
+        style={{ gap: spacing.sm }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
+        <div
+          className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
+          style={{ gap: spacing.sm }}
+        >
           <YearsPicker
             year={year}
             windowYears={windowYears}
@@ -624,30 +631,43 @@ export function DraftRunBar({
           />
           {/* On API v2 the run's model assumptions have their own panel, under the reform. */}
           {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
-            <button
-              type="button"
-              onClick={onAddAssumptions}
-              // Boxed like the year, population and comparison pickers beside it.
-              className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500"
-              style={{
-                gap: spacing.xs,
-                fontFamily: typography.fontFamily.primary,
-                color: colors.text.secondary,
-              }}
-            >
-              Add model assumptions
-              <IconPlus size={16} aria-hidden />
-            </button>
+            <span className="tw:inline-flex tw:items-center" style={{ gap: spacing.xs }}>
+              <button
+                type="button"
+                onClick={onAddAssumptions}
+                // Boxed like the year, population and comparison pickers beside it.
+                // On a phone, where half a row is narrow, its words may wrap.
+                className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-w-0 tw:max-sm:flex-1 tw:max-sm:whitespace-normal tw:max-sm:text-left tw:max-sm:leading-tight"
+                style={{
+                  gap: spacing.xs,
+                  fontFamily: typography.fontFamily.primary,
+                  color: colors.text.secondary,
+                }}
+              >
+                Add model assumptions
+                <IconPlus size={16} aria-hidden className="tw:shrink-0" />
+              </button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={MODEL_ASSUMPTIONS_EXPLANATION}
+                    className="tw:inline-flex tw:shrink-0 tw:cursor-help tw:items-center tw:justify-center tw:rounded-full tw:text-gray-500 tw:hover:text-primary-700 tw:max-sm:size-10"
+                    style={{ padding: 0, border: 'none', background: 'transparent' }}
+                  >
+                    <IconInfoCircle size={16} aria-hidden />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent side="top" style={{ maxWidth: 260 }}>
+                  {MODEL_ASSUMPTIONS_EXPLANATION}
+                </TooltipContent>
+              </Tooltip>
+            </span>
           )}
         </div>
         <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: spacing.sm,
-            marginLeft: 'auto',
-          }}
+          className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
+          style={{ gap: spacing.sm }}
         >
           {/* An unnamed reform runs as "Untitled reform": said in the bar's own row, with a quick way to name it. */}
           {adjusted.length > 0 &&
@@ -665,9 +685,8 @@ export function DraftRunBar({
                 }}
                 placeholder="Name your reform"
                 aria-label="Reform name"
+                className="tw:w-[220px] tw:max-w-full tw:max-sm:col-span-2"
                 style={{
-                  width: 220,
-                  maxWidth: '100%',
                   height: 36,
                   padding: `0 ${spacing.sm}`,
                   border: `1px solid ${colors.border.light}`,
@@ -680,6 +699,7 @@ export function DraftRunBar({
               />
             ) : (
               <span
+                className="tw:max-sm:col-span-2"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -718,6 +738,7 @@ export function DraftRunBar({
             {draft.editingReformId ? 'Save changes' : 'Save'}
           </Button>
           <Button
+            className="tw:max-sm:col-span-2"
             onClick={() => {
               trackReportRunStarted({
                 countryId: draft.countryId,
