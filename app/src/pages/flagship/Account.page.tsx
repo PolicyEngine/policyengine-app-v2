@@ -25,16 +25,15 @@ import { useMe } from '@/hooks/useMe';
 import { useAuthStatus } from '@/libs/auth/AuthContext';
 import { useV2UserClient } from '@/libs/auth/useV2UserClient';
 import type { AssociationCountryId } from '@/types/v2User';
+import { formatLocalDate } from '@/utils/dateUtils';
 import { getCountryLabel } from '@/utils/geographyUtils';
 
-function formatDate(iso: string | undefined | null): string | null {
-  if (!iso) {
+/** A moment as the country writes dates ("12 October 2026" in the UK), or null. */
+function formatMoment(iso: string | undefined | null, countryId: AssociationCountryId) {
+  if (!iso || Number.isNaN(new Date(iso).getTime())) {
     return null;
   }
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? null
-    : date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+  return formatLocalDate(iso, 'full-date', countryId);
 }
 
 function DetailRow({ label, value }: { label: string; value: string | null }) {
@@ -55,8 +54,8 @@ function DetailRow({ label, value }: { label: string; value: string | null }) {
 
 /**
  * The v3 account page, the account settings' General page: who the
- * signed-in user is, and deleting the account ("Download all of my account data" is on
- * the My data page). Reads the PolicyEngine user from `GET /v2/me` (the
+ * signed-in user is, and deleting the account ("Download all of my account
+ * data" is on the My data page). Reads the PolicyEngine user from `GET /v2/me` (the
  * user menu uses the Auth0 ID token instead), and does not show its ID.
  */
 export default function AccountPage() {
@@ -127,7 +126,7 @@ function SignedInAccount({ countryId }: { countryId: AssociationCountryId }) {
               label="Primary country"
               value={user.primary_country ? getCountryLabel(user.primary_country) : null}
             />
-            <DetailRow label="Member since" value={formatDate(user.created_at)} />
+            <DetailRow label="Member since" value={formatMoment(user.created_at, countryId)} />
           </Stack>
         </CardContent>
       </Card>

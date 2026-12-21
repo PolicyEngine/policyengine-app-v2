@@ -1,4 +1,3 @@
-import dayjs from 'dayjs';
 import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -25,6 +24,7 @@ import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
 import { flagshipReportQueryKeys, readReportMeta } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
+import { formatLocalDate } from '@/utils/dateUtils';
 
 /** The versions an API v1 report's stored result carries, as far as its row compares them. */
 interface ResultVersions {
@@ -340,8 +340,8 @@ function ReportRow({
           style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
         >
           {finished
-            ? `Results from ${dayjs(finished).format('MMM D, YYYY')}`
-            : `Run ${dayjs(report.createdAt).format('MMM D, YYYY')}`}
+            ? `Results from ${formatLocalDate(finished, 'short-month-day-year', countryId)}`
+            : `Run ${formatLocalDate(report.createdAt, 'short-month-day-year', countryId)}`}
         </span>
         <ReportBaseline
           countryId={countryId}
