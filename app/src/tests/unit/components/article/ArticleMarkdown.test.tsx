@@ -6,11 +6,13 @@ import {
   HEADING_MARKDOWN,
   HEADING_SLUG,
   HTML_BLOCK_MARKDOWN,
+  HTML_LINK_MARKDOWN,
   HTML_MARKDOWN,
   LINK_MARKDOWN,
   LIST_MARKDOWN,
   PICTURE_MARKDOWN,
   RESEARCH_URL,
+  SCHEMELESS_LINK_MARKDOWN,
   TABLE_MARKDOWN,
   UNSAFE_LINK_MARKDOWN,
 } from '@/tests/fixtures/components/article/articleMocks';
@@ -100,6 +102,20 @@ describe('ArticleMarkdown', () => {
     expect(container.querySelector('b')).toBeNull();
   });
 
+  test('given a link in HTML inside a sentence and no plugin that reads it then it shows as typed, with no link', () => {
+    const { container } = render(<ArticleMarkdown markdown={HTML_LINK_MARKDOWN} />);
+
+    expect(container).toHaveTextContent(HTML_LINK_MARKDOWN);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  test('given a link to an address without a scheme then only its text shows', () => {
+    render(<ArticleMarkdown markdown={SCHEMELESS_LINK_MARKDOWN} />);
+
+    expect(screen.getByText('Open the tool')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   test('given HTML on a line of its own and no plugin that reads it then it shows as a paragraph', () => {
     render(<ArticleMarkdown markdown={HTML_BLOCK_MARKDOWN} />);
 
@@ -171,6 +187,14 @@ describe('ArticleInlineMarkdown', () => {
 
     expect(container.textContent).toBe(markdown);
     expect(container.querySelector('h1, ol, blockquote, table, b, img, a')).toBeNull();
+  });
+
+  test('given a text that starts with a byte-order mark then a picture in it shows as typed', () => {
+    const { container } = render(
+      <ArticleInlineMarkdown markdown={`\uFEFFCosts: ${PICTURE_MARKDOWN} by year`} />
+    );
+
+    expect(container.textContent).toBe(`Costs: ${PICTURE_MARKDOWN} by year`);
   });
 
   test('given a picture in a link then the link shows the picture as typed', () => {
