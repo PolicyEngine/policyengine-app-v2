@@ -54,23 +54,40 @@ export async function writeWhatIsNeeded() {
   await userEvent.click(screen.getByRole('checkbox', { name: AUTHOR_LABELS.MAX }));
 }
 
-const blockList = () => screen.getByRole('list', { name: "The page's charts and text" });
+const preview = () => within(screen.getByRole('region', { name: 'Preview' }));
+
+/** The page's editing blocks: each block of the page, with its own controls. */
+const blockList = () => preview().getByRole('list', { name: "The page's blocks" });
+/** The blocks themselves, without the lists that a block's own text may have. */
+const blockItems = () => Array.from(blockList().children) as HTMLElement[];
 
 /** The names of the page's blocks, in its order. */
-export const blockNames = () =>
-  within(blockList())
-    .queryAllByRole('listitem')
-    .map((listed) => listed.getAttribute('aria-label'));
+export const blockNames = () => blockItems().map((item) => item.getAttribute('aria-label'));
+
+/** One block, with its own controls. */
+export const inBlock = (name: string) => {
+  const item = blockItems().find((listed) => listed.getAttribute('aria-label') === name);
+  if (!item) {
+    throw new Error(`No block named ${name}: the page has ${blockNames().join(', ')}`);
+  }
+  return within(item);
+};
 
 /** The width a card's block has chosen. */
 export const widthOf = (name: string) =>
   inBlock(name).getByRole('tab', { selected: true }).textContent;
 
-/** One block's own controls. */
-export const inBlock = (name: string) =>
-  within(within(blockList()).getByRole('listitem', { name }));
+/**
+ * Writes Markdown in the editor that `addButton` opens, and confirms it. It is
+ * pasted, so that its brackets are written as they are.
+ */
+export async function writeSection(addButton: string, editorLabel: string, markdown: string) {
+  await press(addButton);
+  await userEvent.click(screen.getByRole('textbox', { name: editorLabel }));
+  await userEvent.paste(markdown);
+  await press('Confirm');
+}
 
-const preview = () => within(screen.getByRole('region', { name: 'Preview' }));
 /** The keys of the cards that the preview shows, in its order. */
 export const previewedCards = () =>
   preview()

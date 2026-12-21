@@ -53,6 +53,9 @@ const RENAME = `PATCH ${USER_REPORT_PATH}`;
 const USE_NEWER_RESULTS = `POST ${VERSIONS_PATH}`;
 const TAKE_DOWN = `DELETE ${PUBLICATION_PATH}`;
 
+/** What the address field says when another page has the address. */
+const ADDRESS_IN_USE = 'A report already exists at this URL slug';
+
 /** A published report whose owner has since run it again, and chosen the new run. */
 const WITH_NEWER_RESULTS = {
   ownReport: ownReportItem({ current_run_id: V2_OTHER_REPORT_RUN_ID }),
@@ -146,9 +149,7 @@ describe('PublishReportPage', () => {
       await writeWhatIsNeeded();
 
       await write('Address', POST_ADDRESS);
-      expect(
-        screen.getByText('policyengine.org already has a page at this address.')
-      ).toBeInTheDocument();
+      expect(field('Address')).toHaveAccessibleDescription(ADDRESS_IN_USE);
       expect(field('Address')).toBeInvalid();
       expect(button('Publish')).toBeDisabled();
 
@@ -179,21 +180,52 @@ describe('PublishReportPage', () => {
       );
     });
 
-    test('given an address that another page has then API v2’s message shows at the address, until it changes', async () => {
-      const message = `Another published report has the slug ${REPORT_ADDRESS}`;
+    test('given an address that another page has then API v2’s refusal shows at the address, until it changes', async () => {
       await openForm({
-        answers: { [PUBLISH]: () => jsonResponse(v2ErrorBody(message), 409) },
+        answers: {
+          [PUBLISH]: () =>
+            jsonResponse(
+              v2ErrorBody(`Another published report has the slug ${REPORT_ADDRESS}`),
+              409
+            ),
+        },
       });
       await writeWhatIsNeeded();
-      await press('Full preview');
 
       await press('Publish');
 
-      await waitFor(() => expect(field('Address')).toHaveAccessibleDescription(message));
+      await waitFor(() => expect(field('Address')).toHaveAccessibleDescription(ADDRESS_IN_USE));
       expect(field('Address')).toHaveFocus();
       expect(field('Summary')).toHaveValue('Who gains.');
       await write('Address', 'another-address');
-      expect(screen.queryByText(message)).not.toBeInTheDocument();
+      expect(screen.queryByText(ADDRESS_IN_USE)).not.toBeInTheDocument();
+    });
+
+    test('given the settings hidden when API v2 refuses the address then they open, at the address', async () => {
+      let refuse = () => {};
+      await openForm({
+        answers: {
+          [PUBLISH]: () =>
+            new Promise<Response>((resolve) => {
+              refuse = () =>
+                resolve(
+                  jsonResponse(
+                    v2ErrorBody(`Another published report has the slug ${REPORT_ADDRESS}`),
+                    409
+                  )
+                );
+            }),
+        },
+      });
+      await writeWhatIsNeeded();
+      await press('Publish');
+      await press('Hide the settings');
+      expect(screen.queryByLabelText('Address')).not.toBeInTheDocument();
+
+      await act(async () => refuse());
+
+      await waitFor(() => expect(field('Address')).toHaveFocus());
+      expect(field('Address')).toHaveAccessibleDescription(ADDRESS_IN_USE);
     });
   });
 
@@ -598,16 +630,35 @@ describe('PublishReportPage', () => {
       ).toBeInTheDocument();
     });
 
-    test('given "Full preview" then the form is hidden, and kept', async () => {
+    test('given "Full preview" then the editing controls are hidden until "Back to editing", and the settings stay', async () => {
       await openForm();
       await write('Summary', 'Who gains.');
 
       await press('Full preview');
-      expect(field('Summary')).not.toBeVisible();
-      await press('Show the form');
-
-      expect(field('Summary')).toBeVisible();
+      expect(await previewedCard('budgetary_impact')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Move Policy changes up' })).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Add new markdown section at the top' })
+      ).toBeNull();
       expect(field('Summary')).toHaveValue('Who gains.');
+      await press('Back to editing');
+
+      expect(button('Move Policy changes down')).toBeInTheDocument();
+      expect(button('Add new markdown section at the top')).toBeInTheDocument();
+    });
+
+    test('given "Hide the settings" then they are hidden, and kept until "Show the settings"', async () => {
+      await openForm();
+      await write('Summary', 'Who gains.');
+
+      await press('Hide the settings');
+      expect(screen.queryByLabelText('Summary')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+      expect(await previewedCard('budgetary_impact')).toBeInTheDocument();
+      await press('Show the settings');
+
+      expect(field('Summary')).toHaveValue('Who gains.');
+      expect(button('Publish')).toBeInTheDocument();
     });
   });
 

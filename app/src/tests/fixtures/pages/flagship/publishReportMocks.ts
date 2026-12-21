@@ -121,7 +121,7 @@ interface AuthorsApiOptions {
   /** The report at each of its runs: the first is given for a run that isn't here. */
   reports?: V2ReportItem[];
   /** Answers in place of the page's own, by method and path: "POST /v2/…". */
-  answers?: Record<string, () => Response>;
+  answers?: Record<string, () => Response | Promise<Response>>;
   /** Other paths. */
   handlers?: Record<string, RouteHandler>;
 }

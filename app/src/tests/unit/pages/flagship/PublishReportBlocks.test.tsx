@@ -30,6 +30,7 @@ import {
   previewedCard,
   previewedCards,
   widthOf,
+  writeSection,
   writeWhatIsNeeded,
 } from '@/tests/fixtures/pages/flagship/publishReportPage';
 
@@ -59,7 +60,7 @@ async function publishedContent(sent: { request: string; body: unknown }[]) {
   return (publishing?.body as { content: unknown[] }).content;
 }
 
-describe("PublishReportPage's charts and text", () => {
+describe("PublishReportPage's editing blocks", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -120,17 +121,19 @@ describe("PublishReportPage's charts and text", () => {
     });
   });
 
-  describe('texts', () => {
-    test('given texts added at the top and below a card then each goes where it was added, as written', async () => {
+  describe('markdown sections', () => {
+    test('given sections added at the top and below a card then each is drawn where it was added once confirmed, and sent as written', async () => {
       const { sent } = await openForm();
 
-      await press('Add text at the top');
-      await userEvent.type(screen.getByRole('textbox', { name: 'Text 1' }), '## Costs');
-      await userEvent.click(
-        inBlock('Budgetary impact').getByRole('button', { name: 'Add text below' })
+      await press('Add new markdown section at the top');
+      expect(screen.getByRole('textbox', { name: 'New markdown section' })).toHaveFocus();
+      await userEvent.paste('## Costs');
+      await press('Confirm');
+      await writeSection(
+        'Add new markdown section below Budgetary impact',
+        'New markdown section',
+        'In billions.'
       );
-      expect(screen.getByRole('textbox', { name: 'Text 2' })).toHaveFocus();
-      await userEvent.type(screen.getByRole('textbox', { name: 'Text 2' }), 'In billions.');
 
       expect(blockNames().slice(0, 5)).toEqual([
         'Text 1',
@@ -140,29 +143,89 @@ describe("PublishReportPage's charts and text", () => {
         'Text 2',
       ]);
       expect(
-        await preview().findByRole('heading', { level: 2, name: /^Costs/ })
+        await inBlock('Text 1').findByRole('heading', { level: 2, name: /^Costs/ })
       ).toBeInTheDocument();
+      expect(inBlock('Text 2').getByText('In billions.')).toBeInTheDocument();
       const content = await publishedContent(sent);
       expect(content[0]).toEqual(markdownBlock('## Costs'));
       expect(content[4]).toEqual(markdownBlock('In billions.'));
     }, 15_000);
 
-    test('given an empty text then it can’t be published until it is written in or removed', async () => {
-      const { sent } = await openForm();
+    test('given HTML and a script link in a section then it is drawn as the public page draws texts: the HTML as text, and the link without its address', async () => {
+      await openForm();
+
+      await writeSection(
+        'Add new markdown section at the top',
+        'New markdown section',
+        'Read <img src="tracker.png"> [this](javascript:alert(1)).'
+      );
+
+      const section = await inBlock('Text 1').findByText(/^Read/);
+      expect(section).toHaveTextContent('Read <img src="tracker.png"> this.');
+      expect(section.querySelector('img')).toBeNull();
+      expect(inBlock('Text 1').getByText('this').closest('a')).not.toHaveAttribute(
+        'href',
+        expect.stringContaining('javascript')
+      );
+    });
+
+    test('given a section being written then nothing is drawn or sent until "Confirm", and the page waits for it', async () => {
+      const { sent, navigation } = await openForm();
       await writeWhatIsNeeded();
 
-      await press('Add text at the top');
-      expect(screen.getByText('Write something in each text, or remove it.')).toBeInTheDocument();
+      await press('Add new markdown section at the top');
+      expect(button('Confirm')).toBeDisabled();
+      await userEvent.paste('Words not yet confirmed.');
+      expect(preview().queryByText('Words not yet confirmed.', { selector: 'p' })).toBeNull();
+      expect(
+        screen.getByText('Confirm or cancel the markdown section you’re writing.')
+      ).toBeInTheDocument();
       expect(button('Publish')).toBeDisabled();
-      await press('Remove Text 1');
+      await press('Back to the report');
+      await press('Stay here');
+      expect(navigation.push).not.toHaveBeenCalled();
+      await press('Cancel');
 
-      expect(button('Publish')).toBeEnabled();
+      expect(screen.queryByRole('textbox', { name: 'New markdown section' })).toBeNull();
       expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
+      expect(button('Publish')).toBeEnabled();
       await press('Publish');
       await screen.findByText('Published.');
       expect(sent.at(-1)?.body).toMatchObject({
         content: ECONOMY_CARD_KEYS.map((key) => outputBlock(key)),
       });
+    });
+
+    test('given a section edited then "Cancel" keeps its text, and "Confirm" draws and saves the new one', async () => {
+      const { sent } = await openForm({
+        publication: publicationItem({
+          content: [markdownBlock('Opening words.'), outputBlock('poverty_impact')],
+        }),
+      });
+
+      await press('Edit Text 1');
+      expect(screen.getByRole('textbox', { name: 'Text 1' })).toHaveValue('Opening words.');
+      await userEvent.clear(screen.getByRole('textbox', { name: 'Text 1' }));
+      await userEvent.paste('Other words.');
+      await press('Cancel');
+      expect(inBlock('Text 1').getByText('Opening words.')).toBeInTheDocument();
+
+      await press('Edit Text 1');
+      expect(screen.getByRole('textbox', { name: 'Text 1' })).toHaveValue('Opening words.');
+      await userEvent.clear(screen.getByRole('textbox', { name: 'Text 1' }));
+      await userEvent.paste('New words.');
+      await press('Confirm');
+
+      expect(await inBlock('Text 1').findByText('New words.')).toBeInTheDocument();
+      await press('Save');
+      await waitFor(() =>
+        expect(sent).toEqual([
+          {
+            request: SAVE,
+            body: { content: [markdownBlock('New words.'), outputBlock('poverty_impact')] },
+          },
+        ])
+      );
     });
   });
 
@@ -258,7 +321,7 @@ describe("PublishReportPage's charts and text", () => {
       expect(withoutCaption).toEqual(outputBlock('budgetary_impact'));
     });
 
-    test('given a half-width card then it needs its text beside it, which is sent with it', async () => {
+    test('given a half-width card then it needs its text beside it, written in its place and sent with it', async () => {
       const { sent } = await openForm();
       await writeWhatIsNeeded();
 
@@ -267,14 +330,17 @@ describe("PublishReportPage's charts and text", () => {
         screen.getByText('Write the text beside “Poverty impact”, or make it full width.')
       ).toBeInTheDocument();
       expect(button('Publish')).toBeDisabled();
-      await userEvent.type(
-        inBlock('Poverty impact').getByRole('textbox', { name: 'Text beside the chart' }),
+      await writeSection(
+        'Add text beside Poverty impact',
+        'Text beside Poverty impact',
         'Poverty falls most among children.'
       );
 
       expect(button('Publish')).toBeEnabled();
       expect(await previewedCard('poverty_impact')).toHaveAttribute('data-full-width', 'false');
-      expect(preview().getByText('Poverty falls most among children.')).toBeInTheDocument();
+      expect(
+        inBlock('Poverty impact').getByText('Poverty falls most among children.')
+      ).toBeInTheDocument();
       await press('Publish');
       await screen.findByText('Published.');
       expect((sent[0].body as { content: unknown[] }).content[5]).toEqual(
@@ -299,16 +365,19 @@ describe("PublishReportPage's charts and text", () => {
       await press('Move Poverty impact up');
       expect(blockNames()).toEqual(['Poverty impact', 'Budgetary impact']);
       expect(
-        inBlock('Poverty impact').getByRole('textbox', { name: 'Text beside the chart' })
-      ).toHaveValue('Poverty falls most among children.');
+        inBlock('Poverty impact').getByText('Poverty falls most among children.')
+      ).toBeInTheDocument();
+      await press('Edit the text beside Poverty impact');
+      expect(screen.getByRole('textbox', { name: 'Text beside Poverty impact' })).toHaveValue(
+        'Poverty falls most among children.'
+      );
+      await press('Cancel');
       await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Full width' }));
 
       expect(blockNames()).toEqual(['Poverty impact', 'Text 1', 'Budgetary impact']);
-      expect(screen.getByRole('textbox', { name: 'Text 1' })).toHaveValue(
-        'Poverty falls most among children.'
-      );
+      expect(inBlock('Text 1').getByText('Poverty falls most among children.')).toBeInTheDocument();
       expect(
-        inBlock('Poverty impact').queryByRole('textbox', { name: 'Text beside the chart' })
+        inBlock('Poverty impact').queryByText('Poverty falls most among children.')
       ).not.toBeInTheDocument();
       await press('Save');
       await waitFor(() =>
@@ -346,7 +415,7 @@ describe("PublishReportPage's charts and text", () => {
     );
   });
 
-  test('given the published page then the form opens with its blocks, as stored', async () => {
+  test('given the published page then the page opens with its blocks, as stored', async () => {
     await openForm({
       publication: publicationItem({
         content: [
@@ -357,7 +426,7 @@ describe("PublishReportPage's charts and text", () => {
     });
 
     expect(blockNames()).toEqual(['Text 1', 'Poverty impact']);
-    expect(screen.getByRole('textbox', { name: 'Text 1' })).toHaveValue('Opening words.');
+    expect(inBlock('Text 1').getByText('Opening words.')).toBeInTheDocument();
     expect(inBlock('Poverty impact').getByRole('textbox', { name: 'Caption' })).toHaveValue(
       'Share.'
     );
