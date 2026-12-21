@@ -26,6 +26,7 @@ import { extendForDisplay, filterInfiniteValues } from '@/utils/chartDateUtils';
 import { getNiceTicks, getReformPolicyLabel, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatParameterValue, getRechartsTickFormatter } from '@/utils/chartValueUtils';
 import { formatDate } from '@/utils/dateUtils';
+import { formatValue } from '@/utils/parameterValues';
 
 interface ParameterOverTimeChartProps {
   param: ParameterMetadata;
@@ -46,8 +47,14 @@ export function historicalYearLabel(timestamp: number, countryId: CountryId): st
   return formatDate(new Date(timestamp).toISOString(), 'year-only', countryId);
 }
 
-/** The value axis's label for a tick, in the parameter's unit. */
+/**
+ * The value axis's label for a tick, in the parameter's unit. A date is
+ * stored as a number such as 20210401, so the axis reads its year.
+ */
 export function historicalValueTickLabel(unit: string | null | undefined) {
+  if (unit === 'date') {
+    return (value: number) => String(Math.floor(value / 10000));
+  }
   return getRechartsTickFormatter(unit || '', { decimalPlaces: 1 });
 }
 
@@ -67,7 +74,10 @@ export function HistoricalTooltip({ active, payload, label, param }: any) {
           key={p.name}
           style={{ margin: '2px 0', fontSize: typography.fontSize.sm, color: p.stroke }}
         >
-          {p.name}: {formatParameterValue(p.value, param?.unit, { decimalPlaces: 2 })}
+          {p.name}:{' '}
+          {param?.unit === 'date'
+            ? formatValue(p.value, 'date', countryId)
+            : formatParameterValue(p.value, param?.unit, { decimalPlaces: 2 })}
         </p>
       ))}
     </div>
