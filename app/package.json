@@ -53,8 +53,10 @@
     "react-simple-maps": "^3.0.0",
     "recharts": "^3.7.0",
     "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
     "tailwind-merge": "^3.5.0",
     "tailwindcss": "^4.2.0",
+    "unified": "^11.0.5",
     "wordwrapjs": "^5.1.1"
   },
   "devDependencies": {

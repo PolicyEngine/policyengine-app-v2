@@ -65,6 +65,8 @@ export interface ArticleLayoutProps {
   imageCredit?: string;
   /** Less space above and below the heading, for a post that hides its picture. */
   compactHeading?: boolean;
+  /** A note under the description, such as that the page is an older version. */
+  notice?: ReactNode;
   countryId: string;
   children: ReactNode;
   /** Draws the links to an author's research and to a tag's. An ordinary link when not given. */
@@ -126,6 +128,7 @@ export function ArticleLayout({
   image,
   imageCredit,
   compactHeading = false,
+  notice,
   countryId,
   children,
   Link = PlainLink,
@@ -148,6 +151,7 @@ export function ArticleLayout({
           <ArticleHeading
             title={title}
             description={description}
+            notice={notice}
             date={date}
             readingTime={readingTime}
             byline={<Authorship authors={authors} countryId={countryId} Link={Link} />}
@@ -195,6 +199,7 @@ export function ArticleLayout({
 function ArticleHeading({
   title,
   description,
+  notice,
   date,
   readingTime,
   byline,
@@ -205,6 +210,7 @@ function ArticleHeading({
 }: {
   title: string;
   description: string;
+  notice?: ReactNode;
   date: string;
   readingTime: string;
   byline: ReactNode;
@@ -255,6 +261,7 @@ function ArticleHeading({
           >
             {description}
           </p>
+          {notice && <div style={{ marginTop: spacing.lg }}>{notice}</div>}
           {image && (
             <OptimisedImage
               alt={title}
@@ -290,6 +297,7 @@ function ArticleHeading({
       <p style={{ ...textStyles.lg, marginBottom: spacing.lg, color: colors.gray[500] }}>
         {description}
       </p>
+      {notice && <div style={{ marginBottom: spacing.lg }}>{notice}</div>}
       <div
         style={{
           display: 'flex',

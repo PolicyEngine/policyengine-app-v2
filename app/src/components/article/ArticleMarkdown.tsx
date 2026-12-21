@@ -48,6 +48,11 @@ export interface ArticleMarkdownProps {
    * texts on one page need one each, or their footnotes share ids.
    */
   footnotePrefix?: string;
+  /**
+   * Draws only the footnotes, without the text that calls them: a page that
+   * draws its texts apart, each with `hideFootnotes`, gathers their notes here.
+   */
+  footnotesOnly?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -826,6 +831,27 @@ function remarkLeaveAsTyped(this: { data: () => object }, constructs: string[]) 
   ];
 }
 
+/** How `ArticleMarkdown` reads Markdown when no rehype plugin is given. */
+export const ARTICLE_REMARK_PLUGINS: NonNullable<Options['remarkPlugins']> = [
+  remarkGfm,
+  [remarkLeaveAsTyped, HTML_BLOCKS],
+];
+
+type RehypePlugin = NonNullable<Options['rehypePlugins']>[number];
+
+/** Keeps only the footnotes, which the Markdown reader puts at the end of a text. */
+const keepOnlyFootnotes: RehypePlugin = () => (tree) => {
+  const root = tree as unknown as {
+    children: { type: string; tagName?: string; properties?: { dataFootnotes?: unknown } }[];
+  };
+  root.children = root.children.filter(
+    (node) =>
+      node.type === 'element' &&
+      node.tagName === 'section' &&
+      Boolean(node.properties?.dataFootnotes)
+  );
+};
+
 export function ArticleMarkdown({
   markdown,
   backgroundColor,
@@ -834,6 +860,7 @@ export function ArticleMarkdown({
   codeBlocks,
   rehypePlugins,
   footnotePrefix,
+  footnotesOnly = false,
 }: ArticleMarkdownProps) {
   const hookDisplayCategory = useDisplayCategory();
   const displayCategory = propDisplayCategory || hookDisplayCategory;
@@ -856,10 +883,8 @@ export function ArticleMarkdown({
 
   return (
     <ReactMarkdown
-      remarkPlugins={
-        rehypePlugins?.length ? [remarkGfm] : [remarkGfm, [remarkLeaveAsTyped, HTML_BLOCKS]]
-      }
-      rehypePlugins={rehypePlugins}
+      remarkPlugins={rehypePlugins?.length ? [remarkGfm] : ARTICLE_REMARK_PLUGINS}
+      rehypePlugins={footnotesOnly ? [...(rehypePlugins ?? []), keepOnlyFootnotes] : rehypePlugins}
       remarkRehypeOptions={{ clobberPrefix: footnoteIdPrefix }}
       components={components}
     >

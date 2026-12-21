@@ -20,6 +20,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
 import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
+import { pageFootnotes } from './pageFootnotes';
 import type { PublishedReportCardProperties } from './PublishedReportCard';
 
 type Schemas = components['schemas'];
@@ -94,6 +95,19 @@ function textsOf(blocks: OfferedBlock[]): string[] {
   return blocks.flatMap((block) =>
     block.type === 'markdown' ? [block.markdown] : block.side_text ? [block.side_text] : []
   );
+}
+
+/** The blocks with their footnotes renamed to the page's numbers, and the page's notes. */
+function withPageFootnotes(blocks: OfferedBlock[]) {
+  const footnotes = pageFootnotes(textsOf(blocks));
+  let nextText = 0;
+  const renamedBlocks = blocks.map((block): OfferedBlock => {
+    if (block.type === 'markdown') {
+      return { ...block, markdown: footnotes.texts[nextText++] };
+    }
+    return block.side_text ? { ...block, side_text: footnotes.texts[nextText++] } : block;
+  });
+  return { blocks: renamedBlocks, footnotesMarkdown: footnotes.footnotesMarkdown };
 }
 
 function wordsOf(blocks: OfferedBlock[]): number {
@@ -172,6 +186,35 @@ const detailsStyle: CSSProperties = {
 };
 const noteStyle: CSSProperties = { margin: 0, fontStyle: 'italic' };
 const detailsLinkStyle: CSSProperties = { color: colors.primary[600] };
+const olderVersionStyle: CSSProperties = {
+  ...noteStyle,
+  fontSize: typography.fontSize.base,
+  color: colors.text.secondary,
+};
+
+/** The version that a reader of the page's address without `?run=` sees: the newest. */
+function newestVersion(versions: PublishedReportShown['versions']) {
+  return versions.reduce<PublishedReportShown['version'] | undefined>(
+    (newest, listed) =>
+      !newest || Date.parse(listed.published_at) > Date.parse(newest.published_at)
+        ? listed
+        : newest,
+    undefined
+  );
+}
+
+/** Says, on an older version, that it is one, and links to the newest. */
+function OlderVersionNotice({ shown }: { shown: PublishedReportShown }) {
+  return (
+    <p style={olderVersionStyle}>
+      This page displays an older version of this report. You can view the latest version{' '}
+      <a href={publishedReportPath(shown.country_id, shown.slug)} style={detailsLinkStyle}>
+        here
+      </a>
+      .
+    </p>
+  );
+}
 
 /**
  * "Calculated with policyengine.py v. 6.25.2 and policyengine-us 1.653.0. ",
@@ -243,17 +286,19 @@ function ReportDetails({ shown }: { shown: PublishedReportShown }) {
 
 /** A published report, laid out as a research post. */
 export function PublishedReportContent({ shown, authors, Card }: PublishedReportContentProperties) {
-  const blocks = offeredBlocks(shown);
+  const { blocks, footnotesMarkdown } = useMemo(
+    () => withPageFootnotes(offeredBlocks(shown)),
+    [shown]
+  );
+  const newest = newestVersion(shown.versions);
+  const isOlderVersion = newest !== undefined && newest.run_id !== shown.version.run_id;
   const baseline = shown.saved_report.baseline_reform;
   const baselineName = baseline ? (baseline.name ?? 'Untitled reform') : null;
 
+  // Each text's notes are listed with the page's, after its last text.
   const drawBlock = (block: OfferedBlock, position: number) => {
-    // Two texts may both have a footnote 1.
-    const footnotePrefix = `text-${position + 1}`;
     if (block.type === 'markdown') {
-      return (
-        <ArticleMarkdown key={position} markdown={block.markdown} footnotePrefix={footnotePrefix} />
-      );
+      return <ArticleMarkdown key={position} markdown={block.markdown} hideFootnotes />;
     }
     const halfWidth = block.width === 'half';
     const card = (
@@ -275,9 +320,7 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
       <div key={position} style={halfWidthRowStyle}>
         <div style={{ minWidth: 0 }}>{card}</div>
         <div style={{ minWidth: 0 }}>
-          {block.side_text && (
-            <ArticleMarkdown markdown={block.side_text} footnotePrefix={footnotePrefix} />
-          )}
+          {block.side_text && <ArticleMarkdown markdown={block.side_text} hideFootnotes />}
         </div>
       </div>
     );
@@ -288,6 +331,7 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
       <ArticleLayout
         title={shown.title ?? ''}
         description={shown.summary}
+        notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
         date={fullDate(shown.updated_at)}
         readingTime={readingTimeForWords(wordsOf(blocks))}
         authors={authors}
@@ -297,6 +341,7 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
         Link={ResearchLink}
       >
         {blocks.map(drawBlock)}
+        {footnotesMarkdown && <ArticleMarkdown markdown={footnotesMarkdown} footnotesOnly />}
         <ReportDetails shown={shown} />
       </ArticleLayout>
     </ReportProviders>
