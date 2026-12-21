@@ -809,9 +809,11 @@ function articleComponents({
 /* ------------------------------------------------------------------ */
 
 /**
- * HTML on lines of its own. Left as typed, it is read as a paragraph. HTML
- * inside a sentence stays HTML, which shows as text without a plugin to read
- * it: read as text, `remark-gfm` would turn an address in it into a link.
+ * HTML on lines of its own. Left as typed, its tags show as text and the lines
+ * between them are read as Markdown, so a single line becomes a paragraph and
+ * a line such as "- item" a list. HTML inside a sentence stays HTML, which
+ * shows as text without a plugin to read it: read as text, `remark-gfm` would
+ * turn an address in it into a link.
  */
 const HTML_BLOCKS = ['htmlFlow'];
 
@@ -889,8 +891,9 @@ const BLOCKS = [
  * picture, stays as typed. It adds no element around the text.
  */
 export function ArticleInlineMarkdown({ markdown }: { markdown: string }) {
-  // The parser drops a leading byte-order mark and counts positions without it.
-  const parsedText = markdown.replace(/^\uFEFF/, '');
+  // The parser drops a leading byte-order mark and counts positions without it,
+  // and a second one would be read the same way after the first was removed.
+  const parsedText = markdown.replace(/^\uFEFF+/, '');
   const { a, strong } = articleComponents({
     mobile: false,
     hideFootnotes: false,

@@ -8,7 +8,7 @@
 
 4. **Component structure**: Split complex components into smaller, modular files for better maintainability. For example, a sidebar should have separate files for logo, nav items, sections, etc.
 
-The files in `app/src/components/article/` are an exception to 2 and 3: the website compiles them too, so they import tokens by relative path and use inline styles (see `repository-guidance.md`).
+The files in `app/src/components/article/` are an exception to 1, 2 and 3 and to the shadcn/ui rules below: the website compiles them too, so they import tokens by relative path and use inline styles, with no Tailwind classes or shadcn/ui components (see `repository-guidance.md`).
 
 ## File organisation
 

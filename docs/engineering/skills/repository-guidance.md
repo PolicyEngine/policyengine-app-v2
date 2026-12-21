@@ -37,6 +37,8 @@ Detailed visual standards are documented in `docs/engineering/skills/`. Read the
    style={{ color: colors.primary[500], marginBottom: spacing.lg }}
    ```
 
+   In `app/src/components/article/`, import the tokens by relative path (`../../designTokens`), because the website compiles those files too.
+
 3. **Chart colors** — Use semantic colors for data:
    - Positive/gains: `colors.primary[500]` (teal)
    - Negative/losses: `colors.gray[600]`
