@@ -1,4 +1,4 @@
-import { screen, userEvent, waitFor, within } from '@test-utils';
+import { act, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
@@ -376,6 +376,7 @@ describe('PublishReportPage', () => {
 
         expect(await screen.findByText(reason)).toBeInTheDocument();
         expect(button('Publish')).toBeDisabled();
+        expect(button('Publish')).toHaveAccessibleDescription(reason);
         expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
       }
     );
@@ -419,6 +420,24 @@ describe('PublishReportPage', () => {
       expect(stored.publication).toBeNull();
       expect(button('Publish')).toBeEnabled();
       expect(field('Address')).toHaveValue(REPORT_ADDRESS);
+    });
+
+    test('given "Take down the page" confirmed twice before the page draws again then it is sent once, and no failure shows', async () => {
+      const { sent } = await openForm({ publication: publicationItem() });
+      await press('Take down the page');
+      const confirm = within(await screen.findByRole('dialog')).getByRole('button', {
+        name: 'Take down the page',
+      });
+
+      // A double click can reach the dialog's button again while the dialog closes.
+      act(() => {
+        confirm.click();
+        confirm.click();
+      });
+
+      expect(await screen.findByText('The public page is taken down.')).toBeInTheDocument();
+      expect(sent).toEqual([{ request: TAKE_DOWN, body: undefined }]);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
   });
 

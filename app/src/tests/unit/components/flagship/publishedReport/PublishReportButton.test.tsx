@@ -93,10 +93,12 @@ describe('PublishReportButton', () => {
     expect(requestsTo(fetchStub, PUBLICATION_PATH)).toHaveLength(0);
   });
 
-  test('given a signed-out reader then nothing shows and nothing is read', () => {
+  test('given a signed-out reader then nothing shows and nothing is read', async () => {
     const { fetchStub } = stubAuthorsApi();
-    renderButton({ session: makeAuthValue() });
+    const { queryClient } = renderButton({ session: makeAuthValue() });
 
+    // Any read the button started has been answered.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(requestsSent(fetchStub)).toEqual([]);
   });
