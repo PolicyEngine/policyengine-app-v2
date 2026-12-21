@@ -121,9 +121,9 @@ describe('DraftHeader', () => {
     renderHeader();
 
     const header = screen.getByRole('banner');
-    // The name reads as a title until clicked: empty, it asks for one.
+    // The name reads as a title until clicked: empty, it reads as the report would be called.
     expect(within(header).getByRole('button', { name: 'Rename the reform' })).toHaveTextContent(
-      'Name your reform'
+      'Untitled reform'
     );
     expect(within(header).queryByRole('button', { name: /^Years?:/ })).not.toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
@@ -318,22 +318,27 @@ describe('DraftHeader', () => {
       value: 900,
     };
 
-    test('given no name then it runs as Untitled reform, and a quick box names it', async () => {
+    test('given no name then the run bar says nothing of it, and the title reads Untitled reform until renamed', async () => {
+      // Given
       const user = userEvent.setup();
       addDraftProvision('us', CHANGED);
       renderHeader();
 
-      expect(
-        screen.getByText('No name yet. The report will be called “Untitled reform”.')
-      ).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Name it' }));
-      const box = screen.getAllByRole('textbox', { name: 'Reform name' }).at(-1)!;
+      // Then: no note or quick name box in the run bar
+      const bar = screen.getByRole('region', { name: 'Reform actions' });
+      expect(within(bar).queryByText(/No name yet/)).not.toBeInTheDocument();
+      expect(within(bar).queryByRole('button', { name: 'Name it' })).not.toBeInTheDocument();
+      const title = screen.getByRole('button', { name: 'Rename the reform' });
+      expect(title).toHaveTextContent('Untitled reform');
+
+      // When: the title opens the name for typing
+      await user.click(title);
+      const box = screen.getByRole('textbox', { name: 'Reform name' });
+      expect(box).toHaveAttribute('placeholder', 'Name your reform');
       await user.type(box, 'Bigger EITC{Enter}');
 
+      // Then
       expect(getDraftReform()?.label).toBe('Bigger EITC');
-      expect(
-        screen.queryByText('No name yet. The report will be called “Untitled reform”.')
-      ).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][0]).toBe('Bigger EITC');
