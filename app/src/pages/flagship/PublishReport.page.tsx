@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { IconArrowLeft } from '@tabler/icons-react';
 import {
   readsV2Report,
@@ -119,6 +119,7 @@ function OwnReportPublisher({
   authors,
   takenSlugs,
 }: PublishReportPageProps & { countryId: PublicApiCountryId }) {
+  const reasonId = useId();
   const recordQuery = useReportRecordQuery(userReportId);
   const record = recordQuery.data;
   const publishable = !!record && readsV2Report(record) ? record : null;
@@ -171,8 +172,12 @@ function OwnReportPublisher({
     return (
       <WithoutForm countryId={countryId} userReportId={userReportId}>
         <EmptyState
-          title={currentRunRefusal(record, current)}
-          action={<Button disabled>Publish</Button>}
+          title={<span id={reasonId}>{currentRunRefusal(record, current)}</span>}
+          action={
+            <Button disabled aria-describedby={reasonId}>
+              Publish
+            </Button>
+          }
         />
       </WithoutForm>
     );

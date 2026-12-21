@@ -703,12 +703,33 @@ export default function V2EconomyReportPage({
   const layout = (main: React.ReactNode) => (
     <div style={{ width: '100%', minWidth: 0 }}>{main}</div>
   );
+  // An author's controls for the report's public page, in every state of the
+  // page, so that its owner can edit or take down a published page while its
+  // current run calculates, after it fails, or when it can't be read.
+  const publishButton = (
+    <PublishReportButton
+      countryId={countryId}
+      userReportId={link}
+      ownRecord={recordQuery.data ?? null}
+    />
+  );
   const withTitle = (content: React.ReactNode) =>
     layout(
       <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
-        <Title order={1} style={{ margin: 0 }}>
-          {title}
-        </Title>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.md,
+          }}
+        >
+          <Title order={1} style={{ margin: 0 }}>
+            {title}
+          </Title>
+          {publishButton}
+        </div>
         {content}
       </Stack>
     );
@@ -829,6 +850,7 @@ export default function V2EconomyReportPage({
           alignItems: 'center',
         }}
       >
+        {publishButton}
         {!firstYearUnread &&
         (state?.status === 'pending' || (rerunState.status === 'running' && !!report)) ? (
           <RunProgress
@@ -960,11 +982,7 @@ export default function V2EconomyReportPage({
                 coverActions={
                   <>
                     {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}
-                    <PublishReportButton
-                      countryId={countryId}
-                      userReportId={link}
-                      ownRecord={recordQuery.data ?? null}
-                    />
+                    {publishButton}
                   </>
                 }
                 sourceNote={meta?.sourceNote || ''}

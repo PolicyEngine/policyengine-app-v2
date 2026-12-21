@@ -283,6 +283,7 @@ export default function PublicationEditor({
   };
   const [fullPreview, setFullPreview] = useState(false);
   const addressField = useRef<HTMLInputElement>(null);
+  const sendingNow = useRef(false);
   const sending = useMutation({
     mutationFn: send,
     onSuccess: (item, { action, stored: sentText, pageState: sentState }) => {
@@ -301,9 +302,21 @@ export default function PublicationEditor({
         addressField.current?.focus();
       }
     },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: publicationKey }),
+    onSettled: () => {
+      sendingNow.current = false;
+      void queryClient.invalidateQueries({ queryKey: publicationKey });
+    },
   });
-  const ask = (action: Action) => sending.mutate({ action, title, stored, pageState });
+  const ask = (action: Action) => {
+    // One request at a time: a second press that arrives before the page
+    // draws again, such as a double click on a closing dialog's button,
+    // sends nothing.
+    if (sendingNow.current) {
+      return;
+    }
+    sendingNow.current = true;
+    sending.mutate({ action, title, stored, pageState });
+  };
   const pendingAction = sending.isPending ? sending.variables.action : null;
   // An address that another page has, or had, is refused beside its field,
   // until the author writes another one.
