@@ -1364,6 +1364,27 @@ describe("getParameterChildren", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  test.each([
+    ["no result", null],
+    [
+      "a result without its children",
+      { policyengine_version: "6.25.2", has_more: false },
+    ],
+  ])(
+    "given an answer with %s then it throws the client's own error",
+    async (_description, malformedResult) => {
+      // Given
+      fetchMock.mockResolvedValueOnce(okAnswer(malformedResult));
+      const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+      // When
+      const folder = client.getParameterChildren("us", "gov");
+
+      // Then
+      await expect(folder).rejects.toBeInstanceOf(PolicyEngineApiError);
+    },
+  );
+
   test("given a signal then every page's request carries it", async () => {
     // Given
     fetchMock

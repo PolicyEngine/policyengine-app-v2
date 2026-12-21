@@ -1095,6 +1095,17 @@ describe("GET /api/metadata/v2/{path}", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  test("given a HEAD request, which the rate limit doesn't count, then it answers 405 without calling API v2", () => {
+    // When
+    const response = catalogRoute.HEAD();
+
+    // Then
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("GET, OPTIONS");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   test("given a dashboard's preflight then it allows the page's GET", () => {
     // When
     const response = catalogRoute.OPTIONS(
