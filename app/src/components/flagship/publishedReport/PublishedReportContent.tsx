@@ -173,6 +173,19 @@ const detailsStyle: CSSProperties = {
 const noteStyle: CSSProperties = { margin: 0, fontStyle: 'italic' };
 const detailsLinkStyle: CSSProperties = { color: colors.primary[600] };
 
+/**
+ * "Calculated with policyengine.py v. 6.25.2 and policyengine-us 1.653.0. ",
+ * naming only the versions that the published version names; API v2 gives
+ * null for one it didn't record. Empty when it names neither.
+ */
+function calculatedWithText(version: PublishedReportShown['version'], countryPackage: string) {
+  const named = [
+    version.policyengine_version && `policyengine.py v. ${version.policyengine_version}`,
+    version.country_package_version && `${countryPackage} ${version.country_package_version}`,
+  ].filter(Boolean);
+  return named.length > 0 ? `Calculated with ${named.join(' and ')}. ` : '';
+}
+
 /** What calculated the report, when it was published, its other versions, and the report itself. */
 function ReportDetails({ shown }: { shown: PublishedReportShown }) {
   const { country_id: countryId, version, versions } = shown;
@@ -180,7 +193,7 @@ function ReportDetails({ shown }: { shown: PublishedReportShown }) {
   return (
     <div style={detailsStyle}>
       <p style={noteStyle}>
-        {`Calculated with policyengine.py v. ${version.policyengine_version} and ${countryPackage} ${version.country_package_version}. Published ${fullDate(version.published_at)}.`}
+        {`${calculatedWithText(version, countryPackage)}Published ${fullDate(version.published_at)}.`}
       </p>
       {shown.show_past_versions && versions.length > 1 && (
         <nav aria-label="Versions of this page">
@@ -208,7 +221,8 @@ function ReportDetails({ shown }: { shown: PublishedReportShown }) {
                   >
                     {fullDate(listed.published_at)}
                   </a>
-                  {`, ${countryPackage} ${listed.country_package_version}`}
+                  {listed.country_package_version &&
+                    `, ${countryPackage} ${listed.country_package_version}`}
                 </li>
               );
             })}

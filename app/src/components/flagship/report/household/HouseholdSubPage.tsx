@@ -85,6 +85,7 @@ export default function HouseholdSubPage({
             baselineLabel={baselineLabel}
             reformLabel={reformLabel}
             isSameHousehold={householdsSame}
+            headingLevel={look === 'article' ? 4 : 3}
           />
         );
       })}
