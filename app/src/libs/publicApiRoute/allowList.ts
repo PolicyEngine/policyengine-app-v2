@@ -206,6 +206,15 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
     ['PATCH', 'DELETE'],
     `/v2/user-reports/${UUID}/households/${UUID}`
   ),
+  // A saved report's public page, as its author reads, publishes, edits and
+  // takes it down, and moves it to another of the report's runs
+  // (api/v2Publications.ts).
+  operation(
+    'publication',
+    ['GET', 'POST', 'PATCH', 'DELETE'],
+    `/v2/user-reports/${UUID}/publication`
+  ),
+  operation('publication versions', ['POST'], `/v2/user-reports/${UUID}/publication/versions`),
   operation('saved households', ['GET', 'POST'], '/v2/user-households'),
   // A saved household's read, its changes (a new name, or the stored
   // household it names) and its deletion, and the stored households

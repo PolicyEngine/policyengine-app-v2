@@ -1,0 +1,31 @@
+import { memo, useState } from 'react';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import type { ArticleAuthor } from '@/components/article/ArticleLayout';
+import { PublishedReportCard } from '@/components/flagship/publishedReport/PublishedReportCard';
+import {
+  PublishedReportContent,
+  type PublishedReportShown,
+} from '@/components/flagship/publishedReport/PublishedReportContent';
+
+interface PublicationPreviewProps {
+  shown: PublishedReportShown;
+  authors: ArticleAuthor[];
+}
+
+/**
+ * The page as its readers will see it, drawn by the public page's own
+ * component. That component puts the report it draws in React Query's cache,
+ * here with the page's title in place of its owner's label, so the preview has
+ * a cache of its own, as the public page has: the app's keeps what it read.
+ */
+function PublicationPreview({ shown, authors }: PublicationPreviewProps) {
+  const defaultOptions = useQueryClient().getDefaultOptions();
+  const [previewQueryClient] = useState(() => new QueryClient({ defaultOptions }));
+  return (
+    <QueryClientProvider client={previewQueryClient}>
+      <PublishedReportContent shown={shown} authors={authors} Card={PublishedReportCard} />
+    </QueryClientProvider>
+  );
+}
+
+export default memo(PublicationPreview);

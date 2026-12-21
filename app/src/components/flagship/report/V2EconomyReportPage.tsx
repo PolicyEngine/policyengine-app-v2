@@ -11,6 +11,7 @@ import {
 } from '@/api/v2Reports';
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
+import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
 import {
   nationalPopulationLabel,
   populationLabel,
@@ -643,7 +644,9 @@ export default function V2EconomyReportPage({
     runId ?? undefined
   );
 
-  const title = meta?.title || 'Impact report';
+  // The saved report's name, which its owner can change (PublishReportPage),
+  // before the one its run was given.
+  const title = (shared?.record ?? reportRecord)?.title || meta?.title || 'Impact report';
 
   // What a reader's copy of a shared report (Save to my reports) is made
   // from: the same report at the run shown, with user-policy associations
@@ -955,7 +958,14 @@ export default function V2EconomyReportPage({
               <ReportView
                 title={title}
                 coverActions={
-                  reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined
+                  <>
+                    {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}
+                    <PublishReportButton
+                      countryId={countryId}
+                      userReportId={link}
+                      ownRecord={recordQuery.data ?? null}
+                    />
+                  </>
                 }
                 sourceNote={meta?.sourceNote || ''}
                 populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}

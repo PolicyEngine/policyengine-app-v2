@@ -36,6 +36,7 @@ export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './
 export { Badge, badgeVariants } from './badge';
 export { Button, buttonVariants } from './button';
 export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from './card';
+export { Checkbox } from './checkbox';
 export {
   Dialog,
   DialogPortal,
@@ -78,6 +79,7 @@ export {
   TableCaption,
 } from './table';
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './tabs';
+export { Textarea } from './textarea';
 export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from './tooltip';
 export { SegmentedControl } from './segmented-control';
 export type { SegmentedControlOption, SegmentedControlProps } from './segmented-control';

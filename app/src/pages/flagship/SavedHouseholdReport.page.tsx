@@ -19,6 +19,7 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import PolicyValuesTable, { reportPolicyColumns } from '@/components/flagship/PolicyValuesTable';
+import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
@@ -473,9 +474,24 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   const name = (isAccount ? sharedRecord?.title : reportRecord?.title) || 'Household report';
   const heading = (
     <Stack style={{ gap: spacing.xs }}>
-      <Title order={1} style={{ margin: 0 }}>
-        {name}
-      </Title>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.md,
+        }}
+      >
+        <Title order={1} style={{ margin: 0 }}>
+          {name}
+        </Title>
+        <PublishReportButton
+          countryId={countryId}
+          userReportId={link}
+          ownRecord={recordQuery.data ?? null}
+        />
+      </div>
       {shownRun && <ReportRunVersions countryId={countryId} shownRun={shownRun} />}
     </Stack>
   );

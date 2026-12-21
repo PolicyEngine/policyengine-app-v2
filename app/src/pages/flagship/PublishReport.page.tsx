@@ -1,0 +1,227 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { IconArrowLeft } from '@tabler/icons-react';
+import {
+  readsV2Report,
+  reportLinkPath,
+  type FlagshipReportRecord,
+} from '@/api/flagshipReportStore';
+import { isPublicApiCountryId, type PublicApiCountryId } from '@/api/publicApi/client';
+import { isAccountId } from '@/api/v2Associations';
+import { usePublication } from '@/api/v2Publications';
+import type { V2ReportItem } from '@/api/v2Reports';
+import type { ArticleAuthor } from '@/components/article/ArticleLayout';
+import MinimumUserType from '@/components/auth/MinimumUserType';
+import PublicationEditor, {
+  type ReportRead,
+} from '@/components/flagship/publishedReport/PublicationEditor';
+import { RunLoading } from '@/components/flagship/report/RunProgress';
+import { EmptyState, ErrorState } from '@/components/flagship/states';
+import { Button, Stack, Title } from '@/components/ui';
+import { useAppNavigate } from '@/contexts/NavigationContext';
+import { spacing, typography } from '@/designTokens';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useReportRecordQuery, useSharedReport } from '@/hooks/useFlagshipStores';
+import { useV2Report, useV2ReportAtRun } from '@/hooks/useV2Reports';
+
+interface PublishReportPageProps {
+  /** The address's ID: the saved report's user-report association. */
+  userReportId: string;
+  /** Everyone who can be named as an author of the page. */
+  authors: ArticleAuthor[];
+  /** The addresses under /research/ that the website uses for other pages. */
+  takenSlugs: readonly string[];
+}
+
+/**
+ * The page where a report's author publishes it, at
+ * `/{country}/report/{user-report association ID}/publish`. It is for the
+ * report's owner, when they are an author or an admin; anyone else goes to the
+ * report's own page.
+ */
+export default function PublishReportPage({
+  userReportId,
+  authors,
+  takenSlugs,
+}: PublishReportPageProps) {
+  const countryId = useCurrentCountry();
+  const toReport = <ToReport countryId={countryId} userReportId={userReportId} />;
+  if (!isPublicApiCountryId(countryId) || !isAccountId(userReportId)) {
+    return toReport;
+  }
+  return (
+    <MinimumUserType minimum="author" fallback={toReport}>
+      <OwnReportPublisher
+        countryId={countryId}
+        userReportId={userReportId}
+        authors={authors}
+        takenSlugs={takenSlugs}
+      />
+    </MinimumUserType>
+  );
+}
+
+/** Sends the reader to the report's own page. */
+function ToReport({ countryId, userReportId }: { countryId: string; userReportId: string }) {
+  const { replace } = useAppNavigate();
+  useEffect(() => {
+    replace(reportLinkPath(countryId, userReportId));
+  }, [replace, countryId, userReportId]);
+  return null;
+}
+
+/**
+ * A report of any kind at one of its runs. `useV2Report` gives an economy
+ * report or a budget window, and the kind of any report; a household report
+ * comes from the same query, read once.
+ */
+function useReportOfAnyKind(
+  countryId: string,
+  reportId: string | null | undefined,
+  runId: string | null | undefined
+): ReportRead {
+  const read = useV2Report(countryId, reportId && runId ? reportId : undefined, { runId });
+  const isHousehold = read.kind === 'household';
+  const household = useV2ReportAtRun(countryId, isHousehold ? reportId : null, runId);
+  return {
+    report: read.report ?? household,
+    // A household report reads as not found there, so its kind comes first.
+    failed: !isHousehold && (!!read.error || read.notFound),
+    refetch: read.refetch,
+  };
+}
+
+/** Why the saved report can't be published at its current run; null when it can be. */
+function currentRunRefusal(record: FlagshipReportRecord, current: ReportRead): string | null {
+  if (!readsV2Report(record)) {
+    return "This report was saved in an older format, which can't be published yet.";
+  }
+  if (!record.reportRunId) {
+    return 'This report has not been calculated yet. Open it to calculate it, then publish it.';
+  }
+  switch (current.report?.run?.status) {
+    case 'succeeded':
+      return null;
+    case 'failed':
+      return "The report's calculation failed. Run it again, then publish it.";
+    case 'pending':
+    case 'running':
+      return 'The report is still calculating. You can publish it once it has results.';
+    default:
+      return current.failed
+        ? "The report's results could not be loaded."
+        : "Loading the report's results…";
+  }
+}
+
+function OwnReportPublisher({
+  countryId,
+  userReportId,
+  authors,
+  takenSlugs,
+}: PublishReportPageProps & { countryId: PublicApiCountryId }) {
+  const recordQuery = useReportRecordQuery(userReportId);
+  const record = recordQuery.data;
+  const publishable = !!record && readsV2Report(record) ? record : null;
+  const sharedQuery = useSharedReport(publishable ? userReportId : undefined);
+  const publicationQuery = usePublication(countryId, userReportId, { enabled: !!publishable });
+  const publication = publicationQuery.data;
+
+  const currentRunId = publishable?.reportRunId ?? null;
+  const shownRunId = publication?.versions[0]?.run_id ?? currentRunId;
+  const reportId = publication === undefined ? null : publishable?.reportId;
+  const current = useReportOfAnyKind(countryId, reportId, currentRunId);
+  const shown = useReportOfAnyKind(countryId, reportId, shownRunId);
+
+  // Kept once read, so the form, with what its author wrote, stays open while
+  // the report is read at another run.
+  const [openedReport, setOpenedReport] = useState<V2ReportItem>();
+  if (!openedReport && shown.report) {
+    setOpenedReport(shown.report);
+  }
+
+  if (record === null) {
+    return <ToReport countryId={countryId} userReportId={userReportId} />;
+  }
+  const failedQuery = [recordQuery, sharedQuery, publicationQuery].find(
+    (query) => query.isError && query.data === undefined
+  );
+  if (failedQuery) {
+    return (
+      <WithoutForm countryId={countryId} userReportId={userReportId}>
+        <ErrorState title="Could not load the report" onRetry={() => failedQuery.refetch()} />
+      </WithoutForm>
+    );
+  }
+  if (record && publication !== undefined && sharedQuery.data && publishable && openedReport) {
+    return (
+      <PublicationEditor
+        countryId={countryId}
+        record={publishable}
+        shared={sharedQuery.data}
+        publication={publication}
+        openedReport={openedReport}
+        shown={shown}
+        currentRunRefusal={currentRunRefusal(publishable, current)}
+        authors={authors}
+        takenSlugs={takenSlugs}
+      />
+    );
+  }
+  if (record && (!publishable || (publication === null && !currentRunId))) {
+    return (
+      <WithoutForm countryId={countryId} userReportId={userReportId}>
+        <EmptyState
+          title={currentRunRefusal(record, current)}
+          action={<Button disabled>Publish</Button>}
+        />
+      </WithoutForm>
+    );
+  }
+  if (shown.failed || sharedQuery.data === null) {
+    return (
+      <WithoutForm countryId={countryId} userReportId={userReportId}>
+        <ErrorState
+          title="Could not load the report"
+          onRetry={() => Promise.all([shown.refetch(), sharedQuery.refetch()])}
+        />
+      </WithoutForm>
+    );
+  }
+  return (
+    <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
+      <RunLoading label="Loading the report" />
+    </Stack>
+  );
+}
+
+/** The page when there is no form to show, with the way back to the report. */
+function WithoutForm({
+  countryId,
+  userReportId,
+  children,
+}: {
+  countryId: string;
+  userReportId: string;
+  children: ReactNode;
+}) {
+  const nav = useAppNavigate();
+  return (
+    <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
+      <div>
+        <Button
+          variant="link"
+          size="sm"
+          style={{ paddingInline: 0 }}
+          onClick={() => nav.push(reportLinkPath(countryId, userReportId))}
+        >
+          <IconArrowLeft aria-hidden />
+          Back to the report
+        </Button>
+      </div>
+      <Title order={1} style={{ margin: 0, fontSize: typography.fontSize['2xl'] }}>
+        Publish this report
+      </Title>
+      {children}
+    </Stack>
+  );
+}

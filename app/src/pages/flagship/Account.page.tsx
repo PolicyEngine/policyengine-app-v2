@@ -155,8 +155,8 @@ function SignedInAccount({ countryId }: { countryId: AssociationCountryId }) {
           <DialogHeader>
             <DialogTitle>Delete your account?</DialogTitle>
             <DialogDescription>
-              This permanently deletes your PolicyEngine account and every reform and report saved
-              to it. It cannot be undone.
+              This permanently deletes your PolicyEngine account, every reform and report saved to
+              it, and the public pages of those reports. It cannot be undone.
             </DialogDescription>
           </DialogHeader>
           {deleteError && (

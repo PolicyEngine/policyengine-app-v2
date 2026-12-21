@@ -1,0 +1,695 @@
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { IconArrowLeft, IconExternalLink } from '@tabler/icons-react';
+import { hashKey, useMutation, useQueryClient } from '@tanstack/react-query';
+import { flushSync } from 'react-dom';
+import { reportLinkPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import {
+  publicationKeys,
+  publishNewRun,
+  publishReport,
+  updatePublication,
+  withdrawPublication,
+  type PublicationChanges,
+  type PublicationItem,
+} from '@/api/v2Publications';
+import type { V2ReportItem } from '@/api/v2Reports';
+import { isV2ApiError } from '@/api/v2UserClient';
+import type { ArticleAuthor } from '@/components/article/ArticleLayout';
+import PublicationBlocks, {
+  cardTitle,
+} from '@/components/flagship/publishedReport/PublicationBlocks';
+import PublicationField from '@/components/flagship/publishedReport/PublicationField';
+import PublicationPicker, {
+  type PickerGroup,
+} from '@/components/flagship/publishedReport/PublicationPicker';
+import PublicationPreview from '@/components/flagship/publishedReport/PublicationPreview';
+import type { PublishedReportShown } from '@/components/flagship/publishedReport/PublishedReportContent';
+import { RunLoading } from '@/components/flagship/report/RunProgress';
+import { EmptyState, ErrorState } from '@/components/flagship/states';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Group,
+  Input,
+  Label,
+  Stack,
+  Text,
+  Textarea,
+  Title,
+} from '@/components/ui';
+import { useAppNavigate } from '@/contexts/NavigationContext';
+import { buildAuthorFilterOptions } from '@/data/posts/authorFilterOptions';
+import { getTopicLabel, locationLabels, topicLabels } from '@/data/posts/tagLabels';
+import { colors, spacing, typography } from '@/designTokens';
+import {
+  savedReportQueryKeys,
+  useFlagshipReportStore,
+  type SharedReport,
+} from '@/hooks/useFlagshipStores';
+import { useV2ReportClient } from '@/hooks/useV2Reports';
+import { outputCardsFor, type OutputCard } from '@/libs/flagship/outputCards';
+import {
+  arrangedBlocks,
+  MAXIMUM_CONTENT_BLOCKS,
+  standardBlocks,
+  storedContent,
+  type ArrangedBlock,
+} from '@/libs/flagship/publicationContent';
+import { publishedReportPath, slugFromTitle } from '@/libs/flagship/publishedReportAddress';
+import { validationToWire } from '@/libs/flagship/reportValidation';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
+import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
+
+/** API v2's limits on what a public page has beside its blocks. */
+const MAXIMUM_SUMMARY_LENGTH = 300;
+const MAXIMUM_AUTHORS = 10;
+const MAXIMUM_TAGS = 20;
+
+/** Why a report can't be published at its current run; null when it can be. */
+export type RunRefusal = string | null;
+
+/** A report read at one of its runs. */
+export interface ReportRead {
+  /** Undefined until it is read. */
+  report: V2ReportItem | undefined;
+  /** It could not be read, and nothing is being tried again by itself. */
+  failed: boolean;
+  refetch: () => Promise<unknown>;
+}
+
+export interface PublicationEditorProps {
+  countryId: PublicationItem['country_id'];
+  /** The session's own saved report, which names an API v2 report. */
+  record: FlagshipReportRecord & { reportId: string };
+  /** The saved report as anyone reads it, with the name of the reform it was compared with. */
+  shared: SharedReport;
+  /** The report's public page; null when it isn't published. */
+  publication: PublicationItem | null;
+  /** The report as first read, which its cards and its kind come from: they never change. */
+  openedReport: V2ReportItem;
+  /**
+   * The report at the run the page shows: the newest published version's, or,
+   * before publishing, the saved report's current run.
+   */
+  shown: ReportRead;
+  /** Why the saved report's current run can't be published; null when it can be. */
+  currentRunRefusal: RunRefusal;
+  /** Everyone who can be named as an author. */
+  authors: ArticleAuthor[];
+  /** The addresses under /research/ that the website uses for other pages. */
+  takenSlugs: readonly string[];
+}
+
+interface PageText {
+  title: string;
+  /** The address as its author wrote it; null until they write one. */
+  writtenAddress: string | null;
+  summary: string;
+  authorIds: string[];
+  tags: string[];
+  showPastVersions: boolean;
+  blocks: ArrangedBlock[];
+}
+
+type Action = 'publish' | 'save' | 'newerResults' | 'takeDown';
+
+/** An action, with the page's text as it was when the author asked for it. */
+interface Request {
+  action: Action;
+  title: string;
+  stored: ReturnType<typeof storedText>;
+  pageState: string;
+}
+
+const isSame = (first: unknown, second: unknown) => hashKey([first]) === hashKey([second]);
+
+/** What the page holds, as API v2 stores it. */
+function storedText(text: PageText, address: string) {
+  return {
+    slug: address,
+    summary: text.summary.trim(),
+    author_ids: text.authorIds,
+    tags: text.tags,
+    content: storedContent(text.blocks),
+    show_past_versions: text.showPastVersions,
+  };
+}
+
+/** The fields that differ from the published page's. */
+function changedFields(
+  publication: PublicationItem,
+  stored: ReturnType<typeof storedText>
+): PublicationChanges {
+  return Object.fromEntries(
+    Object.entries(stored).filter(
+      ([field, value]) => !isSame(value, publication[field as keyof PublicationItem])
+    )
+  );
+}
+
+/** What the author has still to do before the page can be published or saved. */
+function stillToDo(
+  text: PageText,
+  address: string,
+  addressTaken: boolean,
+  cards: OutputCard[]
+): string[] {
+  const blocks = text.blocks.map(({ block }) => block);
+  return [
+    !text.title.trim() && 'Write a title.',
+    !address && 'Write an address.',
+    addressTaken && 'Choose another address.',
+    !text.summary.trim() && 'Write a summary.',
+    text.authorIds.length === 0 && 'Choose at least one author.',
+    blocks.some((block) => block.type === 'markdown' && !block.markdown.trim()) &&
+      'Write something in each text, or remove it.',
+    ...blocks.map(
+      (block) =>
+        block.type === 'output' &&
+        block.width === 'half' &&
+        !block.side_text?.trim() &&
+        `Write the text beside “${cardTitle(cards, block.output)}”, or make it full width.`
+    ),
+    blocks.length > MAXIMUM_CONTENT_BLOCKS &&
+      `Remove a chart or text: a page can have ${MAXIMUM_CONTENT_BLOCKS}.`,
+  ].filter((step) => step !== false);
+}
+
+const quietStyle = { margin: 0, color: colors.text.secondary };
+
+/**
+ * The author's form for a report's public page, with the page as readers will
+ * see it beside it. Nothing is saved until they press "Publish" or "Save".
+ */
+export default function PublicationEditor({
+  countryId,
+  record,
+  shared,
+  publication,
+  openedReport,
+  shown: { report: shownReport, failed: shownReportFailed, refetch: readShownReportAgain },
+  currentRunRefusal,
+  authors,
+  takenSlugs,
+}: PublicationEditorProps) {
+  const nav = useAppNavigate();
+  const queryClient = useQueryClient();
+  const client = useV2ReportClient();
+  const { store } = useFlagshipReportStore();
+  const userReportId = record.id;
+  const cards = useMemo(() => outputCardsFor(openedReport, countryId), [openedReport, countryId]);
+
+  const [text, setText] = useState<PageText>(() => ({
+    title: record.title ?? '',
+    writtenAddress: null,
+    summary: publication?.summary ?? '',
+    authorIds: publication?.author_ids ?? [],
+    tags: publication?.tags ?? [],
+    showPastVersions: publication?.show_past_versions ?? false,
+    blocks: publication ? arrangedBlocks(publication.content) : standardBlocks(cards),
+  }));
+  const change = (changes: Partial<PageText>) => setText((earlier) => ({ ...earlier, ...changes }));
+
+  const title = text.title.trim();
+  // The address follows the title until the author writes one or publishes.
+  const addressText = text.writtenAddress ?? publication?.slug ?? slugFromTitle(text.title);
+  const address = slugFromTitle(addressText);
+  const addressTaken = takenSlugs.includes(address);
+  const stored = storedText(text, address);
+
+  // What was last saved, or what the form opened with.
+  const pageState = hashKey([title, stored]);
+  const [savedState, setSavedState] = useState(pageState);
+  const unsaved = pageState !== savedState;
+  useEffect(() => {
+    if (!unsaved) {
+      return;
+    }
+    const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', askBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', askBeforeLeaving);
+  }, [unsaved]);
+
+  const [savedTitle, setSavedTitle] = useState(() => (record.title ?? '').trim());
+  const saveTitle = async (newTitle: string) => {
+    if (newTitle === savedTitle) {
+      return;
+    }
+    await store.update(userReportId, { title: newTitle });
+    setSavedTitle(newTitle);
+    // The report's page and the list of reports show the new title.
+    for (const queryKey of [
+      savedReportQueryKeys.record,
+      savedReportQueryKeys.shared,
+      flagshipReportQueryKeys.all,
+    ]) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  };
+
+  const publicationKey = publicationKeys.one(countryId, userReportId);
+  /** Sends what the author asked for; gives the page as it then is, null once taken down. */
+  const send = async (request: Request): Promise<PublicationItem | null> => {
+    switch (request.action) {
+      case 'publish':
+        await saveTitle(request.title);
+        return publishReport(client, countryId, userReportId, {
+          run_id: record.reportRunId!,
+          ...request.stored,
+        });
+      case 'save': {
+        await saveTitle(request.title);
+        const changes = changedFields(publication!, request.stored);
+        return Object.keys(changes).length > 0
+          ? updatePublication(client, countryId, userReportId, changes)
+          : publication;
+      }
+      case 'newerResults':
+        return publishNewRun(client, countryId, userReportId, record.reportRunId!);
+      case 'takeDown':
+        await withdrawPublication(client, countryId, userReportId);
+        return null;
+    }
+  };
+  const [fullPreview, setFullPreview] = useState(false);
+  const addressField = useRef<HTMLInputElement>(null);
+  const sending = useMutation({
+    mutationFn: send,
+    onSuccess: (item, { action, stored: sentText, pageState: sentState }) => {
+      queryClient.setQueryData(publicationKey, item);
+      if (action === 'publish' || action === 'save') {
+        setSavedState(sentState);
+      }
+      if (action === 'takeDown') {
+        change({ writtenAddress: sentText.slug });
+      }
+    },
+    onError: (error, { stored: sentText }) => {
+      if (refusesAddress(error, sentText.slug)) {
+        // Its message is beside the field, which "Full preview" hides.
+        flushSync(() => setFullPreview(false));
+        addressField.current?.focus();
+      }
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: publicationKey }),
+  });
+  const ask = (action: Action) => sending.mutate({ action, title, stored, pageState });
+  const pendingAction = sending.isPending ? sending.variables.action : null;
+  // An address that another page has, or had, is refused beside its field,
+  // until the author writes another one.
+  const sentAddress = sending.variables?.stored.slug ?? '';
+  const addressConflict = !!sending.error && refusesAddress(sending.error, sentAddress);
+  const addressRefusal = addressConflict && sentAddress === address ? sending.error!.message : null;
+  const failure = addressConflict ? null : sending.error;
+
+  const steps = stillToDo(text, address, addressTaken, cards);
+  const currentRunIsNewer =
+    !!publication &&
+    !!record.reportRunId &&
+    publication.versions[0]?.run_id !== record.reportRunId &&
+    currentRunRefusal === null;
+
+  const [asking, setAsking] = useState<'leave' | 'takeDown' | null>(null);
+  const openReport = () => nav.push(reportLinkPath(countryId, userReportId));
+
+  const authorOptions = useMemo(
+    () =>
+      buildAuthorFilterOptions(Object.fromEntries(authors.map((author) => [author.id, author]))),
+    [authors]
+  );
+  const tagGroups = useMemo<PickerGroup[]>(
+    () => [
+      {
+        heading: 'Topics',
+        options: Object.keys(topicLabels).map((tag) => ({
+          key: tag,
+          name: getTopicLabel(tag, countryId),
+        })),
+      },
+      {
+        heading: 'Places',
+        options: Object.entries(locationLabels).map(([tag, name]) => ({ key: tag, name })),
+      },
+    ],
+    [countryId]
+  );
+
+  const [openedAt] = useState(() => new Date().toISOString());
+  // Typing stays quick: the preview, with its charts, catches up after it.
+  const previewedText = useDeferredValue(text);
+  const previewedAddress = useDeferredValue(address);
+  const previewedTitle = previewedText.title.trim();
+  // The owner's own label and description aren't the public page's. Kept apart
+  // from the texts, so the charts are drawn again only when the title changes.
+  const previewedReport = useMemo(
+    () => shownReport && { ...shownReport, label: previewedTitle, description: null },
+    [shownReport, previewedTitle]
+  );
+  const shown = useMemo<PublishedReportShown | null>(() => {
+    if (previewedReport?.run?.status !== 'succeeded') {
+      return null;
+    }
+    const versions = publication?.versions ?? [
+      {
+        run_id: previewedReport.run.id,
+        country_package_version: previewedReport.run.country_package_version,
+        policyengine_version: previewedReport.run.policyengine_version,
+        published_at: openedAt,
+      },
+    ];
+    return {
+      id: userReportId,
+      country_id: countryId,
+      title: previewedTitle,
+      ...storedText(previewedText, previewedAddress),
+      saved_report: {
+        source_note: shared.record.sourceNote,
+        validation: shared.record.validation
+          ? { ...validationToWire(shared.record.validation) }
+          : null,
+        budget_window_years: shared.record.budgetWindowYears ?? null,
+        baseline_reform: shared.baselineReform,
+      },
+      version: versions[0],
+      // Readers may open the older versions only when the author lets them.
+      versions: previewedText.showPastVersions ? versions : versions.slice(0, 1),
+      updated_at: publication?.updated_at ?? openedAt,
+      report: previewedReport,
+    };
+  }, [
+    previewedReport,
+    previewedTitle,
+    publication,
+    previewedText,
+    previewedAddress,
+    openedAt,
+    userReportId,
+    countryId,
+    shared,
+  ]);
+  const previewedAuthors = useMemo(
+    () => previewedText.authorIds.flatMap((id) => authors.filter((author) => author.id === id)),
+    [previewedText.authorIds, authors]
+  );
+
+  return (
+    <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
+      <Stack gap="sm">
+        <div>
+          <Button
+            variant="link"
+            size="sm"
+            style={{ paddingInline: 0 }}
+            onClick={() => (unsaved ? setAsking('leave') : openReport())}
+          >
+            <IconArrowLeft aria-hidden />
+            Back to the report
+          </Button>
+        </div>
+        <Group justify="space-between" gap="md">
+          <Title order={1} style={{ margin: 0, fontSize: typography.fontSize['2xl'] }}>
+            {publication ? 'Edit public page' : 'Publish this report'}
+          </Title>
+          <Group gap="sm">
+            <Button variant="outline" onClick={() => setFullPreview((earlier) => !earlier)}>
+              {fullPreview ? 'Show the form' : 'Full preview'}
+            </Button>
+            {publication && (
+              <>
+                <Button asChild variant="outline">
+                  <a
+                    href={publishedReportPath(countryId, publication.slug)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <IconExternalLink aria-hidden />
+                    Open public page
+                  </a>
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={sending.isPending}
+                  onClick={() => setAsking('takeDown')}
+                >
+                  Take down the page
+                </Button>
+              </>
+            )}
+            {publication ? (
+              <Button
+                disabled={sending.isPending || steps.length > 0 || !unsaved}
+                onClick={() => ask('save')}
+              >
+                {pendingAction === 'save' ? 'Saving…' : 'Save'}
+              </Button>
+            ) : (
+              <Button
+                disabled={sending.isPending || steps.length > 0 || currentRunRefusal !== null}
+                onClick={() => ask('publish')}
+              >
+                {pendingAction === 'publish' ? 'Publishing…' : 'Publish'}
+              </Button>
+            )}
+          </Group>
+        </Group>
+        {failure && (
+          <Text role="alert" size="sm" style={{ margin: 0, color: colors.error }}>
+            {failure.message}
+          </Text>
+        )}
+        {sending.isSuccess && !unsaved && (
+          <Text role="status" size="sm" style={quietStyle}>
+            {DONE_MESSAGES[sending.variables.action]}
+          </Text>
+        )}
+        {!publication && currentRunRefusal && (
+          <Text size="sm" style={quietStyle}>
+            {currentRunRefusal}
+          </Text>
+        )}
+        {steps.length > 0 && (
+          <div>
+            <Text size="sm" style={quietStyle}>
+              {publication ? 'Before you can save:' : 'Before you can publish:'}
+            </Text>
+            <ul
+              className="tw:m-0 tw:list-disc tw:pl-5 tw:text-sm"
+              style={{ color: colors.text.secondary }}
+            >
+              {steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {currentRunIsNewer && (
+          <Group gap="sm">
+            <Text size="sm" style={{ margin: 0 }}>
+              The report has newer results than its public page.
+            </Text>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={sending.isPending}
+              onClick={() => ask('newerResults')}
+            >
+              Use the newer results
+            </Button>
+          </Group>
+        )}
+      </Stack>
+
+      <div className="tw:flex tw:flex-col tw:gap-6 tw:lg:flex-row tw:lg:items-start">
+        <div
+          hidden={fullPreview}
+          className="tw:w-full tw:shrink-0 tw:lg:sticky tw:lg:top-0 tw:lg:max-h-[calc(100dvh-8rem)] tw:lg:w-96 tw:lg:overflow-y-auto"
+        >
+          <Stack gap="lg">
+            <PublicationField label="Title">
+              {(field) => (
+                <Input
+                  {...field}
+                  value={text.title}
+                  maxLength={MAX_STORE_NAME_LENGTH}
+                  onChange={(event) => change({ title: event.target.value })}
+                />
+              )}
+            </PublicationField>
+            <PublicationField
+              label="Address"
+              error={
+                addressTaken
+                  ? 'policyengine.org already has a page at this address.'
+                  : addressRefusal
+              }
+              hint={
+                publication
+                  ? 'Links to the earlier address keep working when you change it.'
+                  : undefined
+              }
+            >
+              {(field) => (
+                <div>
+                  <Text size="xs" style={quietStyle}>
+                    {`policyengine.org/${countryId}/research/`}
+                  </Text>
+                  <Input
+                    {...field}
+                    ref={addressField}
+                    value={addressText}
+                    spellCheck={false}
+                    onChange={(event) => change({ writtenAddress: event.target.value })}
+                    onBlur={() =>
+                      text.writtenAddress !== null && change({ writtenAddress: address })
+                    }
+                  />
+                </div>
+              )}
+            </PublicationField>
+            <PublicationField
+              label="Summary"
+              hint={`${text.summary.length} of ${MAXIMUM_SUMMARY_LENGTH} characters`}
+            >
+              {(field) => (
+                <Textarea
+                  {...field}
+                  rows={3}
+                  value={text.summary}
+                  maxLength={MAXIMUM_SUMMARY_LENGTH}
+                  onChange={(event) => change({ summary: event.target.value })}
+                />
+              )}
+            </PublicationField>
+            <PublicationPicker
+              label="Authors"
+              groups={[{ options: authorOptions }]}
+              selected={text.authorIds}
+              maximum={MAXIMUM_AUTHORS}
+              onChange={(authorIds) => change({ authorIds })}
+            />
+            <PublicationPicker
+              label="Tags"
+              groups={tagGroups}
+              selected={text.tags}
+              maximum={MAXIMUM_TAGS}
+              onChange={(tags) => change({ tags })}
+            />
+            <div className="tw:flex tw:items-center tw:gap-2">
+              <Checkbox
+                id="show-past-versions"
+                checked={text.showPastVersions}
+                onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
+              />
+              <Label htmlFor="show-past-versions">Let readers open older versions</Label>
+            </div>
+            {openedReport.kind === 'household' && (
+              <Text size="sm" style={{ margin: 0 }}>
+                The household's ages, incomes and other details will be public.
+              </Text>
+            )}
+            <PublicationBlocks
+              blocks={text.blocks}
+              cards={cards}
+              onChange={(blocks) => change({ blocks })}
+            />
+          </Stack>
+        </div>
+
+        <section
+          aria-label="Preview"
+          className="tw:w-full tw:min-w-0 tw:flex-1 tw:overflow-hidden tw:rounded-md tw:border tw:bg-white"
+        >
+          {shown ? (
+            <PublicationPreview shown={shown} authors={previewedAuthors} />
+          ) : shownReportFailed ? (
+            <ErrorState title="Could not load the report" onRetry={readShownReportAgain} />
+          ) : shownReport ? (
+            <EmptyState title="The preview shows once the report has results" />
+          ) : (
+            <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
+              <RunLoading label="Loading the report" />
+            </Stack>
+          )}
+        </section>
+      </div>
+
+      <Question
+        open={asking === 'takeDown'}
+        title="Take down the page?"
+        description="This deletes the public page, with its text and its versions, and its address stops working. The report itself stays."
+        cancelLabel="Cancel"
+        confirmLabel="Take down the page"
+        onCancel={() => setAsking(null)}
+        onConfirm={() => {
+          setAsking(null);
+          ask('takeDown');
+        }}
+      />
+      <Question
+        open={asking === 'leave'}
+        title="Leave without saving?"
+        description="Your changes to the public page haven't been saved."
+        cancelLabel="Stay here"
+        confirmLabel="Leave"
+        onCancel={() => setAsking(null)}
+        onConfirm={openReport}
+      />
+    </Stack>
+  );
+}
+
+const DONE_MESSAGES: Record<Action, string> = {
+  publish: 'Published.',
+  save: 'Saved.',
+  newerResults: 'The public page shows the newer results.',
+  takeDown: 'The public page is taken down.',
+};
+
+/** Whether API v2 refused the address because another page has it, or had it: its message says so. */
+function refusesAddress(error: Error, address: string): boolean {
+  return isV2ApiError(error, 409) && error.message.includes(`slug ${address}`);
+}
+
+/** A question the author answers before something is lost. */
+function Question({
+  open,
+  title,
+  description,
+  cancelLabel,
+  confirmLabel,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  cancelLabel: string;
+  confirmLabel: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(nowOpen) => !nowOpen && onCancel()}>
+      <DialogContent showCloseButton={false}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+          <Button variant="destructive" onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
