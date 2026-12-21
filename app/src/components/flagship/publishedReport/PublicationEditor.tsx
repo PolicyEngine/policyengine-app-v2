@@ -240,10 +240,13 @@ export default function PublicationEditor({
   );
   // The markdown being written in the preview: not part of the page until confirmed.
   const [draft, setDraft] = useState<MarkdownDraft | null>(null);
-  const keepDraft = useCallback(
-    (markdown: string) => setDraft((open) => open && { ...open, markdown }),
-    []
-  );
+  // What is written in it, as it is typed: kept here, so that the editor, when
+  // drawn again from scratch, starts from it, and typing draws nothing else again.
+  const draftWritten = useRef('');
+  const openDraft = useCallback((opened: MarkdownDraft | null) => {
+    draftWritten.current = opened?.markdown ?? '';
+    setDraft(opened);
+  }, []);
 
   const title = text.title.trim();
   // The address follows the title until the author writes one or publishes.
@@ -310,6 +313,18 @@ export default function PublicationEditor({
   };
   const [fullPreview, setFullPreview] = useState(false);
   const [settingsShown, setSettingsShown] = useState(true);
+  const fullPreviewButton = useRef<HTMLButtonElement>(null);
+  const backToEditingButton = useRef<HTMLButtonElement>(null);
+  const hideSettingsButton = useRef<HTMLButtonElement>(null);
+  const showSettingsButton = useRef<HTMLButtonElement>(null);
+  /**
+   * Shows or hides the settings or the full preview. The button pressed goes
+   * with them, so the focus goes to the one that switches back.
+   */
+  const switchView = (update: () => void, switchBack: () => HTMLButtonElement | null) => {
+    flushSync(update);
+    switchBack()?.focus();
+  };
   const addressField = useRef<HTMLInputElement>(null);
   const sendingNow = useRef(false);
   const sending = useMutation({
@@ -459,12 +474,12 @@ export default function PublicationEditor({
         arranged={previewedText.blocks}
         cards={cards}
         draft={draft}
-        onDraftChange={setDraft}
-        onDraftKept={keepDraft}
+        onDraftChange={openDraft}
+        written={draftWritten}
         onChange={changeBlocks}
       />
     ),
-    [previewedText.blocks, cards, draft, keepDraft, changeBlocks]
+    [previewedText.blocks, cards, draft, openDraft, changeBlocks]
   );
   const previewedAuthors = useMemo(
     () => previewedText.authorIds.flatMap((id) => authors.filter((author) => author.id === id)),
@@ -605,7 +620,17 @@ export default function PublicationEditor({
           </Button>
         </>
       )}
-      <Button variant="outline" className="tw:w-full" onClick={() => setFullPreview(true)}>
+      <Button
+        ref={fullPreviewButton}
+        variant="outline"
+        className="tw:w-full"
+        onClick={() =>
+          switchView(
+            () => setFullPreview(true),
+            () => backToEditingButton.current
+          )
+        }
+      >
         Full preview
       </Button>
       {publication ? (
@@ -637,9 +662,15 @@ export default function PublicationEditor({
       {fullPreview ? (
         // The page alone, as its readers will see it, with only the way back.
         <Button
+          ref={backToEditingButton}
           variant="outline"
           className="tw:fixed tw:bottom-2xl tw:left-1/2 tw:z-30 tw:-translate-x-1/2 tw:shadow-md"
-          onClick={() => setFullPreview(false)}
+          onClick={() =>
+            switchView(
+              () => setFullPreview(false),
+              () => fullPreviewButton.current ?? showSettingsButton.current
+            )
+          }
         >
           Back to editing
         </Button>
@@ -666,10 +697,16 @@ export default function PublicationEditor({
                   {publication ? 'Edit public page' : 'Publish this report'}
                 </Title>
                 <Button
+                  ref={hideSettingsButton}
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Hide the settings"
-                  onClick={() => setSettingsShown(false)}
+                  onClick={() =>
+                    switchView(
+                      () => setSettingsShown(false),
+                      () => showSettingsButton.current
+                    )
+                  }
                 >
                   <IconLayoutSidebarLeftCollapse aria-hidden />
                 </Button>
@@ -702,10 +739,16 @@ export default function PublicationEditor({
           className="tw:flex tw:shrink-0 tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:p-sm tw:lg:h-full tw:lg:flex-col tw:lg:border-r tw:lg:border-b-0"
         >
           <Button
+            ref={showSettingsButton}
             variant="ghost"
             size="icon-sm"
             aria-label="Show the settings"
-            onClick={() => setSettingsShown(true)}
+            onClick={() =>
+              switchView(
+                () => setSettingsShown(true),
+                () => hideSettingsButton.current
+              )
+            }
           >
             <IconLayoutSidebarLeftExpand aria-hidden />
           </Button>

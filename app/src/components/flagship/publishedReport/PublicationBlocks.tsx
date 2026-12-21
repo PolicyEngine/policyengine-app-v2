@@ -21,7 +21,7 @@ import {
   type OutputBlock,
 } from '@/libs/flagship/publicationContent';
 
-/** The markdown that the author is writing, and where it goes. */
+/** The markdown that the author opens to write, and where it goes. */
 export type MarkdownDraft = { markdown: string } & (
   | { kind: 'new'; belowKey: string | null }
   | { kind: 'edit'; key: string }
@@ -41,8 +41,12 @@ export interface PublicationBlocksProps {
   /** The markdown being written; null when none is. */
   draft: MarkdownDraft | null;
   onDraftChange: (draft: MarkdownDraft | null) => void;
-  /** Keeps what was written in the open editor when it goes, such as for a full preview. */
-  onDraftKept: (markdown: string) => void;
+  /**
+   * What is written in the open editor, kept as it is typed, by the page that
+   * outlives this list: the editor is drawn again from scratch when the
+   * article moves its blocks, at a phone's width, or after a full preview.
+   */
+  written: { current: string };
   onChange: BlocksChange;
 }
 
@@ -89,7 +93,15 @@ const keysOf = (blocks: ArrangedBlock[]) => blocks.map(({ key }) => key).join(' 
 interface FocusAfter {
   /** The blocks' keys once the preview draws the change. */
   keys: string;
+  /** Whether the preview draws the change, when that changes no key. */
+  drawn?: (shown: ArrangedBlock[]) => boolean;
   find: (editor: HTMLElement) => HTMLElement | null | undefined;
+}
+
+/** A card's text beside it, in `blocks`; null when it has none. */
+function sideTextOf(blocks: ArrangedBlock[], key: string) {
+  const found = blocks.find((arrangedBlock) => arrangedBlock.key === key)?.block;
+  return (found?.type === 'output' && found.side_text) || null;
 }
 
 /** A block's control, or its first control that is on. */
@@ -114,7 +126,7 @@ export default function PublicationBlocks({
   cards,
   draft,
   onDraftChange,
-  onDraftKept,
+  written,
   onChange,
 }: PublicationBlocksProps) {
   const names = blockNames(arranged, cards);
@@ -128,7 +140,12 @@ export default function PublicationBlocks({
   const shownKeys = keysOf(arranged);
   useLayoutEffect(() => {
     const pending = focusAfter.current;
-    if (!pending || pending.keys !== shownKeys || !editor.current) {
+    if (
+      !pending ||
+      pending.keys !== shownKeys ||
+      (pending.drawn && !pending.drawn(arranged)) ||
+      !editor.current
+    ) {
       return;
     }
     focusAfter.current = null;
@@ -166,7 +183,11 @@ export default function PublicationBlocks({
   const addCard = (output: string) => () => {
     const added = cardBlockFor(output);
     change(
-      (blocks) => [...blocks, added],
+      // A second press can come before the preview draws the card: each card is there once.
+      (blocks) =>
+        blocks.some(({ block }) => block.type === 'output' && block.output === output)
+          ? blocks
+          : [...blocks, added],
       (root) => controlOf(itemOf(root, added.key))
     );
   };
@@ -175,9 +196,10 @@ export default function PublicationBlocks({
   /** Closes the editor, and gives the focus back to what opened it, or to its new block. */
   const close = (
     update: ((blocks: ArrangedBlock[]) => ArrangedBlock[]) | null,
-    find: FocusAfter['find']
+    find: FocusAfter['find'],
+    drawn?: FocusAfter['drawn']
   ) => {
-    focusAfter.current = { keys: keysOf(update ? update(arranged) : arranged), find };
+    focusAfter.current = { keys: keysOf(update ? update(arranged) : arranged), drawn, find };
     onDraftChange(null);
     if (update) {
       onChange(update);
@@ -202,7 +224,9 @@ export default function PublicationBlocks({
       const sideText = markdown.trim() ? markdown : null;
       close(
         (blocks) => withCardChanges(blocks, draft.key, { side_text: sideText }),
-        (root) => controlOf(itemOf(root, draft.key), sideText ? 'edit-beside' : 'add-beside')
+        (root) => controlOf(itemOf(root, draft.key), sideText ? 'edit-beside' : 'add-beside'),
+        // The card's control for its text changes once the preview draws the text.
+        (shown) => sideTextOf(shown, draft.key) === sideText
       );
     }
   };
@@ -213,19 +237,19 @@ export default function PublicationBlocks({
     if (draft.kind === 'new') {
       const gap = draft.belowKey ?? 'top';
       close(null, (root) => root.querySelector<HTMLElement>(`[data-gap="${gap}"] button`));
+    } else if (draft.kind === 'edit') {
+      close(null, (root) => controlOf(itemOf(root, draft.key), 'edit'));
     } else {
-      close(null, (root) =>
-        controlOf(itemOf(root, draft.key), draft.kind === 'edit' ? 'edit' : 'edit-beside')
-      );
+      const control = sideTextOf(arranged, draft.key) ? 'edit-beside' : 'add-beside';
+      close(null, (root) => controlOf(itemOf(root, draft.key), control));
     }
   };
   const draftEditor = (label: string, allowEmpty = false) =>
     draft && (
       <MarkdownEditor
         label={label}
-        initial={draft.markdown}
+        written={written}
         allowEmpty={allowEmpty}
-        onKept={onDraftKept}
         onConfirm={confirm}
         onCancel={cancel}
       />
@@ -262,7 +286,7 @@ export default function PublicationBlocks({
             }
           }
           return (
-            <li key={key} aria-label={name} data-block-key={key}>
+            <li key={key} aria-label={name} data-block-key={key} className="tw:group/item">
               <BlockFrame
                 controls={
                   writing ? null : (
@@ -372,11 +396,16 @@ export default function PublicationBlocks({
 
 /**
  * A block as its readers see it, outlined while the pointer is over it or the
- * focus is in it, with its controls above it then.
+ * focus is in it, with its controls above it then. A tap or a click on it
+ * gives it the focus, so a touch screen, which has no pointer over anything,
+ * shows its controls too.
  */
 function BlockFrame({ controls, children }: { controls: ReactNode; children: ReactNode }) {
   return (
-    <div className="tw:group/block tw:relative tw:-mx-sm tw:rounded-md tw:px-sm tw:py-xs tw:outline-2 tw:outline-transparent tw:hover:outline-primary-300 tw:focus-within:outline-primary-300">
+    <div
+      tabIndex={-1}
+      className="tw:group/block tw:relative tw:-mx-sm tw:rounded-md tw:px-sm tw:py-xs tw:outline-2 tw:outline-transparent tw:hover:outline-primary-300 tw:focus-within:outline-primary-300"
+    >
       {controls && (
         <div className="tw:pointer-events-none tw:absolute tw:bottom-full tw:left-0 tw:z-20 tw:flex tw:flex-wrap tw:items-center tw:gap-sm tw:rounded-md tw:border tw:border-gray-200 tw:bg-white tw:px-sm tw:py-xs tw:opacity-0 tw:shadow-md tw:group-hover/block:pointer-events-auto tw:group-hover/block:opacity-100 tw:group-focus-within/block:pointer-events-auto tw:group-focus-within/block:opacity-100">
           {controls}
@@ -471,9 +500,11 @@ function BlockGap({
   if (!offered) {
     return <div className="tw:h-lg" />;
   }
+  // It opens while the pointer is over it, or the focus is in it, as after a
+  // tap on it; on a touch screen, also while the block above it has the focus.
   return (
-    <div data-gap={gap} className="tw:group/gap tw:py-sm">
-      <div className="tw:grid tw:h-0 tw:auto-cols-fr tw:grid-flow-col tw:gap-sm tw:overflow-hidden tw:rounded-md tw:border-dashed tw:border-gray-300 tw:opacity-0 tw:group-hover/gap:h-[72px] tw:group-hover/gap:border-2 tw:group-hover/gap:p-sm tw:group-hover/gap:opacity-100 tw:group-focus-within/gap:h-[72px] tw:group-focus-within/gap:border-2 tw:group-focus-within/gap:p-sm tw:group-focus-within/gap:opacity-100">
+    <div data-gap={gap} tabIndex={-1} className="tw:group/gap tw:py-sm tw:outline-none">
+      <div className="tw:grid tw:h-0 tw:auto-cols-fr tw:grid-flow-col tw:gap-sm tw:overflow-hidden tw:rounded-md tw:border-dashed tw:border-gray-300 tw:opacity-0 tw:group-hover/gap:h-[72px] tw:group-hover/gap:border-2 tw:group-hover/gap:p-sm tw:group-hover/gap:opacity-100 tw:group-focus-within/gap:h-[72px] tw:group-focus-within/gap:border-2 tw:group-focus-within/gap:p-sm tw:group-focus-within/gap:opacity-100 tw:pointer-coarse:group-focus-within/item:h-[72px] tw:pointer-coarse:group-focus-within/item:border-2 tw:pointer-coarse:group-focus-within/item:p-sm tw:pointer-coarse:group-focus-within/item:opacity-100">
         <Button variant="ghost" className="tw:h-full tw:w-full" aria-label={label} onClick={onAdd}>
           <IconPlus aria-hidden />
           {ADD_SECTION_TEXT}
@@ -509,29 +540,24 @@ function AddBeside({ name, onAdd }: { name: string; onAdd: () => void }) {
  */
 function MarkdownEditor({
   label,
-  initial,
+  written,
   allowEmpty,
-  onKept,
   onConfirm,
   onCancel,
 }: {
   label: string;
-  initial: string;
+  /** What is written, kept outside the editor, which starts from it when drawn again. */
+  written: { current: string };
   /** "Confirm" with nothing written, such as to take a card's text away. */
   allowEmpty: boolean;
-  onKept: (markdown: string) => void;
   onConfirm: (markdown: string) => void;
   onCancel: () => void;
 }) {
-  const [markdown, setMarkdown] = useState(initial);
-  const written = useRef(initial);
+  const [markdown, setMarkdown] = useState(() => written.current);
   const textarea = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     textarea.current?.focus();
   }, []);
-  // What was written stays when the editor goes before it is confirmed or
-  // cancelled, as when the preview reads the report again.
-  useEffect(() => () => onKept(written.current), [onKept]);
   return (
     <div
       role="group"

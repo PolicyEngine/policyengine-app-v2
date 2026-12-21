@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, type ComponentType, type CSSProperties, type Key, type ReactNode } from 'react';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import type { components } from '@/api/publicApi/schema';
 import {
@@ -86,6 +86,12 @@ const NO_RERUN: ReportRerun = {
  */
 const HALF_WIDTH_MINIMUM = '300px';
 const HALF_WIDTH_GAP = spacing['2xl'];
+/**
+ * The key of a block's drawing where each block has an element of its own,
+ * keyed by the block, as in the author's editing blocks.
+ */
+const OWN_ELEMENT_KEY = 'block';
+
 const halfWidthRowStyle: CSSProperties = {
   display: 'grid',
   gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(${HALF_WIDTH_MINIMUM}, calc((100% - ${HALF_WIDTH_GAP}) / 2))), 1fr))`,
@@ -312,9 +318,9 @@ export function PublishedReportContent({
   const baseline = shown.saved_report.baseline_reform;
   const baselineName = baseline ? (baseline.name ?? 'Untitled reform') : null;
 
-  const drawCard = (block: Extract<OfferedBlock, { type: 'output' }>, position: number) => (
+  const drawCard = (block: Extract<OfferedBlock, { type: 'output' }>, key: Key) => (
     <Card
-      key={position}
+      key={key}
       cardKey={block.output}
       fullWidth={block.width !== 'half'}
       caption={block.caption}
@@ -324,32 +330,37 @@ export function PublishedReportContent({
       baselineName={baselineName}
     />
   );
-  const drawHalfWidthRow = (card: ReactNode, beside: ReactNode, position: number) => (
-    <div key={position} style={halfWidthRowStyle}>
+  const drawHalfWidthRow = (card: ReactNode, beside: ReactNode, key: Key) => (
+    <div key={key} style={halfWidthRowStyle}>
       <div style={{ minWidth: 0 }}>{card}</div>
       <div style={{ minWidth: 0 }}>{beside}</div>
     </div>
   );
-  const drawBlock = (block: OfferedBlock, position: number) => {
+  /**
+   * One block. `key` tells it apart from the blocks beside it: its position,
+   * or, where each block has an element of its own, the same for every block,
+   * so that a block that moves is not drawn again from scratch.
+   */
+  const drawBlock = (block: OfferedBlock, position: number, key: Key = position) => {
     const { footnoteNumbers } = blockTexts[position];
     if (block.type === 'markdown') {
       return (
         <ArticleMarkdown
-          key={position}
+          key={key}
           markdown={block.markdown}
           footnoteNumbers={footnoteNumbers}
           hideFootnotes
         />
       );
     }
-    const card = drawCard(block, position);
+    const card = drawCard(block, key);
     if (block.width !== 'half') {
       return card;
     }
     const beside = block.side_text && (
       <ArticleMarkdown markdown={block.side_text} footnoteNumbers={footnoteNumbers} hideFootnotes />
     );
-    return drawHalfWidthRow(card, beside, position);
+    return drawHalfWidthRow(card, beside, key);
   };
   // `offeredBlocks` keeps the page's own blocks, so each is found in its content.
   const drawnBlocks = (): DrawnBlock[] => {
@@ -359,10 +370,11 @@ export function PublishedReportContent({
       return {
         position: next - 1,
         block,
-        drawn: drawBlock(block, position),
+        drawn: drawBlock(block, position, OWN_ELEMENT_KEY),
         drawWithBeside:
           block.type === 'output' && block.width === 'half'
-            ? (beside) => drawHalfWidthRow(drawCard(block, position), beside, position)
+            ? (beside) =>
+                drawHalfWidthRow(drawCard(block, OWN_ELEMENT_KEY), beside, OWN_ELEMENT_KEY)
             : undefined,
       };
     });
@@ -382,7 +394,9 @@ export function PublishedReportContent({
         countryId={shown.country_id}
         Link={ResearchLink}
       >
-        {drawBlocks ? drawBlocks(drawnBlocks()) : blocks.map(drawBlock)}
+        {drawBlocks
+          ? drawBlocks(drawnBlocks())
+          : blocks.map((block, position) => drawBlock(block, position))}
         <ArticleFootnotes texts={blockTexts} />
         <ReportDetails shown={shown} />
       </ArticleLayout>
