@@ -1245,41 +1245,47 @@ export default function ReformsPage() {
           })}
         </Stack>
 
-        {/* Search first, then the bill filters beside it. */}
-        <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3">
-          <div
-            // On a phone the search fills the line.
-            className="tw:max-sm:min-h-10 tw:max-sm:min-w-0 tw:max-sm:grow tw:max-sm:basis-[160px]"
-            style={{ ...filterControl, width: 220 }}
-          >
-            <IconSearch size={14} color={colors.text.secondary} />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search"
-              aria-label="Search reforms"
-              // 16px on a phone, so the browser does not zoom in to type.
-              className="tw:max-sm:-my-px tw:max-sm:h-10 tw:max-sm:text-base!"
-              style={{
-                flex: 1,
-                minWidth: 0,
-                border: 'none',
-                outline: 'none',
-                fontSize: typography.fontSize.sm,
-                fontFamily: typography.fontFamily.primary,
-                background: 'transparent',
-              }}
-            />
+        {/* Search first, then the bill filters beside it, on the cards'
+            columns: the search is two cards wide (612px holds two 300px
+            cards and their gap), and the filters take the columns after it,
+            or a row of their own where there are fewer than three. */}
+        <div className="tw:@container">
+          <div style={{ ...CARD_GRID_STYLE, alignItems: 'center' }}>
+            <div
+              className="tw:min-w-0 tw:@min-[612px]:col-span-2 tw:max-sm:min-h-10"
+              style={filterControl}
+            >
+              <IconSearch size={14} color={colors.text.secondary} />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search"
+                aria-label="Search reforms"
+                // 16px on a phone, so the browser does not zoom in to type.
+                className="tw:max-sm:-my-px tw:max-sm:h-10 tw:max-sm:text-base!"
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  border: 'none',
+                  outline: 'none',
+                  fontSize: typography.fontSize.sm,
+                  fontFamily: typography.fontFamily.primary,
+                  background: 'transparent',
+                }}
+              />
+            </div>
+            {tab === 'bills' && billsConfigured && bills.length > 0 && (
+              <div className="tw:col-span-full tw:@min-[924px]:col-[3/-1]">
+                <BillFeedFilters
+                  bills={bills}
+                  searched={searchedBills}
+                  value={billFilters}
+                  onChange={setBillFilters}
+                  controlStyle={filterControl}
+                />
+              </div>
+            )}
           </div>
-          {tab === 'bills' && billsConfigured && bills.length > 0 && (
-            <BillFeedFilters
-              bills={bills}
-              searched={searchedBills}
-              value={billFilters}
-              onChange={setBillFilters}
-              controlStyle={filterControl}
-            />
-          )}
         </div>
 
         {tab === 'yours' && isPending && <CardGridSkeleton label="Loading your reforms" />}

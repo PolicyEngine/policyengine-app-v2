@@ -34,7 +34,7 @@ function FilterSelect({
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
         aria-label={label}
-        className="tw:w-auto tw:min-w-[140px] tw:cursor-pointer tw:hover:border-primary-500 tw:max-sm:min-h-10"
+        className="tw:w-auto tw:min-w-[140px] tw:cursor-pointer tw:hover:border-primary-500 tw:max-sm:min-h-10 tw:max-sm:w-full tw:max-sm:min-w-0"
         style={controlStyle}
       >
         <SelectValue />
@@ -99,7 +99,8 @@ export default function BillFeedFilters({
   }, [bills, value.stage]);
 
   return (
-    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3">
+    // On a phone the menus share a row, half each.
+    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full">
       <FilterSelect
         label="Level"
         value={value.level}
