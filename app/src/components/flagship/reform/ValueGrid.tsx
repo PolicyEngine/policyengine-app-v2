@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { STATE_NAMES } from '@/api/billFeed';
 import { Switch } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
 import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -369,6 +370,8 @@ function ValueBoxes({
 > & { year: number }) {
   // The reform's words, or the model assumptions': the editor around it says which.
   const words = useDraftListWords();
+  // Dates in current law's text, as the page's country writes them.
+  const countryId = useCurrentCountry();
   const rows = members.map((member) => ({
     member,
     param: parameters[member.path],
@@ -407,7 +410,7 @@ function ValueBoxes({
             fontVariantNumeric: 'tabular-nums',
           }}
         >
-          {formatCurrentLaw(baseline, param.unit ?? null)}
+          {formatCurrentLaw(baseline, param.unit ?? null, countryId)}
         </span>
       )}
     </LabelledBox>
@@ -418,7 +421,7 @@ function ValueBoxes({
     beside?: BesideLayout
   ) => {
     const changed = !sameValue(value, baseline);
-    const baselineText = formatCurrentLaw(baseline, param.unit ?? null);
+    const baselineText = formatCurrentLaw(baseline, param.unit ?? null, countryId);
     return (
       <LabelledBox label={words.changedValue} list={Boolean(beside)}>
         <div
@@ -564,6 +567,8 @@ export default function ValueGrid({
 }: ValueGridProps) {
   // The reform's words, or the model assumptions': the editor around it says which.
   const words = useDraftListWords();
+  // Dates in current law's text, as the page's country writes them.
+  const countryId = useCurrentCountry();
   const lone = members.length === 1;
   const allYears = [...years, ...previewYears];
 
@@ -832,7 +837,7 @@ export default function ValueGrid({
                   const value = valueAt(member.path, year);
                   const baseline = baselineAt(member.path, year);
                   const changed = !sameValue(value, baseline);
-                  const baselineText = formatCurrentLaw(baseline, param.unit ?? null);
+                  const baselineText = formatCurrentLaw(baseline, param.unit ?? null, countryId);
                   return (
                     <td
                       key={year}
@@ -914,7 +919,7 @@ export default function ValueGrid({
                     <td
                       key={year}
                       aria-label={`${member.label}, ${year}`}
-                      title={`${words.baseline}: ${formatCurrentLaw(baselineAt(member.path, year), param.unit ?? null)}`}
+                      title={`${words.baseline}: ${formatCurrentLaw(baselineAt(member.path, year), param.unit ?? null, countryId)}`}
                       style={{
                         ...previewCell,
                         color: changed ? colors.primary[700] : colors.text.secondary,
@@ -980,6 +985,8 @@ function MemberValueCards({
   footer?: { label: string; content: React.ReactNode };
 }) {
   const words = useDraftListWords();
+  // Dates in current law's text, as the page's country writes them.
+  const countryId = useCurrentCountry();
   const { shown, toolbar, emptyText, differs } = useNamedMembers(
     members,
     parameters,
@@ -1016,7 +1023,7 @@ function MemberValueCards({
                 ? asYes(baseline)
                   ? 'true'
                   : 'false'
-                : formatCurrentLaw(baseline, param.unit ?? null);
+                : formatCurrentLaw(baseline, param.unit ?? null, countryId);
             return (
               <div
                 key={member.path}

@@ -282,7 +282,7 @@ function AdjustRow({
     (date && nameListOriginAt(reportOrigin, date)) ?? value;
   // Current law as the row says it beside the value. A list's checklist
   // shows current law itself, so a list row has no such caption.
-  const baselineText = formatCurrentLaw(provision.baselineValue, provision.unit);
+  const baselineText = formatCurrentLaw(provision.baselineValue, provision.unit, countryId);
   return (
     <Stack
       style={{

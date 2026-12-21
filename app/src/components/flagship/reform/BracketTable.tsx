@@ -1,4 +1,5 @@
 import { colors, spacing, typography } from '@/designTokens';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
 import { BracketLayout, ParameterGroupMember } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -75,6 +76,8 @@ export default function BracketTable({
 }: BracketTableProps) {
   // The reform's words, or the model assumptions': the editor around it says which.
   const words = useDraftListWords();
+  // Dates in current law's text, as the page's country writes them.
+  const countryId = useCurrentCountry();
   const pathOf = (field: string) => brackets.rows.find((row) => row.cells[field])?.cells[field];
   const unitOf = (field: string) => {
     const path = pathOf(field);
@@ -143,7 +146,7 @@ export default function BracketTable({
                 const value = valueAt(path);
                 const baseline = baselineAt(path);
                 const changed = !sameValue(value, baseline);
-                const baselineText = formatCurrentLaw(baseline, param.unit ?? null);
+                const baselineText = formatCurrentLaw(baseline, param.unit ?? null, countryId);
                 return (
                   <td
                     key={field}

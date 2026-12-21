@@ -665,7 +665,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                 ]}
               />
             ) : (
-              formatValue(interval.value, memberUnit)
+              formatValue(interval.value, memberUnit, draft.countryId)
             ),
           };
         }),
