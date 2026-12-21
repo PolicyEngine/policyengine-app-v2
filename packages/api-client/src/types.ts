@@ -113,7 +113,7 @@ export interface CatalogVariable {
   readonly definition_period: string | null;
 }
 
-/** Every variable of a country's model, in name order. */
+/** Every variable of a country's model, sorted by name without regard to case. */
 export interface CatalogVariables {
   readonly policyengine_version: string;
   readonly catalog_format: number | null;
@@ -156,7 +156,7 @@ export interface CatalogParameterChild {
   readonly parameter: Omit<CatalogParameter, "values"> | null;
 }
 
-/** The parameters that a request named, in name order. */
+/** The parameters that a request named, sorted by name. */
 export interface CatalogParameters {
   readonly policyengine_version: string;
   readonly catalog_format: number | null;
@@ -167,7 +167,7 @@ export interface CatalogParameters {
   readonly missing_names: readonly string[];
 }
 
-/** Every dynamic parameter of a country's model, in name order. */
+/** Every dynamic parameter of a country's model, sorted by name without regard to case. */
 export interface CatalogDynamicParameters {
   readonly policyengine_version: string;
   readonly catalog_format: number | null;
@@ -178,13 +178,13 @@ export interface CatalogDynamicParameters {
 
 /**
  * Format 2 of the file that a search of policy parameters reads. It lists the
- * parameters and folders under "gov".
+ * parameters under "gov", and the folders there that have a label.
  */
 export interface ParameterSearchFile {
   readonly format: 2;
   readonly country_id: string;
   readonly policyengine_version: string;
-  /** The parameters that app v3 offers for a reform. */
+  /** The parameters that a reform can change. */
   readonly parameters: readonly {
     readonly path: string;
     readonly label: string | null;
@@ -203,7 +203,7 @@ export interface ParameterSearchFile {
     readonly path: string;
     readonly label: string | null;
   }[];
-  /** The folders that have a label. */
+  /** The folders that have a label: most have none. */
   readonly nodes: readonly {
     readonly path: string;
     readonly label: string;
