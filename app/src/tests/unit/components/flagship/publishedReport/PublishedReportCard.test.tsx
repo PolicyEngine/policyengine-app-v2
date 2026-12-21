@@ -288,9 +288,9 @@ describe('PublishedReportCard', () => {
 
   test("given a household report without a year then its policy is shown in the stored household's year", async () => {
     const { unmount } = renderCard('reform_changes', householdReportItem());
-    const withYear = await within(
-      await screen.findByRole('figure', { name: 'Policy' })
-    ).findByRole('table');
+    const withYear = await within(await screen.findByRole('figure', { name: 'Policy' })).findByRole(
+      'table'
+    );
     await waitFor(() => expect(withYear).toHaveTextContent('$2,500'));
     const shownWithYear = withYear.textContent;
     unmount();

@@ -146,7 +146,9 @@ describe('PublishedReportContent', () => {
     expect(row.style.gridTemplateColumns).toBe(
       'repeat(auto-fit, minmax(min(100%, max(300px, calc((100% - 24px) / 2))), 1fr))'
     );
-    expect(row.style.gap).toBe('24px');
+    expect(row.style.columnGap).toBe('24px');
+    // Text that goes below the card is spaced by its own margins alone.
+    expect(row.style.rowGap).toBe('');
   });
 
   test('given a footnote in each of two texts then each link opens its own text’s note', () => {
