@@ -335,6 +335,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   // Added years stop at the model's last year; the first five always show.
   const shownYears = Math.max(YEAR_COLUMNS, Math.min(yearSpan, lastYear - year + 1));
   const moreYears = mode === 'byYear' && year + shownYears - 1 < lastYear;
+  const moreYearsLabel = `Add ${Math.min(YEAR_COLUMNS, lastYear - (year + shownYears - 1))} years`;
   const years =
     mode === 'byYear' ? Array.from({ length: shownYears }, (_, i) => year + i) : [fromYear];
   const scheduleYear =
@@ -776,17 +777,35 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
               {mode === 'byYear' && (
                 <div className="tw:max-w-full tw:overflow-x-auto">
-                  <SegmentedControl
-                    animated
-                    value={String(scheduleYear)}
-                    onValueChange={(value) => setScheduleTab(Number(value))}
-                    options={years.map((at, index) => ({
-                      label: index === years.length - 1 ? `${at}+` : String(at),
-                      value: String(at),
-                    }))}
-                    size="xs"
-                    className="tw:[&>button]:bg-transparent"
-                  />
+                  {/* More years are the control's last option: a button, not a
+                      year, so moving along the years never adds any. */}
+                  <div
+                    role="group"
+                    aria-label="Years shown"
+                    className="tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-lg tw:bg-muted tw:pr-1"
+                  >
+                    <SegmentedControl
+                      animated
+                      value={String(scheduleYear)}
+                      onValueChange={(value) => setScheduleTab(Number(value))}
+                      options={years.map((at, index) => ({
+                        label: index === years.length - 1 ? `${at}+` : String(at),
+                        value: String(at),
+                      }))}
+                      size="xs"
+                      className="tw:[&>button]:bg-transparent"
+                    />
+                    {moreYears && (
+                      <button
+                        type="button"
+                        onClick={() => setYearSpan(shownYears + YEAR_COLUMNS)}
+                        className="tw:inline-flex tw:h-5 tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:px-2 tw:text-xs tw:font-medium tw:whitespace-nowrap tw:text-primary-700 tw:transition-colors tw:hover:bg-background"
+                      >
+                        <IconPlus size={12} aria-hidden />
+                        {moreYearsLabel}
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
               <BracketTable
@@ -825,7 +844,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               listDates={(at) => ({ from: `${at}-01-01`, to: FOREVER })}
             />
           )}
-          {moreYears && (
+          {/* A schedule offers more years in its year control, above. */}
+          {moreYears && !group?.brackets && (
             <div>
               <Button
                 variant="ghost"
@@ -833,7 +853,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                 onClick={() => setYearSpan(shownYears + YEAR_COLUMNS)}
               >
                 <IconPlus size={14} />
-                Add {Math.min(YEAR_COLUMNS, lastYear - (year + shownYears - 1))} years
+                {moreYearsLabel}
               </Button>
             </div>
           )}
