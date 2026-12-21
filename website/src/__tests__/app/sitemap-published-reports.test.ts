@@ -2,8 +2,10 @@
 import { PublicApiUnavailableError } from "@policyengine/public-api-forwarding";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import sitemap from "@/app/sitemap";
+import { revalidate as researchPageRevalidate } from "@/app/[countryId]/research/page";
+import sitemap, { revalidate as sitemapRevalidate } from "@/app/sitemap";
 import { websitePublicApi } from "@/lib/publicApi/forwarder";
+import { PUBLISHED_REPORTS_REVALIDATE_SECONDS } from "@/lib/publishedReports";
 import {
   listingAnswer,
   publishedReportCard,
@@ -64,5 +66,14 @@ describe("sitemap's published reports", () => {
     expect(
       entries.filter((entry) => entry.url.includes("/research/")).length,
     ).toBeGreaterThan(100);
+  });
+});
+
+describe("how often the published reports are read again", () => {
+  test("given the research page and the sitemap then Next.js regenerates each as often as it reads the list again: every 5 minutes", () => {
+    // Then
+    expect(PUBLISHED_REPORTS_REVALIDATE_SECONDS).toBe(300);
+    expect(researchPageRevalidate).toBe(PUBLISHED_REPORTS_REVALIDATE_SECONDS);
+    expect(sitemapRevalidate).toBe(PUBLISHED_REPORTS_REVALIDATE_SECONDS);
   });
 });

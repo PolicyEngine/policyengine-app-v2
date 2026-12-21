@@ -11,8 +11,9 @@ import { isV2ApiError } from '@/api/v2UserClient';
  * The picture of a saved report's public page, as its author adds, replaces
  * and removes it (`/v2/user-reports/{id}/publication/image`). The page's
  * card on policyengine.org's research page shows it, and so do the page and
- * link previews, through its og:image. `userReportId` is always a user-report association's
- * ID. Every failure throws V2ApiError with its status and the API's message.
+ * link previews, through its og:image. `userReportId` is always a
+ * user-report association's ID. Every failure throws V2ApiError with its
+ * status and the API's message.
  */
 
 /** The picture API v2 stored: its media type, SHA-256, size and when it changed. */
