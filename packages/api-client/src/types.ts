@@ -113,7 +113,7 @@ export interface CatalogVariable {
   readonly definition_period: string | null;
 }
 
-/** Every variable of a country's model, sorted by name without regard to case. */
+/** Every variable of a country's model, sorted by name as API v2's database sorts text, not as JavaScript's sort() does. */
 export interface CatalogVariables {
   readonly policyengine_version: string;
   readonly catalog_format: number | null;
@@ -156,7 +156,7 @@ export interface CatalogParameterChild {
   readonly parameter: Omit<CatalogParameter, "values"> | null;
 }
 
-/** The parameters that a request named, sorted by name. */
+/** The parameters that a request named, sorted by name as API v2's database sorts text, not as JavaScript's sort() does. */
 export interface CatalogParameters {
   readonly policyengine_version: string;
   readonly catalog_format: number | null;
@@ -167,7 +167,7 @@ export interface CatalogParameters {
   readonly missing_names: readonly string[];
 }
 
-/** Every dynamic parameter of a country's model, sorted by name without regard to case. */
+/** Every dynamic parameter of a country's model, sorted by name as API v2's database sorts text, not as JavaScript's sort() does. */
 export interface CatalogDynamicParameters {
   readonly policyengine_version: string;
   readonly catalog_format: number | null;
@@ -184,7 +184,11 @@ export interface ParameterSearchFile {
   readonly format: 2;
   readonly country_id: string;
   readonly policyengine_version: string;
-  /** The parameters that a reform can change. */
+  /**
+   * The parameters that app v3 lets a reform change: those whose economy or
+   * household flag is true, apart from those under "gov.abolitions" and those
+   * whose name contains "taxsim" or "pycache".
+   */
   readonly parameters: readonly {
     readonly path: string;
     readonly label: string | null;
@@ -198,7 +202,7 @@ export interface ParameterSearchFile {
       readonly editable: boolean;
     }[];
   }[];
-  /** The rest, such as those of "gov.abolitions", by label only. */
+  /** Every other parameter under "gov", by label only. */
   readonly other_parameters: readonly {
     readonly path: string;
     readonly label: string | null;

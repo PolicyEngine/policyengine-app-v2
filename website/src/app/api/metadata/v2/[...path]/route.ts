@@ -24,6 +24,16 @@ export function OPTIONS(request: Request): Response {
   return dashboardApiPreflight(request);
 }
 
+// Without this, Next.js answers HEAD with GET's handler, and the website's rate
+// limit for /api/metadata/ counts only GET requests: a HEAD request would reach
+// API v2 without a limit. No dashboard needs HEAD.
+export function HEAD(): Response {
+  return new Response(null, {
+    status: 405,
+    headers: { Allow: "GET, OPTIONS", "Cache-Control": "no-store" },
+  });
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ path: string[] }> },

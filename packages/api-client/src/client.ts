@@ -127,8 +127,8 @@ export interface PolicyEngineApiClient {
   ): Promise<CatalogDynamicParameters>;
   /**
    * Reads the list of the parameters under "gov", for a search: each one's
-   * name and label, and the unit and description of those that a reform can
-   * change. It is large: about 24 MB for the US, 1 MB compressed.
+   * name and label, and the unit and description of those that app v3 lets a
+   * reform change. It is large: about 24 MB for the US, 1 MB compressed.
    */
   getParameterSearchFile(
     country: Country,
@@ -293,7 +293,7 @@ export function createPolicyEngineApiClient(
         readonly policyengine_version: string;
         readonly items: readonly CatalogParameterChild[];
         readonly has_more: boolean;
-      }>(
+      } | null>(
         "GET",
         catalogPath("parameters/children", [
           ["country_id", country],
@@ -304,6 +304,12 @@ export function createPolicyEngineApiClient(
         undefined,
         options.signal,
       );
+      if (!page || !Array.isArray(page.items)) {
+        throw new PolicyEngineApiError(
+          "The dashboard API sent a page of this folder without its children.",
+          200,
+        );
+      }
       // Each page is kept for an hour by itself, so after an update one can
       // be older than another. Joined, they could lose or repeat a child.
       firstPageVersion ??= page.policyengine_version;
