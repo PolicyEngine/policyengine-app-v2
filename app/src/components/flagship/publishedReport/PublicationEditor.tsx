@@ -326,7 +326,10 @@ export default function PublicationEditor({
     onError: (error, { stored: sentText }) => {
       if (refusesAddress(error, sentText.slug)) {
         // Its message is beside the field, in the settings, which may be hidden.
-        flushSync(() => setSettingsShown(true));
+        flushSync(() => {
+          setFullPreview(false);
+          setSettingsShown(true);
+        });
         addressField.current?.focus();
       }
     },
@@ -602,12 +605,8 @@ export default function PublicationEditor({
           </Button>
         </>
       )}
-      <Button
-        variant="outline"
-        className="tw:w-full"
-        onClick={() => setFullPreview((earlier) => !earlier)}
-      >
-        {fullPreview ? 'Back to editing' : 'Full preview'}
+      <Button variant="outline" className="tw:w-full" onClick={() => setFullPreview(true)}>
+        Full preview
       </Button>
       {publication ? (
         <Button
@@ -635,7 +634,16 @@ export default function PublicationEditor({
     // The page fills the workspace's content area to its edges: the settings
     // down its side, and the page beside them.
     <div className="tw:-m-lg tw:flex tw:flex-col tw:sm:-m-2xl tw:lg:h-[calc(100%+48px)] tw:lg:flex-row">
-      {settingsShown ? (
+      {fullPreview ? (
+        // The page alone, as its readers will see it, with only the way back.
+        <Button
+          variant="outline"
+          className="tw:fixed tw:bottom-2xl tw:left-1/2 tw:z-30 tw:-translate-x-1/2 tw:shadow-md"
+          onClick={() => setFullPreview(false)}
+        >
+          Back to editing
+        </Button>
+      ) : settingsShown ? (
         <aside
           aria-label="Page settings"
           className="tw:flex tw:w-full tw:shrink-0 tw:flex-col tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:lg:h-full tw:lg:w-96 tw:lg:border-r tw:lg:border-b-0"

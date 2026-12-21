@@ -254,7 +254,7 @@ export default function PublicationBlocks({
             content = draftEditor(name);
           } else if (block.type === 'output' && drawWithBeside) {
             if (draft?.kind === 'beside' && draft.key === key) {
-              content = drawWithBeside(draftEditor(`Text beside ${name}`, true));
+              content = drawWithBeside(draftEditor('Text beside the chart', true));
             } else if (!block.side_text && !writing) {
               content = drawWithBeside(
                 <AddBeside name={name} onAdd={() => open({ kind: 'beside', key, markdown: '' })} />
@@ -408,9 +408,14 @@ function CardControls({
       <SegmentedControl
         size="xs"
         value={block.width}
-        onValueChange={(width) =>
-          onChange((blocks) => withCardWidth(blocks, blockKey, width as OutputBlock['width']))
-        }
+        onValueChange={(chosen) => {
+          const width = chosen as OutputBlock['width'];
+          onChange((blocks) => withCardWidth(blocks, blockKey, width));
+          // A half-width card needs its text beside it: its field opens at once.
+          if (width === 'half' && !block.side_text) {
+            onEditBeside();
+          }
+        }}
         options={WIDTH_OPTIONS}
       />
       <Input
@@ -425,6 +430,11 @@ function CardControls({
           onChange((blocks) => withCardChanges(blocks, blockKey, { caption: written || null }));
         }}
       />
+      {block.width === 'half' && (
+        <Text size="xs" style={{ margin: 0, color: colors.text.secondary }}>
+          On a phone, the text goes below the chart.
+        </Text>
+      )}
       {block.width === 'half' && block.side_text && (
         <Button
           variant="ghost"
@@ -541,7 +551,7 @@ function MarkdownEditor({
         }}
       />
       <Text size="xs" style={{ margin: 0, color: colors.text.secondary }}>
-        Markdown: headings, lists, links, quotes, tables and footnotes. HTML shows as text.
+        Write in Markdown: it can have headings, lists, links, quotes, tables and footnotes.
       </Text>
       <Group justify="end" gap="sm">
         <Button variant="outline" size="sm" onClick={onCancel}>
