@@ -7,8 +7,20 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui';
  * to see named.
  */
 let lastActionWasKey = false;
+/** The keys that only change what another key does, pressed alone. */
+const MODIFIER_KEYS = new Set(['Meta', 'Control', 'Alt', 'OS']);
 if (typeof document !== 'undefined') {
-  document.addEventListener('keydown', () => (lastActionWasKey = true), true);
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      // As for `:focus-visible`, a key held with Cmd, Ctrl or Alt, such as Cmd+Tab
+      // to another window, doesn't count: the window's return focuses the button.
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && !MODIFIER_KEYS.has(event.key)) {
+        lastActionWasKey = true;
+      }
+    },
+    true
+  );
   document.addEventListener('pointerdown', () => (lastActionWasKey = false), true);
 }
 

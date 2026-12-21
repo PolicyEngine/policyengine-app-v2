@@ -18,6 +18,7 @@ import {
 import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
 import PublicationField from '@/components/flagship/publishedReport/PublicationField';
 import type { DrawnBlock } from '@/components/flagship/publishedReport/PublishedReportContent';
+import { useBlockDragging } from '@/components/flagship/publishedReport/useBlockDragging';
 import {
   Button,
   Dialog,
@@ -46,7 +47,6 @@ import {
   withBlock,
   withBlockBelow,
   withBlockMoved,
-  withBlockPlacedBelow,
   withCardChanges,
   withCardWidth,
   withoutBlock,
@@ -65,9 +65,6 @@ export type MarkdownDraft = { markdown: string } & (
   | { kind: 'edit'; key: string }
   | { kind: 'beside'; key: string }
 );
-
-/** What is being dragged: a block of the page, or a chart left out of it. */
-type Dragged = { kind: 'block'; key: string } | { kind: 'card'; output: string };
 
 /** Changes the page's blocks as they are when the change is made. */
 export type BlocksChange = (change: (blocks: ArrangedBlock[]) => ArrangedBlock[]) => void;
@@ -256,73 +253,8 @@ export default function PublicationBlocks({
     );
   };
 
-  // What is being dragged, kept out of React's state: a browser can end a drag
-  // at once when the page is drawn again as it starts.
-  const dragged = useRef<Dragged | null>(null);
-  // The gap that a drop would put it in: 0 above the first block, n below the nth.
-  const [dropGap, setDropGap] = useState<number | null>(null);
-  // How many of the page's elements the drag is in: each it enters adds one,
-  // each it leaves takes one, as Safari names no element that a drag goes to.
-  const dragDepth = useRef(0);
-  const startDrag = (event: DragEvent<HTMLElement>, item: Dragged, image: Element | null) => {
-    dragged.current = item;
-    event.dataTransfer.effectAllowed = 'move';
-    // Firefox starts a drag only with something in it.
-    event.dataTransfer.setData('text/plain', '');
-    if (image) {
-      event.dataTransfer.setDragImage(image, 16, 16);
-    }
-  };
-  const endDrag = () => {
-    dragged.current = null;
-    dragDepth.current = 0;
-    setDropGap(null);
-  };
-  /** Whether a drop in the gap changes the page: a block's own gaps leave it where it is. */
-  const dropChangesPage = (gap: number) => {
-    const item = dragged.current;
-    if (!item) {
-      return false;
-    }
-    const position = item.kind === 'block' ? arranged.findIndex(({ key }) => key === item.key) : -1;
-    return position < 0 || (gap !== position && gap !== position + 1);
-  };
-  /** Shows where a drop in the gap puts what is dragged, and lets it be dropped there. */
-  const dragOverGap = (event: DragEvent<HTMLElement>, gap: number) => {
-    if (!dropChangesPage(gap)) {
-      setDropGap(null);
-      return;
-    }
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    setDropGap(gap);
-  };
-  const dropInGap = (event: DragEvent<HTMLElement>, gap: number) => {
-    const item = dragged.current;
-    const changesPage = dropChangesPage(gap);
-    endDrag();
-    if (!item || !changesPage) {
-      return;
-    }
-    event.preventDefault();
-    const belowKey = gap === 0 ? null : arranged[gap - 1].key;
-    if (item.kind === 'block') {
-      onChange((blocks) => withBlockPlacedBelow(blocks, item.key, belowKey));
-    } else {
-      onChange((blocks) =>
-        // Once on the page, or once its place is gone, it isn't added.
-        blocks.some(({ block }) => block.type === 'output' && block.output === item.output) ||
-        (belowKey !== null && !blocks.some(({ key }) => key === belowKey))
-          ? blocks
-          : withBlockBelow(blocks, belowKey, cardBlockFor(item.output))
-      );
-    }
-  };
-  /** Over a block, the gap nearer the pointer: above its middle, the gap above it. */
-  const gapNearPointer = (event: DragEvent<HTMLElement>, position: number) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    return event.clientY < box.top + box.height / 2 ? position : position + 1;
-  };
+  const { dropGap, startDrag, endDrag, dragOverGap, dropInGap, gapNearPointer, pageHandlers } =
+    useBlockDragging(arranged, onChange);
 
   const open = (opened: MarkdownDraft) => onDraftChange(opened);
   /** Closes the editor, and gives the focus back to what opened it, or to its new block. */
@@ -410,25 +342,7 @@ export default function PublicationBlocks({
 
   return (
     <TooltipProvider>
-      <div
-        ref={editor}
-        onDragEnter={() => {
-          dragDepth.current += 1;
-        }}
-        onDragLeave={() => {
-          dragDepth.current = Math.max(0, dragDepth.current - 1);
-          // Out of the page, a drop puts nothing anywhere.
-          if (dragDepth.current === 0) {
-            setDropGap(null);
-          }
-        }}
-        onDragOver={(event) => {
-          // Over what takes no drop, such as the charts left out, no mark shows.
-          if (!event.defaultPrevented) {
-            setDropGap(null);
-          }
-        }}
-      >
+      <div ref={editor} {...pageHandlers}>
         {gapOrEditor(null, 0, `${ADD_SECTION_TEXT} at the top`)}
         <ol aria-label="The page's blocks" className="tw:m-0 tw:list-none tw:p-0">
           {drawnBlocks.map(({ position, block, drawn, drawWithBeside }) => {
