@@ -672,6 +672,23 @@ describe('PublishReportPage', () => {
       expect(button('Publish')).toBeInTheDocument();
     });
 
+    test('given Option+Tab on a Mac, which moves the focus to buttons in Safari, then the button it reaches is named', async () => {
+      const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+      try {
+        await openForm();
+        await press('Hide the settings');
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+        await userEvent.keyboard('{Alt>}{Shift>}{Tab}{/Shift}{/Alt}');
+        await userEvent.keyboard('{Alt>}{Tab}{/Alt}');
+
+        expect(button('Show the settings')).toHaveFocus();
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('Show the settings');
+      } finally {
+        platform.mockRestore();
+      }
+    });
+
     test('given each button that hides or shows the settings or the full preview then the focus goes to the button that switches back', async () => {
       await openForm();
 
