@@ -47,6 +47,11 @@ export interface ForwardOptions {
   readonly responseHeadersTimeoutMilliseconds?: number;
   /** Headers added to every response, such as CORS headers. */
   readonly responseHeaders?: HeadersInit;
+  /**
+   * The dashboard the request came from, from the route's own list and never
+   * from the request: API v1 records it with the request.
+   */
+  readonly dashboardName?: string;
 }
 
 export interface ServerRequestOptions {
@@ -62,6 +67,8 @@ export interface ServerRequestOptions {
    * fetchFromServer rejects with the signal's reason.
    */
   readonly signal?: AbortSignal;
+  /** The dashboard the request is for, as in ForwardOptions. */
+  readonly dashboardName?: string;
 }
 
 /**
@@ -185,6 +192,7 @@ export const DEFAULT_SERVER_REQUEST_TIMEOUT_MILLISECONDS = 30_000;
 
 export const USER_AUTHORIZATION_HEADER = "PolicyEngine-User-Authorization";
 export const UNAUTHENTICATED_USER_HEADER = "PolicyEngine-Unauthenticated-User";
+export const DASHBOARD_NAME_HEADER = "PolicyEngine-Dashboard";
 
 // The only Public API response headers a browser sees. Content-Encoding and
 // Content-Length are left out on purpose: fetch has already decompressed the
@@ -224,6 +232,7 @@ function upstreamHeaders(
   serverToken: string | null,
   callerName: string,
   clientAddress: string | undefined,
+  dashboardName: string | undefined,
 ): Headers {
   // Built from nothing: the browser's cookies, Origin, Referer and every
   // other header stay behind.
@@ -265,6 +274,9 @@ function upstreamHeaders(
   const address = clientAddress?.trim();
   if (address) {
     headers.set("X-Forwarded-For", address);
+  }
+  if (dashboardName !== undefined) {
+    headers.set(DASHBOARD_NAME_HEADER, dashboardName);
   }
   return headers;
 }
@@ -492,6 +504,7 @@ export function createPublicApiForwarder(
           serverToken,
           forwarderOptions.callerName,
           forwarderOptions.clientAddress(incomingRequest),
+          forwardOptions.dashboardName,
         ),
         body: publicApiRequest.body,
         signal: abortController.signal,
@@ -568,6 +581,9 @@ export function createPublicApiForwarder(
     }
     if (serverToken !== null) {
       headers.set("Authorization", `Bearer ${serverToken}`);
+    }
+    if (serverOptions.dashboardName !== undefined) {
+      headers.set(DASHBOARD_NAME_HEADER, serverOptions.dashboardName);
     }
 
     const timeoutSignal = AbortSignal.timeout(
