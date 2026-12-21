@@ -777,7 +777,7 @@ export default function DraftTable({
             {brackets &&
               !open &&
               brackets.rows.map((bracket) => {
-                const bracketName = bracketRowName(bracket);
+                const bracketName = bracketRowName(bracket, name);
                 const fields = brackets.fields.filter((field) => bracket.cells[field]);
                 return (
                   <Fragment key={bracket.index}>

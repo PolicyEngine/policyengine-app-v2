@@ -65,12 +65,16 @@ export function bracketColumnHeading(
 
 /**
  * A bracket's name: its own, where the model gives one ("Basic rate"),
- * else its number. Not its range: whether a bracket starts at its
- * threshold or just above it depends on how each formula reads the
- * schedule, which the parameter doesn't say.
+ * else its number. Given the schedule's name, a name that only repeats
+ * it ("Child Tax Credit amount (tier 1 amount)") reads as the number too.
+ * Not its range: whether a bracket starts at its threshold or just above
+ * it depends on how each formula reads the schedule, which the parameter
+ * doesn't say.
  */
-export function bracketRowName(row: BracketLayout['rows'][number]): string {
-  return row.name ?? `Bracket ${row.index + 1}`;
+export function bracketRowName(row: BracketLayout['rows'][number], scheduleName?: string): string {
+  const ownName =
+    row.name && !(scheduleName && row.name.startsWith(scheduleName)) ? row.name : null;
+  return ownName ?? `Bracket ${row.index + 1}`;
 }
 
 /**
