@@ -75,5 +75,3 @@ export interface Notebook {
   nbformat?: number;
   nbformat_minor?: number;
 }
-
-export type DisplayCategory = "mobile" | "tablet" | "desktop";

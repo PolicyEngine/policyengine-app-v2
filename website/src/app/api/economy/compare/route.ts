@@ -6,6 +6,7 @@
 
 import { errorResponse } from "@policyengine/public-api-forwarding";
 
+import { dashboardNameOf } from "@/lib/dashboardApi/dashboardName";
 import {
   dashboardApiPreflight,
   handleDashboardApiRequest,
@@ -29,6 +30,7 @@ export async function GET(request: Request): Promise<Response> {
     }
     return websitePublicApi.forward(operation.request, {
       incomingRequest: request,
+      dashboardName: dashboardNameOf(request),
       responseHeaders: corsHeaders,
       responseHeadersTimeoutMilliseconds: 40_000,
     });

@@ -43,9 +43,12 @@ export function VariableNamesLoading() {
   );
 }
 
+/** What a place for variable names says when loading them failed. */
+export const VARIABLE_NAMES_FAILED = 'Could not load the variable names';
+
 /** Where variable names should be, when loading them failed on the v2 routes. */
 export function VariableNamesFailed({ onRetry }: { onRetry: () => unknown }) {
-  return <ErrorState compact title="Could not load the variable names" onRetry={onRetry} />;
+  return <ErrorState compact title={VARIABLE_NAMES_FAILED} onRetry={onRetry} />;
 }
 
 /**

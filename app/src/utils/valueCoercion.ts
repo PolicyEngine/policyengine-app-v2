@@ -82,7 +82,20 @@ export function resolvePolicyParameterValueSpec(
     return { kind: 'null' };
   }
 
-  const emptyArrayItemSpec = metadata.unit === 'list' ? ({ kind: 'string' } as const) : undefined;
+  let inferredArrayItemSpec: PolicyParameterValueSpec | undefined;
+  for (const reference of nonNullReferences) {
+    if (Array.isArray(reference) && reference.length > 0) {
+      const candidate = specFromReference(reference, parameterName);
+      if (candidate.kind === 'array') {
+        inferredArrayItemSpec =
+          inferredArrayItemSpec === undefined
+            ? candidate.item
+            : mergeValueSpecs(inferredArrayItemSpec, candidate.item, parameterName);
+      }
+    }
+  }
+  const emptyArrayItemSpec =
+    inferredArrayItemSpec ?? (metadata.unit === 'list' ? ({ kind: 'string' } as const) : undefined);
   let resolved = specFromReference(nonNullReferences[0], parameterName, emptyArrayItemSpec);
   for (const reference of nonNullReferences.slice(1)) {
     const candidate = specFromReference(reference, parameterName, emptyArrayItemSpec);

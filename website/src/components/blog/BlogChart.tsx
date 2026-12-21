@@ -55,7 +55,7 @@
  * before, and per-series formats are not used.
  */
 
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   AXIS_STYLE,
   GRID_STYLE,
@@ -76,6 +76,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { ArticleFigure } from "../../../../app/src/components/article/ArticleFigure";
 import {
   type BlogChartFormat,
   type BlogChartRow,
@@ -495,62 +496,21 @@ function ChartFigure({
   spec: { title?: string; subtitle?: string; source?: string };
   children: ReactNode;
 }) {
-  const titleId = useId();
   return (
-    <figure
-      aria-labelledby={spec.title ? titleId : undefined}
-      style={{ margin: "24px 0 32px" }}
-    >
-      {(spec.title || spec.subtitle) && (
-        <div style={{ marginBottom: 12 }}>
-          {spec.title && (
-            <h3
-              id={titleId}
-              style={{
-                fontFamily: "var(--font-sans)",
-                fontSize: 16,
-                fontWeight: 600,
-                lineHeight: 1.4,
-                color: "var(--foreground)",
-                margin: 0,
-              }}
-            >
-              {spec.title}
-            </h3>
-          )}
-          {spec.subtitle && (
-            <p
-              style={{
-                fontFamily: "var(--font-sans)",
-                fontSize: 14,
-                lineHeight: 1.5,
-                color: "var(--muted-foreground)",
-                margin: "4px 0 0",
-              }}
-            >
-              {spec.subtitle}
-            </p>
-          )}
-        </div>
-      )}
-      {children}
-      <PolicyEngineWatermark
-        styles={{
-          root: { display: "flex", justifyContent: "flex-end", marginTop: 4 },
-        }}
-      />
-      {spec.source && (
-        <figcaption
-          style={{
-            ...AXIS_STYLE,
-            color: "var(--text-secondary)",
-            marginTop: 8,
+    <ArticleFigure
+      title={spec.title}
+      subtitle={spec.subtitle}
+      watermark={
+        <PolicyEngineWatermark
+          styles={{
+            root: { display: "flex", justifyContent: "flex-end", marginTop: 4 },
           }}
-        >
-          {spec.source}
-        </figcaption>
-      )}
-    </figure>
+        />
+      }
+      caption={spec.source}
+    >
+      {children}
+    </ArticleFigure>
   );
 }
 

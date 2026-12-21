@@ -40,28 +40,6 @@ export function reportProvisionName(
     : provisionName(provision);
 }
 
-/**
- * A change as a reader says it: "$1,700 → $2,500", or for a set of
- * variables, what the reform takes out and puts in.
- */
-export function describeChange(
-  baseline: unknown,
-  value: unknown,
-  formatScalar: (value: unknown) => string,
-  variableLabel: (name: string) => string = (name) => name
-): string {
-  if (Array.isArray(baseline) && Array.isArray(value)) {
-    const removed = baseline.filter((name) => !value.includes(name)).map(variableLabel);
-    const added = value.filter((name) => !baseline.includes(name)).map(variableLabel);
-    const parts = [
-      removed.length ? `removes ${removed.join(', ')}` : '',
-      added.length ? `adds ${added.join(', ')}` : '',
-    ].filter(Boolean);
-    return parts.length ? parts.join('; ') : 'no change';
-  }
-  return `${formatScalar(baseline)} → ${formatScalar(value)}`;
-}
-
 const isYearStart = (date: string) => date.endsWith('-01-01');
 const isYearEnd = (date: string) => date.endsWith('-12-31');
 
