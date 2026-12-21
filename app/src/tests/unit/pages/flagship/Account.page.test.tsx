@@ -100,6 +100,24 @@ describe('AccountPage', () => {
     expect(init.headers.Authorization).toBe(`Bearer ${TEST_ACCESS_TOKEN}`);
   });
 
+  test.each([
+    ['us', 'October 12, 2026'],
+    ['uk', '12 October 2026'],
+  ])(
+    'given a signed-in %s user then "Member since" is written as the country writes dates',
+    async (countryId, expected) => {
+      // Given
+      answerMe(fetchMock);
+
+      // When
+      renderPage(signedInAuthValue(), countryId);
+
+      // Then
+      const label = await screen.findByText('Member since');
+      expect(label.nextElementSibling).toHaveTextContent(expected);
+    }
+  );
+
   test('given /v2/me fails then the error shows with Try again, and nothing falls back', async () => {
     // Given
     fetchMock.mockResolvedValueOnce(errorResponse(503, 'Saved work is temporarily unavailable.'));

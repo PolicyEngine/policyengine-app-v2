@@ -62,12 +62,18 @@ const META = {
 function renderReports(
   reports: FlagshipReportRecord[],
   onRerun?: (report: FlagshipReportRecord) => void,
-  reformName?: (reformId: string) => string | undefined
+  reformName?: (reformId: string) => string | undefined,
+  countryId: 'us' | 'uk' = 'us'
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <ReformReports countryId="us" reports={reports} onRerun={onRerun} reformName={reformName} />
+      <ReformReports
+        countryId={countryId}
+        reports={reports}
+        onRerun={onRerun}
+        reformName={reformName}
+      />
     </QueryClientProvider>
   );
 }
@@ -178,6 +184,20 @@ describe('ReformReports', () => {
     expect(screen.getByText('2026 report')).toBeInTheDocument();
     expect(screen.queryByText(/Compared with/)).not.toBeInTheDocument();
   });
+
+  test.each([
+    ['us', 'Results from Oct 14, 2026'],
+    ['uk', 'Results from 14 Oct 2026'],
+  ] as const)(
+    'given a finished %s report then the day it finished is written as the country writes dates',
+    async (countryId, expected) => {
+      // When
+      renderReports([record({ apiReportId: '58' })], undefined, undefined, countryId);
+
+      // Then
+      expect(await screen.findByText(expected)).toBeInTheDocument();
+    }
+  );
 
   test('given a finished report then its stored results open as of that run, or it runs again', async () => {
     // Given
