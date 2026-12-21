@@ -13,7 +13,7 @@
  *
  * | Event                         | When                                      | Parameters |
  * | ----------------------------- | ----------------------------------------- | ---------- |
- * | household_added               | "Add a household" in a report             | country_id, household_count |
+ * | household_added               | "Create and simulate a new household" in a report | country_id, household_count |
  * | household_removed             | A household's "Remove"                    | country_id, household_count |
  * | household_calculated          | A household run ends (success or failure) | country_id, household_count, people_count, non_default_inputs, duration_ms, success, error_category (failure only: network, timeout, invalid_result, other) |
  * | household_calculation_retried | "Try again" on a failed household         | country_id |
