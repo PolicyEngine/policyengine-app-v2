@@ -105,6 +105,12 @@ describe("result types", () => {
     ).returns.resolves.toEqualTypeOf<ParameterSearchFile>();
   });
 
+  test("given a child of a folder then it has its count of logical parameters, or null", () => {
+    expectTypeOf<CatalogParameterChild>()
+      .toHaveProperty("logical_parameter_count")
+      .toEqualTypeOf<number | null>();
+  });
+
   // Each of these fails the type check when API v2 removes or changes a
   // field that the client's type requires. A field that API v2 adds does
   // not fail it, and neither does the loss of the one optional field,

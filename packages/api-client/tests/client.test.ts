@@ -1113,6 +1113,8 @@ function abolitionFolders(firstIndex: number, count: number) {
     label: `Variable ${firstIndex + index}`,
     type: "node",
     child_count: 1,
+    // The model explorer doesn't count parameters under gov.abolitions.
+    logical_parameter_count: 0,
     description: null,
     parameter: null,
   }));
@@ -1250,6 +1252,8 @@ describe("getParameterChildren", () => {
         label: "Contiguous US",
         type: "node",
         child_count: 8,
+        // Its eight parameters, one for each household size, count as one.
+        logical_parameter_count: 1,
         description: "The USDA gives these maximum SNAP allotments.",
         parameter: null,
       },
@@ -1258,6 +1262,7 @@ describe("getParameterChildren", () => {
         label: "1",
         type: "parameter",
         child_count: null,
+        logical_parameter_count: null,
         description: null,
         parameter: PARAMETER_SUMMARY,
       },
