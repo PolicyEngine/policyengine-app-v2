@@ -143,10 +143,16 @@ const search = (query: string, limit = 5) =>
   searchParameters(index, query, limit, DEFAULT_SEARCH_FILTERS).map((entry) => entry.path);
 const paths = new Set(entries.map((entry) => entry.path));
 
-describe('parameters a reform cannot set', () => {
-  test('given a list of variable names then search leaves it out', () => {
-    expect(paths.has(PATHS.pcEarnings)).toBe(false);
-    expect(paths.has(PATHS.wfpCountries)).toBe(false);
+describe('parameters a reform can set', () => {
+  test('given a list of names then search keeps it, marked as a list', () => {
+    expect(paths.has(PATHS.pcEarnings)).toBe(true);
+    expect(paths.has(PATHS.wfpCountries)).toBe(true);
+    expect(entries.find((entry) => entry.path === PATHS.wfpCountries)?.nameList).toBe(true);
+    expect(entries.find((entry) => entry.path === PATHS.wfpHigher)?.nameList).toBeUndefined();
+  });
+
+  test('given a query naming a list then the list still leads', () => {
+    expect(search('pension credit earnings sources')[0]).toBe(PATHS.pcEarnings);
   });
 
   test('given numbers, switches, no limit, or no values at all then search keeps them', () => {

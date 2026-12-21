@@ -39,4 +39,17 @@ describe('ChangesCard', () => {
     expect(screen.getByText('$100')).toBeInTheDocument();
     expect(screen.queryByText('Test parameter')).not.toBeInTheDocument();
   });
+
+  test('given a value that is an element then no paragraph holds it, which a block element may not sit in', () => {
+    const element = <div>Could not load the variable names</div>;
+    const change = { index: 0, period: '2026', value: element };
+
+    render(
+      <ChangesCard
+        modifiedParams={[{ paramName: 'gov.test.list', label: 'Test list', changes: [change] }]}
+      />
+    );
+
+    expect(screen.getByText('Could not load the variable names').closest('p')).toBeNull();
+  });
 });

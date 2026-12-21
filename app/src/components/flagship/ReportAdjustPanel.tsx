@@ -447,6 +447,7 @@ function AdjustPanel({
             countryId={countryId}
             noun="provision"
             allRemoved="All provisions removed — restore some to recompute."
+            runYear={runYear}
           />
         )}
       </AdjustSubsection>
