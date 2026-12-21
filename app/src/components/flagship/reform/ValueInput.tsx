@@ -3,6 +3,7 @@ import { IconCheck } from '@tabler/icons-react';
 import { ValueInputBox } from '@/components/flagship/reform/ValueInputBox';
 import { Input } from '@/components/ui';
 import { colors } from '@/designTokens';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { cn } from '@/lib/utils';
 import { isUnlimitedValue } from '@/libs/draftReform';
 import type { NameListWindow } from '@/libs/flagship/nameList';
@@ -110,9 +111,12 @@ export function ValueDisplay({
   boxed?: boolean;
   style?: React.CSSProperties;
 }) {
+  // Build's page: a date is written as its country writes dates.
+  const countryId = useCurrentCountry();
   const percentage = isPercentageUnit(param.unit);
   const prefix = CURRENCY_UNIT_SYMBOLS[String(param.unit)] ?? '';
-  const numeric = typeof value === 'number' && Number.isFinite(value);
+  // A date is stored as a number (20210401), but reads as a date, not an amount.
+  const numeric = typeof value === 'number' && Number.isFinite(value) && param.unit !== 'date';
   // A negative amount reads as formatValue writes it, "−£5", not "£ -5":
   // the sign goes before the symbol, so the symbol leaves its column.
   const signedAmount = numeric && Boolean(prefix) && value < 0;
@@ -132,7 +136,7 @@ export function ValueDisplay({
         : // Null: an amount current law leaves to a formula.
           value === null
           ? SET_BY_FORMULA_SHORT
-          : formatValue(value, param.unit ?? null);
+          : formatValue(value, param.unit ?? null, countryId);
   const prefixed = numeric && Boolean(prefix) && !signedAmount;
   return (
     <div
