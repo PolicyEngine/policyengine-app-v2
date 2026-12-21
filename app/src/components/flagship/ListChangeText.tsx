@@ -27,7 +27,7 @@ const isYearEnd = (date: string) => date.endsWith('-12-31');
 /**
  * When a change applies: "from 2026", "from 2026 to 2028", "in 2027", or,
  * where it starts or ends within a year, both dates as days: "from Jul 1,
- * 2026 to Dec 31, 2026".
+ * 2026 to Dec 31, 2026", or "on Dec 31, 2026" for a single day.
  */
 function spanText(span: NameListChangeSpan, countryId: string): string {
   const open = span.endDate === FOREVER;
@@ -38,7 +38,10 @@ function spanText(span: NameListChangeSpan, countryId: string): string {
     return `from ${start}`;
   }
   const end = written(span.endDate);
-  return start === end ? `in ${start}` : `from ${start} to ${end}`;
+  if (start === end) {
+    return wholeYears ? `in ${start}` : `on ${start}`;
+  }
+  return `from ${start} to ${end}`;
 }
 
 /** A list a reform changes. */

@@ -458,9 +458,12 @@ export default function DraftTable({
         const memberLabel = (path: string) =>
           row.group?.members.find((member) => member.path === path)?.label ?? path;
         // Its lists' changes go together, by date, each date's in the
-        // group's order, as its details show them; a number has a row of its own.
-        const memberIndex = (path: string) =>
-          row.group?.members.findIndex((member) => member.path === path) ?? 0;
+        // group's order, as its details show them; a number has a row of its
+        // own. A saved list the group no longer offers goes last.
+        const memberIndex = (path: string) => {
+          const index = row.group?.members.findIndex((member) => member.path === path) ?? -1;
+          return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+        };
         const changedLists = changed
           .filter(({ provision }) => isList(provision))
           .sort(
