@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from 'react';
+import { useContext, useId, useState, type CSSProperties } from 'react';
 import HouseholdBreakdowns, {
   HOUSEHOLD_BREAKDOWN_VIEWS,
   type HouseholdBreakdownSource,
@@ -14,8 +14,10 @@ import {
   householdHeadlineLabelStyle,
   HouseholdOutputTabs,
 } from '@/components/flagship/report/household/householdResultParts';
+import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
 import VariableInfoTip from '@/components/household/VariableInfoTip';
 import { Text } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgrammeChanges';
@@ -74,52 +76,61 @@ function ChangeTable({
   countryId: CountryId;
   describe?: DescribeVariable;
 }) {
+  const tableStyles = useReportTableStyles();
+  const numberCell = tableStyles.article ? undefined : NUMBER_CELL;
   const rows = total ? [...lines, total] : lines;
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <ReportTableScroll>
       <table
         aria-label={label}
-        style={{
+        style={tableStyles.table({
           width: '100%',
           borderCollapse: 'collapse',
           fontSize: typography.fontSize.sm,
           fontFamily: typography.fontFamily.primary,
-        }}
+        })}
       >
         <thead>
           <tr>
-            <th scope="col" style={{ ...headerCell, textAlign: 'left', paddingLeft: 0 }}>
+            <th
+              scope="col"
+              style={tableStyles.head({ ...headerCell, textAlign: 'left', paddingLeft: 0 })}
+            >
               {label}
             </th>
-            <th scope="col" className={NUMBER_CELL} style={headerCell}>
+            <th scope="col" className={numberCell} style={tableStyles.head(headerCell)}>
               Baseline
             </th>
-            <th scope="col" className={NUMBER_CELL} style={headerCell}>
+            <th scope="col" className={numberCell} style={tableStyles.head(headerCell)}>
               Reform
             </th>
-            <th scope="col" className={NUMBER_CELL} style={headerCell}>
+            <th scope="col" className={numberCell} style={tableStyles.head(headerCell)}>
               Change
             </th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((line) => {
+          {rows.map((line, index) => {
             const isTotal = line === total;
             return (
               <tr
                 key={line.id}
                 style={{
-                  borderTop: `1px solid ${isTotal ? colors.border.medium : colors.border.light}`,
+                  ...tableStyles.row(index, {
+                    borderTop: `1px solid ${isTotal ? colors.border.medium : colors.border.light}`,
+                  }),
                   fontWeight: isTotal ? typography.fontWeight.semibold : undefined,
                 }}
               >
                 <th
                   scope="row"
                   style={{
-                    ...bodyCell,
-                    textAlign: 'left',
-                    paddingLeft: 0,
-                    whiteSpace: 'normal',
+                    ...tableStyles.rowName({
+                      ...bodyCell,
+                      textAlign: 'left',
+                      paddingLeft: 0,
+                      whiteSpace: 'normal',
+                    }),
                     fontWeight: isTotal
                       ? typography.fontWeight.semibold
                       : typography.fontWeight.normal,
@@ -127,15 +138,15 @@ function ChangeTable({
                 >
                   <LineName line={line} describe={describe} />
                 </th>
-                <td className={NUMBER_CELL} style={bodyCell}>
+                <td className={numberCell} style={tableStyles.cell(bodyCell)}>
                   {line.baseline === null ? '—' : money(line.baseline, countryId)}
                 </td>
-                <td className={NUMBER_CELL} style={bodyCell}>
+                <td className={numberCell} style={tableStyles.cell(bodyCell)}>
                   {line.reform === null ? '—' : money(line.reform, countryId)}
                 </td>
                 <td
-                  className={NUMBER_CELL}
-                  style={{ ...bodyCell, color: effectColor(line.effect) }}
+                  className={numberCell}
+                  style={{ ...tableStyles.cell(bodyCell), color: effectColor(line.effect) }}
                 >
                   {signedMoney(line.change, countryId)}
                 </td>
@@ -144,7 +155,7 @@ function ChangeTable({
           })}
         </tbody>
       </table>
-    </div>
+    </ReportTableScroll>
   );
 }
 
@@ -249,6 +260,7 @@ export default function HouseholdImpactResult({
   programmes?: HouseholdProgrammeChange[];
 }) {
   const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
+  const { look } = useContext(ReportLookContext);
   const { netIncome, components, programs } = impact;
   const change = Math.round(netIncome.change);
   const percent =
@@ -372,6 +384,8 @@ export default function HouseholdImpactResult({
                     fontVariantNumeric: 'tabular-nums',
                     fontWeight: typography.fontWeight.medium,
                     color: effectColor(effect),
+                    // On a published report's narrower card, a sign stays with its amount.
+                    whiteSpace: look === 'article' ? 'nowrap' : undefined,
                   }}
                 >
                   {signedMoney(amount, countryId)}

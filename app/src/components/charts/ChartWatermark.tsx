@@ -1,10 +1,17 @@
+import { useContext } from 'react';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { RECHARTS_WATERMARK } from '@/utils/chartUtils';
 
 /**
  * PolicyEngine logo watermark for Recharts charts.
- * Renders a right-aligned logo image below the chart.
+ * Renders a right-aligned logo image below the chart; on a published report's
+ * page nothing, because the chart's figure has the mark there.
  */
 export function ChartWatermark() {
+  const { look } = useContext(ReportLookContext);
+  if (look === 'article') {
+    return null;
+  }
   return (
     <img
       src={RECHARTS_WATERMARK.src}

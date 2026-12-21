@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import nextConfig from "../../../next.config";
+import { appZoneApiRewrites, appZoneRewrites } from "@/data/appZoneRoutes";
 import { ALLOWED_WIDTHS } from "../../components/ui/OptimisedImage";
 
 const tealSquareLogoPath = "/assets/logos/policyengine/teal-square.png";
@@ -75,6 +76,50 @@ describe("nextConfig rewrites", () => {
         (rewrite) => rewrite.source === "/us/tanf-calculator",
       ),
     ).toBeGreaterThan(expectedPolicyEngineIconRewrites.length - 1);
+  });
+
+  // A published report's page is drawn by the app, but its browser is on
+  // policyengine.org. Each of these paths answers only GET there, which
+  // app/src/tests/unit/libs/publicApiRoute/allowList.test.ts checks.
+  test("passes a published report's reads to the app, and no other request", async () => {
+    const app = "https://app.policyengine.org";
+    const reads = [
+      "/api/policyengine/v2/:resource(policies|dynamics|households|reports)/:id",
+      "/api/policyengine/v2/model-catalog",
+      "/api/policyengine/v2/model-catalog/:part(parameters|variables|dynamic-parameters)",
+    ];
+
+    expect(appZoneApiRewrites).toEqual([
+      {
+        source: reads[0],
+        destination: `${app}/api/policyengine/v2/:resource/:id`,
+      },
+      { source: reads[1], destination: `${app}${reads[1]}` },
+      {
+        source: reads[2],
+        destination: `${app}/api/policyengine/v2/model-catalog/:part`,
+      },
+    ]);
+    const beforeFiles = await getBeforeFileRewrites();
+    expect(
+      beforeFiles
+        .map((rewrite) => rewrite.source)
+        .filter((source) => source.startsWith("/api/")),
+    ).toEqual(reads);
+    // The sitemap lists the sources of appZoneRewrites as pages.
+    expect(
+      appZoneRewrites.filter((rewrite) => rewrite.source.startsWith("/api/")),
+    ).toEqual([]);
+  });
+
+  test("passes the app's script and style files to the app", async () => {
+    const beforeFiles = await getBeforeFileRewrites();
+
+    expect(beforeFiles).toContainEqual({
+      source: "/_zones/policyengine-app/:path*",
+      destination:
+        "https://app.policyengine.org/_zones/policyengine-app/:path*",
+    });
   });
 });
 
