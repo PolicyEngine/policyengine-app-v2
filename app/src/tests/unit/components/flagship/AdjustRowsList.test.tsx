@@ -395,3 +395,29 @@ describe('Adjust panel rows for a date', () => {
     expect(screen.queryByText(/2021-04-01/)).not.toBeInTheDocument();
   });
 });
+
+describe("Adjust panel rows in Build's columns", () => {
+  function ColumnsHarness({ provision }: { provision: RunReportProvision }) {
+    const rows = useAdjustRows([provision]);
+    return (
+      <AdjustRowList
+        rows={rows}
+        countryId="us"
+        noun="provision"
+        allRemoved="All removed"
+        runYear={2026}
+        columns
+      />
+    );
+  }
+
+  test('given a list then it keeps its own row, with no column headings or Effective chip', () => {
+    // When
+    render(<ColumnsHarness provision={NO_BBCE} />);
+
+    // Then
+    expect(screen.queryByText('Effective')).not.toBeInTheDocument();
+    expect(screen.queryByText('from 2026')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-adjust-row]')).toBeNull();
+  });
+});

@@ -79,7 +79,8 @@ const truncate: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
-function Chip({ children, title }: { children: React.ReactNode; title?: string }) {
+/** When a change takes effect, as a small pill: Build's Effective column, and the Adjust panel's. */
+export function Chip({ children, title }: { children: React.ReactNode; title?: string }) {
   return (
     <span
       title={title}

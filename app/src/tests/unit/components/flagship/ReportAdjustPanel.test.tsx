@@ -142,8 +142,8 @@ describe('ReportAdjustPanel', () => {
     await renderPanel();
 
     expect(screen.getByLabelText(/new value for maximum credit per child/i)).toHaveValue(2500);
-    // What it was reads beside the editor, with no Before and After labels.
-    expect(screen.getByText('Baseline: $2,000')).toBeInTheDocument();
+    // What it was reads in its Current law column, with no Before and After labels.
+    expect(screen.getByText('$2,000')).toBeInTheDocument();
     expect(screen.queryByText('Before')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
   });
@@ -707,7 +707,7 @@ describe('ReportAdjustPanel', () => {
       expect(
         within(adjustParameters).getByLabelText(/new value for maximum credit per child/i)
       ).toHaveValue(2500);
-      expect(within(adjustParameters).getByText('Baseline: $2,000')).toBeInTheDocument();
+      expect(within(adjustParameters).getByText('$2,000')).toBeInTheDocument();
       expect(
         within(adjustParameters).getByRole('button', { name: /remove maximum allotment/i })
       ).toBeInTheDocument();
@@ -723,7 +723,7 @@ describe('ReportAdjustPanel', () => {
       expect(screen.getByText('2 provisions')).toBeInTheDocument();
     });
 
-    test('given the Adjust parameters subsection then nothing closes it, and its heading is a small label rather than a panel header', async () => {
+    test('given the Adjust parameters subsection then nothing closes it, and its title names it for screen readers only', async () => {
       // When
       await renderPanel();
 
@@ -733,11 +733,7 @@ describe('ReportAdjustPanel', () => {
         'Adjust parameters'
       );
       expect(heading.closest('button')).toBeNull();
-      expect(heading).toHaveStyle({
-        fontSize: typography.fontSize.xs,
-        textTransform: 'uppercase',
-        color: colors.text.secondary,
-      });
+      expect(heading).toHaveClass('tw:sr-only');
     });
 
     test('given a row removed in Adjust parameters then its restore button there brings it back with its value', async () => {

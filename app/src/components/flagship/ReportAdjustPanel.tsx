@@ -63,6 +63,9 @@ import SidePanel from './SidePanel';
 /** Years a recompute can score: the report's year alone, or a common scoring window. */
 const WINDOW_CHOICES = [1, 3, 5, 10];
 
+/** The panel's width open: Build's columns fit in one row each (SidePanel's own is 340px). */
+const ADJUST_PANEL_WIDTH = 520;
+
 interface ReportAdjustPanelProps {
   /** Title of the report being adjusted; the recomputed one appends "(adjusted)". */
   title: string;
@@ -381,6 +384,8 @@ function AdjustPanel({
       title="Modify reform"
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
+      // Wide enough for Build's columns: the name, current law, the value, when and ×.
+      width={ADJUST_PANEL_WIDTH}
     >
       {/* The name and population are adjustable too: the same reform, named or run anew. */}
       <div
@@ -389,7 +394,6 @@ function AdjustPanel({
           flexDirection: 'column',
           gap: spacing.sm,
           padding: `${spacing.md} ${spacing.lg}`,
-          borderBottom: `1px solid ${colors.border.light}`,
         }}
       >
         <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
@@ -437,9 +441,16 @@ function AdjustPanel({
           </Select>
         </label>
       </div>
-      {/* The reform's changes, a subsection of Modify reform under its fields. */}
+      {/* The fields end at a border inset as far as they are from the panel's sides. */}
+      <div
+        aria-hidden
+        style={{ margin: `0 ${spacing.lg}`, borderTop: `1px solid ${colors.border.light}` }}
+      />
+      {/* The reform's changes, a subsection of Modify reform under its fields.
+          Build's column headings head them, so its title only names the section. */}
       <AdjustSubsection
         title="Adjust parameters"
+        titleHidden
         borderBelow={loading || !adjustListEndsInRow(provisionRows)}
       >
         {loading ? (
@@ -453,6 +464,7 @@ function AdjustPanel({
             noun="provision"
             allRemoved="All provisions removed — restore some to recompute."
             runYear={runYear}
+            columns
           />
         )}
       </AdjustSubsection>
@@ -566,11 +578,14 @@ function AdjustSubsection({
   title,
   borderAbove = false,
   borderBelow = false,
+  titleHidden = false,
   children,
 }: {
   title: string;
   borderAbove?: boolean;
   borderBelow?: boolean;
+  /** The title names the section for screen readers only, where headings take its place. */
+  titleHidden?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -585,6 +600,7 @@ function AdjustSubsection({
     >
       <Text
         id={titleId}
+        className={titleHidden ? 'tw:sr-only' : undefined}
         style={{
           padding: `${spacing.md} ${spacing.lg} 0`,
           fontSize: typography.fontSize.xs,
