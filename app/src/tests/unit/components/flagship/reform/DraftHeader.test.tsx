@@ -868,7 +868,7 @@ describe('DraftHeader', () => {
       /^California$/
     );
     await user.type(screen.getByPlaceholderText('Find a state or district…'), 'CA');
-    expect(await screen.findByRole('option', { name: /California/ })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'California' })).toBeInTheDocument();
   });
 
   test('given a state is chosen then the draft and its run take it', async () => {
