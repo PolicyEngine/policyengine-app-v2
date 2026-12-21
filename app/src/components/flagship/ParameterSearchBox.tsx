@@ -1129,7 +1129,9 @@ export default function ParameterSearchBox({
           )}
           {!browsing &&
             groups.map((group, groupIndex) => {
-              const isFolder = group.entries.length > 1 && group.folder;
+              // A folder's only result sits under its heading too, so every
+              // result reads the same way: its folder, then its own name.
+              const isFolder = Boolean(group.folder);
               return (
                 <div key={group.schedule ?? (group.folder || group.entries[0].path)}>
                   {isFolder &&

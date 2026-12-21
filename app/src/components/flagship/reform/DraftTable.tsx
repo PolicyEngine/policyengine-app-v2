@@ -121,13 +121,17 @@ const summarize = (
   if (growth && intervals.length > 0) {
     const from = `from ${intervals[0].startDate.slice(0, 4)}`;
     return {
-      value: formatValue(intervals[0].value, provision.unit),
+      value: formatValue(intervals[0].value, provision.unit, countryId),
       // The chip is narrow: "from 2026 · CPI-U", in full on hover.
       when: `${from} · ${growthPhrase(provision.growth, countryId, true)}`,
       whenFull: `${from}, ${growth}${timingNote(provision, Number(intervals[0].startDate.slice(0, 4)))}`,
     };
   }
-  return summarizeIntervals(intervals, (value) => formatValue(value, provision.unit), countryId);
+  return summarizeIntervals(
+    intervals,
+    (value) => formatValue(value, provision.unit, countryId),
+    countryId
+  );
 };
 
 /**
@@ -230,7 +234,7 @@ export default function DraftTable({
         : ''
       : isUnlimitedValue(value)
         ? NO_LIMIT
-        : formatCurrentLaw(value, unit);
+        : formatCurrentLaw(value, unit, draft.countryId);
   /** A list the reform changes, named where its row holds several. */
   const changedList = (provision: DraftProvision, name?: string): ChangedList => ({
     path: provision.path,
