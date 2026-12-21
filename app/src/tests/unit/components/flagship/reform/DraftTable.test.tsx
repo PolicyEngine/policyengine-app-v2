@@ -432,6 +432,32 @@ describe('DraftTable', () => {
       expect(within(fieldRow(PHASE_IN_RATE_PATH)).queryByText(/^from /)).not.toBeInTheDocument();
     });
 
+    test("then a bracket whose amount's label only repeats the schedule's name lists by its number", () => {
+      // Given: each amount labelled as the Child Tax Credit's are, "<schedule> (tier 1 amount)"
+      const relabelled = (index: number) => {
+        const path = `gov.irs.credits.eitc.phase_in_rate[${index}].amount`;
+        const parameter = DEDUCTION_PARAMETERS[path as keyof typeof DEDUCTION_PARAMETERS];
+        return { [path]: { ...parameter, label: `${SCHEDULE} (tier ${index + 1} amount)` } };
+      };
+      seedMetadata({
+        countryId: 'us',
+        parameters: { ...DEDUCTION_PARAMETERS, ...relabelled(0), ...relabelled(1) },
+        regions: [],
+        firstYear: 2025,
+        lastYear: 2027,
+      });
+      addDraftProvision('us', PHASE_IN);
+      render(<TableHarness />);
+
+      // Then
+      expect(listedLabels()).toEqual([
+        `New value for ${SCHEDULE}, Bracket 1, threshold (children)`,
+        `New value for ${SCHEDULE}, Bracket 1, rate`,
+        `New value for ${SCHEDULE}, Bracket 2, threshold (children)`,
+        `New value for ${SCHEDULE}, Bracket 2, rate`,
+      ]);
+    });
+
     test('then a schedule whose values change over several periods keeps its one summary row', () => {
       // Given: no growth rule, one rate for 2026 and another from 2027
       addDraftProvision('us', {
