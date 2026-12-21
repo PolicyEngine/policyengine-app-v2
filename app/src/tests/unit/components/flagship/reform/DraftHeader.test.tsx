@@ -196,6 +196,36 @@ describe('DraftHeader', () => {
     expect(screen.getByRole('button', { name: /run 2027 report/i })).toBeInTheDocument();
   });
 
+  test("given a phone then the bar's controls are two to a row and the run takes the last row", () => {
+    // Given
+    addDraftProvision('us', SEEDED_CHANGE);
+
+    // When
+    renderHeader();
+
+    // Then
+    const bar = screen.getByRole('region', { name: 'Reform actions' });
+    const settings = within(bar).getByRole('button', { name: 'Year: 2026' }).parentElement!;
+    const run = within(bar).getByRole('button', { name: /^Save and run/ });
+    expect(settings).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
+    expect(run.parentElement).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
+    expect(run).toHaveClass('tw:max-sm:col-span-2');
+  });
+
+  test('given the years are opened then the window of years is labelled as the budget it shows', async () => {
+    // Given
+    seedDeductionMetadata({ lastYear: US_LAST_SUPPORTED_YEAR });
+    const user = userEvent.setup();
+    renderHeader();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Year: 2026' }));
+
+    // Then
+    expect(await screen.findByText('View budgetary impacts over')).toBeInTheDocument();
+    expect(screen.queryByText('Budget')).not.toBeInTheDocument();
+  });
+
   test('given a budget window is chosen then the draft and its run take it', async () => {
     Element.prototype.scrollIntoView ??= vi.fn();
     Element.prototype.hasPointerCapture ??= vi.fn(() => false);

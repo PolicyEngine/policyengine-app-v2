@@ -207,6 +207,20 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(onAddAssumptions).toHaveBeenCalledTimes(1);
   });
 
+  test('given the bar offers model assumptions then an information button beside it says what they are', () => {
+    // Given
+    const explanation =
+      'Optional settings for how the model simulates the reform, such as how much people change their work hours in response to it.';
+
+    // When
+    renderRunBar({ onAddAssumptions: vi.fn() });
+
+    // Then
+    const info = screen.getByRole('button', { name: explanation });
+    const add = screen.getByRole('button', { name: 'Add model assumptions' });
+    expect(info.parentElement).toBe(add.parentElement);
+  });
+
   test('given a draft with model assumptions then the bar offers none to add', () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);

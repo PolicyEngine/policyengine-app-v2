@@ -96,6 +96,20 @@ describe('DraftTable', () => {
     expect(screen.getByText('from 2026')).toBeInTheDocument();
   });
 
+  test('given a search for the next parameter then it is its own block after the table, not a row of it', () => {
+    // Given
+    const draft = getDraftReform()!;
+
+    // When
+    render(<DraftTable draft={draft} addRow={<p>Search for another parameter</p>} />);
+
+    // Then
+    const table = screen.getByText('New value').closest('[class~="tw:@container"]')!;
+    const search = screen.getByText('Search for another parameter');
+    expect(table).not.toContainElement(search);
+    expect(table.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   test('given a later report year then the row reads and edits from current law in that year', () => {
     // Added while 2026 current law ($5,000) applied, then the report moves to 2027.
     addDraftProvision('us', EXEMPTION);
