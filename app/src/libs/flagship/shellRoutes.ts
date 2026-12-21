@@ -11,11 +11,3 @@ const FLAGSHIP_PAGE_PATH = /^\/[^/]+\/(?:build|reforms|ask|report\/[^/]+)(?:[/?#
 export function isFlagshipPagePath(pathname: string): boolean {
   return FLAGSHIP_PAGE_PATH.test(pathname);
 }
-
-/** A report page: an economy or household report (`/us/report/abc`) or a bill's (`/uk/report/bill/abc`). */
-const REPORT_PAGE_PATH = /^\/[^/]+\/report\/[^/?#]+/;
-
-/** Whether `pathname` is a report page, which sets its own margins. */
-export function isReportPagePath(pathname: string): boolean {
-  return REPORT_PAGE_PATH.test(pathname);
-}

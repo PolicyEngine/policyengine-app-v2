@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isFlagshipPagePath, isReportPagePath } from '@/libs/flagship/shellRoutes';
+import { isFlagshipPagePath } from '@/libs/flagship/shellRoutes';
 
 describe('isFlagshipPagePath', () => {
   test.each([
@@ -28,20 +28,4 @@ describe('isFlagshipPagePath', () => {
   ])('given the other address %s then it is not a flagship page', (path) => {
     expect(isFlagshipPagePath(path)).toBe(false);
   });
-});
-
-describe('isReportPagePath', () => {
-  test.each(['/us/report/abc123', '/uk/report/bill/hr-1', '/us/report/abc123?run=r1'])(
-    'given the report page %s then it is a report page',
-    (path) => {
-      expect(isReportPagePath(path)).toBe(true);
-    }
-  );
-
-  test.each(['/us/build', '/us/reforms', '/us/account', '/us/reports', '/us/report'])(
-    'given the other page %s then it is not a report page',
-    (path) => {
-      expect(isReportPagePath(path)).toBe(false);
-    }
-  );
 });
