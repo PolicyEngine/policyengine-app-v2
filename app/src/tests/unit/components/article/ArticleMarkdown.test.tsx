@@ -1,6 +1,10 @@
 import { render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
-import { ArticleInlineMarkdown, ArticleMarkdown } from '@/components/article/ArticleMarkdown';
+import {
+  ArticleFootnotes,
+  ArticleInlineMarkdown,
+  ArticleMarkdown,
+} from '@/components/article/ArticleMarkdown';
 import {
   FOOTNOTE_MARKDOWN,
   HEADING_MARKDOWN,
@@ -95,12 +99,32 @@ describe('ArticleMarkdown', () => {
     expect(screen.getByRole('link', { name: '1' })).toHaveAttribute('href', '#user-content-fn-1');
   });
 
-  test('given only its footnotes then the text is left out and its notes are drawn, with the ids research posts have', () => {
-    const { container } = render(<ArticleMarkdown markdown={FOOTNOTE_MARKDOWN} footnotesOnly />);
+  test('given the footnotes of two texts then one list holds their notes, without the texts, with the ids research posts have', () => {
+    const { container } = render(
+      <ArticleFootnotes
+        texts={[
+          { markdown: FOOTNOTE_MARKDOWN, footnoteNumbers: { '1': 1 } },
+          { markdown: 'A claim.[^1]\n\n[^1]: Its source.', footnoteNumbers: { '1': 2 } },
+        ]}
+      />
+    );
 
     expect(screen.queryByText('The credit expands.', { exact: false })).not.toBeInTheDocument();
-    expect(screen.getByText('Includes the refundable part.', { exact: false })).toBeInTheDocument();
-    expect(elementIds(container)).toEqual(['user-content-fn-1']);
+    expect(screen.queryByText('A claim.', { exact: false })).not.toBeInTheDocument();
+    const notes = screen.getAllByRole('listitem');
+    expect(notes.map((note) => note.id)).toEqual(['user-content-fn-1', 'user-content-fn-2']);
+    expect(notes[0]).toHaveTextContent('Includes the refundable part.');
+    expect(notes[1]).toHaveTextContent('Its source.');
+    expect(notes[0].parentElement).toBe(notes[1].parentElement);
+    expect(elementIds(container)).toEqual(['user-content-fn-1', 'user-content-fn-2']);
+  });
+
+  test('given texts without footnotes then the list draws nothing', () => {
+    const { container } = render(
+      <ArticleFootnotes texts={[{ markdown: 'No notes here.', footnoteNumbers: {} }]} />
+    );
+
+    expect(container).toBeEmptyDOMElement();
   });
 
   test("given the page's footnote numbers then its call shows its number and a note without one is left out", () => {
