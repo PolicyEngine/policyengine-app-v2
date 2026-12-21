@@ -921,6 +921,7 @@ function MarkdownEditor({
         aria-label={label}
         rows={8}
         maxLength={MAXIMUM_MARKDOWN_LENGTH}
+        placeholder="Input markdown"
         className="tw:font-mono tw:text-sm"
         value={markdown}
         onChange={(event) => {
@@ -928,9 +929,6 @@ function MarkdownEditor({
           setMarkdown(event.target.value);
         }}
       />
-      <Text size="xs" style={{ margin: 0, color: colors.text.secondary }}>
-        Input markdown
-      </Text>
       <Group justify="end" gap="sm">
         <Button variant="outline" size="sm" onClick={onCancel}>
           Cancel
