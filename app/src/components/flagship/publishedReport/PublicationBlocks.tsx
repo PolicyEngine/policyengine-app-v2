@@ -1,48 +1,63 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { IconArrowDown, IconArrowUp, IconPlus, IconTrash } from '@tabler/icons-react';
-import { flushSync } from 'react-dom';
-import PublicationField from '@/components/flagship/publishedReport/PublicationField';
-import {
-  Button,
-  Group,
-  Input,
-  SegmentedControl,
-  Stack,
-  Text,
-  Textarea,
-  Title,
-} from '@/components/ui';
-import { colors, spacing, typography } from '@/designTokens';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { IconArrowDown, IconArrowUp, IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import type { DrawnBlock } from '@/components/flagship/publishedReport/PublishedReportContent';
+import { Button, Group, Input, SegmentedControl, Text, Textarea } from '@/components/ui';
+import { colors } from '@/designTokens';
 import { OUTPUT_CARD_TITLES, type OutputCard } from '@/libs/flagship/outputCards';
 import {
+  cardBlockFor,
   cardsLeftOut,
   MAXIMUM_CAPTION_LENGTH,
   MAXIMUM_CONTENT_BLOCKS,
   MAXIMUM_MARKDOWN_LENGTH,
+  textBlock,
   withBlock,
+  withBlockBelow,
   withBlockMoved,
-  withCard,
+  withCardChanges,
   withCardWidth,
   withoutBlock,
-  withTextBelow,
   type ArrangedBlock,
   type OutputBlock,
 } from '@/libs/flagship/publicationContent';
 
-/** A block's move and remove buttons (`data-block-control`) that are on. */
-const BLOCK_CONTROLS_ON = '[data-block-control]:not(:disabled)';
+/** The markdown that the author is writing, and where it goes. */
+export type MarkdownDraft = { markdown: string } & (
+  | { kind: 'new'; belowKey: string | null }
+  | { kind: 'edit'; key: string }
+  | { kind: 'beside'; key: string }
+);
+
+/** Changes the page's blocks as they are when the change is made. */
+export type BlocksChange = (change: (blocks: ArrangedBlock[]) => ArrangedBlock[]) => void;
+
+export interface PublicationBlocksProps {
+  /** The page's blocks as the preview draws them. */
+  drawnBlocks: DrawnBlock[];
+  /** The blocks that the preview draws, with their keys, in the page's order. */
+  arranged: ArrangedBlock[];
+  /** The report's cards, in their standard order. */
+  cards: OutputCard[];
+  /** The markdown being written; null when none is. */
+  draft: MarkdownDraft | null;
+  onDraftChange: (draft: MarkdownDraft | null) => void;
+  /** Keeps what was written in the open editor when it goes, such as for a full preview. */
+  onDraftKept: (markdown: string) => void;
+  onChange: BlocksChange;
+}
 
 const WIDTH_OPTIONS: Array<{ label: string; value: OutputBlock['width'] }> = [
   { label: 'Full width', value: 'full' },
   { label: 'Half width', value: 'half' },
 ];
 
-interface PublicationBlocksProps {
-  blocks: ArrangedBlock[];
-  /** The report's cards, in their standard order. */
-  cards: OutputCard[];
-  onChange: (blocks: ArrangedBlock[]) => void;
-}
+const ADD_SECTION_TEXT = 'Add new markdown section';
+
+/** A block's controls (`data-block-control`) that are on. */
+const BLOCK_CONTROLS_ON = '[data-block-control]:not(:disabled)';
+
+/** The controls of a block that take the focus back after a change. */
+type BlockControl = 'edit' | 'edit-beside' | 'add-beside' | 'up' | 'down';
 
 /** A card's name; its key, when the report no longer has the card. */
 export function cardTitle(cards: OutputCard[], output: string): string {
@@ -65,242 +80,481 @@ function blockNames(blocks: ArrangedBlock[], cards: OutputCard[]): string[] {
   });
 }
 
-/** The page's blocks, as its author arranges them: their own texts, and the report's cards. */
-export default function PublicationBlocks({ blocks, cards, onChange }: PublicationBlocksProps) {
-  const names = blockNames(blocks, cards);
-  const leftOut = cardsLeftOut(blocks, cards);
-  const full = blocks.length >= MAXIMUM_CONTENT_BLOCKS;
-  // A new text is written in at once.
-  const [newTextKey, setNewTextKey] = useState<string | null>(null);
+const keysOf = (blocks: ArrangedBlock[]) => blocks.map(({ key }) => key).join(' ');
 
-  const addText = (belowKey: string | null) => {
-    const { blocks: withText, added } = withTextBelow(blocks, belowKey);
-    setNewTextKey(added.key);
-    onChange(withText);
-  };
-  // When the button pressed goes, or is turned off, the focus goes to a
-  // block's first move or remove button that is on, or to "Add text at the
-  // top" when no block is left.
-  const list = useRef<HTMLOListElement>(null);
-  const addAtTop = useRef<HTMLButtonElement>(null);
-  const focusBlock = (item: Element | null | undefined, pressed?: HTMLButtonElement) => {
+/**
+ * Where the focus goes once the preview draws the blocks a change gives: the
+ * browser drops the focus of an element that React moves or takes away.
+ */
+interface FocusAfter {
+  /** The blocks' keys once the preview draws the change. */
+  keys: string;
+  find: (editor: HTMLElement) => HTMLElement | null | undefined;
+}
+
+/** A block's control, or its first control that is on. */
+function controlOf(item: Element | null | undefined, control?: BlockControl) {
+  const chosen = control
+    ? item?.querySelector<HTMLButtonElement>(`[data-control="${control}"]`)
+    : null;
+  return chosen && !chosen.disabled
+    ? chosen
+    : item?.querySelector<HTMLButtonElement>(BLOCK_CONTROLS_ON);
+}
+
+/**
+ * The page's blocks, edited where the preview draws them, as in a page editor:
+ * each block's controls show while the pointer is over it or the focus is in
+ * it, and a new markdown section can be added in the gap between two blocks.
+ * A section is drawn, as its readers will see it, once it is confirmed.
+ */
+export default function PublicationBlocks({
+  drawnBlocks,
+  arranged,
+  cards,
+  draft,
+  onDraftChange,
+  onDraftKept,
+  onChange,
+}: PublicationBlocksProps) {
+  const names = blockNames(arranged, cards);
+  const leftOut = cardsLeftOut(arranged, cards);
+  const full = arranged.length >= MAXIMUM_CONTENT_BLOCKS;
+  // One thing at a time: while markdown is being written, the other controls wait.
+  const writing = draft !== null;
+
+  const editor = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<FocusAfter | null>(null);
+  const shownKeys = keysOf(arranged);
+  useLayoutEffect(() => {
+    const pending = focusAfter.current;
+    if (!pending || pending.keys !== shownKeys || !editor.current) {
+      return;
+    }
+    focusAfter.current = null;
     const target =
-      pressed && !pressed.disabled
-        ? pressed
-        : item?.querySelector<HTMLButtonElement>(BLOCK_CONTROLS_ON);
-    (target ?? addAtTop.current)?.focus();
+      pending.find(editor.current) ??
+      editor.current.querySelector<HTMLElement>('[data-gap="top"] button');
+    target?.focus();
+  });
+
+  const itemOf = (root: HTMLElement, key: string) =>
+    root.querySelector(`[data-block-key="${key}"]`);
+  /** Makes a change, and gives the focus to what `find` names once it is drawn. */
+  const change = (
+    update: (blocks: ArrangedBlock[]) => ArrangedBlock[],
+    find: FocusAfter['find']
+  ) => {
+    focusAfter.current = { keys: keysOf(update(arranged)), find };
+    onChange(update);
   };
-  const move = (key: string, step: -1 | 1) => (event: MouseEvent<HTMLButtonElement>) => {
-    const button = event.currentTarget;
-    flushSync(() => onChange(withBlockMoved(blocks, key, step)));
-    // The browser drops the focus of a block that React puts elsewhere in the
-    // list, and of a button turned off in the first or last place.
-    focusBlock(button.closest('li'), button);
-  };
-  const remove = (key: string, position: number) => () => {
-    flushSync(() => onChange(withoutBlock(blocks, key)));
-    // The block that takes its place, or the one before it, takes the focus.
-    const items = list.current?.children;
-    focusBlock(items?.[position] ?? items?.[position - 1]);
-  };
+
+  const move = (key: string, step: -1 | 1) => () =>
+    change(
+      (blocks) => withBlockMoved(blocks, key, step),
+      (root) => controlOf(itemOf(root, key), step < 0 ? 'up' : 'down')
+    );
+  const remove = (key: string, position: number) => () =>
+    change(
+      (blocks) => withoutBlock(blocks, key),
+      (root) => {
+        // The block that takes its place, or the one before it, takes the focus.
+        const items = root.querySelectorAll('[data-block-key]');
+        return controlOf(items[position] ?? items[position - 1]);
+      }
+    );
   const addCard = (output: string) => () => {
-    flushSync(() => onChange(withCard(blocks, output)));
-    // The button pressed goes; the card added, at the end, takes the focus.
-    focusBlock(list.current?.lastElementChild);
+    const added = cardBlockFor(output);
+    change(
+      (blocks) => [...blocks, added],
+      (root) => controlOf(itemOf(root, added.key))
+    );
   };
+
+  const open = (opened: MarkdownDraft) => onDraftChange(opened);
+  /** Closes the editor, and gives the focus back to what opened it, or to its new block. */
+  const close = (
+    update: ((blocks: ArrangedBlock[]) => ArrangedBlock[]) | null,
+    find: FocusAfter['find']
+  ) => {
+    focusAfter.current = { keys: keysOf(update ? update(arranged) : arranged), find };
+    onDraftChange(null);
+    if (update) {
+      onChange(update);
+    }
+  };
+  const confirm = (markdown: string) => {
+    if (!draft) {
+      return;
+    }
+    if (draft.kind === 'new') {
+      const added = textBlock(markdown);
+      close(
+        (blocks) => withBlockBelow(blocks, draft.belowKey, added),
+        (root) => controlOf(itemOf(root, added.key), 'edit')
+      );
+    } else if (draft.kind === 'edit') {
+      close(
+        (blocks) => withBlock(blocks, draft.key, { type: 'markdown', markdown }),
+        (root) => controlOf(itemOf(root, draft.key), 'edit')
+      );
+    } else {
+      const sideText = markdown.trim() ? markdown : null;
+      close(
+        (blocks) => withCardChanges(blocks, draft.key, { side_text: sideText }),
+        (root) => controlOf(itemOf(root, draft.key), sideText ? 'edit-beside' : 'add-beside')
+      );
+    }
+  };
+  const cancel = () => {
+    if (!draft) {
+      return;
+    }
+    if (draft.kind === 'new') {
+      const gap = draft.belowKey ?? 'top';
+      close(null, (root) => root.querySelector<HTMLElement>(`[data-gap="${gap}"] button`));
+    } else {
+      close(null, (root) =>
+        controlOf(itemOf(root, draft.key), draft.kind === 'edit' ? 'edit' : 'edit-beside')
+      );
+    }
+  };
+  const draftEditor = (label: string, allowEmpty = false) =>
+    draft && (
+      <MarkdownEditor
+        label={label}
+        initial={draft.markdown}
+        allowEmpty={allowEmpty}
+        onKept={onDraftKept}
+        onConfirm={confirm}
+        onCancel={cancel}
+      />
+    );
+  const gapOrEditor = (belowKey: string | null, label: string) =>
+    draft?.kind === 'new' && draft.belowKey === belowKey ? (
+      draftEditor('New markdown section')
+    ) : (
+      <BlockGap
+        gap={belowKey ?? 'top'}
+        label={label}
+        offered={!writing && !full}
+        onAdd={() => open({ kind: 'new', belowKey, markdown: '' })}
+      />
+    );
 
   return (
-    <Stack gap="md">
-      <Stack gap="xs">
-        <Title order={2} style={{ margin: 0, fontSize: typography.fontSize.base }}>
-          Charts and text
-        </Title>
-        <Text size="xs" style={{ margin: 0, color: colors.text.secondary }}>
-          Write text in Markdown: it can have headings, lists, links, quotes, tables and footnotes.
-          On a phone, the text beside a half-width chart goes below it.
-        </Text>
-      </Stack>
-      <div>
-        <Button
-          ref={addAtTop}
-          variant="outline"
-          size="sm"
-          disabled={full}
-          onClick={() => addText(null)}
-        >
-          <IconPlus aria-hidden />
-          Add text at the top
-        </Button>
-      </div>
-      <ol
-        ref={list}
-        aria-label="The page's charts and text"
-        className="tw:m-0 tw:flex tw:list-none tw:flex-col tw:gap-3 tw:p-0"
-      >
-        {blocks.map(({ key, block }, position) => {
+    <div ref={editor}>
+      {gapOrEditor(null, `${ADD_SECTION_TEXT} at the top`)}
+      <ol aria-label="The page's blocks" className="tw:m-0 tw:list-none tw:p-0">
+        {drawnBlocks.map(({ position, block, drawn, drawWithBeside }) => {
+          const { key } = arranged[position];
           const name = names[position];
+          let content: ReactNode = drawn;
+          if (block.type === 'markdown' && draft?.kind === 'edit' && draft.key === key) {
+            content = draftEditor(name);
+          } else if (block.type === 'output' && drawWithBeside) {
+            if (draft?.kind === 'beside' && draft.key === key) {
+              content = drawWithBeside(draftEditor(`Text beside ${name}`, true));
+            } else if (!block.side_text && !writing) {
+              content = drawWithBeside(
+                <AddBeside name={name} onAdd={() => open({ kind: 'beside', key, markdown: '' })} />
+              );
+            }
+          }
           return (
-            <li
-              key={key}
-              aria-label={name}
-              className="tw:rounded-md tw:border tw:bg-white"
-              style={{ padding: spacing.md }}
-            >
-              <Stack gap="sm">
-                <Group gap="xs" justify="space-between">
-                  <Text weight="medium" size="sm" style={{ margin: 0 }}>
-                    {name}
-                  </Text>
-                  <Group gap="xs" wrap="nowrap">
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      data-block-control
-                      aria-label={`Move ${name} up`}
-                      disabled={position === 0}
-                      onClick={move(key, -1)}
-                    >
-                      <IconArrowUp aria-hidden />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      data-block-control
-                      aria-label={`Move ${name} down`}
-                      disabled={position === blocks.length - 1}
-                      onClick={move(key, 1)}
-                    >
-                      <IconArrowDown aria-hidden />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      data-block-control
-                      aria-label={`Remove ${name}`}
-                      onClick={remove(key, position)}
-                    >
-                      <IconTrash aria-hidden />
-                    </Button>
-                  </Group>
-                </Group>
-                {block.type === 'markdown' ? (
-                  <MarkdownText
-                    label={name}
-                    focusWhenAdded={key === newTextKey}
-                    value={block.markdown}
-                    onChange={(markdown) =>
-                      onChange(withBlock(blocks, key, { type: 'markdown', markdown }))
-                    }
-                  />
-                ) : (
-                  <CardLayout
-                    block={block}
-                    onChange={(changed) => onChange(withBlock(blocks, key, changed))}
-                    onWidthChange={(width) => onChange(withCardWidth(blocks, key, width))}
-                  />
-                )}
-                <div>
-                  <Button variant="ghost" size="xs" disabled={full} onClick={() => addText(key)}>
-                    <IconPlus aria-hidden />
-                    Add text below
-                  </Button>
-                </div>
-              </Stack>
+            <li key={key} aria-label={name} data-block-key={key}>
+              <BlockFrame
+                controls={
+                  writing ? null : (
+                    <>
+                      <Text
+                        size="xs"
+                        weight="medium"
+                        style={{ margin: 0, color: colors.text.secondary }}
+                      >
+                        {name}
+                      </Text>
+                      {block.type === 'markdown' ? (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          data-block-control
+                          data-control="edit"
+                          aria-label={`Edit ${name}`}
+                          onClick={() => open({ kind: 'edit', key, markdown: block.markdown })}
+                        >
+                          <IconPencil aria-hidden />
+                          Edit
+                        </Button>
+                      ) : (
+                        <CardControls
+                          blockKey={key}
+                          name={name}
+                          block={block}
+                          onChange={onChange}
+                          onEditBeside={() =>
+                            open({ kind: 'beside', key, markdown: block.side_text ?? '' })
+                          }
+                        />
+                      )}
+                      <Group gap="xs" wrap="nowrap">
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          data-block-control
+                          data-control="up"
+                          aria-label={`Move ${name} up`}
+                          disabled={position === 0}
+                          onClick={move(key, -1)}
+                        >
+                          <IconArrowUp aria-hidden />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          data-block-control
+                          data-control="down"
+                          aria-label={`Move ${name} down`}
+                          disabled={position === arranged.length - 1}
+                          onClick={move(key, 1)}
+                        >
+                          <IconArrowDown aria-hidden />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          data-block-control
+                          aria-label={`Remove ${name}`}
+                          onClick={remove(key, position)}
+                        >
+                          <IconTrash aria-hidden />
+                        </Button>
+                      </Group>
+                    </>
+                  )
+                }
+              >
+                {content}
+              </BlockFrame>
+              {gapOrEditor(key, `${ADD_SECTION_TEXT} below ${name}`)}
             </li>
           );
         })}
       </ol>
       {leftOut.length > 0 && (
-        <Stack gap="xs" role="group" aria-label="Charts and tables left out">
+        <div
+          role="group"
+          aria-label="Charts and tables left out"
+          className="tw:mt-lg tw:flex tw:flex-col tw:gap-sm tw:rounded-md tw:border-2 tw:border-dashed tw:border-gray-300 tw:p-md"
+        >
           <Text size="sm" weight="medium" style={{ margin: 0 }}>
             Left out of the page
           </Text>
-          {leftOut.map((card) => (
-            <div key={card.key}>
-              <Button variant="outline" size="sm" disabled={full} onClick={addCard(card.key)}>
+          <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] tw:gap-sm">
+            {leftOut.map((card) => (
+              <Button
+                key={card.key}
+                variant="outline"
+                size="sm"
+                disabled={writing || full}
+                onClick={addCard(card.key)}
+              >
                 <IconPlus aria-hidden />
                 {`Add ${card.title}`}
               </Button>
-            </div>
-          ))}
-        </Stack>
+            ))}
+          </div>
+        </div>
       )}
-    </Stack>
+    </div>
   );
 }
 
-function MarkdownText({
-  label,
-  value,
-  focusWhenAdded,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  focusWhenAdded: boolean;
-  onChange: (markdown: string) => void;
-}) {
-  const textarea = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (focusWhenAdded) {
-      textarea.current?.focus();
-    }
-  }, [focusWhenAdded]);
+/**
+ * A block as its readers see it, outlined while the pointer is over it or the
+ * focus is in it, with its controls above it then.
+ */
+function BlockFrame({ controls, children }: { controls: ReactNode; children: ReactNode }) {
   return (
-    <Textarea
-      ref={textarea}
-      aria-label={label}
-      rows={4}
-      maxLength={MAXIMUM_MARKDOWN_LENGTH}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    />
+    <div className="tw:group/block tw:relative tw:-mx-sm tw:rounded-md tw:px-sm tw:py-xs tw:outline-2 tw:outline-transparent tw:hover:outline-primary-300 tw:focus-within:outline-primary-300">
+      {controls && (
+        <div className="tw:pointer-events-none tw:absolute tw:bottom-full tw:left-0 tw:z-20 tw:flex tw:flex-wrap tw:items-center tw:gap-sm tw:rounded-md tw:border tw:border-gray-200 tw:bg-white tw:px-sm tw:py-xs tw:opacity-0 tw:shadow-md tw:group-hover/block:pointer-events-auto tw:group-hover/block:opacity-100 tw:group-focus-within/block:pointer-events-auto tw:group-focus-within/block:opacity-100">
+          {controls}
+        </div>
+      )}
+      {children}
+    </div>
   );
 }
 
-/** A card's width, the text beside it at half width, and its caption. */
-function CardLayout({
+/** A card's width, its caption, and the way to the text beside it. */
+function CardControls({
+  blockKey,
+  name,
   block,
   onChange,
-  onWidthChange,
+  onEditBeside,
 }: {
+  blockKey: string;
+  name: string;
   block: OutputBlock;
-  onChange: (block: OutputBlock) => void;
-  onWidthChange: (width: OutputBlock['width']) => void;
+  onChange: BlocksChange;
+  onEditBeside: () => void;
 }) {
+  // Kept here, so typing stays quick while the preview catches up with it.
+  const [caption, setCaption] = useState(block.caption ?? '');
   return (
-    <Stack gap="sm">
-      <div>
-        <SegmentedControl
+    <>
+      <SegmentedControl
+        size="xs"
+        value={block.width}
+        onValueChange={(width) =>
+          onChange((blocks) => withCardWidth(blocks, blockKey, width as OutputBlock['width']))
+        }
+        options={WIDTH_OPTIONS}
+      />
+      <Input
+        aria-label="Caption"
+        placeholder="Caption"
+        className="tw:h-7 tw:w-56 tw:text-xs"
+        maxLength={MAXIMUM_CAPTION_LENGTH}
+        value={caption}
+        onChange={(event) => {
+          const written = event.target.value;
+          setCaption(written);
+          onChange((blocks) => withCardChanges(blocks, blockKey, { caption: written || null }));
+        }}
+      />
+      {block.width === 'half' && block.side_text && (
+        <Button
+          variant="ghost"
           size="xs"
-          value={block.width}
-          onValueChange={(width) => onWidthChange(width as OutputBlock['width'])}
-          options={WIDTH_OPTIONS}
-        />
-      </div>
-      {block.width === 'half' && (
-        <PublicationField label="Text beside the chart">
-          {(field) => (
-            <Textarea
-              {...field}
-              rows={4}
-              maxLength={MAXIMUM_MARKDOWN_LENGTH}
-              value={block.side_text ?? ''}
-              onChange={(event) => onChange({ ...block, side_text: event.target.value || null })}
-            />
-          )}
-        </PublicationField>
+          data-block-control
+          data-control="edit-beside"
+          aria-label={`Edit the text beside ${name}`}
+          onClick={onEditBeside}
+        >
+          <IconPencil aria-hidden />
+          Edit text beside it
+        </Button>
       )}
-      <PublicationField label="Caption">
-        {(field) => (
-          <Input
-            {...field}
-            maxLength={MAXIMUM_CAPTION_LENGTH}
-            value={block.caption ?? ''}
-            onChange={(event) => onChange({ ...block, caption: event.target.value || null })}
-          />
-        )}
-      </PublicationField>
-    </Stack>
+    </>
+  );
+}
+
+/**
+ * The gap below a block, or above the first. While the pointer is over it or
+ * the focus is in it, it opens a dashed box of buttons, each as wide as the
+ * others, that add a block there.
+ */
+function BlockGap({
+  gap,
+  label,
+  offered,
+  onAdd,
+}: {
+  gap: string;
+  label: string;
+  offered: boolean;
+  onAdd: () => void;
+}) {
+  if (!offered) {
+    return <div className="tw:h-lg" />;
+  }
+  return (
+    <div data-gap={gap} className="tw:group/gap tw:py-sm">
+      <div className="tw:grid tw:h-0 tw:auto-cols-fr tw:grid-flow-col tw:gap-sm tw:overflow-hidden tw:rounded-md tw:border-dashed tw:border-gray-300 tw:opacity-0 tw:group-hover/gap:h-[72px] tw:group-hover/gap:border-2 tw:group-hover/gap:p-sm tw:group-hover/gap:opacity-100 tw:group-focus-within/gap:h-[72px] tw:group-focus-within/gap:border-2 tw:group-focus-within/gap:p-sm tw:group-focus-within/gap:opacity-100">
+        <Button variant="ghost" className="tw:h-full tw:w-full" aria-label={label} onClick={onAdd}>
+          <IconPlus aria-hidden />
+          {ADD_SECTION_TEXT}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The place of a half-width card's text, before it is written. */
+function AddBeside({ name, onAdd }: { name: string; onAdd: () => void }) {
+  return (
+    <div className="tw:flex tw:h-full tw:min-h-[72px] tw:rounded-md tw:border-2 tw:border-dashed tw:border-gray-300 tw:p-sm">
+      <Button
+        variant="ghost"
+        className="tw:h-full tw:w-full"
+        data-block-control
+        data-control="add-beside"
+        aria-label={`Add text beside ${name}`}
+        onClick={onAdd}
+      >
+        <IconPlus aria-hidden />
+        Add text beside the chart
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Markdown being written. "Confirm" gives it to the page, which draws it as
+ * its readers will see it (`ArticleMarkdown`): HTML shows as text, and a link
+ * to anything but a web, email or phone address shows as plain text.
+ */
+function MarkdownEditor({
+  label,
+  initial,
+  allowEmpty,
+  onKept,
+  onConfirm,
+  onCancel,
+}: {
+  label: string;
+  initial: string;
+  /** "Confirm" with nothing written, such as to take a card's text away. */
+  allowEmpty: boolean;
+  onKept: (markdown: string) => void;
+  onConfirm: (markdown: string) => void;
+  onCancel: () => void;
+}) {
+  const [markdown, setMarkdown] = useState(initial);
+  const written = useRef(initial);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    textarea.current?.focus();
+  }, []);
+  // What was written stays when the editor goes before it is confirmed or
+  // cancelled, as when the preview reads the report again.
+  useEffect(() => () => onKept(written.current), [onKept]);
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="tw:my-sm tw:flex tw:flex-col tw:gap-sm tw:rounded-md tw:border-2 tw:border-primary-300 tw:bg-white tw:p-md"
+    >
+      <Textarea
+        ref={textarea}
+        aria-label={label}
+        rows={8}
+        maxLength={MAXIMUM_MARKDOWN_LENGTH}
+        className="tw:font-mono tw:text-sm"
+        value={markdown}
+        onChange={(event) => {
+          written.current = event.target.value;
+          setMarkdown(event.target.value);
+        }}
+      />
+      <Text size="xs" style={{ margin: 0, color: colors.text.secondary }}>
+        Markdown: headings, lists, links, quotes, tables and footnotes. HTML shows as text.
+      </Text>
+      <Group justify="end" gap="sm">
+        <Button variant="outline" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          disabled={!allowEmpty && !markdown.trim()}
+          onClick={() => onConfirm(markdown)}
+        >
+          Confirm
+        </Button>
+      </Group>
+    </div>
   );
 }

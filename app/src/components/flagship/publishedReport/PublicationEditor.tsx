@@ -1,5 +1,10 @@
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { IconArrowLeft, IconExternalLink } from '@tabler/icons-react';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  IconArrowLeft,
+  IconExternalLink,
+  IconLayoutSidebarLeftCollapse,
+  IconLayoutSidebarLeftExpand,
+} from '@tabler/icons-react';
 import { hashKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { flushSync } from 'react-dom';
 import { reportLinkPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
@@ -17,13 +22,18 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import type { ArticleAuthor } from '@/components/article/ArticleLayout';
 import PublicationBlocks, {
   cardTitle,
+  type BlocksChange,
+  type MarkdownDraft,
 } from '@/components/flagship/publishedReport/PublicationBlocks';
 import PublicationField from '@/components/flagship/publishedReport/PublicationField';
 import PublicationPicker, {
   type PickerGroup,
 } from '@/components/flagship/publishedReport/PublicationPicker';
 import PublicationPreview from '@/components/flagship/publishedReport/PublicationPreview';
-import type { PublishedReportShown } from '@/components/flagship/publishedReport/PublishedReportContent';
+import type {
+  DrawnBlock,
+  PublishedReportShown,
+} from '@/components/flagship/publishedReport/PublishedReportContent';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
 import {
@@ -74,6 +84,9 @@ import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 const MAXIMUM_SUMMARY_LENGTH = 300;
 const MAXIMUM_AUTHORS = 10;
 const MAXIMUM_TAGS = 20;
+
+/** What the address field says when the website or another public page has the address. */
+const ADDRESS_IN_USE = 'A report already exists at this URL slug';
 
 /** Why a report can't be published at its current run; null when it can be. */
 export type RunRefusal = string | null;
@@ -162,10 +175,12 @@ function stillToDo(
   text: PageText,
   address: string,
   addressTaken: boolean,
-  cards: OutputCard[]
+  cards: OutputCard[],
+  writing: boolean
 ): string[] {
   const blocks = text.blocks.map(({ block }) => block);
   return [
+    writing && 'Confirm or cancel the markdown section you’re writing.',
     !text.title.trim() && 'Write a title.',
     !address && 'Write an address.',
     addressTaken && 'Choose another address.',
@@ -219,6 +234,16 @@ export default function PublicationEditor({
     blocks: publication ? arrangedBlocks(publication.content) : standardBlocks(cards),
   }));
   const change = (changes: Partial<PageText>) => setText((earlier) => ({ ...earlier, ...changes }));
+  const changeBlocks = useCallback<BlocksChange>(
+    (update) => setText((earlier) => ({ ...earlier, blocks: update(earlier.blocks) })),
+    []
+  );
+  // The markdown being written in the preview: not part of the page until confirmed.
+  const [draft, setDraft] = useState<MarkdownDraft | null>(null);
+  const keepDraft = useCallback(
+    (markdown: string) => setDraft((open) => open && { ...open, markdown }),
+    []
+  );
 
   const title = text.title.trim();
   // The address follows the title until the author writes one or publishes.
@@ -231,14 +256,16 @@ export default function PublicationEditor({
   const pageState = hashKey([title, stored]);
   const [savedState, setSavedState] = useState(pageState);
   const unsaved = pageState !== savedState;
+  // Markdown being written is lost on leaving, as a change not saved is.
+  const wouldLoseWork = unsaved || draft !== null;
   useEffect(() => {
-    if (!unsaved) {
+    if (!wouldLoseWork) {
       return;
     }
     const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener('beforeunload', askBeforeLeaving);
     return () => window.removeEventListener('beforeunload', askBeforeLeaving);
-  }, [unsaved]);
+  }, [wouldLoseWork]);
 
   const [savedTitle, setSavedTitle] = useState(() => (record.title ?? '').trim());
   const saveTitle = async (newTitle: string) => {
@@ -282,6 +309,7 @@ export default function PublicationEditor({
     }
   };
   const [fullPreview, setFullPreview] = useState(false);
+  const [settingsShown, setSettingsShown] = useState(true);
   const addressField = useRef<HTMLInputElement>(null);
   const sendingNow = useRef(false);
   const sending = useMutation({
@@ -297,8 +325,8 @@ export default function PublicationEditor({
     },
     onError: (error, { stored: sentText }) => {
       if (refusesAddress(error, sentText.slug)) {
-        // Its message is beside the field, which "Full preview" hides.
-        flushSync(() => setFullPreview(false));
+        // Its message is beside the field, in the settings, which may be hidden.
+        flushSync(() => setSettingsShown(true));
         addressField.current?.focus();
       }
     },
@@ -322,10 +350,10 @@ export default function PublicationEditor({
   // until the author writes another one.
   const sentAddress = sending.variables?.stored.slug ?? '';
   const addressConflict = !!sending.error && refusesAddress(sending.error, sentAddress);
-  const addressRefusal = addressConflict && sentAddress === address ? sending.error!.message : null;
+  const addressRefused = addressConflict && sentAddress === address;
   const failure = addressConflict ? null : sending.error;
 
-  const steps = stillToDo(text, address, addressTaken, cards);
+  const steps = stillToDo(text, address, addressTaken, cards, draft !== null);
   // A run the page showed before can't be shown again: API v2 refuses it (409).
   const currentRunIsNewer =
     !!publication &&
@@ -419,233 +447,283 @@ export default function PublicationEditor({
     countryId,
     shared,
   ]);
+  // The page's blocks with the author's controls around them, drawn by the
+  // preview with the blocks it has.
+  const drawBlocks = useCallback(
+    (drawnBlocks: DrawnBlock[]) => (
+      <PublicationBlocks
+        drawnBlocks={drawnBlocks}
+        arranged={previewedText.blocks}
+        cards={cards}
+        draft={draft}
+        onDraftChange={setDraft}
+        onDraftKept={keepDraft}
+        onChange={changeBlocks}
+      />
+    ),
+    [previewedText.blocks, cards, draft, keepDraft, changeBlocks]
+  );
   const previewedAuthors = useMemo(
     () => previewedText.authorIds.flatMap((id) => authors.filter((author) => author.id === id)),
     [previewedText.authorIds, authors]
   );
 
-  return (
-    <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
-      <Stack gap="sm">
-        <div>
-          <Button
-            variant="link"
-            size="sm"
-            style={{ paddingInline: 0 }}
-            onClick={() => (unsaved ? setAsking('leave') : openReport())}
-          >
-            <IconArrowLeft aria-hidden />
-            Back to the report
-          </Button>
-        </div>
-        <Group justify="space-between" gap="md">
-          <Title order={1} style={{ margin: 0, fontSize: typography.fontSize['2xl'] }}>
-            {publication ? 'Edit public page' : 'Publish this report'}
-          </Title>
-          <Group gap="sm">
-            <Button variant="outline" onClick={() => setFullPreview((earlier) => !earlier)}>
-              {fullPreview ? 'Show the form' : 'Full preview'}
-            </Button>
-            {publication && (
-              <>
-                <Button asChild variant="outline">
-                  <a
-                    href={publishedReportPath(countryId, publication.slug)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <IconExternalLink aria-hidden />
-                    Open public page
-                  </a>
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={sending.isPending}
-                  onClick={() => setAsking('takeDown')}
-                >
-                  Take down the page
-                </Button>
-              </>
-            )}
-            {publication ? (
-              <Button
-                disabled={sending.isPending || steps.length > 0 || !unsaved}
-                aria-describedby={reasonsId}
-                onClick={() => ask('save')}
-              >
-                {pendingAction === 'save' ? 'Saving…' : 'Save'}
-              </Button>
-            ) : (
-              <Button
-                disabled={sending.isPending || steps.length > 0 || currentRunRefusal !== null}
-                aria-describedby={reasonsId}
-                onClick={() => ask('publish')}
-              >
-                {pendingAction === 'publish' ? 'Publishing…' : 'Publish'}
-              </Button>
-            )}
-          </Group>
-        </Group>
-        {failure && (
-          <Text role="alert" size="sm" style={{ margin: 0, color: colors.error }}>
-            {failure.message}
-          </Text>
+  const settings = (
+    <Stack gap="lg">
+      <PublicationField label="Title">
+        {(field) => (
+          <Input
+            {...field}
+            value={text.title}
+            maxLength={MAX_STORE_NAME_LENGTH}
+            onChange={(event) => change({ title: event.target.value })}
+          />
         )}
-        {sending.isSuccess && !unsaved && (
-          <Text role="status" size="sm" style={quietStyle}>
-            {DONE_MESSAGES[sending.variables.action]}
-          </Text>
-        )}
-        {refusalShown && (
-          <Text id={refusalId} size="sm" style={quietStyle}>
-            {currentRunRefusal}
-          </Text>
-        )}
-        {steps.length > 0 && (
-          <div id={stepsId}>
-            <Text size="sm" style={quietStyle}>
-              {publication ? 'Before you can save:' : 'Before you can publish:'}
+      </PublicationField>
+      <PublicationField
+        label="Address"
+        error={addressTaken || addressRefused ? ADDRESS_IN_USE : null}
+        hint={
+          publication ? 'Links to the earlier address keep working when you change it.' : undefined
+        }
+      >
+        {(field) => (
+          <div>
+            <Text size="xs" style={quietStyle}>
+              {`policyengine.org/${countryId}/research/`}
             </Text>
-            <ul
-              className="tw:m-0 tw:list-disc tw:pl-5 tw:text-sm"
-              style={{ color: colors.text.secondary }}
-            >
-              {steps.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ul>
+            <Input
+              {...field}
+              ref={addressField}
+              value={addressText}
+              spellCheck={false}
+              onChange={(event) => change({ writtenAddress: event.target.value })}
+              onBlur={() => text.writtenAddress !== null && change({ writtenAddress: address })}
+            />
           </div>
         )}
-        {currentRunIsNewer && (
-          <Group gap="sm">
-            <Text size="sm" style={{ margin: 0 }}>
-              The report has newer results than its public page.
-            </Text>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={sending.isPending}
-              onClick={() => ask('newerResults')}
-            >
-              Use the newer results
-            </Button>
-          </Group>
+      </PublicationField>
+      <PublicationField
+        label="Summary"
+        hint={`${text.summary.length} of ${MAXIMUM_SUMMARY_LENGTH} characters`}
+      >
+        {(field) => (
+          <Textarea
+            {...field}
+            rows={3}
+            value={text.summary}
+            maxLength={MAXIMUM_SUMMARY_LENGTH}
+            onChange={(event) => change({ summary: event.target.value })}
+          />
         )}
-      </Stack>
-
-      <div className="tw:flex tw:flex-col tw:gap-6 tw:lg:flex-row tw:lg:items-start">
-        <div
-          hidden={fullPreview}
-          className="tw:w-full tw:shrink-0 tw:lg:sticky tw:lg:top-0 tw:lg:max-h-[calc(100dvh-8rem)] tw:lg:w-96 tw:lg:overflow-y-auto"
-        >
-          <Stack gap="lg">
-            <PublicationField label="Title">
-              {(field) => (
-                <Input
-                  {...field}
-                  value={text.title}
-                  maxLength={MAX_STORE_NAME_LENGTH}
-                  onChange={(event) => change({ title: event.target.value })}
-                />
-              )}
-            </PublicationField>
-            <PublicationField
-              label="Address"
-              error={
-                addressTaken
-                  ? 'policyengine.org already has a page at this address.'
-                  : addressRefusal
-              }
-              hint={
-                publication
-                  ? 'Links to the earlier address keep working when you change it.'
-                  : undefined
-              }
-            >
-              {(field) => (
-                <div>
-                  <Text size="xs" style={quietStyle}>
-                    {`policyengine.org/${countryId}/research/`}
-                  </Text>
-                  <Input
-                    {...field}
-                    ref={addressField}
-                    value={addressText}
-                    spellCheck={false}
-                    onChange={(event) => change({ writtenAddress: event.target.value })}
-                    onBlur={() =>
-                      text.writtenAddress !== null && change({ writtenAddress: address })
-                    }
-                  />
-                </div>
-              )}
-            </PublicationField>
-            <PublicationField
-              label="Summary"
-              hint={`${text.summary.length} of ${MAXIMUM_SUMMARY_LENGTH} characters`}
-            >
-              {(field) => (
-                <Textarea
-                  {...field}
-                  rows={3}
-                  value={text.summary}
-                  maxLength={MAXIMUM_SUMMARY_LENGTH}
-                  onChange={(event) => change({ summary: event.target.value })}
-                />
-              )}
-            </PublicationField>
-            <PublicationPicker
-              label="Authors"
-              groups={[{ options: authorOptions }]}
-              selected={text.authorIds}
-              maximum={MAXIMUM_AUTHORS}
-              onChange={(authorIds) => change({ authorIds })}
-            />
-            <PublicationPicker
-              label="Tags"
-              groups={tagGroups}
-              selected={text.tags}
-              maximum={MAXIMUM_TAGS}
-              onChange={(tags) => change({ tags })}
-            />
-            <div className="tw:flex tw:items-center tw:gap-2">
-              <Checkbox
-                id="show-past-versions"
-                checked={text.showPastVersions}
-                onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
-              />
-              <Label htmlFor="show-past-versions">Let readers open older versions</Label>
-            </div>
-            {openedReport.kind === 'household' && (
-              <Text size="sm" style={{ margin: 0 }}>
-                The household's ages, incomes and other details will be public.
-              </Text>
-            )}
-            <PublicationBlocks
-              blocks={text.blocks}
-              cards={cards}
-              onChange={(blocks) => change({ blocks })}
-            />
-          </Stack>
-        </div>
-
-        <section
-          aria-label="Preview"
-          className="tw:w-full tw:min-w-0 tw:flex-1 tw:overflow-hidden tw:rounded-md tw:border tw:bg-white"
-        >
-          {shown ? (
-            <PublicationPreview shown={shown} authors={previewedAuthors} />
-          ) : shownReportFailed ? (
-            <ErrorState title="Could not load the report" onRetry={readShownReportAgain} />
-          ) : shownReport ? (
-            <EmptyState title="The preview shows once the report has results" />
-          ) : (
-            <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
-              <RunLoading label="Loading the report" />
-            </Stack>
-          )}
-        </section>
+      </PublicationField>
+      <PublicationPicker
+        label="Authors"
+        groups={[{ options: authorOptions }]}
+        selected={text.authorIds}
+        maximum={MAXIMUM_AUTHORS}
+        onChange={(authorIds) => change({ authorIds })}
+      />
+      <PublicationPicker
+        label="Tags"
+        groups={tagGroups}
+        selected={text.tags}
+        maximum={MAXIMUM_TAGS}
+        onChange={(tags) => change({ tags })}
+      />
+      <div className="tw:flex tw:items-center tw:gap-2">
+        <Checkbox
+          id="show-past-versions"
+          checked={text.showPastVersions}
+          onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
+        />
+        <Label htmlFor="show-past-versions">Let readers open older versions</Label>
       </div>
+      {openedReport.kind === 'household' && (
+        <Text size="sm" style={{ margin: 0 }}>
+          The household's ages, incomes and other details will be public.
+        </Text>
+      )}
+    </Stack>
+  );
+
+  // What the page says about its actions, and the actions, at the bottom of the settings.
+  const actions = (
+    <Stack gap="sm">
+      {failure && (
+        <Text role="alert" size="sm" style={{ margin: 0, color: colors.error }}>
+          {failure.message}
+        </Text>
+      )}
+      {sending.isSuccess && !unsaved && (
+        <Text role="status" size="sm" style={quietStyle}>
+          {DONE_MESSAGES[sending.variables.action]}
+        </Text>
+      )}
+      {refusalShown && (
+        <Text id={refusalId} size="sm" style={quietStyle}>
+          {currentRunRefusal}
+        </Text>
+      )}
+      {steps.length > 0 && (
+        <div id={stepsId}>
+          <Text size="sm" style={quietStyle}>
+            {publication ? 'Before you can save:' : 'Before you can publish:'}
+          </Text>
+          <ul
+            className="tw:m-0 tw:list-disc tw:pl-5 tw:text-sm"
+            style={{ color: colors.text.secondary }}
+          >
+            {steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {publication && (
+        <>
+          <Button asChild variant="outline" className="tw:w-full">
+            <a
+              href={publishedReportPath(countryId, publication.slug)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <IconExternalLink aria-hidden />
+              Open public page
+            </a>
+          </Button>
+          <Button
+            variant="outline"
+            className="tw:w-full"
+            disabled={sending.isPending}
+            onClick={() => setAsking('takeDown')}
+          >
+            Take down the page
+          </Button>
+        </>
+      )}
+      <Button
+        variant="outline"
+        className="tw:w-full"
+        onClick={() => setFullPreview((earlier) => !earlier)}
+      >
+        {fullPreview ? 'Back to editing' : 'Full preview'}
+      </Button>
+      {publication ? (
+        <Button
+          className="tw:w-full"
+          disabled={sending.isPending || steps.length > 0 || !unsaved}
+          aria-describedby={reasonsId}
+          onClick={() => ask('save')}
+        >
+          {pendingAction === 'save' ? 'Saving…' : 'Save'}
+        </Button>
+      ) : (
+        <Button
+          className="tw:w-full"
+          disabled={sending.isPending || steps.length > 0 || currentRunRefusal !== null}
+          aria-describedby={reasonsId}
+          onClick={() => ask('publish')}
+        >
+          {pendingAction === 'publish' ? 'Publishing…' : 'Publish'}
+        </Button>
+      )}
+    </Stack>
+  );
+
+  return (
+    // The page fills the workspace's content area to its edges: the settings
+    // down its side, and the page beside them.
+    <div className="tw:-m-lg tw:flex tw:flex-col tw:sm:-m-2xl tw:lg:h-[calc(100%+48px)] tw:lg:flex-row">
+      {settingsShown ? (
+        <aside
+          aria-label="Page settings"
+          className="tw:flex tw:w-full tw:shrink-0 tw:flex-col tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:lg:h-full tw:lg:w-96 tw:lg:border-r tw:lg:border-b-0"
+        >
+          <div className="tw:flex tw:min-h-0 tw:flex-1 tw:flex-col tw:gap-lg tw:overflow-y-auto tw:p-lg">
+            <Stack gap="xs">
+              <div>
+                <Button
+                  variant="link"
+                  size="sm"
+                  style={{ paddingInline: 0 }}
+                  onClick={() => (wouldLoseWork ? setAsking('leave') : openReport())}
+                >
+                  <IconArrowLeft aria-hidden />
+                  Back to the report
+                </Button>
+              </div>
+              <Group justify="space-between" gap="sm" wrap="nowrap">
+                <Title order={1} style={{ margin: 0, fontSize: typography.fontSize.xl }}>
+                  {publication ? 'Edit public page' : 'Publish this report'}
+                </Title>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Hide the settings"
+                  onClick={() => setSettingsShown(false)}
+                >
+                  <IconLayoutSidebarLeftCollapse aria-hidden />
+                </Button>
+              </Group>
+            </Stack>
+            {currentRunIsNewer && (
+              <Stack gap="xs">
+                <Text size="sm" style={{ margin: 0 }}>
+                  The report has newer results than its public page.
+                </Text>
+                <div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={sending.isPending}
+                    onClick={() => ask('newerResults')}
+                  >
+                    Use the newer results
+                  </Button>
+                </div>
+              </Stack>
+            )}
+            {settings}
+          </div>
+          <div className="tw:border-t tw:border-gray-300 tw:p-lg">{actions}</div>
+        </aside>
+      ) : (
+        <aside
+          aria-label="Page settings"
+          className="tw:flex tw:shrink-0 tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:p-sm tw:lg:h-full tw:lg:flex-col tw:lg:border-r tw:lg:border-b-0"
+        >
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Show the settings"
+            onClick={() => setSettingsShown(true)}
+          >
+            <IconLayoutSidebarLeftExpand aria-hidden />
+          </Button>
+        </aside>
+      )}
+
+      <section
+        aria-label="Preview"
+        className="tw:min-w-0 tw:flex-1 tw:bg-white tw:lg:h-full tw:lg:overflow-y-auto"
+      >
+        {shown ? (
+          <PublicationPreview
+            shown={shown}
+            authors={previewedAuthors}
+            drawBlocks={fullPreview ? undefined : drawBlocks}
+          />
+        ) : shownReportFailed ? (
+          <ErrorState title="Could not load the report" onRetry={readShownReportAgain} />
+        ) : shownReport ? (
+          <EmptyState title="The preview shows once the report has results" />
+        ) : (
+          <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
+            <RunLoading label="Loading the report" />
+          </Stack>
+        )}
+      </section>
 
       <Question
         open={asking === 'takeDown'}
@@ -668,7 +746,7 @@ export default function PublicationEditor({
         onCancel={() => setAsking(null)}
         onConfirm={openReport}
       />
-    </Stack>
+    </div>
   );
 }
 

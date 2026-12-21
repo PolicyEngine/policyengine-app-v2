@@ -41,19 +41,24 @@ export function arrangedBlocks(content: ContentBlock[]): ArrangedBlock[] {
   return content.map(withKey);
 }
 
-/** Adds an empty text below the block `key`; at the top without one. */
-export function withTextBelow(
-  blocks: ArrangedBlock[],
-  key: string | null
-): { blocks: ArrangedBlock[]; added: ArrangedBlock } {
-  const added = withKey<MarkdownBlock>({ type: 'markdown', markdown: '' });
-  const position = blocks.findIndex((arranged) => arranged.key === key) + 1;
-  return { blocks: [...blocks.slice(0, position), added, ...blocks.slice(position)], added };
+/** A new text, with its key. */
+export function textBlock(markdown: string): ArrangedBlock<MarkdownBlock> {
+  return withKey<MarkdownBlock>({ type: 'markdown', markdown });
 }
 
-/** Adds a card at the end. */
-export function withCard(blocks: ArrangedBlock[], output: string): ArrangedBlock[] {
-  return [...blocks, withKey(cardBlock(output))];
+/** Puts `added` below the block `key`; at the top without one. */
+export function withBlockBelow(
+  blocks: ArrangedBlock[],
+  key: string | null,
+  added: ArrangedBlock
+): ArrangedBlock[] {
+  const position = blocks.findIndex((arranged) => arranged.key === key) + 1;
+  return [...blocks.slice(0, position), added, ...blocks.slice(position)];
+}
+
+/** A card at full width, with its key. */
+export function cardBlockFor(output: string): ArrangedBlock<OutputBlock> {
+  return withKey(cardBlock(output));
 }
 
 export function withoutBlock(blocks: ArrangedBlock[], key: string): ArrangedBlock[] {
@@ -83,6 +88,19 @@ export function withBlock(
   block: ContentBlock
 ): ArrangedBlock[] {
   return blocks.map((arranged) => (arranged.key === key ? { key, block } : arranged));
+}
+
+/** Changes the card `key`'s caption or the text beside it. */
+export function withCardChanges(
+  blocks: ArrangedBlock[],
+  key: string,
+  changes: Partial<Pick<OutputBlock, 'caption' | 'side_text'>>
+): ArrangedBlock[] {
+  return blocks.map((arranged) =>
+    arranged.key === key && arranged.block.type === 'output'
+      ? { key, block: { ...arranged.block, ...changes } }
+      : arranged
+  );
 }
 
 /**

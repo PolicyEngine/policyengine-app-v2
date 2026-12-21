@@ -151,7 +151,7 @@ describe("PublishReportPage's editing blocks", () => {
       expect(content[4]).toEqual(markdownBlock('In billions.'));
     }, 15_000);
 
-    test('given HTML and a script link in a section then it is drawn as the public page draws texts: the HTML as text, and the link without its address', async () => {
+    test('given HTML and a script link in a section then it is drawn as the public page draws texts: the HTML and the link as text', async () => {
       await openForm();
 
       await writeSection(
@@ -163,10 +163,7 @@ describe("PublishReportPage's editing blocks", () => {
       const section = await inBlock('Text 1').findByText(/^Read/);
       expect(section).toHaveTextContent('Read <img src="tracker.png"> this.');
       expect(section.querySelector('img')).toBeNull();
-      expect(inBlock('Text 1').getByText('this').closest('a')).not.toHaveAttribute(
-        'href',
-        expect.stringContaining('javascript')
-      );
+      expect(inBlock('Text 1').queryByRole('link', { name: 'this' })).not.toBeInTheDocument();
     });
 
     test('given a section being written then nothing is drawn or sent until "Confirm", and the page waits for it', async () => {

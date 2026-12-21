@@ -44,18 +44,34 @@ export type PublishedReportShown = Pick<
   | 'report'
 >;
 
+type ContentBlock = PublishedReportShown['content'][number];
+type OfferedBlock =
+  | Extract<ContentBlock, { type: 'markdown' }>
+  | (Extract<ContentBlock, { type: 'output' }> & { output: OutputCardKey });
+
+/** One block of the page, drawn as its readers see it, for an editor to put its controls around. */
+export interface DrawnBlock {
+  /** The block's place in the page's `content`. */
+  position: number;
+  block: OfferedBlock;
+  /** The block as its readers see it. */
+  drawn: ReactNode;
+  /** A half-width card's row, with `beside` in place of the text beside the card. */
+  drawWithBeside?: (beside: ReactNode) => ReactNode;
+}
+
 export interface PublishedReportContentProperties {
   shown: PublishedReportShown;
   /** The page's authors, in its order. */
   authors: ArticleAuthor[];
   /** Draws one card of the report. */
   Card: ComponentType<PublishedReportCardProperties>;
+  /**
+   * Draws the page's blocks, for an editor: without it, they are drawn one
+   * after another, as their readers see them.
+   */
+  drawBlocks?: (blocks: DrawnBlock[]) => ReactNode;
 }
-
-type ContentBlock = PublishedReportShown['content'][number];
-type OfferedBlock =
-  | Extract<ContentBlock, { type: 'markdown' }>
-  | (Extract<ContentBlock, { type: 'output' }> & { output: OutputCardKey });
 
 /** "Try again" on a card reads again; nothing here starts a calculation. */
 const NO_RERUN: ReportRerun = {
@@ -282,7 +298,12 @@ function ReportDetails({ shown }: { shown: PublishedReportShown }) {
 }
 
 /** A published report, laid out as a research post. */
-export function PublishedReportContent({ shown, authors, Card }: PublishedReportContentProperties) {
+export function PublishedReportContent({
+  shown,
+  authors,
+  Card,
+  drawBlocks,
+}: PublishedReportContentProperties) {
   const blocks = useMemo(() => offeredBlocks(shown), [shown]);
   // The texts number their footnotes together, and the page lists them after the last.
   const blockTexts = useMemo(() => numberedTexts(blocks), [blocks]);
@@ -291,6 +312,24 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
   const baseline = shown.saved_report.baseline_reform;
   const baselineName = baseline ? (baseline.name ?? 'Untitled reform') : null;
 
+  const drawCard = (block: Extract<OfferedBlock, { type: 'output' }>, position: number) => (
+    <Card
+      key={position}
+      cardKey={block.output}
+      fullWidth={block.width !== 'half'}
+      caption={block.caption}
+      countryId={shown.country_id}
+      report={shown.report}
+      version={shown.version}
+      baselineName={baselineName}
+    />
+  );
+  const drawHalfWidthRow = (card: ReactNode, beside: ReactNode, position: number) => (
+    <div key={position} style={halfWidthRowStyle}>
+      <div style={{ minWidth: 0 }}>{card}</div>
+      <div style={{ minWidth: 0 }}>{beside}</div>
+    </div>
+  );
   const drawBlock = (block: OfferedBlock, position: number) => {
     const { footnoteNumbers } = blockTexts[position];
     if (block.type === 'markdown') {
@@ -303,36 +342,30 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
         />
       );
     }
-    const halfWidth = block.width === 'half';
-    const card = (
-      <Card
-        key={position}
-        cardKey={block.output}
-        fullWidth={!halfWidth}
-        caption={block.caption}
-        countryId={shown.country_id}
-        report={shown.report}
-        version={shown.version}
-        baselineName={baselineName}
-      />
-    );
-    if (!halfWidth) {
+    const card = drawCard(block, position);
+    if (block.width !== 'half') {
       return card;
     }
-    return (
-      <div key={position} style={halfWidthRowStyle}>
-        <div style={{ minWidth: 0 }}>{card}</div>
-        <div style={{ minWidth: 0 }}>
-          {block.side_text && (
-            <ArticleMarkdown
-              markdown={block.side_text}
-              footnoteNumbers={footnoteNumbers}
-              hideFootnotes
-            />
-          )}
-        </div>
-      </div>
+    const beside = block.side_text && (
+      <ArticleMarkdown markdown={block.side_text} footnoteNumbers={footnoteNumbers} hideFootnotes />
     );
+    return drawHalfWidthRow(card, beside, position);
+  };
+  // `offeredBlocks` keeps the page's own blocks, so each is found in its content.
+  const drawnBlocks = (): DrawnBlock[] => {
+    let next = 0;
+    return blocks.map((block, position) => {
+      next = shown.content.indexOf(block, next) + 1;
+      return {
+        position: next - 1,
+        block,
+        drawn: drawBlock(block, position),
+        drawWithBeside:
+          block.type === 'output' && block.width === 'half'
+            ? (beside) => drawHalfWidthRow(drawCard(block, position), beside, position)
+            : undefined,
+      };
+    });
   };
 
   return (
@@ -349,7 +382,7 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
         countryId={shown.country_id}
         Link={ResearchLink}
       >
-        {blocks.map(drawBlock)}
+        {drawBlocks ? drawBlocks(drawnBlocks()) : blocks.map(drawBlock)}
         <ArticleFootnotes texts={blockTexts} />
         <ReportDetails shown={shown} />
       </ArticleLayout>
