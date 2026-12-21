@@ -286,6 +286,45 @@ describe('PublishedReportCard', () => {
     ).not.toBeInTheDocument();
   });
 
+  test("given a household report without a year then its policy is shown in the stored household's year", async () => {
+    const { unmount } = renderCard('reform_changes', householdReportItem());
+    const withYear = await within(
+      await screen.findByRole('figure', { name: 'Policy' })
+    ).findByRole('table');
+    await waitFor(() => expect(withYear).toHaveTextContent('$2,500'));
+    const shownWithYear = withYear.textContent;
+    unmount();
+
+    renderCard('reform_changes', { ...householdReportItem(), year: null });
+
+    const withoutYear = await within(
+      await screen.findByRole('figure', { name: 'Policy' })
+    ).findByRole('table');
+    await waitFor(() => expect(withoutYear.textContent).toBe(shownWithYear));
+    expect(requestsSent(fetchStub)).toContain(`GET /v2/households/${STORED_V2_HOUSEHOLD_ID}`);
+  });
+
+  test("given a household report without a year then its dynamics are shown in the stored household's year", async () => {
+    const dynamicReport = (year: number | null) => {
+      const report = householdReportItem();
+      return {
+        ...report,
+        year,
+        baseline_simulation: { ...report.baseline_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      };
+    };
+    const { unmount } = renderCard('dynamics', dynamicReport(2026));
+    const withYear = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(withYear).toHaveTextContent('-5%'));
+    const shownWithYear = withYear.textContent;
+    unmount();
+
+    renderCard('dynamics', dynamicReport(null));
+
+    const withoutYear = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(withoutYear.textContent).toBe(shownWithYear));
+  });
+
   test('given a household report without a reform then its result is the net income alone', async () => {
     renderCard('household_result', householdReportItem('succeeded', { reform: false }));
 
