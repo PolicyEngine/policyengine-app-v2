@@ -1027,7 +1027,7 @@ describe("createPublicApiForwarder pictures", () => {
     vi.clearAllMocks();
   });
 
-  test("given a picture's bytes then the Public API receives them unchanged, with their type", async () => {
+  test("given a picture's bytes then API v2 receives them unchanged, with their type", async () => {
     // Given
     const { forwarder, onlyPublicApiCall } = forwarderWith();
 
@@ -1042,7 +1042,7 @@ describe("createPublicApiForwarder pictures", () => {
     expect(await sentBytes(call)).toEqual(PICTURE_BYTES);
   });
 
-  test("given a picture's bytes from the server's own code then the Public API receives them unchanged, with their type", async () => {
+  test("given a picture's bytes from the server's own code then API v2 receives them unchanged, with their type", async () => {
     // Given
     const { forwarder, onlyPublicApiCall } = forwarderWith();
 

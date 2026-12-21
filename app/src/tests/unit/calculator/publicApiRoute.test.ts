@@ -447,7 +447,7 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
   };
 
   test.each(['image/png', 'image/jpeg', 'image/webp'])(
-    'given a picture sent as %s then the Public API receives its bytes unchanged, with that type',
+    'given a picture sent as %s then API v2 receives its bytes unchanged, with that type',
     async (contentType) => {
       // Given
       fetchMock.mockImplementation(async () => Response.json(STORED_PICTURE));
@@ -489,7 +489,7 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
     ['a PDF', 'application/pdf'],
     ['JSON', 'application/json'],
   ])(
-    'given %s sent as the picture then it answers 415 without calling the Public API',
+    'given %s sent as the picture then it answers 415 without calling API v2',
     async (_label, contentType) => {
       // When
       const response = await publicApiRoute.PUT(
@@ -502,7 +502,7 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
     }
   );
 
-  test('given a picture whose stated length is over 1 MiB then it answers 413 without reading it or calling the Public API', async () => {
+  test('given a picture whose stated length is over 1 MiB then it answers 413 without reading it or calling API v2', async () => {
     // Given
     const request = pictureRequest(PICTURE_PATH, PICTURE_BYTES, {
       contentLength: MAXIMUM_PICTURE_BYTES + 1,
@@ -517,7 +517,7 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test('given a picture over 1 MiB sent without its length then it answers 413 without calling the Public API', async () => {
+  test('given a picture over 1 MiB sent without its length then it answers 413 without calling API v2', async () => {
     // When
     const response = await publicApiRoute.PUT(
       pictureRequest(PICTURE_PATH, new Uint8Array(MAXIMUM_PICTURE_BYTES + 1), { stream: true })
@@ -528,7 +528,7 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test('given a picture sent to an operation that takes JSON then it answers 415 without calling the Public API', async () => {
+  test('given a picture sent to an operation that takes JSON then it answers 415 without calling API v2', async () => {
     // When
     const response = await publicApiRoute.POST(
       pictureRequest(
