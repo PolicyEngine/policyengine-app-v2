@@ -77,6 +77,14 @@ describe('savedReformSummary', () => {
 });
 
 describe('SavedReformView', () => {
+  test('given a UK saved reform then the day it was saved is written as the UK writes dates', () => {
+    // When
+    renderView({ reports: { countryId: 'uk', reports: [], emptyNote: 'No reports yet.' } });
+
+    // Then
+    expect(screen.getByText('1 provision · saved 12 Oct 2026')).toBeInTheDocument();
+  });
+
   test('given a saved reform then it shows its name, its summary, the notice of removed parameters, its notes, its parameters, its actions and its reports, in that order', () => {
     // When
     renderView({
