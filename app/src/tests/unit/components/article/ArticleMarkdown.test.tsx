@@ -189,13 +189,18 @@ describe('ArticleInlineMarkdown', () => {
     expect(container.querySelector('h1, ol, blockquote, table, b, img, a')).toBeNull();
   });
 
-  test('given a text that starts with a byte-order mark then a picture in it shows as typed', () => {
-    const { container } = render(
-      <ArticleInlineMarkdown markdown={`\uFEFFCosts: ${PICTURE_MARKDOWN} by year`} />
-    );
+  test.each([1, 2])(
+    'given a text that starts with %i byte-order marks then a picture in it shows as typed',
+    (markCount) => {
+      const { container } = render(
+        <ArticleInlineMarkdown
+          markdown={`${'\uFEFF'.repeat(markCount)}Costs: ${PICTURE_MARKDOWN} by year`}
+        />
+      );
 
-    expect(container.textContent).toBe(`Costs: ${PICTURE_MARKDOWN} by year`);
-  });
+      expect(container.textContent).toBe(`Costs: ${PICTURE_MARKDOWN} by year`);
+    }
+  );
 
   test('given a picture in a link then the link shows the picture as typed', () => {
     render(<ArticleInlineMarkdown markdown={`[${PICTURE_MARKDOWN}](${RESEARCH_URL})`} />);
