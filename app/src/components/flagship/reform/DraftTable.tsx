@@ -457,9 +457,16 @@ export default function DraftTable({
         // A breakdown names each changed member and its new value.
         const memberLabel = (path: string) =>
           row.group?.members.find((member) => member.path === path)?.label ?? path;
-        // Its lists' changes go together, by date; a number has a row of its own.
+        // Its lists' changes go together, by date, each date's in the
+        // group's order, as its details show them; a number has a row of its own.
+        const memberIndex = (path: string) =>
+          row.group?.members.findIndex((member) => member.path === path) ?? 0;
         const changedLists = changed
           .filter(({ provision }) => isList(provision))
+          .sort(
+            (first, second) =>
+              memberIndex(first.provision.path) - memberIndex(second.provision.path)
+          )
           .map(({ provision }) => changedList(provision, memberLabel(provision.path)));
         const changedNumbers = changed
           .filter(({ provision }) => !isList(provision))
@@ -469,7 +476,7 @@ export default function DraftTable({
           : changedNumbers.join(' · ');
         const listGroupSummary = listChanges && (
           <span style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            <ListChangeText lists={changedLists} />
+            <ListChangeText inButton lists={changedLists} />
             {changedNumbers.map((change) => (
               <span key={change}>{change}</span>
             ))}
@@ -557,7 +564,7 @@ export default function DraftTable({
                           formatRowValue(valueInYear(lone), lone.unit, lone.path)
                         ) : changed.length > 0 ? (
                           // What it removes and adds, an option a row, in full.
-                          <ListChangeText lists={[changedList(lone)]} />
+                          <ListChangeText inButton lists={[changedList(lone)]} />
                         ) : (
                           listOptions(lone, valueInYear(lone), open)
                         )}

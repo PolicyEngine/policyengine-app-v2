@@ -6,6 +6,7 @@ import React from 'react';
 import { IconTrash } from '@tabler/icons-react';
 import { Badge, Button, Group, Stack, Text } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
+import { BESIDE_WIDTH } from './ListValueInput';
 
 /**
  * Modified parameter with formatted changes for display
@@ -30,8 +31,8 @@ export interface ChangesCardProps {
   onRemoveChange?: (paramName: string, changeIndex: number) => void;
 }
 
-/** A list's change and its button: as wide as a list's box beside current law. */
-const LIST_CHANGE_WIDTH = 320;
+/** A list's change and its button: as wide as the narrowest box of a list beside current law. */
+const LIST_CHANGE_WIDTH = BESIDE_WIDTH;
 
 export function ChangesCard({
   modifiedParams,

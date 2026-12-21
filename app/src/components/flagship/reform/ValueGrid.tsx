@@ -569,7 +569,10 @@ export default function ValueGrid({
 
   const shownMembers = members.filter((member) => parameters[member.path]);
   // A list of names is a checklist beside current law's options: one or
-  // several, they lay out as boxes, never as a table's cells.
+  // several, they lay out as boxes, never as a table's cells. (Only one
+  // value's modes reach here with a list: ProvisionDetails offers no "By
+  // year" for lists, and no breakdown of lists holds an amount that could
+  // be indexed.)
   const holdsLists = shownMembers.some((member) =>
     years.some((year) => [baselineAt, valueAt].some((read) => isNameList(read(member.path, year))))
   );

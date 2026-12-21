@@ -24,17 +24,20 @@ import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 const isYearStart = (date: string) => date.endsWith('-01-01');
 const isYearEnd = (date: string) => date.endsWith('-12-31');
 
-/** When a change applies: "from 2026", "from 2026 to 2028", "in 2027". */
+/**
+ * When a change applies: "from 2026", "from 2026 to 2028", "in 2027", or,
+ * where it starts or ends within a year, both dates as days: "from Jul 1,
+ * 2026 to Dec 31, 2026".
+ */
 function spanText(span: NameListChangeSpan, countryId: string): string {
-  const start = isYearStart(span.startDate)
-    ? span.startDate.slice(0, 4)
-    : dayLabel(span.startDate, countryId);
-  if (span.endDate === FOREVER) {
+  const open = span.endDate === FOREVER;
+  const wholeYears = isYearStart(span.startDate) && (open || isYearEnd(span.endDate));
+  const written = (date: string) => (wholeYears ? date.slice(0, 4) : dayLabel(date, countryId));
+  const start = written(span.startDate);
+  if (open) {
     return `from ${start}`;
   }
-  const end = isYearEnd(span.endDate)
-    ? span.endDate.slice(0, 4)
-    : dayLabel(span.endDate, countryId);
+  const end = written(span.endDate);
   return start === end ? `in ${start}` : `from ${start} to ${end}`;
 }
 
@@ -79,17 +82,24 @@ export function listChangeBlocks(
 
 /**
  * What a reform does to lists, by label, in full (see listChangeBlocks):
- * Build's "New value". On API v2 it waits for the labels, and says so if
- * they fail, with no button: most of Build's rows are buttons, and open to
- * a checklist that offers to try again. Current law's dated values come
- * from the metadata store, which every page that shows it loads; without
- * them, a list's `baselineValue` holds throughout.
+ * Build's "New value", and its changes in Custom dates. On API v2 it waits
+ * for the labels, and says so if they fail, with a button to try again,
+ * except `inButton` (most of Build's rows are buttons, which open to a
+ * checklist that offers it). Current law's dated values come from the
+ * metadata store, which every page that shows it loads; without them, a
+ * list's `baselineValue` holds throughout.
  */
-export default function ListChangeText({ lists }: { lists: readonly ChangedList[] }) {
+export default function ListChangeText({
+  lists,
+  inButton = false,
+}: {
+  lists: readonly ChangedList[];
+  inButton?: boolean;
+}) {
   const countryId = useCurrentCountry();
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
   return (
-    <WithNameLabels rest="text">
+    <WithNameLabels rest={inButton ? 'text' : 'button'}>
       {(nameLabels) => {
         const blocks = listChangeBlocks(lists, parameters, nameLabels, countryId);
         return blocks.length > 0 ? <BulletedLists blocks={blocks} rest="all" /> : NO_CHANGE;

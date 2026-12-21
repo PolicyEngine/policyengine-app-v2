@@ -332,8 +332,9 @@ export function CurrentLawNameList({
       aria-label={label}
       // Once stacked it scrolls, and its entries take no focus, so the list
       // itself does: otherwise Safari's keyboard readers can't scroll it.
+      // Side by side it doesn't scroll, and takes none.
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-      tabIndex={0}
+      tabIndex={beside.stacked ? 0 : undefined}
       className={FRAME_CLASS}
       style={frame}
     >
