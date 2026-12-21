@@ -55,7 +55,7 @@ function DetailRow({ label, value }: { label: string; value: string | null }) {
 
 /**
  * The v3 account page, the account settings' General page: who the
- * signed-in user is, and deleting the account ("Download my data" is on
+ * signed-in user is, and deleting the account ("Download all of my account data" is on
  * the My data page). Reads the PolicyEngine user from `GET /v2/me` (the
  * user menu uses the Auth0 ID token instead), and does not show its ID.
  */
