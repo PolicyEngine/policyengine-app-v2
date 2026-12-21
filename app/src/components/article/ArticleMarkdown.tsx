@@ -38,7 +38,10 @@ export interface ArticleMarkdownProps {
   hideFootnotes?: boolean;
   /** Draws a block of these languages with its component, and without the code-block frame. */
   codeBlocks?: ArticleCodeBlocks;
-  /** None unless given, so HTML in the text shows as text. */
+  /**
+   * None unless given, so HTML in the text shows as text. When any is given,
+   * HTML on lines of its own is no longer read as a paragraph.
+   */
   rehypePlugins?: Options['rehypePlugins'];
   /**
    * Letters, digits and hyphens that set this text's footnotes apart. Two
@@ -805,7 +808,12 @@ function articleComponents({
 /*  The whole text                                                     */
 /* ------------------------------------------------------------------ */
 
-const HTML_CONSTRUCTS = ['htmlFlow', 'htmlText'];
+/**
+ * HTML on lines of its own. Left as typed, it is read as a paragraph. HTML
+ * inside a sentence stays HTML, which shows as text without a plugin to read
+ * it: read as text, `remark-gfm` would turn an address in it into a link.
+ */
+const HTML_BLOCKS = ['htmlFlow'];
 
 /** Leaves the given parts of Markdown's syntax as the characters the author typed. */
 function remarkLeaveAsTyped(this: { data: () => object }, constructs: string[]) {
@@ -847,7 +855,7 @@ export function ArticleMarkdown({
   return (
     <ReactMarkdown
       remarkPlugins={
-        rehypePlugins?.length ? [remarkGfm] : [remarkGfm, [remarkLeaveAsTyped, HTML_CONSTRUCTS]]
+        rehypePlugins?.length ? [remarkGfm] : [remarkGfm, [remarkLeaveAsTyped, HTML_BLOCKS]]
       }
       rehypePlugins={rehypePlugins}
       remarkRehypeOptions={{ clobberPrefix: footnoteIdPrefix }}
@@ -862,14 +870,14 @@ export function ArticleMarkdown({
 /*  One line of text                                                   */
 /* ------------------------------------------------------------------ */
 
-/** What Markdown reads as a block or HTML. One line of text has none of these. */
-const BLOCKS_AND_HTML = [
+/** What Markdown reads as a block. One line of text has none of these. */
+const BLOCKS = [
   'blockQuote',
   'codeFenced',
   'codeIndented',
   'definition',
   'headingAtx',
-  ...HTML_CONSTRUCTS,
+  ...HTML_BLOCKS,
   'list',
   'setextUnderline',
   'thematicBreak',
@@ -881,6 +889,8 @@ const BLOCKS_AND_HTML = [
  * picture, stays as typed. It adds no element around the text.
  */
 export function ArticleInlineMarkdown({ markdown }: { markdown: string }) {
+  // The parser drops a leading byte-order mark and counts positions without it.
+  const parsedText = markdown.replace(/^\uFEFF/, '');
   const { a, strong } = articleComponents({
     mobile: false,
     hideFootnotes: false,
@@ -889,18 +899,18 @@ export function ArticleInlineMarkdown({ markdown }: { markdown: string }) {
 
   return (
     <ReactMarkdown
-      remarkPlugins={[[remarkLeaveAsTyped, BLOCKS_AND_HTML]]}
+      remarkPlugins={[[remarkLeaveAsTyped, BLOCKS]]}
       components={{
         a,
         strong,
         code: ({ children }) => <code style={inlineCodeStyle('inherit')}>{children}</code>,
         p: ({ children }) => <>{children}</>,
         img: ({ node }) => (
-          <>{markdown.slice(node?.position?.start.offset, node?.position?.end.offset)}</>
+          <>{parsedText.slice(node?.position?.start.offset, node?.position?.end.offset)}</>
         ),
       }}
     >
-      {markdown}
+      {parsedText}
     </ReactMarkdown>
   );
 }
