@@ -34,7 +34,13 @@ interface ParameterOverTimeChartProps {
   baselineLabel?: string;
 }
 
-function HistoricalTooltip({ active, payload, label, param }: any) {
+/** The x-axis's label for a tick: the year the tick's moment falls in. */
+export function historicalYearLabel(timestamp: number): string {
+  return String(new Date(timestamp).getFullYear());
+}
+
+/** The chart's tooltip: the hovered point's date, then each line's value there. */
+export function HistoricalTooltip({ active, payload, label, param }: any) {
   if (!active || !payload?.length) {
     return null;
   }
@@ -312,7 +318,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
             allowDataOverflow
             tick={RECHARTS_FONT_STYLE}
             ticks={xTicks}
-            tickFormatter={(ts: number) => String(new Date(ts).getFullYear())}
+            tickFormatter={historicalYearLabel}
             domain={[new Date(EARLIEST_DISPLAY_DATE).getTime(), new Date(maxDate).getTime()]}
           />
           <YAxis
