@@ -648,6 +648,16 @@ describe('PublishReportPage', () => {
       expect(button('Add new markdown section at the top')).toBeInTheDocument();
     });
 
+    test('given the settings then the button that hides them comes first, at the top of their panel', async () => {
+      await openForm();
+
+      const panel = screen.getByRole('complementary', { name: 'Page settings' });
+      expect(within(panel).getAllByRole('button')[0]).toBe(button('Hide the settings'));
+      await press('Hide the settings');
+      const rail = screen.getByRole('complementary', { name: 'Page settings' });
+      expect(within(rail).getAllByRole('button')).toEqual([button('Show the settings')]);
+    });
+
     test('given "Hide the settings" then they are hidden, and kept until "Show the settings"', async () => {
       await openForm();
       await write('Summary', 'Who gains.');

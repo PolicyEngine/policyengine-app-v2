@@ -1,4 +1,5 @@
-import { screen, userEvent, within } from '@test-utils';
+import { fireEvent, screen, userEvent, within } from '@test-utils';
+import { vi } from 'vitest';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import PublishReportPage from '@/pages/flagship/PublishReport.page';
 import {
@@ -98,3 +99,31 @@ export const previewedCards = () =>
     .map((card) => card.getAttribute('aria-label'));
 export const previewedCard = (cardKey: string) => preview().findByRole('figure', { name: cardKey });
 export { preview };
+
+/** The handle that drags a block, with a pointer. */
+export const dragHandle = (name: string) => inBlock(name).getByTitle('Drag to move');
+
+/** The gap that the button `label` names adds a section in: below a block, or above the first. */
+export function gapOf(label: string) {
+  const gap = button(label).closest<HTMLElement>('[data-gap]');
+  if (!gap) {
+    throw new Error(`No gap holds the button ${label}`);
+  }
+  return gap;
+}
+
+/** Drags `dragged` onto `target`, and drops it there, as a pointer does. */
+export function dragOnto(dragged: HTMLElement, target: HTMLElement) {
+  const dataTransfer = {
+    dropEffect: 'none',
+    effectAllowed: 'all',
+    setData: vi.fn(),
+    getData: vi.fn(() => ''),
+    setDragImage: vi.fn(),
+  };
+  fireEvent.dragStart(dragged, { dataTransfer });
+  fireEvent.dragEnter(target, { dataTransfer });
+  fireEvent.dragOver(target, { dataTransfer });
+  fireEvent.drop(target, { dataTransfer });
+  fireEvent.dragEnd(dragged, { dataTransfer });
+}

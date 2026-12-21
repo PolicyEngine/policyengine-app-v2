@@ -1,4 +1,4 @@
-import { act, screen, userEvent, waitFor } from '@test-utils';
+import { act, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { blogBreakpoints } from '@/components/article/articleStyles';
 import { requestsSent } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
@@ -25,6 +25,9 @@ import {
   blockItem,
   blockNames,
   button,
+  dragHandle,
+  dragOnto,
+  gapOf,
   inBlock,
   openForm,
   press,
@@ -160,11 +163,7 @@ describe("PublishReportPage's editing blocks", () => {
 
       await press('Add new markdown section at the top');
       expect(screen.getByRole('textbox', { name: 'New markdown section' })).toHaveFocus();
-      expect(
-        screen.getByText(
-          'Write in Markdown: it can have headings, lists, links, quotes, tables and footnotes.'
-        )
-      ).toBeInTheDocument();
+      expect(screen.getByText('Input markdown')).toBeInTheDocument();
       await userEvent.paste('## Costs');
       await press('Confirm');
       await writeSection(
@@ -421,15 +420,99 @@ describe("PublishReportPage's editing blocks", () => {
       expect(button('Move Policy changes down')).toHaveFocus();
     });
 
-    test('given a caption written then it is sent, and once cleared none is', async () => {
-      const { sent } = await openForm({ publication: publicationItem() });
-      const caption = inBlock('Budgetary impact').getByRole('textbox', { name: 'Caption' });
+    test("given a caption's dialog cancelled then the caption stays as it was", async () => {
+      await openForm();
 
-      await userEvent.type(caption, 'In billions of dollars.');
+      await press('Add caption to Budgetary impact');
+      await userEvent.paste('Not kept.');
+      await press('Cancel');
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(await previewedCard('budgetary_impact')).not.toHaveTextContent('Not kept.');
+      expect(button('Add caption to Budgetary impact')).toHaveFocus();
+    });
+
+    test('given a block dragged by its handle onto a gap then it moves there, and is sent in that order', async () => {
+      const { sent } = await openForm();
+
+      dragOnto(
+        dragHandle('Policy changes'),
+        gapOf('Add new markdown section below Budgetary impact')
+      );
+      expect(blockNames().slice(0, 3)).toEqual([
+        'Headline numbers',
+        'Budgetary impact',
+        'Policy changes',
+      ]);
+      dragOnto(dragHandle('Poverty impact'), gapOf('Add new markdown section at the top'));
+
+      expect(blockNames()).toEqual([
+        'Poverty impact',
+        'Headline numbers',
+        'Budgetary impact',
+        'Policy changes',
+        'Income change by decile',
+        'Winners and losers',
+        'Inequality impact',
+      ]);
+      expect(
+        (await publishedContent(sent)).map((block) => (block as { output: string }).output)
+      ).toEqual([
+        'poverty_impact',
+        'headline_numbers',
+        'budgetary_impact',
+        'reform_changes',
+        'income_change_by_decile',
+        'winners_and_losers',
+        'inequality_impact',
+      ]);
+    });
+
+    test('given a chart left out dragged onto a gap then it is added there', async () => {
+      await openForm();
+      await press('Remove Policy changes');
+
+      dragOnto(
+        button('Add Policy changes'),
+        gapOf('Add new markdown section below Budgetary impact')
+      );
+
+      expect(blockNames().slice(0, 4)).toEqual([
+        'Headline numbers',
+        'Budgetary impact',
+        'Policy changes',
+        'Income change by decile',
+      ]);
+      expect(screen.queryByRole('button', { name: 'Add Policy changes' })).not.toBeInTheDocument();
+    });
+
+    test('given a caption added in its dialog then it is drawn and sent, and once cleared none is', async () => {
+      const { sent } = await openForm({ publication: publicationItem() });
+
+      await userEvent.hover(button('Add caption to Budgetary impact'));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Add caption');
+      await press('Add caption to Budgetary impact');
+      const dialog = screen.getByRole('dialog', { name: 'Add caption' });
+      expect(dialog).toHaveAccessibleDescription('Budgetary impact');
+      expect(within(dialog).getByRole('textbox', { name: 'Caption' })).toHaveFocus();
+      await userEvent.paste('In billions of dollars.');
+      expect(await previewedCard('budgetary_impact')).not.toHaveTextContent('In billions');
+      await press('Confirm');
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(await previewedCard('budgetary_impact')).toHaveTextContent('In billions of dollars.');
+      expect(button('Edit caption of Budgetary impact')).toHaveFocus();
       await press('Save');
       await screen.findByText('Saved.');
+      await press('Edit caption of Budgetary impact');
+      const caption = within(screen.getByRole('dialog', { name: 'Edit caption' })).getByRole(
+        'textbox',
+        { name: 'Caption' }
+      );
+      expect(caption).toHaveValue('In billions of dollars.');
       await userEvent.clear(caption);
+      await press('Confirm');
+      expect(button('Add caption to Budgetary impact')).toBeInTheDocument();
       await press('Save');
 
       await waitFor(() => expect(sent.filter(({ request }) => request === SAVE)).toHaveLength(2));
@@ -448,6 +531,7 @@ describe("PublishReportPage's editing blocks", () => {
 
       await userEvent.click(inBlock('Poverty impact').getByRole('tab', { name: 'Half width' }));
       expect(screen.getByRole('textbox', { name: 'Text beside the chart' })).toHaveFocus();
+      expect(inBlock('Poverty impact').getByText('Input markdown')).toBeInTheDocument();
       expect(
         screen.getByText('Write the text beside “Poverty impact”, or make it full width.')
       ).toBeInTheDocument();
@@ -571,8 +655,7 @@ describe("PublishReportPage's editing blocks", () => {
 
     expect(blockNames()).toEqual(['Text 1', 'Poverty impact']);
     expect(inBlock('Text 1').getByText('Opening words.')).toBeInTheDocument();
-    expect(inBlock('Poverty impact').getByRole('textbox', { name: 'Caption' })).toHaveValue(
-      'Share.'
-    );
+    expect(await previewedCard('poverty_impact')).toHaveTextContent('Share.');
+    expect(button('Edit caption of Poverty impact')).toBeInTheDocument();
   });
 });
