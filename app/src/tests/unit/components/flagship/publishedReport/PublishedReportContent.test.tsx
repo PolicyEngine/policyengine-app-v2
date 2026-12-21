@@ -315,13 +315,15 @@ describe('PublishedReportContent', () => {
   test("given a call in a table cell past the heading's columns then the next call is still footnote 1", () => {
     const { container } = renderPage({
       content: [
-        markdownBlock('| H |\n|---|\n| x | extra[^a] |\n\nB[^b]\n\n[^a]: Note A.\n\n[^b]: Note B.'),
+        markdownBlock(
+          '| H |\n|---|\n| x | extra[^a] |\n\nThe claim after the table.[^b]\n\n[^a]: Note A.\n\n[^b]: Note B.'
+        ),
       ],
     });
 
     const listed = expectCallsToMatchTheList(container);
     expect(
-      within(screen.getByText('B', { exact: false, selector: 'p' })).getByRole('link')
+      within(screen.getByText('The claim after the table.', { exact: false })).getByRole('link')
     ).toHaveTextContent(/^1$/);
     expect(listed).toHaveLength(1);
     expect(listed[0]).toContain('Note B.');
