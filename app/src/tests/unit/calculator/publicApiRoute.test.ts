@@ -531,13 +531,10 @@ describe("calculator /api/policyengine/{Public API path}: a published report's p
   test('given a picture sent to an operation that takes JSON then it answers 415 without calling API v2', async () => {
     // When
     const response = await publicApiRoute.POST(
-      pictureRequest(
-        `/v2/user-reports/${UNAUTHENTICATED_USER_ID}/publication?country_id=us`,
-        PICTURE_BYTES,
-        {
-          method: 'POST',
-        }
-      )
+      // Saving a household, which takes JSON.
+      pictureRequest('/v2/user-households?country_id=us', PICTURE_BYTES, {
+        method: 'POST',
+      })
     );
 
     // Then

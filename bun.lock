@@ -142,7 +142,7 @@
     },
     "packages/api-client": {
       "name": "@policyengine/api-client",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "devDependencies": {
         "prettier": "^3.5.3",
         "typescript": "^5.8.0",
