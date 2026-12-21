@@ -680,11 +680,34 @@ describe('PublishReportPage', () => {
       await press('Full preview');
 
       const focusCalls = vi.spyOn(HTMLElement.prototype, 'focus');
-      await press('Back to editing');
+      try {
+        await press('Back to editing');
 
-      expect(button('Full preview')).toHaveFocus();
-      expect(focusCalls).toHaveBeenLastCalledWith({ preventScroll: true });
-      focusCalls.mockRestore();
+        expect(button('Full preview')).toHaveFocus();
+        expect(focusCalls).toHaveBeenLastCalledWith({ preventScroll: true });
+      } finally {
+        focusCalls.mockRestore();
+      }
+    });
+
+    test('given "Back to editing" while a markdown section is being written then its editor has the focus, without scrolling the page', async () => {
+      await openForm();
+      await press('Add new markdown section at the top');
+      await userEvent.paste('Words being written.');
+      await press('Full preview');
+
+      const focusCalls = vi.spyOn(HTMLElement.prototype, 'focus');
+      try {
+        await press('Back to editing');
+
+        expect(screen.getByRole('textbox', { name: 'New markdown section' })).toHaveFocus();
+        expect(screen.getByRole('textbox', { name: 'New markdown section' })).toHaveValue(
+          'Words being written.'
+        );
+        expect(focusCalls).toHaveBeenLastCalledWith({ preventScroll: true });
+      } finally {
+        focusCalls.mockRestore();
+      }
     });
   });
 

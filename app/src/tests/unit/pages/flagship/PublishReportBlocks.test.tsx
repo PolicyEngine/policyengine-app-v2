@@ -384,6 +384,9 @@ describe("PublishReportPage's editing blocks", () => {
       expect(
         inBlock('Poverty impact').getByRole('textbox', { name: 'New markdown section' })
       ).toHaveFocus();
+      await press('Cancel');
+      // Back to what opened it, which on a touch screen opens no gap.
+      expect(button('Add text below Poverty impact')).toHaveFocus();
     });
 
     test('given "Add" pressed twice before the preview draws the card again then the card is added once', async () => {
@@ -399,6 +402,23 @@ describe("PublishReportPage's editing blocks", () => {
       expect(blockNames().filter((name) => name === 'Policy changes')).toHaveLength(1);
       // The card added has the focus, on its first control that is on.
       expect(button('Move Policy changes up')).toHaveFocus();
+    });
+
+    test('given "Move down" pressed twice before the preview draws the first move then the block moves twice and keeps the focus', async () => {
+      await openForm();
+
+      const moveDown = button('Move Policy changes down');
+      act(() => {
+        moveDown.click();
+        moveDown.click();
+      });
+
+      expect(blockNames().slice(0, 3)).toEqual([
+        'Headline numbers',
+        'Budgetary impact',
+        'Policy changes',
+      ]);
+      expect(button('Move Policy changes down')).toHaveFocus();
     });
 
     test('given a caption written then it is sent, and once cleared none is', async () => {
