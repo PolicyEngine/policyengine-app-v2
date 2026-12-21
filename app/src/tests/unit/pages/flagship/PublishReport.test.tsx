@@ -173,13 +173,32 @@ describe('PublishReportPage', () => {
   });
 
   describe('publishing', () => {
+    test("given a research post's address with a date in front then it is refused, as the website opens the post there", async () => {
+      await openForm();
+      await writeWhatIsNeeded();
+
+      await write('Address', `2026-01-15-${POST_ADDRESS}`);
+      expect(
+        screen.getByText('policyengine.org already has a page at this address.')
+      ).toBeInTheDocument();
+      expect(button('Publish')).toBeDisabled();
+
+      await write('Address', '2026-01-15-a-free-address');
+      expect(button('Publish')).toBeEnabled();
+    });
+
     test('given a summary and an author then "Publish" sends the whole page at the current run', async () => {
       const { sent } = await openForm();
       expect(button('Publish')).toBeDisabled();
       expect(screen.getByText('Write a summary.')).toBeInTheDocument();
       expect(screen.getByText('Choose at least one author.')).toBeInTheDocument();
+      // The disabled button names what is missing.
+      expect(button('Publish')).toHaveAccessibleDescription(
+        'Before you can publish: Write a summary. Choose at least one author.'
+      );
 
       await writeWhatIsNeeded();
+      expect(button('Publish')).not.toHaveAccessibleDescription();
       await press('Tags');
       await userEvent.click(screen.getByRole('checkbox', { name: 'California' }));
       await userEvent.click(screen.getByLabelText('Let readers open older versions'));
@@ -219,6 +238,16 @@ describe('PublishReportPage', () => {
       expect(offered).toEqual([AUTHOR_LABELS.MAX, AUTHOR_LABELS.NIKHIL]);
       await userEvent.click(screen.getByRole('checkbox', { name: AUTHOR_LABELS.NIKHIL }));
       await userEvent.click(screen.getByRole('checkbox', { name: AUTHOR_LABELS.MAX }));
+      // Those chosen show as a list, one per row, in the order they were chosen.
+      const chosen = within(screen.getByRole('list', { name: 'Chosen authors' })).getAllByRole(
+        'listitem'
+      );
+      expect(chosen.map((item) => item.textContent)).toEqual([
+        AUTHOR_LABELS.NIKHIL,
+        AUTHOR_LABELS.MAX,
+      ]);
+      // The picker keeps its name.
+      expect(button('Authors')).toBeInTheDocument();
 
       await press('Publish');
 
@@ -435,6 +464,22 @@ describe('PublishReportPage', () => {
     test.each([
       ['the current run is the published one', { publication: publicationItem() }],
       [
+        'the current run is one the page showed before',
+        {
+          ...WITH_NEWER_RESULTS,
+          publication: publicationItem({
+            versions: [
+              publicationItem().versions[0],
+              {
+                ...publicationItem().versions[0],
+                run_id: V2_OTHER_REPORT_RUN_ID,
+                published_at: '2026-12-01T15:00:00Z',
+              },
+            ],
+          }),
+        },
+      ],
+      [
         'the newer run is still calculating',
         {
           ...WITH_NEWER_RESULTS,
@@ -498,11 +543,15 @@ describe('PublishReportPage', () => {
         }),
       });
       await previewedCard('budgetary_impact');
-      expect(preview().queryByText('Versions of this page:')).not.toBeInTheDocument();
+      expect(
+        preview().queryByRole('navigation', { name: 'Versions of this page' })
+      ).not.toBeInTheDocument();
 
       await userEvent.click(screen.getByLabelText('Let readers open older versions'));
 
-      expect(await preview().findByText('Versions of this page:')).toBeInTheDocument();
+      expect(
+        await preview().findByRole('navigation', { name: 'Versions of this page' })
+      ).toBeInTheDocument();
     });
 
     test('given "Full preview" then the form is hidden, and kept', async () => {

@@ -215,6 +215,28 @@ describe("PublishReportPage's charts and text", () => {
       ]);
     });
 
+    test('given a block moved into the first place, removed, and added back, then the focus stays in the list', async () => {
+      await openForm();
+
+      await press('Move Headline numbers up');
+      // "Move up" is off in the first place, so the block's other move takes the focus.
+      expect(button('Move Headline numbers up')).toBeDisabled();
+      expect(button('Move Headline numbers down')).toHaveFocus();
+
+      await press('Remove Headline numbers');
+      // The block that takes its place has the focus, on the first control that is on.
+      expect(button('Move Policy changes down')).toHaveFocus();
+
+      await press('Remove Inequality impact');
+      // With no block after it, the block before it has the focus.
+      expect(button('Move Poverty impact up')).toHaveFocus();
+
+      await press('Add Headline numbers');
+      // The card added back, at the end, has the focus.
+      expect(blockNames().at(-1)).toBe('Headline numbers');
+      expect(button('Move Headline numbers up')).toHaveFocus();
+    });
+
     test('given a caption written then it is sent, and once cleared none is', async () => {
       const { sent } = await openForm({ publication: publicationItem() });
       const caption = inBlock('Budgetary impact').getByRole('textbox', { name: 'Caption' });

@@ -1,6 +1,7 @@
 import { screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
+import MinimumUserType from '@/components/auth/MinimumUserType';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import {
@@ -45,6 +46,26 @@ function renderButton({
   );
 }
 
+/**
+ * The button beside a view that only an author sees. Once that view shows,
+ * the user's type has been read, so the button would have read the public
+ * page, and shown, by then.
+ */
+async function renderBesideAnAuthorsView(ownRecord: FlagshipReportRecord | null) {
+  const view = renderForAuthor(
+    <>
+      <PublishReportButton countryId="us" userReportId={OWN_REPORT_ID} ownRecord={ownRecord} />
+      <MinimumUserType minimum="author">
+        <p>Shown to an author</p>
+      </MinimumUserType>
+    </>,
+    { pathname: REPORT_PAGE }
+  );
+  await screen.findByText('Shown to an author');
+  await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
+  return view;
+}
+
 describe('PublishReportButton', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -80,22 +101,25 @@ describe('PublishReportButton', () => {
     expect(requestsSent(fetchStub)).toEqual([]);
   });
 
-  test("given an author who isn't the report's owner then nothing shows and nothing is read", () => {
+  test("given an author who isn't the report's owner then nothing shows and the public page is not read", async () => {
     const { fetchStub } = stubAuthorsApi();
-    renderButton({ ownRecord: null });
+    await renderBesideAnAuthorsView(null);
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(requestsSent(fetchStub)).toEqual([]);
+    expect(requestsTo(fetchStub, PUBLICATION_PATH)).toHaveLength(0);
   });
 
-  test('given a saved report that names only an API v1 report then nothing shows and nothing is read', () => {
+  test('given a saved report that names only an API v1 report then nothing shows and the public page is not read', async () => {
     const { fetchStub } = stubAuthorsApi();
-    renderButton({
-      ownRecord: { ...OWN_RECORD, reportId: null, reportRunId: null, apiReportId: '615' },
+    await renderBesideAnAuthorsView({
+      ...OWN_RECORD,
+      reportId: null,
+      reportRunId: null,
+      apiReportId: '615',
     });
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(requestsSent(fetchStub)).toEqual([]);
+    expect(requestsTo(fetchStub, PUBLICATION_PATH)).toHaveLength(0);
   });
 
   test('given a published report then it offers to edit the page, with a link to the page by its path', async () => {

@@ -24,6 +24,12 @@ describe('slugFromTitle', () => {
     expect(slugFromTitle('Réforme à la Española')).toBe('reforme-a-la-espanola');
   });
 
+  test('given letters that have no accent to drop then each is written in plain Latin letters', () => {
+    expect(slugFromTitle('Straße, Łódź, Ørsted, Æsir, Œuvre, Þing, Đorđe')).toBe(
+      'strasse-lodz-orsted-aesir-oeuvre-thing-dorde'
+    );
+  });
+
   test('given signs around and between words then there is one hyphen between words and none at the ends', () => {
     expect(slugFromTitle('  --The “Family” Act / 2026?! ')).toBe('the-family-act-2026');
   });
