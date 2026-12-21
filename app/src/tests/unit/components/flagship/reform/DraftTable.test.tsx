@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import DraftTable from '@/components/flagship/reform/DraftTable';
 import { FOREVER } from '@/constants';
+import { colors } from '@/designTokens';
 import {
   addDraftProvision,
   clearDraftReform,
@@ -359,6 +360,93 @@ describe('DraftTable', () => {
         screen.getByRole('button', { name: 'Open EITC phase-in rate by number of children' })
       );
     };
+
+    const SCHEDULE = 'EITC phase-in rate by number of children';
+    const SECOND_THRESHOLD_PATH = 'gov.irs.credits.eitc.phase_in_rate[1].threshold';
+    /** A bracket field's box in the schedule's closed row: "Bracket 2", "rate". */
+    const listedBox = (bracket: string, field: string) =>
+      screen.getByLabelText(`New value for ${SCHEDULE}, ${bracket}, ${field}`) as HTMLInputElement;
+    const listedLabels = () =>
+      screen
+        .queryAllByLabelText(new RegExp(`^New value for ${SCHEDULE}, `))
+        .map((box) => box.getAttribute('aria-label'));
+    /** The schedule's own row, which its name button leads. */
+    const scheduleRow = () =>
+      screen.getByRole('button', { name: `Open ${SCHEDULE}` }).parentElement as HTMLElement;
+    const fieldRow = (path: string) =>
+      rowValue(path).closest('[data-bracket-field]') as HTMLElement;
+
+    test('then, closed, its row counts its changes and lists every bracket, threshold then rate, each with current law and a box', async () => {
+      // Given: one rate in the reform, at current law
+      addDraftProvision('us', PHASE_IN);
+      const user = userEvent.setup();
+      render(<TableHarness />);
+
+      // Then: the schedule's row has a count, not a value or a date
+      expect(within(scheduleRow()).getByText('No values changed yet')).toBeInTheDocument();
+      expect(within(scheduleRow()).queryByText(/^from /)).not.toBeInTheDocument();
+      // Every bracket, in the reform or not, its threshold first
+      expect(listedLabels()).toEqual([
+        `New value for ${SCHEDULE}, Bracket 1, threshold (children)`,
+        `New value for ${SCHEDULE}, Bracket 1, rate`,
+        `New value for ${SCHEDULE}, Bracket 2, threshold (children)`,
+        `New value for ${SCHEDULE}, Bracket 2, rate`,
+      ]);
+      expect(
+        within(fieldRow(SECOND_THRESHOLD_PATH)).getByText('Threshold (children)')
+      ).toBeInTheDocument();
+      expect(within(fieldRow(PHASE_IN_RATE_PATH)).getByText('34%')).toBeInTheDocument();
+      expect(listedBox('Bracket 2', 'rate')).toBeInTheDocument();
+
+      // When: opened, the schedule's full table edits it instead
+      await user.click(screen.getByRole('button', { name: `Open ${SCHEDULE}` }));
+
+      // Then
+      expect(listedLabels()).toEqual([]);
+      expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual([
+        'Bracket 1',
+        'Bracket 2',
+      ]);
+    });
+
+    test('then a value typed into a bracket field the reform leaves out adds it from the report year, tinted and dated, and the count follows', () => {
+      // Given
+      addDraftProvision('us', PHASE_IN);
+      render(<TableHarness />);
+      expect(provision(SECOND_THRESHOLD_PATH)).toBeUndefined();
+
+      // When
+      fireEvent.change(listedBox('Bracket 2', 'threshold (children)'), { target: { value: '2' } });
+
+      // Then
+      expect(provision(SECOND_THRESHOLD_PATH)?.intervals).toEqual([
+        { startDate: '2026-01-01', endDate: FOREVER, value: 2 },
+      ]);
+      expect(within(scheduleRow()).getByText('1 value changed')).toBeInTheDocument();
+      expect(within(scheduleRow()).queryByText(/^from /)).not.toBeInTheDocument();
+      expect(within(fieldRow(SECOND_THRESHOLD_PATH)).getByText('from 2026')).toBeInTheDocument();
+      expect(rowValue(SECOND_THRESHOLD_PATH).closest('[data-path]')).toHaveStyle({
+        background: colors.primary[50],
+      });
+      // An untouched field stays plain
+      expect(within(fieldRow(PHASE_IN_RATE_PATH)).queryByText(/^from /)).not.toBeInTheDocument();
+    });
+
+    test('then a schedule whose values change over several periods keeps its one summary row', () => {
+      // Given: no growth rule, one rate for 2026 and another from 2027
+      addDraftProvision('us', {
+        ...PHASE_IN,
+        intervals: [
+          { startDate: '2026-01-01', endDate: '2026-12-31', value: 0.36 },
+          { startDate: '2027-01-01', endDate: FOREVER, value: 0.38 },
+        ],
+      });
+      render(<TableHarness />);
+
+      // Then
+      expect(listedLabels()).toEqual([]);
+      expect(within(scheduleRow()).queryByText('1 value changed')).not.toBeInTheDocument();
+    });
 
     test('then a click beside the start year does not open the year list', async () => {
       const user = userEvent.setup();
