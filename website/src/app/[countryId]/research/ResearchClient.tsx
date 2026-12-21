@@ -46,6 +46,7 @@ import OptimisedImage from "@/components/ui/OptimisedImage";
 import HeroSection from "@/components/static/HeroSection";
 import { useDisplayCategory } from "../../../../../app/src/components/article/useDisplayCategory";
 import {
+  compareResearchItems,
   getLocationTags,
   getResearchItemKey,
   getResearchItems,
@@ -53,6 +54,7 @@ import {
   getTopicTags,
   locationLabels,
   topicLabels,
+  type ResearchItem,
 } from "@/data/posts/postTransformers";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
 import authorsData from "@/data/posts/authors.json";
@@ -132,9 +134,15 @@ export function BlogPostCard({
   item: ResearchSearchResult;
   countryId: string;
 }) {
-  const link = item.isApp
-    ? `/${item.countryId}/${item.slug}`
-    : `/${countryId}/research/${item.slug}`;
+  const link =
+    item.href ??
+    (item.isApp
+      ? `/${item.countryId}/${item.slug}`
+      : `/${countryId}/research/${item.slug}`);
+  // A path on this site, such as a published report's picture, keeps its
+  // address when the picture changes, and the image service would keep the
+  // old one for a day; so it is shown as it is, at most 1 MB.
+  const imageIsPath = item.image.startsWith("/");
 
   const formattedDate = formatPostDate(item.date, "short");
 
@@ -143,8 +151,9 @@ export function BlogPostCard({
     .slice(0, 3)
     .map((tag) => topicLabels[tag] || locationLabels[tag] || tag);
 
-  // Apps may be served via Vercel rewrites (reverse proxy), so use a plain
-  // <a> to force a full server request instead of client-side routing.
+  // Apps, and published reports' pages, may be served via Vercel rewrites
+  // (reverse proxy), so use a plain <a> to force a full server request
+  // instead of client-side routing.
   const cardClassName = "tw:no-underline tw:text-inherit tw:group";
   const cardContent = (
     <div className="tw:flex tw:flex-col tw:h-full tw:rounded-xl tw:overflow-hidden tw:bg-white tw:transition-all tw:duration-300 tw:ease-out tw:border tw:border-gray-200 tw:hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] tw:hover:border-gray-300 tw:hover:-translate-y-0.5">
@@ -153,12 +162,12 @@ export function BlogPostCard({
         {item.image && (
           <OptimisedImage
             src={
-              item.image.startsWith("http")
+              item.image.startsWith("http") || imageIsPath
                 ? item.image
                 : `/assets/posts/${item.image}`
             }
             alt={item.title}
-            width={640}
+            width={imageIsPath ? undefined : 640}
             className="tw:w-full tw:h-full tw:object-cover tw:transition-transform tw:duration-500 tw:ease-out tw:group-hover:scale-105"
             onError={(e) => {
               e.currentTarget.style.display = "none";
@@ -307,7 +316,7 @@ export function BlogPostCard({
     </div>
   );
 
-  if (item.isApp) {
+  if (item.isApp || item.href) {
     return (
       <a href={link} className={cardClassName}>
         {cardContent}
@@ -886,14 +895,25 @@ export function ResearchFilters({
 
 /* ─── Main Client Component ─── */
 
-export default function ResearchClient({ countryId }: { countryId: string }) {
+export default function ResearchClient({
+  countryId,
+  publishedReports = [],
+}: {
+  countryId: string;
+  /** Published reports' items, which the page reads from API v2 on the server. */
+  publishedReports?: ResearchItem[];
+}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const displayCategory = useDisplayCategory();
 
   // Get all research items
-  const allItems = useMemo(() => getResearchItems(), []);
+  const allItems = useMemo(
+    () =>
+      [...getResearchItems(), ...publishedReports].sort(compareResearchItems),
+    [publishedReports],
+  );
 
   // Default locations based on country
   const defaultLocations = useMemo(() => [countryId, "global"], [countryId]);

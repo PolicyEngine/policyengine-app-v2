@@ -3,8 +3,16 @@ import appsData from "@/data/apps.json";
 import { appZoneRewrites, appZoneRoutes } from "@/data/appZoneRoutes";
 import { getPostsSorted } from "@/data/posts/postTransformers";
 import { toPostIsoDate } from "@/lib/postDate";
+import {
+  publishedReportItems,
+  readPublishedReports,
+} from "@/lib/publishedReports";
 
 const BASE_URL = "https://www.policyengine.org";
+
+// Published reports come from API v2: Next.js reads them again for the first
+// request 5 minutes after it last did (PUBLISHED_REPORTS_REVALIDATE_SECONDS).
+export const revalidate = 300;
 
 interface AppEntry {
   slug: string;
@@ -44,7 +52,7 @@ function getAppZonePages(): { path: string; date?: string }[] {
   return [...paths].map((path) => ({ path, date: dates.get(path) }));
 }
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries: MetadataRoute.Sitemap = [];
 
   // Homepage
@@ -98,6 +106,17 @@ export default function sitemap(): MetadataRoute.Sitemap {
         priority: 0.7,
       });
     }
+  }
+
+  // Published reports, each at its page's address in its own country, dated
+  // when its results last changed. None when API v1 can't be reached.
+  for (const item of publishedReportItems(await readPublishedReports())) {
+    entries.push({
+      url: `${BASE_URL}${item.href}`,
+      lastModified: `${item.date.replace(" ", "T")}Z`,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    });
   }
 
   // Interactives
