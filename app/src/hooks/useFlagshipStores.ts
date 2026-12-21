@@ -94,10 +94,10 @@ export function useResolveV2ParameterIds(): (
 }
 
 /**
- * The reform store for this session. Which policies an account's reforms
- * point at (v1 or `/v2/policies`) follows V3_API_ROUTES (see
- * libs/flagship/v3ApiRoutes); on v2, the catalog IDs a policy names come
- * with the parameters loaded on demand.
+ * The reform store for this session. Which policies saved reforms point at
+ * (v1 or `/v2/policies`), in the account or kept in this browser, follows
+ * V3_API_ROUTES (see libs/flagship/v3ApiRoutes); on v2, the catalog IDs a
+ * policy names come with the parameters loaded on demand.
  */
 export function useReformStore(): ReformStore {
   const { account } = useV3SavedWork();

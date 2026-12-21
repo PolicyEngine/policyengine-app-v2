@@ -23,8 +23,11 @@ export function stubPublicApiFetch(handlers: Record<string, RouteHandler> = {}) 
     ...handlers,
   };
   const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    // Without its signal: API v1's clients pass jsdom's, which Node's Request refuses.
     const request =
-      input instanceof Request ? input : new Request(absoluteUrl(String(input)), init);
+      input instanceof Request
+        ? input
+        : new Request(absoluteUrl(String(input)), { ...init, signal: undefined });
     const url = new URL(request.url);
     const publicApiPath = publicApiPathOf(url);
     const handler = routes[publicApiPath];
@@ -67,6 +70,17 @@ export function holdFirstRequest({ first, later }: { first: RouteHandler; later:
 /** A same-origin path (`/api/…`), as the app's other clients send, made absolute. */
 function absoluteUrl(input: string): string {
   return new URL(input, 'http://localhost').toString();
+}
+
+/**
+ * Every request the stub received, in order, as its method and the path it
+ * names (the calculator's route prefix removed): "POST /v2/policies".
+ */
+export function requestsSent(fetchStub: ReturnType<typeof stubPublicApiFetch>): string[] {
+  return fetchStub.mock.calls.map(([input, init]) => {
+    const method = input instanceof Request ? input.method : (init?.method ?? 'GET');
+    return `${method} ${publicApiPathOf(input)}`;
+  });
 }
 
 /** The requests the stub received for one path. */

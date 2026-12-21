@@ -17,6 +17,7 @@ import {
   TIMESTAMPS,
 } from '@/tests/fixtures/api/v2UserMocks';
 import type { ReportMetadata } from '@/types/metadata/reportMetadata';
+import type { V2HouseholdItem } from '@/types/v2Households';
 import { isAssociationCountry } from '@/types/v2User';
 
 type V2Policy = components['schemas']['PolicyItem'];
@@ -175,6 +176,8 @@ export const GRACE_SAVED_ITEMS: UserSavedItems = {
 export const SAVED_POLICY_PARAMETER = {
   NAME: 'gov.irs.credits.ctc.amount.base',
   LABEL: 'Child tax credit base amount',
+  /** Its name in a policy's table, as reports name the CTC's base amount. */
+  REPORT_NAME: 'Maximum credit per child',
   CURRENT_LAW_2026: '$2,200',
 } as const;
 
@@ -370,6 +373,30 @@ export function answerHouseholdReads(
           household_hash: 'hash',
         })
       : errorResponse(404, 'Household not found.');
+  });
+  return householdReads;
+}
+
+/**
+ * Answers `GET /v2/households/{id}` for the households given, by their
+ * IDs, as API v2 stores them; any other household is not found. Other
+ * requests are answered as before. Returns the paths read, in order.
+ */
+export function answerV2HouseholdReads(
+  fetchMock: Mock,
+  households: Readonly<Record<string, V2HouseholdItem>>
+) {
+  const householdReads: string[] = [];
+  const answerAsBefore = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = publicApiPathOf(input);
+    const householdRoute = /^\/v2\/households\/([\w-]+)$/.exec(path);
+    if (requestMethodOf(input, init) !== 'GET' || !householdRoute) {
+      return answerAsBefore(input, init);
+    }
+    householdReads.push(path);
+    const stored = households[householdRoute[1]];
+    return stored ? itemResponse(stored) : errorResponse(404, 'Household not found.');
   });
   return householdReads;
 }

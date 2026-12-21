@@ -16,16 +16,16 @@ describe('isFlagshipPagePath', () => {
 
   test.each([
     '/us',
-    '/us/report-output/abc123',
-    '/us/report-output/abc123/overview',
+    '/us/account',
+    '/us/account/data',
+    '/us/admin/users',
+    '/us/invitations/accept',
+    '/us/callback',
     '/us/reports',
-    '/us/reports/create',
-    '/us/simulations',
-    '/us/policies',
-    '/us/households',
+    '/us/report-output/abc123',
     '/us/report',
     '/us/buildings',
-  ])('given the legacy or other page %s then it is not a flagship page', (path) => {
+  ])('given the other address %s then it is not a flagship page', (path) => {
     expect(isFlagshipPagePath(path)).toBe(false);
   });
 });

@@ -10,6 +10,12 @@ import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFi
 import { scorecardClaim } from '@/tests/fixtures/libs/flagship/scorecardComparisonMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const mockCalcStatus = vi.fn();
 // The report's policies; a baseline policy with parameters is a custom baseline.
 const mockPolicies = vi.hoisted(() => ({ current: [] as unknown[] }));
@@ -168,7 +174,7 @@ describe('FlagshipReportPage', () => {
     renderPage();
 
     expect(screen.getByText('Calculating the nationwide results')).toBeInTheDocument();
-    expect(screen.queryByText('Adjust parameters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /recompute/i })).not.toBeInTheDocument();
   });
 
@@ -183,7 +189,7 @@ describe('FlagshipReportPage', () => {
 
     renderPage();
 
-    expect(screen.queryByText('Adjust parameters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
   });
   describe('given what the report is compared with', () => {
     const PLAN_B_META: FlagshipReportMeta = {
@@ -230,27 +236,60 @@ describe('FlagshipReportPage', () => {
           result: createMockSocietyWideOutput(),
         });
 
-      test('given current law then the cover says which way it moves', () => {
+      test("given a saved reform then the changes card shows that reform's values between current law and the reform's", () => {
+        mockMeta = PLAN_B_META;
+        mockPolicies.current = [
+          CTC_REFORM_POLICY,
+          {
+            id: '2',
+            label: 'Plan B',
+            parameters: [
+              {
+                name: CTC_PATH,
+                values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 2300 }],
+              },
+            ],
+          },
+        ];
+        complete();
+
+        renderPage();
+
+        const card = screen.getByRole('region', { name: 'Policy changes' });
+        expect(
+          within(card)
+            .getAllByRole('columnheader')
+            .map((heading) => heading.textContent)
+        ).toEqual(['Change', 'Current law', 'Plan B', 'After', 'Start', 'End']);
+        expect(
+          within(card)
+            .getAllByRole('cell')
+            .map((cell) => cell.textContent)
+        ).toEqual(['$2,200', '$2,300', '$2,500', 'Jan 1, 2026', 'No end date']);
+      });
+
+      test("given current law then the cover is headed by the report's name, not by the change to the credit", () => {
         mockMeta = META;
         complete();
 
         renderPage();
 
-        expect(
-          screen.getByRole('heading', { level: 1, name: 'Increasing the Child Tax Credit' })
-        ).toBeInTheDocument();
+        // The reform's change has loaded: its row is in the overview's table
+        expect(screen.getAllByText('Maximum credit per child').length).toBeGreaterThan(0);
+        expect(screen.getByRole('heading', { level: 1, name: 'Test Reform' })).toBeInTheDocument();
+        expect(screen.queryByText(/Increasing the Child Tax Credit/)).not.toBeInTheDocument();
       });
 
-      test('given a saved reform then the cover does not read the move against current law', () => {
+      test("given a saved reform then the cover is headed by the report's name", () => {
         mockMeta = PLAN_B_META;
         complete();
 
         renderPage();
 
-        expect(
-          screen.getByRole('heading', { level: 1, name: 'Changing the Child Tax Credit' })
-        ).toBeInTheDocument();
-        expect(screen.queryByText(/Increasing the Child Tax Credit/)).not.toBeInTheDocument();
+        // The reform's change has loaded: its row is in the overview's table
+        expect(screen.getAllByText('Maximum credit per child').length).toBeGreaterThan(0);
+        expect(screen.getByRole('heading', { level: 1, name: 'Test Reform' })).toBeInTheDocument();
+        expect(screen.queryByText(/Changing the Child Tax Credit/)).not.toBeInTheDocument();
       });
     });
 

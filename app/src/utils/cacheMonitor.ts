@@ -217,14 +217,3 @@ class CacheMonitor {
 
 // Export singleton instance
 export const cacheMonitor = new CacheMonitor();
-
-/**
- * Hook to use cache monitor in components
- */
-export function useCacheMonitor() {
-  return {
-    logCacheState: (label?: string) => cacheMonitor.logCacheState(label),
-    monitorSimulations: (simulationIds: string[]) => cacheMonitor.monitorSimulations(simulationIds),
-    getStats: () => cacheMonitor.getStats(),
-  };
-}

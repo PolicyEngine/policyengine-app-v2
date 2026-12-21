@@ -14,11 +14,6 @@ export const TEST_COUNTRIES = {
   CA: 'ca',
 } as const;
 
-export const TEST_USER_IDS = {
-  USER_123: 'user-123',
-  USER_456: 'user-456',
-} as const;
-
 export const TEST_POLICY_IDS = {
   POLICY_789: 'policy-789',
   POLICY_ABC: 'policy-abc',
@@ -38,9 +33,4 @@ export const TEST_LABELS = {
   MY_POLICY: 'My Test Policy',
   MY_SIMULATION: 'My Test Simulation',
   MY_REPORT: 'My Test Report',
-} as const;
-
-export const TEST_TIMESTAMPS = {
-  CREATED_AT: `${CURRENT_YEAR}-01-15T10:00:00Z`,
-  UPDATED_AT: `${CURRENT_YEAR}-01-15T12:00:00Z`,
 } as const;

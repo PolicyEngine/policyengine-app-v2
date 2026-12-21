@@ -1,69 +1,3 @@
-export const policyAssociationKeys = {
-  all: ['policy-associations'] as const,
-  byUser: (userId: string, countryId?: string) =>
-    countryId
-      ? ([...policyAssociationKeys.all, 'user_id', userId, 'country', countryId] as const)
-      : ([...policyAssociationKeys.all, 'user_id', userId] as const),
-  byPolicy: (policyId: string) => [...policyAssociationKeys.all, 'policy_id', policyId] as const,
-  specific: (userId: string, policyId: string, countryId?: string) =>
-    countryId
-      ? ([
-          ...policyAssociationKeys.all,
-          'specific',
-          userId,
-          policyId,
-          'country',
-          countryId,
-        ] as const)
-      : ([...policyAssociationKeys.all, 'specific', userId, policyId] as const),
-};
-
-export const householdAssociationKeys = {
-  all: ['household-associations'] as const,
-  byUser: (userId: string, countryId?: string) =>
-    countryId
-      ? ([...householdAssociationKeys.all, 'user_id', userId, 'country', countryId] as const)
-      : ([...householdAssociationKeys.all, 'user_id', userId] as const),
-  byHousehold: (householdId: string) =>
-    [...householdAssociationKeys.all, 'household_id', householdId] as const,
-  specific: (userId: string, householdId: string, countryId?: string) =>
-    countryId
-      ? ([
-          ...householdAssociationKeys.all,
-          'specific',
-          userId,
-          householdId,
-          'country',
-          countryId,
-        ] as const)
-      : ([...householdAssociationKeys.all, 'specific', userId, householdId] as const),
-};
-
-export const simulationAssociationKeys = {
-  all: ['simulation-associations'] as const,
-  byUser: (userId: string, countryId?: string) =>
-    countryId
-      ? ([...simulationAssociationKeys.all, 'user_id', userId, 'country', countryId] as const)
-      : ([...simulationAssociationKeys.all, 'user_id', userId] as const),
-  bySimulation: (simulationId: string) =>
-    [...simulationAssociationKeys.all, 'simulation_id', simulationId] as const,
-  specific: (userId: string, simulationId: string) =>
-    [...simulationAssociationKeys.all, 'specific', userId, simulationId] as const,
-};
-
-export const reportAssociationKeys = {
-  all: ['report-associations'] as const,
-  byUser: (userId: string, countryId?: string) =>
-    countryId
-      ? ([...reportAssociationKeys.all, 'user_id', userId, 'country', countryId] as const)
-      : ([...reportAssociationKeys.all, 'user_id', userId] as const),
-  byReport: (reportId: string) => [...reportAssociationKeys.all, 'report_id', reportId] as const,
-  specific: (userId: string, reportId: string) =>
-    [...reportAssociationKeys.all, 'specific', userId, reportId] as const,
-  byUserReportId: (userReportId: string) =>
-    [...reportAssociationKeys.all, 'user_report_id', userReportId] as const,
-};
-
 // Keep your existing keys unchanged
 export const policyKeys = {
   all: ['policies'] as const,
@@ -102,24 +36,6 @@ export const v1HouseholdKey = (countryId: string, householdId: string) =>
 
 /** How long a fetched v1 household stays cached without a reader. */
 export const V1_HOUSEHOLD_GC_TIME = 30 * 60 * 1000;
-
-export const householdKeys = {
-  all: ['households'] as const,
-  byId: (householdId: string) => [...householdKeys.all, 'household_id', householdId] as const,
-  byUser: (userId: string) => [...householdKeys.all, 'user_id', userId] as const,
-};
-
-export const geographicAssociationKeys = {
-  all: ['geographic-associations'] as const,
-  byUser: (userId: string, countryId?: string) =>
-    countryId
-      ? ([...geographicAssociationKeys.all, 'user', userId, 'country', countryId] as const)
-      : ([...geographicAssociationKeys.all, 'user', userId] as const),
-  byGeography: (geographyId: string) =>
-    [...geographicAssociationKeys.all, 'geography', geographyId] as const,
-  specific: (userId: string, geographyId: string) =>
-    [...geographicAssociationKeys.all, 'user', userId, 'geography', geographyId] as const,
-};
 
 export const simulationKeys = {
   all: ['simulations'] as const,

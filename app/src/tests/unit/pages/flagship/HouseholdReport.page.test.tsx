@@ -30,6 +30,8 @@ import {
   itemResponse,
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
+import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/components/flagship/report/household/householdSPMReproductionMocks';
+import { formulatedWithRow } from '@/tests/fixtures/components/flagship/report/pythonCodeBlockMocks';
 import {
   BASELINE_POLICY_ID,
   BASELINE_RESULT,
@@ -59,13 +61,18 @@ import {
   REFORM_PARAMETER_METADATA,
   REFORM_POLICY_JSON,
 } from '@/tests/fixtures/pages/flagship/householdReportPageMocks';
-import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
 import type { MetadataState } from '@/types/metadata';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /**
- * v3's standalone household report: one household under a baseline and,
- * optionally, a reform (issues #498, #1095, #1096). No route renders it
- * before v3 moves to API v1's v2 routes.
+ * App v3's standalone household report: one household under a baseline
+ * and, optionally, a reform (issues #498, #1095, #1096). No route renders
+ * it: see `pages/flagship/householdEntryPoints.ts`.
  */
 
 const mockCreateHousehold = vi.fn();
@@ -371,6 +378,28 @@ describe('HouseholdReportPage', () => {
     }
   );
 
+  test("given SPM settings and a reform then each Python block's code pins its own calculation's .py and policyengine-us versions", async () => {
+    // With SPM settings and their receipt the blocks show code; without
+    // them, this household's blocks show only the reason there is none.
+    mockSpmProvenance = {
+      spm_config: SPM_REPRODUCTION_OUTPUT.spm_config,
+      spm_provenance: SPM_REPRODUCTION_OUTPUT.spm_provenance,
+    };
+    renderReport({ household: FAMILY_HOUSEHOLD, reformPolicyId: REFORM_POLICY_ID });
+
+    await calculate();
+
+    const reproduce = await screen.findByRole('region', { name: 'Reproduce in Python' });
+    expect(
+      within(reproduce).getByRole('region', { name: 'Baseline simulation' })
+    ).toHaveTextContent(
+      `"policyengine[us]==${BASELINE_RUN_BUNDLE.policyengine_version}" "policyengine-us==${BASELINE_RUN_BUNDLE.model_version}"`
+    );
+    expect(within(reproduce).getByRole('region', { name: 'Reform simulation' })).toHaveTextContent(
+      `"policyengine[us]==${REFORM_RUN_BUNDLE.policyengine_version}" "policyengine-us==${REFORM_RUN_BUNDLE.model_version}"`
+    );
+  });
+
   test("given no reform then it reports the household's net income under the baseline alone", async () => {
     renderReport({ household: FAMILY_HOUSEHOLD });
 
@@ -412,8 +441,9 @@ describe('HouseholdReportPage', () => {
 
     const inputs = await screen.findByRole('region', { name: 'Household inputs' });
     expect(inputs).toHaveTextContent('Population information');
+    // The reform here sets no parameters.
     expect(await screen.findByRole('region', { name: 'Policy' })).toHaveTextContent(
-      'Policy information'
+      'No policy changes for this report'
     );
     const reproduce = await screen.findByRole('region', { name: 'Reproduce in Python' });
     expect(within(reproduce).getByRole('heading', { name: 'Baseline simulation' })).toBeVisible();
@@ -422,12 +452,13 @@ describe('HouseholdReportPage', () => {
     expect(
       within(reproduce).getByRole('switch', { name: 'Include a pandas DataFrame' })
     ).toBeInTheDocument();
-    // Each block is pinned to the .py bundle its own calculation reported.
+    // Each block is pinned to the .py bundle its own calculation reported,
+    // and its card names that bundle's .py version.
     expect(
       within(reproduce).getByRole('region', { name: 'Baseline simulation' })
-    ).toHaveTextContent(`policyengine-us ${BASELINE_RUN_BUNDLE.model_version}`);
+    ).toHaveTextContent(formulatedWithRow(BASELINE_RUN_BUNDLE.policyengine_version!));
     expect(within(reproduce).getByRole('region', { name: 'Reform simulation' })).toHaveTextContent(
-      `policyengine-us ${REFORM_RUN_BUNDLE.model_version}`
+      formulatedWithRow(REFORM_RUN_BUNDLE.policyengine_version!)
     );
   });
 

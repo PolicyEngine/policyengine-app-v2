@@ -2,6 +2,12 @@ export interface AppZoneRoute {
   source: string;
   destination: string;
   deepDestination?: string;
+  /**
+   * Set while the zone asks search engines not to index its pages, as a
+   * dashboard does before it launches. The route works; the sitemap leaves it
+   * out. Remove it when the zone drops its own noindex.
+   */
+  noindex?: true;
 }
 
 function withDeepRoute(route: AppZoneRoute): AppZoneRoute[] {
@@ -194,6 +200,11 @@ export const appZoneRoutes: AppZoneRoute[] = [
       "https://coverage-compass-policy-engine.vercel.app/us/coverage-compass",
   },
   {
+    source: "/cliffwatch",
+    destination: "https://cliff-watch.vercel.app/",
+    deepDestination: "https://cliff-watch.vercel.app/:path*",
+  },
+  {
     source: "/us/cliffwatch",
     destination: "https://cliff-watch.vercel.app/",
     deepDestination: "https://cliff-watch.vercel.app/:path*",
@@ -257,6 +268,12 @@ export const appZoneRoutes: AppZoneRoute[] = [
     source: "/uk/autumn-budget-2026",
     destination:
       "https://uk-autumn-budget-2026.vercel.app/uk/autumn-budget-2026",
+  },
+  {
+    source: "/uk/autumn-budget-2025-in-review",
+    destination:
+      "https://autumn-budget-2025-in-review.vercel.app/uk/autumn-budget-2025-in-review",
+    noindex: true,
   },
   {
     source: "/uk/milburn-review",

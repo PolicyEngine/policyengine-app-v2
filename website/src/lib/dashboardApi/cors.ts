@@ -31,8 +31,6 @@ export const DASHBOARD_VERCEL_HOSTS: ReadonlySet<string> = new Set(
  * a pattern.
  */
 export const OTHER_DASHBOARD_HOSTS: ReadonlyMap<string, string> = new Map([
-  // autumn-budget-2025-in-review's Vercel project. Not on the website yet.
-  ["autumn-budget-2025-in-review.vercel.app", "autumn-budget-2025-in-review"],
   // montana-flat-tax-dashboard's Vercel project. Not on the website yet.
   ["montana-flat-tax-dashboard.vercel.app", "montana-flat-tax-dashboard"],
   // nc-stein-2027-tax-proposals: both production domains of its Vercel

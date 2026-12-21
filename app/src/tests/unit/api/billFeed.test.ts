@@ -81,7 +81,7 @@ describe('provisionsFromReformParams', () => {
     expect(provision.value).toBe(20000);
   });
 
-  test('given a model change turned on by name then its switch is added', () => {
+  test('given a model change turned on by name and no stored switch then no switch is added', () => {
     const provisions = provisionsFromReformParams({
       _use_reform: 'ut_hb210',
       _skip_params: [],
@@ -90,33 +90,51 @@ describe('provisionsFromReformParams', () => {
       },
     });
 
-    expect(provisions[1]).toEqual({
+    expect(provisions.map((provision) => provision.path)).toEqual([
+      'gov.states.ut.tax.income.credits.ctc.reduction.start.SINGLE',
+    ]);
+  });
+
+  test('given a model change turned on by name and its stored switch then the switch is kept as stored', () => {
+    const provisions = provisionsFromReformParams({
+      'gov.contrib.states.ut.hb210.in_effect': { '2026-01-01.2100-12-31': true },
+      _use_reform: 'ut_hb210',
+      _skip_params: [],
+      'gov.states.ut.tax.income.credits.ctc.reduction.start.SINGLE': {
+        '2026-01-01.2100-12-31': 27000,
+      },
+    });
+
+    expect(provisions[0]).toEqual({
       path: 'gov.contrib.states.ut.hb210.in_effect',
       value: true,
       intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: true }],
     });
   });
 
-  test('given a model change whose switch is already set then none is added', () => {
-    const provisions = provisionsFromReformParams({
-      _use_reform: 'ny_a06774_enhanced_cdcc',
-      'gov.contrib.states.ny.a06774.in_effect': { '2025-01-01.2100-12-31': true },
-    });
-
-    expect(provisions.map((provision) => provision.path)).toEqual([
-      'gov.contrib.states.ny.a06774.in_effect',
-    ]);
-  });
-
-  test('given the tracker’s run settings and scale paths then only model parameters remain', () => {
+  test('given the tracker’s run settings and bracket names then only model parameters remain', () => {
     const provisions = provisionsFromReformParams({
       _skip_params: [],
-      'gov.states.ny.tax.income.main.single.brackets[7].rate': { '2026-01-01.2100-12-31': 0.108 },
+      'gov.states.ny.tax.income.main.single[7].rate': { '2026-01-01.2100-12-31': 0.108 },
     });
 
     expect(provisions.map((provision) => provision.path)).toEqual([
       'gov.states.ny.tax.income.main.single[7].rate',
     ]);
+  });
+
+  test('given a bracket of a scale the model calls brackets then its stored name is kept', () => {
+    const [rate] = provisionsFromReformParams(
+      { 'gov.irs.income.amt.brackets[1].rate': { '2026-01-01.2100-12-31': 0.3 } },
+      { 'gov.irs.income.amt.brackets[1].rate': { '2026-01-01.2100-12-31': 0.28 } }
+    );
+
+    expect(rate).toEqual({
+      path: 'gov.irs.income.amt.brackets[1].rate',
+      value: 0.3,
+      intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 0.3 }],
+      baselineIntervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 0.28 }],
+    });
   });
 
   test('given baseline params then each provision keeps the law it was compared with', () => {
@@ -130,12 +148,10 @@ describe('provisionsFromReformParams', () => {
     ]);
   });
 
-  test('given baseline params under the tracker’s scale paths then they still match', () => {
+  test('given baseline params under the model’s bracket names then they match', () => {
     const [rate] = provisionsFromReformParams(
-      {
-        'gov.states.ny.tax.income.main.single.brackets[7].rate': { '2026-01-01.2100-12-31': 0.108 },
-      },
-      { 'gov.states.ny.tax.income.main.single.brackets[7].rate': 0.103 }
+      { 'gov.states.ny.tax.income.main.single[7].rate': { '2026-01-01.2100-12-31': 0.108 } },
+      { 'gov.states.ny.tax.income.main.single[7].rate': 0.103 }
     );
 
     expect(rate.baselineIntervals?.[0].value).toBe(0.103);
@@ -184,12 +200,20 @@ describe('changesFromTrackerProvisions', () => {
     ]);
   });
 
-  test('given a named parameter then it is kept in the model’s path form', () => {
+  test('given a named parameter then it is kept as the tracker stores it', () => {
     const [change] = changesFromTrackerProvisions([
-      { ...ENTRY, parameter: 'gov.states.ny.tax.income.main.{filing_status}.brackets[7].rate' },
+      { ...ENTRY, parameter: 'gov.states.ny.tax.income.main.{filing_status}[7].rate' },
     ]);
 
     expect(change.parameter).toBe('gov.states.ny.tax.income.main.{filing_status}[7].rate');
+  });
+
+  test('given a named bracket of a scale the model calls brackets then its name is kept', () => {
+    const [change] = changesFromTrackerProvisions([
+      { ...ENTRY, parameter: 'gov.irs.income.amt.brackets[1].rate' },
+    ]);
+
+    expect(change.parameter).toBe('gov.irs.income.amt.brackets[1].rate');
   });
 
   test('given the write-up stored as JSON then it reads the same', () => {

@@ -21,6 +21,7 @@ import {
   tickDecimals,
 } from '@/components/flagship/report/charts/barLayout';
 import { categoryAxisProps } from '@/components/flagship/report/charts/categoryAxis';
+import { getInequalityCsvRows } from '@/components/flagship/report/charts/inequalityChartUtils';
 import {
   rateChangeMessage,
   relativeBar,
@@ -35,7 +36,6 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import { tooltipText } from '@/libs/flagship/tooltipText';
-import { getInequalityCsvRows } from '@/pages/report-output/inequality-impact/inequalityChartUtils';
 import type { RootState } from '@/store';
 import { getClampedChartHeight, getYAxisLayout, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatPercent, precision } from '@/utils/formatters';

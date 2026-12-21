@@ -21,7 +21,7 @@ interface BudgetWindowCardProps {
   baselinePolicyId?: string;
   /** The report's population, e.g. "state/de"; the whole country when absent. */
   region?: string;
-  /** The years the report scores, chosen in Build or in the Adjust parameters panel. */
+  /** The years the report scores, chosen in Build or in the report's Modify reform panel. */
   window: { startYear: number; windowSize: number };
 }
 
@@ -49,7 +49,7 @@ const progressDetail = (message?: string | null) =>
  * The reform's budget over several years: the same reform and baseline
  * scored for each year of the report's window, with the window's total.
  * The window is the report's own — chosen with the run, or in the
- * Adjust parameters panel — so this section only shows it.
+ * Modify reform panel — so this section only shows it.
  */
 export default function BudgetWindowCard({
   countryId,

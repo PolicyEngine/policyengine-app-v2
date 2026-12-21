@@ -4,13 +4,8 @@ import {
 } from '@/adapters/societyWideOutputNormalizer';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import { withheldUKAreaCodes } from '@/components/visualization/choropleth/ukHexLayout';
-import type { UKReportLocalAreaRequest } from '@/hooks/useUKLocalAreaBreakdown';
-import type { Geography } from '@/types/ingredients/Geography';
-import type { Report } from '@/types/ingredients/Report';
-import type { Simulation } from '@/types/ingredients/Simulation';
 import type { LocalAreaBreakdown } from '@/types/metadata/LocalAreaBreakdown';
 import type { ReportOutputSocietyWideUK } from '@/types/metadata/ReportOutputSocietyWideUK';
-import { isUKLocalLevelGeography, isUKLocalLevelRegion } from '@/utils/geographyUtils';
 
 /** The first .py release whose bundles serve `breakdown=local_areas`. */
 const FIRST_BREAKDOWN_RELEASE = [6, 10, 0] as const;
@@ -79,38 +74,6 @@ export function localAreaOutput(
       ? uk.local_authority_impact
       : breakdown.local_authority_impact,
   } as SocietyWideReportOutput;
-}
-
-/**
- * A v2 report's breakdown request: the reform (simulations[1], else the
- * baseline, as the national run compares it) over the baseline
- * (simulations[0]), for the baseline's region and the report's year. Null
- * for a report that has no local-area views: outside the UK, or on one
- * constituency or local authority.
- */
-export function ukLocalAreaBreakdownRequest({
-  report,
-  simulations,
-  geographies,
-}: {
-  report?: Report;
-  simulations?: Simulation[];
-  geographies?: Geography[];
-}): UKReportLocalAreaRequest | null {
-  const region = simulations?.[0]?.populationId;
-  if (
-    report?.countryId !== 'uk' ||
-    geographies?.some((geography) => isUKLocalLevelGeography(geography)) ||
-    isUKLocalLevelRegion(region)
-  ) {
-    return null;
-  }
-  return {
-    reformPolicyId: simulations?.[1]?.policyId ?? simulations?.[0]?.policyId,
-    baselinePolicyId: simulations?.[0]?.policyId,
-    region,
-    year: report.year,
-  };
 }
 
 export type UKAreaLevel = 'constituency' | 'local_authority';

@@ -31,8 +31,8 @@ Before you begin, please refer to the main README.md for development setup and h
 ### Design System Guidelines
 
 - We follow Mantine's design system as our foundation. Documentation Link: [https://mantine.dev/](https://mantine.dev/)
-- Custom styling should align with our defined design tokens. Check `/src/styles/` and `src/designTokens` directories for our styling constants
-- **Component Patterns**: Refer to existing app-v2 components in `/src/components/` (Sample: `src/components/IngredientReadView.tsx`)
+- Custom styling should align with our defined design tokens. Check the `src/designTokens` directory for our styling constants
+- **Component Patterns**: Refer to the existing components in `/src/components/`
 - **TypeScript Guidelines**: Follow strict TypeScript practice
 
 ## Development Workflow

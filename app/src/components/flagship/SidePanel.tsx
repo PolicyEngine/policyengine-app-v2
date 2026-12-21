@@ -15,8 +15,8 @@ import { PHONE_QUERY } from '@/libs/flagship/viewport';
  * into a slot that is a flex sibling of the shell's scrolling <main>
  * (see FlagshipShell), so it runs the full height of the page by
  * construction, never scrolls away with the content, and never wraps
- * beneath it. Where the slot does not exist (tests, the legacy shell)
- * the panel renders in place.
+ * beneath it. Where the slot does not exist (tests) the panel renders in
+ * place.
  */
 export const SIDE_PANEL_SLOT_ID = 'flagship-side-panel-slot';
 /** The shell's root (see FlagshipShell): what a phone's open drawer covers. */

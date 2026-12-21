@@ -14,6 +14,7 @@ import {
   requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { STANDARD_DEDUCTION_JOINT } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
@@ -22,6 +23,7 @@ import {
   V2_OTHER_REPORT_RUN_ID,
   V2_REFORM_POLICY_ID,
   V2_REPORT_RUN_ID,
+  V2_SAVED_BASELINE_POLICY_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
   v2BudgetWindowYear,
@@ -47,6 +49,7 @@ import {
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
+  V2_REFORM_POLICY,
   V2_REPORT_PAGE_ROUTES,
 } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 
@@ -535,6 +538,58 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       expect(requestsTo(fetchStub, `/us/report/${LEGACY_IDS.REPORT}`).length).toBeGreaterThan(0)
     );
     expect(requestsTo(fetchStub, reportPath(ASSOCIATION_IDS.REPORT))).toHaveLength(0);
+  });
+
+  test("given a report compared with a saved reform then the changes card shows that reform's values between current law and the reform's", async () => {
+    // Given: the saved reform raises the joint standard deduction, which the reform leaves
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [`/v2/policies/${V2_SAVED_BASELINE_POLICY_ID}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: V2_SAVED_BASELINE_POLICY_ID,
+            parameter_values: [
+              {
+                id: 'b0000000-0000-4000-8000-000000000002',
+                parameter_id: 'c0000000-0000-4000-8000-000000000002',
+                parameter_name: STANDARD_DEDUCTION_JOINT,
+                value: 32000,
+                start_date: '2026-01-01T00:00:00Z',
+                end_date: null,
+              },
+            ],
+          })
+        ),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2EconomyReport({
+              baseline_simulation: v2Simulation({ policy_id: V2_SAVED_BASELINE_POLICY_ID }),
+            })
+          )
+        ),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    const card = await screen.findByRole('region', { name: 'Policy changes' });
+    await waitFor(() =>
+      expect(
+        within(card)
+          .getAllByRole('columnheader')
+          .map((heading) => heading.textContent)
+      ).toEqual(['Change', 'Current law', 'Custom baseline policy', 'After', 'Start', 'End'])
+    );
+    const deductionRow = within(card).getByRole('row', { name: /Standard deduction \(joint\)/ });
+    // Current law from the catalog; the reform sets none, so it reads current law too.
+    expect(
+      within(deductionRow)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+    ).toEqual(['$30,000', '$32,000', '$30,000', 'Jan 1, 2026', 'No end date']);
   });
 
   test('given a v1 report number then the v1 report shows, and no v2 report is looked up', async () => {
@@ -1028,7 +1083,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(screen.getByRole('button', { name: /open modify reform/i }));
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
   });
@@ -1053,7 +1108,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
 
     // When
-    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
 
     // Then
     expect(await screen.findByDisplayValue('2500')).toBeInTheDocument();
@@ -1080,7 +1135,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     clearDraftReform();
     renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
     await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
-    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
     await screen.findByDisplayValue('2500');
 
     // When

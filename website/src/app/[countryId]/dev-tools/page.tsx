@@ -63,8 +63,7 @@ const DEV_TOOL_CARDS = [
   {
     slug: "run-times",
     title: "Run times",
-    description:
-      "See how long API v1's simulation workers take to run economy-wide reports.",
+    description: "See how long PolicyEngine takes to run economy-wide reports.",
   },
 ];
 
