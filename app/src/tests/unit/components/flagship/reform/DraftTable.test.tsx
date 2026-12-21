@@ -405,6 +405,26 @@ describe('DraftTable', () => {
       ]);
     });
 
+    test("then by year offers more years as the year control's last option, which adds them and changes nothing", async () => {
+      // Given
+      seedDeductionMetadata({ lastYear: 2035 });
+      const user = userEvent.setup();
+      await openSchedule(user);
+      await user.click(screen.getByRole('tab', { name: 'By year' }));
+      const yearControl = screen.getByRole('group', { name: 'Years shown' });
+      expect(within(yearControl).queryByRole('tab', { name: '2031' })).not.toBeInTheDocument();
+      const intervalsBefore = provision(PHASE_IN_RATE_PATH)?.intervals;
+      // Offered once: in the control, not again under the table.
+      expect(screen.getAllByRole('button', { name: /^Add \d+ years$/ })).toHaveLength(1);
+
+      // When
+      await user.click(within(yearControl).getByRole('button', { name: /^Add \d+ years$/ }));
+
+      // Then
+      expect(within(yearControl).getByRole('tab', { name: '2031' })).toBeInTheDocument();
+      expect(provision(PHASE_IN_RATE_PATH)?.intervals).toEqual(intervalsBefore);
+    });
+
     test('then custom dates set the schedule over one range', async () => {
       const user = userEvent.setup();
       await openSchedule(user);
