@@ -362,7 +362,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     ).toEqual([REMOVED_US_PARAMETER]);
     expect(mockRun).not.toHaveBeenCalled();
   });
-  test("given a report of the reform's values kept only in this browser then View full impact report opens it at its run", async () => {
+  test('given a report of the reform kept only in this browser then View full impact report is not drawn', async () => {
     // Given: a browser record of an API v2 report of the same values, against current law
     releaseParameters();
     const sameReport = v2EconomyReport({ year: 2026 });
@@ -404,84 +404,17 @@ describe('ReformsPage with v3 on the v2 routes', () => {
       '/us/reforms?filter=yours'
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByText('A larger standard deduction'));
-    const viewReport = screen.getByRole('button', { name: /View full impact report/ });
-    await waitFor(() => expect(viewReport).toBeEnabled());
 
     // When
-    await user.click(viewReport);
-
-    // Then
-    await waitFor(() =>
-      expect(push).toHaveBeenCalledWith(
-        `/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`
-      )
-    );
-    expect(mockRun).not.toHaveBeenCalled();
-  });
-
-  test("given the reform's only report ran with a dynamic then View full impact report runs the reform rather than opening it", async () => {
-    // Given: a report of the reform's values whose two sides ran with a dynamic
-    releaseParameters();
-    const reportWithDynamic = v2EconomyReport({
-      year: 2026,
-      baseline_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
-      reform_simulation: v2Simulation({
-        policy_id: V2_REFORM_POLICY_ID,
-        dynamic_id: V2_DYNAMIC_ID,
-      }),
-    });
-    fetchStub = stubPublicApiFetch({
-      [PARAMETERS_PATH]: (url) =>
-        jsonResponse({
-          status: 'ok',
-          message: null,
-          result: catalogParametersResult(url.searchParams.getAll('name')),
-        }),
-      '/v2/reports': () =>
-        jsonResponse(v2ItemsEnvelope([{ ...reportWithDynamic, result: undefined }])),
-      [`/v2/reports/${V2_ECONOMY_REPORT_ID}`]: () =>
-        jsonResponse(v2ItemEnvelope(reportWithDynamic)),
-      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
-        jsonResponse(v2ItemEnvelope(v2ReformPolicy({ [STANDARD_DEDUCTION_SINGLE]: 20000 }))),
-    });
-    mockFindReports.mockResolvedValue([
-      {
-        id: 'lfr-local4',
-        countryId: 'us',
-        apiReportId: null,
-        reportId: V2_ECONOMY_REPORT_ID,
-        reportRunId: V2_REPORT_RUN_ID,
-        title: 'Standard deduction report, with elasticities',
-        sourceNote: null,
-        year: '2026',
-        createdAt: '2026-11-20T09:00:00Z',
-        reformId: DEDUCTION_REFORM.id,
-      },
-    ]);
-    const push = vi.fn();
-    renderWithCountry(
-      <QueryClientProvider client={testQueryClient()}>
-        <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
-          <ReformsPage />
-        </NavigationProvider>
-      </QueryClientProvider>,
-      'us',
-      '/us/reforms?filter=yours'
-    );
-    const user = userEvent.setup();
     await user.click(await screen.findByText('A larger standard deduction'));
-    const viewReport = screen.getByRole('button', { name: /View full impact report/ });
-    await waitFor(() => expect(viewReport).toBeEnabled());
 
-    // When
-    await user.click(viewReport);
-
-    // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(push).not.toHaveBeenCalledWith(
-      `/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`
-    );
+    // Then: once its reports are in, the list holds one
+    const reports = await screen.findByRole('region', { name: 'Reports' });
+    await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
+    expect(
+      screen.queryByRole('button', { name: /View full impact report/ })
+    ).not.toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
   });
 
   test("given a saved API v2 report then Re-run runs its reform policy's changes, not the record's copy", async () => {

@@ -1795,20 +1795,18 @@ describe('ReformsPage', () => {
       expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${ACCOUNT_REPORT_ROW_ID}`);
     });
 
-    test('given an account report of the same values then View full impact report opens its link', async () => {
-      // Given: against current law, in the reform's year (its v1 report's: 2026)
-      const user = await openReform([
+    test('given the reform has a report then View full impact report is not drawn', async () => {
+      // When: against current law, in the reform's year (its v1 report's: 2026)
+      await openReform([
         { ...ACCOUNT_REPORT, apiReportId: '905', budgetWindowYears: null, baselineReformId: null },
       ]);
 
-      // When
-      await user.click(screen.getByRole('button', { name: /view full impact report/i }));
-
-      // Then
-      await waitFor(() =>
-        expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${ACCOUNT_REPORT_ROW_ID}`)
-      );
-      expect(mockRun).not.toHaveBeenCalled();
+      // Then: once its reports are in, the list holds one
+      const reports = await screen.findByRole('region', { name: 'Reports' });
+      await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
+      expect(
+        screen.queryByRole('button', { name: /view full impact report/i })
+      ).not.toBeInTheDocument();
     });
   });
 });
