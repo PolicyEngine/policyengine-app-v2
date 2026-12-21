@@ -270,15 +270,15 @@ export default function WinnersLosersIncomeDecileSubPage({
     Math.ceil(
       Math.max(...CATEGORIES.map((cat) => measureTextWidth(LEGEND_TEXT_MAP[cat], LEGEND_FONT_SIZE)))
     );
+  // Beside the chart, or under it on a phone, where the chart needs the width.
   const legend = (
     <div
       {...CHART_EXPORT_KEEP}
+      className="tw:pr-sm tw:pl-lg tw:max-sm:px-0 tw:max-sm:pt-sm"
       style={{
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
-        paddingLeft: 16,
-        paddingRight: 8,
         flexShrink: 0,
       }}
     >
@@ -309,7 +309,7 @@ export default function WinnersLosersIncomeDecileSubPage({
   if (fillHeight) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <div className="tw:flex tw:max-sm:flex-col" style={{ flex: 1, minHeight: 0 }}>
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             {/* Kept by the download at its short compact height. */}
             <div {...CHART_EXPORT_KEEP} style={{ height: allBarHeight, flexShrink: 0 }}>
@@ -335,7 +335,7 @@ export default function WinnersLosersIncomeDecileSubPage({
       csvData={getWinnersLosersCsvRows(output, breakdown)}
     >
       <Stack gap="sm">
-        <div style={{ display: 'flex' }}>
+        <div className="tw:flex tw:max-sm:flex-col">
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div {...CHART_EXPORT_KEEP} style={{ height: allBarHeight }}>
               {allBarChart}
