@@ -867,8 +867,9 @@ describe('DraftHeader', () => {
     expect(await screen.findByRole('option', { name: /California/ })).toHaveTextContent(
       /^California$/
     );
-    await user.type(screen.getByPlaceholderText('Find a state or district…'), 'CA');
-    expect(await screen.findByRole('option', { name: 'California' })).toBeInTheDocument();
+    // "NY" is in no part of "New York" but its code, so only the code can find it.
+    await user.type(screen.getByPlaceholderText('Find a state or district…'), 'NY');
+    expect(await screen.findByRole('option', { name: 'New York' })).toBeInTheDocument();
   });
 
   test('given a state is chosen then the draft and its run take it', async () => {
