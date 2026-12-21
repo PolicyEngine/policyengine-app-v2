@@ -172,6 +172,7 @@ describe("PublishReportPage's editing blocks", () => {
         'Input markdown'
       );
       expect(screen.queryByText(/Write in Markdown/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Input markdown')).not.toBeInTheDocument();
       await userEvent.paste('## Costs');
       await press('Confirm');
       await writeSection(
@@ -515,7 +516,25 @@ describe("PublishReportPage's editing blocks", () => {
       });
       expect(dropMarks()).toHaveLength(0);
       fireEvent.dragOver(below, { dataTransfer });
+      expect(dropMarks()).toHaveLength(1);
       fireEvent.dragLeave(leftOut, { dataTransfer, relatedTarget: null });
+      expect(dropMarks()).toHaveLength(0);
+      fireEvent.dragEnd(dragHandle('Poverty impact'), { dataTransfer });
+    });
+
+    test('given a drag from elsewhere that entered the page and was dropped in a field, then a block dragged out of the page shows no mark', async () => {
+      await openForm();
+      const dataTransfer = dragData();
+      const below = gapOf('Add new markdown section below Budgetary impact');
+
+      // Text dragged in, which a field took: the page heard no leaving and no end.
+      fireEvent.dragEnter(below, { dataTransfer });
+      fireEvent.dragStart(dragHandle('Poverty impact'), { dataTransfer });
+      fireEvent.dragEnter(below, { dataTransfer });
+      fireEvent.dragOver(below, { dataTransfer });
+      expect(dropMarks()).toHaveLength(1);
+      fireEvent.dragLeave(below, { dataTransfer, relatedTarget: null });
+
       expect(dropMarks()).toHaveLength(0);
       fireEvent.dragEnd(dragHandle('Poverty impact'), { dataTransfer });
     });

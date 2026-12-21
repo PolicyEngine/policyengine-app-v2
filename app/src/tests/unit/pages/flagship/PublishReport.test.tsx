@@ -683,6 +683,18 @@ describe('PublishReportPage', () => {
       expect(button('Show the settings')).toHaveFocus();
       // A click moved the focus there, not a key: no name shows beside the button.
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      // Nor when a modifier key, as in Cmd+Tab, and the window's return focus it again.
+      await userEvent.keyboard('{Meta}');
+      act(() => {
+        button('Show the settings').blur();
+        button('Show the settings').focus();
+      });
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      // A key that moves the focus to it names it.
+      await userEvent.tab({ shift: true });
+      await userEvent.tab();
+      expect(button('Show the settings')).toHaveFocus();
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Show the settings');
       await press('Show the settings');
       expect(button('Hide the settings')).toHaveFocus();
     });
