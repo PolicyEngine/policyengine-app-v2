@@ -33,8 +33,8 @@ const SIDE_MARGIN_CLASSES = [
   'tw:2xl:px-[8%]',
 ] as const;
 
-/** The pages with the shared side margin: every page but a report. */
-const SIDE_MARGIN_PATHS = ['/us/build', '/us/reforms', ...ACCOUNT_PATHS];
+/** The pages with the shared side margin: every page, the reports too. */
+const SIDE_MARGIN_PATHS = [...FLAGSHIP_PATHS, ...ACCOUNT_PATHS];
 
 function renderShell(path: string, children: React.ReactNode = 'Page content') {
   const countryId = path.split('/')[1];
@@ -70,17 +70,6 @@ describe('FlagshipShell', () => {
       const content = screen.getByText('Page content');
       expect(content.parentElement).toBe(screen.getByRole('main'));
       expect(content).toHaveClass(...SIDE_MARGIN_CLASSES);
-    }
-  );
-
-  test.each(['/us/report/abc123', '/uk/report/bill/hr-1'])(
-    'given the report page %s then it sets its own margins',
-    (path) => {
-      // When
-      renderShell(path);
-
-      // Then
-      expect(screen.getByText('Page content')).not.toHaveClass(...SIDE_MARGIN_CLASSES);
     }
   );
 
