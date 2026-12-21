@@ -33,7 +33,7 @@ interface PublicationPickerProps {
   onChange: (selected: string[]) => void;
 }
 
-/** A list of checkboxes that opens under its label, with what is chosen shown beside it. */
+/** A list of checkboxes that opens under its label, with what is chosen listed below the label. */
 export default function PublicationPicker({
   label,
   groups,
@@ -55,15 +55,19 @@ export default function PublicationPicker({
     <Accordion type="single" collapsible className="tw:rounded-md tw:border tw:bg-white tw:px-3">
       <AccordionItem value={label}>
         <AccordionTrigger className="tw:py-2">
-          <span className="tw:flex-1">
-            {label}
-            {selected.length > 0 && (
-              <span className="tw:text-muted-foreground tw:font-normal">
-                {`: ${selected.map((key) => names.get(key) ?? key).join('; ')}`}
-              </span>
-            )}
-          </span>
+          <span className="tw:flex-1">{label}</span>
         </AccordionTrigger>
+        {selected.length > 0 && (
+          <ul
+            aria-label={`Chosen ${label.toLowerCase()}`}
+            className="tw:m-0 tw:list-disc tw:pb-2 tw:pl-5 tw:text-sm"
+            style={{ color: colors.text.secondary }}
+          >
+            {selected.map((key) => (
+              <li key={key}>{names.get(key) ?? key}</li>
+            ))}
+          </ul>
+        )}
         <AccordionContent className="tw:max-h-72 tw:overflow-y-auto">
           <Stack gap="sm">
             {full && (

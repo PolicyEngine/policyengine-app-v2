@@ -29,6 +29,9 @@ import {
   type OutputBlock,
 } from '@/libs/flagship/publicationContent';
 
+/** A block's move and remove buttons (`data-block-control`) that are on. */
+const BLOCK_CONTROLS_ON = '[data-block-control]:not(:disabled)';
+
 const WIDTH_OPTIONS: Array<{ label: string; value: OutputBlock['width'] }> = [
   { label: 'Full width', value: 'full' },
   { label: 'Half width', value: 'half' },
@@ -75,11 +78,35 @@ export default function PublicationBlocks({ blocks, cards, onChange }: Publicati
     setNewTextKey(added.key);
     onChange(withText);
   };
+  // When the button pressed goes, or is turned off, the focus goes to a
+  // block's first move or remove button that is on, or to "Add text at the
+  // top" when no block is left.
+  const list = useRef<HTMLOListElement>(null);
+  const addAtTop = useRef<HTMLButtonElement>(null);
+  const focusBlock = (item: Element | null | undefined, pressed?: HTMLButtonElement) => {
+    const target =
+      pressed && !pressed.disabled
+        ? pressed
+        : item?.querySelector<HTMLButtonElement>(BLOCK_CONTROLS_ON);
+    (target ?? addAtTop.current)?.focus();
+  };
   const move = (key: string, step: -1 | 1) => (event: MouseEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
     flushSync(() => onChange(withBlockMoved(blocks, key, step)));
-    // The browser drops the focus of a block that React puts elsewhere in the list.
-    button.focus();
+    // The browser drops the focus of a block that React puts elsewhere in the
+    // list, and of a button turned off in the first or last place.
+    focusBlock(button.closest('li'), button);
+  };
+  const remove = (key: string, position: number) => () => {
+    flushSync(() => onChange(withoutBlock(blocks, key)));
+    // The block that takes its place, or the one before it, takes the focus.
+    const items = list.current?.children;
+    focusBlock(items?.[position] ?? items?.[position - 1]);
+  };
+  const addCard = (output: string) => () => {
+    flushSync(() => onChange(withCard(blocks, output)));
+    // The button pressed goes; the card added, at the end, takes the focus.
+    focusBlock(list.current?.lastElementChild);
   };
 
   return (
@@ -94,12 +121,19 @@ export default function PublicationBlocks({ blocks, cards, onChange }: Publicati
         </Text>
       </Stack>
       <div>
-        <Button variant="outline" size="sm" disabled={full} onClick={() => addText(null)}>
+        <Button
+          ref={addAtTop}
+          variant="outline"
+          size="sm"
+          disabled={full}
+          onClick={() => addText(null)}
+        >
           <IconPlus aria-hidden />
           Add text at the top
         </Button>
       </div>
       <ol
+        ref={list}
         aria-label="The page's charts and text"
         className="tw:m-0 tw:flex tw:list-none tw:flex-col tw:gap-3 tw:p-0"
       >
@@ -121,6 +155,7 @@ export default function PublicationBlocks({ blocks, cards, onChange }: Publicati
                     <Button
                       variant="ghost"
                       size="icon-xs"
+                      data-block-control
                       aria-label={`Move ${name} up`}
                       disabled={position === 0}
                       onClick={move(key, -1)}
@@ -130,6 +165,7 @@ export default function PublicationBlocks({ blocks, cards, onChange }: Publicati
                     <Button
                       variant="ghost"
                       size="icon-xs"
+                      data-block-control
                       aria-label={`Move ${name} down`}
                       disabled={position === blocks.length - 1}
                       onClick={move(key, 1)}
@@ -139,8 +175,9 @@ export default function PublicationBlocks({ blocks, cards, onChange }: Publicati
                     <Button
                       variant="ghost"
                       size="icon-xs"
+                      data-block-control
                       aria-label={`Remove ${name}`}
-                      onClick={() => onChange(withoutBlock(blocks, key))}
+                      onClick={remove(key, position)}
                     >
                       <IconTrash aria-hidden />
                     </Button>
@@ -180,12 +217,7 @@ export default function PublicationBlocks({ blocks, cards, onChange }: Publicati
           </Text>
           {leftOut.map((card) => (
             <div key={card.key}>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={full}
-                onClick={() => onChange(withCard(blocks, card.key))}
-              >
+              <Button variant="outline" size="sm" disabled={full} onClick={addCard(card.key)}>
                 <IconPlus aria-hidden />
                 {`Add ${card.title}`}
               </Button>

@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { IconArrowLeft, IconExternalLink } from '@tabler/icons-react';
 import { hashKey, useMutation, useQueryClient } from '@tanstack/react-query';
 import { flushSync } from 'react-dom';
@@ -61,7 +61,11 @@ import {
   storedContent,
   type ArrangedBlock,
 } from '@/libs/flagship/publicationContent';
-import { publishedReportPath, slugFromTitle } from '@/libs/flagship/publishedReportAddress';
+import {
+  publishedReportPath,
+  slugFromTitle,
+  slugIsTaken,
+} from '@/libs/flagship/publishedReportAddress';
 import { validationToWire } from '@/libs/flagship/reportValidation';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
@@ -220,7 +224,7 @@ export default function PublicationEditor({
   // The address follows the title until the author writes one or publishes.
   const addressText = text.writtenAddress ?? publication?.slug ?? slugFromTitle(text.title);
   const address = slugFromTitle(addressText);
-  const addressTaken = takenSlugs.includes(address);
+  const addressTaken = slugIsTaken(address, takenSlugs);
   const stored = storedText(text, address);
 
   // What was last saved, or what the form opened with.
@@ -309,13 +313,22 @@ export default function PublicationEditor({
   const failure = addressConflict ? null : sending.error;
 
   const steps = stillToDo(text, address, addressTaken, cards);
+  // A run the page showed before can't be shown again: API v2 refuses it (409).
   const currentRunIsNewer =
     !!publication &&
     !!record.reportRunId &&
-    publication.versions[0]?.run_id !== record.reportRunId &&
+    !publication.versions.some((version) => version.run_id === record.reportRunId) &&
     currentRunRefusal === null;
 
   const [asking, setAsking] = useState<'leave' | 'takeDown' | null>(null);
+  // A disabled "Publish" or "Save" is described by what stops it.
+  const refusalId = useId();
+  const stepsId = useId();
+  const refusalShown = !publication && currentRunRefusal !== null;
+  const reasonsId =
+    [refusalShown ? refusalId : null, steps.length > 0 ? stepsId : null]
+      .filter(Boolean)
+      .join(' ') || undefined;
   const openReport = () => nav.push(reportLinkPath(countryId, userReportId));
 
   const authorOptions = useMemo(
@@ -444,6 +457,7 @@ export default function PublicationEditor({
             {publication ? (
               <Button
                 disabled={sending.isPending || steps.length > 0 || !unsaved}
+                aria-describedby={reasonsId}
                 onClick={() => ask('save')}
               >
                 {pendingAction === 'save' ? 'Saving…' : 'Save'}
@@ -451,6 +465,7 @@ export default function PublicationEditor({
             ) : (
               <Button
                 disabled={sending.isPending || steps.length > 0 || currentRunRefusal !== null}
+                aria-describedby={reasonsId}
                 onClick={() => ask('publish')}
               >
                 {pendingAction === 'publish' ? 'Publishing…' : 'Publish'}
@@ -468,13 +483,13 @@ export default function PublicationEditor({
             {DONE_MESSAGES[sending.variables.action]}
           </Text>
         )}
-        {!publication && currentRunRefusal && (
-          <Text size="sm" style={quietStyle}>
+        {refusalShown && (
+          <Text id={refusalId} size="sm" style={quietStyle}>
             {currentRunRefusal}
           </Text>
         )}
         {steps.length > 0 && (
-          <div>
+          <div id={stepsId}>
             <Text size="sm" style={quietStyle}>
               {publication ? 'Before you can save:' : 'Before you can publish:'}
             </Text>
