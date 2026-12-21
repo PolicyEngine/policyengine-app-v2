@@ -42,18 +42,35 @@ interface OpenedHousehold extends HouseholdReportDetails {
  * and the report's results. It starts no calculation: a figure that the
  * run lacks, because an older model calculated it, stays missing.
  */
+/** The read of the household a report calculated; every card shares it. */
+function storedHouseholdQuery({ countryId, report }: HouseholdCardProperties) {
+  return {
+    queryKey: v2StoredHouseholdKeys.byId(countryId, report.household_id),
+    queryFn: () => fetchV2Household(countryId, report.household_id),
+    staleTime: Infinity,
+    retry: false,
+  };
+}
+
+/** Says that the household could not be read, with a button to read it again. */
+function HouseholdReadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  return (
+    <ErrorState
+      compact
+      title="Could not load the household"
+      description={plainV2HouseholdError(error).message}
+      onRetry={onRetry}
+    />
+  );
+}
+
 function HouseholdRead({
   countryId,
   report,
   children,
 }: HouseholdCardProperties & { children: (opened: OpenedHousehold) => ReactNode }) {
   const metadata = useSelector((state: RootState) => state.metadata);
-  const stored = useQuery({
-    queryKey: v2StoredHouseholdKeys.byId(countryId, report.household_id),
-    queryFn: () => fetchV2Household(countryId, report.household_id),
-    staleTime: Infinity,
-    retry: false,
-  });
+  const stored = useQuery(storedHouseholdQuery({ countryId, report }));
   const opened = useMemo((): OpenedHousehold | Error | null => {
     if (!stored.data) {
       return null;
@@ -78,14 +95,7 @@ function HouseholdRead({
     }
   }, [countryId, report, stored.data, metadata]);
   if (stored.isError) {
-    return (
-      <ErrorState
-        compact
-        title="Could not load the household"
-        description={plainV2HouseholdError(stored.error).message}
-        onRetry={() => stored.refetch()}
-      />
-    );
+    return <HouseholdReadError error={stored.error} onRetry={() => stored.refetch()} />;
   }
   if (!opened) {
     return <LoadingStatus>Reading the household</LoadingStatus>;
@@ -137,21 +147,48 @@ function HouseholdInputsCard({ countryId, report }: HouseholdCardProperties) {
   );
 }
 
-/** The year a card without the stored household shows: the report's own. */
-const reportYear = (report: V2HouseholdReportItem) => String(report.year);
+/**
+ * Draws `children` in the year the report calculates: its own, or, for a
+ * report that names none, its household's default year, as the saved
+ * household report page has it. Reads the household only in that case.
+ */
+function HouseholdReportYear({
+  countryId,
+  report,
+  children,
+}: HouseholdCardProperties & { children: (year: string) => ReactNode }) {
+  const stored = useQuery({
+    ...storedHouseholdQuery({ countryId, report }),
+    enabled: report.year === null,
+  });
+  if (report.year !== null) {
+    return children(String(report.year));
+  }
+  if (stored.isError) {
+    return <HouseholdReadError error={stored.error} onRetry={() => stored.refetch()} />;
+  }
+  if (!stored.data) {
+    return <LoadingStatus>Reading the household</LoadingStatus>;
+  }
+  return children(String(stored.data.default_year));
+}
 
 function HouseholdPolicyCard({ countryId, report }: HouseholdCardProperties) {
   return (
     <ReportFigure title="Policy">
       <V3VariablesGate label="Loading the household report">
-        <HouseholdReportPolicies
-          countryId={countryId}
-          year={reportYear(report)}
-          baselinePolicyId={report.baseline_simulation?.policy_id ?? null}
-          reformPolicyId={
-            report.reform_simulation ? (report.reform_simulation.policy_id ?? null) : undefined
-          }
-        />
+        <HouseholdReportYear countryId={countryId} report={report}>
+          {(year) => (
+            <HouseholdReportPolicies
+              countryId={countryId}
+              year={year}
+              baselinePolicyId={report.baseline_simulation?.policy_id ?? null}
+              reformPolicyId={
+                report.reform_simulation ? (report.reform_simulation.policy_id ?? null) : undefined
+              }
+            />
+          )}
+        </HouseholdReportYear>
       </V3VariablesGate>
     </ReportFigure>
   );
@@ -159,14 +196,18 @@ function HouseholdPolicyCard({ countryId, report }: HouseholdCardProperties) {
 
 function HouseholdDynamicsCard({ countryId, report }: HouseholdCardProperties) {
   return (
-    <ReportDynamics
-      countryId={countryId}
-      year={reportYear(report)}
-      baselineDynamicId={report.baseline_simulation?.dynamic_id}
-      reformDynamicId={
-        report.reform_simulation ? (report.reform_simulation.dynamic_id ?? null) : undefined
-      }
-    />
+    <HouseholdReportYear countryId={countryId} report={report}>
+      {(year) => (
+        <ReportDynamics
+          countryId={countryId}
+          year={year}
+          baselineDynamicId={report.baseline_simulation?.dynamic_id}
+          reformDynamicId={
+            report.reform_simulation ? (report.reform_simulation.dynamic_id ?? null) : undefined
+          }
+        />
+      )}
+    </HouseholdReportYear>
   );
 }
 
