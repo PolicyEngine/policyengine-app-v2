@@ -13,6 +13,7 @@ import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
   seedDeductionMetadata,
+  seedMetadata,
   seedModelYears,
   UK_REGIONS,
   US_REGIONS,
@@ -26,6 +27,8 @@ import {
   PHASED_CTC_PROVISION,
   PHASED_CTC_REFORM,
   PHASED_REPORT_YEAR,
+  SNAP_LIST_METADATA,
+  SNAP_LIST_PROVISION_2029,
   TEN_YEAR_WINDOW_FROM_2026,
   UK_PERSONAL_ALLOWANCE_PROVISION,
   UK_WINDOW_CHOICES_TO_2032,
@@ -162,6 +165,40 @@ describe('ReportAdjustPanel', () => {
       region: 'state/va',
       reformPolicies: expect.objectContaining({ id: 'rf-new' }),
     });
+  });
+
+  test('given a 2029 report that changes a list then a name only the law before 2029 needs can be unticked, and recompute removes it', async () => {
+    // Given
+    seedMetadata(SNAP_LIST_METADATA);
+    mockCreate.mockResolvedValue({ id: 'rf-new', label: 'SNAP list (adjusted)' });
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ReportAdjustPanel
+          title="SNAP list"
+          sourceNote=""
+          provisions={[SNAP_LIST_PROVISION_2029]}
+          year="2029"
+        />
+      </QueryClientProvider>
+    );
+    await user.click(screen.getByRole('button', { name: /open modify reform/i }));
+    const tanfNonCash = screen.getByRole('checkbox', {
+      name: 'Eligibility for TANF non-cash benefit',
+    });
+    expect(tanfNonCash).toBeEnabled();
+
+    // When
+    await user.click(tanfNonCash);
+    await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalled());
+    const [, , adjusted] = mockRun.mock.calls[0];
+    expect(adjusted).toHaveLength(1);
+    expect(adjusted[0].value).toEqual(['ssi', 'tanf']);
+    store.dispatch(clearMetadata());
   });
 
   test('given the report population arrives after the panel then the panel follows it', async () => {

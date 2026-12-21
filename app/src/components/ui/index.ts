@@ -36,6 +36,7 @@ export { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './
 export { Badge, badgeVariants } from './badge';
 export { Button, buttonVariants } from './button';
 export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent } from './card';
+export { Checkbox } from './checkbox';
 export {
   Dialog,
   DialogPortal,

@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { coerceByUnit, coerceByValueType } from '@/utils/valueCoercion';
+import {
+  coerceByUnit,
+  coerceByValueType,
+  coercePolicyParameterValue,
+  resolvePolicyParameterValueSpec,
+} from '@/utils/valueCoercion';
 
 describe('coerceByUnit', () => {
   describe('given bool unit', () => {
@@ -533,5 +538,25 @@ describe('coerceByValueType', () => {
       // Then
       expect(result).toBe(0);
     });
+  });
+});
+
+describe('resolvePolicyParameterValueSpec for name lists with dated empty history', () => {
+  test('given unitless list metadata containing both strings and [] then it resolves string array', () => {
+    const parameters = {
+      'gov.example.states': {
+        type: 'parameter' as const,
+        unit: null,
+        values: {
+          '2026-01-01': ['NY'],
+          '2027-01-01': [],
+        },
+      },
+    };
+
+    const spec = resolvePolicyParameterValueSpec('gov.example.states', parameters as any);
+    expect(spec).toEqual({ kind: 'array', item: { kind: 'string' } });
+    expect(coercePolicyParameterValue(['NY'], spec, 'gov.example.states')).toEqual(['NY']);
+    expect(coercePolicyParameterValue([], spec, 'gov.example.states')).toEqual([]);
   });
 });

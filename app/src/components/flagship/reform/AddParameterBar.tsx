@@ -147,6 +147,7 @@ export default function AddParameterBar({
   }, []);
 
   const valueFor = (path: string) => {
+    // A list reads as how many options it holds: they don't fit a search result.
     const value = getCurrentValue(parameters?.[path]?.values);
     return value === undefined ? null : formatValue(value, entriesByPath.get(path)?.unit ?? null);
   };
