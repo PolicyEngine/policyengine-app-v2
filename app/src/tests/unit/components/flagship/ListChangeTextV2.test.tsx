@@ -1,7 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { ListText } from '@/components/flagship/ListChangeText';
+import ListChangeText, { ListText } from '@/components/flagship/ListChangeText';
+import { FOREVER } from '@/constants';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { VARIABLES_PATH } from '@/tests/fixtures/api/publicApi/catalogVariablesMocks';
@@ -53,4 +54,30 @@ describe('ListText with v3 on the v2 routes, when the variables fail', () => {
     expect(await screen.findByText(NAMES_FAILED)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
+
+  test.each([
+    [false, 1],
+    [true, 0],
+  ])(
+    "given a list's change, inside a button: %s, then it offers to try again only outside one",
+    async (inButton, buttons) => {
+      render(
+        <QueryClientProvider client={testQueryClient()}>
+          <ListChangeText
+            inButton={inButton}
+            lists={[
+              {
+                path: 'gov.example.programs',
+                intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: ['snap'] }],
+                baselineValue: ['snap', 'ssi'],
+              },
+            ]}
+          />
+        </QueryClientProvider>
+      );
+
+      expect(await screen.findByText(NAMES_FAILED)).toBeInTheDocument();
+      expect(screen.queryAllByRole('button', { name: 'Try again' })).toHaveLength(buttons);
+    }
+  );
 });

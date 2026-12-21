@@ -228,6 +228,32 @@ describe('ListChangeText', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  test.each([
+    ['2026-07-01', '2026-12-31', 'Removed from Jul 1, 2026 to Dec 31, 2026'],
+    ['2026-01-01', '2026-06-30', 'Removed from Jan 1, 2026 to Jun 30, 2026'],
+    ['2026-07-01', FOREVER, 'Removed from Jul 1, 2026'],
+    ['2026-01-01', '2027-12-31', 'Removed from 2026 to 2027'],
+  ])(
+    'given a change from %s to %s then both its dates read alike: "%s"',
+    (startDate, endDate, heading) => {
+      seedLists();
+
+      render(
+        <ListChangeText
+          lists={[
+            {
+              path: SNAP_PATH,
+              intervals: [{ startDate, endDate, value: ['ssi', 'tanf'] }],
+              baselineValue: SNAP_PROGRAMS,
+            },
+          ]}
+        />
+      );
+
+      expect(screen.getByText(heading)).toBeInTheDocument();
+    }
+  );
+
   test('given a list then ListText shows an option a row, by label, after a dot', () => {
     seedLists();
 

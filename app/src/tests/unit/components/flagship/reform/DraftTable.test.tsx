@@ -1218,6 +1218,29 @@ describe('DraftTable with a group of lists changed from different years', () => 
     expect(summary.title).toBe('Removed from 2026\nNorth:\n• n3\nRemoved from 2028\nSouth:\n• s3');
   });
 
+  test("given a group's lists added out of order then the row names them in the group's order, as its details do", () => {
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    for (const [path, names] of [
+      [SOUTH, ['s1', 's2', 's3']],
+      [NORTH, ['n1', 'n2', 'n3']],
+    ] as const) {
+      addDraftProvision('us', {
+        path,
+        breadcrumb: path,
+        unit: 'list',
+        baselineValue: [...names],
+        value: names.slice(0, 2),
+      });
+    }
+
+    render(<TableHarness />);
+
+    expect(shownText(screen.getByRole('button', { name: /^Removed from/ }))).toBe(
+      ['Removed from 2026', `North:\n${bullets('n3')}`, `South:\n${bullets('s3')}`].join('\n')
+    );
+  });
+
   test('given many lists of a group changed from one year then every one shows, under one heading', () => {
     const regions = ['NORTH', 'SOUTH', 'EAST', 'WEST', 'MIDDLE'];
     const pathOf = (region: string) => `gov.test.region.counties.${region}`;

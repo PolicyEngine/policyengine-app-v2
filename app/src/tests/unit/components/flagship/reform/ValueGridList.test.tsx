@@ -321,6 +321,7 @@ describe('ValueGrid with a list of names', () => {
 
   test("given current law's list scrolls once stacked then the keyboard can reach it to scroll it", () => {
     seedLabels();
+    pairWidthIs(500);
 
     render(<InlineHarness />);
 
@@ -329,6 +330,15 @@ describe('ValueGrid with a list of names', () => {
     // boxes already take focus and scroll into view.
     const currentLaw = screen.getByRole('list', { name: 'Current law' });
     expect(currentLaw).toHaveAttribute('tabindex', '0');
+  });
+
+  test("given current law's list beside the checklist, where it doesn't scroll, then it takes no focus", () => {
+    seedLabels();
+    pairWidthIs(1200);
+
+    render(<InlineHarness />);
+
+    expect(screen.getByRole('list', { name: 'Current law' })).not.toHaveAttribute('tabindex');
   });
 
   test("given the year moves then the checklist starts again on that year's names", async () => {
