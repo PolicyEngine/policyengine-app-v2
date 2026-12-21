@@ -200,11 +200,12 @@ function newestVersion(versions: PublishedReportShown['versions']) {
   );
 }
 
-/** Says, on an older version, that it is one, and links to the newest. */
+/** Says, on an older version, that it is one and when it was published, and links to the newest. */
 function OlderVersionNotice({ shown }: { shown: PublishedReportShown }) {
   return (
     <p style={olderVersionStyle}>
-      You’re viewing an older version of this report. View the latest version{' '}
+      You’re viewing a previous version of this report from {fullDate(shown.version.published_at)}.
+      View the latest version{' '}
       <a href={publishedReportPath(shown.country_id, shown.slug)} style={detailsLinkStyle}>
         here
       </a>
