@@ -455,21 +455,21 @@ The average household loses £20 in Scotland, £12 in England, £10 in Northern 
 
 ## How the estimates compare with official figures
 
-Table 5 checks our totals against the government's and the BBC's figures.
+Table 5 checks our totals against the government's and the BBC's figures, and against other published estimates.
 
 **Table 5: Licence totals**
 
-| Measure | PolicyEngine, 2026-27 | Official figure |
+| Measure | PolicyEngine, 2026-27 | Other figures |
 | - | -: | -: |
 | TV licence revenue | £3.85bn | £3.88bn in 2025-26 ([BBC](https://assets.publishing.service.gov.uk/media/6a578e479e63154454413739/Licence_Fee_Trust_Statement_Accessible.pdf)); £3.9bn forecast for 2026-27 ([OBR](https://www.gov.uk/government/publications/october-2026-economic-and-fiscal-outlook/economic-and-fiscal-outlook-october-2026)) |
-| Households that pay for a licence today | 21.4m, 74% of households | 23 million licence fee payers, and 80% of households paying ([government](https://www.gov.uk/government/news/first-cut-to-licence-fee-in-history-brings-price-down-for-millions-of-households)); 22.0m paid licences sold in 2025-26, including businesses (BBC) |
+| Households that pay for a licence today | 21.4m, 74% of households; 77% including free licences | 23 million licence fee payers, and 80% of households paying ([government](https://www.gov.uk/government/news/first-cut-to-licence-fee-in-history-brings-price-down-for-millions-of-households)); fewer than 80% of households contributing (white paper); 22.0m paid licences sold in 2025-26, including businesses (BBC) |
 | Free licences, aged 75 or over on Pension Credit | 0.96m eligible households | 0.83m licences issued in 2025-26 (BBC) |
-| Households that newly pay | 6.8m | None published |
+| Households that newly pay | 6.8m | About 6 million ([MoneyWeek](https://moneyweek.com/personal-finance/tv-licence-fee-lisa-nandy), no method given); 5.8m on Microcosm UK's own licence flags (see Methodology and limits) |
 | Revenue from a £150 licence | £4.22bn | None published |
 
 _Note: The BBC's 22.0 million is 22.834 million licences sold less 827,000 free ones._
 
-Our revenue is within 1.3% of the BBC and OBR figures. We find fewer paying households than the government's 23 million and 80%. The government does not say how it counts them. The BBC's licence sales include licences bought by businesses and other non-domestic premises, which we do not model. Our free-licence count is 0.14 million higher than the BBC's. Ours counts households that are eligible, and the BBC's counts licences issued.
+Our revenue is within 1.3% of the BBC and OBR figures. The white paper says fewer than 80% of households contribute. We find that 77% hold a licence, free licences included, and 74% pay for one. We find fewer paying households than the government's 23 million, and the government does not say how it counts them. The BBC's licence sales include licences bought by businesses and other non-domestic premises, which we do not model. Our free-licence count is 0.14 million higher than the BBC's. Ours counts households that are eligible, and the BBC's counts licences issued.
 
 Before the white paper, [Tax Policy Associates](https://taxpolicy.org.uk/2026/12/10/bbc-levy-council-tax-winners-losers/) modelled a £150 levy collected through council tax. Collection through council tax changes who pays, so its figures are not directly comparable. We found no other published estimate of the national media licence by income decile.
 
