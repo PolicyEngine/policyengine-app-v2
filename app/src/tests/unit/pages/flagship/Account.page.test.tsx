@@ -117,7 +117,7 @@ describe('AccountPage', () => {
     expect(await screen.findByText('Member since')).toBeInTheDocument();
   });
 
-  test('given a signed-in user then the General page has no "Download my data": it is on My data', async () => {
+  test('given a signed-in user then the General page has no "Download all of my account data": it is on My data', async () => {
     // Given
     answerMe(fetchMock);
 
@@ -126,7 +126,9 @@ describe('AccountPage', () => {
     await screen.findByText('Member since');
 
     // Then
-    expect(screen.queryByRole('button', { name: /download my data/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /download all of my account data/i })
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /delete my account/i })).toBeInTheDocument();
   });
 
