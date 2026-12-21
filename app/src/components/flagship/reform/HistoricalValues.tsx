@@ -46,6 +46,11 @@ export function historicalYearLabel(timestamp: number, countryId: CountryId): st
   return formatDate(new Date(timestamp).toISOString(), 'year-only', countryId);
 }
 
+/** The value axis's label for a tick, in the parameter's unit. */
+export function historicalValueTickLabel(unit: string | null | undefined) {
+  return getRechartsTickFormatter(unit || '', { decimalPlaces: 1 });
+}
+
 /** The chart's tooltip: the hovered point's date, then each line's value there. */
 export function HistoricalTooltip({ active, payload, label, param }: any) {
   const countryId = useCurrentCountry();
@@ -279,9 +284,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   }, [x, y, reformedX, reformedY, hasReform, displayStartTs]);
 
   // Memoize tick formatter
-  const yTickFormatter = useMemo(() => {
-    return getRechartsTickFormatter(param.unit || '', { decimalPlaces: 1 });
-  }, [param.unit]);
+  const yTickFormatter = useMemo(() => historicalValueTickLabel(param.unit), [param.unit]);
 
   // Generate x-axis ticks at years divisible by 5 (or 10 if range > 40 years)
   const xTicks = useMemo(() => {
