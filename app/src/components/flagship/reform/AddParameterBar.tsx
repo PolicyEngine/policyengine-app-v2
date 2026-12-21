@@ -251,8 +251,8 @@ export default function AddParameterBar({
             type="button"
             onClick={() => setBrowseOpen((open) => !open)}
             aria-expanded={browseOpen}
-            // A fingertip tall on a phone.
-            className="tw:h-[30px] tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:h-10"
+            // A fingertip tall on a phone, and as wide as its row there.
+            className="tw:h-[30px] tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:h-10 tw:max-sm:w-full tw:max-sm:justify-center"
             style={{
               display: 'flex',
               alignItems: 'center',

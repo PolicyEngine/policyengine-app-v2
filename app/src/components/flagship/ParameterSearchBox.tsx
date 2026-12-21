@@ -663,15 +663,12 @@ export default function ParameterSearchBox({
       </div>
 
       {/* Filters sit under the bar: they refine a search, so they read
-          after it rather than competing with it for first glance. */}
+          after it rather than competing with it for first glance. On a
+          phone they are rows of two, each half the row, and the page's
+          own actions take a whole row under them. */}
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: spacing.sm,
-          marginTop: spacing.sm,
-          flexWrap: 'wrap',
-        }}
+        className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2"
+        style={{ gap: spacing.sm, marginTop: spacing.sm }}
       >
         {stateOptions.length > 0 && (
           <ScopePicker
@@ -737,11 +734,9 @@ export default function ParameterSearchBox({
         {backgroundSearch && (
           <div
             role="status"
-            style={{
-              marginLeft: 'auto',
-              fontSize: typography.fontSize.xs,
-              color: colors.text.secondary,
-            }}
+            // On a phone it says so under the filters, across the row.
+            className="tw:sm:ml-auto tw:max-sm:order-last tw:max-sm:col-span-2"
+            style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
           >
             {!browsing &&
               query.trim().length >= 2 &&
@@ -756,7 +751,13 @@ export default function ParameterSearchBox({
           </div>
         )}
         {filterActions && (
-          <div style={{ marginLeft: backgroundSearch ? undefined : 'auto' }}>{filterActions}</div>
+          <div
+            className={
+              backgroundSearch ? 'tw:max-sm:col-span-2' : 'tw:sm:ml-auto tw:max-sm:col-span-2'
+            }
+          >
+            {filterActions}
+          </div>
         )}
       </div>
 
