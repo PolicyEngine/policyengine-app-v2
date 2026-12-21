@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import {
   READER_TIME_ZONES,
@@ -11,6 +11,13 @@ import ArticlePage, {
 import sitemap from "@/app/sitemap";
 import { getPostsSorted } from "@/data/posts/postTransformers";
 import { parsePostDate } from "@/lib/postDate";
+
+// The sitemap also lists the reports published on API v2, which these tests
+// leave out: they never send a request, whatever this machine's settings name.
+vi.mock("@/lib/publishedReports", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/publishedReports")>()),
+  readPublishedReports: async () => [],
+}));
 
 const posts = getPostsSorted();
 const bareDatePost = posts.find((post) => !parsePostDate(post.date)?.time);

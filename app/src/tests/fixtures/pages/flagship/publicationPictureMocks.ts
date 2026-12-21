@@ -66,12 +66,16 @@ type AuthorsApiOptions = NonNullable<Parameters<typeof stubAuthorsApi>[0]>;
  * picture's routes. A stored picture's bytes are kept by its SHA-256, so the
  * public read gives the bytes of the picture the page names. `pictures` gives
  * the bytes of pictures the page has before the test. `answers` replaces the
- * picture routes' answers too, by method and path: "PUT /v2/…".
+ * picture routes' answers too, by method and path: "PUT /v2/…". A removal
+ * waits for `removalsHeldUntil`, when given, before API v2 answers it.
  */
 export function stubAuthorsApiWithPictures(
-  options: AuthorsApiOptions & { pictures?: Uint8Array[] } = {}
+  options: AuthorsApiOptions & {
+    pictures?: Uint8Array[];
+    removalsHeldUntil?: Promise<void>;
+  } = {}
 ) {
-  const { pictures = [], ...authorsApiOptions } = options;
+  const { pictures = [], removalsHeldUntil, ...authorsApiOptions } = options;
   const bytesBySha = new Map(pictures.map((bytes) => [sha256Of(bytes), bytes]));
   const uploads: SentPicture[] = [];
   const removals: string[] = [];
@@ -93,6 +97,7 @@ export function stubAuthorsApiWithPictures(
         }
         if (request.method === 'DELETE') {
           removals.push(PICTURE_PATH);
+          await removalsHeldUntil;
           if (!page.image) {
             return notFound();
           }

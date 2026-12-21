@@ -1,5 +1,5 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import ResearchClient, {
@@ -7,8 +7,10 @@ import ResearchClient, {
 } from "@/app/[countryId]/research/ResearchClient";
 import {
   compareResearchItems,
+  getLocationTags,
   getResearchItemKey,
   getResearchItems,
+  getTopicTags,
   type ResearchItem,
 } from "@/data/posts/postTransformers";
 import { publishedReportItems } from "@/lib/publishedReports";
@@ -161,6 +163,36 @@ describe("ResearchClient with published reports", () => {
       }
     },
   );
+
+  test("given a report about a place that no post has then the location filter offers that place", () => {
+    // Given
+    const [texasReport] = publishedReportItems([
+      publishedReportCard({ tags: ["us-tx", "tax"] }),
+    ]);
+    expect(getLocationTags()).not.toContain("us-tx");
+
+    // When
+    renderResearchPage([texasReport]);
+    fireEvent.click(screen.getByRole("button", { name: "Show states" }));
+
+    // Then
+    expect(document.getElementById("location-us-tx")).toBeInTheDocument();
+  });
+
+  test("given a report with a topic that no post has then the topic filter offers that topic", () => {
+    // Given
+    const topic = "a-topic-no-post-has";
+    const [report] = publishedReportItems([
+      publishedReportCard({ tags: [topic] }),
+    ]);
+    expect(getTopicTags()).not.toContain(topic);
+
+    // When
+    renderResearchPage([report]);
+
+    // Then
+    expect(document.getElementById(`topic-${topic}`)).toBeInTheDocument();
+  });
 
   test("given its title in the search box then the report's card shows", async () => {
     // When

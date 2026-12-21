@@ -122,13 +122,18 @@ describe('PublishReportPage: the picture', () => {
       'accept',
       'image/png,image/jpeg,image/webp'
     );
-    expect(screen.getByRole('button', { name: 'Choose a picture' })).toBeEnabled();
+    const chooseButton = screen.getByRole('button', { name: 'Choose a picture' });
+    expect(chooseButton).toBeEnabled();
+    // The button is what a keyboard reaches, so it carries the field's limits.
+    expect(chooseButton).toHaveAccessibleDescription(/^A PNG, JPEG or WebP of up to 1 MB\./);
     expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
     expect(shownPicture()).not.toBeInTheDocument();
     expect(pictureReads(fetchStub)).toEqual([]);
+    // Present before any change, so that screen readers announce what it says.
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
-  test("given a published page with a picture then it shows it, read from the public address past the browser's copy", async () => {
+  test("given a published page with a picture then it shows it, read from the public address with the browser's cached copy revalidated", async () => {
     const { fetchStub } = await openForm(WITH_A_PICTURE);
 
     await waitFor(() => expect(shownPicture()).toHaveAttribute('src', 'blob:picture-1'));
@@ -199,6 +204,27 @@ describe('PublishReportPage: the picture', () => {
     await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picture-1'));
     expect(screen.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('The picture is removed.');
+  });
+
+  test('given a removal still being sent then no other picture can be chosen until it ends', async () => {
+    let endRemoval = () => {};
+    const removalsHeldUntil = new Promise<void>((resolve) => {
+      endRemoval = resolve;
+    });
+    const { removals, uploads } = await openForm({ ...WITH_A_PICTURE, removalsHeldUntil });
+    await waitFor(() => expect(shownPicture()).toHaveAttribute('src', 'blob:picture-1'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(removals).toEqual([PICTURE_PATH]));
+    // The field's label opens the file dialog even while its buttons are off.
+    await choose(pictureFile('chart.png', 'image/png', SECOND_PICTURE));
+
+    expect(screen.getByLabelText('Picture')).toBeDisabled();
+    endRemoval();
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('The picture is removed.')
+    );
+    expect(uploads).toEqual([]);
   });
 
   test("given a picture API v2 refuses then its message shows, and the page's picture stays", async () => {

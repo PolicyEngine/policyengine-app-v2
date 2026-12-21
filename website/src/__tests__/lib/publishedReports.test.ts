@@ -12,6 +12,7 @@ import {
   listingAnswer,
   publishedReportCard,
   UK_REPORT_ID,
+  US_REPORT_ID,
 } from "../helpers/publishedReports";
 
 const UK_CARD = publishedReportCard({
@@ -22,14 +23,22 @@ const UK_CARD = publishedReportCard({
 });
 
 type ListingRequest = Parameters<typeof websitePublicApi.fetchFromServer>[0];
+type ListingOptions = Parameters<typeof websitePublicApi.fetchFromServer>[1];
 const countryOf = (request: ListingRequest) =>
   request.query?.get("country_id") ?? "";
 
 /** Answers each country's read with `answers[country]`. */
-function answerByCountry(answers: Record<string, () => Promise<Response>>) {
+function answerByCountry(
+  answers: Record<
+    string,
+    (request: ListingRequest, options: ListingOptions) => Promise<Response>
+  >,
+) {
   return vi
     .spyOn(websitePublicApi, "fetchFromServer")
-    .mockImplementation((request) => answers[countryOf(request)]());
+    .mockImplementation((request, options) =>
+      answers[countryOf(request)](request, options),
+    );
 }
 
 const logged = () =>
@@ -41,10 +50,11 @@ describe("readPublishedReports", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  test("given both countries' reports then it reads each country's newest 500 once, kept 5 minutes, waiting at most 10 seconds", async () => {
+  test("given both countries' reports then it reads each country's newest 500 once, kept 5 minutes, waiting at most 10 seconds in all", async () => {
     // Given
     const fetchFromServer = answerByCountry({
       us: async () => listingAnswer([publishedReportCard()]),
@@ -68,10 +78,70 @@ describe("readPublishedReports", () => {
         "GET",
         "/v2/published-reports",
         `country_id=${country}&limit=500`,
-        { next: { revalidate: 300 }, timeoutMilliseconds: 10_000 },
+        {
+          next: { revalidate: 300 },
+          timeoutMilliseconds: 10_000,
+          // Ends the read, the server credential's request included.
+          signal: expect.any(AbortSignal),
+        },
       ]),
     );
     expect(logged()).toEqual([]);
+  });
+
+  test("given a read that takes longer than 10 seconds in all then it stops, and that country adds no card", async () => {
+    // Given
+    vi.useFakeTimers();
+    answerByCountry({
+      us: (request, options) =>
+        new Promise<Response>((_resolve, reject) =>
+          options?.signal?.addEventListener("abort", () =>
+            reject(options.signal?.reason),
+          ),
+        ),
+      uk: async () => listingAnswer([UK_CARD]),
+    });
+
+    // When
+    const reading = readPublishedReports();
+    await vi.advanceTimersByTimeAsync(10_000);
+    const cards = await reading;
+
+    // Then
+    expect(cards).toEqual([UK_CARD]);
+    expect(logged()).toEqual([expect.stringMatching(/\bus\b.*10 seconds/)]);
+  });
+
+  test("given a card API v2 gives without its address then only that card is left out, and the log names it", async () => {
+    // Given
+    const unreadable = {
+      ...publishedReportCard(),
+      id: "c9d1e2f3-0000-4000-8000-000000000001",
+      slug: undefined,
+    };
+    answerByCountry({
+      us: async () =>
+        Response.json({
+          status: "ok",
+          message: null,
+          result: {
+            items: [unreadable, publishedReportCard()],
+            offset: 0,
+            limit: 500,
+            has_more: false,
+          },
+        }),
+      uk: async () => listingAnswer([UK_CARD]),
+    });
+
+    // When
+    const cards = await readPublishedReports();
+
+    // Then
+    expect(cards).toEqual([publishedReportCard(), UK_CARD]);
+    expect(logged()).toEqual([
+      expect.stringMatching(/\bus\b.*c9d1e2f3-0000-4000-8000-000000000001/),
+    ]);
   });
 
   test("given a country with more than 500 reports then its newest 500 are kept, and the log says the rest have no card", async () => {
@@ -141,21 +211,6 @@ describe("readPublishedReports", () => {
     [
       "a body without the page's items",
       async () => Response.json({ status: "ok", message: null, result: {} }),
-      /not .*page/,
-    ],
-    [
-      "a card without its address",
-      async () =>
-        Response.json({
-          status: "ok",
-          message: null,
-          result: {
-            items: [{ ...publishedReportCard(), slug: undefined }],
-            offset: 0,
-            limit: 500,
-            has_more: false,
-          },
-        }),
       /not .*page/,
     ],
   ])(
@@ -262,11 +317,12 @@ describe("publishedReportItems", () => {
     expect(logged()).toEqual([expect.stringContaining(postAddress)]);
   });
 
-  test("given a card without a title then it has no item", () => {
+  test("given a card without a title then it has no item, and the log names it", () => {
     // When
     const items = publishedReportItems([publishedReportCard({ title: null })]);
 
     // Then
     expect(items).toEqual([]);
+    expect(logged()).toEqual([expect.stringContaining(US_REPORT_ID)]);
   });
 });

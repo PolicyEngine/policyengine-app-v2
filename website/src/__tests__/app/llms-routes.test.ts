@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 
 import * as fullRoute from "@/app/llms-full.txt/route";
 import * as recentRoute from "@/app/llms-recent.txt/route";
@@ -24,6 +24,13 @@ import {
   postUrl,
   type LlmsFileName,
 } from "@/lib/llmsTxt";
+
+// The sitemap also lists the reports published on API v2, which these tests
+// leave out: they never send a request, whatever this machine's settings name.
+vi.mock("@/lib/publishedReports", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/publishedReports")>()),
+  readPublishedReports: async () => [],
+}));
 
 const ROUTES: Record<LlmsFileName, { GET: () => Response; dynamic: string }> = {
   "llms.txt": indexRoute,
