@@ -64,6 +64,20 @@ describe('DistrictImpactCard', () => {
     expect(screen.getByRole('img', { name: 'hex district map' })).toBeVisible();
     expect(screen.getByText('Biggest gains (absolute)')).toBeVisible();
   });
+
+  test('given a phone then the map type and the view are rows of their own, their options sharing each row', () => {
+    // When
+    render(<DistrictImpactCard output={output as any} />);
+
+    // Then
+    const mapType = screen.getByRole('tab', { name: 'Hex grid' }).closest('[role=tablist]')!;
+    const row = mapType.parentElement!.parentElement!;
+    expect(row).toHaveClass(
+      'tw:max-sm:flex-col',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:flex',
+      'tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1'
+    );
+  });
 });
 
 describe('DistrictImpactCard with a small state reform', () => {

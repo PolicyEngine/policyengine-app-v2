@@ -115,6 +115,30 @@ describe('UKLocalAreaMaps', () => {
     expect(await screen.findByRole('img', { name: MAP_LEGEND_NAME })).toBeInTheDocument();
   });
 
+  test('given a phone then each choice is a row of its own, and finding an area shares a row with the download', async () => {
+    // When
+    render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
+
+    // Then
+    const areaKind = screen.getByRole('tab', { name: 'Constituencies' }).closest('[role=tablist]')!;
+    const row = areaKind.parentElement!.parentElement!.parentElement!;
+    expect(row).toHaveClass(
+      'tw:max-sm:flex-col',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:flex',
+      'tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1'
+    );
+    expect(areaKind.parentElement!.parentElement).toHaveClass('tw:max-sm:flex-col');
+    const mode = screen.getByRole('tab', { name: 'Absolute' }).closest('[role=tablist]')!;
+    expect(mode.parentElement!.parentElement).toHaveClass(
+      'tw:max-sm:col-span-2',
+      'tw:max-sm:order-first'
+    );
+    expect(mode.parentElement!.parentElement!.parentElement).toHaveClass(
+      'tw:max-sm:grid',
+      'tw:max-sm:grid-cols-[1fr_auto]'
+    );
+  });
+
   test('given local authorities chosen then it shows the local authority map', async () => {
     const user = userEvent.setup();
     render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
