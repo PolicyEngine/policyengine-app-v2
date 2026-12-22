@@ -121,14 +121,15 @@ function keyPlaces() {
 }
 
 describe('WinnersLosersIncomeDecileSubPage on a phone', () => {
+  beforeEach(() => {
+    mockScreenWidth(SCREEN_WIDTHS.PHONE);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   test('given a phone then the key is two columns, gains then losses (audit 52, visual review)', () => {
-    // Given
-    mockScreenWidth(SCREEN_WIDTHS.PHONE);
-
     // When
     render(<WinnersLosersIncomeDecileSubPage output={REPORT_4332_OUTPUT} />);
 
