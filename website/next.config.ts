@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { appZoneRewrites } from "./src/data/appZoneRoutes";
+import { appZoneApiRewrites, appZoneRewrites } from "./src/data/appZoneRoutes";
 import { policyEngineIconRewrites } from "./src/data/policyEngineIconRewrites";
 
 const nextConfig: NextConfig = {
@@ -246,6 +246,7 @@ const nextConfig: NextConfig = {
       beforeFiles: [
         ...policyEngineIconRewrites,
         ...appZoneRewrites,
+        ...appZoneApiRewrites,
         // PolicyEngine Belgium prototype (Vercel) — static demo over Microcosm-BE
         {
           source: "/be",

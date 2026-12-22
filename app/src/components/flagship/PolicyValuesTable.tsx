@@ -4,6 +4,8 @@ import { useSelector } from 'react-redux';
 import { intervalValueAt, type BillChange } from '@/api/billFeed';
 import { ListBlocks, ListText } from '@/components/flagship/ListChangeText';
 import ProvisionSkeleton from '@/components/flagship/ProvisionSkeleton';
+import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
+import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
 import { ErrorState } from '@/components/flagship/states';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
@@ -560,6 +562,7 @@ export default function PolicyValuesTable({
   const storeParameters = useSelector(selectParameters);
   const metadata: ParameterMetadataCollection = parameters ?? storeParameters ?? {};
   const headingId = useId();
+  const tableStyles = useReportTableStyles();
   // Dates as the country writes them: "Jan 1, 2026" in the US; in the UK,
   // the tax year ("2026-27") for a change from a year's start, else "1 Apr 2026".
   const dateText = (date: string) => changeDateLabel(date, countryId);
@@ -776,7 +779,9 @@ export default function PolicyValuesTable({
     : parameterNames(shownColumns).map(parameterGroup);
 
   const frame = (content: ReactNode) =>
-    title ? (
+    title && tableStyles.article ? (
+      <ReportFigure title={title}>{content}</ReportFigure>
+    ) : title ? (
       <section
         aria-labelledby={headingId}
         style={{
@@ -818,6 +823,11 @@ export default function PolicyValuesTable({
 
   if (status === 'error') {
     return frame(<ErrorState compact title="Could not load the parameters" onRetry={onRetry} />);
+  }
+  // App v3's own pages draw nothing until the changes are known. A published
+  // report's page says that its table is on its way.
+  if (status === 'loading' && groups.length === 0 && tableStyles.article) {
+    return frame(<ProvisionSkeleton count={3} />);
   }
   if (groups.length === 0) {
     return emptyText
@@ -1006,12 +1016,12 @@ export default function PolicyValuesTable({
     <th
       scope="row"
       rowSpan={rowSpan > 1 ? rowSpan : undefined}
-      style={{
+      style={tableStyles.rowName({
         ...bodyCell,
         paddingLeft: 0,
         textAlign: 'left',
         fontWeight: typography.fontWeight.normal,
-      }}
+      })}
     >
       <span
         title={group.breadcrumb}
@@ -1057,12 +1067,15 @@ export default function PolicyValuesTable({
   const dateCells = (period: Span | undefined, padding?: React.CSSProperties) =>
     dated && (
       <>
-        <td className={DATES_WIDE} style={{ ...bodyCell, ...padding, ...dateCell }}>
+        <td
+          className={DATES_WIDE}
+          style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell })}
+        >
           {period ? startText(period) : '—'}
         </td>
         <td
           className={DATES_WIDE}
-          style={{ ...bodyCell, ...padding, ...dateCell, paddingRight: 0 }}
+          style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell, paddingRight: 0 })}
         >
           {period ? endText(period.endDate) : '—'}
         </td>
@@ -1086,22 +1099,25 @@ export default function PolicyValuesTable({
           The values this bill sets. The estimates compare them with the law before the bill.
         </p>
       )}
-      <div style={{ overflowX: 'auto' }}>
+      <ReportTableScroll>
         <table
           aria-label={title ?? 'Parameters'}
-          style={{
+          style={tableStyles.table({
             width: '100%',
             borderCollapse: 'collapse',
             fontSize: typography.fontSize.sm,
             fontFamily: typography.fontFamily.primary,
-          }}
+          })}
         >
           <thead>
             <tr style={transparentRow}>
-              <th scope="col" style={{ ...headerCell, textAlign: 'left', paddingLeft: 0 }}>
+              <th
+                scope="col"
+                style={tableStyles.head({ ...headerCell, textAlign: 'left', paddingLeft: 0 })}
+              >
                 Change
               </th>
-              <th scope="col" className={WIDE_ONLY} style={valueHeaderCell}>
+              <th scope="col" className={WIDE_ONLY} style={tableStyles.head(valueHeaderCell)}>
                 {currentLawHeading}
               </th>
               {valueHeadings.map((heading, index) => (
@@ -1109,21 +1125,25 @@ export default function PolicyValuesTable({
                   key={index}
                   scope="col"
                   className={WIDE_ONLY}
-                  style={{
+                  style={tableStyles.head({
                     ...valueHeaderCell,
                     ...(heading.length > LONG_POLICY_HEADING ? longPolicyHeading : undefined),
                     ...(index === valueHeadings.length - 1 ? lastColumnPadding : undefined),
-                  }}
+                  })}
                 >
                   {heading}
                 </th>
               ))}
               {dated && (
                 <>
-                  <th scope="col" className={DATES_WIDE} style={headerCell}>
+                  <th scope="col" className={DATES_WIDE} style={tableStyles.head(headerCell)}>
                     Start
                   </th>
-                  <th scope="col" className={DATES_WIDE} style={{ ...headerCell, paddingRight: 0 }}>
+                  <th
+                    scope="col"
+                    className={DATES_WIDE}
+                    style={tableStyles.head({ ...headerCell, paddingRight: 0 })}
+                  >
                     End
                   </th>
                 </>
@@ -1131,16 +1151,22 @@ export default function PolicyValuesTable({
             </tr>
           </thead>
           <tbody>
-            {groups.map((group) =>
+            {groups.map((group, groupIndex) =>
               group.written ? (
                 <tr
                   key={group.key}
-                  style={{ ...transparentRow, borderTop: `1px solid ${colors.border.light}` }}
+                  style={tableStyles.row(groupIndex, {
+                    ...transparentRow,
+                    borderTop: `1px solid ${colors.border.light}`,
+                  })}
                 >
                   {nameCell(group, 1)}
                   <td
                     className={WIDE_ONLY}
-                    style={{ ...bodyCell, ...valueCell, color: colors.text.secondary }}
+                    style={{
+                      ...tableStyles.cell({ ...bodyCell, ...valueCell }),
+                      color: colors.text.secondary,
+                    }}
                   >
                     {group.written.before}
                   </td>
@@ -1149,8 +1175,7 @@ export default function PolicyValuesTable({
                       key={index}
                       className={WIDE_ONLY}
                       style={{
-                        ...bodyCell,
-                        ...valueCell,
+                        ...tableStyles.cell({ ...bodyCell, ...valueCell }),
                         color: colors.primary[700],
                         fontWeight: typography.fontWeight.semibold,
                       }}
@@ -1165,8 +1190,11 @@ export default function PolicyValuesTable({
                   <tr
                     key={`${group.key}-${rowIndex}`}
                     style={{
-                      ...transparentRow,
-                      borderTop: rowIndex === 0 ? `1px solid ${colors.border.light}` : undefined,
+                      // A parameter's dated rows share one stripe in an article.
+                      ...tableStyles.row(groupIndex, {
+                        ...transparentRow,
+                        borderTop: rowIndex === 0 ? `1px solid ${colors.border.light}` : undefined,
+                      }),
                       ...(rowIndex < group.rows.length - 1 ? fitRow : undefined),
                     }}
                   >
@@ -1174,10 +1202,12 @@ export default function PolicyValuesTable({
                     <td
                       className={WIDE_ONLY}
                       style={{
-                        ...bodyCell,
-                        ...rowPadding(rowIndex, group.rows.length, group.list),
-                        ...valueCell,
-                        ...(group.list ? listCell : undefined),
+                        ...tableStyles.cell({
+                          ...bodyCell,
+                          ...rowPadding(rowIndex, group.rows.length, group.list),
+                          ...valueCell,
+                          ...(group.list ? listCell : undefined),
+                        }),
                         ...plainValue,
                       }}
                     >
@@ -1188,11 +1218,13 @@ export default function PolicyValuesTable({
                         key={index}
                         className={WIDE_ONLY}
                         style={{
-                          ...bodyCell,
-                          ...rowPadding(rowIndex, group.rows.length, group.list),
-                          ...valueCell,
-                          ...(group.list ? listCell : undefined),
-                          ...(index === row.values.length - 1 ? lastColumnPadding : undefined),
+                          ...tableStyles.cell({
+                            ...bodyCell,
+                            ...rowPadding(rowIndex, group.rows.length, group.list),
+                            ...valueCell,
+                            ...(group.list ? listCell : undefined),
+                            ...(index === row.values.length - 1 ? lastColumnPadding : undefined),
+                          }),
                           ...(shownColumns[index].comparedWith ? plainValue : newValue),
                         }}
                       >
@@ -1206,7 +1238,7 @@ export default function PolicyValuesTable({
             )}
           </tbody>
         </table>
-      </div>
+      </ReportTableScroll>
     </>
   );
 }

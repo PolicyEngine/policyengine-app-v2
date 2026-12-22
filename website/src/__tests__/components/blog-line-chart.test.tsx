@@ -1,5 +1,5 @@
 import { cloneElement, type ReactElement } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 
 import {
@@ -109,6 +109,126 @@ describe("line chart rendering", () => {
       <BlogChart data={JSON.stringify({ ...SPEC, data: [] })} />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+const { data: LINE_DATA, markers: LINE_MARKERS, ...REST } = SPEC;
+const VIEWS_SPEC = {
+  ...REST,
+  select: { label: "Household", default: "couple" },
+  views: [
+    {
+      key: "single",
+      name: "Single pensioner",
+      data: LINE_DATA,
+      markers: LINE_MARKERS,
+    },
+    {
+      key: "couple",
+      name: "Pensioner couple, both aged 70",
+      data: LINE_DATA,
+      markers: [{ x: 13000, label: "Couple threshold" }],
+    },
+  ],
+};
+
+describe("line chart views", () => {
+  test("shows the default view, and the menu switches the data", () => {
+    render(<BlogChart data={JSON.stringify(VIEWS_SPEC)} />);
+    expect(screen.getByText("Couple threshold")).toBeInTheDocument();
+    expect(screen.queryByText("Personal Allowance")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Household"), {
+      target: { value: "single" },
+    });
+    expect(screen.getByText("Personal Allowance")).toBeInTheDocument();
+    expect(screen.queryByText("Couple threshold")).toBeNull();
+  });
+
+  test("rejects malformed views", () => {
+    const [single, couple] = VIEWS_SPEC.views;
+    const bad = [
+      { ...VIEWS_SPEC, select: undefined },
+      { ...VIEWS_SPEC, select: { label: " " } },
+      { ...VIEWS_SPEC, select: { label: "Household", default: "none" } },
+      { ...VIEWS_SPEC, views: [] },
+      { ...VIEWS_SPEC, views: [single, { ...couple, key: "single" }] },
+      { ...VIEWS_SPEC, views: [single, { ...couple, data: [] }] },
+      { ...VIEWS_SPEC, views: [single, { ...couple, markers: [{ x: 1 }] }] },
+      { ...VIEWS_SPEC, data: LINE_DATA },
+      { ...SPEC, select: { label: "Household" } },
+    ];
+    expect(parse(VIEWS_SPEC)?.type).toBe("line");
+    for (const spec of bad) expect(parse(spec)).toBeNull();
+  });
+});
+
+const MEASURES_SPEC = {
+  type: "line",
+  xKey: "x",
+  series: [{ key: "a", name: "Series A" }],
+  measureSelect: { label: "Show change as", default: "pct" },
+  measures: [
+    {
+      key: "pct",
+      name: "% of income",
+      yLabel: "Share of income",
+      format: { decimals: 0, suffix: "%" },
+    },
+    {
+      key: "gbp",
+      name: "£ a year",
+      yLabel: "Pounds a year",
+      format: { decimals: 0, prefix: "£" },
+    },
+  ],
+  data: [
+    { x: 0, a_pct: 4, a_gbp: 100 },
+    { x: 1, a_pct: 2, a_gbp: 100 },
+  ],
+};
+
+describe("line chart measures", () => {
+  test("shows the default unit, and the switch changes axis and values", () => {
+    render(<BlogChart data={JSON.stringify(MEASURES_SPEC)} />);
+    expect(screen.getByText("Share of income")).toBeInTheDocument();
+    expect(screen.getByText("4%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "£ a year" }));
+    expect(screen.getByText("Pounds a year")).toBeInTheDocument();
+    expect(screen.getByText("£100")).toBeInTheDocument();
+    expect(screen.queryByText("Share of income")).toBeNull();
+    expect(screen.queryByText("4%")).toBeNull();
+  });
+
+  test("the unit stays when the view changes", () => {
+    const { data, ...rest } = MEASURES_SPEC;
+    const spec = {
+      ...rest,
+      select: { label: "Household" },
+      views: [
+        { key: "one", name: "A single pensioner aged 70 or over", data },
+        { key: "two", name: "A pensioner couple aged 70 or over", data },
+      ],
+    };
+    render(<BlogChart data={JSON.stringify(spec)} />);
+    fireEvent.click(screen.getByRole("radio", { name: "£ a year" }));
+    fireEvent.change(screen.getByLabelText("Household"), {
+      target: { value: "two" },
+    });
+    expect(screen.getByText("Pounds a year")).toBeInTheDocument();
+  });
+
+  test("rejects malformed measures", () => {
+    const [pct, gbp] = MEASURES_SPEC.measures;
+    const bad = [
+      { ...MEASURES_SPEC, measureSelect: undefined },
+      { ...MEASURES_SPEC, measureSelect: { label: "Unit", default: "none" } },
+      { ...MEASURES_SPEC, measures: undefined },
+      { ...MEASURES_SPEC, measures: [] },
+      { ...MEASURES_SPEC, measures: [pct, { ...gbp, key: "pct" }] },
+      { ...MEASURES_SPEC, measures: [pct, { ...gbp, key: "eur" }] },
+    ];
+    expect(parse(MEASURES_SPEC)?.type).toBe("line");
+    for (const spec of bad) expect(parse(spec)).toBeNull();
   });
 });
 

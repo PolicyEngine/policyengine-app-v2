@@ -136,9 +136,9 @@ describe("getResearchItems", () => {
     expect(postSlugs).toEqual(getPostsSorted().map((post) => post.slug));
   });
 
-  test("includes exactly the apps marked for research without a Tools menu entry", () => {
+  test("includes exactly the apps marked for research", () => {
     const expectedApps = appsData
-      .filter((app) => app.displayWithResearch && !app.toolsMenu)
+      .filter((app) => app.displayWithResearch)
       .map((app) => `${app.countryId}/${app.slug}`)
       .sort();
     const listedApps = getResearchItems()

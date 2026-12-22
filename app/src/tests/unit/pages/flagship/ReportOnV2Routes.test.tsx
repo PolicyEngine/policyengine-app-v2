@@ -8,11 +8,14 @@ import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import {
+  holdFirstRequest,
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
+  type RouteHandler,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { STANDARD_DEDUCTION_JOINT } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
@@ -45,6 +48,7 @@ import {
 } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import {
   budgetWindowPageRoutes,
+  catalogWithCtc,
   CTC_AMOUNT,
   LEGACY_LOOKUP_PATH,
   reportPath,
@@ -1086,6 +1090,90 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     await userEvent.click(screen.getByRole('button', { name: /open modify reform/i }));
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+  });
+
+  /** A larger joint standard deduction, as the saved reform the report is compared with. */
+  const savedBaselinePolicy = () =>
+    jsonResponse(
+      v2ItemEnvelope({
+        ...V2_REFORM_POLICY,
+        id: V2_SAVED_BASELINE_POLICY_ID,
+        parameter_values: [
+          {
+            ...V2_REFORM_POLICY.parameter_values[0],
+            parameter_id: 'c0000000-0000-4000-8000-000000000002',
+            parameter_name: STANDARD_DEDUCTION_JOINT,
+            value: 32000,
+          },
+        ],
+      })
+    );
+
+  /** Opens a report compared with that reform, its policy answered by `baselinePolicy`, and renames it. */
+  async function renameReportComparedWith(baselinePolicy: RouteHandler) {
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      '/v2/model-catalog/parameters': catalogWithCtc,
+      [`/v2/policies/${V2_SAVED_BASELINE_POLICY_ID}`]: baselinePolicy,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2EconomyReport({
+              baseline_simulation: v2Simulation({ policy_id: V2_SAVED_BASELINE_POLICY_ID }),
+            })
+          )
+        ),
+    });
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+    await screen.findByRole('tab', { name: 'Validation' });
+    await renameInAdjustPanel();
+  }
+
+  async function renameInAdjustPanel() {
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
+    await screen.findByRole('button', { name: /^remove /i });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reform name' }), ' again');
+  }
+
+  test('given the baseline policy still loading then neither a recompute nor Build drops the comparison', async () => {
+    // Given: API v2 holds back the baseline policy
+    const held = holdFirstRequest({ first: savedBaselinePolicy, later: savedBaselinePolicy });
+
+    // When
+    await renameReportComparedWith(held.handler);
+
+    // Then
+    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+
+    // When: its values arrive, and the panel starts again with them
+    held.release();
+    await screen.findByText('Compared with Custom baseline policy');
+    await renameInAdjustPanel();
+
+    // Then
+    expect(screen.getByRole('button', { name: /recompute/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeEnabled();
+  });
+
+  test('given a named comparison whose policy cannot be read then a recompute stays off and the page offers to try again', async () => {
+    // Given: this browser's record of the run names the comparison
+    saveReportMeta(V2_ECONOMY_REPORT_ID, {
+      title: 'Larger credit',
+      sourceNote: '',
+      createdAt: '2026-12-01T12:00:00.000Z',
+      baseline: { reformId: 'rf-plan-b', policyId: V2_SAVED_BASELINE_POLICY_ID, label: 'Plan B' },
+    });
+
+    // When
+    await renameReportComparedWith(() => jsonResponse(v2ErrorBody('Unavailable'), 503));
+
+    // Then
+    expect(await screen.findByText('Could not load the baseline policy')).toBeInTheDocument();
+    expect(screen.getByText('Compared with Plan B')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByText(/the baseline policy could not be loaded/i)).toBeInTheDocument();
   });
 
   test("given a saved report whose row keeps a copy of the changes then the page's changes come from the reform policy", async () => {

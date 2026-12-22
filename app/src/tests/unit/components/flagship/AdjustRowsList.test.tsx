@@ -370,6 +370,30 @@ describe('Adjust panel rows for a list of names, by label', () => {
     ]);
   });
 
+  test.each([
+    ['another order', ['tanf', 'is_tanf_non_cash_eligible', 'ssi']],
+    ['a name twice', [...SNAP_PROGRAMS, 'ssi']],
+  ])(
+    "given the report's only list starts after its year, with %s, then a name unticked and ticked again leaves that list as it was",
+    async (_difference, laterList) => {
+      const user = userEvent.setup();
+      seedSnap({ '2009-01-01': SNAP_PROGRAMS });
+      // In 2026, the report's year, the list is still current law's.
+      const from2027: RunReportProvision = {
+        ...NO_BBCE,
+        value: SNAP_PROGRAMS,
+        intervals: [{ startDate: '2027-01-01', endDate: '2100-12-31', value: laterList }],
+      };
+      render(<SentHarness provision={from2027} />);
+
+      const ssi = screen.getByRole('checkbox', { name: 'SSI' });
+      await user.click(ssi);
+      await user.click(ssi);
+
+      expect(JSON.parse(screen.getByTestId('sent').textContent!)).toEqual(from2027.intervals);
+    }
+  );
+
   test('given a name unticked then the run removes it from each list current law takes from the report year', async () => {
     const user = userEvent.setup();
     // Current law gains a state program in 2028.
