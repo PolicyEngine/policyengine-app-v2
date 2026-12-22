@@ -114,7 +114,10 @@ export function PolicyBrowserView({
           ))}
         </div>
       ) : (
-        <div ref={contentRef} style={{ scrollMarginTop: spacing.lg }}>
+        // The tree shows only in Build's tree panel, whose close button sits
+        // in its 48px top padding: a folder opened from far down stops with
+        // the panel's top, and that button, in view.
+        <div ref={contentRef} style={{ scrollMarginTop: spacing['4xl'] }}>
           <nav aria-label="Policy tree location" style={{ marginBottom: spacing.xs }}>
             <ol
               style={{

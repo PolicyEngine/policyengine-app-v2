@@ -85,7 +85,7 @@ const menuArrow: React.CSSProperties = {
 function MenuWithArrow({
   grow = false,
   ...menu
-}: React.SelectHTMLAttributes<HTMLSelectElement> & { grow?: boolean }) {
+}: Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'style'> & { grow?: boolean }) {
   return (
     <span style={{ position: 'relative', display: 'inline-flex', flex: grow ? 1 : undefined }}>
       <select {...menu} style={selectStyle} />
