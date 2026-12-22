@@ -139,6 +139,18 @@ describe('UKLocalAreaMaps', () => {
     );
   });
 
+  test("given a phone then its three controls keep their height on wider screens, as the US districts card's (visual review)", async () => {
+    // When
+    render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
+
+    // Then: the row holding the map type, the area kind and the change shown
+    const areaKind = screen.getByRole('tab', { name: 'Constituencies' }).closest('[role=tablist]')!;
+    const row = areaKind.parentElement!.parentElement!.parentElement!;
+    expect(row).toContainElement(screen.getByRole('tab', { name: 'Hex grid' }));
+    expect(row).toContainElement(screen.getByRole('tab', { name: 'Absolute' }));
+    expect(row).toHaveClass('tw:max-sm:[&_[data-slot=segmented-control]]:h-7!');
+  });
+
   test('given local authorities chosen then it shows the local authority map', async () => {
     const user = userEvent.setup();
     render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
