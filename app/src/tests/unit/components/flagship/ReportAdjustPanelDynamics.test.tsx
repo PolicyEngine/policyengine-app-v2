@@ -270,6 +270,16 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(modelAssumptions).toHaveStyle({ borderBottom: border });
   });
 
+  test('given the Model assumptions heading then its resting background is a class, so its hover background shows (found by E9 · 3)', async () => {
+    // When
+    await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // Then: an inline background would override the hover class
+    const heading = screen.getByRole('button', { name: 'Collapse model assumptions' });
+    expect(heading).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+    expect(heading.style.background).toBe('');
+  });
+
   test('given the rows still loading then Adjust parameters and Model assumptions each draw the border under their placeholders', async () => {
     // Given
     mockModelAssumptions.loading = true;
