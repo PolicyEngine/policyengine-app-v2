@@ -1432,8 +1432,8 @@ function HouseholdCard({
                 disabled={running || openingNow}
                 suggestedVariables={suggestedVariables}
                 onVariablePickerOpen={(entity) => trackHouseholdPickerOpened({ countryId, entity })}
-                onVariableAdd={({ variable, source, entity }) =>
-                  trackHouseholdVariableAdded({ countryId, variable, source, entity })
+                onVariableAdd={({ source, entity }) =>
+                  trackHouseholdVariableAdded({ countryId, source, entity })
                 }
               />
               {calculateBar}

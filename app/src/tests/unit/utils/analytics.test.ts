@@ -72,17 +72,15 @@ describe('analytics', () => {
     expect(gtag.mock.calls[0][2]).toMatchObject({ success: false, error_category: 'timeout' });
   });
 
-  test('given a variable added then the model name, source and entity are sent', () => {
+  test('given a variable added then the source and entity are sent, not which input', () => {
     trackHouseholdVariableAdded({
       countryId: 'us',
-      variable: 'pre_subsidy_rent',
       source: 'search',
       entity: 'group',
     });
 
     expect(gtag).toHaveBeenCalledWith('event', 'household_variable_added', {
       country_id: 'us',
-      variable: 'pre_subsidy_rent',
       source: 'search',
       entity: 'group',
     });

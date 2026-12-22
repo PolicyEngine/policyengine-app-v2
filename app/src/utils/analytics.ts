@@ -19,7 +19,7 @@
  * | household_calculation_retried | "Try again" on a failed household         | country_id |
  * | household_output_viewed       | A household output tab is opened          | country_id, tab (summary, net_income, varying_earnings, marginal_tax_rates) |
  * | household_picker_opened       | The household variable picker opens       | country_id, entity (person, group) |
- * | household_variable_added      | An input is added from the picker         | country_id, variable (model variable name), source (featured, related, topic, search), entity (person, group) |
+ * | household_variable_added      | An input is added from the picker         | country_id, source (featured, related, topic, search), entity (person, group); never which input |
  * | report_tab_viewed             | A report section tab is opened            | country_id, tab, region_kind |
  * | report_adjusted               | "Recompute" in the report's adjust panel  | country_id, region_kind, values_changed, years_changed, region_changed, provisions_removed, renamed |
  * | local_area_map_toggled        | A UK report's local area map is switched  | country_id, area (constituencies, local_authorities) |
@@ -203,16 +203,14 @@ export function trackHouseholdPickerOpened(params: {
   trackEvent('household_picker_opened', { country_id: params.countryId, entity: params.entity });
 }
 
-/** Fires when the reader adds an input to a household; `variable` is a model variable name */
+/** Fires when the reader adds an input to a household; never says which input */
 export function trackHouseholdVariableAdded(params: {
   countryId: string;
-  variable: string;
   source: HouseholdVariableSource;
   entity: HouseholdEntityKind;
 }) {
   trackEvent('household_variable_added', {
     country_id: params.countryId,
-    variable: params.variable,
     source: params.source,
     entity: params.entity,
   });
