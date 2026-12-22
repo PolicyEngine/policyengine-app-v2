@@ -946,10 +946,12 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                     type="button"
                     aria-pressed={chosen}
                     onClick={() => setFocusedPath(member.path)}
-                    className="tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-h-10"
+                    // Its border colour is a class, as an inline one would override the hover class.
+                    className={`tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-h-10 ${chosen ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
                     style={{
                       padding: `2px ${spacing.sm}`,
-                      border: `1px solid ${chosen ? colors.primary[500] : colors.border.light}`,
+                      borderWidth: 1,
+                      borderStyle: 'solid',
                       borderRadius: 999,
                       background: chosen ? colors.primary[50] : colors.background.primary,
                       fontSize: typography.fontSize.xs,

@@ -149,14 +149,16 @@ function AreaFinder({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="tw:hover:border-border-medium"
+          // Its border colour is a class, as an inline one would override the hover class.
+          className="tw:border-border-light tw:hover:border-border-medium"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: spacing.xs,
             height: 28,
             padding: `0 ${spacing.sm}`,
-            border: `1px solid ${colors.border.light}`,
+            borderWidth: 1,
+            borderStyle: 'solid',
             borderRadius: spacing.radius.element,
             background: colors.background.primary,
             color: colors.text.secondary,

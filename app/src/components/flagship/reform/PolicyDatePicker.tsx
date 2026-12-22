@@ -66,7 +66,6 @@ const navButton: React.CSSProperties = {
   height: 28,
   border: 'none',
   borderRadius: spacing.radius.element,
-  background: 'transparent',
   color: colors.text.secondary,
 };
 
@@ -128,14 +127,16 @@ export default function PolicyDatePicker({
           aria-label={`${label}: ${formatPolicyDate(value, countryId)}`}
           // Its height a class, so a row of taller boxes can match it.
           data-slot="date-picker"
-          className="tw:h-9 tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500"
+          // Resting colours are classes, as inline ones would override the hover class.
+          className={`tw:h-9 tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 ${open ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: spacing.sm,
             width: '100%',
             padding: `0 ${spacing.md}`,
-            border: `1px solid ${open ? colors.primary[500] : colors.border.light}`,
+            borderWidth: 1,
+            borderStyle: 'solid',
             borderRadius: spacing.radius.container,
             background: colors.background.primary,
             fontSize: typography.fontSize.sm,
@@ -163,7 +164,7 @@ export default function PolicyDatePicker({
             aria-label="Previous month"
             disabled={!canBack}
             onClick={() => setView((current) => current.subtract(1, 'month'))}
-            className="tw:cursor-pointer tw:hover:bg-gray-100 tw:disabled:cursor-default tw:disabled:opacity-30"
+            className="tw:cursor-pointer tw:bg-transparent tw:enabled:hover:bg-gray-100 tw:disabled:cursor-default tw:disabled:opacity-30"
             style={navButton}
           >
             <IconChevronLeft size={16} />
@@ -197,7 +198,7 @@ export default function PolicyDatePicker({
             aria-label="Next month"
             disabled={!canForward}
             onClick={() => setView((current) => current.add(1, 'month'))}
-            className="tw:cursor-pointer tw:hover:bg-gray-100 tw:disabled:cursor-default tw:disabled:opacity-30"
+            className="tw:cursor-pointer tw:bg-transparent tw:enabled:hover:bg-gray-100 tw:disabled:cursor-default tw:disabled:opacity-30"
             style={navButton}
           >
             <IconChevronRight size={16} />
@@ -238,13 +239,17 @@ export default function PolicyDatePicker({
                   aria-label={dayLabel(day, countryId, { long: true })}
                   aria-pressed={selected}
                   onClick={() => choose(iso)}
-                  className={selected ? undefined : 'tw:cursor-pointer tw:hover:bg-primary-100'}
+                  className={
+                    selected
+                      ? undefined
+                      : 'tw:cursor-pointer tw:bg-transparent tw:enabled:hover:bg-primary-100'
+                  }
                   style={{
                     width: '100%',
                     height: 32,
                     border: isEnd && !selected ? `1px solid ${colors.primary[500]}` : 'none',
                     borderRadius: spacing.radius.element,
-                    background: selected ? colors.primary[600] : 'transparent',
+                    background: selected ? colors.primary[600] : undefined,
                     fontSize: typography.fontSize.sm,
                     fontWeight: selected || isEnd ? typography.fontWeight.semibold : undefined,
                     fontFamily: typography.fontFamily.primary,
@@ -284,10 +289,11 @@ export default function PolicyDatePicker({
                   type="button"
                   aria-pressed={chosen}
                   onClick={() => choose(preset.value)}
-                  className="tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500"
+                  className={`tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 ${chosen ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
                   style={{
                     padding: `2px ${spacing.sm}`,
-                    border: `1px solid ${chosen ? colors.primary[500] : colors.border.light}`,
+                    borderWidth: 1,
+                    borderStyle: 'solid',
                     borderRadius: 999,
                     background: chosen ? colors.primary[50] : colors.background.primary,
                     fontSize: typography.fontSize.xs,
