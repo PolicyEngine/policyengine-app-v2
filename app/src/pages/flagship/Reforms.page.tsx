@@ -107,7 +107,9 @@ const filterControl: React.CSSProperties = {
   gap: spacing.xs,
   height: 36,
   padding: `0 ${spacing.md}`,
-  border: `1px solid ${colors.border.light}`,
+  // The colour is a class on each control, as an inline one would override its hover class.
+  borderWidth: 1,
+  borderStyle: 'solid',
   borderRadius: spacing.radius.container,
   background: colors.background.primary,
   fontSize: typography.fontSize.sm,
@@ -1143,7 +1145,7 @@ export default function ReformsPage() {
         <div className="tw:@container">
           <div style={{ ...CARD_GRID_STYLE, alignItems: 'center' }}>
             <div
-              className="tw:min-w-0 tw:@min-[612px]:col-span-2 tw:max-sm:min-h-10"
+              className="tw:min-w-0 tw:border-border-light tw:@min-[612px]:col-span-2 tw:max-sm:min-h-10"
               style={filterControl}
             >
               <IconSearch size={14} color={colors.text.secondary} />

@@ -816,7 +816,8 @@ export default function ValueGrid({
                       type="button"
                       onClick={() => onFocus(member.path)}
                       aria-pressed={focused}
-                      className="tw:cursor-pointer tw:hover:text-primary-700"
+                      // Its colour is a class, as an inline one would override the hover class.
+                      className={`tw:cursor-pointer ${focused ? 'tw:text-primary-700' : 'tw:text-text-primary tw:hover:text-primary-700'}`}
                       style={{
                         padding: 0,
                         border: 'none',
@@ -826,7 +827,6 @@ export default function ValueGrid({
                         fontWeight: focused
                           ? typography.fontWeight.semibold
                           : typography.fontWeight.normal,
-                        color: focused ? colors.primary[700] : colors.text.primary,
                       }}
                     >
                       {member.label}

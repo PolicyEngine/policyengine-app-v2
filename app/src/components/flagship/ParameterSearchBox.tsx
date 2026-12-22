@@ -178,7 +178,9 @@ const controlShell: React.CSSProperties = {
   alignItems: 'center',
   gap: spacing.xs,
   padding: `0 ${spacing.md}`,
-  border: `1px solid ${colors.border.light}`,
+  // The colour is a class on each control, as an inline one would override its hover class.
+  borderWidth: 1,
+  borderStyle: 'solid',
   borderRadius: spacing.radius.container,
   background: colors.background.primary,
   fontSize: typography.fontSize.sm,
@@ -691,7 +693,7 @@ export default function ParameterSearchBox({
             the words fit on one line from a 390px screen. */}
         {contributedFilter && (
           <div
-            className="tw:gap-xs tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs"
+            className="tw:gap-xs tw:border-border-light tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs"
             style={{ ...controlShell, padding: undefined, gap: undefined, minWidth: 0 }}
           >
             <label
