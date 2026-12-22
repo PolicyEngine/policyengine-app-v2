@@ -65,6 +65,10 @@ const WITH_NEWER_RESULTS = {
 
 /** The setting that shows the page's picture on its research card only. */
 const CARD_ONLY = 'Show the picture only on the research card';
+/** The section that holds the page's cover image, its attribution and that setting. */
+const COVER_IMAGE = 'Cover image';
+/** The field that attributes the cover image (was "Picture credit"). */
+const IMAGE_ATTRIBUTION = 'Image attribution';
 
 describe('PublishReportPage', () => {
   afterEach(() => {
@@ -287,10 +291,11 @@ describe('PublishReportPage', () => {
       );
     });
 
-    test('given a picture credit and the picture shown only on the research card then "Publish" sends both', async () => {
+    test('given an image attribution and the picture shown only on the research card then "Publish" sends both', async () => {
       const { sent } = await openForm();
       await writeWhatIsNeeded();
-      await write('Picture credit', '  Photo by the Library of Congress  ');
+      await press(COVER_IMAGE);
+      await write(IMAGE_ATTRIBUTION, '  Photo by the Library of Congress  ');
       await userEvent.click(screen.getByLabelText(CARD_ONLY));
       await press('Publish');
 
@@ -304,7 +309,7 @@ describe('PublishReportPage', () => {
           }),
         },
       ]);
-      expect(field('Picture credit')).toHaveAttribute('maxLength', '300');
+      expect(field(IMAGE_ATTRIBUTION)).toHaveAttribute('maxLength', '300');
     });
 
     test('given two authors then they are sent in the order they were chosen, and offered by last name', async () => {
@@ -449,6 +454,36 @@ describe('PublishReportPage', () => {
       );
       expect(authors.getByText('1 chosen')).toBeInTheDocument();
     });
+
+    test('given the settings then the cover image is a closed section like the authors and tags, which opens on the image attribution and the research-card setting', async () => {
+      await openForm();
+
+      const section = screen.getByRole('region', { name: COVER_IMAGE });
+      expect(within(section).getByRole('button', { name: COVER_IMAGE })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+      expect(chevron(COVER_IMAGE)).toHaveClass('tabler-icon-chevron-right');
+      expect(button(COVER_IMAGE)).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-200');
+      expect(screen.queryByLabelText(IMAGE_ATTRIBUTION)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Picture credit')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(CARD_ONLY)).not.toBeInTheDocument();
+      // It follows the tags, among the sections between rules.
+      expect(
+        screen.getByRole('region', { name: 'Tags' }).compareDocumentPosition(section) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+
+      await press(COVER_IMAGE);
+      expect(button(COVER_IMAGE)).toHaveAttribute('aria-expanded', 'true');
+      expect(chevron(COVER_IMAGE)).toHaveClass('tabler-icon-chevron-down');
+      expect(within(section).getByLabelText(IMAGE_ATTRIBUTION)).toHaveAttribute('maxLength', '300');
+      expect(within(section).getByLabelText(CARD_ONLY)).not.toBeChecked();
+
+      await press(COVER_IMAGE);
+      expect(button(COVER_IMAGE)).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByLabelText(IMAGE_ATTRIBUTION)).not.toBeInTheDocument();
+    });
   });
 
   describe('a report that can’t be published yet', () => {
@@ -520,17 +555,18 @@ describe('PublishReportPage', () => {
       expect(button('Save')).toBeDisabled();
     });
 
-    test('given its picture credit emptied and the setting turned off then "Save" sends the credit as null and the setting', async () => {
+    test('given its image attribution emptied and the setting turned off then "Save" sends the attribution as null and the setting', async () => {
       const { sent } = await openForm({
         publication: publicationItem({
           image_credit: 'Photo by the Library of Congress',
           hide_header_image: true,
         }),
       });
-      expect(field('Picture credit')).toHaveValue('Photo by the Library of Congress');
+      await press(COVER_IMAGE);
+      expect(field(IMAGE_ATTRIBUTION)).toHaveValue('Photo by the Library of Congress');
       expect(screen.getByLabelText(CARD_ONLY)).toBeChecked();
 
-      await userEvent.clear(field('Picture credit'));
+      await userEvent.clear(field(IMAGE_ATTRIBUTION));
       await userEvent.click(screen.getByLabelText(CARD_ONLY));
       await press('Save');
 
