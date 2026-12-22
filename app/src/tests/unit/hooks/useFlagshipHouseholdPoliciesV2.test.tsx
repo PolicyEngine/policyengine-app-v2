@@ -157,7 +157,7 @@ describe('useFlagshipHouseholdPolicies with V3_API_ROUTES at v2', () => {
     expect(result.current.isLoading).toBe(false);
 
     // When
-    await act(() => result.current.retry());
+    await act(() => result.current.retry!());
 
     // Then
     await waitFor(() => expect(result.current.policies).toHaveLength(2));
@@ -175,7 +175,7 @@ describe('useFlagshipHouseholdPolicies with V3_API_ROUTES at v2', () => {
     expect(result.current.isLoading).toBe(false);
 
     // When
-    await act(() => result.current.retry());
+    await act(() => result.current.retry!());
 
     // Then
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -229,14 +229,14 @@ describe('useFlagshipHouseholdPolicies with V3_API_ROUTES at v2', () => {
     );
 
     // When
-    await act(() => result.current.retry());
+    await act(() => result.current.retry!());
 
     // Then
     await waitFor(() => expect(result.current.policies).toHaveLength(1));
     expect(result.current.error).toBeNull();
   });
 
-  test("given an API v1 report's policy that sets a parameter the catalog lacks then it is withheld and the error names both", async () => {
+  test("given an API v1 report's policy that sets a parameter the catalog lacks then it is withheld and the error names both, with nothing to try again", async () => {
     // Given
     fetchStub = stubPublicApiFetch({
       ...apiV1ReportHouseholdRoutes(),
@@ -266,5 +266,6 @@ describe('useFlagshipHouseholdPolicies with V3_API_ROUTES at v2', () => {
     );
     expect(result.current.policies.map(({ id }) => id)).toEqual([BASELINE_POLICY_ID]);
     expect(result.current.isLoading).toBe(false);
+    expect(result.current.retry).toBeUndefined();
   });
 });

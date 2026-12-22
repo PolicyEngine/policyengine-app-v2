@@ -443,8 +443,8 @@ interface HouseholdPolicies {
    * could not be loaded; null while nothing has failed.
    */
   error: Error | null;
-  /** Asks again for whatever failed. */
-  retry: () => Promise<unknown>;
+  /** Asks again for whatever failed; undefined when asking again can't help. */
+  retry?: () => Promise<unknown>;
 }
 
 /** An API v1 report's policies with V3_API_ROUTES at 'v1': as before v3 loaded parameters on demand. */
@@ -515,7 +515,8 @@ function useV1ReportPoliciesOnApiV2Catalog({
     /** Waiting for a policy, or for the parameters the policies set. */
     isLoading: enabled && !error && policies.length < uniqueIds.length,
     error,
-    retry,
+    // Another read can't bring back a parameter the model no longer has.
+    retry: error && failedPolicyIds.length === 0 ? undefined : retry,
   };
 }
 
