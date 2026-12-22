@@ -158,7 +158,9 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     // Then
     const changes = await screen.findByRole('table', { name: 'Policy changes' });
     expect(within(changes).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-    expect(within(changes).getByText('$20,000')).toBeInTheDocument();
+    expect(
+      within(changes).getAllByRole('row', { name: /^Standard deduction .*\$15,000 → \$20,000/ })
+    ).not.toHaveLength(0);
     expect(screen.queryByText('Could not load the reform policy')).not.toBeInTheDocument();
     expect(
       screen.getByText(/stored results are shown as they were calculated/i)
@@ -176,7 +178,12 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     expect(screen.getByText(/the model no longer has/i)).toHaveTextContent(REMOVED_US_PARAMETER);
 
     // When
-    await user.click(screen.getByRole('button', { name: `Remove ${REMOVED_US_PARAMETER}` }));
+    // The row is named by its path, capitalized as a breadcrumb is.
+    await user.click(
+      screen.getByRole('button', {
+        name: (name) => name.toLowerCase() === `remove ${REMOVED_US_PARAMETER}`.toLowerCase(),
+      })
+    );
 
     // Then
     expect(screen.getByRole('button', { name: 'Recompute' })).toBeEnabled();
