@@ -1233,6 +1233,13 @@ describe("the dashboard's name", () => {
           metadataContext("us"),
         ),
     ],
+    [
+      "/api/metadata/v2/parameters/children",
+      () =>
+        readCatalog("parameters/children?country_id=us&parent_path=gov", {
+          referer: DASHBOARD_PAGE,
+        }),
+    ],
   ])(
     "given a dashboard's page calls %s then every request to the back end names the dashboard",
     async (_route, callRoute) => {
