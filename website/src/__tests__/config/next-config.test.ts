@@ -88,6 +88,8 @@ describe("nextConfig rewrites", () => {
       "/api/policyengine/v2/:resource(policies|dynamics|households|reports)/:id",
       "/api/policyengine/v2/model-catalog",
       "/api/policyengine/v2/model-catalog/:part(parameters|variables|dynamic-parameters)",
+      // The picture on its card, on the research page, and on its page.
+      "/api/policyengine/v2/published-reports/:id/image",
     ];
 
     expect(appZoneApiRewrites).toEqual([
@@ -100,6 +102,7 @@ describe("nextConfig rewrites", () => {
         source: reads[2],
         destination: `${app}/api/policyengine/v2/model-catalog/:part`,
       },
+      { source: reads[3], destination: `${app}${reads[3]}` },
     ]);
     const beforeFiles = await getBeforeFileRewrites();
     expect(
