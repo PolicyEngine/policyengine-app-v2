@@ -483,7 +483,9 @@ const NO_POLICY_IDS: string[] = [];
  * API v1 as the report's page reads it (useV3Policies, under the same
  * query key), with the parameters it sets then loaded from API v2's
  * catalog. A policy that cannot be read, or whose parameters fail to
- * load, is named in the error.
+ * load, is named in the error. So is one that sets a parameter the catalog
+ * lacks, which is held back: a variation sends the policy's parameters, and
+ * the model would refuse them.
  */
 function useV1ReportPoliciesOnApiV2Catalog({
   countryId,
@@ -491,17 +493,28 @@ function useV1ReportPoliciesOnApiV2Catalog({
   enabled,
 }: HouseholdPoliciesArgs): HouseholdPolicies {
   const uniqueIds = useMemo(() => [...new Set(policyIds)], [policyIds]);
-  const { policies, failedPolicyIds, retry } = useV3Policies(
+  const { policies, failedPolicyIds, catalogMissingParameters, retry } = useV3Policies(
     countryId,
     enabled ? uniqueIds : NO_POLICY_IDS,
     enabled
   );
-  const failed = failedPolicyIds.length > 0;
+  const unusable = policies.filter((policy) =>
+    policy.parameters?.some(({ name }) => catalogMissingParameters.includes(name))
+  );
+  const error =
+    failedPolicyIds.length > 0
+      ? new Error(`Could not load policy ${failedPolicyIds.join(', ')}`)
+      : unusable.length > 0
+        ? new Error(
+            `Policy ${unusable.map(({ id }) => id).join(', ')} sets parameters the model no longer has: ${catalogMissingParameters.join(', ')}`
+          )
+        : null;
   return {
-    policies,
+    policies:
+      unusable.length > 0 ? policies.filter((policy) => !unusable.includes(policy)) : policies,
     /** Waiting for a policy, or for the parameters the policies set. */
-    isLoading: enabled && !failed && policies.length < uniqueIds.length,
-    error: failed ? new Error(`Could not load policy ${failedPolicyIds.join(', ')}`) : null,
+    isLoading: enabled && !error && policies.length < uniqueIds.length,
+    error,
     retry,
   };
 }

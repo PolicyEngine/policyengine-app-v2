@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -13,6 +13,7 @@ import {
 import {
   CURRENT_LAW_POLICY_METADATA,
   REFORM_POLICY_METADATA,
+  REFORM_WITH_REMOVED_PARAMETER_METADATA,
 } from '@/tests/fixtures/api/publicApi/v2ReportPolicyMocks';
 import {
   BASELINE_SIMULATION_ID,
@@ -22,6 +23,7 @@ import {
   REFORM_SIMULATION_ID,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 /**
@@ -96,6 +98,7 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
 
   afterEach(() => {
     store.dispatch(clearMetadata());
+    POLICIES.set(REFORM_POLICY_METADATA.id, REFORM_POLICY_METADATA);
     vi.unstubAllGlobals();
   });
 
@@ -128,5 +131,55 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     );
     expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  /** The page for a report whose reform sets a parameter the catalog lacks, as API v1 answers it. */
+  async function renderPageWithRemovedParameter(missingParameters: string[] | null) {
+    POLICIES.set(REFORM_POLICY_METADATA.id, {
+      ...REFORM_WITH_REMOVED_PARAMETER_METADATA,
+      missing_parameters: missingParameters,
+    });
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+    });
+    await seedV2ModelCatalog();
+    renderPage();
+  }
+
+  test('given a reform that sets a removed parameter then its changes show beside the notice', async () => {
+    // When
+    await renderPageWithRemovedParameter([REMOVED_US_PARAMETER]);
+
+    // Then
+    const changes = await screen.findByRole('table', { name: 'Policy changes' });
+    expect(within(changes).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
+    expect(within(changes).getByText('$20,000')).toBeInTheDocument();
+    expect(screen.queryByText('Could not load the reform policy')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/stored results are shown as they were calculated/i)
+    ).toBeInTheDocument();
+  });
+
+  test('given API v1 did not report the removed parameter then a recompute waits until its row is removed', async () => {
+    // Given
+    const user = userEvent.setup();
+    await renderPageWithRemovedParameter([]);
+    await screen.findByRole('table', { name: 'Policy changes' });
+    await user.click(screen.getByRole('button', { name: /modify reform/i }));
+    await user.type(screen.getByRole('textbox', { name: 'Reform name' }), ' again');
+    expect(screen.getByRole('button', { name: 'Recompute' })).toBeDisabled();
+    expect(screen.getByText(/the model no longer has/i)).toHaveTextContent(REMOVED_US_PARAMETER);
+
+    // When
+    await user.click(screen.getByRole('button', { name: `Remove ${REMOVED_US_PARAMETER}` }));
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Recompute' })).toBeEnabled();
+    expect(screen.queryByText(/the model no longer has/i)).not.toBeInTheDocument();
   });
 });

@@ -41,6 +41,7 @@ import {
   SAVED_DYNAMIC_NAME_MAX_LENGTH,
   UNTITLED_ASSUMPTIONS,
 } from '@/libs/flagship/draftLabels';
+import { pathsMissingFromModel } from '@/libs/flagship/missingParameters';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
 import { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
@@ -235,7 +236,17 @@ function AdjustPanel({
   );
 
   const parameterMetadata = useSelector((state: RootState) => state.metadata.parameters);
+  const catalogMissingNames = useSelector(
+    (state: RootState) => state.metadata.v2MissingParameterNames
+  );
   const { active } = provisionRows;
+  // API v2 refuses a policy that sets a parameter its catalog lacks, whatever
+  // the report's own API said of it: the row has to go before a recompute.
+  const missingFromModel = pathsMissingFromModel(
+    active.map((provision) => provision.path),
+    parameterMetadata,
+    catalogMissingNames ?? []
+  );
   const isDirty =
     dynamicsChanged ||
     removed.size > 0 ||
@@ -502,6 +513,12 @@ function AdjustPanel({
             edited in Build.
           </Text>
         )}
+        {!runsBlocked && missingFromModel.length > 0 && (
+          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            The model no longer has {missingFromModel.join(', ')}. Remove{' '}
+            {missingFromModel.length === 1 ? 'it' : 'them'} to recompute.
+          </Text>
+        )}
         {!runsBlocked && dynamicsUnknown && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             The report's dynamics could not be loaded, so it can be neither recomputed nor edited in
@@ -525,6 +542,7 @@ function AdjustPanel({
             runsBlocked ||
             baselineUnknown ||
             dynamicsUnknown ||
+            missingFromModel.length > 0 ||
             !isDirty ||
             busy ||
             !changesLaw

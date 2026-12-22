@@ -9,6 +9,7 @@ import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
 import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
+import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
 import HouseholdImpactSection, {
   type ReportHouseholdsSource,
@@ -581,6 +582,7 @@ export default function ReportView({
                                 : UK_DISTRICTS_CARD_COPY
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
+                              !runsBlocked &&
                               showUSDistricts &&
                               congressionalDistrictScope(region) === 'nationwide'
                             ? calculationRoutes === 'v1'
@@ -655,10 +657,27 @@ export default function ReportView({
                           year={year}
                           region={region}
                         >
-                          <CongressionalDistrictSection
-                            output={output}
-                            open={activeTab === 'districts'}
-                          />
+                          {/* Blocked, a nationwide report starts no state's run. */}
+                          {runsBlocked && congressionalDistrictScope(region) === 'nationwide' ? (
+                            <>
+                              <Text
+                                style={{
+                                  fontSize: typography.fontSize.sm,
+                                  color: colors.text.secondary,
+                                }}
+                              >
+                                District results cannot be calculated for this report, because it
+                                uses parameters the model no longer has. Only results it already
+                                holds are shown.
+                              </Text>
+                              <DistrictImpactCard output={output} />
+                            </>
+                          ) : (
+                            <CongressionalDistrictSection
+                              output={output}
+                              open={activeTab === 'districts'}
+                            />
+                          )}
                         </CongressionalDistrictDataProvider>
                       )}
                       {/* Blocked, the maps show what the stored results hold, with no breakdown to run. */}
