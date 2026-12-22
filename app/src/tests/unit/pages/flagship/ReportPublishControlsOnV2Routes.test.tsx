@@ -13,6 +13,7 @@ import {
 import {
   v2EconomyReport,
   v2EconomyRun,
+  v2ErrorBody,
   v2ItemEnvelope,
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
@@ -114,4 +115,25 @@ describe("FlagshipReportPage's publishing controls on the API v2 routes", () => 
       );
     }
   );
+
+  test("given an admin's own report on the current versions then \"Recalculate on the same version\" sits in the cover's row of buttons, right of \"Publish\"", async () => {
+    // Given
+    stubPublicApiFetch({
+      ...policyRoutes(),
+      ...reportRoutes({ currentRead: () => v2EconomyReport() }),
+      '/v2/me': () => jsonResponse(v2ItemEnvelope(meItemOfType('admin'))),
+      [PUBLICATION_PATH]: () => jsonResponse(v2ErrorBody('This report is not published.'), 404),
+    });
+
+    // When
+    renderOwnersPage();
+
+    // Then
+    const recalculate = await screen.findByRole('button', {
+      name: 'Recalculate on the same version',
+    });
+    const publish = await screen.findByRole('button', { name: 'Publish' });
+    expect(recalculate.parentElement).toBe(publish.parentElement);
+    expect(publish.compareDocumentPosition(recalculate)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 });
