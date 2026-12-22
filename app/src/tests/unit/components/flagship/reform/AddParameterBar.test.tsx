@@ -141,6 +141,21 @@ describe('AddParameterBar policy tree', () => {
     expect(screen.queryByRole('button', { name: 'Close the policy tree' })).not.toBeInTheDocument();
     expect((await screen.findAllByRole('option')).length).toBeGreaterThan(0);
   });
+
+  test('given the policy tree open then its close button has its resting background as a class, so its hover background shows (found by E9 · 3)', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /browse the policy tree/i }));
+
+    // Then
+    const close = screen.getByRole('button', { name: 'Close the policy tree' });
+    // An inline background would override the hover class.
+    expect(close).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+    expect(close.style.background).toBe('');
+  });
 });
 
 describe('AddParameterBar with a list of names', () => {
@@ -238,20 +253,5 @@ describe('AddParameterBar with a list of names', () => {
     expect(await screen.findByText('1 option')).toBeInTheDocument();
     expect(screen.getByText('No options')).toBeInTheDocument();
     expect(screen.queryByText(/\bnames?$/)).not.toBeInTheDocument();
-  });
-
-  test('given the policy tree open then its close button has its resting background as a class, so its hover background shows (found by E9 · 3)', async () => {
-    // Given
-    const user = userEvent.setup();
-    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
-
-    // When
-    await user.click(screen.getByRole('button', { name: /browse the policy tree/i }));
-
-    // Then
-    const close = screen.getByRole('button', { name: 'Close the policy tree' });
-    // An inline background would override the hover class.
-    expect(close).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
-    expect(close.style.background).toBe('');
   });
 });

@@ -106,4 +106,43 @@ describe('PolicyDatePicker', () => {
     expect(screen.getByRole('button', { name: 'Previous month' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'December 31, 2021' })).toBeDisabled();
   });
+
+  test('given the calendar then its month buttons and unselected days have their resting background as a class, and only those that can be picked light up under the pointer (review round 9)', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'From: Jan 1, 2026' }));
+
+    // Then: an inline background would override the hover class
+    for (const month of ['Previous month', 'Next month']) {
+      const monthButton = screen.getByRole('button', { name: month });
+      expect(monthButton).toHaveClass('tw:bg-transparent', 'tw:enabled:hover:bg-gray-100');
+      expect(monthButton.style.background).toBe('');
+    }
+    const unselectedDay = screen.getByRole('button', { name: 'January 2, 2026' });
+    expect(unselectedDay).toHaveClass('tw:bg-transparent', 'tw:enabled:hover:bg-primary-100');
+    expect(unselectedDay.style.background).toBe('');
+  });
+
+  test('given the date box and its preset chips then their border colours are classes, so their hover border shows (review round 9)', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Harness />);
+    const dateBox = screen.getByRole('button', { name: 'From: Jan 1, 2026' });
+
+    // Then: an inline border colour would override the hover class
+    expect(dateBox).toHaveClass('tw:border-border-light', 'tw:hover:border-primary-500');
+    expect(dateBox.style.borderColor).toBe('');
+
+    // When
+    await user.click(dateBox);
+
+    // Then
+    expect(dateBox).toHaveClass('tw:border-primary-500');
+    const preset = screen.getByRole('button', { name: 'Jul 1, 2026' });
+    expect(preset).toHaveClass('tw:border-border-light', 'tw:hover:border-primary-500');
+    expect(preset.style.borderColor).toBe('');
+  });
 });

@@ -256,6 +256,16 @@ describe('UKLocalAreaMaps', () => {
     expect(screen.queryByRole('region', { name: 'Gower details' })).not.toBeInTheDocument();
   });
 
+  test('given the area finder then its border colour is a class, so its hover border shows (review round 9)', () => {
+    // When
+    render(<UKLocalAreaMaps output={UK_LOCAL_AREAS_OUTPUT} />, 'uk');
+
+    // Then: an inline border colour would override the hover class
+    const finder = screen.getByRole('button', { name: /find a constituency/i });
+    expect(finder).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
+    expect(finder.style.borderColor).toBe('');
+  });
+
   test('given an area found by name then its details show', async () => {
     const user = userEvent.setup();
     render(<UKLocalAreaMaps output={UK_LOCAL_AREAS_OUTPUT} />, 'uk');

@@ -347,6 +347,28 @@ describe('DraftTable', () => {
     expect(members.getByRole('button', { name: 'Joint' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  test("given a breakdown's members to show past values for then their border colours are classes, so their hover border shows (review round 9)", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
+
+    // When
+    await user.click(screen.getByRole('button', { name: /show historic values/i }));
+
+    // Then: an inline border colour would override the hover class
+    const members = within(screen.getByRole('group', { name: 'Historic values of' }));
+    for (const chip of members.getAllByRole('button')) {
+      expect(chip).toHaveClass('tw:hover:border-primary-500');
+      expect(chip).toHaveClass(
+        chip.getAttribute('aria-pressed') === 'true'
+          ? 'tw:border-primary-500'
+          : 'tw:border-border-light'
+      );
+      expect(chip.style.borderColor).toBe('');
+    }
+  });
+
   describe('given a schedule of brackets', () => {
     const PHASE_IN = {
       path: PHASE_IN_RATE_PATH,
