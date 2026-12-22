@@ -366,7 +366,7 @@ function AdjustRow({
                 ) : (
                   <div
                     // 44px high, as every box in the panel.
-                    className="tw:[&_[data-slot=input]]:h-11"
+                    className="tw:[&_[data-slot=input]]:h-11 tw:[&_[data-slot=date-picker]]:h-11"
                     style={{ width: listValue ? undefined : 150 }}
                   >
                     <NumberInput
@@ -411,7 +411,7 @@ function AdjustRow({
             // a list of names, Build's checklist.
             <div
               // 44px high, as every box in the panel.
-              className="tw:[&_[data-slot=input]]:h-11"
+              className="tw:[&_[data-slot=input]]:h-11 tw:[&_[data-slot=date-picker]]:h-11"
               style={{ width: listValue ? undefined : 150 }}
             >
               <NumberInput
@@ -539,7 +539,7 @@ function AdjustColumnsRow({
         {formatCurrentLaw(provision.baselineValue, provision.unit, countryId)}
       </span>
       {/* Build's box, 44px high as every box in the panel. */}
-      <div className="tw:min-w-0 tw:[grid-area:value] tw:[&_[data-slot=input]]:h-11">
+      <div className="tw:min-w-0 tw:[grid-area:value] tw:[&_[data-slot=input]]:h-11 tw:[&_[data-slot=date-picker]]:h-11">
         <NumberInput
           param={inputParam}
           value={rows.values[provision.path]}

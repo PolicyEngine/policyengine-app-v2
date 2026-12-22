@@ -126,13 +126,14 @@ export default function PolicyDatePicker({
         <button
           type="button"
           aria-label={`${label}: ${formatPolicyDate(value, countryId)}`}
-          className="tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500"
+          // Its height a class, so a row of taller boxes can match it.
+          data-slot="date-picker"
+          className="tw:h-9 tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500"
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: spacing.sm,
             width: '100%',
-            height: 36,
             padding: `0 ${spacing.md}`,
             border: `1px solid ${open ? colors.primary[500] : colors.border.light}`,
             borderRadius: spacing.radius.container,

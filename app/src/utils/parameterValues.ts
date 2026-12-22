@@ -150,6 +150,18 @@ export function nameListCount(list: readonly string[]): string {
  * Undefined when the value is no date.
  */
 function formatDateValue(value: unknown, countryId?: string): string | undefined {
+  const isoDate = dateValueToIso(value);
+  if (!isoDate) {
+    return undefined;
+  }
+  return isCountryId(countryId) ? formatDate(isoDate, 'full-date', countryId) : isoDate;
+}
+
+/**
+ * A value whose unit is `date` (20210401) as an ISO date, 2021-04-01.
+ * Undefined when the value is no date.
+ */
+export function dateValueToIso(value: unknown): string | undefined {
   const digits = typeof value === 'number' ? String(value) : value;
   const match = typeof digits === 'string' ? /^(\d{4})(\d{2})(\d{2})$/.exec(digits) : null;
   if (!match) {
@@ -160,8 +172,12 @@ function formatDateValue(value: unknown, countryId?: string): string | undefined
   if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
     return undefined;
   }
-  const isoDate = `${match[1]}-${match[2]}-${match[3]}`;
-  return isCountryId(countryId) ? formatDate(isoDate, 'full-date', countryId) : isoDate;
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+/** An ISO date, 2021-04-01, as a value whose unit is `date` stores it: 20210401. */
+export function isoToDateValue(isoDate: string): number {
+  return Number(isoDate.replace(/-/g, ''));
 }
 
 /**

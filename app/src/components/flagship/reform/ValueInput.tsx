@@ -10,15 +10,18 @@ import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import {
   CURRENCY_UNIT_SYMBOLS,
+  dateValueToIso,
   formatValue,
   getCurrentValue,
   isNameList,
+  isoToDateValue,
   isPercentageUnit,
   moneyDigits,
   SET_BY_FORMULA_SHORT,
 } from '@/utils/parameterValues';
 import { coerceByUnit } from '@/utils/valueCoercion';
 import ListValueInput, { type BesideLayout } from './ListValueInput';
+import PolicyDatePicker from './PolicyDatePicker';
 
 interface ValueInputProps {
   param: ParameterMetadata;
@@ -91,7 +94,41 @@ export default function ValueInput({
   if (param.unit === 'bool') {
     return <ValueInputBox param={param} value={value} onChange={onChange} />;
   }
+  if (param.unit === 'date') {
+    return <DateValueInput param={param} value={value} onChange={onChange} ariaLabel={ariaLabel} />;
+  }
   return <NumberInput param={param} value={value} onChange={onChange} ariaLabel={ariaLabel} />;
+}
+
+/** The first and last days a date value's calendar offers. */
+const DATE_VALUE_FIRST_DAY = '1900-01-01';
+const DATE_VALUE_LAST_DAY = '2100-12-31';
+
+/**
+ * A value whose unit is a date (20210401), set with the calendar Build's
+ * custom dates use, as the country writes dates, rather than typed as
+ * eight digits. A day picked is stored as eight digits again.
+ */
+function DateValueInput({ param, value, onChange, ariaLabel }: ValueInputProps) {
+  // A value that is no date opens on current law's, or today.
+  const isoDate =
+    dateValueToIso(value) ??
+    dateValueToIso(getCurrentValue(param.values)) ??
+    new Date().toISOString().slice(0, 10);
+  return (
+    <div className="tw:min-w-0 tw:flex-1">
+      <PolicyDatePicker
+        label={ariaLabel ?? 'Date'}
+        value={isoDate}
+        onChange={(next) => onChange(isoToDateValue(next))}
+        minDate={DATE_VALUE_FIRST_DAY}
+        maxDate={DATE_VALUE_LAST_DAY}
+        rangeStart={isoDate}
+        rangeEnd={isoDate}
+        presets={[]}
+      />
+    </div>
+  );
 }
 
 /**
