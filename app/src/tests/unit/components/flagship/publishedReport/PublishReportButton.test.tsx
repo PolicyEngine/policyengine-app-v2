@@ -1,4 +1,6 @@
-import { screen, userEvent, waitFor, within } from '@test-utils';
+import { useState } from 'react';
+import { onlineManager } from '@tanstack/react-query';
+import { fireEvent, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import MinimumUserType from '@/components/auth/MinimumUserType';
@@ -54,6 +56,64 @@ function renderButton({
 }
 
 /**
+ * A standard owner's published page whose take-down API v2 answers only
+ * when the test calls `answerTakeDown`, with 204 or, given `failing`, 500;
+ * reads find the page until it is taken down.
+ */
+function stubHeldTakeDown({ failing = false }: { failing?: boolean } = {}) {
+  let answerTakeDown!: () => void;
+  const takeDownAnswered = new Promise<void>((resolve) => {
+    answerTakeDown = resolve;
+  });
+  let published = true;
+  const { sent } = stubAuthorsApi({
+    userType: 'standard',
+    handlers: {
+      [PUBLICATION_PATH]: async (_url, request) => {
+        if (request.method !== 'DELETE') {
+          return published
+            ? jsonResponse(v2ItemEnvelope(publicationItem()))
+            : jsonResponse(v2ErrorBody('Not found'), 404);
+        }
+        await takeDownAnswered;
+        if (failing) {
+          return jsonResponse(v2ErrorBody('Something went wrong'), 500);
+        }
+        published = false;
+        return noContentResponse();
+      },
+    },
+  });
+  return { answerTakeDown, sent };
+}
+
+/** The button, drawn anew whenever "Draw the page again" is pressed, as the economy report's page does when its run finishes. */
+function RedrawnButton() {
+  const [drawing, setDrawing] = useState(0);
+  return (
+    <>
+      <button type="button" onClick={() => setDrawing((count) => count + 1)}>
+        Draw the page again
+      </button>
+      <PublishReportButton
+        key={drawing}
+        countryId="us"
+        userReportId={OWN_REPORT_ID}
+        ownRecord={OWN_RECORD}
+      />
+    </>
+  );
+}
+
+/** Opens the take-down's question and confirms it. */
+async function confirmTakeDown() {
+  await userEvent.click(await screen.findByRole('button', { name: TAKE_DOWN }));
+  const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
+  await userEvent.click(within(question).getByRole('button', { name: TAKE_DOWN }));
+  return question;
+}
+
+/**
  * The button beside a view that only an author sees. Once that view shows,
  * the user's type has been read, so the button would have read the public
  * page, and shown, by then.
@@ -76,6 +136,7 @@ async function renderBesideAnAuthorsView(ownRecord: FlagshipReportRecord | null)
 describe('PublishReportButton', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    onlineManager.setOnline(true);
   });
 
   test.each(['author', 'admin'] as const)(
@@ -117,14 +178,17 @@ describe('PublishReportButton', () => {
     );
     expect(sent).toEqual([{ request: `DELETE ${PUBLICATION_PATH}`, body: undefined }]);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(TAKEN_DOWN);
+    const done = await screen.findByRole('status');
+    expect(done).toHaveTextContent(TAKEN_DOWN);
+    expect(done).toHaveFocus();
   });
 
   test('given a standard owner who answers "Cancel" then nothing is sent, the page stays, and the focus goes back to the button', async () => {
     const { sent } = stubAuthorsApi({ userType: 'standard', publication: publicationItem() });
     renderButton();
 
-    await userEvent.click(await screen.findByRole('button', { name: TAKE_DOWN }));
+    // As in Safari, pressing the button doesn't give it the focus.
+    fireEvent.click(await screen.findByRole('button', { name: TAKE_DOWN }));
     const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
     await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
 
@@ -192,41 +256,69 @@ describe('PublishReportButton', () => {
     expect(screen.queryByRole('button', { name: TAKE_DOWN })).not.toBeInTheDocument();
   });
 
-  test('while the take-down is being sent then the question stays open with its buttons disabled', async () => {
-    let answerTakeDown!: () => void;
-    const takeDownAnswered = new Promise<void>((resolve) => {
-      answerTakeDown = resolve;
-    });
-    let published = true;
-    stubAuthorsApi({
-      userType: 'standard',
-      handlers: {
-        [PUBLICATION_PATH]: async (_url, request) => {
-          if (request.method !== 'DELETE') {
-            return published
-              ? jsonResponse(v2ItemEnvelope(publicationItem()))
-              : jsonResponse(v2ErrorBody('Not found'), 404);
-          }
-          await takeDownAnswered;
-          published = false;
-          return noContentResponse();
-        },
-      },
-    });
+  test('while the take-down is being sent then only its confirmation is disabled, and "Cancel" closes the question while the button waits for the answer', async () => {
+    const { answerTakeDown } = stubHeldTakeDown();
     renderButton();
 
-    await userEvent.click(await screen.findByRole('button', { name: TAKE_DOWN }));
-    const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
-    await userEvent.click(within(question).getByRole('button', { name: TAKE_DOWN }));
-
+    const question = await confirmTakeDown();
     await waitFor(() =>
       expect(within(question).getByRole('button', { name: TAKE_DOWN })).toBeDisabled()
     );
-    expect(within(question).getByRole('button', { name: 'Cancel' })).toBeDisabled();
-    answerTakeDown();
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByRole('status')).toHaveTextContent(TAKEN_DOWN);
+    expect(screen.getByRole('button', { name: TAKE_DOWN })).toBeDisabled();
+    answerTakeDown();
+
+    expect(await screen.findByRole('status')).toHaveTextContent(TAKEN_DOWN);
   });
+
+  test('given the question closed while the take-down was being sent, and then it fails, then the question opens again and says so', async () => {
+    const { answerTakeDown } = stubHeldTakeDown({ failing: true });
+    renderButton();
+
+    const question = await confirmTakeDown();
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    answerTakeDown();
+
+    const askedAgain = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
+    expect(within(askedAgain).getByRole('alert')).toHaveTextContent(
+      'Could not take down the public page. Try again.'
+    );
+  });
+
+  test('given the browser counts itself offline then the take-down is still sent, not held', async () => {
+    const { sent } = stubAuthorsApi({ userType: 'standard', publication: publicationItem() });
+    renderButton();
+    await screen.findByRole('button', { name: TAKE_DOWN });
+    onlineManager.setOnline(false);
+
+    await confirmTakeDown();
+
+    await waitFor(() =>
+      expect(sent).toEqual([{ request: `DELETE ${PUBLICATION_PATH}`, body: undefined }])
+    );
+  });
+
+  test.each([
+    ['succeeds', false, TAKEN_DOWN],
+    ['fails', true, 'Could not take down the public page. Try again.'],
+  ])(
+    'given the page drawn again while the take-down is being sent, and it %s, then the new button says so',
+    async (_outcome, failing, message) => {
+      const { answerTakeDown } = stubHeldTakeDown({ failing });
+      renderForAuthor(<RedrawnButton />, { pathname: REPORT_PAGE });
+
+      await confirmTakeDown();
+      // The dialog hides the rest of the page from pointers; a run finishing doesn't need one.
+      fireEvent.click(screen.getByText('Draw the page again'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(screen.getByRole('button', { name: TAKE_DOWN })).toBeDisabled();
+      answerTakeDown();
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+    }
+  );
 
   test('given a signed-out reader then nothing shows and nothing is read', async () => {
     const { fetchStub } = stubAuthorsApi();
