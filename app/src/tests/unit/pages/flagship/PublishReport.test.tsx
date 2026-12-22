@@ -235,9 +235,7 @@ describe('PublishReportPage', () => {
       await writeWhatIsNeeded();
 
       await write('Address', `2026-01-15-${POST_ADDRESS}`);
-      expect(
-        screen.getByText('policyengine.org already has a page at this address.')
-      ).toBeInTheDocument();
+      expect(field('Address')).toHaveAccessibleDescription(ADDRESS_IN_USE);
       expect(button('Publish')).toBeDisabled();
 
       await write('Address', '2026-01-15-a-free-address');
