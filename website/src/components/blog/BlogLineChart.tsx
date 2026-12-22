@@ -31,7 +31,15 @@
  *
  * Data rows must be sorted by x, and every row needs a number for every
  * series, or the spec is rejected.
+ *
+ * "views" replaces "data" and "markers" to show one of several datasets at a
+ * time, such as household types, with a labelled control above the chart:
+ *   "select": { "label": "Household", "default": "lone" },
+ *   "views": [{ "key": "lone", "name": "Lone parent", "data": [...], "markers": [...] }, ...]
+ * Every view draws the same series; the y axis fits the view shown.
  */
+
+import { useState } from "react";
 
 import {
   AXIS_STYLE,
@@ -62,6 +70,7 @@ import {
   niceTicks,
   validFormat,
 } from "./blogChartUtils";
+import { BlogOptionControl } from "./BlogOptionControl";
 
 export interface BlogLineSeries {
   key: string;
@@ -75,6 +84,14 @@ export interface BlogLineMarker {
   label: string;
 }
 
+/** One dataset of a line chart with a menu. */
+export interface BlogLineView {
+  key: string;
+  name: string;
+  data: BlogChartRow[];
+  markers?: BlogLineMarker[];
+}
+
 export interface BlogLineSpec {
   type: "line";
   title?: string;
@@ -82,8 +99,11 @@ export interface BlogLineSpec {
   xKey: string;
   xLabel?: string;
   series: BlogLineSeries[];
-  data: BlogChartRow[];
+  /** Absent when "views" carries the data. */
+  data?: BlogChartRow[];
   markers?: BlogLineMarker[];
+  views?: BlogLineView[];
+  select?: { label: string; default?: string };
   yLabel?: string;
   /** False fits the y axis to the data, for levels far from zero. */
   yIncludesZero?: boolean;
@@ -91,6 +111,62 @@ export interface BlogLineSpec {
   xFormat?: BlogChartFormat;
   source?: string;
   height?: number;
+}
+
+function validLineData(data: unknown, xKey: string, keys: string[]): boolean {
+  if (!Array.isArray(data) || data.length < 2) return false;
+  let previous = -Infinity;
+  for (const row of data) {
+    if (!isRecord(row)) return false;
+    const x = row[xKey];
+    if (!isFiniteNumber(x) || x < previous) return false;
+    previous = x;
+    if (!keys.every((k) => isFiniteNumber(row[k]))) return false;
+  }
+  return true;
+}
+
+function validMarkers(markers: unknown): boolean {
+  return (
+    markers === undefined ||
+    (Array.isArray(markers) &&
+      markers.every(
+        (m) =>
+          isRecord(m) && isFiniteNumber(m.x) && typeof m.label === "string",
+      ))
+  );
+}
+
+/** "views" needs a labelled "select", unique keys, and no top-level data. */
+function validViews(
+  s: Record<string, unknown>,
+  xKey: string,
+  keys: string[],
+): boolean {
+  const { views, select } = s;
+  if (s.data !== undefined || s.markers !== undefined) return false;
+  if (!Array.isArray(views) || views.length === 0) return false;
+  if (
+    !views.every(
+      (v) =>
+        isRecord(v) &&
+        typeof v.key === "string" &&
+        typeof v.name === "string" &&
+        validLineData(v.data, xKey, keys) &&
+        validMarkers(v.markers),
+    )
+  ) {
+    return false;
+  }
+  const viewKeys = (views as BlogLineView[]).map((v) => v.key);
+  if (new Set(viewKeys).size !== viewKeys.length) return false;
+  return (
+    isRecord(select) &&
+    typeof select.label === "string" &&
+    select.label.trim() !== "" &&
+    (select.default === undefined ||
+      (typeof select.default === "string" && viewKeys.includes(select.default)))
+  );
 }
 
 export function parseLineSpec(s: Record<string, unknown>): BlogLineSpec | null {
@@ -112,26 +188,13 @@ export function parseLineSpec(s: Record<string, unknown>): BlogLineSpec | null {
   ) {
     return null;
   }
-  if (!Array.isArray(s.data) || s.data.length < 2) return null;
   const keys = (s.series as BlogLineSeries[]).map((x) => x.key);
-  const xKey = s.xKey;
-  let previous = -Infinity;
-  for (const row of s.data) {
-    if (!isRecord(row) || !isFiniteNumber(row[xKey])) return null;
-    if (row[xKey] < previous) return null;
-    previous = row[xKey];
-    if (!keys.every((k) => isFiniteNumber(row[k]))) return null;
-  }
-  if (
-    s.markers !== undefined &&
-    !(
-      Array.isArray(s.markers) &&
-      s.markers.every(
-        (m) =>
-          isRecord(m) && isFiniteNumber(m.x) && typeof m.label === "string",
-      )
-    )
-  ) {
+  if (s.views === undefined) {
+    if (s.select !== undefined) return null;
+    if (!validLineData(s.data, s.xKey, keys) || !validMarkers(s.markers)) {
+      return null;
+    }
+  } else if (!validViews(s, s.xKey, keys)) {
     return null;
   }
   return s as unknown as BlogLineSpec;
@@ -173,10 +236,45 @@ function MarkerLabel({ viewBox, value, row, rows, anchor }: MarkerLabelProps) {
 }
 
 export function LineBody({ spec }: { spec: BlogLineSpec }) {
+  if (spec.views) return <SelectableLineBody spec={spec} views={spec.views} />;
+  return <LinePlot spec={spec} data={spec.data ?? []} />;
+}
+
+/** A line chart with "views": a labelled control, and the chosen view's data. */
+function SelectableLineBody({
+  spec,
+  views,
+}: {
+  spec: BlogLineSpec;
+  views: BlogLineView[];
+}) {
+  const [chosen, setChosen] = useState(spec.select?.default ?? views[0].key);
+  const view = views.find((v) => v.key === chosen) ?? views[0];
+  return (
+    <>
+      <BlogOptionControl
+        label={spec.select?.label ?? ""}
+        options={views.map((v) => ({ value: v.key, label: v.name }))}
+        value={view.key}
+        onChange={setChosen}
+        className="tw:mb-3 tw:sm:max-w-[28rem]"
+      />
+      <LinePlot spec={{ ...spec, markers: view.markers }} data={view.data} />
+    </>
+  );
+}
+
+function LinePlot({
+  spec,
+  data,
+}: {
+  spec: BlogLineSpec;
+  data: BlogChartRow[];
+}) {
   const format = spec.format ?? {};
   const xFormat = spec.xFormat ?? {};
-  const xs = spec.data.map((row) => row[spec.xKey] as number);
-  const values = spec.data.flatMap((row) =>
+  const xs = data.map((row) => row[spec.xKey] as number);
+  const values = data.flatMap((row) =>
     spec.series.map((s) => row[s.key] as number),
   );
   const yAxis = niceTicks(values, 4, spec.yIncludesZero ?? true);
@@ -197,7 +295,7 @@ export function LineBody({ spec }: { spec: BlogLineSpec }) {
   return (
     <ResponsiveContainer width="100%" height={spec.height ?? 360}>
       <LineChart
-        data={spec.data}
+        data={data}
         margin={{
           top: 16 + markerRows * MARKER_ROW_HEIGHT,
           right: 24,

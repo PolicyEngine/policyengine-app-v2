@@ -1,5 +1,5 @@
 import { cloneElement, type ReactElement } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 
 import {
@@ -109,6 +109,56 @@ describe("line chart rendering", () => {
       <BlogChart data={JSON.stringify({ ...SPEC, data: [] })} />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+const { data: LINE_DATA, markers: LINE_MARKERS, ...REST } = SPEC;
+const VIEWS_SPEC = {
+  ...REST,
+  select: { label: "Household", default: "couple" },
+  views: [
+    {
+      key: "single",
+      name: "Single pensioner",
+      data: LINE_DATA,
+      markers: LINE_MARKERS,
+    },
+    {
+      key: "couple",
+      name: "Pensioner couple, both aged 70",
+      data: LINE_DATA,
+      markers: [{ x: 13000, label: "Couple threshold" }],
+    },
+  ],
+};
+
+describe("line chart views", () => {
+  test("shows the default view, and the menu switches the data", () => {
+    render(<BlogChart data={JSON.stringify(VIEWS_SPEC)} />);
+    expect(screen.getByText("Couple threshold")).toBeInTheDocument();
+    expect(screen.queryByText("Personal Allowance")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Household"), {
+      target: { value: "single" },
+    });
+    expect(screen.getByText("Personal Allowance")).toBeInTheDocument();
+    expect(screen.queryByText("Couple threshold")).toBeNull();
+  });
+
+  test("rejects malformed views", () => {
+    const [single, couple] = VIEWS_SPEC.views;
+    const bad = [
+      { ...VIEWS_SPEC, select: undefined },
+      { ...VIEWS_SPEC, select: { label: " " } },
+      { ...VIEWS_SPEC, select: { label: "Household", default: "none" } },
+      { ...VIEWS_SPEC, views: [] },
+      { ...VIEWS_SPEC, views: [single, { ...couple, key: "single" }] },
+      { ...VIEWS_SPEC, views: [single, { ...couple, data: [] }] },
+      { ...VIEWS_SPEC, views: [single, { ...couple, markers: [{ x: 1 }] }] },
+      { ...VIEWS_SPEC, data: LINE_DATA },
+      { ...SPEC, select: { label: "Household" } },
+    ];
+    expect(parse(VIEWS_SPEC)?.type).toBe("line");
+    for (const spec of bad) expect(parse(spec)).toBeNull();
   });
 });
 

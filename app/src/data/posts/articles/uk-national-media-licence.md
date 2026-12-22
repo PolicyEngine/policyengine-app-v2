@@ -74,13 +74,13 @@ For these households, **the change depends on whether they hold a licence today*
 
 The tiers change the result for the households they cover. The young adult, aged 23, would pay £100 under the under-25 tier, and the lone parent, through Universal Credit, would pay £100 under the other tier. Each would then save £80 with a licence today and pay £100 more without one. The pensioner aged 78 keeps a free licence and pays nothing in any design.
 
-Figure 1 varies the lone parent's earnings and shows each change as a share of net income. The £100 tier in the figure is the one for Universal Credit and Pension Credit homes.
+Figure 1 varies earnings for the four working-age households and shows each change as a share of net income. Its menu switches between household types. The £100 tier in the figure is the one for Universal Credit and Pension Credit homes.
 
 ```chart
 {
   "type": "line",
-  "title": "Figure 1: Change in budget as a share of net income, lone parent with two children, by earnings, 2028-29",
-  "subtitle": "The lone parent in Table 2, at earnings from £0 to £80,000 a year. Points every £1,000.",
+  "title": "Figure 1: Change in budget as a share of net income, by earnings and household type, 2028-29",
+  "subtitle": "The working-age households in Table 2, at earnings from £0 to £80,000 a year. In couples, one adult's earnings vary and the partner's stay the same.",
   "xKey": "earnings",
   "xLabel": "Earnings (£ a year)",
   "yLabel": "Change as a share of net income (%)",
@@ -116,586 +116,1249 @@ Figure 1 varies the lone parent's earnings and shows each change as a share of n
       "color": "quinary"
     }
   ],
-  "markers": [
-    {
-      "x": 63200.0,
-      "label": "Universal Credit ends at about £63,200"
-    }
-  ],
-  "data": [
-    {
-      "earnings": 0,
-      "yes_tier": 0.363,
-      "yes_flat": 0.136,
-      "no_tier": -0.454,
-      "no_flat": -0.681
-    },
-    {
-      "earnings": 1000,
-      "yes_tier": 0.348,
-      "yes_flat": 0.13,
-      "no_tier": -0.434,
-      "no_flat": -0.652
-    },
-    {
-      "earnings": 2000,
-      "yes_tier": 0.333,
-      "yes_flat": 0.125,
-      "no_tier": -0.416,
-      "no_flat": -0.624
-    },
-    {
-      "earnings": 3000,
-      "yes_tier": 0.32,
-      "yes_flat": 0.12,
-      "no_tier": -0.4,
-      "no_flat": -0.6
-    },
-    {
-      "earnings": 4000,
-      "yes_tier": 0.307,
-      "yes_flat": 0.115,
-      "no_tier": -0.384,
-      "no_flat": -0.576
-    },
-    {
-      "earnings": 5000,
-      "yes_tier": 0.296,
-      "yes_flat": 0.111,
-      "no_tier": -0.37,
-      "no_flat": -0.555
-    },
-    {
-      "earnings": 6000,
-      "yes_tier": 0.286,
-      "yes_flat": 0.107,
-      "no_tier": -0.357,
-      "no_flat": -0.535
-    },
-    {
-      "earnings": 7000,
-      "yes_tier": 0.276,
-      "yes_flat": 0.103,
-      "no_tier": -0.345,
-      "no_flat": -0.517
-    },
-    {
-      "earnings": 8000,
-      "yes_tier": 0.266,
-      "yes_flat": 0.1,
-      "no_tier": -0.333,
-      "no_flat": -0.5
-    },
-    {
-      "earnings": 9000,
-      "yes_tier": 0.258,
-      "yes_flat": 0.097,
-      "no_tier": -0.322,
-      "no_flat": -0.484
-    },
-    {
-      "earnings": 10000,
-      "yes_tier": 0.25,
-      "yes_flat": 0.094,
-      "no_tier": -0.312,
-      "no_flat": -0.468
-    },
-    {
-      "earnings": 11000,
-      "yes_tier": 0.242,
-      "yes_flat": 0.091,
-      "no_tier": -0.303,
-      "no_flat": -0.454
-    },
-    {
-      "earnings": 12000,
-      "yes_tier": 0.236,
-      "yes_flat": 0.089,
-      "no_tier": -0.295,
-      "no_flat": -0.443
-    },
-    {
-      "earnings": 13000,
-      "yes_tier": 0.233,
-      "yes_flat": 0.088,
-      "no_tier": -0.292,
-      "no_flat": -0.438
-    },
-    {
-      "earnings": 14000,
-      "yes_tier": 0.231,
-      "yes_flat": 0.087,
-      "no_tier": -0.289,
-      "no_flat": -0.434
-    },
-    {
-      "earnings": 15000,
-      "yes_tier": 0.229,
-      "yes_flat": 0.086,
-      "no_tier": -0.286,
-      "no_flat": -0.43
-    },
-    {
-      "earnings": 16000,
-      "yes_tier": 0.227,
-      "yes_flat": 0.085,
-      "no_tier": -0.284,
-      "no_flat": -0.426
-    },
-    {
-      "earnings": 17000,
-      "yes_tier": 0.225,
-      "yes_flat": 0.084,
-      "no_tier": -0.281,
-      "no_flat": -0.422
-    },
-    {
-      "earnings": 18000,
-      "yes_tier": 0.223,
-      "yes_flat": 0.084,
-      "no_tier": -0.279,
-      "no_flat": -0.418
-    },
-    {
-      "earnings": 19000,
-      "yes_tier": 0.221,
-      "yes_flat": 0.083,
-      "no_tier": -0.276,
-      "no_flat": -0.414
-    },
-    {
-      "earnings": 20000,
-      "yes_tier": 0.219,
-      "yes_flat": 0.082,
-      "no_tier": -0.274,
-      "no_flat": -0.411
-    },
-    {
-      "earnings": 21000,
-      "yes_tier": 0.217,
-      "yes_flat": 0.081,
-      "no_tier": -0.271,
-      "no_flat": -0.407
-    },
-    {
-      "earnings": 22000,
-      "yes_tier": 0.215,
-      "yes_flat": 0.081,
-      "no_tier": -0.269,
-      "no_flat": -0.403
-    },
-    {
-      "earnings": 23000,
-      "yes_tier": 0.213,
-      "yes_flat": 0.08,
-      "no_tier": -0.267,
-      "no_flat": -0.4
-    },
-    {
-      "earnings": 24000,
-      "yes_tier": 0.211,
-      "yes_flat": 0.079,
-      "no_tier": -0.264,
-      "no_flat": -0.396
-    },
-    {
-      "earnings": 25000,
-      "yes_tier": 0.21,
-      "yes_flat": 0.079,
-      "no_tier": -0.262,
-      "no_flat": -0.393
-    },
-    {
-      "earnings": 26000,
-      "yes_tier": 0.208,
-      "yes_flat": 0.078,
-      "no_tier": -0.26,
-      "no_flat": -0.39
-    },
-    {
-      "earnings": 27000,
-      "yes_tier": 0.206,
-      "yes_flat": 0.077,
-      "no_tier": -0.258,
-      "no_flat": -0.387
-    },
-    {
-      "earnings": 28000,
-      "yes_tier": 0.204,
-      "yes_flat": 0.077,
-      "no_tier": -0.256,
-      "no_flat": -0.383
-    },
-    {
-      "earnings": 29000,
-      "yes_tier": 0.203,
-      "yes_flat": 0.076,
-      "no_tier": -0.253,
-      "no_flat": -0.38
-    },
-    {
-      "earnings": 30000,
-      "yes_tier": 0.201,
-      "yes_flat": 0.075,
-      "no_tier": -0.251,
-      "no_flat": -0.377
-    },
-    {
-      "earnings": 31000,
-      "yes_tier": 0.2,
-      "yes_flat": 0.075,
-      "no_tier": -0.249,
-      "no_flat": -0.374
-    },
-    {
-      "earnings": 32000,
-      "yes_tier": 0.198,
-      "yes_flat": 0.074,
-      "no_tier": -0.247,
-      "no_flat": -0.371
-    },
-    {
-      "earnings": 33000,
-      "yes_tier": 0.196,
-      "yes_flat": 0.074,
-      "no_tier": -0.245,
-      "no_flat": -0.368
-    },
-    {
-      "earnings": 34000,
-      "yes_tier": 0.195,
-      "yes_flat": 0.073,
-      "no_tier": -0.243,
-      "no_flat": -0.365
-    },
-    {
-      "earnings": 35000,
-      "yes_tier": 0.193,
-      "yes_flat": 0.072,
-      "no_tier": -0.242,
-      "no_flat": -0.362
-    },
-    {
-      "earnings": 36000,
-      "yes_tier": 0.192,
-      "yes_flat": 0.072,
-      "no_tier": -0.24,
-      "no_flat": -0.36
-    },
-    {
-      "earnings": 37000,
-      "yes_tier": 0.19,
-      "yes_flat": 0.071,
-      "no_tier": -0.238,
-      "no_flat": -0.357
-    },
-    {
-      "earnings": 38000,
-      "yes_tier": 0.189,
-      "yes_flat": 0.071,
-      "no_tier": -0.236,
-      "no_flat": -0.354
-    },
-    {
-      "earnings": 39000,
-      "yes_tier": 0.187,
-      "yes_flat": 0.07,
-      "no_tier": -0.234,
-      "no_flat": -0.351
-    },
-    {
-      "earnings": 40000,
-      "yes_tier": 0.186,
-      "yes_flat": 0.07,
-      "no_tier": -0.232,
-      "no_flat": -0.349
-    },
-    {
-      "earnings": 41000,
-      "yes_tier": 0.185,
-      "yes_flat": 0.069,
-      "no_tier": -0.231,
-      "no_flat": -0.346
-    },
-    {
-      "earnings": 42000,
-      "yes_tier": 0.183,
-      "yes_flat": 0.069,
-      "no_tier": -0.229,
-      "no_flat": -0.344
-    },
-    {
-      "earnings": 43000,
-      "yes_tier": 0.182,
-      "yes_flat": 0.068,
-      "no_tier": -0.227,
-      "no_flat": -0.341
-    },
-    {
-      "earnings": 44000,
-      "yes_tier": 0.181,
-      "yes_flat": 0.068,
-      "no_tier": -0.226,
-      "no_flat": -0.339
-    },
-    {
-      "earnings": 45000,
-      "yes_tier": 0.179,
-      "yes_flat": 0.067,
-      "no_tier": -0.224,
-      "no_flat": -0.336
-    },
-    {
-      "earnings": 46000,
-      "yes_tier": 0.178,
-      "yes_flat": 0.067,
-      "no_tier": -0.222,
-      "no_flat": -0.334
-    },
-    {
-      "earnings": 47000,
-      "yes_tier": 0.177,
-      "yes_flat": 0.066,
-      "no_tier": -0.221,
-      "no_flat": -0.331
-    },
-    {
-      "earnings": 48000,
-      "yes_tier": 0.175,
-      "yes_flat": 0.066,
-      "no_tier": -0.219,
-      "no_flat": -0.329
-    },
-    {
-      "earnings": 49000,
-      "yes_tier": 0.174,
-      "yes_flat": 0.065,
-      "no_tier": -0.218,
-      "no_flat": -0.327
-    },
-    {
-      "earnings": 50000,
-      "yes_tier": 0.173,
-      "yes_flat": 0.065,
-      "no_tier": -0.216,
-      "no_flat": -0.324
-    },
-    {
-      "earnings": 51000,
-      "yes_tier": 0.172,
-      "yes_flat": 0.064,
-      "no_tier": -0.215,
-      "no_flat": -0.322
-    },
-    {
-      "earnings": 52000,
-      "yes_tier": 0.171,
-      "yes_flat": 0.064,
-      "no_tier": -0.214,
-      "no_flat": -0.321
-    },
-    {
-      "earnings": 53000,
-      "yes_tier": 0.17,
-      "yes_flat": 0.064,
-      "no_tier": -0.213,
-      "no_flat": -0.319
-    },
-    {
-      "earnings": 54000,
-      "yes_tier": 0.169,
-      "yes_flat": 0.063,
-      "no_tier": -0.211,
-      "no_flat": -0.317
-    },
-    {
-      "earnings": 55000,
-      "yes_tier": 0.168,
-      "yes_flat": 0.063,
-      "no_tier": -0.21,
-      "no_flat": -0.315
-    },
-    {
-      "earnings": 56000,
-      "yes_tier": 0.167,
-      "yes_flat": 0.063,
-      "no_tier": -0.209,
-      "no_flat": -0.314
-    },
-    {
-      "earnings": 57000,
-      "yes_tier": 0.166,
-      "yes_flat": 0.062,
-      "no_tier": -0.208,
-      "no_flat": -0.312
-    },
-    {
-      "earnings": 58000,
-      "yes_tier": 0.165,
-      "yes_flat": 0.062,
-      "no_tier": -0.207,
-      "no_flat": -0.31
-    },
-    {
-      "earnings": 59000,
-      "yes_tier": 0.165,
-      "yes_flat": 0.062,
-      "no_tier": -0.206,
-      "no_flat": -0.309
-    },
-    {
-      "earnings": 60000,
-      "yes_tier": 0.164,
-      "yes_flat": 0.061,
-      "no_tier": -0.205,
-      "no_flat": -0.307
-    },
-    {
-      "earnings": 61000,
-      "yes_tier": 0.163,
-      "yes_flat": 0.061,
-      "no_tier": -0.204,
-      "no_flat": -0.306
-    },
-    {
-      "earnings": 62000,
-      "yes_tier": 0.163,
-      "yes_flat": 0.061,
-      "no_tier": -0.203,
-      "no_flat": -0.305
-    },
-    {
-      "earnings": 63000,
-      "yes_tier": 0.162,
-      "yes_flat": 0.061,
-      "no_tier": -0.203,
-      "no_flat": -0.304
-    },
-    {
-      "earnings": 64000,
-      "yes_tier": 0.06,
-      "yes_flat": 0.06,
-      "no_tier": -0.302,
-      "no_flat": -0.302
-    },
-    {
-      "earnings": 65000,
-      "yes_tier": 0.06,
-      "yes_flat": 0.06,
-      "no_tier": -0.299,
-      "no_flat": -0.299
-    },
-    {
-      "earnings": 66000,
-      "yes_tier": 0.059,
-      "yes_flat": 0.059,
-      "no_tier": -0.297,
-      "no_flat": -0.297
-    },
-    {
-      "earnings": 67000,
-      "yes_tier": 0.059,
-      "yes_flat": 0.059,
-      "no_tier": -0.294,
-      "no_flat": -0.294
-    },
-    {
-      "earnings": 68000,
-      "yes_tier": 0.058,
-      "yes_flat": 0.058,
-      "no_tier": -0.291,
-      "no_flat": -0.291
-    },
-    {
-      "earnings": 69000,
-      "yes_tier": 0.058,
-      "yes_flat": 0.058,
-      "no_tier": -0.289,
-      "no_flat": -0.289
-    },
-    {
-      "earnings": 70000,
-      "yes_tier": 0.057,
-      "yes_flat": 0.057,
-      "no_tier": -0.286,
-      "no_flat": -0.286
-    },
-    {
-      "earnings": 71000,
-      "yes_tier": 0.057,
-      "yes_flat": 0.057,
-      "no_tier": -0.284,
-      "no_flat": -0.284
-    },
-    {
-      "earnings": 72000,
-      "yes_tier": 0.056,
-      "yes_flat": 0.056,
-      "no_tier": -0.281,
-      "no_flat": -0.281
-    },
-    {
-      "earnings": 73000,
-      "yes_tier": 0.056,
-      "yes_flat": 0.056,
-      "no_tier": -0.279,
-      "no_flat": -0.279
-    },
-    {
-      "earnings": 74000,
-      "yes_tier": 0.055,
-      "yes_flat": 0.055,
-      "no_tier": -0.277,
-      "no_flat": -0.277
-    },
-    {
-      "earnings": 75000,
-      "yes_tier": 0.055,
-      "yes_flat": 0.055,
-      "no_tier": -0.274,
-      "no_flat": -0.274
-    },
-    {
-      "earnings": 76000,
-      "yes_tier": 0.054,
-      "yes_flat": 0.054,
-      "no_tier": -0.272,
-      "no_flat": -0.272
-    },
-    {
-      "earnings": 77000,
-      "yes_tier": 0.054,
-      "yes_flat": 0.054,
-      "no_tier": -0.27,
-      "no_flat": -0.27
-    },
-    {
-      "earnings": 78000,
-      "yes_tier": 0.054,
-      "yes_flat": 0.054,
-      "no_tier": -0.268,
-      "no_flat": -0.268
-    },
-    {
-      "earnings": 79000,
-      "yes_tier": 0.053,
-      "yes_flat": 0.053,
-      "no_tier": -0.265,
-      "no_flat": -0.265
-    },
-    {
-      "earnings": 80000,
-      "yes_tier": 0.053,
-      "yes_flat": 0.053,
-      "no_tier": -0.263,
-      "no_flat": -0.263
+  "select": {
+    "label": "Household type",
+    "default": "lone"
+  },
+  "views": [
+    {
+      "key": "single",
+      "name": "Young single adult",
+      "data": [
+        {
+          "earnings": 0,
+          "yes_tier": 1.81,
+          "yes_flat": 0.679,
+          "no_tier": -2.262,
+          "no_flat": -3.393
+        },
+        {
+          "earnings": 2000,
+          "yes_tier": 1.504,
+          "yes_flat": 0.564,
+          "no_tier": -1.88,
+          "no_flat": -2.819
+        },
+        {
+          "earnings": 4000,
+          "yes_tier": 1.286,
+          "yes_flat": 0.482,
+          "no_tier": -1.608,
+          "no_flat": -2.411
+        },
+        {
+          "earnings": 6000,
+          "yes_tier": 1.124,
+          "yes_flat": 0.421,
+          "no_tier": -1.404,
+          "no_flat": -2.107
+        },
+        {
+          "earnings": 8000,
+          "yes_tier": 0.997,
+          "yes_flat": 0.374,
+          "no_tier": -1.247,
+          "no_flat": -1.87
+        },
+        {
+          "earnings": 8037,
+          "yes_tier": 0.995,
+          "yes_flat": 0.373,
+          "no_tier": -1.244,
+          "no_flat": -1.866
+        },
+        {
+          "earnings": 8038,
+          "yes_tier": 0.373,
+          "yes_flat": 0.373,
+          "no_tier": -1.866,
+          "no_flat": -1.866
+        },
+        {
+          "earnings": 10000,
+          "yes_tier": 0.3,
+          "yes_flat": 0.3,
+          "no_tier": -1.5,
+          "no_flat": -1.5
+        },
+        {
+          "earnings": 12000,
+          "yes_tier": 0.25,
+          "yes_flat": 0.25,
+          "no_tier": -1.25,
+          "no_flat": -1.25
+        },
+        {
+          "earnings": 14000,
+          "yes_tier": 0.221,
+          "yes_flat": 0.221,
+          "no_tier": -1.103,
+          "no_flat": -1.103
+        },
+        {
+          "earnings": 16000,
+          "yes_tier": 0.199,
+          "yes_flat": 0.199,
+          "no_tier": -0.997,
+          "no_flat": -0.997
+        },
+        {
+          "earnings": 18000,
+          "yes_tier": 0.182,
+          "yes_flat": 0.182,
+          "no_tier": -0.91,
+          "no_flat": -0.91
+        },
+        {
+          "earnings": 20000,
+          "yes_tier": 0.167,
+          "yes_flat": 0.167,
+          "no_tier": -0.837,
+          "no_flat": -0.837
+        },
+        {
+          "earnings": 22000,
+          "yes_tier": 0.155,
+          "yes_flat": 0.155,
+          "no_tier": -0.775,
+          "no_flat": -0.775
+        },
+        {
+          "earnings": 24000,
+          "yes_tier": 0.144,
+          "yes_flat": 0.144,
+          "no_tier": -0.721,
+          "no_flat": -0.721
+        },
+        {
+          "earnings": 26000,
+          "yes_tier": 0.135,
+          "yes_flat": 0.135,
+          "no_tier": -0.674,
+          "no_flat": -0.674
+        },
+        {
+          "earnings": 28000,
+          "yes_tier": 0.127,
+          "yes_flat": 0.127,
+          "no_tier": -0.633,
+          "no_flat": -0.633
+        },
+        {
+          "earnings": 30000,
+          "yes_tier": 0.119,
+          "yes_flat": 0.119,
+          "no_tier": -0.597,
+          "no_flat": -0.597
+        },
+        {
+          "earnings": 32000,
+          "yes_tier": 0.113,
+          "yes_flat": 0.113,
+          "no_tier": -0.565,
+          "no_flat": -0.565
+        },
+        {
+          "earnings": 34000,
+          "yes_tier": 0.107,
+          "yes_flat": 0.107,
+          "no_tier": -0.536,
+          "no_flat": -0.536
+        },
+        {
+          "earnings": 36000,
+          "yes_tier": 0.102,
+          "yes_flat": 0.102,
+          "no_tier": -0.51,
+          "no_flat": -0.51
+        },
+        {
+          "earnings": 38000,
+          "yes_tier": 0.097,
+          "yes_flat": 0.097,
+          "no_tier": -0.486,
+          "no_flat": -0.486
+        },
+        {
+          "earnings": 40000,
+          "yes_tier": 0.093,
+          "yes_flat": 0.093,
+          "no_tier": -0.464,
+          "no_flat": -0.464
+        },
+        {
+          "earnings": 42000,
+          "yes_tier": 0.089,
+          "yes_flat": 0.089,
+          "no_tier": -0.444,
+          "no_flat": -0.444
+        },
+        {
+          "earnings": 44000,
+          "yes_tier": 0.085,
+          "yes_flat": 0.085,
+          "no_tier": -0.426,
+          "no_flat": -0.426
+        },
+        {
+          "earnings": 46000,
+          "yes_tier": 0.082,
+          "yes_flat": 0.082,
+          "no_tier": -0.409,
+          "no_flat": -0.409
+        },
+        {
+          "earnings": 48000,
+          "yes_tier": 0.079,
+          "yes_flat": 0.079,
+          "no_tier": -0.394,
+          "no_flat": -0.394
+        },
+        {
+          "earnings": 50000,
+          "yes_tier": 0.076,
+          "yes_flat": 0.076,
+          "no_tier": -0.38,
+          "no_flat": -0.38
+        },
+        {
+          "earnings": 52000,
+          "yes_tier": 0.074,
+          "yes_flat": 0.074,
+          "no_tier": -0.368,
+          "no_flat": -0.368
+        },
+        {
+          "earnings": 54000,
+          "yes_tier": 0.072,
+          "yes_flat": 0.072,
+          "no_tier": -0.358,
+          "no_flat": -0.358
+        },
+        {
+          "earnings": 56000,
+          "yes_tier": 0.07,
+          "yes_flat": 0.07,
+          "no_tier": -0.349,
+          "no_flat": -0.349
+        },
+        {
+          "earnings": 58000,
+          "yes_tier": 0.068,
+          "yes_flat": 0.068,
+          "no_tier": -0.339,
+          "no_flat": -0.339
+        },
+        {
+          "earnings": 60000,
+          "yes_tier": 0.066,
+          "yes_flat": 0.066,
+          "no_tier": -0.331,
+          "no_flat": -0.331
+        },
+        {
+          "earnings": 62000,
+          "yes_tier": 0.064,
+          "yes_flat": 0.064,
+          "no_tier": -0.322,
+          "no_flat": -0.322
+        },
+        {
+          "earnings": 64000,
+          "yes_tier": 0.063,
+          "yes_flat": 0.063,
+          "no_tier": -0.315,
+          "no_flat": -0.315
+        },
+        {
+          "earnings": 66000,
+          "yes_tier": 0.061,
+          "yes_flat": 0.061,
+          "no_tier": -0.307,
+          "no_flat": -0.307
+        },
+        {
+          "earnings": 68000,
+          "yes_tier": 0.06,
+          "yes_flat": 0.06,
+          "no_tier": -0.3,
+          "no_flat": -0.3
+        },
+        {
+          "earnings": 70000,
+          "yes_tier": 0.059,
+          "yes_flat": 0.059,
+          "no_tier": -0.293,
+          "no_flat": -0.293
+        },
+        {
+          "earnings": 72000,
+          "yes_tier": 0.057,
+          "yes_flat": 0.057,
+          "no_tier": -0.287,
+          "no_flat": -0.287
+        },
+        {
+          "earnings": 74000,
+          "yes_tier": 0.056,
+          "yes_flat": 0.056,
+          "no_tier": -0.28,
+          "no_flat": -0.28
+        },
+        {
+          "earnings": 76000,
+          "yes_tier": 0.055,
+          "yes_flat": 0.055,
+          "no_tier": -0.275,
+          "no_flat": -0.275
+        },
+        {
+          "earnings": 78000,
+          "yes_tier": 0.054,
+          "yes_flat": 0.054,
+          "no_tier": -0.269,
+          "no_flat": -0.269
+        },
+        {
+          "earnings": 80000,
+          "yes_tier": 0.053,
+          "yes_flat": 0.053,
+          "no_tier": -0.263,
+          "no_flat": -0.263
+        }
+      ],
+      "markers": [
+        {
+          "x": 8037,
+          "label": "Universal Credit ends at about £8,000"
+        }
+      ]
+    },
+    {
+      "key": "lone",
+      "name": "Lone parent, two children",
+      "data": [
+        {
+          "earnings": 0,
+          "yes_tier": 0.363,
+          "yes_flat": 0.136,
+          "no_tier": -0.454,
+          "no_flat": -0.681
+        },
+        {
+          "earnings": 2000,
+          "yes_tier": 0.333,
+          "yes_flat": 0.125,
+          "no_tier": -0.416,
+          "no_flat": -0.624
+        },
+        {
+          "earnings": 4000,
+          "yes_tier": 0.307,
+          "yes_flat": 0.115,
+          "no_tier": -0.384,
+          "no_flat": -0.576
+        },
+        {
+          "earnings": 6000,
+          "yes_tier": 0.286,
+          "yes_flat": 0.107,
+          "no_tier": -0.357,
+          "no_flat": -0.535
+        },
+        {
+          "earnings": 8000,
+          "yes_tier": 0.266,
+          "yes_flat": 0.1,
+          "no_tier": -0.333,
+          "no_flat": -0.5
+        },
+        {
+          "earnings": 10000,
+          "yes_tier": 0.25,
+          "yes_flat": 0.094,
+          "no_tier": -0.312,
+          "no_flat": -0.468
+        },
+        {
+          "earnings": 12000,
+          "yes_tier": 0.236,
+          "yes_flat": 0.089,
+          "no_tier": -0.295,
+          "no_flat": -0.443
+        },
+        {
+          "earnings": 14000,
+          "yes_tier": 0.231,
+          "yes_flat": 0.087,
+          "no_tier": -0.289,
+          "no_flat": -0.434
+        },
+        {
+          "earnings": 16000,
+          "yes_tier": 0.227,
+          "yes_flat": 0.085,
+          "no_tier": -0.284,
+          "no_flat": -0.426
+        },
+        {
+          "earnings": 18000,
+          "yes_tier": 0.223,
+          "yes_flat": 0.084,
+          "no_tier": -0.279,
+          "no_flat": -0.418
+        },
+        {
+          "earnings": 20000,
+          "yes_tier": 0.219,
+          "yes_flat": 0.082,
+          "no_tier": -0.274,
+          "no_flat": -0.411
+        },
+        {
+          "earnings": 22000,
+          "yes_tier": 0.215,
+          "yes_flat": 0.081,
+          "no_tier": -0.269,
+          "no_flat": -0.403
+        },
+        {
+          "earnings": 24000,
+          "yes_tier": 0.211,
+          "yes_flat": 0.079,
+          "no_tier": -0.264,
+          "no_flat": -0.396
+        },
+        {
+          "earnings": 26000,
+          "yes_tier": 0.208,
+          "yes_flat": 0.078,
+          "no_tier": -0.26,
+          "no_flat": -0.39
+        },
+        {
+          "earnings": 28000,
+          "yes_tier": 0.204,
+          "yes_flat": 0.077,
+          "no_tier": -0.256,
+          "no_flat": -0.383
+        },
+        {
+          "earnings": 30000,
+          "yes_tier": 0.201,
+          "yes_flat": 0.075,
+          "no_tier": -0.251,
+          "no_flat": -0.377
+        },
+        {
+          "earnings": 32000,
+          "yes_tier": 0.198,
+          "yes_flat": 0.074,
+          "no_tier": -0.247,
+          "no_flat": -0.371
+        },
+        {
+          "earnings": 34000,
+          "yes_tier": 0.195,
+          "yes_flat": 0.073,
+          "no_tier": -0.243,
+          "no_flat": -0.365
+        },
+        {
+          "earnings": 36000,
+          "yes_tier": 0.192,
+          "yes_flat": 0.072,
+          "no_tier": -0.24,
+          "no_flat": -0.36
+        },
+        {
+          "earnings": 38000,
+          "yes_tier": 0.189,
+          "yes_flat": 0.071,
+          "no_tier": -0.236,
+          "no_flat": -0.354
+        },
+        {
+          "earnings": 40000,
+          "yes_tier": 0.186,
+          "yes_flat": 0.07,
+          "no_tier": -0.232,
+          "no_flat": -0.349
+        },
+        {
+          "earnings": 42000,
+          "yes_tier": 0.183,
+          "yes_flat": 0.069,
+          "no_tier": -0.229,
+          "no_flat": -0.344
+        },
+        {
+          "earnings": 44000,
+          "yes_tier": 0.181,
+          "yes_flat": 0.068,
+          "no_tier": -0.226,
+          "no_flat": -0.339
+        },
+        {
+          "earnings": 46000,
+          "yes_tier": 0.178,
+          "yes_flat": 0.067,
+          "no_tier": -0.222,
+          "no_flat": -0.334
+        },
+        {
+          "earnings": 48000,
+          "yes_tier": 0.175,
+          "yes_flat": 0.066,
+          "no_tier": -0.219,
+          "no_flat": -0.329
+        },
+        {
+          "earnings": 50000,
+          "yes_tier": 0.173,
+          "yes_flat": 0.065,
+          "no_tier": -0.216,
+          "no_flat": -0.324
+        },
+        {
+          "earnings": 52000,
+          "yes_tier": 0.171,
+          "yes_flat": 0.064,
+          "no_tier": -0.214,
+          "no_flat": -0.321
+        },
+        {
+          "earnings": 54000,
+          "yes_tier": 0.169,
+          "yes_flat": 0.063,
+          "no_tier": -0.211,
+          "no_flat": -0.317
+        },
+        {
+          "earnings": 56000,
+          "yes_tier": 0.167,
+          "yes_flat": 0.063,
+          "no_tier": -0.209,
+          "no_flat": -0.314
+        },
+        {
+          "earnings": 58000,
+          "yes_tier": 0.165,
+          "yes_flat": 0.062,
+          "no_tier": -0.207,
+          "no_flat": -0.31
+        },
+        {
+          "earnings": 60000,
+          "yes_tier": 0.164,
+          "yes_flat": 0.061,
+          "no_tier": -0.205,
+          "no_flat": -0.307
+        },
+        {
+          "earnings": 62000,
+          "yes_tier": 0.163,
+          "yes_flat": 0.061,
+          "no_tier": -0.203,
+          "no_flat": -0.305
+        },
+        {
+          "earnings": 63208,
+          "yes_tier": 0.162,
+          "yes_flat": 0.061,
+          "no_tier": -0.203,
+          "no_flat": -0.304
+        },
+        {
+          "earnings": 63209,
+          "yes_tier": 0.061,
+          "yes_flat": 0.061,
+          "no_tier": -0.304,
+          "no_flat": -0.304
+        },
+        {
+          "earnings": 64000,
+          "yes_tier": 0.06,
+          "yes_flat": 0.06,
+          "no_tier": -0.302,
+          "no_flat": -0.302
+        },
+        {
+          "earnings": 66000,
+          "yes_tier": 0.059,
+          "yes_flat": 0.059,
+          "no_tier": -0.297,
+          "no_flat": -0.297
+        },
+        {
+          "earnings": 68000,
+          "yes_tier": 0.058,
+          "yes_flat": 0.058,
+          "no_tier": -0.291,
+          "no_flat": -0.291
+        },
+        {
+          "earnings": 70000,
+          "yes_tier": 0.057,
+          "yes_flat": 0.057,
+          "no_tier": -0.286,
+          "no_flat": -0.286
+        },
+        {
+          "earnings": 72000,
+          "yes_tier": 0.056,
+          "yes_flat": 0.056,
+          "no_tier": -0.281,
+          "no_flat": -0.281
+        },
+        {
+          "earnings": 74000,
+          "yes_tier": 0.055,
+          "yes_flat": 0.055,
+          "no_tier": -0.277,
+          "no_flat": -0.277
+        },
+        {
+          "earnings": 76000,
+          "yes_tier": 0.054,
+          "yes_flat": 0.054,
+          "no_tier": -0.272,
+          "no_flat": -0.272
+        },
+        {
+          "earnings": 78000,
+          "yes_tier": 0.054,
+          "yes_flat": 0.054,
+          "no_tier": -0.268,
+          "no_flat": -0.268
+        },
+        {
+          "earnings": 80000,
+          "yes_tier": 0.053,
+          "yes_flat": 0.053,
+          "no_tier": -0.263,
+          "no_flat": -0.263
+        }
+      ],
+      "markers": [
+        {
+          "x": 63208,
+          "label": "Universal Credit ends at about £63,200"
+        }
+      ]
+    },
+    {
+      "key": "family",
+      "name": "Couple, two children (partner earns £24,000)",
+      "data": [
+        {
+          "earnings": 0,
+          "yes_tier": 0.239,
+          "yes_flat": 0.09,
+          "no_tier": -0.298,
+          "no_flat": -0.448
+        },
+        {
+          "earnings": 2000,
+          "yes_tier": 0.233,
+          "yes_flat": 0.087,
+          "no_tier": -0.291,
+          "no_flat": -0.436
+        },
+        {
+          "earnings": 4000,
+          "yes_tier": 0.227,
+          "yes_flat": 0.085,
+          "no_tier": -0.283,
+          "no_flat": -0.425
+        },
+        {
+          "earnings": 6000,
+          "yes_tier": 0.221,
+          "yes_flat": 0.083,
+          "no_tier": -0.276,
+          "no_flat": -0.414
+        },
+        {
+          "earnings": 8000,
+          "yes_tier": 0.216,
+          "yes_flat": 0.081,
+          "no_tier": -0.27,
+          "no_flat": -0.404
+        },
+        {
+          "earnings": 10000,
+          "yes_tier": 0.211,
+          "yes_flat": 0.079,
+          "no_tier": -0.263,
+          "no_flat": -0.395
+        },
+        {
+          "earnings": 12000,
+          "yes_tier": 0.206,
+          "yes_flat": 0.077,
+          "no_tier": -0.257,
+          "no_flat": -0.386
+        },
+        {
+          "earnings": 14000,
+          "yes_tier": 0.202,
+          "yes_flat": 0.076,
+          "no_tier": -0.253,
+          "no_flat": -0.38
+        },
+        {
+          "earnings": 16000,
+          "yes_tier": 0.199,
+          "yes_flat": 0.075,
+          "no_tier": -0.249,
+          "no_flat": -0.374
+        },
+        {
+          "earnings": 18000,
+          "yes_tier": 0.196,
+          "yes_flat": 0.074,
+          "no_tier": -0.245,
+          "no_flat": -0.368
+        },
+        {
+          "earnings": 20000,
+          "yes_tier": 0.193,
+          "yes_flat": 0.072,
+          "no_tier": -0.241,
+          "no_flat": -0.362
+        },
+        {
+          "earnings": 20590,
+          "yes_tier": 0.192,
+          "yes_flat": 0.072,
+          "no_tier": -0.24,
+          "no_flat": -0.36
+        },
+        {
+          "earnings": 20591,
+          "yes_tier": 0.072,
+          "yes_flat": 0.072,
+          "no_tier": -0.36,
+          "no_flat": -0.36
+        },
+        {
+          "earnings": 22000,
+          "yes_tier": 0.07,
+          "yes_flat": 0.07,
+          "no_tier": -0.352,
+          "no_flat": -0.352
+        },
+        {
+          "earnings": 24000,
+          "yes_tier": 0.068,
+          "yes_flat": 0.068,
+          "no_tier": -0.34,
+          "no_flat": -0.34
+        },
+        {
+          "earnings": 26000,
+          "yes_tier": 0.066,
+          "yes_flat": 0.066,
+          "no_tier": -0.329,
+          "no_flat": -0.329
+        },
+        {
+          "earnings": 28000,
+          "yes_tier": 0.064,
+          "yes_flat": 0.064,
+          "no_tier": -0.319,
+          "no_flat": -0.319
+        },
+        {
+          "earnings": 30000,
+          "yes_tier": 0.062,
+          "yes_flat": 0.062,
+          "no_tier": -0.31,
+          "no_flat": -0.31
+        },
+        {
+          "earnings": 32000,
+          "yes_tier": 0.06,
+          "yes_flat": 0.06,
+          "no_tier": -0.301,
+          "no_flat": -0.301
+        },
+        {
+          "earnings": 34000,
+          "yes_tier": 0.058,
+          "yes_flat": 0.058,
+          "no_tier": -0.292,
+          "no_flat": -0.292
+        },
+        {
+          "earnings": 36000,
+          "yes_tier": 0.057,
+          "yes_flat": 0.057,
+          "no_tier": -0.284,
+          "no_flat": -0.284
+        },
+        {
+          "earnings": 38000,
+          "yes_tier": 0.055,
+          "yes_flat": 0.055,
+          "no_tier": -0.277,
+          "no_flat": -0.277
+        },
+        {
+          "earnings": 40000,
+          "yes_tier": 0.054,
+          "yes_flat": 0.054,
+          "no_tier": -0.27,
+          "no_flat": -0.27
+        },
+        {
+          "earnings": 42000,
+          "yes_tier": 0.053,
+          "yes_flat": 0.053,
+          "no_tier": -0.263,
+          "no_flat": -0.263
+        },
+        {
+          "earnings": 44000,
+          "yes_tier": 0.051,
+          "yes_flat": 0.051,
+          "no_tier": -0.256,
+          "no_flat": -0.256
+        },
+        {
+          "earnings": 46000,
+          "yes_tier": 0.05,
+          "yes_flat": 0.05,
+          "no_tier": -0.25,
+          "no_flat": -0.25
+        },
+        {
+          "earnings": 48000,
+          "yes_tier": 0.049,
+          "yes_flat": 0.049,
+          "no_tier": -0.244,
+          "no_flat": -0.244
+        },
+        {
+          "earnings": 50000,
+          "yes_tier": 0.048,
+          "yes_flat": 0.048,
+          "no_tier": -0.239,
+          "no_flat": -0.239
+        },
+        {
+          "earnings": 52000,
+          "yes_tier": 0.047,
+          "yes_flat": 0.047,
+          "no_tier": -0.234,
+          "no_flat": -0.234
+        },
+        {
+          "earnings": 54000,
+          "yes_tier": 0.046,
+          "yes_flat": 0.046,
+          "no_tier": -0.23,
+          "no_flat": -0.23
+        },
+        {
+          "earnings": 56000,
+          "yes_tier": 0.045,
+          "yes_flat": 0.045,
+          "no_tier": -0.226,
+          "no_flat": -0.226
+        },
+        {
+          "earnings": 58000,
+          "yes_tier": 0.044,
+          "yes_flat": 0.044,
+          "no_tier": -0.222,
+          "no_flat": -0.222
+        },
+        {
+          "earnings": 60000,
+          "yes_tier": 0.044,
+          "yes_flat": 0.044,
+          "no_tier": -0.218,
+          "no_flat": -0.218
+        },
+        {
+          "earnings": 62000,
+          "yes_tier": 0.043,
+          "yes_flat": 0.043,
+          "no_tier": -0.216,
+          "no_flat": -0.216
+        },
+        {
+          "earnings": 64000,
+          "yes_tier": 0.043,
+          "yes_flat": 0.043,
+          "no_tier": -0.213,
+          "no_flat": -0.213
+        },
+        {
+          "earnings": 66000,
+          "yes_tier": 0.042,
+          "yes_flat": 0.042,
+          "no_tier": -0.21,
+          "no_flat": -0.21
+        },
+        {
+          "earnings": 68000,
+          "yes_tier": 0.041,
+          "yes_flat": 0.041,
+          "no_tier": -0.207,
+          "no_flat": -0.207
+        },
+        {
+          "earnings": 70000,
+          "yes_tier": 0.041,
+          "yes_flat": 0.041,
+          "no_tier": -0.205,
+          "no_flat": -0.205
+        },
+        {
+          "earnings": 72000,
+          "yes_tier": 0.04,
+          "yes_flat": 0.04,
+          "no_tier": -0.202,
+          "no_flat": -0.202
+        },
+        {
+          "earnings": 74000,
+          "yes_tier": 0.04,
+          "yes_flat": 0.04,
+          "no_tier": -0.2,
+          "no_flat": -0.2
+        },
+        {
+          "earnings": 76000,
+          "yes_tier": 0.04,
+          "yes_flat": 0.04,
+          "no_tier": -0.198,
+          "no_flat": -0.198
+        },
+        {
+          "earnings": 78000,
+          "yes_tier": 0.039,
+          "yes_flat": 0.039,
+          "no_tier": -0.195,
+          "no_flat": -0.195
+        },
+        {
+          "earnings": 80000,
+          "yes_tier": 0.039,
+          "yes_flat": 0.039,
+          "no_tier": -0.193,
+          "no_flat": -0.193
+        }
+      ],
+      "markers": [
+        {
+          "x": 20590,
+          "label": "Universal Credit ends at about £20,600"
+        }
+      ]
+    },
+    {
+      "key": "high",
+      "name": "Higher-earning couple (partner earns £45,000)",
+      "data": [
+        {
+          "earnings": 0,
+          "yes_tier": 0.083,
+          "yes_flat": 0.083,
+          "no_tier": -0.415,
+          "no_flat": -0.415
+        },
+        {
+          "earnings": 2000,
+          "yes_tier": 0.079,
+          "yes_flat": 0.079,
+          "no_tier": -0.393,
+          "no_flat": -0.393
+        },
+        {
+          "earnings": 4000,
+          "yes_tier": 0.075,
+          "yes_flat": 0.075,
+          "no_tier": -0.373,
+          "no_flat": -0.373
+        },
+        {
+          "earnings": 6000,
+          "yes_tier": 0.071,
+          "yes_flat": 0.071,
+          "no_tier": -0.356,
+          "no_flat": -0.356
+        },
+        {
+          "earnings": 8000,
+          "yes_tier": 0.068,
+          "yes_flat": 0.068,
+          "no_tier": -0.34,
+          "no_flat": -0.34
+        },
+        {
+          "earnings": 10000,
+          "yes_tier": 0.065,
+          "yes_flat": 0.065,
+          "no_tier": -0.325,
+          "no_flat": -0.325
+        },
+        {
+          "earnings": 12000,
+          "yes_tier": 0.062,
+          "yes_flat": 0.062,
+          "no_tier": -0.312,
+          "no_flat": -0.312
+        },
+        {
+          "earnings": 14000,
+          "yes_tier": 0.061,
+          "yes_flat": 0.061,
+          "no_tier": -0.303,
+          "no_flat": -0.303
+        },
+        {
+          "earnings": 16000,
+          "yes_tier": 0.059,
+          "yes_flat": 0.059,
+          "no_tier": -0.294,
+          "no_flat": -0.294
+        },
+        {
+          "earnings": 18000,
+          "yes_tier": 0.057,
+          "yes_flat": 0.057,
+          "no_tier": -0.286,
+          "no_flat": -0.286
+        },
+        {
+          "earnings": 20000,
+          "yes_tier": 0.056,
+          "yes_flat": 0.056,
+          "no_tier": -0.279,
+          "no_flat": -0.279
+        },
+        {
+          "earnings": 22000,
+          "yes_tier": 0.054,
+          "yes_flat": 0.054,
+          "no_tier": -0.271,
+          "no_flat": -0.271
+        },
+        {
+          "earnings": 24000,
+          "yes_tier": 0.053,
+          "yes_flat": 0.053,
+          "no_tier": -0.264,
+          "no_flat": -0.264
+        },
+        {
+          "earnings": 26000,
+          "yes_tier": 0.052,
+          "yes_flat": 0.052,
+          "no_tier": -0.258,
+          "no_flat": -0.258
+        },
+        {
+          "earnings": 28000,
+          "yes_tier": 0.05,
+          "yes_flat": 0.05,
+          "no_tier": -0.252,
+          "no_flat": -0.252
+        },
+        {
+          "earnings": 30000,
+          "yes_tier": 0.049,
+          "yes_flat": 0.049,
+          "no_tier": -0.246,
+          "no_flat": -0.246
+        },
+        {
+          "earnings": 32000,
+          "yes_tier": 0.048,
+          "yes_flat": 0.048,
+          "no_tier": -0.24,
+          "no_flat": -0.24
+        },
+        {
+          "earnings": 34000,
+          "yes_tier": 0.047,
+          "yes_flat": 0.047,
+          "no_tier": -0.235,
+          "no_flat": -0.235
+        },
+        {
+          "earnings": 36000,
+          "yes_tier": 0.046,
+          "yes_flat": 0.046,
+          "no_tier": -0.23,
+          "no_flat": -0.23
+        },
+        {
+          "earnings": 38000,
+          "yes_tier": 0.045,
+          "yes_flat": 0.045,
+          "no_tier": -0.225,
+          "no_flat": -0.225
+        },
+        {
+          "earnings": 40000,
+          "yes_tier": 0.044,
+          "yes_flat": 0.044,
+          "no_tier": -0.22,
+          "no_flat": -0.22
+        },
+        {
+          "earnings": 42000,
+          "yes_tier": 0.043,
+          "yes_flat": 0.043,
+          "no_tier": -0.215,
+          "no_flat": -0.215
+        },
+        {
+          "earnings": 44000,
+          "yes_tier": 0.042,
+          "yes_flat": 0.042,
+          "no_tier": -0.211,
+          "no_flat": -0.211
+        },
+        {
+          "earnings": 46000,
+          "yes_tier": 0.041,
+          "yes_flat": 0.041,
+          "no_tier": -0.207,
+          "no_flat": -0.207
+        },
+        {
+          "earnings": 48000,
+          "yes_tier": 0.041,
+          "yes_flat": 0.041,
+          "no_tier": -0.203,
+          "no_flat": -0.203
+        },
+        {
+          "earnings": 50000,
+          "yes_tier": 0.04,
+          "yes_flat": 0.04,
+          "no_tier": -0.199,
+          "no_flat": -0.199
+        },
+        {
+          "earnings": 52000,
+          "yes_tier": 0.039,
+          "yes_flat": 0.039,
+          "no_tier": -0.196,
+          "no_flat": -0.196
+        },
+        {
+          "earnings": 54000,
+          "yes_tier": 0.039,
+          "yes_flat": 0.039,
+          "no_tier": -0.193,
+          "no_flat": -0.193
+        },
+        {
+          "earnings": 56000,
+          "yes_tier": 0.038,
+          "yes_flat": 0.038,
+          "no_tier": -0.19,
+          "no_flat": -0.19
+        },
+        {
+          "earnings": 58000,
+          "yes_tier": 0.037,
+          "yes_flat": 0.037,
+          "no_tier": -0.187,
+          "no_flat": -0.187
+        },
+        {
+          "earnings": 60000,
+          "yes_tier": 0.037,
+          "yes_flat": 0.037,
+          "no_tier": -0.185,
+          "no_flat": -0.185
+        },
+        {
+          "earnings": 62000,
+          "yes_tier": 0.036,
+          "yes_flat": 0.036,
+          "no_tier": -0.182,
+          "no_flat": -0.182
+        },
+        {
+          "earnings": 64000,
+          "yes_tier": 0.036,
+          "yes_flat": 0.036,
+          "no_tier": -0.179,
+          "no_flat": -0.179
+        },
+        {
+          "earnings": 66000,
+          "yes_tier": 0.035,
+          "yes_flat": 0.035,
+          "no_tier": -0.177,
+          "no_flat": -0.177
+        },
+        {
+          "earnings": 68000,
+          "yes_tier": 0.035,
+          "yes_flat": 0.035,
+          "no_tier": -0.175,
+          "no_flat": -0.175
+        },
+        {
+          "earnings": 70000,
+          "yes_tier": 0.034,
+          "yes_flat": 0.034,
+          "no_tier": -0.172,
+          "no_flat": -0.172
+        },
+        {
+          "earnings": 72000,
+          "yes_tier": 0.034,
+          "yes_flat": 0.034,
+          "no_tier": -0.17,
+          "no_flat": -0.17
+        },
+        {
+          "earnings": 74000,
+          "yes_tier": 0.034,
+          "yes_flat": 0.034,
+          "no_tier": -0.168,
+          "no_flat": -0.168
+        },
+        {
+          "earnings": 76000,
+          "yes_tier": 0.033,
+          "yes_flat": 0.033,
+          "no_tier": -0.166,
+          "no_flat": -0.166
+        },
+        {
+          "earnings": 78000,
+          "yes_tier": 0.033,
+          "yes_flat": 0.033,
+          "no_tier": -0.164,
+          "no_flat": -0.164
+        },
+        {
+          "earnings": 80000,
+          "yes_tier": 0.032,
+          "yes_flat": 0.032,
+          "no_tier": -0.162,
+          "no_flat": -0.162
+        }
+      ]
     }
   ],
   "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1)"
 }
 ```
 
-The charge is the same at every level of earnings, so its share of net income falls as earnings rise. Without a licence today, the £150 licence takes 0.68% of net income at no earnings, 0.43% at £16,000 and 0.26% at £80,000. The £100 tier applies while the household receives Universal Credit, up to earnings of about £63,200. Above that, the household pays £50 more and the two designs are the same.
+The £150 charge is the same at every level of earnings, so its share of net income falls as earnings rise. For the lone parent without a licence today, the £150 licence takes 0.68% of net income at no earnings, 0.43% at £16,000 and 0.26% at £80,000. The £100 tier applies while the household receives Universal Credit, up to earnings of about £63,200. One pound above that point, the charge rises by £50 and the two designs become the same. For the young single adult, £150 is 3.4% of net income at no earnings and 0.3% at £80,000. The higher-earning couple receives no Universal Credit at any level shown, so the two designs are the same for it.
 
 ## Results by income
 
@@ -839,7 +1502,7 @@ Figure 3 shows the share of households better off and worse off by household typ
   },
   "orientation": "horizontal",
   "stacked": true,
-  "valueLabels": false,
+  "segmentLabels": true,
   "series": [
     {
       "key": "better",
