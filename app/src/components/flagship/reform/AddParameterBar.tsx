@@ -293,7 +293,7 @@ export default function AddParameterBar({
             type="button"
             onClick={() => setBrowseOpen(false)}
             aria-label={`Close ${treeName}`}
-            className="tw:cursor-pointer tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
+            className="tw:cursor-pointer tw:bg-transparent tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
             style={{
               position: 'absolute',
               top: spacing.sm,
@@ -302,7 +302,6 @@ export default function AddParameterBar({
               padding: spacing.xs,
               border: 'none',
               borderRadius: spacing.radius.container,
-              background: 'transparent',
             }}
           >
             <IconX size={16} />

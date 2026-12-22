@@ -741,13 +741,12 @@ export default function DraftTable({
                   type="button"
                   onClick={() => toggle(row.key)}
                   aria-label={open ? `Hide ${name} details` : `Show ${name} details`}
-                  className={`tw:cursor-pointer tw:text-gray-500 tw:hover:bg-gray-100 ${ROW_BUTTON}`}
+                  className={`tw:cursor-pointer tw:bg-transparent tw:text-gray-500 tw:hover:bg-gray-100 ${ROW_BUTTON}`}
                   style={{
                     display: 'inline-flex',
                     padding: spacing.xs,
                     border: 'none',
                     borderRadius: spacing.radius.container,
-                    background: 'transparent',
                   }}
                 >
                   <IconChevronDown
@@ -764,13 +763,12 @@ export default function DraftTable({
                     row.provisions.forEach((p) => removeDraftProvision(p.path, editor.list))
                   }
                   aria-label={`Remove ${name}`}
-                  className={`tw:cursor-pointer tw:text-gray-400 tw:hover:bg-gray-100 tw:hover:text-gray-700 ${ROW_BUTTON}`}
+                  className={`tw:cursor-pointer tw:bg-transparent tw:text-gray-400 tw:hover:bg-gray-100 tw:hover:text-gray-700 ${ROW_BUTTON}`}
                   style={{
                     display: 'inline-flex',
                     padding: spacing.xs,
                     border: 'none',
                     borderRadius: spacing.radius.container,
-                    background: 'transparent',
                   }}
                 >
                   <IconX size={16} />
