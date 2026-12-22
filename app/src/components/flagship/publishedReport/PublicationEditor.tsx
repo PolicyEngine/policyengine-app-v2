@@ -95,6 +95,7 @@ import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 const MAXIMUM_SUMMARY_LENGTH = 300;
 const MAXIMUM_AUTHORS = 10;
 const MAXIMUM_TAGS = 20;
+const MAXIMUM_IMAGE_CREDIT_LENGTH = 300;
 
 /** What the address field says when the website or another public page has the address. */
 const ADDRESS_IN_USE = 'A report already exists at this URL slug';
@@ -142,6 +143,10 @@ interface PageText {
   authorIds: string[];
   tags: string[];
   showPastVersions: boolean;
+  /** Who made the page's picture; empty for none. */
+  imageCredit: string;
+  /** The picture shows only on the research page's card, not at the top of the page. */
+  hideHeaderImage: boolean;
   blocks: ArrangedBlock[];
 }
 
@@ -166,6 +171,9 @@ function storedText(text: PageText, address: string) {
     tags: text.tags,
     content: storedContent(text.blocks),
     show_past_versions: text.showPastVersions,
+    // API v2 removes a credit given as null; it refuses an empty one.
+    image_credit: text.imageCredit.trim() || null,
+    hide_header_image: text.hideHeaderImage,
   };
 }
 
@@ -242,6 +250,8 @@ export default function PublicationEditor({
     authorIds: publication?.author_ids ?? [],
     tags: publication?.tags ?? [],
     showPastVersions: publication?.show_past_versions ?? false,
+    imageCredit: publication?.image_credit ?? '',
+    hideHeaderImage: publication?.hide_header_image ?? false,
     blocks: publication ? arrangedBlocks(publication.content) : standardBlocks(cards),
   }));
   const change = (changes: Partial<PageText>) => setText((earlier) => ({ ...earlier, ...changes }));
@@ -571,6 +581,24 @@ export default function PublicationEditor({
           onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
         />
         <Label htmlFor="show-past-versions">Let readers open older versions</Label>
+      </div>
+      <PublicationField label="Picture credit">
+        {(field) => (
+          <Input
+            {...field}
+            value={text.imageCredit}
+            maxLength={MAXIMUM_IMAGE_CREDIT_LENGTH}
+            onChange={(event) => change({ imageCredit: event.target.value })}
+          />
+        )}
+      </PublicationField>
+      <div className="tw:flex tw:items-center tw:gap-2">
+        <Checkbox
+          id="hide-header-image"
+          checked={text.hideHeaderImage}
+          onCheckedChange={(checked) => change({ hideHeaderImage: checked === true })}
+        />
+        <Label htmlFor="hide-header-image">Show the picture only on the research card</Label>
       </div>
       {openedReport.kind === 'household' && (
         <Text size="sm" style={{ margin: 0 }}>

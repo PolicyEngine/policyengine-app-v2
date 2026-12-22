@@ -43,6 +43,8 @@ export type PublishedReportShown = Pick<
   | 'versions'
   | 'updated_at'
   | 'report'
+  | 'image_credit'
+  | 'hide_header_image'
 >;
 
 type ContentBlock = PublishedReportShown['content'][number];
@@ -399,6 +401,9 @@ export function PublishedReportContent({
         authors={authors}
         tagLinks={tagLinksOf(shown)}
         contentsMarkdown={textsOf(blocks).join('\n\n')}
+        imageCredit={shown.image_credit ?? undefined}
+        // As a research post with hideHeaderImage: the picture shows only on its card.
+        compactHeading={shown.hide_header_image}
         countryId={shown.country_id}
         Link={ResearchLink}
       >
