@@ -200,9 +200,11 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
     await user.click(screen.getByRole('tab', { name: 'By year' }));
 
-    // Five years to start; the next ones come with a click.
+    // Five years to start; the next ones come with a click on a secondary button.
     expect(screen.queryByLabelText('Single, 2031')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Add \d+ years$/ }));
+    const addYears = screen.getByRole('button', { name: /^Add \d+ years$/ });
+    expect(addYears).toHaveAttribute('data-variant', 'secondary');
+    await user.click(addYears);
     fireEvent.change(cell('Single, 2031'), { target: { value: '18000' } });
 
     expect(provision(SINGLE_PATH)?.intervals).toContainEqual(
@@ -519,7 +521,7 @@ describe('DraftTable', () => {
       ]);
     });
 
-    test("then by year offers more years as the year control's last option, which adds them and changes nothing", async () => {
+    test('then by year offers more years as a secondary button of its own beside the year control, which adds them to the control and changes nothing (audit 20, visual review)', async () => {
       // Given
       seedDeductionMetadata({ lastYear: 2035 });
       const user = userEvent.setup();
@@ -528,18 +530,22 @@ describe('DraftTable', () => {
       const yearControl = screen.getByRole('group', { name: 'Years shown' });
       expect(within(yearControl).queryByRole('tab', { name: '2031' })).not.toBeInTheDocument();
       const intervalsBefore = provision(PHASE_IN_RATE_PATH)?.intervals;
-      // Offered once: in the control, not again under the table.
+      // Offered once, outside the control: not one of its options.
+      const addYears = screen.getByRole('button', { name: /^Add \d+ years$/ });
       expect(screen.getAllByRole('button', { name: /^Add \d+ years$/ })).toHaveLength(1);
+      expect(yearControl).not.toContainElement(addYears);
+      expect(addYears).toHaveAttribute('data-variant', 'secondary');
 
       // When
-      await user.click(within(yearControl).getByRole('button', { name: /^Add \d+ years$/ }));
+      await user.click(addYears);
 
-      // Then
+      // Then: the control holds the years added
       expect(within(yearControl).getByRole('tab', { name: '2031' })).toBeInTheDocument();
+      expect(within(yearControl).getByRole('tab', { name: '2035+' })).toBeInTheDocument();
       expect(provision(PHASE_IN_RATE_PATH)?.intervals).toEqual(intervalsBefore);
     });
 
-    test('then on a phone the year control is as tall as its options and its more-years button a fingertip tall', async () => {
+    test('then on a phone the year control is as tall as its options, and its more-years button as tall as the control', async () => {
       // Given
       seedDeductionMetadata({ lastYear: 2035 });
       const user = userEvent.setup();
@@ -551,8 +557,9 @@ describe('DraftTable', () => {
       // Then: the shell makes a segmented control 48px tall on a phone (h-12).
       const yearControl = screen.getByRole('group', { name: 'Years shown' });
       expect(yearControl).toHaveClass('tw:max-sm:h-12');
-      expect(within(yearControl).getByRole('button', { name: /^Add \d+ years$/ })).toHaveClass(
-        'tw:max-sm:h-10'
+      expect(screen.getByRole('button', { name: /^Add \d+ years$/ })).toHaveClass(
+        'tw:h-7',
+        'tw:max-sm:h-12'
       );
     });
 
