@@ -1,13 +1,13 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  IconCheck,
   IconExternalLink,
   IconPencil,
   IconRefresh,
   IconWorldOff,
   IconWorldUpload,
 } from '@tabler/icons-react';
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
-import { createPortal } from 'react-dom';
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import {
   readsV2Report,
   reportLinkPath,
@@ -64,32 +64,56 @@ export default function PublishReportButton({
   );
 }
 
-/** For an owner below author: "Take down the public page" while the report has one. */
+/**
+ * The key of a page's take-down request. The request, its state and its
+ * outcome live in the query client under it, not in the button, which the
+ * economy report's page draws anew when its run finishes.
+ */
+const takeDownKey = (countryId: string, userReportId: string) =>
+  ['v2-publication-take-down', countryId, userReportId] as const;
+
+/**
+ * For an owner below author: "Take down the public page" while the report
+ * has one, and, once this browser took it down, a note that says so.
+ */
 function OwnersTakeDown({
   countryId,
   userReportId,
 }: Pick<PublishReportButtonProps, 'countryId' | 'userReportId'>) {
   // A failed read shows nothing: such an owner rarely has a public page.
   const { data: publication } = usePublication(countryId, userReportId);
-  const [takenDown, setTakenDown] = useState(false);
+  const takenDown =
+    useMutationState({
+      filters: { mutationKey: takeDownKey(countryId, userReportId), status: 'success' },
+    }).length > 0;
+  if (publication) {
+    return <TakeDownButton countryId={countryId} userReportId={userReportId} />;
+  }
+  return takenDown ? <TakenDownNote /> : null;
+}
+
+/**
+ * Says that the page is taken down, in place of the button, on a light
+ * background that reads on the economy report's dark cover and on a white
+ * page. It takes the focus when the focus went with the question.
+ */
+function TakenDownNote() {
+  const note = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (document.activeElement === null || document.activeElement === document.body) {
+      note.current?.focus();
+    }
+  }, []);
   return (
-    <>
-      {publication && (
-        <TakeDownButton
-          countryId={countryId}
-          userReportId={userReportId}
-          onTakenDown={() => setTakenDown(true)}
-        />
-      )}
-      {/* Outside the row of buttons, which a page hides while it's empty. */}
-      {takenDown &&
-        createPortal(
-          <p role="status" className="tw:sr-only">
-            The public page is taken down.
-          </p>,
-          document.body
-        )}
-    </>
+    <span
+      ref={note}
+      role="status"
+      tabIndex={-1}
+      className="tw:inline-flex tw:items-center tw:gap-1.5 tw:rounded-md tw:bg-gray-100 tw:px-3 tw:py-1.5 tw:text-sm tw:text-gray-900"
+    >
+      <IconCheck aria-hidden size={16} />
+      The public page is taken down.
+    </span>
   );
 }
 
@@ -138,24 +162,24 @@ function PublicationControls({
 
 /**
  * Deletes the public page once its owner says so; the saved report stays.
- * The question stays open while the request is out and shows its failure,
- * on the question's white background, not on the page's.
+ * The question shows a failure on its own white background, not on the
+ * page's, and opens again for one that comes after it was closed.
  */
 function TakeDownButton({
   countryId,
   userReportId,
-  onTakenDown,
-}: Pick<PublishReportButtonProps, 'countryId' | 'userReportId'> & {
-  onTakenDown: () => void;
-}) {
+}: Pick<PublishReportButtonProps, 'countryId' | 'userReportId'>) {
   const client = useV2ReportClient();
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const publicationKey = publicationKeys.one(countryId, userReportId);
-  const mutationKey = ['v2-publication-take-down', countryId, userReportId];
+  const mutationKey = takeDownKey(countryId, userReportId);
   const takingDown = useMutation({
     mutationKey,
+    // Sent even when the browser counts itself offline, to fail in the
+    // question rather than wait there unseen.
+    networkMode: 'always',
     mutationFn: async () => {
       try {
         await withdrawPublication(client, countryId, userReportId);
@@ -166,19 +190,26 @@ function TakeDownButton({
         }
       }
     },
-    onSuccess: () => {
-      setAsking(false);
-      onTakenDown();
-      queryClient.setQueryData(publicationKey, null);
-    },
+    // On the query client, which outlives a button drawn anew.
+    onSuccess: () => queryClient.setQueryData(publicationKey, null),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: publicationKey }),
   });
-  // The economy report's page draws this anew when its run finishes; a
-  // request sent before then still counts.
-  const sending = useIsMutating({ mutationKey }) > 0;
-  const close = () => {
-    setAsking(false);
+  // The newest take-down of this page, sent by this button or by one drawn before it.
+  const newest = useMutationState({
+    filters: { mutationKey },
+    select: (mutation) => mutation.state.status,
+  }).at(-1);
+  const sending = newest === 'pending';
+  const failed = newest === 'error';
+  /** Forgets finished take-downs, so a failure shows until the owner answers it. */
+  const forgetFinished = () => {
     takingDown.reset();
+    const mutations = queryClient.getMutationCache();
+    for (const mutation of mutations.findAll({ mutationKey })) {
+      if (mutation.state.status !== 'pending') {
+        mutations.remove(mutation);
+      }
+    }
   };
   return (
     <>
@@ -188,7 +219,7 @@ function TakeDownButton({
         size="sm"
         disabled={sending}
         onClick={() => {
-          takingDown.reset();
+          forgetFinished();
           setAsking(true);
         }}
       >
@@ -196,21 +227,29 @@ function TakeDownButton({
         Take down the public page
       </Button>
       <PublicationQuestion
-        open={asking}
+        open={asking || failed}
         title="Take down the public page?"
         description={TAKE_DOWN_DESCRIPTION}
         cancelLabel="Cancel"
         confirmLabel="Take down the public page"
         busy={sending}
-        errorMessage={takingDown.isError ? 'Could not take down the public page. Try again.' : null}
-        onCancel={close}
+        errorMessage={failed ? 'Could not take down the public page. Try again.' : null}
+        onCancel={() => {
+          setAsking(false);
+          forgetFinished();
+        }}
         onConfirm={() => {
           if (!sending) {
+            forgetFinished();
+            setAsking(true);
             takingDown.mutate();
           }
         }}
         onCloseAutoFocus={(event) => {
-          // The question has no trigger to give the focus back to.
+          // Radix gives the focus back to what had it when the question
+          // opened: in Safari, where pressing a button doesn't focus it, the
+          // page's body. Once the page is taken down the button is gone, and
+          // the note that replaces it takes the focus.
           event.preventDefault();
           if (button.current?.isConnected) {
             button.current.focus();

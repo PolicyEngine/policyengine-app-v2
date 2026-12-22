@@ -289,7 +289,7 @@ describe('PublishReportButton', () => {
 
   test('given the browser counts itself offline then the take-down is still sent, not held', async () => {
     const { sent } = stubAuthorsApi({ userType: 'standard', publication: publicationItem() });
-    renderButton();
+    const { queryClient } = renderButton();
     await screen.findByRole('button', { name: TAKE_DOWN });
     onlineManager.setOnline(false);
 
@@ -298,6 +298,9 @@ describe('PublishReportButton', () => {
     await waitFor(() =>
       expect(sent).toEqual([{ request: `DELETE ${PUBLICATION_PATH}`, body: undefined }])
     );
+    // The page's read after it, which waits while offline, is answered before the test ends.
+    onlineManager.setOnline(true);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   });
 
   test.each([

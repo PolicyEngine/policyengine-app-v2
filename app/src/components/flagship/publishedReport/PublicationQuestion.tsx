@@ -33,15 +33,19 @@ export default function PublicationQuestion({
   confirmLabel: string;
   onCancel: () => void;
   onConfirm: () => void;
-  /** While what it confirms is being sent: both buttons are disabled, and it stays open. */
+  /** While what it confirms is being sent: its confirmation is disabled; it can still be closed. */
   busy?: boolean;
   /** Why what it confirmed failed, shown in it. */
   errorMessage?: string | null;
-  /** Where the focus goes once it closes; by default, nowhere, as it has no trigger. */
+  /**
+   * Where the focus goes once it closes. By default, Radix gives it back to
+   * what had it when it opened, which in Safari, where pressing a button
+   * doesn't focus it, is the page's body.
+   */
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={(nowOpen) => !nowOpen && !busy && onCancel()}>
+    <Dialog open={open} onOpenChange={(nowOpen) => !nowOpen && onCancel()}>
       <DialogContent showCloseButton={false} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -53,7 +57,7 @@ export default function PublicationQuestion({
           </Text>
         )}
         <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={onCancel}>
+          <Button variant="outline" onClick={onCancel}>
             {cancelLabel}
           </Button>
           <Button variant="destructive" disabled={busy} onClick={onConfirm}>
