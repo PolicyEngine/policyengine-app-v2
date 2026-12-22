@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportValidation from '@/components/flagship/report/ReportValidation';
 import type { ScorecardComparisonsState } from '@/components/flagship/ScorecardComparisons';
 import { BillExternalEstimates } from '@/components/flagship/ValidationPanel';
+import { US_LOCAL_AREA_CALIBRATION_RELEASE } from '@/libs/flagship/calibrationTargets';
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import {
   CDCC_ELIGIBILITY_MAX_PATH,
@@ -278,7 +279,22 @@ describe('ReportValidation', () => {
 
     expect(
       within(card('Data calibration')).getByRole('link', { name: /view dashboard/i })
-    ).toHaveAttribute('href', expect.stringMatching(/\?country=uk$/));
+    ).toHaveAttribute('href', expect.stringMatching(/\?country=uk&level=country$/));
+  });
+
+  test('given a US state report whose calibration is still loading then the dashboard link opens the state build', async () => {
+    await renderValidation({ region: 'state/ks', calibration: undefined });
+
+    expect(
+      within(card('Data calibration')).getByRole('link', { name: /view dashboard/i })
+    ).toHaveAttribute(
+      'href',
+      expect.stringMatching(
+        new RegExp(
+          `\\?country=us&release=${encodeURIComponent(US_LOCAL_AREA_CALIBRATION_RELEASE)}&level=state$`
+        )
+      )
+    );
   });
 
   test('given a country without diagnostics then one line says so and no US data shows', async () => {

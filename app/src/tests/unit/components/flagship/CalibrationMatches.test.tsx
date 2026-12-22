@@ -9,7 +9,10 @@ import {
   type CalibrationMatches,
   type GeographyCalibrationFit,
 } from '@/libs/flagship/calibrationMatching';
-import { US_NATIONAL_CALIBRATION_RELEASE } from '@/libs/flagship/calibrationTargets';
+import {
+  US_LOCAL_AREA_CALIBRATION_RELEASE,
+  US_NATIONAL_CALIBRATION_RELEASE,
+} from '@/libs/flagship/calibrationTargets';
 import {
   MICROCOSM_RELEASE_ID,
   mockCalibrationMatches,
@@ -90,6 +93,29 @@ describe('CalibrationMatchSection', () => {
       expect.stringMatching(
         new RegExp(
           `\\?country=us&release=${encodeURIComponent(US_NATIONAL_CALIBRATION_RELEASE)}&level=country$`
+        )
+      )
+    );
+  });
+
+  test('given the targets loading or unavailable then the dashboard link opens the report geography’s build', () => {
+    const { unmount } = render(<CalibrationMatchSection matches={undefined} geography="US" />);
+    expect(screen.getByRole('link', { name: /view dashboard/i })).toHaveAttribute(
+      'href',
+      expect.stringMatching(
+        new RegExp(
+          `\\?country=us&release=${encodeURIComponent(US_NATIONAL_CALIBRATION_RELEASE)}&level=country$`
+        )
+      )
+    );
+    unmount();
+
+    render(<CalibrationMatchSection matches={null} geography="KS" />);
+    expect(screen.getByRole('link', { name: /view dashboard/i })).toHaveAttribute(
+      'href',
+      expect.stringMatching(
+        new RegExp(
+          `\\?country=us&release=${encodeURIComponent(US_LOCAL_AREA_CALIBRATION_RELEASE)}&level=state$`
         )
       )
     );
