@@ -363,13 +363,11 @@ describe('PublishReportPage: the picture', () => {
     expect(previewPictures('blob:picture-1')).toHaveLength(0);
   });
 
-  test('given "Show the picture only on the research card" ticked then the preview leaves the picture out at the top, and the field still shows it', async () => {
+  test('given "Show the image only on the research card" ticked then the preview leaves the picture out at the top, and the field still shows it', async () => {
     await openForm(WITH_A_PICTURE);
     await waitFor(() => expect(previewPictures('blob:picture-1')).toHaveLength(1));
 
-    await userEvent.click(
-      coverImage().getByLabelText('Show the picture only on the research card')
-    );
+    await userEvent.click(coverImage().getByLabelText('Show the image only on the research card'));
 
     await waitFor(() => expect(previewPictures('blob:picture-1')).toHaveLength(0));
     expect(shownPicture()).toHaveAttribute('src', 'blob:picture-1');

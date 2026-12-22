@@ -64,7 +64,7 @@ const WITH_NEWER_RESULTS = {
 };
 
 /** The setting that shows the page's picture on its research card only. */
-const CARD_ONLY = 'Show the picture only on the research card';
+const CARD_ONLY = 'Show the image only on the research card';
 /** The section that holds the page's cover image, its attribution and that setting. */
 const COVER_IMAGE = 'Cover image';
 /** The field that attributes the cover image (was "Picture credit"). */
@@ -159,9 +159,10 @@ describe('PublishReportPage', () => {
       expect(field('Link')).toHaveAccessibleDescription(ADDRESS_IN_USE);
       expect(field('Link')).toBeInvalid();
       expect(button('Publish')).toBeDisabled();
+      expect(screen.getByText('Choose another link.')).toBeInTheDocument();
 
       await userEvent.clear(field('Link'));
-      expect(screen.getByText('Write an address.')).toBeInTheDocument();
+      expect(screen.getByText('Write a link.')).toBeInTheDocument();
       expect(button('Publish')).toBeDisabled();
 
       await write('Link', 'a-free-address');
@@ -174,7 +175,7 @@ describe('PublishReportPage', () => {
       await write('Title', 'Another title');
       expect(field('Link')).toHaveValue(REPORT_ADDRESS);
       expect(
-        screen.getByText('Links to the earlier address keep working when you change it.')
+        screen.getByText('The earlier link keeps working when you change it.')
       ).toBeInTheDocument();
 
       await write('Link', 'a-new-address');
