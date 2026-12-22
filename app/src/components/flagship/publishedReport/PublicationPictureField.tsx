@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type RefObject } from 'react';
+import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { flushSync } from 'react-dom';
 import type { components } from '@/api/publicApi/schema';
 import { removePublicationImage, uploadPublicationImage } from '@/api/v2PublicationImages';
 import { publicationKeys } from '@/api/v2Publications';
 import PublicationField from '@/components/flagship/publishedReport/PublicationField';
-import { Button, Group, Stack, Text } from '@/components/ui';
-import { colors } from '@/designTokens';
+import { Button, Stack } from '@/components/ui';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import {
   MAXIMUM_PUBLICATION_IMAGE_BYTES,
@@ -18,7 +18,18 @@ import {
 type PublishedImage = components['schemas']['PublishedImageItem'];
 
 const PICTURE_ALT = "The page's cover image";
-const BYTES = new Intl.NumberFormat('en-US');
+const MEGABYTES = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/**
+ * A size in MB of 1,048,576 bytes, the limit's own unit, rounded up to the
+ * hundredth, so that a picture just over the limit never reads as 1.00 MB.
+ */
+function megabytes(bytes: number): string {
+  return `${MEGABYTES.format(Math.ceil((bytes * 100) / MAXIMUM_PUBLICATION_IMAGE_BYTES) / 100)} MB`;
+}
 
 /** Why `file` can't be the page's picture; null when it can. */
 function pictureRefusal(file: File): string | null {
@@ -26,7 +37,7 @@ function pictureRefusal(file: File): string | null {
     return `Choose a PNG, JPEG or WebP image. “${file.name}” is not one.`;
   }
   if (file.size > MAXIMUM_PUBLICATION_IMAGE_BYTES) {
-    return `This image is ${BYTES.format(file.size)} bytes. An image can be at most 1 MB (${BYTES.format(MAXIMUM_PUBLICATION_IMAGE_BYTES)} bytes).`;
+    return `This image is ${megabytes(file.size)}. The maximum size for uploaded cover images is 1MB.`;
   }
   return null;
 }
@@ -325,11 +336,7 @@ export default function PublicationPictureField({ coverImage }: { coverImage: Co
   };
 
   return (
-    <PublicationField
-      label="Image"
-      error={refusal}
-      hint="A PNG, JPEG or WebP of up to 1 MB. It shows at the top of the page."
-    >
+    <PublicationField label="Image" error={refusal}>
       {(field) => (
         <Stack gap="xs">
           {/* The label opens the file dialog through this input; keyboards and
@@ -353,14 +360,15 @@ export default function PublicationPictureField({ coverImage }: { coverImage: Co
               style={{ aspectRatio: '16 / 9' }}
             />
           )}
-          <Group gap="sm">
+          {/* Each button takes half the column (Anthony, 2026-12-22). */}
+          <div className="tw:grid tw:grid-cols-2 tw:gap-sm">
             <Button
               ref={uploadButton}
               type="button"
               variant="outline"
               size="sm"
               aria-disabled={sending !== null}
-              className="tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
+              className="tw:w-full tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
               aria-describedby={field['aria-describedby']}
               onClick={() => {
                 if (sending === null) {
@@ -368,6 +376,7 @@ export default function PublicationPictureField({ coverImage }: { coverImage: Co
                 }
               }}
             >
+              <IconPlus size={14} aria-hidden />
               {sending === 'upload' ? 'Uploading…' : 'Upload an image'}
             </Button>
             {hasPicture && (
@@ -376,7 +385,7 @@ export default function PublicationPictureField({ coverImage }: { coverImage: Co
                 variant="outline"
                 size="sm"
                 aria-disabled={sending !== null}
-                className="tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
+                className="tw:w-full tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
                 onClick={() => {
                   if (sending === null) {
                     removalAsked.current = true;
@@ -384,14 +393,17 @@ export default function PublicationPictureField({ coverImage }: { coverImage: Co
                   remove();
                 }}
               >
+                <IconTrash size={14} aria-hidden />
                 {sending === 'removal' ? 'Removing…' : 'Remove'}
               </Button>
             )}
-          </Group>
-          {/* Always present, so that screen readers announce a change of text. */}
-          <Text role="status" size="xs" style={{ margin: 0, color: colors.text.secondary }}>
+          </div>
+          {/* For screen readers only, as the picture shows what changed
+              (Anthony, 2026-12-22); always present, so that they announce a
+              change of text. */}
+          <p role="status" className="tw:sr-only">
             {status}
-          </Text>
+          </p>
         </Stack>
       )}
     </PublicationField>
