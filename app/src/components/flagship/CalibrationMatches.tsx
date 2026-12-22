@@ -489,14 +489,20 @@ function CalibrationGroupTargets({
 export function CalibrationMatchSection({
   matches,
   pin,
+  countryId: reportCountryId,
 }: {
   matches: CalibrationMatches | null | undefined;
   pin?: CalibrationPin;
+  /**
+   * The report's country, for the dashboard link while the matches are
+   * loading or unavailable; the matches name their own. Unset means the US.
+   */
+  countryId?: CalibrationCountry;
 }) {
   const variables = useSelector((state: RootState) => state.metadata.variables);
   // On v2 the variables (target names) load in the background; wait for them.
   const variablesStatus = useV3Variables();
-  const countryId: CalibrationCountry = matches?.countryId ?? 'us';
+  const countryId: CalibrationCountry = matches?.countryId ?? reportCountryId ?? 'us';
   const uk = countryId === 'uk';
   // UK nations, the UK itself and the whole US are the dashboard's "country" level.
   const level = matches ? (uk || matches.geography === 'US' ? 'country' : 'state') : null;

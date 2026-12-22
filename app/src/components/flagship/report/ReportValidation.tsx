@@ -129,7 +129,11 @@ export default function ReportValidation({
         baselineLabel={baselineLabel}
       />
       {hasCalibrationDiagnostics(countryId) ? (
-        <CalibrationMatchSection matches={calibration} pin={calibrationPin} />
+        <CalibrationMatchSection
+          matches={calibration}
+          pin={calibrationPin}
+          countryId={countryId === 'uk' ? 'uk' : 'us'}
+        />
       ) : (
         // Calibration diagnostics cover the US and the UK only.
         <ValidationCard id="data-calibration" title="Data calibration">
