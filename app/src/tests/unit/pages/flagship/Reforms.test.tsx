@@ -340,6 +340,32 @@ describe('ReformsPage', () => {
     expect(menusCell.className).not.toContain('col-[3/-1]');
   });
 
+  test('given the bill feed then its search, menus and state picker leave their border colour to classes, so their hover borders show (review round 10)', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFetchTrackerBills.mockResolvedValue(FILTER_BILLS);
+    renderReforms();
+    await screen.findByText(UTAH_ENACTED.title);
+
+    // Then: an inline border colour would override the hover class
+    const search = screen.getByRole('textbox', { name: 'Search reforms' }).parentElement!;
+    expect(search).toHaveClass('tw:border-border-light');
+    expect(search.style.borderColor).toBe('');
+    for (const menu of ['Level', 'Stage']) {
+      const trigger = screen.getByRole('combobox', { name: menu });
+      expect(trigger).toHaveClass('tw:border-input', 'tw:hover:border-primary-500');
+      expect(trigger.style.borderColor).toBe('');
+    }
+
+    // When
+    await chooseFilter(user, 'Level', 'State');
+
+    // Then
+    const statePicker = screen.getByRole('button', { name: 'State: All states' });
+    expect(statePicker).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
+    expect(statePicker.style.borderColor).toBe('');
+  });
+
   test('given US reforms then the header links to the bill tracker home', async () => {
     renderReforms();
 

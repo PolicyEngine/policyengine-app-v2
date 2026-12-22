@@ -369,6 +369,29 @@ describe('DraftTable', () => {
     }
   });
 
+  test("given a breakdown's value grid then its member names leave their text colour to classes, so an unfocused name's hover colour shows (review round 10)", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<TableHarness />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
+
+    // Then: an inline colour would override the hover class
+    const names = within(screen.getByRole('region', { name: 'New value' }))
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-pressed'));
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    for (const name of names) {
+      if (name.getAttribute('aria-pressed') === 'true') {
+        expect(name).toHaveClass('tw:text-primary-700');
+      } else {
+        expect(name).toHaveClass('tw:text-text-primary', 'tw:hover:text-primary-700');
+      }
+      expect(name.style.color).toBe('');
+    }
+  });
+
   describe('given a schedule of brackets', () => {
     const PHASE_IN = {
       path: PHASE_IN_RATE_PATH,

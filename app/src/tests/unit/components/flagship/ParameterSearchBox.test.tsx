@@ -417,6 +417,23 @@ describe('ParameterSearchBox', () => {
     );
   });
 
+  test('given the search bar then its state picker and "Include contributed" box leave their border colour to a class, so the picker\'s hover border shows (review round 10)', () => {
+    // When
+    render(
+      <ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} stateLabels={{ ut: 'Utah' }} />
+    );
+
+    // Then: an inline border colour would override the hover class
+    const statePicker = screen.getByRole('button', { name: /^State scope: / });
+    expect(statePicker).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
+    expect(statePicker.style.borderColor).toBe('');
+    const box = screen
+      .getByRole('checkbox', { name: /include contributed/i })
+      .closest('label')!.parentElement!;
+    expect(box).toHaveClass('tw:border-border-light');
+    expect(box.style.borderColor).toBe('');
+  });
+
   test('given the contributed filter then its meaning is available to the reader', () => {
     // Given / When
     render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);

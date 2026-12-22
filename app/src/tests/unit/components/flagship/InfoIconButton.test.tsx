@@ -7,6 +7,21 @@ const EXPLANATION = 'Optional settings for how the model simulates the reform.';
 /** How long the tip stays after the mouse leaves the icon or the tip (the component's own). */
 const HOVER_CLOSE_DELAY_MS = 150;
 
+/**
+ * A click or a tap focuses the button without matching `:focus-visible` in a
+ * browser, though jsdom matches it on every focus: so a test of a click or a
+ * tap tests the click, not keyboard focus.
+ */
+function pointerFocusIsNotVisible() {
+  const matches = Element.prototype.matches;
+  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+    this: Element,
+    selector: string
+  ) {
+    return selector === ':focus-visible' ? false : matches.call(this, selector);
+  });
+}
+
 function renderInfoIconButton() {
   render(
     <>
@@ -18,8 +33,13 @@ function renderInfoIconButton() {
 }
 
 describe('InfoIconButton', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   test('given a tap on a phone then its explanation shows, and a second tap hides it (review round 5)', async () => {
     // Given
+    pointerFocusIsNotVisible();
     const user = userEvent.setup();
     const info = renderInfoIconButton();
 
@@ -64,6 +84,22 @@ describe('InfoIconButton', () => {
 
     // Then
     expect(await screen.findByRole('tooltip')).toHaveTextContent(EXPLANATION);
+  });
+
+  test('given a tip that keyboard focus opened then Escape closes it, with focus kept on the icon (review round 10)', async () => {
+    // Given
+    const user = userEvent.setup();
+    const info = renderInfoIconButton();
+    await user.tab();
+    await screen.findByRole('tooltip');
+
+    // When
+    await user.keyboard('{Escape}');
+
+    // Then
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    expect(info).toHaveFocus();
+    expect(info).toHaveAttribute('aria-expanded', 'false');
   });
 
   describe('with the mouse given a moment to reach the tip', () => {
@@ -169,6 +205,7 @@ describe('InfoIconButton', () => {
 
     test('given a click while the pointer rests on it then the tip stays after the pointer leaves, and a second click hides it', async () => {
       // Given
+      pointerFocusIsNotVisible();
       const user = setupUser();
       const info = renderInfoIconButton();
       await user.hover(info);
