@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { US_LOCAL_AREA_CALIBRATION_RELEASE } from '@/libs/flagship/calibrationTargets';
+import {
+  US_LOCAL_AREA_CALIBRATION_RELEASE,
+  US_NATIONAL_CALIBRATION_RELEASE,
+} from '@/libs/flagship/calibrationTargets';
 import { rawLocalAreaNyTarget } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import {
   rawGbCarersAllowanceTarget,
@@ -9,8 +12,6 @@ import {
   rawWalesIncomeTaxTarget,
   UK_RELEASE_ID,
 } from '@/tests/fixtures/libs/flagship/ukCalibrationMocks';
-
-const US_RELEASE_ID = 'populace-us-2024-spm-20260915';
 
 /** A US target as the dashboard serves it: DC's income tax collections. */
 const rawDcTarget = {
@@ -28,15 +29,19 @@ const rawDcTarget = {
   relative_error: 0.1,
 };
 
-/** A national target from the default release: the federal EITC. */
+/**
+ * A national target as the national build serves it: the federal EITC,
+ * at the "country" level, named "United States", with no state.
+ */
 const rawUsEitcTarget = {
   name: 'irs_soi.ty2022.eitc_amount@2024',
   source: 'irs_soi',
   variable: 'eitc',
   policyengine_variables: ['eitc'],
   measure: 'total',
-  level: 'national',
-  geography: 'US',
+  level: 'country',
+  state: null,
+  geography: 'United States',
   period: 2024,
   target: 64_000_000_000,
   final_estimate: 62_000_000_000,
@@ -65,8 +70,9 @@ const rawLocalDcTarget = {
 };
 const SOI_VARIABLES = ['tax_unit_partnership_s_corp_income'];
 
-const usPage = {
-  release_id: US_RELEASE_ID,
+/** The national build also has state targets, which a national report doesn't read. */
+const usNationalPage = {
+  release_id: US_NATIONAL_CALIBRATION_RELEASE,
   has_next: false,
   targets: [rawDcTarget, rawUsEitcTarget],
 };
@@ -86,9 +92,17 @@ const ukPage = {
   ],
 };
 
+/** The dashboard's default US build: neither build the app names. */
+const usDefaultPage = {
+  release_id: 'microcosm-us-2024-national/populace-us-2024-spm-20260915',
+  has_next: false,
+  targets: [rawDcTarget],
+};
+
 /**
- * The dashboard: the UK set when asked with country=uk, the US local-area
- * release when asked for it, else the US default (national) release.
+ * The dashboard: the UK set when asked with country=uk, a named US build
+ * when asked for it, else the US default. Like the dashboard, it answers
+ * only the targets of the level asked for, when one is.
  */
 function dashboard() {
   return vi.fn(async (url: string) => {
@@ -96,10 +110,16 @@ function dashboard() {
     if (asked.get('country') === 'uk') {
       return Response.json(ukPage);
     }
-    if (asked.get('release') === US_LOCAL_AREA_CALIBRATION_RELEASE) {
-      return Response.json(usLocalPage);
-    }
-    return Response.json(usPage);
+    const page =
+      asked.get('release') === US_LOCAL_AREA_CALIBRATION_RELEASE
+        ? usLocalPage
+        : asked.get('release') === US_NATIONAL_CALIBRATION_RELEASE
+          ? usNationalPage
+          : usDefaultPage;
+    const level = asked.get('level');
+    return Response.json(
+      level ? { ...page, targets: page.targets.filter((raw) => raw.level === level) } : page
+    );
   });
 }
 
@@ -123,7 +143,7 @@ afterEach(() => {
 });
 
 describe('calibration-targets route', () => {
-  test('given a national US request then the default release is asked without a country, as before', async () => {
+  test('given a national US request then the national build is asked for its country-level targets only', async () => {
     const fetchMock = dashboard();
     vi.stubGlobal('fetch', fetchMock);
     const { POST } = await loadRoute();
@@ -132,11 +152,16 @@ describe('calibration-targets route', () => {
     const data = await response.json();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toMatch(/\/target-diagnostics\?limit=500&offset=0$/);
-    expect(data.releaseId).toBe(US_RELEASE_ID);
+    const asked = new URL(fetchMock.mock.calls[0][0]).searchParams;
+    expect(asked.get('release')).toBe(US_NATIONAL_CALIBRATION_RELEASE);
+    expect(asked.get('level')).toBe('country');
+    expect(asked.get('country')).toBeNull();
+    expect(data.releaseId).toBe(US_NATIONAL_CALIBRATION_RELEASE);
     expect(data.geography).toBe('US');
     expect(data.geographies).toBeUndefined();
     expect(data.rows.map((row: { name: string }) => row.name)).toEqual([rawUsEitcTarget.name]);
+    // The national build's "country" target answers for the US.
+    expect(data.rows[0]).toMatchObject({ geography: 'US', level: 'country' });
   });
 
   test('given a US state request then the ACS local-area release state reports run on is asked', async () => {
@@ -150,12 +175,32 @@ describe('calibration-targets route', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const asked = new URL(fetchMock.mock.calls[0][0]).searchParams;
     expect(asked.get('release')).toBe(US_LOCAL_AREA_CALIBRATION_RELEASE);
+    expect(asked.get('level')).toBe('state');
     expect(asked.get('country')).toBeNull();
     expect(data.releaseId).toBe(US_LOCAL_AREA_CALIBRATION_RELEASE);
     expect(data.geography).toBe('DC');
     // DC's row arrives under its name and GEOID, and still answers for DC.
     expect(data.rows.map((row: { name: string }) => row.name)).toEqual([rawLocalDcTarget.name]);
     expect(data.rows[0]).toMatchObject({ geography: 'DC', level: 'state' });
+  });
+
+  test('given a state set over several pages then every page asks for the state level only', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const firstPage = new URL(url).searchParams.get('offset') === '0';
+      return Response.json({
+        release_id: US_LOCAL_AREA_CALIBRATION_RELEASE,
+        has_next: firstPage,
+        targets: [firstPage ? rawLocalDcTarget : rawLocalAreaNyTarget],
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { POST } = await loadRoute();
+
+    await POST(post({ variables: SOI_VARIABLES, geography: 'DC' }));
+
+    const pages = fetchMock.mock.calls.map(([url]) => new URL(url).searchParams);
+    expect(pages.map((asked) => asked.get('offset'))).toEqual(['0', '500']);
+    expect(pages.map((asked) => asked.get('level'))).toEqual(['state', 'state']);
   });
 
   test('given a state’s overall fit then all its local-area targets answer', async () => {
@@ -249,7 +294,7 @@ describe('calibration-targets route', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(uk.releaseId).toBe(UK_RELEASE_ID);
     expect(state.releaseId).toBe(US_LOCAL_AREA_CALIBRATION_RELEASE);
-    expect(national.releaseId).toBe(US_RELEASE_ID);
+    expect(national.releaseId).toBe(US_NATIONAL_CALIBRATION_RELEASE);
   });
 
   test('given a UK nation’s overall fit then all its targets answer', async () => {
@@ -325,14 +370,16 @@ describe('calibration-targets route', () => {
     const retried = await POST(post({ variables: SOI_VARIABLES, geography: 'DC' }));
     const nationalAgain = await (await POST(post({ variables: ['eitc'], geography: 'US' }))).json();
 
-    expect(national.releaseId).toBe(US_RELEASE_ID);
+    expect(national.releaseId).toBe(US_NATIONAL_CALIBRATION_RELEASE);
     expect(failed.status).toBe(502);
     expect(retried.status).toBe(200);
     expect((await retried.json()).releaseId).toBe(US_LOCAL_AREA_CALIBRATION_RELEASE);
     // The national set was fetched once, before the failure, and stays cached.
     expect(nationalAgain.rows).toEqual(national.rows);
     expect(
-      fetchMock.mock.calls.filter(([url]) => !new URL(url).searchParams.has('release'))
+      fetchMock.mock.calls.filter(
+        ([url]) => new URL(url).searchParams.get('release') === US_NATIONAL_CALIBRATION_RELEASE
+      )
     ).toHaveLength(1);
   });
 });
