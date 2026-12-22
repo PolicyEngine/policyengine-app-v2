@@ -651,18 +651,8 @@ export function DraftRunBar({
           className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
           style={{ gap: spacing.sm }}
         >
-          {/* On a phone, outlined in the theme's secondary text grey, with words
-              in that grey, on the bar's own background, as Mantine's outline
-              buttons are; wider, a text button. */}
-          <Button
-            variant={phone ? 'outline' : 'ghost'}
-            className={
-              phone
-                ? 'tw:border-text-secondary tw:bg-transparent tw:text-text-secondary tw:shadow-none tw:hover:bg-gray-100 tw:hover:text-text-secondary'
-                : undefined
-            }
-            onClick={() => clearDraftReform()}
-          >
+          {/* On a phone, boxed like Save beside it; wider, a text button. */}
+          <Button variant={phone ? 'outline' : 'ghost'} onClick={() => clearDraftReform()}>
             Discard
           </Button>
           <Button
