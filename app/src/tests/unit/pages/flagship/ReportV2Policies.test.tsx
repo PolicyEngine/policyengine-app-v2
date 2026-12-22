@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { removeReportMeta, saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -95,6 +96,16 @@ function renderPage() {
   );
 }
 
+/** This browser's record of the run, which names the saved baseline policy it compared with. */
+function saveComparison(label: string) {
+  saveReportMeta(EXISTING_REPORT_ID, {
+    title: 'Larger deduction',
+    sourceNote: '',
+    createdAt: '2026-12-01T12:00:00.000Z',
+    baseline: { reformId: 'rf-plan-b', policyId: SAVED_BASELINE_POLICY_METADATA.id, label },
+  });
+}
+
 describe('FlagshipReportPage on the v2 routes, with the real report hooks', () => {
   beforeEach(() => {
     compared.policyId = CURRENT_LAW_POLICY_METADATA.id;
@@ -105,6 +116,7 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     store.dispatch(clearMetadata());
     POLICIES.set(REFORM_POLICY_METADATA.id, REFORM_POLICY_METADATA);
     POLICIES.delete(SAVED_BASELINE_POLICY_METADATA.id);
+    removeReportMeta(EXISTING_REPORT_ID);
     vi.unstubAllGlobals();
   });
 
@@ -231,5 +243,65 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
       REMOVED_US_PARAMETER
     );
     expect(screen.getByRole('button', { name: 'Edit in Build' })).toBeEnabled();
+  });
+
+  test('given a named comparison whose policy cannot be read then a recompute stays off, and trying again reads it', async () => {
+    // Given — this browser's record names the comparison, whatever becomes of its policy
+    const user = userEvent.setup();
+    compared.policyId = SAVED_BASELINE_POLICY_METADATA.id;
+    saveComparison('Plan B');
+    await renderPageWithRemovedParameter([]);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load the baseline policy'
+    );
+    expect(screen.getByText('Compared with Plan B')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /modify reform/i }));
+    await user.type(screen.getByRole('textbox', { name: 'Reform name' }), ' again');
+
+    // When — the reform's own removed parameter goes
+    await user.click(
+      screen.getByRole('button', {
+        name: (name) => name.toLowerCase() === `remove ${REMOVED_US_PARAMETER}`.toLowerCase(),
+      })
+    );
+
+    // Then — nothing says what the comparison sets, so nothing is saved or run
+    expect(screen.getByRole('button', { name: 'Recompute' })).toBeDisabled();
+    expect(screen.getByText(/the baseline policy could not be loaded/i)).toBeInTheDocument();
+
+    // When — the policy can be read again
+    POLICIES.set(SAVED_BASELINE_POLICY_METADATA.id, SAVED_BASELINE_POLICY_METADATA);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    await waitFor(() =>
+      expect(screen.queryByText('Could not load the baseline policy')).not.toBeInTheDocument()
+    );
+    expect(await screen.findByText('Compared with Plan B')).toBeInTheDocument();
+  });
+
+  test('given a comparison recorded without a name then its removed parameter still keeps a recompute off', async () => {
+    // Given
+    const user = userEvent.setup();
+    compared.policyId = SAVED_BASELINE_POLICY_METADATA.id;
+    saveComparison('');
+    POLICIES.set(SAVED_BASELINE_POLICY_METADATA.id, {
+      ...SAVED_BASELINE_POLICY_METADATA,
+      policy_json: REFORM_WITH_REMOVED_PARAMETER_METADATA.policy_json,
+      missing_parameters: [],
+    });
+    await renderPageOnCatalog();
+
+    // When
+    await screen.findByRole('table', { name: 'Policy changes' });
+    await user.click(screen.getByRole('button', { name: /modify reform/i }));
+    await user.type(screen.getByRole('textbox', { name: 'Reform name' }), ' again');
+
+    // Then — it is no comparison with current law
+    expect(screen.getByText('Compared with Custom baseline policy')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Recompute' })).toBeDisabled();
+    expect(screen.getByText(/a recompute cannot compare with it/i)).toHaveTextContent(
+      REMOVED_US_PARAMETER
+    );
   });
 });

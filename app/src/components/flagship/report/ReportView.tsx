@@ -49,6 +49,7 @@ import { REPORT_OVERVIEW_TAB } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { canShowCongressionalDistrictImpactCard } from '@/libs/flagship/districtOutcomes';
 import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { regionKindOf, trackReportTabViewed } from '@/utils/analytics';
@@ -173,10 +174,10 @@ export interface ReportViewProps {
    */
   baselineProvisions?: RunReportProvision[];
   /**
-   * The baseline policy could not be loaded: the adjust panel cannot
-   * recompute against it.
+   * Whether that baseline's policy is read: until it is, the adjust panel
+   * cannot recompute against it.
    */
-  baselineUnknown?: boolean;
+  baselineStatus?: ReportBaselineStatus;
   /** What the adjust panel's runs compare with; current law when unset. */
   baseline?: RunReportBaseline;
   /**
@@ -281,7 +282,7 @@ export default function ReportView({
   provisionsLoading = false,
   customBaselineLabel,
   baselineProvisions,
-  baselineUnknown = false,
+  baselineStatus,
   baseline,
   runsBlocked = false,
   year,
@@ -812,7 +813,7 @@ export default function ReportView({
           year={year}
           baseline={baseline}
           baselineProvisions={baselineProvisions}
-          baselineUnknown={baselineUnknown}
+          baselineStatus={baselineStatus}
           runsBlocked={runsBlocked}
           budgetWindow={budgetWindow}
         />
