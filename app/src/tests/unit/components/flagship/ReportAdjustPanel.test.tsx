@@ -998,6 +998,58 @@ describe('ReportAdjustPanel', () => {
       expect(mockRun.mock.calls[0][5]).toMatchObject({ windowYears: 3 });
     });
 
+    /** A three-year report from 2026, opened on its 2028 results. */
+    async function openOnALaterYear() {
+      mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ReportAdjustPanel
+            title="CTC expansion"
+            sourceNote=""
+            provisions={[FLAT_CTC_PROVISION]}
+            year="2028"
+            budgetWindow={{ startYear: 2026, windowSize: 3 }}
+          />
+        </QueryClientProvider>
+      );
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
+      expect(screen.getByRole('combobox', { name: 'Years' })).toHaveTextContent(
+        '2026–2028 · 3 years'
+      );
+      const input = screen.getByLabelText(/new value for maximum credit per child/i);
+      await user.clear(input);
+      await user.type(input, '3000');
+      return user;
+    }
+
+    test("given a budget window shown on a later year then a recompute runs the window's own years", async () => {
+      // Given
+      const user = await openOnALaterYear();
+
+      // When
+      await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+      // Then — from 2026, not the year on screen
+      await waitFor(() => expect(mockRun).toHaveBeenCalled());
+      const [, , provisions, , year, options] = mockRun.mock.calls[0];
+      expect(year).toBe(2026);
+      expect(options).toMatchObject({ windowYears: 3 });
+      expect(provisionPeriods(provisions[0])).toEqual({ '2026-01-01.2100-12-31': 3000 });
+    });
+
+    test("given a budget window shown on a later year then Edit in Build opens the window's own years", async () => {
+      // Given
+      const user = await openOnALaterYear();
+
+      // When
+      await user.click(screen.getByRole('button', { name: /edit in build/i }));
+
+      // Then
+      expect(getDraftReform()).toMatchObject({ year: 2026, windowYears: 3 });
+    });
+
     test('given only the population changes then a saved reform with other dates is not reused', async () => {
       // Given
       seedDeductionMetadata({ regions: US_REGIONS });

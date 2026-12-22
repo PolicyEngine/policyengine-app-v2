@@ -88,7 +88,7 @@ interface ReportAdjustPanelProps {
   loading?: boolean;
   /** The report's population ("state/ca"), so a recompute runs on it too. */
   region?: string;
-  /** The report's year, so a recompute simulates the same year. */
+  /** The year the report shows: the one a recompute simulates, unless a budget window sets its own. */
   year?: string;
   /** What the report is compared with, so a recompute is too; current law when unset. */
   baseline?: RunReportBaseline;
@@ -225,9 +225,10 @@ function AdjustPanel({
   const [name, setName] = useState(title);
   const renamed = name.trim() !== '' && name.trim() !== title.trim();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
-  // The year a recompute simulates; the current year when the report has none.
-  const runYear = year ? Number(year) : undefined;
-  const windowStart = budgetWindow?.startYear ?? runYear ?? Number(CURRENT_YEAR);
+  // The year a recompute simulates: a budget window's first year, whichever of
+  // its years the report is showing; the current year when the report has none.
+  const runYear = budgetWindow?.startYear ?? (year ? Number(year) : undefined);
+  const windowStart = runYear ?? Number(CURRENT_YEAR);
   // How many years a recompute scores, from the report's year: the report's own to start.
   // No window runs past the last year the model and data cover (from the
   // country metadata): a longer one, the report's own too, ends on that year.
@@ -522,6 +523,7 @@ function AdjustPanel({
             dynamics.filter((dynamic) => provisionAdjusts(dynamic, assumptionLawFor(dynamic)))
               .length
           }
+          runYear={runYear}
         />
       )}
 
@@ -654,6 +656,7 @@ function AssumptionsSection({
   name,
   onNameChange,
   changed,
+  runYear,
 }: {
   rows: AdjustRowsState;
   countryId: string;
@@ -662,6 +665,8 @@ function AssumptionsSection({
   onNameChange: (name: string) => void;
   /** How many differ from current law. */
   changed: number;
+  /** The year a recompute simulates, as for the reform's changes. */
+  runYear?: number;
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
@@ -746,6 +751,7 @@ function AssumptionsSection({
                 countryId={countryId}
                 noun="assumption"
                 allRemoved="All model assumptions removed: a recompute runs without them."
+                runYear={runYear}
               />
             )}
           </AdjustSubsection>
