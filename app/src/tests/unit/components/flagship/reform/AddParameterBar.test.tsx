@@ -1,6 +1,7 @@
 import { render, screen, userEvent } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
+import { typography } from '@/designTokens';
 import { clearDraftReform } from '@/libs/draftReform';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -181,6 +182,25 @@ describe('AddParameterBar with a list of names', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     store.dispatch(clearMetadata());
+  });
+
+  test("then the three filters under the bar are as tall as the run bar's controls, 44px, in its text size, on every screen (audit 16)", () => {
+    // Given / When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then: the jurisdiction menu and the contributed filter
+    const jurisdictions = screen.getByRole('button', { name: /^State scope: All jurisdictions/ });
+    const contributed = screen.getByLabelText('Include contributed parameters').closest('label')!
+      .parentElement as HTMLElement;
+    for (const control of [jurisdictions, contributed]) {
+      expect(control).toHaveStyle({ height: '44px', fontSize: typography.fontSize.sm });
+      expect(control.className).not.toMatch(/max-sm:(min-)?h-10/);
+    }
+    // And the policy tree's button
+    const browse = screen.getByRole('button', { name: /browse the policy tree/i });
+    expect(browse).toHaveClass('tw:h-11');
+    expect(browse.className).not.toMatch(/h-\[30px\]|max-sm:h-10/);
+    expect(browse).toHaveStyle({ fontSize: typography.fontSize.sm });
   });
 
   test('given a list in the results then its value says how many options it holds', async () => {
