@@ -33,8 +33,18 @@ const SIDE_MARGIN_CLASSES = [
   'tw:2xl:px-[8%]',
 ] as const;
 
-/** The pages with the shared side margin: every page, the reports too. */
-const SIDE_MARGIN_PATHS = [...FLAGSHIP_PATHS, ...ACCOUNT_PATHS];
+/** The account and admin settings pages, which have a sidebar and keep their own margin. */
+const SETTINGS_PATHS = [
+  '/us/account',
+  '/us/account/data',
+  '/us/admin/users',
+  '/us/admin/invitations',
+];
+
+/** The pages with the shared side margin: every page without a sidebar, the reports too. */
+const SIDE_MARGIN_PATHS = [...FLAGSHIP_PATHS, ...ACCOUNT_PATHS].filter(
+  (path) => !SETTINGS_PATHS.includes(path)
+);
 
 function renderShell(path: string, children: React.ReactNode = 'Page content') {
   const countryId = path.split('/')[1];
@@ -70,6 +80,18 @@ describe('FlagshipShell', () => {
       const content = screen.getByText('Page content');
       expect(content.parentElement).toBe(screen.getByRole('main'));
       expect(content).toHaveClass(...SIDE_MARGIN_CLASSES);
+    }
+  );
+
+  test.each(SETTINGS_PATHS)(
+    'given the settings page %s, which has a sidebar, then it keeps its own margin, not the shared one (audit 111, 114, visual review)',
+    (path) => {
+      // When
+      renderShell(path, <p>Page content</p>);
+
+      // Then
+      const content = screen.getByText('Page content');
+      expect(content.parentElement).toBe(screen.getByRole('main'));
     }
   );
 
