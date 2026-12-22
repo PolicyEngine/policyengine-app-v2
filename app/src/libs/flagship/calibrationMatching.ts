@@ -14,7 +14,12 @@
  * mechanism is usually the interacted quantity that bounds the data-side
  * bias of the estimate, so ordering is by depth, nearest first.
  */
-import type { CalibrationCountry, CalibrationTargetRow } from '@/libs/flagship/calibrationTargets';
+import {
+  US_LOCAL_AREA_CALIBRATION_RELEASE,
+  US_NATIONAL_CALIBRATION_RELEASE,
+  type CalibrationCountry,
+  type CalibrationTargetRow,
+} from '@/libs/flagship/calibrationTargets';
 import { relevantComparisons, type ReformScope } from '@/libs/flagship/comparisonRelevance';
 import {
   DEFAULT_MAX_DEPTH,
@@ -77,15 +82,17 @@ export const CALIBRATION_DASHBOARD_URL =
 
 /**
  * The dashboard's targets page filtered by country, source and level
- * (US: national or state; UK: country or region). These are the only
+ * (US: country or state; UK: country or region). These are the only
  * target filters its page reads from the URL
  * (calibration-diagnostics frontend/app/microcosm/targets/page.tsx reads
  * scope, source, level, release, start and country); its geography
  * filter always starts empty, so a state or nation is not passed. It
  * does not address a single target in the URL either, so this is the
- * closest deep link. The US view is the default, so only the UK passes
- * a country. A `release` opens that release instead of the dashboard's
- * default (the page passes it to its view as the selected release).
+ * closest deep link. A `release` opens that release instead of the
+ * dashboard's default (the page passes it to its view as the selected
+ * release). A link names its country, the US too: without one, the
+ * dashboard opens the country last chosen in that browser and drops the
+ * release, so a US link opened after a UK one would show UK targets.
  */
 export function dashboardTargetsUrl(filters: {
   source?: string | null;
@@ -94,7 +101,7 @@ export function dashboardTargetsUrl(filters: {
   release?: string | null;
 }): string {
   const params = new URLSearchParams();
-  if (filters.country && filters.country !== 'us') {
+  if (filters.country) {
     params.set('country', filters.country);
   }
   if (filters.release) {
@@ -249,19 +256,28 @@ export function isNationalGeography(geography: string): boolean {
 }
 
 /**
- * The release a dashboard link from a geography's targets opens. A US
- * state's targets come from the ACS local-area release, not the
- * dashboard's default, so its links name the release the route read
- * (`releaseId`); every other geography keeps the default.
+ * The release a dashboard link from a geography's targets opens. US
+ * targets come from a named build, not the dashboard's default, so a US
+ * link names the release the route read (`releaseId`), or, when the card
+ * asked the route nothing (a change that reaches no model variable), the
+ * build named for its geography: the national build for the US, the
+ * local-area build for a state. UK links, and links whose geography is
+ * not known yet, keep the default.
  */
 export function dashboardRelease(
   geography: string | null | undefined,
   countryId: CalibrationCountry,
   releaseId: string | null | undefined
 ): string | null {
-  return countryId === 'us' && geography && !isNationalGeography(geography)
-    ? (releaseId ?? null)
-    : null;
+  if (countryId !== 'us' || !geography) {
+    return null;
+  }
+  if (releaseId) {
+    return releaseId;
+  }
+  return isNationalGeography(geography)
+    ? US_NATIONAL_CALIBRATION_RELEASE
+    : US_LOCAL_AREA_CALIBRATION_RELEASE;
 }
 
 /** |error| weighted by |target|; falls back to the plain mean when targets are missing. */
