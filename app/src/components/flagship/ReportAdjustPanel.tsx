@@ -41,8 +41,10 @@ import {
   SAVED_DYNAMIC_NAME_MAX_LENGTH,
   UNTITLED_ASSUMPTIONS,
 } from '@/libs/flagship/draftLabels';
+import { pathsMissingFromModel } from '@/libs/flagship/missingParameters';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
@@ -90,19 +92,27 @@ interface ReportAdjustPanelProps {
   year?: string;
   /** What the report is compared with, so a recompute is too; current law when unset. */
   baseline?: RunReportBaseline;
+  /**
+   * What that baseline changes, against current law. One that sets a
+   * parameter the model no longer has can't be compared with again.
+   */
+  baselineProvisions?: RunReportProvision[];
   /** The report's budget window, so a recompute scores the same years. */
   budgetWindow?: { startYear: number; windowSize: number };
   /**
-   * The report's baseline policy could not be loaded. A recompute would
-   * compare with current law instead, so it is off.
+   * Whether the report's baseline policy is read. Until it is, nothing says
+   * what a recompute would compare with, so it is off.
    */
-  baselineUnknown?: boolean;
+  baselineStatus?: ReportBaselineStatus;
   /**
    * The report's policies set parameters the model no longer has: it can be
    * neither recomputed nor taken to Build.
    */
   runsBlocked?: boolean;
 }
+
+/** No baseline changes: current law. */
+const NO_PROVISIONS: RunReportProvision[] = [];
 
 /**
  * The report's companion panel: every provision stays editable (or
@@ -168,7 +178,8 @@ function AdjustPanel({
   region,
   year,
   baseline,
-  baselineUnknown = false,
+  baselineProvisions = NO_PROVISIONS,
+  baselineStatus = 'ready',
   runsBlocked = false,
   dynamicsUnknown = false,
   budgetWindow,
@@ -236,7 +247,23 @@ function AdjustPanel({
   );
 
   const parameterMetadata = useSelector((state: RootState) => state.metadata.parameters);
+  const catalogMissingNames = useSelector(
+    (state: RootState) => state.metadata.v2MissingParameterNames
+  );
   const { active } = provisionRows;
+  // API v2 refuses a policy that sets a parameter its catalog lacks, whatever
+  // the report's own API said of it: the row has to go before a recompute.
+  const missingFromModel = pathsMissingFromModel(
+    active.map((provision) => provision.path),
+    parameterMetadata,
+    catalogMissingNames ?? []
+  );
+  // So is a baseline that sets one, which has no row here to remove.
+  const baselineMissingFromModel = pathsMissingFromModel(
+    baselineProvisions.map((provision) => provision.path),
+    parameterMetadata,
+    catalogMissingNames ?? []
+  );
   const isDirty =
     dynamicsChanged ||
     removed.size > 0 ||
@@ -245,6 +272,14 @@ function AdjustPanel({
     windowYears !== reportWindow ||
     provisions.some(provisionRows.edited);
   const busy = isReconciling || runReport.isRunning;
+  // While its baseline policy loads, a report whose record names no
+  // comparison has none to take to Build yet.
+  const buildUnavailable =
+    loading ||
+    runsBlocked ||
+    dynamicsUnknown ||
+    baselineStatus === 'loading' ||
+    active.length === 0;
 
   if (provisions.length === 0 && reportDynamics.length === 0 && !loading) {
     return null;
@@ -463,7 +498,7 @@ function AdjustPanel({
           <button
             type="button"
             onClick={addAssumptionsInBuild}
-            disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
+            disabled={buildUnavailable || busy}
             // Boxed like the population and years pickers, the panel's width.
             className="tw:flex tw:h-11 tw:w-full tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
             style={{
@@ -504,18 +539,31 @@ function AdjustPanel({
             edited in Build.
           </Text>
         )}
+        {!runsBlocked && missingFromModel.length > 0 && (
+          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            The model no longer has {missingFromModel.join(', ')}. Remove{' '}
+            {missingFromModel.length === 1 ? 'it' : 'them'} before you recompute.
+          </Text>
+        )}
+        {!runsBlocked && baselineMissingFromModel.length > 0 && (
+          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            The baseline sets {baselineMissingFromModel.join(', ')}, which the model no longer has,
+            so a recompute cannot compare with it.
+            {!buildUnavailable && ' Edit in Build to compare with something else.'}
+          </Text>
+        )}
         {!runsBlocked && dynamicsUnknown && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             The report's dynamics could not be loaded, so it can be neither recomputed nor edited in
             Build.
           </Text>
         )}
-        {!runsBlocked && baselineUnknown && (
+        {!runsBlocked && baselineStatus === 'error' && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             The baseline policy could not be loaded, so a recompute cannot compare with it.
           </Text>
         )}
-        {!baselineUnknown && isDirty && active.length > 0 && !changesLaw && (
+        {baselineStatus !== 'error' && isDirty && active.length > 0 && !changesLaw && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
             Nothing differs from current law. Change a value to recompute.
           </Text>
@@ -525,8 +573,10 @@ function AdjustPanel({
           disabled={
             loading ||
             runsBlocked ||
-            baselineUnknown ||
+            baselineStatus !== 'ready' ||
             dynamicsUnknown ||
+            missingFromModel.length > 0 ||
+            baselineMissingFromModel.length > 0 ||
             !isDirty ||
             busy ||
             !changesLaw
@@ -538,7 +588,8 @@ function AdjustPanel({
         <Button
           variant="outline"
           onClick={editInBuild}
-          disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
+          // The baseline's message points here, so it reads buildUnavailable too.
+          disabled={buildUnavailable || busy}
         >
           <IconPencil size={16} />
           Edit in Build

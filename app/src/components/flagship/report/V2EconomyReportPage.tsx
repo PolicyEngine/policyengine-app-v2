@@ -61,7 +61,13 @@ import {
 } from '@/libs/flagship/draftLabels';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
-import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
+import {
+  baselineLoadErrorDescription,
+  reportBaselineLabel,
+  reportBaselineStatus,
+  reportBaselineUnknown,
+  UNKNOWN_BASELINE_LABEL,
+} from '@/libs/flagship/reportBaseline';
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
 import {
   householdRunMovesShown,
@@ -439,17 +445,18 @@ export default function V2EconomyReportPage({
       />
     ) : null;
 
+  const baselineStatus = reportBaselineStatus(baselinePolicyId, {
+    currentLawId: V2_CURRENT_LAW_POLICY_ID,
+    baselinePolicy,
+    failedPolicyIds: reportPolicies.failedPolicyIds,
+  });
   // A baseline policy that failed to load is unknown, not current law.
-  const baselineUnknown =
-    !meta?.baseline &&
-    !comparedWithCurrentLaw &&
-    !!baselinePolicyId &&
-    reportPolicies.failedPolicyIds.includes(baselinePolicyId);
+  const baselineUnknown = reportBaselineUnknown(meta, baselineStatus);
   const customBaselineLabel = comparedWithCurrentLaw
     ? null
     : baselineUnknown
       ? UNKNOWN_BASELINE_LABEL
-      : (meta?.baseline?.label ?? reportBaselineLabel(meta, baselinePolicy));
+      : reportBaselineLabel(meta, baselinePolicy);
   // What a saved reform it is compared with changes, for the changes card.
   const baselineProvisions =
     customBaselineLabel && !baselineUnknown ? baselinePolicyProvisions : [];
@@ -959,12 +966,12 @@ export default function V2EconomyReportPage({
                         />
                       </LeadError>
                     )}
-                    {baselineUnknown && (
+                    {baselineStatus === 'error' && (
                       <LeadError>
                         <ErrorState
                           compact
                           title="Could not load the baseline policy"
-                          description="The results compare with it, but its name and values are missing."
+                          description={baselineLoadErrorDescription(baselineUnknown)}
                           onRetry={reportPolicies.retry}
                         />
                       </LeadError>
@@ -973,7 +980,7 @@ export default function V2EconomyReportPage({
                 }
                 customBaselineLabel={customBaselineLabel}
                 baselineProvisions={baselineProvisions}
-                baselineUnknown={baselineUnknown}
+                baselineStatus={baselineStatus}
                 baseline={runBaseline}
                 year={shownYear}
                 region={region}

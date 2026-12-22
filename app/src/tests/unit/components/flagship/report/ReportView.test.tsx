@@ -699,10 +699,12 @@ describe('ReportView US districts from state runs', () => {
       region = 'us',
       year = STATE_RUNS_YEAR,
       output = NATIONWIDE_OUTPUT_WITH_DISTRICTS,
+      runsBlocked = false,
     }: {
       region?: string;
       year?: string;
       output?: Parameters<typeof ReportView>[0]['output'];
+      runsBlocked?: boolean;
     } = {}
   ) => (
     <QueryClientProvider client={queryClient}>
@@ -715,6 +717,7 @@ describe('ReportView US districts from state runs', () => {
         reformPolicyId={STATE_RUNS_REFORM_POLICY_ID}
         baselinePolicyId={STATE_RUNS_BASELINE_POLICY_ID}
         output={output}
+        runsBlocked={runsBlocked}
         calibration={null}
         trackRecord={null}
       />
@@ -760,6 +763,39 @@ describe('ReportView US districts from state runs', () => {
     // Then
     expect(api.reportRequests()).toHaveLength(STATE_COUNT);
     expect(api.economyRequests()).toHaveLength(0);
+  });
+
+  test('given runs are blocked then the districts tab says why, maps the stored results and asks for no state', async () => {
+    // When
+    await openDistricts({ runsBlocked: true });
+
+    // Then
+    const panel = screen.getByRole('tabpanel');
+    expect(
+      within(panel).getByText(/district results cannot be calculated for this report/i)
+    ).toBeInTheDocument();
+    expect((await within(panel).findAllByText('AL-01')).length).toBeGreaterThan(0);
+    expect(
+      within(panel).queryByRole('button', { name: COMPUTE_DISTRICTS_LABEL })
+    ).not.toBeInTheDocument();
+    expect(api.reportRequests()).toHaveLength(0);
+    expect(api.economyRequests()).toHaveLength(0);
+  });
+
+  test('given runs are blocked then the overview card does not say each state runs on its own data', () => {
+    // When
+    api = fakeStateDistrictApi();
+    vi.stubGlobal('fetch', api.fetch);
+    render(
+      reportFor(new QueryClient({ defaultOptions: { queries: { retry: false } } }), {
+        runsBlocked: true,
+      })
+    );
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Explore districts' })).not.toHaveTextContent(
+      /run on its own data/i
+    );
   });
 
   test('given Compute then the states fill in the map, with how many are in', async () => {
