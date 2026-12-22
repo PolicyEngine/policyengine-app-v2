@@ -242,14 +242,23 @@ export default function PublicationEditor({
   const client = useV2ReportClient();
   const { store } = useFlagshipReportStore();
   const userReportId = record.id;
+  const [fullPreview, setFullPreview] = useState(false);
+  const [settingsShown, setSettingsShown] = useState(true);
+  const [coverImageOpen, setCoverImageOpen] = useState(false);
   // Held here, for the cover image's field and the preview's picture, so
   // that a request outlives the "Cover image" section closing.
-  const { coverImage, uploadChosen } = useCoverImage(
+  const { coverImage, uploadChosen } = useCoverImage({
     countryId,
     userReportId,
-    publication?.image ?? null,
-    !!publication
-  );
+    image: publication?.image ?? null,
+    published: !!publication,
+    // Its message is in the "Cover image" section, which may be closed or hidden.
+    onRefusedAfterPublishing: () => {
+      setFullPreview(false);
+      setSettingsShown(true);
+      setCoverImageOpen(true);
+    },
+  });
   const cards = useMemo(() => outputCardsFor(openedReport, countryId), [openedReport, countryId]);
 
   const [text, setText] = useState<PageText>(() => ({
@@ -290,7 +299,7 @@ export default function PublicationEditor({
   const [savedState, setSavedState] = useState(pageState);
   const unsaved = pageState !== savedState;
   // Markdown being written is lost on leaving, as a change not saved is.
-  const wouldLoseWork = unsaved || draft !== null;
+  const wouldLoseWork = unsaved || draft !== null || coverImage.waiting;
   useEffect(() => {
     if (!wouldLoseWork) {
       return;
@@ -341,8 +350,6 @@ export default function PublicationEditor({
         return null;
     }
   };
-  const [fullPreview, setFullPreview] = useState(false);
-  const [settingsShown, setSettingsShown] = useState(true);
   const fullPreviewButton = useRef<HTMLButtonElement>(null);
   const backToEditingButton = useRef<HTMLButtonElement>(null);
   const hideSettingsButton = useRef<HTMLButtonElement>(null);
@@ -586,7 +593,11 @@ export default function PublicationEditor({
           maximum={MAXIMUM_TAGS}
           onChange={(tags) => change({ tags })}
         />
-        <PublicationSection label="Cover image">
+        <PublicationSection
+          label="Cover image"
+          open={coverImageOpen}
+          onOpenChange={setCoverImageOpen}
+        >
           {(contentId) => (
             <Stack id={contentId} gap="sm" className="tw:pt-2">
               <PublicationPictureField coverImage={coverImage} />

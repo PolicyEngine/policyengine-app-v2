@@ -102,8 +102,6 @@ interface PictureChange {
 
 /** The page's cover image as `PublicationPictureField` shows it, and its means to change it. */
 export interface CoverImage {
-  /** Whether the page is published, so that a chosen picture is uploaded at once. */
-  published: boolean;
   /** The picture to show: the one chosen before publishing, or the page's own copy; null for none. */
   shownPicture: string | null;
   /** Whether there is a picture to remove. */
@@ -114,8 +112,22 @@ export interface CoverImage {
   refusal: string | null;
   /** What the last change did, for screen readers and the eye. */
   status: string | null;
+  /** Whether the last change removed the picture. */
+  removed: boolean;
+  /** Whether a picture chosen before publishing waits for "Publish", and leaving would lose it. */
+  waiting: boolean;
   choose: (file: File) => void;
   remove: () => void;
+}
+
+interface CoverImageOptions {
+  countryId: string;
+  userReportId: string;
+  /** The page's picture, as its publication names it; null when it has none. */
+  image: PublishedImage | null;
+  published: boolean;
+  /** Called when the picture chosen before publishing is refused once the page is published. */
+  onRefusedAfterPublishing: () => void;
 }
 
 /**
@@ -125,18 +137,27 @@ export interface CoverImage {
  * keep a picture, so a chosen one is kept here, shown, and uploaded by
  * `uploadChosen` once "Publish" has succeeded.
  */
-export function useCoverImage(
-  countryId: string,
-  userReportId: string,
-  image: PublishedImage | null,
-  published: boolean
-) {
+export function useCoverImage({
+  countryId,
+  userReportId,
+  image,
+  published,
+  onRefusedAfterPublishing,
+}: CoverImageOptions) {
   const client = useV2ReportClient();
   const queryClient = useQueryClient();
   const [refusal, setRefusal] = useState<string | null>(null);
   const [chosen, setChosen] = useState<File | null>(null);
+  // Uploaded after "Publish": shown until the page's own copy is read.
+  const [chosenUploaded, setChosenUploaded] = useState(false);
   const chosenAddress = useFileAddress(chosen);
   const pageAddress = usePictureAddress(countryId, userReportId, image?.sha256 ?? null);
+  useEffect(() => {
+    if (chosenUploaded && pageAddress !== null) {
+      setChosen(null);
+      setChosenUploaded(false);
+    }
+  }, [chosenUploaded, pageAddress]);
 
   const change = useMutation({
     mutationFn: async ({ picture }: PictureChange) => {
@@ -147,6 +168,13 @@ export function useCoverImage(
       }
     },
     onMutate: () => setRefusal(null),
+    // TanStack Query gives a request that is out the options of each new
+    // render, so these see the page as it is when the request ends.
+    onSuccess: (_result, { afterPublishing }) => {
+      if (afterPublishing) {
+        setChosenUploaded(true);
+      }
+    },
     onError: (error, { afterPublishing }) => {
       const message = error instanceof Error ? error.message : String(error);
       setRefusal(
@@ -154,16 +182,30 @@ export function useCoverImage(
           ? `The page is published, but its image wasn't uploaded. ${message}`
           : message
       );
-    },
-    onSettled: (_result, _error, { afterPublishing }) => {
       if (afterPublishing) {
         setChosen(null);
+        onRefusedAfterPublishing();
       }
-      return queryClient.invalidateQueries({
-        queryKey: publicationKeys.one(countryId, userReportId),
-      });
     },
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: publicationKeys.one(countryId, userReportId),
+      }),
   });
+
+  // Taken down, the page loses its picture with it: what was said of the
+  // last change no longer holds.
+  const wasPublished = useRef(published);
+  const { reset: forgetChange } = change;
+  useEffect(() => {
+    if (wasPublished.current && !published) {
+      forgetChange();
+      setRefusal(null);
+      setChosen(null);
+      setChosenUploaded(false);
+    }
+    wasPublished.current = published;
+  }, [published, forgetChange]);
   const sending = change.isPending
     ? change.variables.picture === null
       ? ('removal' as const)
@@ -214,12 +256,13 @@ export function useCoverImage(
       : null;
 
   const coverImage: CoverImage = {
-    published,
     shownPicture: chosen !== null ? chosenAddress : pageAddress,
     hasPicture: chosen !== null || (published && image !== null),
     sending,
     refusal,
     status,
+    removed: change.isSuccess && change.variables.picture === null,
+    waiting: !published && chosen !== null,
     choose,
     remove,
   };
@@ -235,19 +278,20 @@ export function useCoverImage(
  * unavailable, so that the focus has somewhere to stay.
  */
 export default function PublicationPictureField({ coverImage }: { coverImage: CoverImage }) {
-  const { shownPicture, hasPicture, sending, refusal, status, choose, remove } = coverImage;
+  const { shownPicture, hasPicture, sending, refusal, status, removed, choose, remove } =
+    coverImage;
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadButton = useRef<HTMLButtonElement>(null);
   const hadPicture = useRef(hasPicture);
   useEffect(() => {
-    // "Remove" goes with the picture: the focus goes to "Upload an image",
-    // if it went with it.
+    // "Remove" goes with the picture it removed: the focus goes to "Upload
+    // an image", if it went with it.
     const focusLost = document.activeElement === null || document.activeElement === document.body;
-    if (hadPicture.current && !hasPicture && focusLost) {
+    if (hadPicture.current && !hasPicture && removed && focusLost) {
       uploadButton.current?.focus({ preventScroll: true });
     }
     hadPicture.current = hasPicture;
-  }, [hasPicture]);
+  }, [hasPicture, removed]);
 
   const chooseFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];

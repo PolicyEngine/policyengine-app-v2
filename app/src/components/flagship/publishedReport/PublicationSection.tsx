@@ -11,6 +11,9 @@ interface PublicationSectionProps {
   closedContent?: ReactNode;
   /** Draws what the section holds while it is open. */
   children: (contentId: string) => ReactNode;
+  /** Whether it is open, for a section its page opens itself; without it, the section keeps its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -28,11 +31,18 @@ export default function PublicationSection({
   summary,
   closedContent,
   children,
+  open: openFromPage,
+  onOpenChange,
 }: PublicationSectionProps) {
   const idPrefix = useId();
   const headingId = `${idPrefix}-heading`;
   const contentId = `${idPrefix}-content`;
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openFromPage ?? ownOpen;
+  const toggle = () => {
+    setOwnOpen(!open);
+    onOpenChange?.(!open);
+  };
   const Chevron = open ? IconChevronDown : IconChevronRight;
 
   return (
@@ -51,7 +61,7 @@ export default function PublicationSection({
       >
         <button
           type="button"
-          onClick={() => setOpen((current) => !current)}
+          onClick={toggle}
           aria-expanded={open}
           aria-controls={open ? contentId : undefined}
           className="tw:cursor-pointer tw:rounded-md tw:bg-transparent tw:hover:bg-gray-200 tw:max-sm:min-h-10"
