@@ -14,12 +14,7 @@ describe('RecalculateButton', () => {
     const user = userEvent.setup();
     const onRerun = vi.fn();
     render(
-      <RecalculateButton
-        canRerun
-        offer={{ kind: 'recalculate' }}
-        rerun={IDLE}
-        onRerun={onRerun}
-      />
+      <RecalculateButton canRerun offer={{ kind: 'recalculate' }} rerun={IDLE} onRerun={onRerun} />
     );
 
     // When

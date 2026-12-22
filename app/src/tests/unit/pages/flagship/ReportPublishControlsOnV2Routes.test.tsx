@@ -116,7 +116,7 @@ describe("FlagshipReportPage's publishing controls on the API v2 routes", () => 
     }
   );
 
-  test("given an admin's own report on the current versions then \"Recalculate on the same version\" sits in the cover's row of buttons, right of \"Publish\"", async () => {
+  test('given an admin\'s own report on the current versions then "Recalculate on the same version" sits in the cover\'s row of buttons, right of "Publish"', async () => {
     // Given
     stubPublicApiFetch({
       ...policyRoutes(),

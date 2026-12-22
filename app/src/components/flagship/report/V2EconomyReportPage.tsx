@@ -15,6 +15,7 @@ import AllYearsView from '@/components/flagship/report/AllYearsView';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
+import RecalculateButton from '@/components/flagship/report/RecalculateButton';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
@@ -26,7 +27,7 @@ import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/Repo
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import { leadsWithStateRevenue } from '@/components/flagship/ReportContents';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
-import { Stack, Title } from '@/components/ui';
+import { Group, Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -955,10 +956,17 @@ export default function V2EconomyReportPage({
               <ReportView
                 title={title}
                 coverActions={
-                  <>
+                  <Group gap="sm" wrap="wrap">
                     {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}
                     {publishButton}
-                  </>
+                    <RecalculateButton
+                      canRerun={mayRerun}
+                      offer={offer}
+                      rerun={reportRerun.state}
+                      // A refusal shows in the notice, from the re-run's state.
+                      onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
+                    />
+                  </Group>
                 }
                 sourceNote={meta?.sourceNote || ''}
                 populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}

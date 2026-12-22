@@ -27,6 +27,7 @@ import {
 } from '@/components/flagship/report/household/householdResultParts';
 import { HOUSEHOLD_RUN_EXPECTED_MS } from '@/components/flagship/report/household/householdRunParts';
 import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
+import RecalculateButton from '@/components/flagship/report/RecalculateButton';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
@@ -41,7 +42,7 @@ import {
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
-import { Stack, Tabs, Text, Title } from '@/components/ui';
+import { Group, Stack, Tabs, Text, Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
@@ -460,29 +461,6 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
 
   const quietText = { margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary };
   const name = (isAccount ? sharedRecord?.title : reportRecord?.title) || 'Household report';
-  const heading = (
-    <Stack style={{ gap: spacing.xs }}>
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.md,
-        }}
-      >
-        <Title order={1} style={{ margin: 0 }}>
-          {name}
-        </Title>
-        <PublishReportButton
-          countryId={countryId}
-          userReportId={link}
-          ownRecord={recordQuery.data ?? null}
-        />
-      </div>
-      {shownRun && <ReportRunVersions countryId={countryId} shownRun={shownRun} />}
-    </Stack>
-  );
 
   // A read that failed with nothing to show. A background re-read that fails
   // keeps what is on screen.
@@ -612,6 +590,41 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
       </V3VariablesGate>
     );
   }
+
+  // After the notices' choice above: an admin's recalculation sits beside
+  // the title only where the notices that show its progress and error do.
+  const heading = (
+    <Stack style={{ gap: spacing.xs }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.md,
+        }}
+      >
+        <Title order={1} style={{ margin: 0 }}>
+          {name}
+        </Title>
+        <Group gap="sm" wrap="wrap">
+          <PublishReportButton
+            countryId={countryId}
+            userReportId={link}
+            ownRecord={recordQuery.data ?? null}
+          />
+          <RecalculateButton
+            canRerun={showNotices && mayRerun}
+            offer={offer}
+            rerun={rerunState}
+            // A refusal shows in the notice, from the re-run's state.
+            onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
+          />
+        </Group>
+      </div>
+      {shownRun && <ReportRunVersions countryId={countryId} shownRun={shownRun} />}
+    </Stack>
+  );
 
   return (
     <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
