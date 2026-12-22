@@ -381,6 +381,46 @@ describe('PublishReportPage', () => {
     });
   });
 
+  describe('the authors and tags', () => {
+    /** A picker's heading button and the chevron it draws. */
+    const chevron = (name: string) => button(name).querySelector('.tabler-icon');
+
+    test('given the settings then authors and tags are each a closed section, its heading pointing right, not a box like a field', async () => {
+      await openForm();
+
+      for (const name of ['Authors', 'Tags']) {
+        const section = screen.getByRole('region', { name });
+        expect(within(section).getByRole('button', { name })).toHaveAttribute(
+          'aria-expanded',
+          'false'
+        );
+        expect(chevron(name)).toHaveClass('tabler-icon-chevron-right');
+        expect(within(section).queryByRole('checkbox')).not.toBeInTheDocument();
+        // A section between rules, with no field's border of its own.
+        expect(section).not.toHaveClass('tw:border');
+      }
+    });
+
+    test('given its heading pressed then the section opens and counts what is chosen, and pressed again it closes, still listing them', async () => {
+      await openForm();
+
+      await press('Authors');
+      expect(button('Authors')).toHaveAttribute('aria-expanded', 'true');
+      expect(chevron('Authors')).toHaveClass('tabler-icon-chevron-down');
+      const authors = within(screen.getByRole('region', { name: 'Authors' }));
+      await userEvent.click(authors.getByRole('checkbox', { name: AUTHOR_LABELS.MAX }));
+      expect(authors.getByText('1 chosen')).toBeInTheDocument();
+
+      await press('Authors');
+      expect(button('Authors')).toHaveAttribute('aria-expanded', 'false');
+      expect(authors.queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(authors.getByRole('list', { name: 'Chosen authors' })).toHaveTextContent(
+        AUTHOR_LABELS.MAX
+      );
+      expect(authors.getByText('1 chosen')).toBeInTheDocument();
+    });
+  });
+
   describe('a report that can’t be published yet', () => {
     test.each([
       [
