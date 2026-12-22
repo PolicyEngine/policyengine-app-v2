@@ -24118,6 +24118,25 @@
             "format": "uuid",
             "title": "Run Id",
             "description": "Exact resource UUID"
+          },
+          "image_credit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Credit",
+            "default": null
+          },
+          "hide_header_image": {
+            "type": "boolean",
+            "title": "Hide Header Image",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -24332,6 +24351,21 @@
                 "type": "null"
               }
             ]
+          },
+          "image_credit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Credit"
+          },
+          "hide_header_image": {
+            "type": "boolean",
+            "title": "Hide Header Image"
           }
         },
         "additionalProperties": false,
@@ -24348,7 +24382,9 @@
           "versions",
           "published_at",
           "updated_at",
-          "image"
+          "image",
+          "image_credit",
+          "hide_header_image"
         ],
         "title": "PublicationItem",
         "description": "A published report as its owner reads it, with every version, newest first.\n\n``user_report_id`` is the saved report's ID, and ``slug`` the page's current\nslug, the last part of its address. The newest version is the one the page\nshows. ``published_at`` is when it was first published, and ``updated_at``\nwhen any of it last changed, its card image included. ``image`` names the\ncard image, or is null when the page has none."
@@ -24413,6 +24449,23 @@
           "show_past_versions": {
             "type": "boolean",
             "title": "Show Past Versions"
+          },
+          "image_credit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Credit"
+          },
+          "hide_header_image": {
+            "type": "boolean",
+            "title": "Hide Header Image"
           }
         },
         "additionalProperties": false,
@@ -24756,6 +24809,21 @@
                 "type": "null"
               }
             ]
+          },
+          "image_credit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Credit"
+          },
+          "hide_header_image": {
+            "type": "boolean",
+            "title": "Hide Header Image"
           }
         },
         "additionalProperties": false,
@@ -24776,7 +24844,9 @@
           "published_at",
           "updated_at",
           "report",
-          "image"
+          "image",
+          "image_credit",
+          "hide_header_image"
         ],
         "title": "PublishedReportItem",
         "description": "A published report as anyone reads it, without its owner.\n\n``id`` is the saved report's ID, ``slug`` the page's current slug, the last\npart of its address, and ``title`` the saved report's name. ``version`` is\nthe version read, and ``report`` the report with that version's run, as\n``GET /v2/reports/{id}?run_id=`` answers it, labelled with the title.\n``versions`` lists the versions a reader may open, newest first: every\nversion while ``show_past_versions``, else only the newest. ``image`` names\nthe page's card image, or is null when it has none."

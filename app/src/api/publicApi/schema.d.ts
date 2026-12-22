@@ -5340,6 +5340,16 @@ export interface components {
        * @description Exact resource UUID
        */
       run_id: string;
+      /**
+       * Image Credit
+       * @default null
+       */
+      image_credit: string | null;
+      /**
+       * Hide Header Image
+       * @default false
+       */
+      hide_header_image: boolean;
     };
     /**
      * PublicationDetailResponse
@@ -5458,6 +5468,10 @@ export interface components {
        */
       updated_at: string;
       image: components['schemas']['PublishedImageItem'] | null;
+      /** Image Credit */
+      image_credit: string | null;
+      /** Hide Header Image */
+      hide_header_image: boolean;
     };
     /**
      * PublicationPatchRequest
@@ -5476,6 +5490,10 @@ export interface components {
       content?: (components['schemas']['MarkdownBlock'] | components['schemas']['OutputBlock'])[];
       /** Show Past Versions */
       show_past_versions?: boolean;
+      /** Image Credit */
+      image_credit?: string | null;
+      /** Hide Header Image */
+      hide_header_image?: boolean;
     };
     /**
      * PublicationVersionItem
@@ -5654,6 +5672,10 @@ export interface components {
         | components['schemas']['HouseholdReportItem']
         | components['schemas']['BudgetWindowReportItem'];
       image: components['schemas']['PublishedImageItem'] | null;
+      /** Image Credit */
+      image_credit: string | null;
+      /** Hide Header Image */
+      hide_header_image: boolean;
     };
     /**
      * PublishedReportPageResponse
