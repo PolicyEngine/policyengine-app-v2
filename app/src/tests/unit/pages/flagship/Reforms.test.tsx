@@ -328,6 +328,18 @@ describe('ReformsPage', () => {
     expect(screen.queryByRole('button', { name: /open as draft reform/i })).not.toBeInTheDocument();
   });
 
+  test("given the bill feed then its menus take the last card's column, after the search two cards wide (audit 32, visual review)", async () => {
+    // When
+    renderReforms();
+    await screen.findByText(/HB 106/);
+
+    // Then
+    const level = screen.getByRole('combobox', { name: 'Level' });
+    const menusCell = level.parentElement!.parentElement!;
+    expect(menusCell).toHaveClass('tw:@min-[924px]:col-[-2/-1]');
+    expect(menusCell.className).not.toContain('col-[3/-1]');
+  });
+
   test('given US reforms then the header links to the bill tracker home', async () => {
     renderReforms();
 
@@ -858,7 +870,7 @@ describe('ReformsPage', () => {
     expect(await screen.findByText('In progress')).toBeInTheDocument();
     await user.click(screen.getByText('CTC to $3,600 for children under 6'));
 
-    const list = screen.getByRole('region', { name: 'Reports' });
+    const list = screen.getByRole('region', { name: 'Reports that include this reform' });
     // Newest first; the finished one says so.
     const rows = within(list)
       .getAllByText(/^\d{4} report$/)
@@ -891,7 +903,7 @@ describe('ReformsPage', () => {
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
     // Then
-    const list = screen.getByRole('region', { name: 'Reports' });
+    const list = screen.getByRole('region', { name: 'Reports that include this reform' });
     expect(await within(list).findByText('2028 report')).toBeInTheDocument();
   });
 
@@ -903,7 +915,9 @@ describe('ReformsPage', () => {
     expect(await screen.findByText('No reports yet')).toBeInTheDocument();
     await user.click(screen.getByText('CTC to $3,600 for children under 6'));
     expect(
-      within(screen.getByRole('region', { name: 'Reports' })).getByText('No reports yet.')
+      within(screen.getByRole('region', { name: 'Reports that include this reform' })).getByText(
+        'No reports yet.'
+      )
     ).toBeInTheDocument();
   });
 
@@ -972,7 +986,7 @@ describe('ReformsPage', () => {
 
       // Then
       const remove = screen.getByRole('button', { name: 'Delete this reform' });
-      const reports = screen.getByRole('region', { name: 'Reports' });
+      const reports = screen.getByRole('region', { name: 'Reports that include this reform' });
       expect(
         reports.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
@@ -1484,7 +1498,7 @@ describe('ReformsPage', () => {
       const user = userEvent.setup();
       renderReforms('/us/reforms?filter=yours');
       await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-      const list = screen.getByRole('region', { name: 'Reports' });
+      const list = screen.getByRole('region', { name: 'Reports that include this reform' });
       expect(within(list).getByText('Compared with Plan B')).toBeInTheDocument();
 
       // When
@@ -1614,7 +1628,7 @@ describe('ReformsPage', () => {
     test('given an account report then Re-run keeps its year, window and comparison, linked to the same reform', async () => {
       // Given: no run details in this page session, only the row
       const user = await openReform([ACCOUNT_REPORT]);
-      const list = screen.getByRole('region', { name: 'Reports' });
+      const list = screen.getByRole('region', { name: 'Reports that include this reform' });
       expect(within(list).getByText('Compared with Plan B')).toBeInTheDocument();
 
       // When
@@ -1643,7 +1657,7 @@ describe('ReformsPage', () => {
       const user = await openReform([
         { ...ACCOUNT_REPORT, growthSettings: { [RUN_PROVISION.path]: CPI_U_GROWTH } },
       ]);
-      const list = screen.getByRole('region', { name: 'Reports' });
+      const list = screen.getByRole('region', { name: 'Reports that include this reform' });
 
       // When
       await user.click(within(list).getByRole('button', { name: /re-run/i }));
@@ -1882,7 +1896,9 @@ describe('ReformsPage', () => {
       ]);
 
       // Then: once its reports are in, the list holds one
-      const reports = await screen.findByRole('region', { name: 'Reports' });
+      const reports = await screen.findByRole('region', {
+        name: 'Reports that include this reform',
+      });
       await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
       expect(screen.queryByRole('button', { name: RUN_REPORT_BUTTON })).not.toBeInTheDocument();
       expect(

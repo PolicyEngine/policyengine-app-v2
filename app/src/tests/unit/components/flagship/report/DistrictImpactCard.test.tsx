@@ -65,18 +65,27 @@ describe('DistrictImpactCard', () => {
     expect(screen.getByText('Biggest gains (absolute)')).toBeVisible();
   });
 
-  test('given a phone then the map type and the view are rows of their own, their options sharing each row', () => {
+  test('given a phone then the controls are a grid four options wide: the view across it, the map type across half, every option a quarter (audit 56, visual review)', () => {
     // When
     render(<DistrictImpactCard output={output as any} />);
 
     // Then
     const mapType = screen.getByRole('tab', { name: 'Hex grid' }).closest('[role=tablist]')!;
-    const row = mapType.parentElement!.parentElement!;
-    expect(row).toHaveClass(
-      'tw:max-sm:flex-col',
+    const view = screen.getByRole('tab', { name: 'Winner %' }).closest('[role=tablist]')!;
+    let grid = mapType.parentElement!;
+    while (!grid.contains(view)) {
+      grid = grid.parentElement!;
+    }
+    const cellHolding = (control: Element) =>
+      [...grid.children].find((child) => child.contains(control))!;
+    expect(grid).toHaveClass(
+      'tw:max-sm:grid',
+      'tw:max-sm:grid-cols-4',
       'tw:max-sm:[&_[data-slot=segmented-control]]:flex',
       'tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1'
     );
+    expect(cellHolding(mapType)).toHaveClass('tw:max-sm:col-span-2');
+    expect(cellHolding(view)).toHaveClass('tw:max-sm:col-span-4');
   });
 });
 

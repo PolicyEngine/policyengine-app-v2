@@ -154,6 +154,16 @@ describe('ReformReports', () => {
     expect(screen.getByText('Compared with Plan B')).toBeInTheDocument();
   });
 
+  test('given reports then the list is headed, and named, "Reports that include this reform" (audit 43, visual review)', () => {
+    // When
+    renderReports([record({ id: 'rec-1', apiReportId: '55' })]);
+
+    // Then
+    const list = screen.getByRole('region', { name: 'Reports that include this reform' });
+    expect(within(list).getByText('Reports that include this reform')).toBeInTheDocument();
+    expect(within(list).queryByText(/^Reports$/)).not.toBeInTheDocument();
+  });
+
   test('given the same reform run against current law and a saved reform then the two read apart', () => {
     // Given
     saveReportMeta('55', META);
@@ -170,7 +180,7 @@ describe('ReformReports', () => {
 
     // Then
     const [againstPlanB, againstCurrentLaw] = within(
-      screen.getByRole('region', { name: 'Reports' })
+      screen.getByRole('region', { name: 'Reports that include this reform' })
     )
       .getAllByRole('button', { name: /view results|open/i })
       .map((button) => button.closest('[data-report-row]')!);

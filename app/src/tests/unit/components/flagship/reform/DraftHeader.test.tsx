@@ -222,7 +222,7 @@ describe('DraftHeader', () => {
     await user.click(screen.getByRole('button', { name: 'Year: 2026' }));
 
     // Then
-    expect(await screen.findByText('View budgetary impacts over')).toBeInTheDocument();
+    expect(await screen.findByText('View budgetary impacts over:')).toBeInTheDocument();
     expect(screen.queryByText('Budget')).not.toBeInTheDocument();
   });
 

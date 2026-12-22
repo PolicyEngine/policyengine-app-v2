@@ -55,6 +55,19 @@ describe('BillFeedFilters', () => {
     expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveClass('tw:max-sm:w-full');
   });
 
+  test("given a filter row as wide as three cards then the menus split its last card's column, half each (audit 32, visual review)", () => {
+    // When
+    renderFilters();
+
+    // Then: the reforms page's filter row is the container the widths refer to
+    const level = screen.getByRole('combobox', { name: 'Level' });
+    const stage = screen.getByRole('combobox', { name: 'Stage' });
+    expect(level.parentElement).toHaveClass('tw:@min-[924px]:grid', 'tw:@min-[924px]:grid-cols-2');
+    for (const menu of [level, stage]) {
+      expect(menu).toHaveClass('tw:@min-[924px]:w-full', 'tw:@min-[924px]:min-w-0');
+    }
+  });
+
   test('given no bill failed then the stage has no failed option', async () => {
     const user = userEvent.setup();
     renderFilters(NO_BILL_FILTERS, [FEDERAL_PROPOSED, UTAH_ENACTED]);

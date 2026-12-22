@@ -104,7 +104,7 @@ describe('SavedReformView', () => {
         screen.getByText('A note about the reform'),
         screen.getByRole('table', { name: 'Parameters' }),
         screen.getByRole('button', { name: 'Run the report' }),
-        screen.getByRole('region', { name: 'Reports' }),
+        screen.getByRole('region', { name: 'Reports that include this reform' }),
       ])
     ).toBe(true);
     expect(screen.getByRole('alert')).toHaveTextContent(REMOVED_PARAMETER);
@@ -123,7 +123,7 @@ describe('SavedReformView', () => {
       placeholderBetweenHeadingAndReports: inDocumentOrder([
         screen.getByRole('heading', { level: 1, name: REFORM_NAME }),
         screen.getByText('Loading the changes…'),
-        screen.getByRole('region', { name: 'Reports' }),
+        screen.getByRole('region', { name: 'Reports that include this reform' }),
       ]),
     }).toEqual({
       summary: 'Saved Oct 12, 2026',

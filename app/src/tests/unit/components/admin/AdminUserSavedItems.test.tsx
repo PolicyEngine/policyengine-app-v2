@@ -559,7 +559,7 @@ describe('AdminUserSavedItems policies and reports', () => {
 
   /** The dialog's list of the reports run from the policy. */
   function reportsIn(dialog: HTMLElement): HTMLElement {
-    return within(dialog).getByRole('region', { name: 'Reports' });
+    return within(dialog).getByRole('region', { name: 'Reports that include this reform' });
   }
 
   /** Each report row's text, in the order the list shows them. */

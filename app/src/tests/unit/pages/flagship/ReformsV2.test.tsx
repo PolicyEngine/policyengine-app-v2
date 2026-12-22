@@ -410,7 +410,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     await user.click(await screen.findByText('A larger standard deduction'));
 
     // Then: once its reports are in, the list holds one
-    const reports = await screen.findByRole('region', { name: 'Reports' });
+    const reports = await screen.findByRole('region', { name: 'Reports that include this reform' });
     await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
     expect(screen.queryByRole('button', { name: RUN_REPORT_BUTTON })).not.toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
