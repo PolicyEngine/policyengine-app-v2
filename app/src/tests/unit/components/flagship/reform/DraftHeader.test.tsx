@@ -1237,7 +1237,7 @@ describe('DraftHeader', () => {
       vi.mocked(window.matchMedia).mockImplementation(setupMatchMedia!);
     });
 
-    test("given a phone then Discard is outlined in the primary colour on the bar's own background, as Mantine's outline buttons are (visual review)", () => {
+    test("given a phone then Discard is outlined in dark grey with dark grey words on the bar's own background, as Mantine's outline buttons are (visual review)", () => {
       // When
       renderHeader();
 
@@ -1246,14 +1246,16 @@ describe('DraftHeader', () => {
       expect(discard).toHaveAttribute('data-variant', 'outline');
       expect(discard).toHaveClass(
         'tw:bg-transparent',
-        'tw:border-primary',
-        'tw:text-primary',
+        'tw:border-gray-800',
+        'tw:text-gray-800',
         'tw:shadow-none',
-        'tw:hover:bg-primary-50',
-        'tw:hover:text-primary'
+        'tw:hover:bg-gray-100',
+        'tw:hover:text-gray-800'
       );
       // The outline variant's white background, shadow and grey hover are replaced.
       for (const replaced of [
+        'tw:border-primary',
+        'tw:text-primary',
         'tw:bg-background',
         'tw:shadow-xs',
         'tw:hover:bg-accent',
