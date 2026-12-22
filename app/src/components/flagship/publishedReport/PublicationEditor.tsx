@@ -44,6 +44,7 @@ import PublicationPreview from '@/components/flagship/publishedReport/Publicatio
 import PublicationQuestion, {
   TAKE_DOWN_DESCRIPTION,
 } from '@/components/flagship/publishedReport/PublicationQuestion';
+import PublicationSection from '@/components/flagship/publishedReport/PublicationSection';
 import type {
   DrawnBlock,
   PublishedReportShown,
@@ -570,6 +571,32 @@ export default function PublicationEditor({
           maximum={MAXIMUM_TAGS}
           onChange={(tags) => change({ tags })}
         />
+        <PublicationSection label="Cover image">
+          {(contentId) => (
+            <Stack id={contentId} gap="sm" className="tw:pt-2">
+              <PublicationField label="Image attribution">
+                {(field) => (
+                  <Input
+                    {...field}
+                    value={text.imageCredit}
+                    maxLength={MAXIMUM_IMAGE_CREDIT_LENGTH}
+                    onChange={(event) => change({ imageCredit: event.target.value })}
+                  />
+                )}
+              </PublicationField>
+              <div className="tw:flex tw:items-center tw:gap-2">
+                <Checkbox
+                  id="hide-header-image"
+                  checked={text.hideHeaderImage}
+                  onCheckedChange={(checked) => change({ hideHeaderImage: checked === true })}
+                />
+                <Label htmlFor="hide-header-image">
+                  Show the picture only on the research card
+                </Label>
+              </div>
+            </Stack>
+          )}
+        </PublicationSection>
       </div>
       <div className="tw:flex tw:items-center tw:gap-2">
         <Checkbox
@@ -578,24 +605,6 @@ export default function PublicationEditor({
           onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
         />
         <Label htmlFor="show-past-versions">Let readers open older versions</Label>
-      </div>
-      <PublicationField label="Picture credit">
-        {(field) => (
-          <Input
-            {...field}
-            value={text.imageCredit}
-            maxLength={MAXIMUM_IMAGE_CREDIT_LENGTH}
-            onChange={(event) => change({ imageCredit: event.target.value })}
-          />
-        )}
-      </PublicationField>
-      <div className="tw:flex tw:items-center tw:gap-2">
-        <Checkbox
-          id="hide-header-image"
-          checked={text.hideHeaderImage}
-          onCheckedChange={(checked) => change({ hideHeaderImage: checked === true })}
-        />
-        <Label htmlFor="hide-header-image">Show the picture only on the research card</Label>
       </div>
       {openedReport.kind === 'household' && (
         <Text size="sm" style={{ margin: 0 }}>
