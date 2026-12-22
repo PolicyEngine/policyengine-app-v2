@@ -268,6 +268,19 @@ describe('ReportValidation', () => {
     ).toHaveAttribute('href', 'https://www.policyengine.org/scorecard?view=scorecard&country=uk');
   });
 
+  test('given a UK report whose calibration is still loading then the dashboard link opens the UK view', async () => {
+    await renderValidation({
+      countryId: 'uk',
+      region: 'uk',
+      paths: [UK_BASIC_RATE_PATH],
+      calibration: undefined,
+    });
+
+    expect(
+      within(card('Data calibration')).getByRole('link', { name: /view dashboard/i })
+    ).toHaveAttribute('href', expect.stringMatching(/\?country=uk$/));
+  });
+
   test('given a country without diagnostics then one line says so and no US data shows', async () => {
     await renderValidation({
       countryId: 'ca',

@@ -9,6 +9,7 @@ import {
   type CalibrationMatches,
   type GeographyCalibrationFit,
 } from '@/libs/flagship/calibrationMatching';
+import { US_NATIONAL_CALIBRATION_RELEASE } from '@/libs/flagship/calibrationTargets';
 import {
   MICROCOSM_RELEASE_ID,
   mockCalibrationMatches,
@@ -74,6 +75,23 @@ describe('CalibrationMatchSection', () => {
     expect(screen.getByRole('link', { name: /view dashboard/i })).toHaveAttribute(
       'href',
       expect.stringContaining('calibration-diagnostics')
+    );
+  });
+
+  test('given a change that reaches no model variable then the dashboard link opens the national build', () => {
+    render(
+      <CalibrationMatchSection
+        matches={{ ...mockCalibrationMatches, releaseId: null, reachedCount: 0, matches: [] }}
+      />
+    );
+
+    expect(screen.getByRole('link', { name: /view dashboard/i })).toHaveAttribute(
+      'href',
+      expect.stringMatching(
+        new RegExp(
+          `\\?country=us&release=${encodeURIComponent(US_NATIONAL_CALIBRATION_RELEASE)}&level=country$`
+        )
+      )
     );
   });
 
@@ -411,6 +429,21 @@ describe('useCalibrationMatches', () => {
 });
 
 describe('CalibrationMatchSection for a UK report', () => {
+  test('given the UK targets loading or unavailable then the dashboard link opens the UK view', () => {
+    const { unmount } = render(<CalibrationMatchSection matches={undefined} countryId="uk" />);
+    expect(screen.getByRole('link', { name: /view dashboard/i })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\?country=uk$/)
+    );
+    unmount();
+
+    render(<CalibrationMatchSection matches={null} countryId="uk" />);
+    expect(screen.getByRole('link', { name: /view dashboard/i })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/\?country=uk$/)
+    );
+  });
+
   beforeEach(() => {
     mockCalibrationFitForGeography.mockResolvedValue(
       summarizeGeographyFit('Wales', UK_RELEASE_ID, [
