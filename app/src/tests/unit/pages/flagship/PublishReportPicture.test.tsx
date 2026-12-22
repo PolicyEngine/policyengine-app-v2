@@ -30,6 +30,7 @@ import {
   PUBLICATION_PATH,
   publicationItem,
 } from '@/tests/fixtures/pages/flagship/publishReportMocks';
+import { writeWhatIsNeeded } from '@/tests/fixtures/pages/flagship/publishReportPage';
 import { renderForAuthor } from '@/tests/fixtures/pages/flagship/renderForAuthor';
 
 vi.mock('@/components/flagship/publishedReport/PublishedReportCard', async () => ({
@@ -123,14 +124,60 @@ describe('PublishReportPage: the picture', () => {
     vi.unstubAllGlobals();
   });
 
-  test("given a report that isn't published then the section says the cover image comes once it is, and offers no upload", async () => {
-    await openForm();
+  test("given a report that isn't published then a chosen picture shows in the field and the preview, and waits for the page to be published", async () => {
+    const { uploads } = await openForm();
 
-    expect(
-      coverImage().getByText('You can upload a cover image once the page is published.')
-    ).toBeInTheDocument();
-    expect(screen.queryByLabelText('Image')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Upload an image' })).not.toBeInTheDocument();
+    expect(coverImage().getByRole('button', { name: 'Upload an image' })).toBeEnabled();
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+
+    expect(shownPicture()).toHaveAttribute('src', 'blob:picture-1');
+    expect(previewPictures('blob:picture-1')).toHaveLength(1);
+    expect(coverImage().getByRole('status')).toHaveTextContent(
+      'The image is uploaded when you publish the page.'
+    );
+    expect(uploads).toEqual([]);
+  });
+
+  test('given a picture chosen before publishing then "Publish" publishes the page, then uploads it', async () => {
+    const { uploads } = await openForm();
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+    await writeWhatIsNeeded();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    await waitFor(() =>
+      expect(uploads).toEqual([{ contentType: 'image/png', bytes: FIRST_PICTURE }])
+    );
+    expect(await coverImage().findByText('The image is uploaded.')).toBeInTheDocument();
+    expect(coverImage().getByRole('button', { name: 'Remove' })).toBeEnabled();
+  });
+
+  test('given a picture chosen before publishing, then removed, then nothing is uploaded on publishing', async () => {
+    const { uploads } = await openForm();
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+    await userEvent.click(coverImage().getByRole('button', { name: 'Remove' }));
+    expect(shownPicture()).not.toBeInTheDocument();
+    await writeWhatIsNeeded();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    expect(await screen.findByText('Published.')).toBeInTheDocument();
+    expect(uploads).toEqual([]);
+  });
+
+  test('given a picture chosen before publishing that API v2 then refuses then the field says the page is published without it', async () => {
+    const message = 'The image must be a PNG, JPEG or WebP';
+    await openForm({
+      answers: { [`PUT ${PICTURE_PATH}`]: () => jsonResponse(v2ErrorBody(message), 415) },
+    });
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+    await writeWhatIsNeeded();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    expect(await coverImage().findByRole('alert')).toHaveTextContent(
+      `The page is published, but its image wasn't uploaded. ${message}`
+    );
   });
 
   test('given a published page without a picture then it offers one, and shows and reads none', async () => {
@@ -291,5 +338,67 @@ describe('PublishReportPage: the picture', () => {
 
     await waitFor(() => expect(previewPictures('blob:picture-1')).toHaveLength(0));
     expect(shownPicture()).toHaveAttribute('src', 'blob:picture-1');
+  });
+
+  test('given the section closed and opened again while an upload is out then its buttons stay unavailable, and its refusal shows when it comes', async () => {
+    let endUpload = () => {};
+    const uploadsHeldUntil = new Promise<void>((resolve) => {
+      endUpload = resolve;
+    });
+    const message = 'The image must be a PNG, JPEG or WebP';
+    await openForm({
+      ...WITH_A_PICTURE,
+      uploadsHeldUntil,
+      answers: { [`PUT ${PICTURE_PATH}`]: () => jsonResponse(v2ErrorBody(message), 415) },
+    });
+    await waitFor(() => expect(shownPicture()).toHaveAttribute('src', 'blob:picture-1'));
+    await choose(pictureFile('chart.png', 'image/png', SECOND_PICTURE));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cover image' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cover image' }));
+
+    expect(coverImage().getByRole('button', { name: 'Uploading…' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(coverImage().getByRole('button', { name: 'Remove' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    endUpload();
+    expect(await coverImage().findByRole('alert')).toHaveTextContent(message);
+  });
+
+  test('given "Remove" pressed from the keyboard then the focus goes to "Upload an image" once the image is removed', async () => {
+    await openForm(WITH_A_PICTURE);
+    await waitFor(() => expect(shownPicture()).toHaveAttribute('src', 'blob:picture-1'));
+
+    coverImage().getByRole('button', { name: 'Remove' }).focus();
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(coverImage().getByRole('status')).toHaveTextContent('The image is removed.')
+    );
+    expect(coverImage().getByRole('button', { name: 'Upload an image' })).toHaveFocus();
+  });
+
+  test('given an upload being sent then "Upload an image" keeps the focus, marked unavailable rather than disabled', async () => {
+    let endUpload = () => {};
+    const uploadsHeldUntil = new Promise<void>((resolve) => {
+      endUpload = resolve;
+    });
+    await openForm({ publication: publicationItem(), uploadsHeldUntil });
+    const uploadButton = coverImage().getByRole('button', { name: 'Upload an image' });
+    uploadButton.focus();
+
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+
+    const sendingButton = coverImage().getByRole('button', { name: 'Uploading…' });
+    expect(sendingButton).toHaveAttribute('aria-disabled', 'true');
+    expect(sendingButton).not.toBeDisabled();
+    endUpload();
+    await waitFor(() =>
+      expect(coverImage().getByRole('status')).toHaveTextContent('The image is uploaded.')
+    );
   });
 });

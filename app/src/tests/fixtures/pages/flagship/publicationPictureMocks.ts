@@ -67,15 +67,17 @@ type AuthorsApiOptions = NonNullable<Parameters<typeof stubAuthorsApi>[0]>;
  * public read gives the bytes of the picture the page names. `pictures` gives
  * the bytes of pictures the page has before the test. `answers` replaces the
  * picture routes' answers too, by method and path: "PUT /v2/…". A removal
- * waits for `removalsHeldUntil`, when given, before API v2 answers it.
+ * waits for `removalsHeldUntil`, and an upload for `uploadsHeldUntil`, when
+ * given, before API v2 answers it.
  */
 export function stubAuthorsApiWithPictures(
   options: AuthorsApiOptions & {
     pictures?: Uint8Array[];
     removalsHeldUntil?: Promise<void>;
+    uploadsHeldUntil?: Promise<void>;
   } = {}
 ) {
-  const { pictures = [], removalsHeldUntil, ...authorsApiOptions } = options;
+  const { pictures = [], removalsHeldUntil, uploadsHeldUntil, ...authorsApiOptions } = options;
   const bytesBySha = new Map(pictures.map((bytes) => [sha256Of(bytes), bytes]));
   const uploads: SentPicture[] = [];
   const removals: string[] = [];
@@ -87,6 +89,9 @@ export function stubAuthorsApiWithPictures(
     ...authorsApiOptions,
     handlers: {
       [PICTURE_PATH]: async (_url, request) => {
+        if (request.method === 'PUT') {
+          await uploadsHeldUntil;
+        }
         const answer = authorsApiOptions.answers?.[`${request.method} ${PICTURE_PATH}`];
         if (answer) {
           return answer();
