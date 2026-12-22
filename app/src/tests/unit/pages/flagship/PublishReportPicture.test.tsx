@@ -189,8 +189,9 @@ describe('PublishReportPage: the picture', () => {
     );
     const chooseButton = coverImage().getByRole('button', { name: 'Upload an image' });
     expect(chooseButton).toBeEnabled();
-    // The button is what a keyboard reaches, so it carries the field's limits.
-    expect(chooseButton).toHaveAccessibleDescription(/^A PNG, JPEG or WebP of up to 1 MB\./);
+    // No hint of the field's limits (Anthony, 2026-12-22): a refusal names them.
+    expect(chooseButton).not.toHaveAccessibleDescription();
+    expect(coverImage().queryByText(/of up to 1 MB/)).not.toBeInTheDocument();
     expect(coverImage().queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
     expect(shownPicture()).not.toBeInTheDocument();
     expect(pictureReads(fetchStub)).toEqual([]);
@@ -231,9 +232,43 @@ describe('PublishReportPage: the picture', () => {
     await choose(pictureFile('large.png', 'image/png', pictureBytes(MAXIMUM_PICTURE_BYTES + 1)));
 
     expect(coverImage().getByRole('alert')).toHaveTextContent(
-      'This image is 1,048,577 bytes. An image can be at most 1 MB (1,048,576 bytes).'
+      'This image is 1.01 MB. The maximum size for uploaded cover images is 1MB.'
     );
     expect(uploads).toEqual([]);
+  });
+
+  test('given a picture of about 2 MB then its size is given in MB, rounded up so that it never reads as the limit', async () => {
+    await openForm({ publication: publicationItem() });
+
+    await choose(pictureFile('large.png', 'image/png', pictureBytes(2_101_408)));
+
+    expect(coverImage().getByRole('alert')).toHaveTextContent(
+      'This image is 2.01 MB. The maximum size for uploaded cover images is 1MB.'
+    );
+  });
+
+  test('given a picture then "Upload an image" and "Remove" each take half the column, with a plus and a trash can in front', async () => {
+    await openForm(WITH_A_PICTURE);
+    await waitFor(() => expect(shownPicture()).toHaveAttribute('src', 'blob:picture-1'));
+
+    const uploadButton = coverImage().getByRole('button', { name: 'Upload an image' });
+    const removeButton = coverImage().getByRole('button', { name: 'Remove' });
+    const row = uploadButton.parentElement!;
+    expect(removeButton.parentElement).toBe(row);
+    expect(row).toHaveClass('tw:grid', 'tw:grid-cols-2');
+    expect(uploadButton).toHaveClass('tw:w-full');
+    expect(removeButton).toHaveClass('tw:w-full');
+    expect(uploadButton.firstElementChild).toHaveClass('tabler-icon-plus');
+    expect(removeButton.firstElementChild).toHaveClass('tabler-icon-trash');
+  });
+
+  test('given a change to the picture then what it did is said to screen readers only, with no note on the page', async () => {
+    await openForm();
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+
+    const status = coverImage().getByRole('status');
+    expect(status).toHaveTextContent('The image is uploaded when you publish the page.');
+    expect(status).toHaveClass('tw:sr-only');
   });
 
   test('given a picture of exactly 1 MiB then it is sent', async () => {
