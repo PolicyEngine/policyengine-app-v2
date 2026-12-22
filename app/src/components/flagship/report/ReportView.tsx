@@ -11,6 +11,7 @@ import CongressionalDistrictSection from '@/components/flagship/report/Congressi
 import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
 import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
+import HighIncomeNote from '@/components/flagship/report/HighIncomeNote';
 import HouseholdImpactSection, {
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
@@ -417,6 +418,12 @@ export default function ReportView({
         stateRevenue: leadsWithStateRevenue(region, provisions),
       })
     : (storedMetrics ?? []);
+  // Beside US economy-wide results, whichever tab or view shows them. The
+  // Household tab's results don't use the data the note is about.
+  const showHighIncomeNote =
+    countryId === 'us' &&
+    activeTab !== 'household' &&
+    (metrics.length > 0 || Boolean(sectionsOverride));
 
   // One heading for the household tab's states that draw one: waiting for
   // the variables, the section itself, and the policies not known yet.
@@ -524,6 +531,8 @@ export default function ReportView({
             </header>
 
             {notice}
+
+            {showHighIncomeNote && <HighIncomeNote />}
 
             {yearSwitcher}
 
