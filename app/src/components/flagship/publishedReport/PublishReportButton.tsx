@@ -73,6 +73,17 @@ const takeDownKey = (countryId: string, userReportId: string) =>
   ['v2-publication-take-down', countryId, userReportId] as const;
 
 /**
+ * Take-downs whose outcome has just arrived and has yet to be shown, by
+ * country and association: the note then takes the focus, or the question
+ * opens with the failure, once, in the button drawn at that moment. Kept
+ * outside the components, which the economy report's page may draw anew in
+ * between; a button drawn later shows the outcome without either.
+ */
+const justTakenDown = new Set<string>();
+const justFailed = new Set<string>();
+const pageName = (countryId: string, userReportId: string) => `${countryId}/${userReportId}`;
+
+/**
  * For an owner below author: "Take down the public page" while the report
  * has one, and, once this browser took it down, a note that says so.
  */
@@ -89,21 +100,26 @@ function OwnersTakeDown({
   if (publication) {
     return <TakeDownButton countryId={countryId} userReportId={userReportId} />;
   }
-  return takenDown ? <TakenDownNote /> : null;
+  return takenDown ? <TakenDownNote countryId={countryId} userReportId={userReportId} /> : null;
 }
 
 /**
  * Says that the page is taken down, in place of the button, on a light
  * background that reads on the economy report's dark cover and on a white
- * page. It takes the focus when the focus went with the question.
+ * page. Just after the take-down it takes the focus, if the focus went with
+ * the button, without scrolling the page.
  */
-function TakenDownNote() {
+function TakenDownNote({
+  countryId,
+  userReportId,
+}: Pick<PublishReportButtonProps, 'countryId' | 'userReportId'>) {
   const note = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (document.activeElement === null || document.activeElement === document.body) {
-      note.current?.focus();
+    const focusLost = document.activeElement === null || document.activeElement === document.body;
+    if (justTakenDown.delete(pageName(countryId, userReportId)) && focusLost) {
+      note.current?.focus({ preventScroll: true });
     }
-  }, []);
+  }, [countryId, userReportId]);
   return (
     <span
       ref={note}
@@ -175,8 +191,12 @@ function TakeDownButton({
   const button = useRef<HTMLButtonElement>(null);
   const publicationKey = publicationKeys.one(countryId, userReportId);
   const mutationKey = takeDownKey(countryId, userReportId);
+  const page = pageName(countryId, userReportId);
   const takingDown = useMutation({
     mutationKey,
+    // Kept for the browser's session, not TanStack Query's five minutes, so
+    // that the note doesn't go, and a failure stays until it is answered.
+    gcTime: Infinity,
     // Sent even when the browser counts itself offline, to fail in the
     // question rather than wait there unseen.
     networkMode: 'always',
@@ -190,8 +210,14 @@ function TakeDownButton({
         }
       }
     },
-    // On the query client, which outlives a button drawn anew.
-    onSuccess: () => queryClient.setQueryData(publicationKey, null),
+    // On the query client and outside the components, which outlive a button drawn anew.
+    onSuccess: () => {
+      justTakenDown.add(page);
+      queryClient.setQueryData(publicationKey, null);
+    },
+    onError: () => {
+      justFailed.add(page);
+    },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: publicationKey }),
   });
   // The newest take-down of this page, sent by this button or by one drawn before it.
@@ -201,8 +227,15 @@ function TakeDownButton({
   }).at(-1);
   const sending = newest === 'pending';
   const failed = newest === 'error';
+  useEffect(() => {
+    // A failure that arrives after the question closed opens it again.
+    if (failed && justFailed.delete(page)) {
+      setAsking(true);
+    }
+  }, [failed, page]);
   /** Forgets finished take-downs, so a failure shows until the owner answers it. */
   const forgetFinished = () => {
+    justFailed.delete(page);
     takingDown.reset();
     const mutations = queryClient.getMutationCache();
     for (const mutation of mutations.findAll({ mutationKey })) {
@@ -213,21 +246,25 @@ function TakeDownButton({
   };
   return (
     <>
+      {/* Unavailable, not disabled, while the request is out: the focus can come back to it. */}
       <Button
         ref={button}
         variant="secondary"
         size="sm"
-        disabled={sending}
+        aria-disabled={sending}
+        className="tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
         onClick={() => {
-          forgetFinished();
-          setAsking(true);
+          if (!sending) {
+            forgetFinished();
+            setAsking(true);
+          }
         }}
       >
         <IconWorldOff aria-hidden />
         Take down the public page
       </Button>
       <PublicationQuestion
-        open={asking || failed}
+        open={asking}
         title="Take down the public page?"
         description={TAKE_DOWN_DESCRIPTION}
         cancelLabel="Cancel"
@@ -246,10 +283,9 @@ function TakeDownButton({
           }
         }}
         onCloseAutoFocus={(event) => {
-          // Radix gives the focus back to what had it when the question
-          // opened: in Safari, where pressing a button doesn't focus it, the
-          // page's body. Once the page is taken down the button is gone, and
-          // the note that replaces it takes the focus.
+          // The question has no trigger to give the focus back to. Once the
+          // page is taken down the button is gone, and the note that
+          // replaces it takes the focus.
           event.preventDefault();
           if (button.current?.isConnected) {
             button.current.focus();

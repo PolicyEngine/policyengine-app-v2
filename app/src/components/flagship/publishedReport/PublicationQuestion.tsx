@@ -37,11 +37,7 @@ export default function PublicationQuestion({
   busy?: boolean;
   /** Why what it confirmed failed, shown in it. */
   errorMessage?: string | null;
-  /**
-   * Where the focus goes once it closes. By default, Radix gives it back to
-   * what had it when it opened, which in Safari, where pressing a button
-   * doesn't focus it, is the page's body.
-   */
+  /** Where the focus goes once it closes; by default, nowhere, as it has no trigger. */
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
