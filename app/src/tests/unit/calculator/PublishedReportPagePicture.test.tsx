@@ -111,6 +111,16 @@ describe("a published report's picture", () => {
     ).toBeTruthy();
   });
 
+  test('given a page whose author hides its picture at the top then none shows there, and its og:image still names it', async () => {
+    answerWith(publishedReportItem({ image: PICTURE, hide_header_image: true }));
+
+    await renderPage();
+    const metadata = await generateMetadata(properties());
+
+    expect(screen.queryByRole('img', { name: PUBLISHED_REPORT_TITLE })).not.toBeInTheDocument();
+    expect(metadata.openGraph?.images).toEqual([`https://www.policyengine.org${PICTURE_PATH}`]);
+  });
+
   test('given a page without a picture then none shows', async () => {
     answerWith(publishedReportItem({ image: null }));
 
