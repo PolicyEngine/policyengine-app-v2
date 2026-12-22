@@ -716,7 +716,8 @@ function AssumptionsSection({
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
           aria-label={`${open ? 'Collapse' : 'Expand'} model assumptions`}
-          className="tw:cursor-pointer tw:rounded-md tw:hover:bg-gray-100 tw:max-sm:min-h-10"
+          // Its resting background is a class, as an inline one would override the hover class.
+          className="tw:cursor-pointer tw:rounded-md tw:bg-transparent tw:hover:bg-gray-100 tw:max-sm:min-h-10"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -724,7 +725,6 @@ function AssumptionsSection({
             marginLeft: `-${spacing.xs}`,
             padding: `2px ${spacing.xs}`,
             border: 'none',
-            background: 'transparent',
             fontSize: typography.fontSize.sm,
             fontWeight: typography.fontWeight.semibold,
             fontFamily: typography.fontFamily.primary,
