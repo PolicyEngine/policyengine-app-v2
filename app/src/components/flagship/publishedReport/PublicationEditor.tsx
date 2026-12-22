@@ -547,20 +547,23 @@ export default function PublicationEditor({
           />
         )}
       </PublicationField>
-      <PublicationPicker
-        label="Authors"
-        groups={[{ options: authorOptions }]}
-        selected={text.authorIds}
-        maximum={MAXIMUM_AUTHORS}
-        onChange={(authorIds) => change({ authorIds })}
-      />
-      <PublicationPicker
-        label="Tags"
-        groups={tagGroups}
-        selected={text.tags}
-        maximum={MAXIMUM_TAGS}
-        onChange={(tags) => change({ tags })}
-      />
+      {/* Each section draws the rule above it; this one draws the rule below the last. */}
+      <div style={{ borderBottom: `1px solid ${colors.border.light}` }}>
+        <PublicationPicker
+          label="Authors"
+          groups={[{ options: authorOptions }]}
+          selected={text.authorIds}
+          maximum={MAXIMUM_AUTHORS}
+          onChange={(authorIds) => change({ authorIds })}
+        />
+        <PublicationPicker
+          label="Tags"
+          groups={tagGroups}
+          selected={text.tags}
+          maximum={MAXIMUM_TAGS}
+          onChange={(tags) => change({ tags })}
+        />
+      </div>
       <div className="tw:flex tw:items-center tw:gap-2">
         <Checkbox
           id="show-past-versions"
