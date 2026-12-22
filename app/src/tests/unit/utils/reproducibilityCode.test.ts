@@ -10,10 +10,16 @@ import {
   ECONOMY_DATASETS,
   ECONOMY_RUN_VERSIONS,
   economyReproduction,
+  EMPLOYER_PAYROLL_TAX_TERMS,
+  EMPLOYER_PAYROLL_TAX_VERSIONS,
   EXPECTED_COLAB_LINKS,
+  EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS,
+  EXPECTED_EXTRA_VARIABLES_ARGUMENT,
   EXPECTED_IMPORTS,
   EXPECTED_STATE_REVENUE_ROWS,
   EXPECTED_UK_BUDGET_ROWS,
+  EXPECTED_UK_EXTRA_VARIABLES,
+  EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE,
   EXPECTED_US_STATE_ECONOMY_CODE,
   HOUSEHOLD_TAX_TERM,
   HOUSEHOLD_WITH_NULLS,
@@ -535,8 +541,32 @@ describe('usBudgetTaxVariables', () => {
     ]);
   });
 
-  test("given today's table then every run totals household_tax", () => {
+  test('given a run before the employer taxes count then it totals household_tax', () => {
     expect(usBudgetTaxVariables(ECONOMY_RUN_VERSIONS.POLICYENGINE)).toEqual([HOUSEHOLD_TAX_TERM]);
+  });
+
+  test('given a run on the release that counts federal employer payroll tax then it gets household_tax and the three employer taxes', () => {
+    expect(usBudgetTaxVariables(EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE)).toEqual(
+      EMPLOYER_PAYROLL_TAX_TERMS
+    );
+  });
+
+  test('given a run on a later patch release then it gets household_tax and the three employer taxes', () => {
+    expect(usBudgetTaxVariables(EMPLOYER_PAYROLL_TAX_VERSIONS.LATER_PATCH)).toEqual(
+      EMPLOYER_PAYROLL_TAX_TERMS
+    );
+  });
+
+  test("given a run on API v1's version then it gets household_tax alone", () => {
+    expect(usBudgetTaxVariables(EMPLOYER_PAYROLL_TAX_VERSIONS.API_V1)).toEqual([
+      HOUSEHOLD_TAX_TERM,
+    ]);
+  });
+
+  test('given a run on the release just before then it gets household_tax alone', () => {
+    expect(usBudgetTaxVariables(EMPLOYER_PAYROLL_TAX_VERSIONS.BEFORE_RELEASE)).toEqual([
+      HOUSEHOLD_TAX_TERM,
+    ]);
   });
 });
 
@@ -568,7 +598,15 @@ describe('getEconomyReproducibilityCode', () => {
     expect(code[1]).toBe(
       `%pip install "policyengine[uk]==${ECONOMY_RUN_VERSIONS.POLICYENGINE}" "policyengine-uk==${ECONOMY_RUN_VERSIONS.UK_PACKAGE}"`
     );
-    expect(code).toContain('from policyengine.outputs.extra_variables import add_extra_variables');
+    expect(code.filter((row) => /^(import|from) /.test(row))).toEqual([
+      'import policyengine as pe',
+      'from policyengine.outputs import ChangeAggregate, ChangeAggregateType',
+    ]);
+    const extraVariablesStart = code.indexOf(EXPECTED_UK_EXTRA_VARIABLES[0]);
+    expect(
+      code.slice(extraVariablesStart, extraVariablesStart + EXPECTED_UK_EXTRA_VARIABLES.length)
+    ).toEqual(EXPECTED_UK_EXTRA_VARIABLES);
+    expect(code.filter((row) => row === EXPECTED_EXTRA_VARIABLES_ARGUMENT)).toHaveLength(2);
     expect(code).toContain(
       `    datasets = pe.uk.ensure_datasets(years=[year], datasets=["${ECONOMY_DATASETS.UK}"])`
     );
@@ -587,7 +625,7 @@ describe('getEconomyReproducibilityCode', () => {
     // Then
     expect(code).toContain('for year in [2026, 2027, 2028]:');
     expect(code.slice(-5)).toEqual([
-      '    benefit_spending_change = change(baseline, reformed, "household", "household_benefits")',
+      '    benefit_spending_change = change(baseline, reformed, "household_benefits")',
       '    budgetary_impact = tax_revenue_change - benefit_spending_change',
       '    total_budgetary_impact += budgetary_impact',
       '    print(year, "budgetary impact:", round(budgetary_impact))',
@@ -677,7 +715,7 @@ describe('getEconomyReproducibilityCode', () => {
     ]);
   });
 
-  test('given a US run that gets a household term and a person term then the code adds a row for each, on its own entity', () => {
+  test('given a US run that gets a household term and a person term then the code adds a row for each and asks .py for the person one', () => {
     // When
     const code = getEconomyReproducibilityCode(
       economyReproduction({ policyengineVersion: SECOND_TAX_ENTRY_VERSION }),
@@ -688,10 +726,102 @@ describe('getEconomyReproducibilityCode', () => {
     const taxStart = code.indexOf('    tax_revenue_change = (');
     expect(code.slice(taxStart, taxStart + 4)).toEqual([
       '    tax_revenue_change = (',
-      `        change(baseline, reformed, "household", "${HOUSEHOLD_TAX_TERM.variable}")`,
-      `        + change(baseline, reformed, "person", "${PERSON_TAX_TERM.variable}")`,
+      `        change(baseline, reformed, "${HOUSEHOLD_TAX_TERM.variable}")`,
+      `        + change(baseline, reformed, "${PERSON_TAX_TERM.variable}")`,
       '    )',
     ]);
+    const extraVariablesStart = code.indexOf('extra_variables = {');
+    expect(code.slice(extraVariablesStart, extraVariablesStart + 5)).toEqual([
+      'extra_variables = {',
+      '  "person": [',
+      `    "${PERSON_TAX_TERM.variable}"`,
+      '  ]',
+      '}',
+    ]);
+  });
+
+  test('given a US nationwide run on the release that counts federal employer payroll tax then the code asks for the person outputs and totals the employer taxes', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({
+        regionCode: 'us',
+        policyengineVersion: EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE,
+      })
+    );
+
+    // Then
+    expect(code).toEqual(EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE);
+  });
+
+  test("given a US budget window on that release then each year's simulations calculate the person outputs", () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({
+        regionCode: 'us',
+        policyengineVersion: EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE,
+        years: [2026, 2027, 2028],
+      })
+    );
+
+    // Then
+    expect(code.filter((row) => row === EXPECTED_EXTRA_VARIABLES_ARGUMENT)).toHaveLength(2);
+    const budgetStart = code.indexOf(EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS[0]);
+    expect(code.slice(budgetStart - 3, budgetStart)).toEqual([
+      '        policy={**reform_policy, **reform_dynamic},',
+      EXPECTED_EXTRA_VARIABLES_ARGUMENT,
+      '    )',
+    ]);
+    expect(code.slice(budgetStart)).toEqual([
+      ...EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS,
+      '    budgetary_impact = tax_revenue_change - benefit_spending_change',
+      '    total_budgetary_impact += budgetary_impact',
+      '    print(year, "budgetary impact:", round(budgetary_impact))',
+      'print("Total budgetary impact:", round(total_budgetary_impact))',
+    ]);
+  });
+
+  test('given a US state run on that release then both simulations cover the state and calculate the person outputs', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({ policyengineVersion: EMPLOYER_PAYROLL_TAX_VERSIONS.RELEASE })
+    );
+
+    // Then
+    expect(code).toContain('region = pe.us.model.get_region("state/ca")');
+    const loopStart = code.indexOf('for year in [2026]:');
+    expect(code.slice(loopStart + 3, loopStart + 17)).toEqual([
+      '    baseline = pe.Simulation(',
+      '        dataset=dataset,',
+      '        tax_benefit_model_version=pe.us.model,',
+      '        policy={**baseline_policy, **baseline_dynamic},',
+      '        scoping_strategy=region.scoping_strategy,',
+      EXPECTED_EXTRA_VARIABLES_ARGUMENT,
+      '    )',
+      '    reformed = pe.Simulation(',
+      '        dataset=dataset,',
+      '        tax_benefit_model_version=pe.us.model,',
+      '        policy={**reform_policy, **reform_dynamic},',
+      '        scoping_strategy=region.scoping_strategy,',
+      EXPECTED_EXTRA_VARIABLES_ARGUMENT,
+      '    )',
+    ]);
+  });
+
+  test('given a US run on the release just before then its code totals household_tax alone and asks .py for no extra variables', () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      economyReproduction({ policyengineVersion: EMPLOYER_PAYROLL_TAX_VERSIONS.BEFORE_RELEASE })
+    );
+
+    // Then
+    expect(code).toEqual(
+      EXPECTED_US_STATE_ECONOMY_CODE.map((row) =>
+        row.replace(
+          `policyengine[us]==${ECONOMY_RUN_VERSIONS.POLICYENGINE}`,
+          `policyengine[us]==${EMPLOYER_PAYROLL_TAX_VERSIONS.BEFORE_RELEASE}`
+        )
+      )
+    );
   });
 });
 
