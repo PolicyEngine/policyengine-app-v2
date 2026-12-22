@@ -100,8 +100,17 @@ export const previewedCards = () =>
 export const previewedCard = (cardKey: string) => preview().findByRole('figure', { name: cardKey });
 export { preview };
 
+/** The element around the grip icon in `holder`: the handle that drags it, with a pointer. */
+function gripHandleIn(holder: Element | null | undefined, description: string): HTMLElement {
+  const handle = holder?.querySelector('.tabler-icon-grip-vertical')?.parentElement;
+  if (!handle) {
+    throw new Error(`No drag handle ${description}`);
+  }
+  return handle;
+}
+
 /** The handle that drags a block, with a pointer. */
-export const dragHandle = (name: string) => inBlock(name).getByTitle('Drag to move');
+export const dragHandle = (name: string) => gripHandleIn(blockItem(name), `in ${name}`);
 
 /** The gap that the button `label` names adds a section in: below a block, or above the first. */
 export function gapOf(label: string) {
@@ -113,14 +122,8 @@ export function gapOf(label: string) {
 }
 
 /** The handle of a chart left out of the page, by the name of its "Add" button. */
-export function leftOutHandle(addButton: string) {
-  const handle =
-    button(addButton).parentElement?.querySelector<HTMLElement>('[title="Drag to move"]');
-  if (!handle) {
-    throw new Error(`No handle beside ${addButton}`);
-  }
-  return handle;
-}
+export const leftOutHandle = (addButton: string) =>
+  gripHandleIn(button(addButton).parentElement, `beside ${addButton}`);
 
 /** What a browser gives a drag's events: what is dragged, and how. */
 export const dragData = () => ({

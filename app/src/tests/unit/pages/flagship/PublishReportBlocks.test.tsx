@@ -441,6 +441,14 @@ describe("PublishReportPage's editing blocks", () => {
       expect(button('Add caption to Budgetary impact')).toHaveFocus();
     });
 
+    test('given the pointer over a grip handle then it reads "Drag to move this section", and the browser adds no hover text of its own', async () => {
+      await openForm();
+
+      await userEvent.hover(dragHandle('Policy changes'));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Drag to move this section');
+      expect(dragHandle('Policy changes')).not.toHaveAttribute('title');
+    });
+
     test('given a block dragged by its handle onto a gap then it moves there, and is sent in that order', async () => {
       const { sent } = await openForm();
 
