@@ -50,7 +50,13 @@ export type PublishedReportShown = Pick<
   | 'updated_at'
   | 'report'
 > &
-  Partial<Pick<Schemas['PublishedReportItem'], 'image' | 'hide_header_image'>>;
+  Partial<Pick<Schemas['PublishedReportItem'], 'image'>> & {
+    /**
+     * Whether the page leaves its picture out at the top (E9 · 2a). Declared
+     * here until the app's API types have it; E9 · 3 picks it from them.
+     */
+    hide_header_image?: boolean;
+  };
 
 export interface PublishedReportContentProperties {
   shown: PublishedReportShown;

@@ -112,7 +112,12 @@ describe("a published report's picture", () => {
   });
 
   test('given a page whose author hides its picture at the top then none shows there, and its og:image still names it', async () => {
-    answerWith(publishedReportItem({ image: PICTURE, hide_header_image: true }));
+    // Until the app's API types have E9 · 2a's field, the record is widened to hold it.
+    const hiddenAtTop: PublishedReportItem & { hide_header_image: boolean } = {
+      ...publishedReportItem({ image: PICTURE }),
+      hide_header_image: true,
+    };
+    answerWith(hiddenAtTop);
 
     await renderPage();
     const metadata = await generateMetadata(properties());
