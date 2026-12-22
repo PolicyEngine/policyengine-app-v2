@@ -585,7 +585,12 @@ function AdjustPanel({
           <IconChartBar size={16} />
           {busy ? 'Recomputing…' : 'Recompute'}
         </Button>
-        <Button variant="outline" onClick={editInBuild} disabled={buildUnavailable || busy}>
+        <Button
+          variant="outline"
+          onClick={editInBuild}
+          // The baseline's message points here, so it reads buildUnavailable too.
+          disabled={buildUnavailable || busy}
+        >
           <IconPencil size={16} />
           Edit in Build
         </Button>
