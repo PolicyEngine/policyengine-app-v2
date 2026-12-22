@@ -341,7 +341,7 @@ export interface paths {
     put?: never;
     /**
      * Save a team report, a user-report association with no user
-     * @description Requires a client-credentials token of a listed PolicyEngine server, carrying the team_reports:write permission: 401 without a valid credential, and 403 for a user's credential or a server without the permission. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as POST /v2/user-reports, and answered the same way with user_id null.
+     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as POST /v2/user-reports, and answered the same way with user_id null.
      */
     post: operations['create_team_report_v2_team_reports_post'];
     delete?: never;
@@ -359,21 +359,21 @@ export interface paths {
     };
     /**
      * Read a team report this server created
-     * @description Requires a client-credentials token of a listed PolicyEngine server, carrying the team_reports:write permission: 401 without a valid credential, and 403 for a user's credential or a server without the permission. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Answers the whole association, as GET /v2/user-reports/{id} does, with user_id null.
+     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Answers the whole association, as GET /v2/user-reports/{id} does, with user_id null.
      */
     get: operations['get_team_report_v2_team_reports__association_id__get'];
     put?: never;
     post?: never;
     /**
      * Delete a team report
-     * @description Requires a client-credentials token of a listed PolicyEngine server, carrying the team_reports:write permission: 401 without a valid credential, and 403 for a user's credential or a server without the permission. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Deletes the team report; the report it names, detailed-save or v1, stays.
+     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Deletes the team report; the report it names, detailed-save or v1, stays.
      */
     delete: operations['delete_team_report_v2_team_reports__association_id__delete'];
     options?: never;
     head?: never;
     /**
      * Update or repoint a team report
-     * @description Requires a client-credentials token of a listed PolicyEngine server, carrying the team_reports:write permission: 401 without a valid credential, and 403 for a user's credential or a server without the permission. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as PATCH /v2/user-reports/{id}, for team reports only.
+     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as PATCH /v2/user-reports/{id}, for team reports only.
      */
     patch: operations['patch_team_report_v2_team_reports__association_id__patch'];
     trace?: never;
@@ -441,19 +441,19 @@ export interface paths {
     put?: never;
     /**
      * Publish one of the current user's saved reports
-     * @description Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by v3's key, each card at most once; a card left out is removed. With show_past_versions, readers may open the page's earlier versions. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.
+     * @description Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key, each card at most once; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). With show_past_versions, readers may open the page's earlier versions. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.
      */
     post: operations['publish_report_v2_user_reports__association_id__publication_post'];
     /**
      * Withdraw the current user's published report
-     * @description Any owner, whatever their type, so an author who was demoted can still withdraw it. Deletes the published report with its versions and card image; its public read answers 404 from then on. The saved report stays.
+     * @description Any owner, whatever their type, so an author who was demoted can still withdraw it. Deletes the published report with its versions and card image; its public read answers 404 from then on, and its slugs are free again. The saved report stays.
      */
     delete: operations['withdraw_publication_v2_user_reports__association_id__publication_delete'];
     options?: never;
     head?: never;
     /**
      * Edit the current user's published report
-     * @description Authors and admins only (403 below author). Sets the fields sent, checked as on publishing; none may be null, and the others stay. The content is the whole page's, for every version.
+     * @description Authors and admins only (403 below author). Sets the fields sent, checked as on publishing; none may be null, and the others stay. The content is the whole page's, for every version. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.
      */
     patch: operations['update_publication_v2_user_reports__association_id__publication_patch'];
     trace?: never;
@@ -487,7 +487,7 @@ export interface paths {
     };
     /**
      * List a country's published reports as research-page cards
-     * @description Needs no credential and never provisions a user. Returns one page of the country's published reports, newest report data first: each card's id (the saved report's ID, the page's link), title (the saved report's name), summary, author IDs from the website's authors.json, tags, report_data_last_modified (when the page last moved to a newer run; an edit of its text or card image doesn't change it) and image (the card image's media type and SHA-256, or null). Nothing of the owner's is listed. When has_more is true, ask for the next page with offset + limit.
+     * @description Needs no credential and never provisions a user. Returns one page of the country's published reports, newest report data first: each card's id (the saved report's ID), slug (the page's current one, the last part of its address), title (the saved report's name), summary, author IDs from the website's authors.json, tags, report_data_last_modified (when the page last moved to a newer run; an edit of its text or card image doesn't change it) and image (the card image's media type and SHA-256, or null). Nothing of the owner's is listed. With slug, the page holds only the country's published report that has that slug or had it before, or nothing; a card whose slug differs from the one asked for has moved to it. When has_more is true, ask for the next page with offset + limit.
      */
     get: operations['list_published_reports_v2_published_reports_get'];
     put?: never;
@@ -507,7 +507,7 @@ export interface paths {
     };
     /**
      * Read a published report
-     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its title (the saved report's name), summary, author IDs, tags and content; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without version_id, the newest version is read; version_id names one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.
+     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.
      */
     get: operations['get_published_report_v2_published_reports__user_report_id__get'];
     put?: never;
@@ -1039,7 +1039,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the served countries and the calculations each supports */
+    /** List the served countries, what each supports and its versions */
     get: operations['list_countries_v2_countries_get'];
     put?: never;
     post?: never;
@@ -2278,12 +2278,14 @@ export interface components {
     };
     /**
      * CountryItem
-     * @description One served country and the calculations it supports.
+     * @description One served country, the calculations it supports and the versions it runs.
      *
      *     ``id`` is the value other v2 resources take as ``country_id``.
      *     ``household_enabled`` means household calculations and saved households
      *     are available; ``society_wide_enabled`` means society-wide reports are,
      *     and is only set for a country that is also household enabled.
+     *     ``current_versions`` are the country package and PolicyEngine.py versions
+     *     API v1 runs now, which a new calculation uses.
      */
     CountryItem: {
       /** Id */
@@ -2292,6 +2294,7 @@ export interface components {
       household_enabled: boolean;
       /** Society Wide Enabled */
       society_wide_enabled: boolean;
+      current_versions: components['schemas']['PackageVersionsItem'];
     };
     /**
      * CountryListResponse
@@ -3929,6 +3932,8 @@ export interface components {
       data_type: string | null;
       /** Unit */
       unit: string | null;
+      /** Period */
+      period: string | null;
       /** Economy */
       economy: boolean | null;
       /** Household */
@@ -4574,13 +4579,18 @@ export interface components {
      * MetadataParameterChild
      * @description A direct child in the parameter tree.
      *
-     *     A node has a child_count; a parameter leaf carries the parameter's summary.
+     *     A node has a child_count; a parameter leaf carries the parameter's summary,
+     *     which holds its description. description is a node's of the policy parameter
+     *     tree, null when the country package states none; it is null for every
+     *     parameter leaf and in the dynamic parameter tree.
      */
     MetadataParameterChild: {
       /** Path */
       path: string;
       /** Label */
       label: string;
+      /** Description */
+      description: string | null;
       /**
        * Type
        * @enum {string}
@@ -4722,7 +4732,11 @@ export interface components {
      *     /v2/dynamic-parameter-values. economy and household say whether a reform
      *     of an economy or of a household may change it; they are null in versions
      *     published before catalog format 2. A dynamic may set a dynamic parameter
-     *     when either is true.
+     *     when either is true. period is the period a policy parameter's value
+     *     covers, in the country package's words (for example ``month`` or
+     *     ``year``). It is null when the package states none, in versions published
+     *     from a PolicyEngine.py release without it, and for every dynamic
+     *     parameter.
      */
     MetadataParameterSummary: {
       /**
@@ -4740,6 +4754,8 @@ export interface components {
       data_type: string | null;
       /** Unit */
       unit: string | null;
+      /** Period */
+      period: string | null;
       /** Economy */
       economy: boolean | null;
       /** Household */
@@ -4993,7 +5009,12 @@ export interface components {
     };
     /**
      * OutputBlock
-     * @description One of the report's output cards, named by v3's key for it.
+     * @description One of the report's output cards, named by app v3's key, and its layout.
+     *
+     *     ``width`` is ``full``, the width of the page's text, or ``half``, with
+     *     the Markdown ``side_text`` beside the card: a half-width card always has
+     *     some, so no page shows half a row empty, and a full-width one never does.
+     *     ``caption`` is a line of Markdown below the card, or None.
      */
     OutputBlock: {
       /**
@@ -5003,10 +5024,25 @@ export interface components {
       type: 'output';
       /** Output */
       output: string;
+      /**
+       * Width
+       * @default full
+       * @enum {string}
+       */
+      width: 'full' | 'half';
+      /** Caption */
+      caption?: string | null;
+      /** Side Text */
+      side_text?: string | null;
     };
     /**
      * OutputBlockItem
-     * @description One of the report's output cards, by v3's key for it.
+     * @description One of the report's output cards, by app v3's key, and its layout.
+     *
+     *     ``width`` is the width of the page's text, or half of it with the
+     *     Markdown ``side_text`` beside the card; ``side_text`` is null for a
+     *     full-width card. ``caption`` is a line of Markdown below the card, or
+     *     null.
      */
     OutputBlockItem: {
       /**
@@ -5016,6 +5052,15 @@ export interface components {
       type: 'output';
       /** Output */
       output: string;
+      /**
+       * Width
+       * @enum {string}
+       */
+      width: 'full' | 'half';
+      /** Caption */
+      caption: string | null;
+      /** Side Text */
+      side_text: string | null;
     };
     /**
      * PackageVersionsItem
@@ -5274,6 +5319,8 @@ export interface components {
      * @description A publication's fields and the run it shows; the owner is the credential's.
      */
     PublicationCreateRequest: {
+      /** Slug */
+      slug: string;
       /** Summary */
       summary: string;
       /** Author Ids */
@@ -5365,10 +5412,10 @@ export interface components {
      * PublicationItem
      * @description A published report as its owner reads it, with every version, newest first.
      *
-     *     ``user_report_id`` is the saved report's ID, the published report's
-     *     public link. The newest version is the one the page shows.
-     *     ``published_at`` is when it was first published, and ``updated_at`` when
-     *     any of it last changed, its card image included. ``image`` names the
+     *     ``user_report_id`` is the saved report's ID, and ``slug`` the page's current
+     *     slug, the last part of its address. The newest version is the one the page
+     *     shows. ``published_at`` is when it was first published, and ``updated_at``
+     *     when any of it last changed, its card image included. ``image`` names the
      *     card image, or is null when the page has none.
      */
     PublicationItem: {
@@ -5377,6 +5424,8 @@ export interface components {
        * Format: uuid
        */
       user_report_id: string;
+      /** Slug */
+      slug: string;
       /**
        * Country Id
        * @description Supported PolicyEngine country ID
@@ -5415,6 +5464,8 @@ export interface components {
      * @description The published report's fields to change; the others stay.
      */
     PublicationPatchRequest: {
+      /** Slug */
+      slug?: string;
       /** Summary */
       summary?: string;
       /** Author Ids */
@@ -5430,17 +5481,13 @@ export interface components {
      * PublicationVersionItem
      * @description One run the published report has shown.
      *
-     *     ``run_id`` is a report run's ID, or a budget window's budget-window
-     *     run's. ``country_package_version`` and ``policyengine_version`` are the
-     *     versions it ran on (a budget-window run's are its first year's, and none
-     *     without a year), and ``published_at`` is when the page moved to it.
+     *     ``run_id`` is a report run's ID, or a budget window's budget-window run's,
+     *     and names the version: a page shows each run at most once.
+     *     ``country_package_version`` and ``policyengine_version`` are the versions it
+     *     ran on (a budget-window run's are its first year's, and none without a
+     *     year), and ``published_at`` is when the page moved to it.
      */
     PublicationVersionItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
       /**
        * Run Id
        * Format: uuid
@@ -5488,11 +5535,12 @@ export interface components {
      * PublishedReportCardItem
      * @description A published report as the research page's listing shows it, as a card.
      *
-     *     ``id`` is the saved report's ID, the page's link, and ``title`` the saved
-     *     report's name. ``report_data_last_modified`` is when the page last moved
-     *     to a newer run; an edit of its text or card image doesn't change it.
-     *     ``image`` names the card image (``GET /v2/published-reports/{id}/image``),
-     *     or is null when the page has none.
+     *     ``id`` is the saved report's ID, ``slug`` the page's current slug, the last
+     *     part of its address, and ``title`` the saved report's name.
+     *     ``report_data_last_modified`` is when the page last moved to a newer run; an
+     *     edit of its text or card image doesn't change it. ``image`` names the card
+     *     image (``GET /v2/published-reports/{id}/image``), or is null when the page
+     *     has none.
      */
     PublishedReportCardItem: {
       /**
@@ -5500,6 +5548,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Slug */
+      slug: string;
       /**
        * Country Id
        * @description Supported PolicyEngine country ID
@@ -5547,13 +5597,13 @@ export interface components {
      * PublishedReportItem
      * @description A published report as anyone reads it, without its owner.
      *
-     *     ``id`` is the saved report's ID, the page's link, and ``title`` the saved
-     *     report's name. ``version`` is the version read, and ``report`` the report
-     *     with that version's run, as ``GET /v2/reports/{id}?run_id=`` answers it,
-     *     labelled with the title. ``versions`` lists the versions a reader may
-     *     open, newest first: every version while ``show_past_versions``, else
-     *     only the newest. ``image`` names the page's card image, or is null when
-     *     it has none.
+     *     ``id`` is the saved report's ID, ``slug`` the page's current slug, the last
+     *     part of its address, and ``title`` the saved report's name. ``version`` is
+     *     the version read, and ``report`` the report with that version's run, as
+     *     ``GET /v2/reports/{id}?run_id=`` answers it, labelled with the title.
+     *     ``versions`` lists the versions a reader may open, newest first: every
+     *     version while ``show_past_versions``, else only the newest. ``image`` names
+     *     the page's card image, or is null when it has none.
      */
     PublishedReportItem: {
       /**
@@ -5561,6 +5611,8 @@ export interface components {
        * Format: uuid
        */
       id: string;
+      /** Slug */
+      slug: string;
       /**
        * Country Id
        * @description Supported PolicyEngine country ID
@@ -11165,7 +11217,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The saved report is published already, names only a v1 report output or has no name; or the run has not succeeded. */
+      /** @description The saved report is published already, names only a v1 report output or has no name; the run has not succeeded; or another published report has the slug, or had it before. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -11343,6 +11395,15 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
+      /** @description Another published report has the slug, or had it before. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
       /** @description The request body exceeds 16 MiB. */
       413: {
         headers: {
@@ -11491,6 +11552,8 @@ export interface operations {
         limit?: number;
         /** @description Supported PolicyEngine country ID */
         country_id: 'us' | 'uk';
+        /** @description Lists only the published report that has, or had, this slug, the last part of its address; none when there isn't one in the country. The card's own slug is its current one. */
+        slug?: string | null;
       };
       header?: never;
       path?: never;
@@ -11541,8 +11604,8 @@ export interface operations {
       query: {
         /** @description Supported PolicyEngine country ID */
         country_id: 'us' | 'uk';
-        /** @description The published report's version to read: its newest, or an earlier one while its author shows past versions. Without it, the newest. */
-        version_id?: string | null;
+        /** @description The run of the published report's version to read: its newest version's, or an earlier one's while its author shows past versions. Without it, the newest. */
+        run_id?: string | null;
       };
       header?: never;
       path: {
@@ -11561,7 +11624,7 @@ export interface operations {
           'application/json': components['schemas']['PublishedReportDetailResponse'];
         };
       };
-      /** @description No published report has this ID in this country, or it has no version with version_id that readers may open. */
+      /** @description No published report has this ID in this country, or it has no version with the run run_id that readers may open. */
       404: {
         headers: {
           [name: string]: unknown;

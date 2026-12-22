@@ -67,11 +67,17 @@ describe('searchParametersWidening', () => {
 });
 
 describe('isDraftableValue', () => {
-  test('given numbers and switches then they can be changed; lists and text cannot', () => {
+  test('given numbers, switches and lists of names then they can be changed; text cannot', () => {
     expect(isDraftableValue(2200)).toBe(true);
     expect(isDraftableValue('Infinity')).toBe(true);
     expect(isDraftableValue(false)).toBe(true);
-    expect(isDraftableValue(['employee_medicare_tax'])).toBe(false);
+    expect(isDraftableValue(['ssi', 'is_tanf_non_cash_eligible', 'tanf'])).toBe(true);
     expect(isDraftableValue('CITIZEN')).toBe(false);
+  });
+
+  test('given an empty list then search offers it, as on API v2; a list of numbers it leaves out', () => {
+    // API v2's search file can't tell an empty list from a full one; numbers are a schedule.
+    expect(isDraftableValue([])).toBe(true);
+    expect(isDraftableValue([0, 1.33, 1.5])).toBe(false);
   });
 });

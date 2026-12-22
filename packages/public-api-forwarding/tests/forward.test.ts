@@ -169,6 +169,30 @@ describe("createPublicApiForwarder", () => {
     });
   });
 
+  test("given the route names the dashboard then API v1 receives that name and never one the browser sent", async () => {
+    // Given
+    const named = forwarderWith();
+    const unnamed = forwarderWith();
+    const incomingRequest = browserRequest({
+      "PolicyEngine-Dashboard": "forged-dashboard",
+    });
+
+    // When
+    await named.forwarder.forward(CALCULATE_REQUEST, {
+      incomingRequest,
+      dashboardName: "keep-your-pay-act",
+    });
+    await unnamed.forwarder.forward(CALCULATE_REQUEST, { incomingRequest });
+
+    // Then
+    expect(
+      sentHeaders(named.onlyPublicApiCall()).get("policyengine-dashboard"),
+    ).toBe("keep-your-pay-act");
+    expect(
+      sentHeaders(unnamed.onlyPublicApiCall()).has("policyengine-dashboard"),
+    ).toBe(false);
+  });
+
   test("given a request then it calls the configured Public API path and never follows redirects", async () => {
     // Given
     const { forwarder, onlyPublicApiCall } = forwarderWith();
@@ -640,6 +664,21 @@ describe("fetchFromServer", () => {
       "user-agent": "policyengine-test-caller",
     });
     expect(requestInit?.redirect).toBe("manual");
+  });
+
+  test("given a dashboard name then API v1 receives it", async () => {
+    // Given
+    const { forwarder, onlyPublicApiCall } = forwarderWith();
+
+    // When
+    await forwarder.fetchFromServer(METADATA_REQUEST, {
+      dashboardName: "keep-your-pay-act",
+    });
+
+    // Then
+    expect(sentHeaders(onlyPublicApiCall()).get("policyengine-dashboard")).toBe(
+      "keep-your-pay-act",
+    );
   });
 
   test("given no credential configured then it sends no Authorization header", async () => {

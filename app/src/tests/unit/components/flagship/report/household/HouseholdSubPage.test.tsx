@@ -161,6 +161,24 @@ describe('HouseholdSubPage - Design 4 Table Format', () => {
     });
   });
 
+  describe('Heading levels', () => {
+    test("given the app's own page then each kind of group is a level-3 heading under its level-2 title, as before", () => {
+      render(
+        <HouseholdSubPage
+          baselineHousehold={mockHouseholdFamilyOfFour}
+          reformHousehold={mockHouseholdFamilyOfFour}
+          userHouseholds={[]}
+        />
+      );
+
+      expect(screen.getByRole('heading', { name: 'Population information' })).toHaveProperty(
+        'tagName',
+        'H2'
+      );
+      expect(screen.getByRole('heading', { name: 'People' })).toHaveProperty('tagName', 'H3');
+    });
+  });
+
   describe('Design 4 styling', () => {
     test('given table then has proper semantic structure', () => {
       render(

@@ -2,7 +2,7 @@
 
 Server-side code that sends requests to the PolicyEngine Public API (api.policyengine.org) for the website's and the calculator's route handlers. It is a private workspace package; it is not published.
 
-Its users are the website's dashboard API (`website/src/app/api/`), the calculator's own route, `/api/policyengine/{Public API path}` in `calculator-app`, whose allow list is `app/src/libs/publicApiRoute/allowList.ts`, and the calculator's US ask route, which reads `/us/metadata` with `fetchFromServer`. The calculator's two routes share one forwarder, in `calculator-app/src/app/api/calculatorPublicApi.ts`.
+Its users are the website's dashboard API (`website/src/app/api/`), the calculator's own route, `/api/policyengine/{Public API path}` in `calculator-app`, whose allow list is `app/src/libs/publicApiRoute/allowList.ts`, the calculator's US ask route, which reads `/us/metadata` with `fetchFromServer`, and the calculator's page for a published report (`/{country}/research/{slug}`), which reads `/v2/published-reports` with `fetchFromServer`. The calculator's two routes share one forwarder, in `calculator-app/src/app/api/calculatorPublicApi.ts`.
 
 The calculator's pages reach the Public API only through its route (`BASE_URL` in `app/src/constants.ts`), and dashboards are to use the website's API. The routes send PolicyEngine's own server credential. Each route keeps its own allow list of operations; this package only forwards a request the route has already checked.
 
@@ -13,7 +13,7 @@ The calculator's pages reach the Public API only through its route (`BASE_URL` i
 - **Chooses the Public API** from `POLICYENGINE_API_URL`. A production deployment without it uses https://api.policyengine.org. Every other deployment without it, or with it naming https://api.policyengine.org, answers 503, so a preview never reaches the production Public API by omission or by a variable saved for every environment.
 - **Adds the server credential** when the four `POLICYENGINE_API_AUTH0_*` variables are set: an Auth0 client-credentials access token in `Authorization: Bearer`. With none of them set it forwards without a credential; with only some set it answers 503.
 - **Caches the token** until five minutes before it expires (or halfway through the life of a token shorter than ten minutes): in the function instance's memory, then in Vercel Runtime Cache (one copy per region, kept apart for previews and production), shared by the deployment's instances. Requests that arrive while a token is being fetched wait for that one request. Auth0 counts issued machine-to-machine tokens per tenant per month, so tokens are never fetched per request.
-- **Sends only these headers**, built from nothing rather than copied: `Accept`, `Content-Type` for a body, `User-Agent` (the caller's name), `X-Forwarded-For` (the browser's address, from Vercel's `x-real-ip`), `PolicyEngine-Unauthenticated-User` when the browser sent it, `If-None-Match` and `If-Modified-Since` for reads, and the user's token:
+- **Sends only these headers**, built from nothing rather than copied: `Accept`, `Content-Type` for a body, `User-Agent` (the caller's name), `X-Forwarded-For` (the browser's address, from Vercel's `x-real-ip`), `PolicyEngine-Unauthenticated-User` when the browser sent it, `If-None-Match` and `If-Modified-Since` for reads, `PolicyEngine-Dashboard` when the route gives a `dashboardName` (see below), and the user's token:
   - with a server credential, the browser's `Authorization` moves to `PolicyEngine-User-Authorization`;
   - without one, it stays in `Authorization`, as on a direct browser call.
 
@@ -34,7 +34,7 @@ The calculator's pages reach the Public API only through its route (`BASE_URL` i
 
   JSON errors from the Public API itself pass through unchanged.
 
-The same object's `fetchFromServer(request, options)` is for the server's own requests, not a browser's. It uses the same settings, token cache and path check. It sends only `Accept`, `User-Agent`, `Content-Type` for a body, and the server token, and never follows redirects. It passes Next.js's `next` cache options through, gives up after 30 seconds by default, and resolves with the Public API's response as it is, whatever its status. When the request cannot be sent, because the settings are missing, the token cannot be obtained, the path is refused, the Public API cannot be reached or it does not answer in time, it throws `PublicApiUnavailableError` with the status a route would answer with.
+The same object's `fetchFromServer(request, options)` is for the server's own requests, not a browser's. It uses the same settings, token cache and path check. It sends only `Accept`, `User-Agent`, `Content-Type` for a body, `PolicyEngine-Dashboard` for a `dashboardName`, and the server token, and never follows redirects. It passes Next.js's `next` cache options through, gives up after 30 seconds by default, and resolves with the Public API's response as it is, whatever its status. When the request cannot be sent, because the settings are missing, the token cannot be obtained, the path is refused, the Public API cannot be reached or it does not answer in time, it throws `PublicApiUnavailableError` with the status a route would answer with.
 
 The website's `withPublicApiCredential(fetch)` wraps a `fetch` so that requests to https://api.policyengine.org go through `fetchFromServer()`, and requests to other hosts pass unchanged. `/api/deployments` uses it for the Public API's version reports.
 
@@ -44,7 +44,9 @@ The Auth0 token request never follows a redirect, which would re-send the client
 
 `isJsonMediaType()` is the JSON content-type check the package and its routes share: `application/json` or any `application/...+json` type.
 
-A note on names: the rest of this README calls the `policyengine-api` service "the Public API". The next two paragraphs and the "Household calculations" section call it API v1, its name in PolicyEngine's other repositories, and call its `/v2/` routes, which household calculations use, together with the simulation service behind them, API v2.
+A note on names: the rest of this README calls the `policyengine-api` service "the Public API". The next three paragraphs and the "Household calculations" section call it API v1, its name in PolicyEngine's other repositories, and call its `/v2/` routes, which household calculations use, together with the simulation service behind them, API v2.
+
+`dashboardName`, an option of both functions, is the dashboard a request came from. API v1 records it with the request, and its daily error report uses it to find a dashboard whose calls are refused. The website's dashboard API matches the page's address (`Referer`, or else `Origin`) against its own lists in `website/src/lib/dashboardApi/dashboardName.ts` and gives only the matching name, such as `keep-your-pay-act`. Every other page, local development and previews included, has no name. The page's address itself is never sent.
 
 `fetchFromServer()` also takes a `signal`. When it aborts, the request stops and `fetchFromServer()` rejects with the signal's reason at once, also while the server credential is being fetched; that token request goes on, since other requests may be waiting on it.
 

@@ -12,13 +12,17 @@ import { coercePolicyParameterValue, resolvePolicyParameterValueSpec } from '@/u
 /**
  * Converts PolicyMetadataParamValues (with "startDate.endDate" keys) into ValueInterval array
  * Copied from src/libs/policyParameterTransform.ts
+ *
+ * Null `parameterMetadata` is for a parameter the model no longer has:
+ * nothing types its values, so they stay as stored.
  */
 export function convertDateRangeMapToValueIntervals(
   parameterName: string,
   paramValues: PolicyMetadataParamValues,
-  parameterMetadata: ParameterMetadataCollection
+  parameterMetadata: ParameterMetadataCollection | null
 ): ValueInterval[] {
-  const valueSpec = resolvePolicyParameterValueSpec(parameterName, parameterMetadata);
+  const valueSpec =
+    parameterMetadata && resolvePolicyParameterValueSpec(parameterName, parameterMetadata);
   return Object.entries(paramValues).map(([dateRange, value]) => {
     const [startDate, endDate] = dateRange.split('.');
 
@@ -31,7 +35,9 @@ export function convertDateRangeMapToValueIntervals(
     return {
       startDate,
       endDate,
-      value: coercePolicyParameterValue(value, valueSpec, parameterName),
+      value: valueSpec
+        ? coercePolicyParameterValue(value, valueSpec, parameterName)
+        : (value as ValueInterval['value']),
     };
   });
 }
@@ -39,16 +45,20 @@ export function convertDateRangeMapToValueIntervals(
 /**
  * Converts PolicyMetadata.policy_json into Parameter[] format
  * Copied from src/libs/policyParameterTransform.ts
+ *
+ * A parameter in `missingNames`, which the model no longer has, keeps its
+ * stored values. Any other name without metadata is an error.
  */
 export function convertPolicyJsonToParameters(
   policyJson: PolicyMetadataParams,
-  parameterMetadata: ParameterMetadataCollection
+  parameterMetadata: ParameterMetadataCollection,
+  missingNames: readonly string[] = []
 ): Parameter[] {
   return Object.entries(policyJson).map(([paramName, dateValueMap]) => {
     const valueIntervals = convertDateRangeMapToValueIntervals(
       paramName,
       dateValueMap,
-      parameterMetadata
+      missingNames.includes(paramName) ? null : parameterMetadata
     );
 
     return {

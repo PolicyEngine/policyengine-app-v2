@@ -15,7 +15,12 @@ import {
   hasFootnoteReferences,
   parseJSONSafe,
 } from "@/lib/notebookUtils";
-import { blogColors, blogSpacing, blogTypography } from "./blogStyles";
+import {
+  blogColors,
+  blogSpacing,
+  blogTypography,
+} from "../../../../app/src/components/article/articleStyles";
+import { useDisplayCategory } from "../../../../app/src/components/article/useDisplayCategory";
 import { LazyPlot } from "./LazyPlot";
 import {
   FootnotesSection,
@@ -23,7 +28,6 @@ import {
   MarkdownFormatter,
   PlotlyChartCode,
 } from "./MarkdownFormatter";
-import { useDisplayCategory } from "./useDisplayCategory";
 
 function buildFootnotesMarkdown(footnotes: Record<string, string>): string {
   const sortedKeys = Object.keys(footnotes).sort(

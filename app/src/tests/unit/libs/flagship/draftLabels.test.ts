@@ -3,7 +3,6 @@ import { FOREVER } from '@/constants';
 import {
   changeDateLabel,
   dayLabel,
-  describeChange,
   periodLabel,
   provisionName,
   reportProvisionName,
@@ -41,21 +40,6 @@ describe('reportYearLabel', () => {
   test('given a US report then its year reads as the calendar year, as before', () => {
     expect(reportYearLabel('2027', 'us')).toBe('2027');
     expect(reportYearSpanLabel('2026', '2030', 'us')).toBe('2026–2030');
-  });
-});
-
-describe('describeChange', () => {
-  test('given numbers then the change reads current law to new value', () => {
-    expect(describeChange(1700, 2500, (v) => `$${v}`)).toBe('$1700 → $2500');
-  });
-
-  test('given sets of variables then it says what is taken out and put in', () => {
-    const label = (name: string) => ({ a_tax: 'A tax', c_tax: 'C tax' })[name] ?? name;
-
-    expect(describeChange(['a_tax', 'b_tax'], ['b_tax', 'c_tax'], String, label)).toBe(
-      'removes A tax; adds C tax'
-    );
-    expect(describeChange(['a_tax'], ['a_tax'], String)).toBe('no change');
   });
 });
 

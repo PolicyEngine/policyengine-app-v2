@@ -11,7 +11,10 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { STANDARD_DEDUCTION_SINGLE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import { v2ItemEnvelope } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { apiV1ReportHouseholdRoutes } from '@/tests/fixtures/components/flagship/report/apiV1ReportHouseholdMocks';
+import {
+  API_V1_REFORM_POLICY_JSON,
+  apiV1ReportHouseholdRoutes,
+} from '@/tests/fixtures/components/flagship/report/apiV1ReportHouseholdMocks';
 import {
   answerParameters,
   CURRENT_LAW_POLICY,
@@ -37,6 +40,10 @@ import {
   BASELINE_POLICY_ID,
   REFORM_POLICY_ID,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import {
+  REMOVED_US_PARAMETER,
+  v1PolicyContent,
+} from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 
 /** App v3 on API v2's routes: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -150,7 +157,7 @@ describe('useFlagshipHouseholdPolicies with V3_API_ROUTES at v2', () => {
     expect(result.current.isLoading).toBe(false);
 
     // When
-    await act(() => result.current.retry());
+    await act(() => result.current.retry!());
 
     // Then
     await waitFor(() => expect(result.current.policies).toHaveLength(2));
@@ -168,7 +175,7 @@ describe('useFlagshipHouseholdPolicies with V3_API_ROUTES at v2', () => {
     expect(result.current.isLoading).toBe(false);
 
     // When
-    await act(() => result.current.retry());
+    await act(() => result.current.retry!());
 
     // Then
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -222,10 +229,43 @@ describe('useFlagshipHouseholdPolicies with V3_API_ROUTES at v2', () => {
     );
 
     // When
-    await act(() => result.current.retry());
+    await act(() => result.current.retry!());
 
     // Then
     await waitFor(() => expect(result.current.policies).toHaveLength(1));
     expect(result.current.error).toBeNull();
+  });
+
+  test("given an API v1 report's policy that sets a parameter the catalog lacks then it is withheld and the error names both, with nothing to try again", async () => {
+    // Given
+    fetchStub = stubPublicApiFetch({
+      ...apiV1ReportHouseholdRoutes(),
+      [v1PolicyPath(REFORM_POLICY_ID)]: () =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: {
+            id: Number(REFORM_POLICY_ID),
+            country_id: 'us',
+            ...v1PolicyContent({
+              ...API_V1_REFORM_POLICY_JSON,
+              [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 5000 },
+            }),
+          },
+        }),
+    });
+
+    // When
+    const { result } = renderApiV1ReportPolicies([BASELINE_POLICY_ID, REFORM_POLICY_ID]);
+
+    // Then: a household's variation sends the policy, which the model would refuse
+    await waitFor(() =>
+      expect(result.current.error?.message).toBe(
+        `Policy ${REFORM_POLICY_ID} sets parameters the model no longer has: ${REMOVED_US_PARAMETER}`
+      )
+    );
+    expect(result.current.policies.map(({ id }) => id)).toEqual([BASELINE_POLICY_ID]);
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.retry).toBeUndefined();
   });
 });

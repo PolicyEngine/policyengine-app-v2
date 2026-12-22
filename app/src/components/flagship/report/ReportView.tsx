@@ -9,6 +9,7 @@ import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
 import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
+import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
 import HouseholdImpactSection, {
   type ReportHouseholdsSource,
@@ -48,6 +49,7 @@ import { REPORT_OVERVIEW_TAB } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { canShowCongressionalDistrictImpactCard } from '@/libs/flagship/districtOutcomes';
 import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { regionKindOf, trackReportTabViewed } from '@/utils/analytics';
@@ -172,10 +174,10 @@ export interface ReportViewProps {
    */
   baselineProvisions?: RunReportProvision[];
   /**
-   * The baseline policy could not be loaded: the adjust panel cannot
-   * recompute against it.
+   * Whether that baseline's policy is read: until it is, the adjust panel
+   * cannot recompute against it.
    */
-  baselineUnknown?: boolean;
+  baselineStatus?: ReportBaselineStatus;
   /** What the adjust panel's runs compare with; current law when unset. */
   baseline?: RunReportBaseline;
   /**
@@ -280,7 +282,7 @@ export default function ReportView({
   provisionsLoading = false,
   customBaselineLabel,
   baselineProvisions,
-  baselineUnknown = false,
+  baselineStatus,
   baseline,
   runsBlocked = false,
   year,
@@ -581,6 +583,7 @@ export default function ReportView({
                                 : UK_DISTRICTS_CARD_COPY
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
+                              !runsBlocked &&
                               showUSDistricts &&
                               congressionalDistrictScope(region) === 'nationwide'
                             ? calculationRoutes === 'v1'
@@ -655,10 +658,27 @@ export default function ReportView({
                           year={year}
                           region={region}
                         >
-                          <CongressionalDistrictSection
-                            output={output}
-                            open={activeTab === 'districts'}
-                          />
+                          {/* Blocked, a nationwide report starts no state's run. */}
+                          {runsBlocked && congressionalDistrictScope(region) === 'nationwide' ? (
+                            <>
+                              <Text
+                                style={{
+                                  fontSize: typography.fontSize.sm,
+                                  color: colors.text.secondary,
+                                }}
+                              >
+                                District results cannot be calculated for this report, because it
+                                uses parameters the model no longer has. Only results it already
+                                holds are shown.
+                              </Text>
+                              <DistrictImpactCard output={output} />
+                            </>
+                          ) : (
+                            <CongressionalDistrictSection
+                              output={output}
+                              open={activeTab === 'districts'}
+                            />
+                          )}
                         </CongressionalDistrictDataProvider>
                       )}
                       {/* Blocked, the maps show what the stored results hold, with no breakdown to run. */}
@@ -792,7 +812,8 @@ export default function ReportView({
           region={region}
           year={year}
           baseline={baseline}
-          baselineUnknown={baselineUnknown}
+          baselineProvisions={baselineProvisions}
+          baselineStatus={baselineStatus}
           runsBlocked={runsBlocked}
           budgetWindow={budgetWindow}
         />

@@ -8,6 +8,12 @@ import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import {
+  added,
+  bullets,
+  removed,
+  shownText,
+} from '@/tests/fixtures/components/flagship/bulletedLists';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
   CTC_AGE_LIMIT_PROVISION,
@@ -18,21 +24,30 @@ import {
   ENACTED_DATED_NO_PRIOR_LAW_PROVISION,
   ENACTED_DATED_PROVISION,
   ENACTED_EARLIER_VALUE_PROVISION,
+  ENACTED_LIST_CHANGING_LAW_PROVISION,
+  ENACTED_LIST_PRIOR_LAW_PROVISION,
   ENACTED_LIST_PROVISION,
   ENACTED_MID_YEAR_PROVISION,
   ENACTED_NO_PRIOR_LAW_PROVISION,
   ENACTED_PROVISION,
   FORMULA_PATH,
   fromDate,
+  ITEMIZING_LIST_PATH,
+  LIST_PARAMETERS,
   LIST_PATH,
+  LIST_VARIABLES,
   NO_OWN_LABEL_PATH,
   policyParameter,
   RATE_PATH,
   RECORDED_ONLY_PROVISION,
   REPORT_POLICIES,
+  SNAP_LIST_PATH,
+  STATUS_LIST_PATH,
   SWITCH_PATH,
   TRACKER_CHANGE,
   UK_ALLOWANCE_PATH,
+  UK_LIST_PARAMETERS,
+  UK_LIST_PATH,
   UK_PARAMETERS,
   UK_PROVISION,
   UK_YEAR_START_PROVISION,
@@ -40,6 +55,11 @@ import {
   US_PARAMETERS,
   US_PROVISION,
 } from '@/tests/fixtures/components/flagship/policyValuesTableFixtures';
+import {
+  expectAppTable,
+  expectPostTable,
+  InArticle,
+} from '@/tests/fixtures/contexts/reportLookMocks';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -47,7 +67,7 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v1',
 }));
 
-/** Each body row's value and date cells, as text; the name is the row's header. */
+/** Each body row's value and date cells, as text, a list an option a row; the name is the row's header. */
 function cellRows(table: HTMLElement = screen.getByRole('table')): string[][] {
   return within(table)
     .getAllByRole('row')
@@ -55,13 +75,13 @@ function cellRows(table: HTMLElement = screen.getByRole('table')): string[][] {
     .map((row) =>
       within(row)
         .queryAllByRole('cell')
-        .map((cell) => cell.textContent ?? '')
+        .map((cell) => shownText(cell))
     );
 }
 
 /** The lines a narrow screen shows under a parameter's name, as text. */
 function foldLines(name: HTMLElement): string[] {
-  return [...name.querySelectorAll('.tw\\:sm\\:hidden')].map((line) => line.textContent ?? '');
+  return [...name.querySelectorAll('.tw\\:sm\\:hidden')].map((line) => shownText(line));
 }
 
 /** The texts a row's name cell shows teal and bold: the narrow fold's policy values. */
@@ -148,6 +168,26 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(cellRows()).toEqual([['$632', '$3,000']]);
+    });
+
+    test('given a year and a policy stored from "2026-1-1" then its value that year shows, not current law', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(UK_ALLOWANCE_PATH, fromDate('2026-1-1', 5))],
+            },
+          ]}
+          parameters={UK_PARAMETERS}
+          year={2026}
+        />,
+        'uk'
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['£320', '£5']]);
     });
 
     test('given a UK change in "GBP" then its values read in pounds and its date day first', () => {
@@ -672,7 +712,7 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows()).toEqual([['—', 'adds ssi', 'no change']]);
+      expect(cellRows()).toEqual([[bullets('snap'), added('ssi'), 'No change']]);
     });
 
     test("given an enacted bill's list that is already current law then its value lists the variables", () => {
@@ -687,7 +727,562 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
-      expect(cellRows()).toEqual([['—', 'snap, ssi', 'Jan 1, 2026', 'No end date']]);
+      expect(cellRows()).toEqual([['—', bullets('snap', 'ssi'), 'Jan 1, 2026', 'No end date']]);
+    });
+
+    /** The app's metadata with the lists' parameters and the variables that label their names. */
+    const seedLists = (countryId: 'us' | 'uk' = 'us') =>
+      seedMetadata({
+        countryId,
+        parameters: countryId === 'uk' ? UK_LIST_PARAMETERS : LIST_PARAMETERS,
+        variables: LIST_VARIABLES,
+        regions: [],
+        firstYear: 2024,
+        lastYear: 2035,
+      });
+
+    test("given a policy that removes a name then current law's list and the change read by label, with no code", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Your reform',
+              parameters: [
+                policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi', 'tanf'])),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        [
+          bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF'),
+          removed('Eligibility for TANF non-cash benefit'),
+          'Jan 1, 2026',
+          'No end date',
+        ],
+      ]);
+      // A narrow screen shows each list under its column's heading.
+      expect(foldLines(screen.getByRole('rowheader'))).toEqual([
+        `Current law\n${bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')}`,
+        `Your reform\n${removed('Eligibility for TANF non-cash benefit')}`,
+      ]);
+      expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
+    });
+
+    test('given one list kept past a change in current law then each period reads against its own law', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'After',
+              parameters: [
+                policyParameter(
+                  ITEMIZING_LIST_PATH,
+                  fromDate('2026-01-01', ['itemized', 'tip_income_deduction'])
+                ),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      // Current law drops the tip income deduction in 2029, which this list keeps.
+      expect(cellRows()).toEqual([
+        [
+          bullets('Itemized deductions', 'Wagering losses deduction', 'Tip income deduction'),
+          removed('Wagering losses deduction'),
+          'Jan 1, 2026',
+          'Dec 31, 2028',
+        ],
+        [
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          `${removed('Wagering losses deduction')}\n${added('Tip income deduction')}`,
+          'Jan 1, 2029',
+          'No end date',
+        ],
+      ]);
+    });
+
+    test('given a UK list current law changes on 6 April then the days before it read against the law of those days', () => {
+      // Given
+      seedLists('uk');
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'After',
+              parameters: [
+                policyParameter(UK_LIST_PATH, fromDate('2026-01-01', ['basic_rate_tax'])),
+              ],
+            },
+          ]}
+        />,
+        'uk'
+      );
+
+      // Then
+      // The first row ends before tax year 2026-27 starts, so it reads "1 Jan 2026".
+      expect(cellRows()).toEqual([
+        [
+          bullets('Basic rate tax', 'Higher rate tax'),
+          removed('Higher rate tax'),
+          '1 Jan 2026',
+          '5 Apr 2026',
+        ],
+        [
+          bullets('Basic rate tax', 'Higher rate tax', 'Savings tax'),
+          removed('Higher rate tax', 'Savings tax'),
+          '6 Apr 2026',
+          'No end date',
+        ],
+      ]);
+      // Current law and the policy, for each of the two periods.
+      expect(foldLines(screen.getByRole('rowheader'))).toHaveLength(4);
+      expect(screen.getByText('1 Jan 2026 – 5 Apr 2026')).toBeInTheDocument();
+    });
+
+    test('given a list stored with a start date that is only a year then it applies from 1 January, and each period reads its own law', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Your reform',
+              parameters: [
+                policyParameter(
+                  ITEMIZING_LIST_PATH,
+                  fromDate('2026', ['itemized', 'tip_income_deduction'])
+                ),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        [
+          bullets('Itemized deductions', 'Wagering losses deduction', 'Tip income deduction'),
+          removed('Wagering losses deduction'),
+          'Jan 1, 2026',
+          'Dec 31, 2028',
+        ],
+        [
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          `${removed('Wagering losses deduction')}\n${added('Tip income deduction')}`,
+          'Jan 1, 2029',
+          'No end date',
+        ],
+      ]);
+    });
+
+    test('given a list stored from a month that does not exist then the table still draws it', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Your reform',
+              parameters: [
+                policyParameter(SNAP_LIST_PATH, fromDate('2026-13-01', ['ssi', 'tanf'])),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows()[0][1]).toBe(removed('Eligibility for TANF non-cash benefit'));
+    });
+
+    test('given two policies whose dates differ, one stored from only a year, then the table still draws both', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Baseline',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026', ['ssi', 'tanf']))],
+            },
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2027-01-01', ['ssi']))],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      const removesOne = removed('Eligibility for TANF non-cash benefit');
+      const removesTwo = removed('Eligibility for TANF non-cash benefit', 'TANF');
+      expect(cellRows().map(([, ...cells]) => cells)).toEqual([
+        [removesOne, 'No change', 'Jan 1, 2026', 'Dec 31, 2026'],
+        [removesOne, removesTwo, 'Jan 1, 2027', 'No end date'],
+      ]);
+    });
+
+    test('given two policies from one day, written "2026" and "2026-01-01", then they share one row', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Baseline',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026', ['ssi', 'tanf']))],
+            },
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi']))],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows().map(([, , , ...dates]) => dates)).toEqual([['Jan 1, 2026', 'No end date']]);
+    });
+
+    test('given the law recorded before a bill changes from only a year then the table still draws the bill, with no period twice', () => {
+      // Given
+      seedLists();
+      const provision = {
+        ...ENACTED_LIST_CHANGING_LAW_PROVISION,
+        baselineIntervals: [
+          { startDate: '2025-01-01', endDate: '2027-12-31', value: ['itemized'] },
+          fromDate('2028', ['itemized', 'wagering_losses_deduction']),
+        ],
+      };
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([provision], 'After')]}
+          recorded={[provision]}
+          priorLawBaseline
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        [
+          bullets('Itemized deductions'),
+          added('Wagering losses deduction', 'Tip income deduction'),
+          'Jan 1, 2025',
+          'Dec 31, 2027',
+        ],
+        [
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          added('Tip income deduction'),
+          'Jan 1, 2028',
+          'No end date',
+        ],
+      ]);
+    });
+
+    test("given a list with two periods then the second stands apart from the first's last name", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'After',
+              parameters: [
+                policyParameter(
+                  ITEMIZING_LIST_PATH,
+                  fromDate('2026-01-01', ['itemized', 'tip_income_deduction'])
+                ),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      const secondRow = screen.getAllByRole('row')[2];
+      within(secondRow)
+        .getAllByRole('cell')
+        .forEach((cell) => expect(cell).toHaveStyle({ paddingTop: spacing.md }));
+    });
+
+    test("given a list of an enum's values then they read by the enum's labels", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'After',
+              parameters: [policyParameter(STATUS_LIST_PATH, fromDate('2026-01-01', ['DACA']))],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(cellRows()[0].slice(0, 2)).toEqual([
+        bullets('Undocumented', 'Deferred Action for Childhood Arrivals'),
+        removed('Undocumented'),
+      ]);
+    });
+
+    test('given a year then each policy says what it changes in that year, by label', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Baseline',
+              parameters: [
+                policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi', 'tanf'])),
+              ],
+              comparedWith: true,
+            },
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi']))],
+            },
+          ]}
+          year={2026}
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        [
+          bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF'),
+          removed('Eligibility for TANF non-cash benefit'),
+          removed('Eligibility for TANF non-cash benefit', 'TANF'),
+        ],
+      ]);
+      expect(foldLines(screen.getByRole('rowheader'))).toEqual([
+        `Current law\n${bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')}`,
+        `Baseline\n${removed('Eligibility for TANF non-cash benefit')}`,
+        `Reform\n${removed('Eligibility for TANF non-cash benefit', 'TANF')}`,
+      ]);
+    });
+
+    test("given a baseline and a reform with dates then the narrow fold lists current law, then each policy's change, under its heading", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Plan B',
+              parameters: [
+                policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi', 'tanf'])),
+              ],
+              comparedWith: true,
+            },
+            {
+              heading: 'After',
+              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi']))],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(foldLines(screen.getByRole('rowheader'))).toEqual([
+        `Current law\n${bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')}`,
+        `Plan B\n${removed('Eligibility for TANF non-cash benefit')}`,
+        `After\n${removed('Eligibility for TANF non-cash benefit', 'TANF')}`,
+      ]);
+    });
+
+    test('given a bill already in law with the law before it recorded then it says what the bill added to that law', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_LIST_PRIOR_LAW_PROVISION], 'After')]}
+          recorded={[ENACTED_LIST_PRIOR_LAW_PROVISION]}
+          priorLawBaseline
+          currentLawHeading="Before the bill"
+        />
+      );
+
+      // Then
+      // Today's law already holds the tip income deduction.
+      expect(cellRows()).toEqual([
+        [
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          added('Tip income deduction'),
+          'Jan 1, 2025',
+          'Dec 31, 2028',
+        ],
+      ]);
+    });
+
+    test('given the law recorded before a bill changes while the bill applies then each period reads its own law', () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_LIST_CHANGING_LAW_PROVISION], 'After')]}
+          recorded={[ENACTED_LIST_CHANGING_LAW_PROVISION]}
+          priorLawBaseline
+          currentLawHeading="Before the bill"
+        />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([
+        [
+          bullets('Itemized deductions'),
+          added('Wagering losses deduction', 'Tip income deduction'),
+          'Jan 1, 2025',
+          'Dec 31, 2027',
+        ],
+        [
+          bullets('Itemized deductions', 'Wagering losses deduction'),
+          added('Tip income deduction'),
+          'Jan 1, 2028',
+          'No end date',
+        ],
+      ]);
+    });
+
+    test('given a long list then current law shows its first options and a button for the rest, and a change shows every option', async () => {
+      // Given
+      const user = userEvent.setup();
+      const counties = Array.from({ length: 12 }, (_, index) => `COUNTY_${index + 1}`);
+      const listMetadata = US_PARAMETERS[LIST_PATH];
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(LIST_PATH, fromDate('2026-01-01', ['snap']))],
+            },
+          ]}
+          parameters={{
+            ...US_PARAMETERS,
+            [LIST_PATH]: { ...listMetadata, values: { '2020-01-01': ['snap', ...counties] } },
+          }}
+        />
+      );
+
+      // Then
+      const [lawCell, changeCell] = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
+      expect(within(lawCell).getAllByRole('listitem')).toHaveLength(8);
+      await user.click(within(lawCell).getByRole('button', { name: 'Show 5 more' }));
+      expect(within(lawCell).getAllByRole('listitem')).toHaveLength(13);
+      expect(shownText(changeCell)).toBe(removed(...counties));
+      expect(within(changeCell).queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    test('given only lists then their columns read from the left, headings too', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([ENACTED_LIST_PROVISION], 'After')]}
+          recorded={[ENACTED_LIST_PROVISION]}
+          priorLawBaseline
+          parameters={US_PARAMETERS}
+        />
+      );
+
+      // Then
+      const valueCell = within(screen.getAllByRole('row')[1]).getAllByRole('cell')[1];
+      expect(valueCell).toHaveStyle({ textAlign: 'left' });
+      expect(screen.getByRole('columnheader', { name: 'After' })).toHaveStyle({
+        textAlign: 'left',
+      });
+    });
+
+    test('given a list beside a number then the list reads from the left and the number and the heading stay on the right', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [
+                policyParameter(LIST_PATH, fromDate('2026-01-01', ['snap', 'ssi'])),
+                CTC_SCHEDULE,
+              ],
+            },
+          ]}
+          parameters={US_PARAMETERS}
+          year="2030"
+        />
+      );
+
+      // Then
+      const [listCell, numberCell] = screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[1]);
+      expect(listCell).toHaveStyle({ textAlign: 'left' });
+      expect(numberCell).toHaveStyle({ textAlign: 'right' });
+      expect(screen.getByRole('columnheader', { name: 'Reform' })).toHaveStyle({
+        textAlign: 'right',
+      });
+    });
+
+    test("given a policy saved in another country then its list keeps its codes, not this country's labels", () => {
+      // Given
+      seedLists();
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[
+            {
+              heading: 'Reform',
+              parameters: [policyParameter(UK_LIST_PATH, fromDate('2026-04-06', ['tanf', 'ssi']))],
+            },
+          ]}
+          parameters={{}}
+          countryId="uk"
+        />
+      );
+
+      // Then
+      expect(cellRows()[0].slice(0, 2)).toEqual(['—', bullets('tanf', 'ssi')]);
     });
   });
 
@@ -1251,5 +1846,50 @@ describe('reportPolicyColumns', () => {
 
     // Then
     expect(columns).toEqual([{ heading: 'Baseline', parameters: [], comparedWith: true }]);
+  });
+});
+
+describe('PolicyValuesTable on a published report', () => {
+  const table = (
+    <PolicyValuesTable
+      countryId="us"
+      columns={[provisionsColumn([US_PROVISION], 'After')]}
+      title="Policy changes"
+    />
+  );
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+  });
+
+  test('given a title then it is a figure with the table of a research post', () => {
+    seedMetadata({
+      countryId: 'us',
+      parameters: US_PARAMETERS,
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+
+    render(<InArticle caption="Source: PolicyEngine.">{table}</InArticle>);
+
+    const figure = screen.getByRole('figure', { name: 'Policy changes' });
+    expectPostTable(within(figure).getByRole('table'));
+    expect(figure.querySelector('figcaption')).toHaveTextContent('Source: PolicyEngine.');
+  });
+
+  test("given the app's own page then the table keeps its look", () => {
+    seedMetadata({
+      countryId: 'us',
+      parameters: US_PARAMETERS,
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+
+    render(table);
+
+    expectAppTable(screen.getByRole('table'));
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument();
   });
 });

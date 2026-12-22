@@ -116,6 +116,38 @@ describe('ValueIntervalCollection', () => {
       expect(collection.getIntervals()[0]).toEqual(MOCK_VALUE_INTERVAL);
     });
 
+    test('given adjacent intervals holding equal lists then merges them', () => {
+      // Given: equal lists held as separate arrays
+      const collection = new ValueIntervalCollection([
+        { startDate: '2026-01-01', endDate: '2026-12-31', value: ['ssi', 'tanf'] },
+      ]);
+
+      // When
+      collection.addInterval({
+        startDate: '2027-01-01',
+        endDate: '2027-12-31',
+        value: ['ssi', 'tanf'],
+      });
+
+      // Then
+      expect(collection.getIntervals()).toEqual([
+        { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
+      ]);
+    });
+
+    test('given adjacent intervals holding different lists then keeps both', () => {
+      // Given
+      const collection = new ValueIntervalCollection([
+        { startDate: '2026-01-01', endDate: '2026-12-31', value: ['ssi', 'tanf'] },
+      ]);
+
+      // When
+      collection.addInterval({ startDate: '2027-01-01', endDate: '2027-12-31', value: ['ssi'] });
+
+      // Then
+      expect(collection.getIntervals()).toHaveLength(2);
+    });
+
     test('given no input then creates empty collection', () => {
       // When
       const collection = new ValueIntervalCollection();

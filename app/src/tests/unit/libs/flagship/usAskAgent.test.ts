@@ -44,6 +44,21 @@ describe('executeUsAskTool', () => {
     expect(parsed.results[0].current_value).toBe('$2,200');
   });
 
+  test('given a list of names then the search gives the names as a list, not as text', () => {
+    const listPath = 'gov.usda.snap.categorical_eligibility';
+    const listContext = buildUsAskContext(
+      [{ ...ENTRIES[0], path: listPath, label: 'Categorical eligibility', breadcrumb: 'SNAP' }],
+      [],
+      { [listPath]: { values: { '2009-01-01': ['ssi', 'tanf'] } } }
+    );
+
+    const { output } = executeUsAskTool(listContext, 'search_parameters', {
+      query: 'categorical eligibility',
+    });
+
+    expect(JSON.parse(output).results[0].current_value).toEqual(['ssi', 'tanf']);
+  });
+
   test('given an empty query then an error returns', () => {
     const { isError } = executeUsAskTool(context, 'search_parameters', { query: ' ' });
     expect(isError).toBe(true);

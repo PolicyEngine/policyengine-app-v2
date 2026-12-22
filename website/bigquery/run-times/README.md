@@ -56,7 +56,7 @@ app's polling. For a US nationwide run split into region-group jobs, it includes
 the time those jobs wait for containers.
 
 An API v2 run time is the `duration_ms` of the call that runs the whole report:
-its `stage12_coordinator_execution` record. It includes waiting for the
+its `v2_economy_coordinator_execution` record. It includes waiting for the
 simulation workers' containers to start and storing the results, and API v2's
 UK local-area report run calculates the whole report as well. So the two APIs'
 times measure different work, though the page shows them as one series. It
@@ -116,12 +116,19 @@ earlier than 16 December 2026 and not in the future.
 The scheduled query in the observability Google Cloud project runs two
 statements: the weekly copy (`weekly-copy.sql`), then an `EXPORT DATA`
 statement that writes the summary file. No workflow deploys it, so a change to
-`summary.sql` is copied into it by hand. The `EXPORT DATA` statement's
+either file is copied into it by hand. The `EXPORT DATA` statement's
 subquery is `summary.sql` with `{{run_table}}` filled in; around it, the
 statement builds the file's one document, `{"generated_at": ..., "rows":
 [...]}`, from every column of each row (`TO_JSON`), ordering the rows by view,
 period start, .py version and `row_id`, in `summary.sql`'s order of report
 rows.
+
+These steps replace the summary's half. For a change to `weekly-copy.sql`,
+replace the first statement in step 2 instead, with its three placeholders
+filled in. A change to a name that both files read, such as an operation's, has
+to replace both halves in the same edit, or the summary counts none of those
+runs. Start from the text the scheduled query holds at that moment, not from a
+copy saved earlier.
 
 1. Save the scheduled query's current text and settings. The first command
    lists the config's name, which the second needs:
@@ -153,10 +160,41 @@ rows.
    bq mk --transfer_run --run_time=<now, in UTC> <config name>
    ```
 
-To undo it, replace only the `EXPORT DATA` statement's subquery with the one
-in the saved text, update the scheduled query from that text as step 3 does,
-and run it again as step 4 does. Putting back the whole saved text would
-also undo any change made to the weekly copy since.
+To undo it, put back only the half that changed, the `EXPORT DATA` statement's
+subquery or the first statement, from the saved text. Update the scheduled
+query from that text as step 3 does, and run it again as step 4 does. Putting
+back the whole saved text would also undo any change made to the other half
+since. To undo a change of names, first put the old names back in the stored
+rows, then in both halves in one edit.
+
+## API v2's names
+
+The weekly copy finds API v2's records by the names its workers log: services
+that begin with `policyengine-v2-economy-`, and the operations
+`v2_economy_coordinator_execution`, `v2_economy_simulation_execution` and
+`v2_economy_segment_execution`.
+
+Workers deployed before those names existed log services that begin with
+`policyengine-stage12-` and operations that begin with `stage12_`, and keep
+doing so until they are removed. The copy skips their records, which the log
+view drops after 30 days. Replacing the query that read the old names with this
+one takes three steps, by hand, in one sitting. They can start once API v1 runs
+a .py version whose workers log the new names, and every call that began on the
+older workers has ended. Otherwise the copy misses the calls that end later.
+They have to be done within 30 days of the first record with a new name, while
+the log view still holds it:
+
+1. Run the old query once more, so that the table holds the last records with
+   old names.
+2. Change `operation_name` and `service_name` in the stored rows with one
+   `UPDATE`, so that one name counts old and new calls. Set the description of
+   the table's `api` column to the one in `runs-table.sql`.
+3. Replace the scheduled query, and run it once.
+
+The `attributes` of those rows stay as they were logged, so some names and
+values in them still begin with `stage12`, such as `stage12_execution`, which
+is now `national_execution`. The `segmented` column means the same in old and
+new rows.
 
 ## Tests
 

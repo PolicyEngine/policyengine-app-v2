@@ -3,6 +3,12 @@ import { describe, expect, test, vi } from 'vitest';
 import ValueGrid from '@/components/flagship/reform/ValueGrid';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const CODES = ['WY', 'AK', 'AL', 'AZ', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'MT', 'PR'];
 const path = (code: string) => `gov.usda.snap.emergency_allotment.in_effect.${code}`;
 const PARAMETERS = Object.fromEntries(
