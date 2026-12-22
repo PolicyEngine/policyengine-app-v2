@@ -169,11 +169,16 @@ describe('PublishReportButton', () => {
   });
 
   test('given a page already taken down elsewhere, which API v2 answers with 404, then it counts as taken down', async () => {
+    // The page's first read finds it; it was gone by the time of the take-down.
+    let reads = 0;
+    const notFound = () => jsonResponse(v2ErrorBody('Not found'), 404);
     stubAuthorsApi({
       userType: 'standard',
       publication: publicationItem(),
       answers: {
-        [`DELETE ${PUBLICATION_PATH}`]: () => jsonResponse(v2ErrorBody('Not found'), 404),
+        [`GET ${PUBLICATION_PATH}`]: () =>
+          (reads += 1) === 1 ? jsonResponse(v2ItemEnvelope(publicationItem())) : notFound(),
+        [`DELETE ${PUBLICATION_PATH}`]: notFound,
       },
     });
     renderButton();
@@ -192,14 +197,18 @@ describe('PublishReportButton', () => {
     const takeDownAnswered = new Promise<void>((resolve) => {
       answerTakeDown = resolve;
     });
+    let published = true;
     stubAuthorsApi({
       userType: 'standard',
       handlers: {
         [PUBLICATION_PATH]: async (_url, request) => {
           if (request.method !== 'DELETE') {
-            return jsonResponse(v2ItemEnvelope(publicationItem()));
+            return published
+              ? jsonResponse(v2ItemEnvelope(publicationItem()))
+              : jsonResponse(v2ErrorBody('Not found'), 404);
           }
           await takeDownAnswered;
+          published = false;
           return noContentResponse();
         },
       },

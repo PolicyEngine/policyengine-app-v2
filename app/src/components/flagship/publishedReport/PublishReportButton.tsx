@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   IconExternalLink,
   IconPencil,
@@ -6,20 +6,21 @@ import {
   IconWorldOff,
   IconWorldUpload,
 } from '@tabler/icons-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import { createPortal } from 'react-dom';
 import {
   readsV2Report,
   reportLinkPath,
   type FlagshipReportRecord,
 } from '@/api/flagshipReportStore';
 import { publicationKeys, usePublication, withdrawPublication } from '@/api/v2Publications';
+import { isV2ApiError } from '@/api/v2UserClient';
 import MinimumUserType from '@/components/auth/MinimumUserType';
 import PublicationQuestion, {
   TAKE_DOWN_DESCRIPTION,
 } from '@/components/flagship/publishedReport/PublicationQuestion';
-import { Button, Group, Text } from '@/components/ui';
+import { Button, Group } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
-import { colors } from '@/designTokens';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { publishedReportPath } from '@/libs/flagship/publishedReportAddress';
 
@@ -70,7 +71,26 @@ function OwnersTakeDown({
 }: Pick<PublishReportButtonProps, 'countryId' | 'userReportId'>) {
   // A failed read shows nothing: such an owner rarely has a public page.
   const { data: publication } = usePublication(countryId, userReportId);
-  return publication ? <TakeDownButton countryId={countryId} userReportId={userReportId} /> : null;
+  const [takenDown, setTakenDown] = useState(false);
+  return (
+    <>
+      {publication && (
+        <TakeDownButton
+          countryId={countryId}
+          userReportId={userReportId}
+          onTakenDown={() => setTakenDown(true)}
+        />
+      )}
+      {/* Outside the row of buttons, which a page hides while it's empty. */}
+      {takenDown &&
+        createPortal(
+          <p role="status" className="tw:sr-only">
+            The public page is taken down.
+          </p>,
+          document.body
+        )}
+    </>
+  );
 }
 
 function PublicationControls({
@@ -116,47 +136,84 @@ function PublicationControls({
   );
 }
 
-/** Deletes the public page once its owner says so; the saved report stays. */
+/**
+ * Deletes the public page once its owner says so; the saved report stays.
+ * The question stays open while the request is out and shows its failure,
+ * on the question's white background, not on the page's.
+ */
 function TakeDownButton({
   countryId,
   userReportId,
-}: Pick<PublishReportButtonProps, 'countryId' | 'userReportId'>) {
+  onTakenDown,
+}: Pick<PublishReportButtonProps, 'countryId' | 'userReportId'> & {
+  onTakenDown: () => void;
+}) {
   const client = useV2ReportClient();
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   const publicationKey = publicationKeys.one(countryId, userReportId);
+  const mutationKey = ['v2-publication-take-down', countryId, userReportId];
   const takingDown = useMutation({
-    mutationFn: () => withdrawPublication(client, countryId, userReportId),
-    onSuccess: () => queryClient.setQueryData(publicationKey, null),
+    mutationKey,
+    mutationFn: async () => {
+      try {
+        await withdrawPublication(client, countryId, userReportId);
+      } catch (error) {
+        // Gone already, as when taken down in another tab: what was asked for.
+        if (!isV2ApiError(error, 404)) {
+          throw error;
+        }
+      }
+    },
+    onSuccess: () => {
+      setAsking(false);
+      onTakenDown();
+      queryClient.setQueryData(publicationKey, null);
+    },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: publicationKey }),
   });
+  // The economy report's page draws this anew when its run finishes; a
+  // request sent before then still counts.
+  const sending = useIsMutating({ mutationKey }) > 0;
+  const close = () => {
+    setAsking(false);
+    takingDown.reset();
+  };
   return (
     <>
       <Button
+        ref={button}
         variant="secondary"
         size="sm"
-        disabled={takingDown.isPending}
-        onClick={() => setAsking(true)}
+        disabled={sending}
+        onClick={() => {
+          takingDown.reset();
+          setAsking(true);
+        }}
       >
         <IconWorldOff aria-hidden />
         Take down the public page
       </Button>
-      {takingDown.isError && (
-        <Text role="alert" size="sm" style={{ color: colors.error }}>
-          Could not take down the public page. Try again.
-        </Text>
-      )}
       <PublicationQuestion
         open={asking}
         title="Take down the public page?"
         description={TAKE_DOWN_DESCRIPTION}
         cancelLabel="Cancel"
         confirmLabel="Take down the public page"
-        onCancel={() => setAsking(false)}
+        busy={sending}
+        errorMessage={takingDown.isError ? 'Could not take down the public page. Try again.' : null}
+        onCancel={close}
         onConfirm={() => {
-          setAsking(false);
-          if (!takingDown.isPending) {
+          if (!sending) {
             takingDown.mutate();
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          // The question has no trigger to give the focus back to.
+          event.preventDefault();
+          if (button.current?.isConnected) {
+            button.current.focus();
           }
         }}
       />

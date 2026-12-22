@@ -679,7 +679,7 @@ export default function V2EconomyReportPage({
   const layout = (main: React.ReactNode) => (
     <div style={{ width: '100%', minWidth: 0 }}>{main}</div>
   );
-  // An author's controls for the report's public page, in every state of the
+  // The owner's controls for the report's public page, in every state of the
   // page, so that its owner can edit or take down a published page while its
   // current run calculates, after it fails, or when it can't be read.
   const publishButton = (
