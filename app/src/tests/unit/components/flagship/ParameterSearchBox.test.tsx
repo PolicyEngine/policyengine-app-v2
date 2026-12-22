@@ -412,7 +412,8 @@ describe('ParameterSearchBox', () => {
     expect(box.style.padding).toBe('');
     expect(box).toHaveClass('tw:px-md', 'tw:max-sm:pl-sm', 'tw:max-sm:pr-xs', 'tw:max-sm:gap-0.5');
     expect(within(box).getByRole('button', { name: /not current law/i })).toHaveClass(
-      'tw:max-sm:min-w-0!'
+      'tw:max-sm:min-h-10',
+      'tw:max-sm:-mr-[8px]'
     );
   });
 
