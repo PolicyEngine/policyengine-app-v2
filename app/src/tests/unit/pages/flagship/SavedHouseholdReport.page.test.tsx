@@ -804,6 +804,19 @@ describe('SavedHouseholdReportPage', () => {
       expect(titleRow).toContainElement(recalculate);
     });
 
+    test("given a reader who sees neither Publish nor the recalculation then the title row's empty button group takes no room", async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('region', { name: 'Household impact' });
+      const buttonGroup = screen.getByRole('heading', { level: 1 }).nextElementSibling;
+      expect(buttonGroup).toBeEmptyDOMElement();
+      // Hidden while empty (CSS :empty), so a long title that fills the row
+      // doesn't leave the group on a second row, with a gap above it.
+      expect(buttonGroup).toHaveClass('tw:empty:hidden');
+    });
+
     test("given an owner who isn't an admin with a report on the current versions then nothing is offered", async () => {
       // Given
       mockOwnRecord = savedReportRecord();

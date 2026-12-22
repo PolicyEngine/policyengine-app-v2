@@ -396,8 +396,8 @@ describe('PublishReportPage', () => {
         );
         expect(chevron(name)).toHaveClass('tabler-icon-chevron-right');
         expect(within(section).queryByRole('checkbox')).not.toBeInTheDocument();
-        // A section between rules, with no field's border of its own.
-        expect(section).not.toHaveClass('tw:border');
+        // A section between rules, not inside a bordered box like a field.
+        expect(within(section).getByRole('button', { name }).closest('.tw\\:border')).toBeNull();
       }
     });
 
