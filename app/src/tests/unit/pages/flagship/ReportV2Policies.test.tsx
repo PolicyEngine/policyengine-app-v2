@@ -14,6 +14,7 @@ import {
   CURRENT_LAW_POLICY_METADATA,
   REFORM_POLICY_METADATA,
   REFORM_WITH_REMOVED_PARAMETER_METADATA,
+  SAVED_BASELINE_POLICY_METADATA,
 } from '@/tests/fixtures/api/publicApi/v2ReportPolicyMocks';
 import {
   BASELINE_SIMULATION_ID,
@@ -41,6 +42,9 @@ const POLICIES = new Map(
   [REFORM_POLICY_METADATA, CURRENT_LAW_POLICY_METADATA].map((policy) => [policy.id, policy])
 );
 
+/** The policy the report compares with: current law unless a test says otherwise. */
+const compared = vi.hoisted(() => ({ policyId: '' }));
+
 vi.mock('@/api/report', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/report')>()),
   fetchReportById: async () => EXISTING_REPORT_METADATA,
@@ -49,7 +53,7 @@ vi.mock('@/api/simulation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/simulation')>()),
   fetchSimulationById: async (_country: string, simulationId: string) =>
     simulationId === BASELINE_SIMULATION_ID
-      ? nationwideSimulationMetadata(BASELINE_SIMULATION_ID, CURRENT_LAW_POLICY_METADATA.id)
+      ? nationwideSimulationMetadata(BASELINE_SIMULATION_ID, compared.policyId)
       : nationwideSimulationMetadata(REFORM_SIMULATION_ID, REFORM_POLICY_METADATA.id),
 }));
 vi.mock('@/api/policy', async (importOriginal) => ({
@@ -93,12 +97,14 @@ function renderPage() {
 
 describe('FlagshipReportPage on the v2 routes, with the real report hooks', () => {
   beforeEach(() => {
+    compared.policyId = CURRENT_LAW_POLICY_METADATA.id;
     store.dispatch(clearMetadata());
   });
 
   afterEach(() => {
     store.dispatch(clearMetadata());
     POLICIES.set(REFORM_POLICY_METADATA.id, REFORM_POLICY_METADATA);
+    POLICIES.delete(SAVED_BASELINE_POLICY_METADATA.id);
     vi.unstubAllGlobals();
   });
 
@@ -133,12 +139,8 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  /** The page for a report whose reform sets a parameter the catalog lacks, as API v1 answers it. */
-  async function renderPageWithRemovedParameter(missingParameters: string[] | null) {
-    POLICIES.set(REFORM_POLICY_METADATA.id, {
-      ...REFORM_WITH_REMOVED_PARAMETER_METADATA,
-      missing_parameters: missingParameters,
-    });
+  /** The page, with a catalog that answers for each parameter it has and lacks the removed one. */
+  async function renderPageOnCatalog() {
     stubPublicApiFetch({
       [PARAMETERS_PATH]: (url) =>
         jsonResponse({
@@ -149,6 +151,15 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     });
     await seedV2ModelCatalog();
     renderPage();
+  }
+
+  /** The page for a report whose reform sets a parameter the catalog lacks, as API v1 answers it. */
+  async function renderPageWithRemovedParameter(missingParameters: string[] | null) {
+    POLICIES.set(REFORM_POLICY_METADATA.id, {
+      ...REFORM_WITH_REMOVED_PARAMETER_METADATA,
+      missing_parameters: missingParameters,
+    });
+    await renderPageOnCatalog();
   }
 
   test('given a reform that sets a removed parameter then its changes show beside the notice', async () => {
@@ -188,5 +199,37 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     // Then
     expect(screen.getByRole('button', { name: 'Recompute' })).toBeEnabled();
     expect(screen.queryByText(/the model no longer has/i)).not.toBeInTheDocument();
+
+    // When — the row comes back
+    await user.click(screen.getByRole('button', { name: /restore 1 removed/i }));
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Recompute' })).toBeDisabled();
+    expect(screen.getByText(/the model no longer has/i)).toHaveTextContent(REMOVED_US_PARAMETER);
+  });
+
+  test('given a comparison that sets a removed parameter API v1 did not report then a recompute stays off and says why', async () => {
+    // Given
+    const user = userEvent.setup();
+    compared.policyId = SAVED_BASELINE_POLICY_METADATA.id;
+    POLICIES.set(SAVED_BASELINE_POLICY_METADATA.id, {
+      ...SAVED_BASELINE_POLICY_METADATA,
+      policy_json: REFORM_WITH_REMOVED_PARAMETER_METADATA.policy_json,
+      missing_parameters: [],
+    });
+    await renderPageOnCatalog();
+    const changes = await screen.findByRole('table', { name: 'Policy changes' });
+    expect(within(changes).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: /modify reform/i }));
+    await user.type(screen.getByRole('textbox', { name: 'Reform name' }), ' again');
+
+    // Then — no row to remove: the comparison itself has to change, in Build
+    expect(screen.getByRole('button', { name: 'Recompute' })).toBeDisabled();
+    expect(screen.getByText(/a recompute cannot compare with it/i)).toHaveTextContent(
+      REMOVED_US_PARAMETER
+    );
+    expect(screen.getByRole('button', { name: 'Edit in Build' })).toBeEnabled();
   });
 });

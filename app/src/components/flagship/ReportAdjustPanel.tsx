@@ -91,6 +91,11 @@ interface ReportAdjustPanelProps {
   year?: string;
   /** What the report is compared with, so a recompute is too; current law when unset. */
   baseline?: RunReportBaseline;
+  /**
+   * What that baseline changes, against current law. One that sets a
+   * parameter the model no longer has can't be compared with again.
+   */
+  baselineProvisions?: RunReportProvision[];
   /** The report's budget window, so a recompute scores the same years. */
   budgetWindow?: { startYear: number; windowSize: number };
   /**
@@ -104,6 +109,9 @@ interface ReportAdjustPanelProps {
    */
   runsBlocked?: boolean;
 }
+
+/** No baseline changes: current law. */
+const NO_PROVISIONS: RunReportProvision[] = [];
 
 /**
  * The report's companion panel: every provision stays editable (or
@@ -169,6 +177,7 @@ function AdjustPanel({
   region,
   year,
   baseline,
+  baselineProvisions = NO_PROVISIONS,
   baselineUnknown = false,
   runsBlocked = false,
   dynamicsUnknown = false,
@@ -244,6 +253,12 @@ function AdjustPanel({
   // the report's own API said of it: the row has to go before a recompute.
   const missingFromModel = pathsMissingFromModel(
     active.map((provision) => provision.path),
+    parameterMetadata,
+    catalogMissingNames ?? []
+  );
+  // So is a baseline that sets one, which has no row here to remove.
+  const baselineMissingFromModel = pathsMissingFromModel(
+    baselineProvisions.map((provision) => provision.path),
     parameterMetadata,
     catalogMissingNames ?? []
   );
@@ -519,6 +534,12 @@ function AdjustPanel({
             {missingFromModel.length === 1 ? 'it' : 'them'} to recompute.
           </Text>
         )}
+        {!runsBlocked && baselineMissingFromModel.length > 0 && (
+          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            The baseline sets {baselineMissingFromModel.join(', ')}, which the model no longer has,
+            so a recompute cannot compare with it. Edit in Build to compare with something else.
+          </Text>
+        )}
         {!runsBlocked && dynamicsUnknown && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             The report's dynamics could not be loaded, so it can be neither recomputed nor edited in
@@ -543,6 +564,7 @@ function AdjustPanel({
             baselineUnknown ||
             dynamicsUnknown ||
             missingFromModel.length > 0 ||
+            baselineMissingFromModel.length > 0 ||
             !isDirty ||
             busy ||
             !changesLaw

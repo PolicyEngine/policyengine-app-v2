@@ -811,6 +811,7 @@ export default function ReportView({
           region={region}
           year={year}
           baseline={baseline}
+          baselineProvisions={baselineProvisions}
           baselineUnknown={baselineUnknown}
           runsBlocked={runsBlocked}
           budgetWindow={budgetWindow}
