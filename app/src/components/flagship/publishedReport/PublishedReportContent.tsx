@@ -362,7 +362,6 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
             ? publishedReportImagePath(shown.country_id, shown.id)
             : undefined
         }
-        compactHeading={Boolean(shown.image && shown.hide_header_image)}
         notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
         date={fullDate(shown.updated_at, shown.country_id)}
         readingTime={readingTimeForWords(wordsOf(blocks))}
