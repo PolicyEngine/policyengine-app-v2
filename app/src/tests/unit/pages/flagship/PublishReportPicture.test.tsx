@@ -488,4 +488,104 @@ describe('PublishReportPage: the picture', () => {
 
     expect(screen.getByRole('dialog', { name: 'Leave without saving?' })).toBeInTheDocument();
   });
+
+  test("given the page taken down while its picture is being uploaded then the upload's answer changes nothing", async () => {
+    let endUpload = () => {};
+    const uploadsHeldUntil = new Promise<void>((resolve) => {
+      endUpload = resolve;
+    });
+    await openForm({ uploadsHeldUntil });
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+    await writeWhatIsNeeded();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await coverImage().findByRole('button', { name: 'Uploading…' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Take down the page' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Take down the page' }));
+    expect(await screen.findByText('The public page is taken down.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cover image' }));
+    endUpload();
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Cover image' })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      )
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Cover image' }));
+    expect(coverImage().queryByRole('alert')).not.toBeInTheDocument();
+    expect(coverImage().getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  test("given a picture uploaded after publishing, then removed before the page's copy is read, then it goes from the field and the preview", async () => {
+    let endPictureRead = () => {};
+    const pictureReadHeldUntil = new Promise<void>((resolve) => {
+      endPictureRead = resolve;
+    });
+    const api = stubAuthorsApiWithPictures({
+      handlers: {
+        [PUBLIC_PICTURE_PATH]: async () => {
+          await pictureReadHeldUntil;
+          return jsonResponse(v2ErrorBody('Not found'), 404);
+        },
+      },
+    });
+    renderForAuthor(
+      <PublishReportPage
+        userReportId={OWN_REPORT_ID}
+        authors={AUTHORS}
+        takenSlugs={[POST_ADDRESS]}
+      />
+    );
+    await screen.findByLabelText('Title');
+    await userEvent.click(screen.getByRole('button', { name: 'Cover image' }));
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+    await writeWhatIsNeeded();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await coverImage().findByText('The image is uploaded.')).toBeInTheDocument();
+
+    await userEvent.click(coverImage().getByRole('button', { name: 'Remove' }));
+
+    expect(await coverImage().findByText('The image is removed.')).toBeInTheDocument();
+    expect(api.stored.publication?.image).toBeNull();
+    await waitFor(() => expect(shownPicture()).not.toBeInTheDocument());
+    expect(previewPictures('blob:picture-1')).toHaveLength(0);
+    expect(coverImage().queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    endPictureRead();
+  });
+
+  test('given a picture chosen before publishing, then "Remove" pressed from the keyboard, then the focus goes to "Upload an image"', async () => {
+    await openForm();
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+
+    coverImage().getByRole('button', { name: 'Remove' }).focus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(shownPicture()).not.toBeInTheDocument();
+    expect(coverImage().getByRole('button', { name: 'Upload an image' })).toHaveFocus();
+  });
+
+  test('given the full preview shown when the upload after publishing is refused then the focus goes to "Upload an image", beside the refusal', async () => {
+    let endUpload = () => {};
+    const uploadsHeldUntil = new Promise<void>((resolve) => {
+      endUpload = resolve;
+    });
+    const message = 'The image must be a PNG, JPEG or WebP';
+    await openForm({
+      uploadsHeldUntil,
+      answers: { [`PUT ${PICTURE_PATH}`]: () => jsonResponse(v2ErrorBody(message), 415) },
+    });
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+    await writeWhatIsNeeded();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(await coverImage().findByRole('button', { name: 'Uploading…' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Full preview' }));
+
+    endUpload();
+
+    // The full preview has no settings: the refusal brings them back.
+    expect(await screen.findByRole('region', { name: 'Cover image' })).toBeInTheDocument();
+    expect(coverImage().getByRole('alert')).toHaveTextContent(message);
+    expect(coverImage().getByRole('button', { name: 'Upload an image' })).toHaveFocus();
+  });
 });
