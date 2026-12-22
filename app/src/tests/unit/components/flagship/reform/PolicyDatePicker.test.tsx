@@ -146,7 +146,7 @@ describe('PolicyDatePicker', () => {
     expect(preset.style.borderColor).toBe('');
   });
 
-  test("given the month and year menus then each has a downward arrow drawn like the month arrows beside them, in place of the browser's own, with the words' padding on its right (visual review)", async () => {
+  test("given the month and year menus then each has a downward arrow drawn like the month arrows beside them, in place of the browser's own, with the words' left padding as the browser's menu had it and as much room right of the arrow (visual review)", async () => {
     // Given
     const user = userEvent.setup();
     render(<Harness />);
@@ -167,11 +167,11 @@ describe('PolicyDatePicker', () => {
       // The month arrows take their colour from their buttons.
       expect((arrow as SVGElement).style.color).toBe(sideArrow.parentElement!.style.color);
       expect((arrow as SVGElement).style.color).not.toBe('');
-      // The arrow's box sits as far inside the right border as the words
-      // sit inside the left one: the border, then the words' padding.
-      expect(parseFloat((arrow as SVGElement).style.right)).toBe(
-        parseFloat(menu.style.borderLeftWidth) + parseFloat(menu.style.paddingLeft)
-      );
+      // The words keep the 8px the browser's own menu gave them: its 4px
+      // padding and the browser's 4px. The arrow's ink, 3px inside its box,
+      // sits about as far from the right end: its box 6px in.
+      expect(menu.style.paddingLeft).toBe('8px');
+      expect((arrow as SVGElement).style.right).toBe('6px');
     }
   });
 });

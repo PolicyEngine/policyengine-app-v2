@@ -1237,7 +1237,7 @@ describe('DraftHeader', () => {
       vi.mocked(window.matchMedia).mockImplementation(setupMatchMedia!);
     });
 
-    test("given a phone then Discard is outlined in dark grey with dark grey words on the bar's own background, as Mantine's outline buttons are (visual review)", () => {
+    test("given a phone then Discard is outlined in the theme's secondary text grey with words in that grey, on the bar's own background, as Mantine's outline buttons are (visual review)", () => {
       // When
       renderHeader();
 
@@ -1246,14 +1246,17 @@ describe('DraftHeader', () => {
       expect(discard).toHaveAttribute('data-variant', 'outline');
       expect(discard).toHaveClass(
         'tw:bg-transparent',
-        'tw:border-gray-800',
-        'tw:text-gray-800',
+        'tw:border-text-secondary',
+        'tw:text-text-secondary',
         'tw:shadow-none',
         'tw:hover:bg-gray-100',
-        'tw:hover:text-gray-800'
+        'tw:hover:text-text-secondary'
       );
-      // The outline variant's white background, shadow and grey hover are replaced.
+      // Earlier rounds' colours, and the outline variant's white background,
+      // shadow and grey hover, are gone.
       for (const replaced of [
+        'tw:border-gray-800',
+        'tw:text-gray-800',
         'tw:border-primary',
         'tw:text-primary',
         'tw:bg-background',
