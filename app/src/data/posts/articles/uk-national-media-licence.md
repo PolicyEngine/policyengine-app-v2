@@ -691,7 +691,7 @@ Figure 1 varies the lone parent's earnings and shows each change as a share of n
       "no_flat": -0.263
     }
   ],
-  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1, Microcosm UK build ec078bb0)"
+  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1)"
 }
 ```
 
@@ -815,7 +815,7 @@ _Note: The first three columns are shares of households under the £150 licence.
       "young": 6
     }
   ],
-  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1, Microcosm UK build ec078bb0)"
+  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1)"
 }
 ```
 
@@ -919,7 +919,7 @@ Figure 3 shows the share of households better off and worse off by household typ
       "worse": 8.9501953125
     }
   ],
-  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1, Microcosm UK build ec078bb0)"
+  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1)"
 }
 ```
 
@@ -996,7 +996,7 @@ Figure 3 shows the share of households better off and worse off by household typ
       "young": 13
     }
   ],
-  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1, Microcosm UK build ec078bb0)"
+  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1)"
 }
 ```
 
@@ -1061,7 +1061,7 @@ Figure 3 shows the share of households better off and worse off by household typ
       "young": 11
     }
   ],
-  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1, Microcosm UK build ec078bb0)"
+  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1)"
 }
 ```
 
@@ -1126,7 +1126,7 @@ Figure 3 shows the share of households better off and worse off by household typ
       "young": -4
     }
   ],
-  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1, Microcosm UK build ec078bb0)"
+  "source": "PolicyEngine estimates (policyengine 6.30.0, policyengine-uk 3.0.1)"
 }
 ```
 
@@ -1160,7 +1160,7 @@ Before the white paper, [Tax Policy Associates](https://taxpolicy.org.uk/2026/12
 
 The code, results and this post's text are in the [uk-bbc-levy repository](https://github.com/PolicyEngine/uk-bbc-levy).
 
-We run [PolicyEngine UK](https://github.com/PolicyEngine/policyengine-uk) for 2028-29 (policyengine 6.30.0, policyengine-uk 3.0.1, Microcosm UK build ec078bb0), on the [Microcosm UK](https://github.com/PolicyEngine/microcosm) dataset. We hold other incomes fixed, so each household's change is the licence it pays today less the new one. We assume no behavioural response. Our main results assume that every household pays. The [white paper](https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper) aims to reduce evasion, which was about 12% in 2025/26. The sensitivity in the key results applies today's evasion rate to households that would pay for the first time.
+We run [PolicyEngine UK](https://github.com/PolicyEngine/policyengine-uk) for 2028-29 (policyengine 6.30.0, policyengine-uk 3.0.1), on the [Microcosm UK](https://github.com/PolicyEngine/microcosm) dataset. We hold other incomes fixed, so each household's change is the licence it pays today less the new one. We assume no behavioural response. Our main results assume that every household pays. The [white paper](https://www.gov.uk/government/publications/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper/our-national-broadcaster-personal-local-universal-the-bbc-royal-charter-review-white-paper) aims to reduce evasion, which was about 12% in 2025/26. The sensitivity in the key results applies today's evasion rate to households that would pay for the first time.
 
 **Timing.** The new Charter is expected to come into force on 1 January 2028, and the government will set out when the new licence begins. We assume it applies throughout 2028-29. We compare the £150 licence with today's £180 fee, as the government does, and project neither forward. Incomes, benefits and the population are for 2028-29.
 
