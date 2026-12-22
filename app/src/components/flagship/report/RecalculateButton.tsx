@@ -4,7 +4,11 @@ import type { ReportRerunState } from '@/hooks/useV2PageRerun';
 import type { RerunOffer } from '@/libs/flagship/reportRunVersions';
 
 interface RecalculateButtonProps {
-  /** Whether the reader may run the report again (ReportRerunNotice's `canRerun`). */
+  /**
+   * Whether the button may show: the reader may run the report again
+   * (ReportRerunNotice's `canRerun`), and the page shows the notices where
+   * the recalculation's progress and error appear.
+   */
   canRerun: boolean;
   offer: RerunOffer;
   rerun: ReportRerunState;

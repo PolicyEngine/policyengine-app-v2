@@ -607,7 +607,9 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
         <Title order={1} style={{ margin: 0 }}>
           {name}
         </Title>
-        <Group gap="sm" wrap="wrap">
+        {/* Hidden while neither button shows, so that a title filling the
+            row leaves no empty item to wrap under it, with a gap above. */}
+        <Group gap="sm" wrap="wrap" className="tw:empty:hidden">
           <PublishReportButton
             countryId={countryId}
             userReportId={link}
