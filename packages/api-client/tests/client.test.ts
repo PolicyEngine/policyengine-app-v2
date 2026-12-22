@@ -1023,3 +1023,508 @@ describe("request failures", () => {
     },
   );
 });
+
+const PARAMETER_NAME = "gov.usda.snap.max_allotment.main.CONTIGUOUS_US.1";
+const PARAMETER_SUMMARY = {
+  id: "012d30ad-5fdc-5310-b92c-70856d33d4eb",
+  name: PARAMETER_NAME,
+  label: "SNAP max allotment (Contiguous US, Household size 1)",
+  description: null,
+  data_type: "int",
+  unit: "currency-USD",
+  period: "month",
+  economy: true,
+  household: true,
+};
+const CATALOG_PARAMETER = {
+  ...PARAMETER_SUMMARY,
+  values: [
+    {
+      start_date: "2025-10-01T00:00:00Z",
+      end_date: null,
+      value: 298,
+    },
+  ],
+};
+const CATALOG_VARIABLES = {
+  policyengine_version: "6.25.2",
+  catalog_format: 2,
+  variables: [
+    {
+      id: "0d1f1b55-5a2e-5b0e-8a4e-6f0e0d9b1c11",
+      name: "age",
+      label: "age",
+      entity: "person",
+      description: null,
+      data_type: "int",
+      possible_values: null,
+      default_value: 40,
+      adds: null,
+      subtracts: null,
+      is_input_variable: true,
+      hidden_input: false,
+      module_name: "household.demographic.person.age",
+      adds_parameter_path: null,
+      subtracts_parameter_path: null,
+      enum_values: null,
+      unit: null,
+      definition_period: "year",
+    },
+  ],
+  part_parameter_values: {},
+};
+const CATALOG_PARAMETERS = {
+  policyengine_version: "6.25.2",
+  catalog_format: 2,
+  parameters: [CATALOG_PARAMETER],
+  node_labels: { "gov.usda.snap": "SNAP" },
+  missing_names: ["gov.usda.snap.old_name"],
+};
+const CATALOG_DYNAMIC_PARAMETERS = {
+  policyengine_version: "6.25.2",
+  catalog_format: 2,
+  parameters: [CATALOG_PARAMETER],
+  node_labels: { "gov.simulation": "Simulation" },
+};
+const SEARCH_FILE = {
+  format: 2,
+  country_id: "us",
+  policyengine_version: "6.25.2",
+  parameters: [
+    {
+      path: PARAMETER_NAME,
+      label: PARAMETER_SUMMARY.label,
+      unit: "currency-USD",
+      description: null,
+      editable: true,
+    },
+  ],
+  other_parameters: [{ path: "gov.irs.vehicles", label: null }],
+  nodes: [{ path: "gov.usda.snap", label: "SNAP" }],
+};
+/** How many children one request for a folder asks for. */
+const CHILDREN_PAGE_SIZE = 500;
+const CATALOG_URL = `${DEFAULT_BASE_URL}/api/metadata/v2`;
+
+/** The `count` folders of `gov.abolitions` from the one at `firstIndex`. */
+function abolitionFolders(firstIndex: number, count: number) {
+  return Array.from({ length: count }, (_unused, index) => ({
+    path: `gov.abolitions.variable_${firstIndex + index}`,
+    label: `Variable ${firstIndex + index}`,
+    type: "node",
+    child_count: 1,
+    // The model explorer doesn't count parameters under gov.abolitions.
+    logical_parameter_count: 0,
+    description: null,
+    parameter: null,
+  }));
+}
+
+function childrenPage(
+  items: unknown[],
+  offset: number,
+  hasMore: boolean,
+  policyengineVersion = "6.25.2",
+) {
+  return okAnswer({
+    policyengine_version: policyengineVersion,
+    items,
+    offset,
+    limit: CHILDREN_PAGE_SIZE,
+    has_more: hasMore,
+  });
+}
+
+describe("getVariables", () => {
+  test("given a country then it reads API v2's variables through the dashboard API and resolves with the result", async () => {
+    // Given
+    fetchMock.mockResolvedValue(okAnswer(CATALOG_VARIABLES));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const variables = client.getVariables("us");
+
+    // Then
+    await expect(variables).resolves.toEqual(CATALOG_VARIABLES);
+    expect(sentRequest()).toMatchObject({
+      url: `${CATALOG_URL}/model-catalog/variables?country_id=us`,
+      method: "GET",
+    });
+  });
+
+  test("given a failed read then it throws the dashboard API's error", async () => {
+    // Given
+    const refusal = {
+      status: "error",
+      message: "The Public API did not answer in time.",
+      result: null,
+    };
+    fetchMock.mockResolvedValue(jsonAnswer(refusal, 504));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const variables = client.getVariables("us");
+
+    // Then
+    await expect(variables).rejects.toMatchObject({
+      name: "PolicyEngineApiError",
+      status: 504,
+      message: refusal.message,
+      body: refusal,
+    });
+  });
+});
+
+describe("getDynamicParameters", () => {
+  test("given a country then it reads API v2's dynamic parameters and resolves with the result", async () => {
+    // Given
+    fetchMock.mockResolvedValue(okAnswer(CATALOG_DYNAMIC_PARAMETERS));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const dynamicParameters = client.getDynamicParameters("uk");
+
+    // Then
+    await expect(dynamicParameters).resolves.toEqual(
+      CATALOG_DYNAMIC_PARAMETERS,
+    );
+    expect(sentRequest()).toMatchObject({
+      url: `${CATALOG_URL}/model-catalog/dynamic-parameters?country_id=uk`,
+      method: "GET",
+    });
+  });
+});
+
+describe("getParameters", () => {
+  test("given names then it sends each one and resolves with the parameters and the missing names", async () => {
+    // Given
+    fetchMock.mockResolvedValue(okAnswer(CATALOG_PARAMETERS));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+    const names = [
+      PARAMETER_NAME,
+      "gov.irs.credits.ctc.amount.base[0].amount",
+      "gov.usda.snap.old_name",
+    ];
+
+    // When
+    const parameters = client.getParameters("us", names);
+
+    // Then
+    await expect(parameters).resolves.toEqual(CATALOG_PARAMETERS);
+    const requestedUrl = new URL(sentRequest().url);
+    expect(`${requestedUrl.origin}${requestedUrl.pathname}`).toBe(
+      `${CATALOG_URL}/model-catalog/parameters`,
+    );
+    expect([...requestedUrl.searchParams]).toEqual([
+      ["country_id", "us"],
+      ...names.map((name) => ["name", name]),
+    ]);
+  });
+
+  test("given no names then the dashboard API's 400 is thrown", async () => {
+    // Given
+    const refusal = {
+      status: "error",
+      message: "Give the query parameter name 1 to 100 times.",
+      result: null,
+    };
+    fetchMock.mockResolvedValue(jsonAnswer(refusal, 400));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const parameters = client.getParameters("us", []);
+
+    // Then
+    await expect(parameters).rejects.toMatchObject({
+      name: "PolicyEngineApiError",
+      status: 400,
+      message: refusal.message,
+    });
+  });
+});
+
+describe("getParameterChildren", () => {
+  test("given a folder of one page then one request gives its children", async () => {
+    // Given
+    const children = [
+      {
+        path: "gov.usda.snap.max_allotment.main.CONTIGUOUS_US",
+        label: "Contiguous US",
+        type: "node",
+        child_count: 8,
+        // Its eight parameters, one for each household size, are parts of one
+        // logical parameter above it (gov.usda.snap.max_allotment.main), so it
+        // counts 1.
+        logical_parameter_count: 1,
+        description: "The USDA gives these maximum SNAP allotments.",
+        parameter: null,
+      },
+      {
+        path: PARAMETER_NAME,
+        label: "1",
+        type: "parameter",
+        child_count: null,
+        logical_parameter_count: null,
+        description: null,
+        parameter: PARAMETER_SUMMARY,
+      },
+    ];
+    fetchMock.mockResolvedValue(childrenPage(children, 0, false));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const folder = client.getParameterChildren("us", "gov.usda.snap");
+
+    // Then
+    await expect(folder).resolves.toEqual(children);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentRequest().url).toBe(
+      `${CATALOG_URL}/parameters/children?country_id=us&parent_path=gov.usda.snap&offset=0&limit=${CHILDREN_PAGE_SIZE}`,
+    );
+  });
+
+  test("given a folder of more than one page then it reads every page and resolves with one list", async () => {
+    // Given
+    const firstPage = abolitionFolders(0, CHILDREN_PAGE_SIZE);
+    const secondPage = abolitionFolders(CHILDREN_PAGE_SIZE, 2);
+    fetchMock
+      .mockResolvedValueOnce(childrenPage(firstPage, 0, true))
+      .mockResolvedValueOnce(
+        childrenPage(secondPage, CHILDREN_PAGE_SIZE, false),
+      );
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const folder = client.getParameterChildren("us", "gov.abolitions");
+
+    // Then
+    await expect(folder).resolves.toEqual([...firstPage, ...secondPage]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(
+      [0, 1].map((callIndex) =>
+        new URL(sentRequest(callIndex).url).searchParams.get("offset"),
+      ),
+    ).toEqual(["0", String(CHILDREN_PAGE_SIZE)]);
+  });
+
+  test("given a later page that fails then it throws rather than giving part of the folder", async () => {
+    // Given
+    fetchMock
+      .mockResolvedValueOnce(
+        childrenPage(abolitionFolders(0, CHILDREN_PAGE_SIZE), 0, true),
+      )
+      .mockResolvedValueOnce(firewallRateLimitAnswer());
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const folder = client.getParameterChildren("us", "gov.abolitions");
+
+    // Then
+    await expect(folder).rejects.toMatchObject({
+      name: "PolicyEngineApiError",
+      status: 429,
+    });
+  });
+
+  test("given pages of two model versions then it throws rather than mixing them in one list", async () => {
+    // Given
+    fetchMock
+      .mockResolvedValueOnce(
+        childrenPage(abolitionFolders(0, CHILDREN_PAGE_SIZE), 0, true),
+      )
+      .mockResolvedValueOnce(
+        childrenPage(
+          abolitionFolders(CHILDREN_PAGE_SIZE - 1, 2),
+          CHILDREN_PAGE_SIZE,
+          false,
+          "6.26.0",
+        ),
+      );
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const folder = client.getParameterChildren("us", "gov.abolitions");
+
+    // Then
+    await expect(folder).rejects.toMatchObject({
+      name: "PolicyEngineApiError",
+      status: 200,
+      body: null,
+      message:
+        "The dashboard API sent parts of this folder from two versions of PolicyEngine, 6.25.2 and 6.26.0. Try again in an hour.",
+    });
+  });
+
+  test("given an empty page that says there are more then it stops asking", async () => {
+    // Given
+    const firstPage = abolitionFolders(0, CHILDREN_PAGE_SIZE);
+    fetchMock
+      .mockResolvedValueOnce(childrenPage(firstPage, 0, true))
+      .mockResolvedValueOnce(childrenPage([], CHILDREN_PAGE_SIZE, true));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const folder = client.getParameterChildren("us", "gov.abolitions");
+
+    // Then
+    await expect(folder).resolves.toEqual(firstPage);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    ["no result", null],
+    [
+      "a result without its children",
+      { policyengine_version: "6.25.2", has_more: false },
+    ],
+  ])(
+    "given an answer with %s then it throws the client's own error",
+    async (_description, malformedResult) => {
+      // Given
+      fetchMock.mockResolvedValueOnce(okAnswer(malformedResult));
+      const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+      // When
+      const folder = client.getParameterChildren("us", "gov");
+
+      // Then
+      await expect(folder).rejects.toBeInstanceOf(PolicyEngineApiError);
+    },
+  );
+
+  test("given a signal then every page's request carries it", async () => {
+    // Given
+    fetchMock
+      .mockResolvedValueOnce(
+        childrenPage(abolitionFolders(0, CHILDREN_PAGE_SIZE), 0, true),
+      )
+      .mockResolvedValueOnce(childrenPage([], CHILDREN_PAGE_SIZE, false));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+    const { signal } = new AbortController();
+
+    // When
+    const folder = client.getParameterChildren("us", "gov.abolitions", {
+      signal,
+    });
+
+    // Then
+    await expect(folder).resolves.toHaveLength(CHILDREN_PAGE_SIZE);
+    expect(fetchMock.mock.calls.map(([, init]) => init?.signal)).toEqual([
+      signal,
+      signal,
+    ]);
+  });
+});
+
+describe("getParameterSearchFile", () => {
+  test("given a file of format 2 then it resolves with the file itself", async () => {
+    // Given
+    fetchMock.mockResolvedValue(jsonAnswer(SEARCH_FILE));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const searchFile = client.getParameterSearchFile("us");
+
+    // Then
+    await expect(searchFile).resolves.toEqual(SEARCH_FILE);
+    expect(sentRequest()).toMatchObject({
+      url: `${CATALOG_URL}/parameters/search-file?country_id=us`,
+      method: "GET",
+    });
+  });
+
+  test("given a file of another format then it throws an error naming both formats", async () => {
+    // Given
+    fetchMock.mockResolvedValue(jsonAnswer({ ...SEARCH_FILE, format: 3 }));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const searchFile = client.getParameterSearchFile("us");
+
+    // Then
+    await expect(searchFile).rejects.toMatchObject({
+      name: "PolicyEngineApiError",
+      status: 200,
+      body: null,
+      message:
+        "The dashboard API sent search file format 3; this client reads format 2.",
+    });
+  });
+
+  test.each([
+    [
+      "a refusal",
+      () =>
+        jsonAnswer(
+          { status: "error", message: "No catalog.", result: null },
+          503,
+        ),
+      { status: 503, message: "No catalog." },
+    ],
+    [
+      "an answer that is not a search file",
+      () => new Response("<html></html>", { status: 200 }),
+      { status: 200, message: "The dashboard API answered HTTP 200." },
+    ],
+  ])(
+    "given %s then it throws PolicyEngineApiError",
+    async (_label, answer, expectedError) => {
+      // Given
+      fetchMock.mockResolvedValue(answer());
+      const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+      // When
+      const searchFile = client.getParameterSearchFile("us");
+
+      // Then
+      await expect(searchFile).rejects.toMatchObject({
+        name: "PolicyEngineApiError",
+        ...expectedError,
+      });
+    },
+  );
+});
+
+describe("the catalog reads of one request", () => {
+  type Client = ReturnType<typeof createPolicyEngineApiClient>;
+
+  test.each<
+    [string, unknown, (client: Client, signal: AbortSignal) => unknown]
+  >([
+    [
+      "getVariables",
+      { status: "ok", result: CATALOG_VARIABLES },
+      (client, signal) => client.getVariables("us", { signal }),
+    ],
+    [
+      "getParameters",
+      { status: "ok", result: CATALOG_PARAMETERS },
+      (client, signal) =>
+        client.getParameters("us", [PARAMETER_NAME], { signal }),
+    ],
+    [
+      "getDynamicParameters",
+      { status: "ok", result: CATALOG_DYNAMIC_PARAMETERS },
+      (client, signal) => client.getDynamicParameters("us", { signal }),
+    ],
+    [
+      "getParameterSearchFile",
+      SEARCH_FILE,
+      (client, signal) => client.getParameterSearchFile("us", { signal }),
+    ],
+  ])(
+    "given a signal then %s's request carries it",
+    async (_methodName, answer, read) => {
+      // Given
+      fetchMock.mockResolvedValue(jsonAnswer(answer));
+      const client = createPolicyEngineApiClient({ fetch: fetchMock });
+      const { signal } = new AbortController();
+
+      // When
+      await read(client, signal);
+
+      // Then
+      expect(fetchMock.mock.calls[0][1]?.signal).toBe(signal);
+    },
+  );
+});
