@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { IconArrowBackUp, IconChartLine, IconChevronDown, IconPlus } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import ListChangeText from '@/components/flagship/ListChangeText';
@@ -233,6 +233,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   });
   // The year a schedule's brackets show by year; one value is the report year.
   const [scheduleTab, setScheduleTab] = useState(year);
+  // A schedule's year control, which scrolls sideways where it is wider than its place.
+  const yearControlScroller = useRef<HTMLDivElement>(null);
   // How many years the by-year grid shows: at least the default, and
   // enough to reach the latest year the draft already sets.
   const [yearSpan, setYearSpan] = useState(() => {
@@ -336,6 +338,15 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const shownYears = Math.max(YEAR_COLUMNS, Math.min(yearSpan, lastYear - year + 1));
   const moreYears = mode === 'byYear' && year + shownYears - 1 < lastYear;
   const moreYearsLabel = `Add ${Math.min(YEAR_COLUMNS, lastYear - (year + shownYears - 1))} years`;
+  const addYears = () => {
+    setYearSpan(shownYears + YEAR_COLUMNS);
+    // The years added join the year control's end: it scrolls there, so a
+    // phone's control, narrower than its years, shows them.
+    window.requestAnimationFrame(() => {
+      const scroller = yearControlScroller.current;
+      scroller?.scrollTo?.({ left: scroller.scrollWidth, behavior: 'smooth' });
+    });
+  };
   const years =
     mode === 'byYear' ? Array.from({ length: shownYears }, (_, i) => year + i) : [fromYear];
   const scheduleYear =
@@ -776,38 +787,44 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             // table a bracket per row is too wide to repeat across years.
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
               {mode === 'byYear' && (
-                <div className="tw:max-w-full tw:overflow-x-auto">
-                  {/* More years are the control's last option: a button, not a
-                      year, so moving along the years never adds any. On a
-                      phone the shell makes the options 48px tall, so the box
-                      grows with them, and the button is a fingertip tall. */}
-                  <div
-                    role="group"
-                    aria-label="Years shown"
-                    className="tw:inline-flex tw:h-7 tw:items-center tw:gap-1 tw:rounded-lg tw:bg-muted tw:pr-1 tw:max-sm:h-12"
-                  >
-                    <SegmentedControl
-                      animated
-                      value={String(scheduleYear)}
-                      onValueChange={(value) => setScheduleTab(Number(value))}
-                      options={years.map((at, index) => ({
-                        label: index === years.length - 1 ? `${at}+` : String(at),
-                        value: String(at),
-                      }))}
-                      size="xs"
-                      className="tw:[&>button]:bg-transparent"
-                    />
-                    {moreYears && (
-                      <button
-                        type="button"
-                        onClick={() => setYearSpan(shownYears + YEAR_COLUMNS)}
-                        className="tw:inline-flex tw:h-5 tw:cursor-pointer tw:items-center tw:gap-1 tw:rounded-md tw:px-2 tw:text-xs tw:font-medium tw:whitespace-nowrap tw:text-primary-700 tw:transition-colors tw:hover:bg-background tw:max-sm:h-10"
-                      >
-                        <IconPlus size={12} aria-hidden />
-                        {moreYearsLabel}
-                      </button>
-                    )}
+                // More years are a button of their own, after the control:
+                // not one of its years, so moving along the years never adds
+                // any. The years it adds join the control. On a phone the
+                // shell makes the options 48px tall, and the button with them.
+                <div
+                  className="tw:flex tw:max-w-full tw:flex-wrap tw:items-center"
+                  style={{ gap: spacing.sm }}
+                >
+                  <div ref={yearControlScroller} className="tw:max-w-full tw:overflow-x-auto">
+                    <div
+                      role="group"
+                      aria-label="Years shown"
+                      className="tw:inline-flex tw:h-7 tw:items-center tw:rounded-lg tw:bg-muted tw:max-sm:h-12"
+                    >
+                      <SegmentedControl
+                        animated
+                        value={String(scheduleYear)}
+                        onValueChange={(value) => setScheduleTab(Number(value))}
+                        options={years.map((at, index) => ({
+                          label: index === years.length - 1 ? `${at}+` : String(at),
+                          value: String(at),
+                        }))}
+                        size="xs"
+                        className="tw:[&>button]:bg-transparent"
+                      />
+                    </div>
                   </div>
+                  {moreYears && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={addYears}
+                      className="tw:h-7 tw:text-xs tw:max-sm:h-12"
+                    >
+                      <IconPlus size={12} aria-hidden />
+                      {moreYearsLabel}
+                    </Button>
+                  )}
                 </div>
               )}
               <BracketTable
@@ -846,14 +863,10 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               listDates={(at) => ({ from: `${at}-01-01`, to: FOREVER })}
             />
           )}
-          {/* A schedule offers more years in its year control, above. */}
+          {/* A schedule offers more years beside its year control, above. */}
           {moreYears && !group?.brackets && (
             <div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setYearSpan(shownYears + YEAR_COLUMNS)}
-              >
+              <Button variant="secondary" size="sm" onClick={addYears}>
                 <IconPlus size={14} />
                 {moreYearsLabel}
               </Button>
