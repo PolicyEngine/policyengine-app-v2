@@ -16,16 +16,6 @@ import {
 
 type PublishedImage = components['schemas']['PublishedImageItem'];
 
-interface PublicationPictureFieldProps {
-  countryId: string;
-  /** The saved report's ID, which is also its public page's. */
-  userReportId: string;
-  /** The page's picture, as its publication names it; null when it has none. */
-  image: PublishedImage | null;
-  /** The copy of the picture that `usePictureAddress` read; null while there is none. */
-  shownPicture: string | null;
-}
-
 const PICTURE_ALT = "The page's cover image";
 const BYTES = new Intl.NumberFormat('en-US');
 
@@ -48,7 +38,7 @@ function pictureRefusal(file: File): string | null {
  * picture shows until the new one is read. Null when the page has none, or
  * it can't be read.
  */
-export function usePictureAddress(countryId: string, userReportId: string, sha256: string | null) {
+function usePictureAddress(countryId: string, userReportId: string, sha256: string | null) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -88,25 +78,68 @@ export function usePictureAddress(countryId: string, userReportId: string, sha25
   return objectUrl;
 }
 
+/** An object URL for a file the author chose, revoked once another replaces it, and on unmount. */
+function useFileAddress(file: File | null) {
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (file === null) {
+      setObjectUrl(null);
+      return undefined;
+    }
+    const address = URL.createObjectURL(file);
+    setObjectUrl(address);
+    return () => URL.revokeObjectURL(address);
+  }, [file]);
+  return objectUrl;
+}
+
+/** A change to the page's picture: a file to upload, or null to remove it. */
+interface PictureChange {
+  picture: File | null;
+  /** Sent right after the page's first publication, with the file chosen before it. */
+  afterPublishing: boolean;
+}
+
+/** The page's cover image as `PublicationPictureField` shows it, and its means to change it. */
+export interface CoverImage {
+  /** Whether the page is published, so that a chosen picture is uploaded at once. */
+  published: boolean;
+  /** The picture to show: the one chosen before publishing, or the page's own copy; null for none. */
+  shownPicture: string | null;
+  /** Whether there is a picture to remove. */
+  hasPicture: boolean;
+  /** What is being sent to API v2, if anything. */
+  sending: 'upload' | 'removal' | null;
+  /** Why the last choice or change failed; null when it didn't. */
+  refusal: string | null;
+  /** What the last change did, for screen readers and the eye. */
+  status: string | null;
+  choose: (file: File) => void;
+  remove: () => void;
+}
+
 /**
- * The public page's cover image (Anthony's "Cover image" section of
- * 2026-12-22), which shows at the top of the page, on its card on the
- * research page and when the page is shared: the current one, and the means
- * to upload another from a file or remove it. Each change is saved at once.
+ * The page's cover image, for the author's page, which holds it so that it
+ * outlives the "Cover image" section closing or the full preview, while a
+ * request is out. Before the page's first publication API v2 has nowhere to
+ * keep a picture, so a chosen one is kept here, shown, and uploaded by
+ * `uploadChosen` once "Publish" has succeeded.
  */
-export default function PublicationPictureField({
-  countryId,
-  userReportId,
-  image,
-  shownPicture,
-}: PublicationPictureFieldProps) {
+export function useCoverImage(
+  countryId: string,
+  userReportId: string,
+  image: PublishedImage | null,
+  published: boolean
+) {
   const client = useV2ReportClient();
   const queryClient = useQueryClient();
-  const fileInput = useRef<HTMLInputElement>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<File | null>(null);
+  const chosenAddress = useFileAddress(chosen);
+  const pageAddress = usePictureAddress(countryId, userReportId, image?.sha256 ?? null);
 
   const change = useMutation({
-    mutationFn: async (picture: File | null) => {
+    mutationFn: async ({ picture }: PictureChange) => {
       if (picture === null) {
         await removePublicationImage(client, countryId, userReportId);
       } else {
@@ -114,32 +147,122 @@ export default function PublicationPictureField({
       }
     },
     onMutate: () => setRefusal(null),
-    onError: (error) => setRefusal(error instanceof Error ? error.message : String(error)),
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: publicationKeys.one(countryId, userReportId) }),
+    onError: (error, { afterPublishing }) => {
+      const message = error instanceof Error ? error.message : String(error);
+      setRefusal(
+        afterPublishing
+          ? `The page is published, but its image wasn't uploaded. ${message}`
+          : message
+      );
+    },
+    onSettled: (_result, _error, { afterPublishing }) => {
+      if (afterPublishing) {
+        setChosen(null);
+      }
+      return queryClient.invalidateQueries({
+        queryKey: publicationKeys.one(countryId, userReportId),
+      });
+    },
   });
+  const sending = change.isPending
+    ? change.variables.picture === null
+      ? ('removal' as const)
+      : ('upload' as const)
+    : null;
 
-  const choose = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // So that choosing the same file again still counts as a choice.
-    event.target.value = '';
-    if (!file) {
+  const choose = (file: File) => {
+    if (sending) {
       return;
     }
     const reason = pictureRefusal(file);
+    change.reset();
+    setRefusal(reason);
     if (reason !== null) {
-      change.reset();
-      setRefusal(reason);
       return;
     }
-    change.mutate(file);
+    if (published) {
+      change.mutate({ picture: file, afterPublishing: false });
+    } else {
+      setChosen(file);
+    }
+  };
+  const remove = () => {
+    if (sending) {
+      return;
+    }
+    change.reset();
+    setRefusal(null);
+    if (published) {
+      change.mutate({ picture: null, afterPublishing: false });
+    } else {
+      setChosen(null);
+    }
+  };
+  /** Uploads the picture chosen before the page's first publication, if any. */
+  const uploadChosen = () => {
+    if (chosen !== null) {
+      change.mutate({ picture: chosen, afterPublishing: true });
+    }
+  };
+
+  const status = change.isSuccess
+    ? change.variables.picture === null
+      ? 'The image is removed.'
+      : 'The image is uploaded.'
+    : !published && chosen !== null
+      ? 'The image is uploaded when you publish the page.'
+      : null;
+
+  const coverImage: CoverImage = {
+    published,
+    shownPicture: chosen !== null ? chosenAddress : pageAddress,
+    hasPicture: chosen !== null || (published && image !== null),
+    sending,
+    refusal,
+    status,
+    choose,
+    remove,
+  };
+  return { coverImage, uploadChosen };
+}
+
+/**
+ * The public page's cover image (Anthony's "Cover image" section of
+ * 2026-12-22), which shows at the top of the page: the current one, and the
+ * means to upload another from a file or remove it. Once the page is
+ * published each change is saved at once; before, the chosen file waits for
+ * "Publish". Its buttons stay focusable while a request is out, marked
+ * unavailable, so that the focus has somewhere to stay.
+ */
+export default function PublicationPictureField({ coverImage }: { coverImage: CoverImage }) {
+  const { shownPicture, hasPicture, sending, refusal, status, choose, remove } = coverImage;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const uploadButton = useRef<HTMLButtonElement>(null);
+  const hadPicture = useRef(hasPicture);
+  useEffect(() => {
+    // "Remove" goes with the picture: the focus goes to "Upload an image",
+    // if it went with it.
+    const focusLost = document.activeElement === null || document.activeElement === document.body;
+    if (hadPicture.current && !hasPicture && focusLost) {
+      uploadButton.current?.focus({ preventScroll: true });
+    }
+    hadPicture.current = hasPicture;
+  }, [hasPicture]);
+
+  const chooseFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // So that choosing the same file again still counts as a choice.
+    event.target.value = '';
+    if (file) {
+      choose(file);
+    }
   };
 
   return (
     <PublicationField
       label="Image"
       error={refusal}
-      hint="A PNG, JPEG or WebP of up to 1 MB. It shows at the top of the page, on its card on the research page, and when the page is shared."
+      hint="A PNG, JPEG or WebP of up to 1 MB. It shows at the top of the page."
     >
       {(field) => (
         <Stack gap="xs">
@@ -153,8 +276,8 @@ export default function PublicationPictureField({
             className="tw:sr-only"
             tabIndex={-1}
             aria-hidden
-            disabled={change.isPending}
-            onChange={choose}
+            disabled={sending !== null}
+            onChange={chooseFile}
           />
           {shownPicture && (
             <img
@@ -166,31 +289,37 @@ export default function PublicationPictureField({
           )}
           <Group gap="sm">
             <Button
+              ref={uploadButton}
               type="button"
               variant="outline"
               size="sm"
-              disabled={change.isPending}
+              aria-disabled={sending !== null}
+              className="tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
               aria-describedby={field['aria-describedby']}
-              onClick={() => fileInput.current?.click()}
+              onClick={() => {
+                if (sending === null) {
+                  fileInput.current?.click();
+                }
+              }}
             >
-              {change.isPending && change.variables !== null ? 'Uploading…' : 'Upload an image'}
+              {sending === 'upload' ? 'Uploading…' : 'Upload an image'}
             </Button>
-            {image && (
+            {hasPicture && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={change.isPending}
-                onClick={() => change.mutate(null)}
+                aria-disabled={sending !== null}
+                className="tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
+                onClick={remove}
               >
-                {change.isPending && change.variables === null ? 'Removing…' : 'Remove'}
+                {sending === 'removal' ? 'Removing…' : 'Remove'}
               </Button>
             )}
           </Group>
           {/* Always present, so that screen readers announce a change of text. */}
           <Text role="status" size="xs" style={{ margin: 0, color: colors.text.secondary }}>
-            {change.isSuccess &&
-              (change.variables === null ? 'The image is removed.' : 'The image is uploaded.')}
+            {status}
           </Text>
         </Stack>
       )}
