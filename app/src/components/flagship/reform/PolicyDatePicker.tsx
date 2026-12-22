@@ -46,9 +46,23 @@ const MONTHS = Array.from({ length: 12 }, (_, month) => dayjs().month(month).for
 export const formatPolicyDate = (value: string, countryId: string = 'us') =>
   value === FOREVER ? 'No end date' : dayLabel(value, countryId);
 
+/**
+ * The month and year menus draw their own downward arrow, like the month
+ * arrows beside them, in place of the browser's. The words start 4px inside
+ * the border. The arrow's ink fills the middle of its 16px box, leaving about
+ * 3px either side, so the box sits 2px from the menu's outer edge: its ink is
+ * then about as far from the menu's right end as the words are from its left.
+ * The menu's right padding keeps the longest month clear of the arrow.
+ */
+const MENU_ARROW_EDGE = 2;
+const MENU_ARROW_ROOM = 20;
+
 const selectStyle: React.CSSProperties = {
+  width: '100%',
   height: 28,
-  padding: `0 ${spacing.xs}`,
+  padding: `0 ${MENU_ARROW_ROOM}px 0 ${spacing.xs}`,
+  appearance: 'none',
+  cursor: 'pointer',
   border: `1px solid ${colors.border.light}`,
   borderRadius: spacing.radius.element,
   background: colors.background.primary,
@@ -57,6 +71,28 @@ const selectStyle: React.CSSProperties = {
   fontFamily: typography.fontFamily.primary,
   color: colors.text.primary,
 };
+
+const menuArrow: React.CSSProperties = {
+  position: 'absolute',
+  top: '50%',
+  right: MENU_ARROW_EDGE,
+  transform: 'translateY(-50%)',
+  color: colors.text.secondary,
+  pointerEvents: 'none',
+};
+
+/** A month or year menu with its arrow; `grow` lets it take the row's spare width. */
+function MenuWithArrow({
+  grow = false,
+  ...menu
+}: React.SelectHTMLAttributes<HTMLSelectElement> & { grow?: boolean }) {
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex', flex: grow ? 1 : undefined }}>
+      <select {...menu} style={selectStyle} />
+      <IconChevronDown size={16} aria-hidden style={menuArrow} />
+    </span>
+  );
+}
 
 const navButton: React.CSSProperties = {
   display: 'inline-flex',
@@ -169,30 +205,29 @@ export default function PolicyDatePicker({
           >
             <IconChevronLeft size={16} />
           </button>
-          <select
+          <MenuWithArrow
+            grow
             aria-label="Month"
             value={view.month()}
             onChange={(event) => setView((current) => current.month(Number(event.target.value)))}
-            style={{ ...selectStyle, flex: 1 }}
           >
             {MONTHS.map((name, month) => (
               <option key={name} value={month}>
                 {name}
               </option>
             ))}
-          </select>
-          <select
+          </MenuWithArrow>
+          <MenuWithArrow
             aria-label="Year"
             value={view.year()}
             onChange={(event) => setView((current) => current.year(Number(event.target.value)))}
-            style={selectStyle}
           >
             {years.map((year) => (
               <option key={year} value={year}>
                 {year}
               </option>
             ))}
-          </select>
+          </MenuWithArrow>
           <button
             type="button"
             aria-label="Next month"

@@ -274,8 +274,9 @@ export default function AddParameterBar({
 
       {browseOpen && (
         <div
-          // On a phone the close button is a fingertip tall: the tree starts under it.
-          className="tw:p-lg tw:max-sm:pt-4xl"
+          // The tree starts under the close button, so the button sits on the
+          // panel and not over the corner of the tree's top-right card.
+          className="tw:p-lg tw:pt-4xl"
           style={{
             ...(inTable
               ? { position: 'relative' as const }

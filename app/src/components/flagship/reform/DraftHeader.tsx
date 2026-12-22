@@ -1,11 +1,5 @@
 import { useState } from 'react';
-import {
-  IconCalendarEvent,
-  IconChartBar,
-  IconChevronDown,
-  IconPencil,
-  IconPlus,
-} from '@tabler/icons-react';
+import { IconCalendarEvent, IconChartBar, IconChevronDown, IconPencil } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { ReformNotFoundError } from '@/api/reformStore';
@@ -631,22 +625,22 @@ export function DraftRunBar({
           {/* On API v2 the run's model assumptions have their own panel, under the reform. */}
           {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
             // Boxed like the year, population and comparison pickers beside
-            // it, with their icon first, and an information icon in the box
-            // that says what model assumptions are, as "Include contributed"
-            // has. On a phone, where half a row is narrow, its words may wrap,
-            // and the box keeps little padding on its right and around the icon.
+            // it, its words set like their values, and an information icon in
+            // the box that says what model assumptions are, as "Include
+            // contributed" has. On a phone, where half a row is narrow, its
+            // words may wrap, and the box keeps little padding on its right
+            // and around the icon.
             <div className="tw:flex tw:h-11 tw:items-center tw:gap-xs tw:rounded-md tw:border tw:border-input tw:bg-white tw:pr-3 tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-w-0 tw:max-sm:gap-0.5 tw:max-sm:pr-xs">
               <button
                 type="button"
                 onClick={onAddAssumptions}
                 className="tw:flex tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:items-center tw:rounded-md tw:border-none tw:bg-transparent tw:pl-3 tw:text-sm tw:whitespace-nowrap tw:max-sm:whitespace-normal tw:max-sm:text-left tw:max-sm:leading-tight"
                 style={{
-                  gap: spacing.xs,
                   fontFamily: typography.fontFamily.primary,
-                  color: colors.text.secondary,
+                  fontWeight: typography.fontWeight.medium,
+                  color: colors.text.primary,
                 }}
               >
-                <IconPlus size={16} aria-hidden className="tw:shrink-0" />
                 Add model assumptions
               </button>
               <InfoIconButton explanation={MODEL_ASSUMPTIONS_EXPLANATION} tooltipMaxWidth={260} />
@@ -657,8 +651,17 @@ export function DraftRunBar({
           className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
           style={{ gap: spacing.sm }}
         >
-          {/* On a phone, boxed like Save beside it; wider, a text button. */}
-          <Button variant={phone ? 'outline' : 'ghost'} onClick={() => clearDraftReform()}>
+          {/* On a phone, outlined in the primary colour on the bar's own
+              background, as Mantine's outline buttons are; wider, a text button. */}
+          <Button
+            variant={phone ? 'outline' : 'ghost'}
+            className={
+              phone
+                ? 'tw:border-primary tw:bg-transparent tw:text-primary tw:shadow-none tw:hover:bg-primary-50 tw:hover:text-primary'
+                : undefined
+            }
+            onClick={() => clearDraftReform()}
+          >
             Discard
           </Button>
           <Button
