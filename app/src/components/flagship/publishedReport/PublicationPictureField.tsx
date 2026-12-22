@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type RefObject } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { flushSync } from 'react-dom';
 import type { components } from '@/api/publicApi/schema';
 import { removePublicationImage, uploadPublicationImage } from '@/api/v2PublicationImages';
 import { publicationKeys } from '@/api/v2Publications';
@@ -96,8 +97,6 @@ function useFileAddress(file: File | null) {
 /** A change to the page's picture: a file to upload, or null to remove it. */
 interface PictureChange {
   picture: File | null;
-  /** Sent right after the page's first publication, with the file chosen before it. */
-  afterPublishing: boolean;
 }
 
 /** The page's cover image as `PublicationPictureField` shows it, and its means to change it. */
@@ -112,10 +111,10 @@ export interface CoverImage {
   refusal: string | null;
   /** What the last change did, for screen readers and the eye. */
   status: string | null;
-  /** Whether the last change removed the picture. */
-  removed: boolean;
   /** Whether a picture chosen before publishing waits for "Publish", and leaving would lose it. */
   waiting: boolean;
+  /** "Upload an image", which takes the focus when what had it goes. */
+  uploadButton: RefObject<HTMLButtonElement | null>;
   choose: (file: File) => void;
   remove: () => void;
 }
@@ -158,6 +157,11 @@ export function useCoverImage({
       setChosenUploaded(false);
     }
   }, [chosenUploaded, pageAddress]);
+  const uploadButton = useRef<HTMLButtonElement>(null);
+  const forgetChosen = () => {
+    setChosen(null);
+    setChosenUploaded(false);
+  };
 
   const change = useMutation({
     mutationFn: async ({ picture }: PictureChange) => {
@@ -168,33 +172,25 @@ export function useCoverImage({
       }
     },
     onMutate: () => setRefusal(null),
-    // TanStack Query gives a request that is out the options of each new
-    // render, so these see the page as it is when the request ends.
-    onSuccess: (_result, { afterPublishing }) => {
-      if (afterPublishing) {
-        setChosenUploaded(true);
-      }
-    },
-    onError: (error, { afterPublishing }) => {
-      const message = error instanceof Error ? error.message : String(error);
-      setRefusal(
-        afterPublishing
-          ? `The page is published, but its image wasn't uploaded. ${message}`
-          : message
-      );
-      if (afterPublishing) {
-        setChosen(null);
-        onRefusedAfterPublishing();
-      }
-    },
     onSettled: () =>
       queryClient.invalidateQueries({
         queryKey: publicationKeys.one(countryId, userReportId),
       }),
   });
+  const refuse = (error: Error) => setRefusal(error.message);
+  /**
+   * Sends a change. What it says when it ends is given to this call, not to
+   * `useMutation`: TanStack Query calls a call's own callbacks only while
+   * the page still follows its request, so a request that a take-down
+   * forgot (`reset`) says nothing when it ends.
+   */
+  const send = (
+    picture: File | null,
+    callbacks: { onSuccess?: () => void; onError: (error: Error) => void }
+  ) => change.mutate({ picture }, callbacks);
 
   // Taken down, the page loses its picture with it: what was said of the
-  // last change no longer holds.
+  // last change no longer holds, and a request that is out is forgotten.
   const wasPublished = useRef(published);
   const { reset: forgetChange } = change;
   useEffect(() => {
@@ -223,7 +219,8 @@ export function useCoverImage({
       return;
     }
     if (published) {
-      change.mutate({ picture: file, afterPublishing: false });
+      // The page's copy of the new picture replaces any picture still shown in its place.
+      send(file, { onSuccess: forgetChosen, onError: refuse });
     } else {
       setChosen(file);
     }
@@ -235,16 +232,32 @@ export function useCoverImage({
     change.reset();
     setRefusal(null);
     if (published) {
-      change.mutate({ picture: null, afterPublishing: false });
+      send(null, { onSuccess: forgetChosen, onError: refuse });
     } else {
       setChosen(null);
     }
   };
   /** Uploads the picture chosen before the page's first publication, if any. */
   const uploadChosen = () => {
-    if (chosen !== null) {
-      change.mutate({ picture: chosen, afterPublishing: true });
+    if (chosen === null) {
+      return;
     }
+    send(chosen, {
+      onSuccess: () => setChosenUploaded(true),
+      onError: (error) => {
+        // Its message is in the "Cover image" section, which may be closed
+        // or hidden: the page shows it, and the focus goes beside it if the
+        // view it was in went.
+        flushSync(() => {
+          setRefusal(`The page is published, but its image wasn't uploaded. ${error.message}`);
+          setChosen(null);
+          onRefusedAfterPublishing();
+        });
+        if (document.activeElement === null || document.activeElement === document.body) {
+          uploadButton.current?.focus();
+        }
+      },
+    });
   };
 
   const status = change.isSuccess
@@ -261,8 +274,8 @@ export function useCoverImage({
     sending,
     refusal,
     status,
-    removed: change.isSuccess && change.variables.picture === null,
     waiting: !published && chosen !== null,
+    uploadButton,
     choose,
     remove,
   };
@@ -278,20 +291,29 @@ export function useCoverImage({
  * unavailable, so that the focus has somewhere to stay.
  */
 export default function PublicationPictureField({ coverImage }: { coverImage: CoverImage }) {
-  const { shownPicture, hasPicture, sending, refusal, status, removed, choose, remove } =
+  const { shownPicture, hasPicture, sending, refusal, status, uploadButton, choose, remove } =
     coverImage;
   const fileInput = useRef<HTMLInputElement>(null);
-  const uploadButton = useRef<HTMLButtonElement>(null);
   const hadPicture = useRef(hasPicture);
+  // Whether the author asked for the picture to go, until it goes or the request is refused.
+  const removalAsked = useRef(false);
   useEffect(() => {
     // "Remove" goes with the picture it removed: the focus goes to "Upload
     // an image", if it went with it.
     const focusLost = document.activeElement === null || document.activeElement === document.body;
-    if (hadPicture.current && !hasPicture && removed && focusLost) {
+    if (hadPicture.current && !hasPicture && removalAsked.current && focusLost) {
       uploadButton.current?.focus({ preventScroll: true });
     }
+    if (hadPicture.current !== hasPicture) {
+      removalAsked.current = false;
+    }
     hadPicture.current = hasPicture;
-  }, [hasPicture, removed]);
+  }, [hasPicture, uploadButton]);
+  useEffect(() => {
+    if (refusal !== null) {
+      removalAsked.current = false;
+    }
+  }, [refusal]);
 
   const chooseFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -355,7 +377,12 @@ export default function PublicationPictureField({ coverImage }: { coverImage: Co
                 size="sm"
                 aria-disabled={sending !== null}
                 className="tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
-                onClick={remove}
+                onClick={() => {
+                  if (sending === null) {
+                    removalAsked.current = true;
+                  }
+                  remove();
+                }}
               >
                 {sending === 'removal' ? 'Removing…' : 'Remove'}
               </Button>

@@ -252,7 +252,7 @@ export default function PublicationEditor({
     userReportId,
     image: publication?.image ?? null,
     published: !!publication,
-    // Its message is in the "Cover image" section, which may be closed or hidden.
+    // Its refusal is in the "Cover image" section, which may be closed or hidden.
     onRefusedAfterPublishing: () => {
       setFullPreview(false);
       setSettingsShown(true);

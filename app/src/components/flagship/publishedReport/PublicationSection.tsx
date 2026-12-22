@@ -40,7 +40,9 @@ export default function PublicationSection({
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openFromPage ?? ownOpen;
   const toggle = () => {
-    setOwnOpen(!open);
+    if (openFromPage === undefined) {
+      setOwnOpen(!open);
+    }
     onOpenChange?.(!open);
   };
   const Chevron = open ? IconChevronDown : IconChevronRight;
