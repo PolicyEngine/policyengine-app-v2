@@ -401,4 +401,91 @@ describe('PublishReportPage: the picture', () => {
       expect(coverImage().getByRole('status')).toHaveTextContent('The image is uploaded.')
     );
   });
+
+  test("given a picture chosen before publishing then, once uploaded, it stays shown until the page's copy is read", async () => {
+    let endPictureRead = () => {};
+    const pictureReadHeldUntil = new Promise<void>((resolve) => {
+      endPictureRead = resolve;
+    });
+    const api = stubAuthorsApiWithPictures({
+      handlers: {
+        [PUBLIC_PICTURE_PATH]: async () => {
+          await pictureReadHeldUntil;
+          const image = api.stored.publication?.image;
+          return image
+            ? new Response(new Uint8Array(FIRST_PICTURE), {
+                headers: { 'Content-Type': image.media_type },
+              })
+            : jsonResponse(v2ErrorBody('Not found'), 404);
+        },
+      },
+    });
+    renderForAuthor(
+      <PublishReportPage
+        userReportId={OWN_REPORT_ID}
+        authors={AUTHORS}
+        takenSlugs={[POST_ADDRESS]}
+      />
+    );
+    await screen.findByLabelText('Title');
+    await userEvent.click(screen.getByRole('button', { name: 'Cover image' }));
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+    await writeWhatIsNeeded();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await waitFor(() => expect(api.uploads).toHaveLength(1));
+    expect(await coverImage().findByText('The image is uploaded.')).toBeInTheDocument();
+
+    // The chosen file still shows, with "Remove", while the page's copy is read.
+    expect(shownPicture()).toHaveAttribute('src', 'blob:picture-1');
+    expect(previewPictures('blob:picture-1')).toHaveLength(1);
+    expect(coverImage().getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+    endPictureRead();
+    await waitFor(() => expect(shownPicture()).toHaveAttribute('src', 'blob:picture-2'));
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:picture-1'));
+  });
+
+  test('given a picture uploaded, then the page taken down, then the field no longer says it is uploaded', async () => {
+    await openForm({ publication: publicationItem() });
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+    await waitFor(() =>
+      expect(coverImage().getByRole('status')).toHaveTextContent('The image is uploaded.')
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Take down the page' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Take down the page' }));
+
+    expect(await screen.findByText('The public page is taken down.')).toBeInTheDocument();
+    expect(coverImage().getByRole('status')).toBeEmptyDOMElement();
+    expect(coverImage().queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('given a picture chosen before publishing, the section closed, and the upload then refused, then the section opens on the refusal', async () => {
+    const message = 'The image must be a PNG, JPEG or WebP';
+    await openForm({
+      answers: { [`PUT ${PICTURE_PATH}`]: () => jsonResponse(v2ErrorBody(message), 415) },
+    });
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+    await userEvent.click(screen.getByRole('button', { name: 'Cover image' }));
+    await writeWhatIsNeeded();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+
+    expect(await coverImage().findByRole('alert')).toHaveTextContent(
+      `The page is published, but its image wasn't uploaded. ${message}`
+    );
+    expect(screen.getByRole('button', { name: 'Cover image' })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+  });
+
+  test('given a picture chosen before publishing then leaving asks first, as it would lose it', async () => {
+    await openForm();
+    await choose(pictureFile('chart.png', 'image/png', FIRST_PICTURE));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the report' }));
+
+    expect(screen.getByRole('dialog', { name: 'Leave without saving?' })).toBeInTheDocument();
+  });
 });
