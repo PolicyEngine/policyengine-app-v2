@@ -411,6 +411,25 @@ describe('DraftTable', () => {
       ]);
     });
 
+    test("then a bracket's name heads its fields until the table is 800px wide, and leads its first field only from there, where the name column holds it (review round 4)", () => {
+      // Given
+      addDraftProvision('us', PHASE_IN);
+
+      // When
+      render(<TableHarness />);
+
+      // Then: the heading above the fields, then the name in each field's row
+      const [heading, ...inRows] = screen.getAllByText('Bracket 2');
+      expect(heading).toHaveClass('tw:@min-[800px]:hidden');
+      expect(heading.className).not.toContain('640px');
+      expect(inRows.length).toBeGreaterThan(0);
+      for (const name of inRows) {
+        expect(name).toHaveClass('tw:hidden', 'tw:@min-[800px]:block');
+      }
+      expect(fieldRow(SECOND_THRESHOLD_PATH)).toHaveClass('tw:@min-[800px]:border-t');
+      expect(fieldRow(SECOND_THRESHOLD_PATH).className).not.toContain('640px]:border-t');
+    });
+
     test('then a value typed into a bracket field the reform leaves out adds it from the report year, tinted and dated, and the count follows', () => {
       // Given
       addDraftProvision('us', PHASE_IN);
@@ -1039,6 +1058,75 @@ describe('DraftTable', () => {
     unmount();
     render(<TableHarness />);
     expect(box()).toBeNull();
+  });
+
+  describe('given a date parameter in the table', () => {
+    const CUTOFF_PATH = 'gov.example.pension_age_cutoff';
+    const seedCutoff = () => {
+      seedMetadata({
+        countryId: 'us',
+        parameters: {
+          ...DEDUCTION_PARAMETERS,
+          [CUTOFF_PATH]: {
+            parameter: CUTOFF_PATH,
+            label: 'Pension-age cutoff',
+            type: 'parameter',
+            unit: 'date',
+            economy: true,
+            household: true,
+            values: { '2020-01-01': 20210401 },
+          },
+        },
+        regions: [],
+        firstYear: 2025,
+        lastYear: 2027,
+      });
+      addDraftProvision('us', {
+        path: CUTOFF_PATH,
+        breadcrumb: 'Example → Pension-age cutoff',
+        unit: 'date',
+        baselineValue: 20210401,
+        value: 20210401,
+      });
+    };
+    const dateBox = () =>
+      document.querySelector(`[data-path="${CUTOFF_PATH}"] [data-slot="date-picker"]`);
+
+    test('then a click inside the calendar its closed row opened leaves the row closed and the calendar open (review round 4)', async () => {
+      // Given
+      seedCutoff();
+      const user = userEvent.setup();
+      render(<TableHarness />);
+      await user.click(dateBox()!);
+      const calendar = await screen.findByRole('dialog');
+
+      // When: on the calendar itself, not one of its buttons
+      await user.click(calendar);
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Open Pension-age cutoff' })).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    test('then a pick that lands on it focuses its date box, and is used, so the table drawn again leaves the row closed (review round 4)', () => {
+      // Given
+      seedCutoff();
+      const { unmount } = render(<TableHarness />);
+
+      // When
+      act(() => focusProvision(CUTOFF_PATH));
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Close Pension-age cutoff' })).toBeInTheDocument();
+      expect(dateBox()).toHaveFocus();
+
+      // When: Build opened again
+      unmount();
+      render(<TableHarness />);
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Open Pension-age cutoff' })).toBeInTheDocument();
+    });
   });
 
   test('given a date parameter opened then current law in its details is written as a date', async () => {

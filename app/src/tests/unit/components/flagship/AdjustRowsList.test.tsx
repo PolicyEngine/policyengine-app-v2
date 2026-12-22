@@ -411,6 +411,36 @@ describe("Adjust panel rows in Build's columns", () => {
     );
   }
 
+  test("given a change the report set from a later year then Effective gives that year, as Build does, until the value is edited here, from the report's year (review round 4)", async () => {
+    // Given: a 2026 report whose reform raises an amount from 2028
+    const FROM_2028: RunReportProvision = {
+      path: 'gov.example.amount',
+      breadcrumb: 'Example → Amount',
+      unit: 'currency-USD',
+      baselineValue: 2000,
+      value: 2500,
+      intervals: [{ startDate: '2028-01-01', endDate: '2100-12-31', value: 2500 }],
+    };
+    const user = userEvent.setup();
+
+    // When
+    render(<ColumnsHarness provision={FROM_2028} />);
+
+    // Then
+    expect(screen.getByText('from 2028')).toBeInTheDocument();
+    expect(screen.queryByText('from 2026')).not.toBeInTheDocument();
+
+    // When: edited here
+    const box = screen.getByLabelText(/^New value for /);
+    await user.clear(box);
+    await user.type(box, '3000');
+    await user.tab();
+
+    // Then
+    expect(screen.getByText('from 2026')).toBeInTheDocument();
+    expect(screen.queryByText('from 2028')).not.toBeInTheDocument();
+  });
+
   test('given a list then it keeps its own row, with no column headings or Effective chip', () => {
     // When
     render(<ColumnsHarness provision={NO_BBCE} />);
