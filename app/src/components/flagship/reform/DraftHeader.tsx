@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   IconCalendarEvent,
   IconChartBar,
   IconChevronDown,
-  IconInfoCircle,
   IconPencil,
   IconPlus,
 } from '@tabler/icons-react';
@@ -343,6 +342,7 @@ export function DraftRunBar({
 }) {
   const nav = useAppNavigate();
   const queryClient = useQueryClient();
+  const assumptionsExplanationId = useId();
   const runReport = useRunFlagshipReport();
   const reformStore = useReformStore();
   const saveDynamics = useSaveDynamics();
@@ -630,38 +630,35 @@ export function DraftRunBar({
           />
           {/* On API v2 the run's model assumptions have their own panel, under the reform. */}
           {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
-            <span className="tw:inline-flex tw:items-center" style={{ gap: spacing.xs }}>
-              <button
-                type="button"
-                onClick={onAddAssumptions}
-                // Boxed like the year, population and comparison pickers beside it.
-                // On a phone, where half a row is narrow, its words may wrap.
-                className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-w-0 tw:max-sm:flex-1 tw:max-sm:whitespace-normal tw:max-sm:text-left tw:max-sm:leading-tight"
-                style={{
-                  gap: spacing.xs,
-                  fontFamily: typography.fontFamily.primary,
-                  color: colors.text.secondary,
-                }}
-              >
-                Add model assumptions
-                <IconPlus size={16} aria-hidden className="tw:shrink-0" />
-              </button>
+            // The button says what model assumptions are itself: on hover, and to screen readers.
+            <>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    aria-label={MODEL_ASSUMPTIONS_EXPLANATION}
-                    className="tw:inline-flex tw:shrink-0 tw:cursor-help tw:items-center tw:justify-center tw:rounded-full tw:text-gray-500 tw:hover:text-primary-700 tw:max-sm:size-10"
-                    style={{ padding: 0, border: 'none', background: 'transparent' }}
+                    onClick={onAddAssumptions}
+                    aria-describedby={assumptionsExplanationId}
+                    // Boxed like the year, population and comparison pickers beside it.
+                    // On a phone, where half a row is narrow, its words may wrap.
+                    className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-w-0 tw:max-sm:justify-between tw:max-sm:whitespace-normal tw:max-sm:text-left tw:max-sm:leading-tight"
+                    style={{
+                      gap: spacing.xs,
+                      fontFamily: typography.fontFamily.primary,
+                      color: colors.text.secondary,
+                    }}
                   >
-                    <IconInfoCircle size={16} aria-hidden />
+                    Add model assumptions
+                    <IconPlus size={16} aria-hidden className="tw:shrink-0" />
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="top" style={{ maxWidth: 260 }}>
                   {MODEL_ASSUMPTIONS_EXPLANATION}
                 </TooltipContent>
               </Tooltip>
-            </span>
+              <span id={assumptionsExplanationId} className="tw:sr-only">
+                {MODEL_ASSUMPTIONS_EXPLANATION}
+              </span>
+            </>
           )}
         </div>
         <div

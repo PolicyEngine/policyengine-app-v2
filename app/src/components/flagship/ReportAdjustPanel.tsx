@@ -476,21 +476,18 @@ function AdjustPanel({
             borderBottom: `1px solid ${colors.border.light}`,
           }}
         >
-          <button
+          {/* Secondary: Recompute, below, is the panel's main action. */}
+          <Button
             type="button"
+            variant="secondary"
             onClick={addAssumptionsInBuild}
             disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
-            // Boxed like the population and years pickers, the panel's width.
-            className="tw:flex tw:h-11 tw:w-full tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
-            style={{
-              gap: spacing.xs,
-              fontFamily: typography.fontFamily.primary,
-              color: colors.text.primary,
-            }}
+            // As tall as the panel's boxes, the panel's width.
+            className="tw:h-11 tw:w-full"
           >
             Add model assumptions
             <IconPlus size={16} aria-hidden />
-          </button>
+          </Button>
         </div>
       )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
