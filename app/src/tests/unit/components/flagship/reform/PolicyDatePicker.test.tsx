@@ -145,4 +145,28 @@ describe('PolicyDatePicker', () => {
     expect(preset).toHaveClass('tw:border-border-light', 'tw:hover:border-primary-500');
     expect(preset.style.borderColor).toBe('');
   });
+
+  test("given the month and year menus then each has a downward arrow drawn like the month arrows beside them, in place of the browser's own (visual review)", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'From: Jan 1, 2026' }));
+
+    // Then
+    const sideArrow = screen.getByRole('button', { name: 'Next month' }).querySelector('svg')!;
+    for (const name of ['Month', 'Year']) {
+      const menu = screen.getByLabelText(name);
+      expect(menu).toHaveStyle({ appearance: 'none' });
+      const arrow = menu.parentElement!.querySelector('svg.tabler-icon-chevron-down');
+      expect(arrow).not.toBeNull();
+      expect(arrow).toHaveAttribute('aria-hidden', 'true');
+      expect(arrow).toHaveAttribute('width', sideArrow.getAttribute('width'));
+      expect(arrow).toHaveAttribute('stroke-width', sideArrow.getAttribute('stroke-width'));
+      // The month arrows take their colour from their buttons.
+      expect((arrow as SVGElement).style.color).toBe(sideArrow.parentElement!.style.color);
+      expect((arrow as SVGElement).style.color).not.toBe('');
+    }
+  });
 });

@@ -1237,15 +1237,23 @@ describe('DraftHeader', () => {
       vi.mocked(window.matchMedia).mockImplementation(setupMatchMedia!);
     });
 
-    test('given a phone then Discard is an outline button, boxed like Save beside it (visual review)', () => {
+    test("given a phone then Discard is outlined in the primary colour on the bar's own background, as Mantine's outline buttons are (visual review)", () => {
       // When
       renderHeader();
 
       // Then
-      expect(screen.getByRole('button', { name: 'Discard' })).toHaveAttribute(
-        'data-variant',
-        'outline'
+      const discard = screen.getByRole('button', { name: 'Discard' });
+      expect(discard).toHaveAttribute('data-variant', 'outline');
+      expect(discard).toHaveClass(
+        'tw:bg-transparent',
+        'tw:border-primary',
+        'tw:text-primary',
+        'tw:shadow-none',
+        'tw:hover:bg-primary-50',
+        'tw:hover:text-primary'
       );
+      // The outline variant's white background and grey hover are replaced.
+      expect(discard).not.toHaveClass('tw:bg-background', 'tw:hover:bg-accent');
     });
   });
   describe('given a UK draft and the years the UK model covers', () => {

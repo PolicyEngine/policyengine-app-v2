@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { modelAssumptionsFromResult } from '@/api/publicApi/catalogDynamicParameters';
 import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { colors, typography } from '@/designTokens';
 import type { V3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   addDraftProvision,
@@ -228,6 +229,20 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
 
     // Then
     expect(await screen.findByRole('tooltip')).toHaveTextContent(explanation);
+  });
+
+  test('given the bar offers model assumptions then its words read like the values in the pickers beside it, with no plus sign (visual review)', () => {
+    // Given / When
+    renderRunBar({ onAddAssumptions: vi.fn() });
+
+    // Then: the pickers' values are medium weight and the main text colour
+    const add = screen.getByRole('button', { name: 'Add model assumptions' });
+    expect(add).toHaveStyle({
+      fontWeight: String(typography.fontWeight.medium),
+      color: colors.text.primary,
+    });
+    expect(add).toHaveClass('tw:text-sm');
+    expect(add.querySelector('svg')).toBeNull();
   });
 
   test('given a draft with model assumptions then the bar offers none to add', () => {

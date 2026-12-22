@@ -156,6 +156,20 @@ describe('AddParameterBar policy tree', () => {
     expect(close).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
     expect(close.style.background).toBe('');
   });
+
+  test("given the policy tree open then the tree starts below its close button at every width, so the button sits on the panel and not over the tree's cards (visual review)", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /browse the policy tree/i }));
+
+    // Then: the panel's top padding is the button's row, wider than a phone too
+    const panel = screen.getByRole('button', { name: 'Close the policy tree' }).parentElement!;
+    expect(panel).toHaveClass('tw:pt-4xl');
+    expect(panel.className).not.toMatch(/max-sm:pt-4xl/);
+  });
 });
 
 describe('AddParameterBar with a list of names', () => {
