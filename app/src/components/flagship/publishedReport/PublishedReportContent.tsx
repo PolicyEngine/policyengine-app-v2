@@ -20,13 +20,18 @@ import { colors, spacing, typography } from '@/designTokens';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
 import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
+import { publishedReportImagePath } from '@/libs/flagship/publishedReportImage';
 import { localeCode } from '@/utils/formatters';
 import { pageFootnoteNumbers } from './pageFootnotes';
 import type { PublishedReportCardProperties } from './PublishedReportCard';
 
 type Schemas = components['schemas'];
 
-/** What the page shows of a published report, as `GET /v2/published-reports/{id}` answers it. */
+/**
+ * What the page shows of a published report, as `GET /v2/published-reports/{id}`
+ * answers it. Its picture is left out of the author's preview, which would
+ * show the browser's copy of an older one for up to 5 minutes.
+ */
 export type PublishedReportShown = Pick<
   Schemas['PublishedReportItem'],
   | 'id'
@@ -43,7 +48,8 @@ export type PublishedReportShown = Pick<
   | 'versions'
   | 'updated_at'
   | 'report'
->;
+> &
+  Partial<Pick<Schemas['PublishedReportItem'], 'image'>>;
 
 export interface PublishedReportContentProperties {
   shown: PublishedReportShown;
@@ -348,6 +354,7 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
       <ArticleLayout
         title={shown.title ?? ''}
         description={shown.summary}
+        image={shown.image ? publishedReportImagePath(shown.country_id, shown.id) : undefined}
         notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
         date={fullDate(shown.updated_at, shown.country_id)}
         readingTime={readingTimeForWords(wordsOf(blocks))}
