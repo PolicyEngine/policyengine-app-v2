@@ -169,18 +169,22 @@ const badgeStyle: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+/**
+ * The filters under the bar: as tall as the run bar's year, population and
+ * comparison controls, in their text size, on every screen.
+ */
 const controlShell: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: spacing.xs,
-  padding: `0 ${spacing.sm}`,
+  padding: `0 ${spacing.md}`,
   border: `1px solid ${colors.border.light}`,
   borderRadius: spacing.radius.container,
   background: colors.background.primary,
-  fontSize: typography.fontSize.xs,
+  fontSize: typography.fontSize.sm,
   fontFamily: typography.fontFamily.primary,
   color: colors.text.secondary,
-  height: 30,
+  height: 44,
 };
 
 const sectionLabel: React.CSSProperties = {
@@ -681,9 +685,9 @@ export default function ParameterSearchBox({
             triggerStyle={controlShell}
           />
         )}
-        {/* A fingertip tall on a phone, the whole height a tap on the label. */}
+        {/* The whole height a tap on the label. */}
         {contributedFilter && (
-          <div className="tw:max-sm:min-h-10" style={controlShell}>
+          <div style={controlShell}>
             <label
               className="tw:max-sm:self-stretch"
               style={{
@@ -702,7 +706,7 @@ export default function ParameterSearchBox({
                   setHighlighted(0);
                 }}
                 aria-label="Include contributed parameters"
-                style={{ accentColor: colors.primary[500], width: 13, height: 13, margin: 0 }}
+                style={{ accentColor: colors.primary[500], width: 14, height: 14, margin: 0 }}
               />
               Include contributed
             </label>
@@ -722,7 +726,7 @@ export default function ParameterSearchBox({
                     color: colors.text.secondary,
                   }}
                 >
-                  <IconInfoCircle size={13} />
+                  <IconInfoCircle size={14} />
                 </button>
               </TooltipTrigger>
               <TooltipContent side="top" style={{ maxWidth: 240 }}>

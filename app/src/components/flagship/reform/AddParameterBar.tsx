@@ -253,20 +253,20 @@ export default function AddParameterBar({
             type="button"
             onClick={() => setBrowseOpen((open) => !open)}
             aria-expanded={browseOpen}
-            // A fingertip tall on a phone, and as wide as its row there.
-            className="tw:h-[30px] tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:h-10 tw:max-sm:w-full tw:max-sm:justify-center"
+            // As tall as the run bar's controls, and as wide as its row on a phone.
+            className="tw:h-11 tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:w-full tw:max-sm:justify-center"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: spacing.xs,
-              padding: `0 ${spacing.sm}`,
+              padding: `0 ${spacing.md}`,
               borderRadius: spacing.radius.container,
-              fontSize: typography.fontSize.xs,
+              fontSize: typography.fontSize.sm,
               fontFamily: typography.fontFamily.primary,
               color: browseOpen ? colors.primary[700] : colors.text.secondary,
             }}
           >
-            <IconListTree size={14} aria-hidden />
+            <IconListTree size={16} aria-hidden />
             Browse {treeName}
           </button>
         }
