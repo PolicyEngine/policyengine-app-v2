@@ -1252,8 +1252,15 @@ describe('DraftHeader', () => {
         'tw:hover:bg-primary-50',
         'tw:hover:text-primary'
       );
-      // The outline variant's white background and grey hover are replaced.
-      expect(discard).not.toHaveClass('tw:bg-background', 'tw:hover:bg-accent');
+      // The outline variant's white background, shadow and grey hover are replaced.
+      for (const replaced of [
+        'tw:bg-background',
+        'tw:shadow-xs',
+        'tw:hover:bg-accent',
+        'tw:hover:text-accent-foreground',
+      ]) {
+        expect(discard).not.toHaveClass(replaced);
+      }
     });
   });
   describe('given a UK draft and the years the UK model covers', () => {
