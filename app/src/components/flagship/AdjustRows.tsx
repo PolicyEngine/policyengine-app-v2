@@ -411,8 +411,9 @@ function AdjustRow({
                 onChange={(next) => rows.setValue(provision.path, next)}
                 ariaLabel={`New value for ${name}`}
                 baseline={provision.baselineValue}
+                // The list in the report's year, which a later start doesn't change.
                 original={originalOn(
-                  provision.intervals?.[0]?.startDate ?? reportOrigin?.[0]?.startDate,
+                  yearReadDate(runYear ?? CURRENT_YEAR, countryId),
                   provision.value
                 )}
                 listNames={reportNames}

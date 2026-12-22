@@ -4,8 +4,8 @@ import appsData from '../data/apps/apps.json';
 
 /**
  * The Tools menu shared with the website header. A tool works for any
- * household under current law; apps.json marks each one with a `toolsMenu`
- * label. The menu lists the main app first, then these.
+ * household under current law, plus the UK's current policy dashboards;
+ * apps.json marks each one with a `toolsMenu` label. The menu lists the main app first, then these.
  */
 export interface ToolsMenuEntry {
   slug: string;
