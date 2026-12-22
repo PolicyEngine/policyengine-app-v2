@@ -1223,14 +1223,18 @@ describe('DraftHeader', () => {
   });
 
   describe('on a phone', () => {
-    let screenWidth: ReturnType<typeof mockScreenWidth>;
+    // The test setup's matchMedia is already a mock, so spying on it changes
+    // that mock, and restoring the spy would leave it answering nothing.
+    // The tests after these need its own answer (no query matches) back.
+    let setupMatchMedia: ((query: string) => MediaQueryList) | undefined;
 
     beforeEach(() => {
-      screenWidth = mockScreenWidth(SCREEN_WIDTHS.PHONE);
+      setupMatchMedia = vi.mocked(window.matchMedia).getMockImplementation();
+      mockScreenWidth(SCREEN_WIDTHS.PHONE);
     });
 
     afterEach(() => {
-      screenWidth.mockRestore();
+      vi.mocked(window.matchMedia).mockImplementation(setupMatchMedia!);
     });
 
     test('given a phone then Discard is an outline button, boxed like Save beside it (visual review)', () => {
