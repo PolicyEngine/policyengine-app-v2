@@ -41,6 +41,9 @@ import PublicationPicker, {
   type PickerGroup,
 } from '@/components/flagship/publishedReport/PublicationPicker';
 import PublicationPreview from '@/components/flagship/publishedReport/PublicationPreview';
+import PublicationQuestion, {
+  TAKE_DOWN_DESCRIPTION,
+} from '@/components/flagship/publishedReport/PublicationQuestion';
 import type {
   DrawnBlock,
   PublishedReportShown,
@@ -50,12 +53,6 @@ import { EmptyState, ErrorState } from '@/components/flagship/states';
 import {
   Button,
   Checkbox,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   Input,
   Label,
   Stack,
@@ -817,10 +814,10 @@ export default function PublicationEditor({
           )}
         </section>
 
-        <Question
+        <PublicationQuestion
           open={asking === 'takeDown'}
           title="Take down the page?"
-          description="This deletes the public page, with its text and its versions, and its address stops working. The report itself stays."
+          description={TAKE_DOWN_DESCRIPTION}
           cancelLabel="Cancel"
           confirmLabel="Take down the page"
           onCancel={() => setAsking(null)}
@@ -829,7 +826,7 @@ export default function PublicationEditor({
             ask('takeDown');
           }}
         />
-        <Question
+        <PublicationQuestion
           open={asking === 'leave'}
           title="Leave without saving?"
           description="Your changes to the public page haven't been saved."
@@ -883,42 +880,4 @@ function SettingsToggle({
 /** Whether API v2 refused the address because another page has it, or had it: its message says so. */
 function refusesAddress(error: Error, address: string): boolean {
   return isV2ApiError(error, 409) && error.message.includes(`slug ${address}`);
-}
-
-/** A question the author answers before something is lost. */
-function Question({
-  open,
-  title,
-  description,
-  cancelLabel,
-  confirmLabel,
-  onCancel,
-  onConfirm,
-}: {
-  open: boolean;
-  title: string;
-  description: string;
-  cancelLabel: string;
-  confirmLabel: string;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={(nowOpen) => !nowOpen && onCancel()}>
-      <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={onCancel}>
-            {cancelLabel}
-          </Button>
-          <Button variant="destructive" onClick={onConfirm}>
-            {confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }

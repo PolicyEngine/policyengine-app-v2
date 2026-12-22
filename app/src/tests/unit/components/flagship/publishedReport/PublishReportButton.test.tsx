@@ -101,13 +101,14 @@ describe('PublishReportButton', () => {
     const { sent } = stubAuthorsApi({ userType: 'standard', publication: publicationItem() });
     renderButton();
 
-    await userEvent.click(await screen.findByRole('button', { name: TAKE_DOWN }));
+    const takeDown = await screen.findByRole('button', { name: TAKE_DOWN });
     expect(screen.getByRole('link', { name: 'Open public page' })).toHaveAttribute(
       'href',
       `/us/research/${REPORT_ADDRESS}`
     );
     expect(screen.queryByRole('button', { name: 'Edit public page' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    await userEvent.click(takeDown);
     expect(sent).toEqual([]);
     const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
     await userEvent.click(within(question).getByRole('button', { name: TAKE_DOWN }));
