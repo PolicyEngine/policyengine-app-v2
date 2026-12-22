@@ -6,7 +6,7 @@ import ReportView from '@/components/flagship/report/ReportView';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 const NOTE =
-  'Estimates for taxes on incomes above $1 million aren’t reliable right now, because the data behind them doesn’t match IRS records of incomes that high. We’re working on a fix.';
+  'Estimates for taxes on incomes above $500,000 aren’t reliable right now, because the data behind them doesn’t match IRS records of incomes that high. We’re working on a fix.';
 
 function renderReport(
   countryId: 'us' | 'uk',
