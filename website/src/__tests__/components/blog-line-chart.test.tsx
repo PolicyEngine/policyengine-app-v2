@@ -162,6 +162,76 @@ describe("line chart views", () => {
   });
 });
 
+const MEASURES_SPEC = {
+  type: "line",
+  xKey: "x",
+  series: [{ key: "a", name: "Series A" }],
+  measureSelect: { label: "Show change as", default: "pct" },
+  measures: [
+    {
+      key: "pct",
+      name: "% of income",
+      yLabel: "Share of income",
+      format: { decimals: 0, suffix: "%" },
+    },
+    {
+      key: "gbp",
+      name: "£ a year",
+      yLabel: "Pounds a year",
+      format: { decimals: 0, prefix: "£" },
+    },
+  ],
+  data: [
+    { x: 0, a_pct: 4, a_gbp: 100 },
+    { x: 1, a_pct: 2, a_gbp: 100 },
+  ],
+};
+
+describe("line chart measures", () => {
+  test("shows the default unit, and the switch changes axis and values", () => {
+    render(<BlogChart data={JSON.stringify(MEASURES_SPEC)} />);
+    expect(screen.getByText("Share of income")).toBeInTheDocument();
+    expect(screen.getByText("4%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "£ a year" }));
+    expect(screen.getByText("Pounds a year")).toBeInTheDocument();
+    expect(screen.getByText("£100")).toBeInTheDocument();
+    expect(screen.queryByText("Share of income")).toBeNull();
+    expect(screen.queryByText("4%")).toBeNull();
+  });
+
+  test("the unit stays when the view changes", () => {
+    const { data, ...rest } = MEASURES_SPEC;
+    const spec = {
+      ...rest,
+      select: { label: "Household" },
+      views: [
+        { key: "one", name: "A single pensioner aged 70 or over", data },
+        { key: "two", name: "A pensioner couple aged 70 or over", data },
+      ],
+    };
+    render(<BlogChart data={JSON.stringify(spec)} />);
+    fireEvent.click(screen.getByRole("radio", { name: "£ a year" }));
+    fireEvent.change(screen.getByLabelText("Household"), {
+      target: { value: "two" },
+    });
+    expect(screen.getByText("Pounds a year")).toBeInTheDocument();
+  });
+
+  test("rejects malformed measures", () => {
+    const [pct, gbp] = MEASURES_SPEC.measures;
+    const bad = [
+      { ...MEASURES_SPEC, measureSelect: undefined },
+      { ...MEASURES_SPEC, measureSelect: { label: "Unit", default: "none" } },
+      { ...MEASURES_SPEC, measures: undefined },
+      { ...MEASURES_SPEC, measures: [] },
+      { ...MEASURES_SPEC, measures: [pct, { ...gbp, key: "pct" }] },
+      { ...MEASURES_SPEC, measures: [pct, { ...gbp, key: "eur" }] },
+    ];
+    expect(parse(MEASURES_SPEC)?.type).toBe("line");
+    for (const spec of bad) expect(parse(spec)).toBeNull();
+  });
+});
+
 describe("chart helpers", () => {
   test("the separator groups thousands", () => {
     expect(

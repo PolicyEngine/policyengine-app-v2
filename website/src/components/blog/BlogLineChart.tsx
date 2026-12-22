@@ -37,6 +37,13 @@
  *   "select": { "label": "Household", "default": "lone" },
  *   "views": [{ "key": "lone", "name": "Lone parent", "data": [...], "markers": [...] }, ...]
  * Every view draws the same series; the y axis fits the view shown.
+ *
+ * "measures" adds a switch between units for the same series, such as pounds
+ * and a share of income, each with its own axis label and format:
+ *   "measureSelect": { "label": "Show change as", "default": "pct" },
+ *   "measures": [{ "key": "pct", "name": "% of net income", "yLabel": "...", "format": {...} }, ...]
+ * Each row then holds a value for every series and measure, under
+ * "<series key>_<measure key>" in place of "<series key>".
  */
 
 import { useState } from "react";
@@ -92,6 +99,14 @@ export interface BlogLineView {
   markers?: BlogLineMarker[];
 }
 
+/** One unit of a line chart with a switch between units. */
+export interface BlogLineMeasure {
+  key: string;
+  name: string;
+  yLabel?: string;
+  format?: BlogChartFormat;
+}
+
 export interface BlogLineSpec {
   type: "line";
   title?: string;
@@ -104,6 +119,8 @@ export interface BlogLineSpec {
   markers?: BlogLineMarker[];
   views?: BlogLineView[];
   select?: { label: string; default?: string };
+  measures?: BlogLineMeasure[];
+  measureSelect?: { label: string; default?: string };
   yLabel?: string;
   /** False fits the y axis to the data, for levels far from zero. */
   yIncludesZero?: boolean;
@@ -137,6 +154,43 @@ function validMarkers(markers: unknown): boolean {
   );
 }
 
+/** A menu's label, and a default that is one of its option keys. */
+function validSelect(select: unknown, optionKeys: string[]): boolean {
+  return (
+    new Set(optionKeys).size === optionKeys.length &&
+    isRecord(select) &&
+    typeof select.label === "string" &&
+    select.label.trim() !== "" &&
+    (select.default === undefined ||
+      (typeof select.default === "string" &&
+        optionKeys.includes(select.default)))
+  );
+}
+
+/** "measures" needs a labelled "measureSelect" and unique keys. */
+function validMeasures(s: Record<string, unknown>): boolean {
+  const { measures, measureSelect } = s;
+  if (measures === undefined) return measureSelect === undefined;
+  return (
+    Array.isArray(measures) &&
+    measures.length > 0 &&
+    measures.every(
+      (m) =>
+        isRecord(m) &&
+        typeof m.key === "string" &&
+        typeof m.name === "string" &&
+        (m.yLabel === undefined || typeof m.yLabel === "string") &&
+        validFormat(m.format),
+    ) &&
+    validSelect(
+      measureSelect,
+      (measures as BlogLineMeasure[]).map((m) => m.key),
+    )
+  );
+}
+
+const measureKey = (series: string, measure: string) => `${series}_${measure}`;
+
 /** "views" needs a labelled "select", unique keys, and no top-level data. */
 function validViews(
   s: Record<string, unknown>,
@@ -158,14 +212,9 @@ function validViews(
   ) {
     return false;
   }
-  const viewKeys = (views as BlogLineView[]).map((v) => v.key);
-  if (new Set(viewKeys).size !== viewKeys.length) return false;
-  return (
-    isRecord(select) &&
-    typeof select.label === "string" &&
-    select.label.trim() !== "" &&
-    (select.default === undefined ||
-      (typeof select.default === "string" && viewKeys.includes(select.default)))
+  return validSelect(
+    select,
+    (views as BlogLineView[]).map((v) => v.key),
   );
 }
 
@@ -188,7 +237,11 @@ export function parseLineSpec(s: Record<string, unknown>): BlogLineSpec | null {
   ) {
     return null;
   }
-  const keys = (s.series as BlogLineSeries[]).map((x) => x.key);
+  if (!validMeasures(s)) return null;
+  const measures = s.measures as BlogLineMeasure[] | undefined;
+  const keys = (s.series as BlogLineSeries[]).flatMap((x) =>
+    measures ? measures.map((m) => measureKey(x.key, m.key)) : [x.key],
+  );
   if (s.views === undefined) {
     if (s.select !== undefined) return null;
     if (!validLineData(s.data, s.xKey, keys) || !validMarkers(s.markers)) {
@@ -235,31 +288,49 @@ function MarkerLabel({ viewBox, value, row, rows, anchor }: MarkerLabelProps) {
   );
 }
 
+/** A line chart, below a control for its "views" and one for its "measures". */
 export function LineBody({ spec }: { spec: BlogLineSpec }) {
-  if (spec.views) return <SelectableLineBody spec={spec} views={spec.views} />;
-  return <LinePlot spec={spec} data={spec.data ?? []} />;
-}
+  const { views, measures } = spec;
+  const [viewKey, setViewKey] = useState(spec.select?.default);
+  const [unitKey, setUnitKey] = useState(spec.measureSelect?.default);
+  const view = views?.find((v) => v.key === viewKey) ?? views?.[0];
+  const measure = measures?.find((m) => m.key === unitKey) ?? measures?.[0];
 
-/** A line chart with "views": a labelled control, and the chosen view's data. */
-function SelectableLineBody({
-  spec,
-  views,
-}: {
-  spec: BlogLineSpec;
-  views: BlogLineView[];
-}) {
-  const [chosen, setChosen] = useState(spec.select?.default ?? views[0].key);
-  const view = views.find((v) => v.key === chosen) ?? views[0];
+  const shown: BlogLineSpec = { ...spec };
+  if (view) shown.markers = view.markers;
+  if (measure) {
+    shown.yLabel = measure.yLabel;
+    shown.format = measure.format;
+    shown.series = spec.series.map((s) => ({
+      ...s,
+      key: measureKey(s.key, measure.key),
+    }));
+  }
   return (
     <>
-      <BlogOptionControl
-        label={spec.select?.label ?? ""}
-        options={views.map((v) => ({ value: v.key, label: v.name }))}
-        value={view.key}
-        onChange={setChosen}
-        className="tw:mb-3 tw:sm:max-w-[28rem]"
-      />
-      <LinePlot spec={{ ...spec, markers: view.markers }} data={view.data} />
+      {(view || measure) && (
+        <div className="tw:mb-3 tw:flex tw:flex-wrap tw:items-end tw:gap-x-6 tw:gap-y-3">
+          {views && view && (
+            <BlogOptionControl
+              label={spec.select?.label ?? ""}
+              options={views.map((v) => ({ value: v.key, label: v.name }))}
+              value={view.key}
+              onChange={setViewKey}
+              className="tw:w-full tw:sm:max-w-[28rem] tw:sm:flex-1"
+            />
+          )}
+          {measures && measure && (
+            <BlogOptionControl
+              label={spec.measureSelect?.label ?? ""}
+              options={measures.map((m) => ({ value: m.key, label: m.name }))}
+              value={measure.key}
+              onChange={setUnitKey}
+              className="tw:w-full tw:sm:w-auto"
+            />
+          )}
+        </div>
+      )}
+      <LinePlot spec={shown} data={view?.data ?? spec.data ?? []} />
     </>
   );
 }
