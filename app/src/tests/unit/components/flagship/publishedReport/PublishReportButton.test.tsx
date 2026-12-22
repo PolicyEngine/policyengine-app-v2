@@ -13,7 +13,9 @@ import {
   V2_ECONOMY_REPORT_ID,
   V2_REPORT_RUN_ID,
   v2ErrorBody,
+  v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { noContentResponse } from '@/tests/fixtures/api/v2UserMocks';
 import { makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
   OWN_REPORT_ID,
@@ -31,6 +33,7 @@ import {
 /** The control that deletes a saved report's public page, and the question it asks first. */
 const TAKE_DOWN = 'Take down the public page';
 const TAKE_DOWN_QUESTION = 'Take down the public page?';
+const TAKEN_DOWN = 'The public page is taken down.';
 
 const OWN_RECORD: FlagshipReportRecord = {
   id: OWN_REPORT_ID,
@@ -114,9 +117,10 @@ describe('PublishReportButton', () => {
     );
     expect(sent).toEqual([{ request: `DELETE ${PUBLICATION_PATH}`, body: undefined }]);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(TAKEN_DOWN);
   });
 
-  test('given a standard owner who answers "Cancel" then nothing is sent and the page stays', async () => {
+  test('given a standard owner who answers "Cancel" then nothing is sent, the page stays, and the focus goes back to the button', async () => {
     const { sent } = stubAuthorsApi({ userType: 'standard', publication: publicationItem() });
     renderButton();
 
@@ -126,7 +130,7 @@ describe('PublishReportButton', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(sent).toEqual([]);
-    expect(screen.getByRole('button', { name: TAKE_DOWN })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: TAKE_DOWN })).toHaveFocus();
   });
 
   test.each(['author', 'admin'] as const)(
@@ -140,7 +144,7 @@ describe('PublishReportButton', () => {
     }
   );
 
-  test('given the take-down fails then it says so and the button stays', async () => {
+  test('given the take-down fails then the question stays open and says so, and "Cancel" leaves the button', async () => {
     stubAuthorsApi({
       userType: 'standard',
       publication: publicationItem(),
@@ -155,10 +159,64 @@ describe('PublishReportButton', () => {
     const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
     await userEvent.click(within(question).getByRole('button', { name: TAKE_DOWN }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    expect(await within(question).findByRole('alert')).toHaveTextContent(
       'Could not take down the public page. Try again.'
     );
+    await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: TAKE_DOWN })).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('given a page already taken down elsewhere, which API v2 answers with 404, then it counts as taken down', async () => {
+    stubAuthorsApi({
+      userType: 'standard',
+      publication: publicationItem(),
+      answers: {
+        [`DELETE ${PUBLICATION_PATH}`]: () => jsonResponse(v2ErrorBody('Not found'), 404),
+      },
+    });
+    renderButton();
+
+    await userEvent.click(await screen.findByRole('button', { name: TAKE_DOWN }));
+    const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
+    await userEvent.click(within(question).getByRole('button', { name: TAKE_DOWN }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(TAKEN_DOWN);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: TAKE_DOWN })).not.toBeInTheDocument();
+  });
+
+  test('while the take-down is being sent then the question stays open with its buttons disabled', async () => {
+    let answerTakeDown!: () => void;
+    const takeDownAnswered = new Promise<void>((resolve) => {
+      answerTakeDown = resolve;
+    });
+    stubAuthorsApi({
+      userType: 'standard',
+      handlers: {
+        [PUBLICATION_PATH]: async (_url, request) => {
+          if (request.method !== 'DELETE') {
+            return jsonResponse(v2ItemEnvelope(publicationItem()));
+          }
+          await takeDownAnswered;
+          return noContentResponse();
+        },
+      },
+    });
+    renderButton();
+
+    await userEvent.click(await screen.findByRole('button', { name: TAKE_DOWN }));
+    const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
+    await userEvent.click(within(question).getByRole('button', { name: TAKE_DOWN }));
+
+    await waitFor(() =>
+      expect(within(question).getByRole('button', { name: TAKE_DOWN })).toBeDisabled()
+    );
+    expect(within(question).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    answerTakeDown();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('status')).toHaveTextContent(TAKEN_DOWN);
   });
 
   test('given a signed-out reader then nothing shows and nothing is read', async () => {
