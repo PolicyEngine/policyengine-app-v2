@@ -51,9 +51,9 @@ interface AddParameterBarProps {
   onPick: (entry: ParameterSearchEntry) => void;
   autoFocus?: boolean;
   /**
-   * The bar as the reform table's last row: it asks for another
-   * parameter, and its results and the policy tree open in the page's
-   * flow under it — scrolled into view — rather than over the page.
+   * The bar under the reform table: it asks for another parameter, and
+   * its results and the policy tree open in the page's flow under it —
+   * scrolled into view — rather than over the page.
    */
   inTable?: boolean;
 }
@@ -149,7 +149,9 @@ export default function AddParameterBar({
   const valueFor = (path: string) => {
     // A list reads as how many options it holds: they don't fit a search result.
     const value = getCurrentValue(parameters?.[path]?.values);
-    return value === undefined ? null : formatValue(value, entriesByPath.get(path)?.unit ?? null);
+    return value === undefined
+      ? null
+      : formatValue(value, entriesByPath.get(path)?.unit ?? null, countryId);
   };
 
   const pick = (entry: ParameterSearchEntry) => {
@@ -251,20 +253,20 @@ export default function AddParameterBar({
             type="button"
             onClick={() => setBrowseOpen((open) => !open)}
             aria-expanded={browseOpen}
-            // A fingertip tall on a phone.
-            className="tw:h-[30px] tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:h-10"
+            // As tall as the run bar's controls, and as wide as its row on a phone.
+            className="tw:h-11 tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:w-full tw:max-sm:justify-center"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: spacing.xs,
-              padding: `0 ${spacing.sm}`,
+              padding: `0 ${spacing.md}`,
               borderRadius: spacing.radius.container,
-              fontSize: typography.fontSize.xs,
+              fontSize: typography.fontSize.sm,
               fontFamily: typography.fontFamily.primary,
               color: browseOpen ? colors.primary[700] : colors.text.secondary,
             }}
           >
-            <IconListTree size={14} aria-hidden />
+            <IconListTree size={16} aria-hidden />
             Browse {treeName}
           </button>
         }
@@ -272,8 +274,9 @@ export default function AddParameterBar({
 
       {browseOpen && (
         <div
-          // On a phone the close button is a fingertip tall: the tree starts under it.
-          className="tw:p-lg tw:max-sm:pt-4xl"
+          // The tree starts under the close button, so the button sits on the
+          // panel and not over the corner of the tree's top-right card.
+          className="tw:p-lg tw:pt-4xl"
           style={{
             ...(inTable
               ? { position: 'relative' as const }
@@ -291,7 +294,7 @@ export default function AddParameterBar({
             type="button"
             onClick={() => setBrowseOpen(false)}
             aria-label={`Close ${treeName}`}
-            className="tw:cursor-pointer tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
+            className="tw:cursor-pointer tw:bg-transparent tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
             style={{
               position: 'absolute',
               top: spacing.sm,
@@ -300,7 +303,6 @@ export default function AddParameterBar({
               padding: spacing.xs,
               border: 'none',
               borderRadius: spacing.radius.container,
-              background: 'transparent',
             }}
           >
             <IconX size={16} />

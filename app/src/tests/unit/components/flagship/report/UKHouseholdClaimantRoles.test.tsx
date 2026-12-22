@@ -105,7 +105,7 @@ async function calculateUKHousehold() {
     </QueryClientProvider>,
     'uk'
   );
-  await user.click(screen.getByRole('button', { name: 'Add a household' }));
+  await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
   await user.click(screen.getByRole('button', { name: 'Describe the household' }));
   await user.click(screen.getByRole('button', { name: 'Calculate' }));
   await waitFor(() => expect(mockCreateHousehold).toHaveBeenCalledTimes(1));

@@ -19,6 +19,7 @@ import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
 import { DRAFT_LIST_WORDS } from './reform/draftListEditor';
+import { Chip } from './reform/DraftTable';
 import NumberInput from './reform/ValueInput';
 import ValueInput from './ValueInput';
 
@@ -282,7 +283,7 @@ function AdjustRow({
     (date && nameListOriginAt(reportOrigin, date)) ?? value;
   // Current law as the row says it beside the value. A list's checklist
   // shows current law itself, so a list row has no such caption.
-  const baselineText = formatCurrentLaw(provision.baselineValue, provision.unit);
+  const baselineText = formatCurrentLaw(provision.baselineValue, provision.unit, countryId);
   return (
     <Stack
       style={{
@@ -363,7 +364,11 @@ function AdjustRow({
                     ariaLabel={label}
                   />
                 ) : (
-                  <div style={{ width: listValue ? undefined : 150 }}>
+                  <div
+                    // 44px high, as every box in the panel.
+                    className="tw:[&_[data-slot=input]]:h-11 tw:[&_[data-slot=date-picker]]:h-11"
+                    style={{ width: listValue ? undefined : 150 }}
+                  >
                     <NumberInput
                       param={inputParam}
                       value={rows.periodValues[provision.path]?.[index]}
@@ -404,7 +409,11 @@ function AdjustRow({
           ) : (
             // Build's box: rates as percentages, amounts with their currency;
             // a list of names, Build's checklist.
-            <div style={{ width: listValue ? undefined : 150 }}>
+            <div
+              // 44px high, as every box in the panel.
+              className="tw:[&_[data-slot=input]]:h-11 tw:[&_[data-slot=date-picker]]:h-11"
+              style={{ width: listValue ? undefined : 150 }}
+            >
               <NumberInput
                 param={inputParam}
                 value={value}
@@ -434,6 +443,145 @@ function AdjustRow({
 }
 
 /**
+ * Build's columns in the Adjust panel: the name, current law, the new value,
+ * when it takes effect, and ×. Below 640px a row has two parts, the name and
+ * × on top and the other three under them, and the headings drop the name's.
+ */
+const COLUMNS_GRID =
+  'tw:grid tw:items-center tw:gap-2 tw:grid-cols-[minmax(0,1fr)_76px_128px_76px_24px] tw:max-[640px]:grid-cols-[minmax(0,1fr)_128px_76px_24px]';
+const ROW_AREAS =
+  "tw:[grid-template-areas:'name_law_value_when_remove'] tw:max-[640px]:[grid-template-areas:'name_name_name_remove'_'law_value_when_when']";
+const HEADING_AREAS =
+  "tw:[grid-template-areas:'name_law_value_when_remove'] tw:max-[640px]:[grid-template-areas:'law_value_when_when']";
+
+const headingCell: React.CSSProperties = {
+  fontSize: typography.fontSize.xs,
+  fontWeight: typography.fontWeight.medium,
+  color: colors.text.secondary,
+};
+
+/** Build's column headings over the rows, with no background or border of their own. */
+function ColumnHeadings({ noun }: { noun: 'provision' | 'assumption' }) {
+  const words = DRAFT_LIST_WORDS[noun === 'assumption' ? 'assumption' : 'parameter'];
+  return (
+    <div
+      className={`${COLUMNS_GRID} ${HEADING_AREAS}`}
+      style={{ padding: `${spacing.md} ${spacing.lg} ${spacing.xs}` }}
+    >
+      <span className="tw:[grid-area:name] tw:max-[640px]:hidden" style={headingCell}>
+        {words.item}
+      </span>
+      <span className="tw:[grid-area:law]" style={headingCell}>
+        {words.baseline}
+      </span>
+      <span className="tw:[grid-area:value]" style={headingCell}>
+        New value
+      </span>
+      <span className="tw:[grid-area:when]" style={headingCell}>
+        Effective
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A single value in Build's columns: its name in the text's own weight,
+ * current law, its box, the year it takes effect from, and ×.
+ */
+function AdjustColumnsRow({
+  provision,
+  rows,
+  countryId,
+  runYear,
+}: {
+  provision: RunReportProvision;
+  rows: AdjustRowsState;
+  countryId: string;
+  runYear?: number;
+}) {
+  const paramMetadata = useSelector(
+    (state: RootState) => state.metadata.parameters?.[provision.path]
+  );
+  const inputParam =
+    paramMetadata ?? ({ parameter: provision.path, unit: provision.unit } as ParameterMetadata);
+  const name = reportProvisionName(provision);
+  // A change here runs from the report's year on (see useAdjustRows).
+  const fromYear = runYear ?? CURRENT_YEAR;
+  // Unedited, the run sends the report's change on its own dates, as
+  // Build's Effective column gives them.
+  const value = rows.values[provision.path];
+  const effective =
+    sameParameterValue(value, provision.value) && provision.intervals?.length
+      ? periodLabel(provision.intervals[0], countryId)
+      : `from ${fromYear}`;
+  return (
+    <div
+      data-adjust-row
+      className={`${COLUMNS_GRID} ${ROW_AREAS}`}
+      style={{
+        padding: `${spacing.md} ${spacing.lg}`,
+        borderBottom: `1px solid ${colors.border.light}`,
+      }}
+    >
+      {/* The name in full, wrapping; the parameter's place in the tree on hover. */}
+      <Text
+        title={provision.breadcrumb || provision.path}
+        className="tw:[grid-area:name]"
+        style={{
+          fontSize: typography.fontSize.sm,
+          fontWeight: typography.fontWeight.normal,
+          lineHeight: typography.lineHeight.tight,
+          color: colors.text.primary,
+        }}
+      >
+        {name}
+      </Text>
+      <span
+        className="tw:[grid-area:law]"
+        style={{
+          fontSize: typography.fontSize.sm,
+          color: colors.text.secondary,
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
+        {formatCurrentLaw(provision.baselineValue, provision.unit, countryId)}
+      </span>
+      {/* Build's box, 44px high as every box in the panel. */}
+      <div className="tw:min-w-0 tw:[grid-area:value] tw:[&_[data-slot=input]]:h-11 tw:[&_[data-slot=date-picker]]:h-11">
+        <NumberInput
+          param={inputParam}
+          value={value}
+          onChange={(next) => rows.setValue(provision.path, next)}
+          ariaLabel={`New value for ${name}`}
+          baseline={provision.baselineValue}
+          original={provision.value}
+          dates={{ from: `${fromYear}-01-01`, to: FOREVER }}
+        />
+      </div>
+      <span className="tw:min-w-0 tw:[grid-area:when]">
+        <Chip>{effective}</Chip>
+      </span>
+      <button
+        type="button"
+        onClick={() => rows.remove(provision.path)}
+        aria-label={`Remove ${name}`}
+        // A fingertip wide on a phone, without moving the row.
+        className="tw:inline-flex tw:items-center tw:justify-center tw:justify-self-end tw:[grid-area:remove] tw:max-sm:-my-2 tw:max-sm:-mr-2 tw:max-sm:size-10"
+        style={{
+          border: 'none',
+          background: 'none',
+          cursor: 'pointer',
+          color: colors.text.secondary,
+          padding: 2,
+        }}
+      >
+        <IconX size={14} />
+      </button>
+    </div>
+  );
+}
+
+/**
  * Whether AdjustRowList ends in a row, which draws its own bottom border.
  * The restore button and the "All … removed" text draw none.
  */
@@ -451,6 +599,7 @@ export function AdjustRowList({
   noun,
   allRemoved,
   runYear,
+  columns = false,
 }: {
   rows: AdjustRowsState;
   countryId: string;
@@ -460,20 +609,42 @@ export function AdjustRowList({
   allRemoved: string;
   /** The year a recompute simulates, which a list's change runs from: this year without it. */
   runYear?: number;
+  /**
+   * Build's columns: headings, then a single value one row each. A value
+   * over several periods, a list or a switch keeps its own row.
+   */
+  columns?: boolean;
 }) {
   const removedCount = rows.removed.size;
+  const inColumns = (provision: RunReportProvision) =>
+    columns &&
+    !periodsOf(provision) &&
+    typeof rows.values[provision.path] !== 'boolean' &&
+    !isNameList(provision.baselineValue) &&
+    !isNameList(provision.value);
   return (
     <Stack style={{ gap: 0 }}>
-      {rows.active.map((provision) => (
-        <AdjustRow
-          key={provision.path}
-          provision={provision}
-          rows={rows}
-          countryId={countryId}
-          noun={noun}
-          runYear={runYear}
-        />
-      ))}
+      {rows.active.some(inColumns) && <ColumnHeadings noun={noun} />}
+      {rows.active.map((provision) =>
+        inColumns(provision) ? (
+          <AdjustColumnsRow
+            key={provision.path}
+            provision={provision}
+            rows={rows}
+            countryId={countryId}
+            runYear={runYear}
+          />
+        ) : (
+          <AdjustRow
+            key={provision.path}
+            provision={provision}
+            rows={rows}
+            countryId={countryId}
+            noun={noun}
+            runYear={runYear}
+          />
+        )
+      )}
       {rows.active.length === 0 && (
         <Text
           style={{

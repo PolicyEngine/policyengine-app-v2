@@ -34,7 +34,7 @@ function FilterSelect({
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
         aria-label={label}
-        className="tw:w-auto tw:min-w-[140px] tw:cursor-pointer tw:hover:border-primary-500 tw:max-sm:min-h-10"
+        className="tw:w-auto tw:min-w-[140px] tw:cursor-pointer tw:hover:border-primary-500 tw:max-sm:min-h-10 tw:max-sm:w-full tw:max-sm:min-w-0 tw:@min-[924px]:w-full tw:@min-[924px]:min-w-0"
         style={controlStyle}
       >
         <SelectValue />
@@ -99,7 +99,10 @@ export default function BillFeedFilters({
   }, [bills, value.stage]);
 
   return (
-    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3">
+    // On a phone the menus share a row, half each. So they do where the
+    // reforms page's filter row, the container these widths refer to, is
+    // three cards wide or more, and they take its last card's column.
+    <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full tw:@min-[924px]:grid tw:@min-[924px]:grid-cols-2 tw:@min-[924px]:[&>*]:w-full">
       <FilterSelect
         label="Level"
         value={value.level}
@@ -122,7 +125,8 @@ export default function BillFeedFilters({
             value,
             states.map((state) => state.code)
           )}
-          triggerStyle={controlStyle}
+          // Under the level and the stage, across both, where they share a row.
+          triggerStyle={{ ...controlStyle, order: 1, gridColumn: '1 / -1' }}
         />
       )}
       <FilterSelect

@@ -1,6 +1,7 @@
 import { render, screen, userEvent } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
+import { typography } from '@/designTokens';
 import { clearDraftReform } from '@/libs/draftReform';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -115,6 +116,17 @@ describe('AddParameterBar policy tree', () => {
     store.dispatch(clearMetadata());
   });
 
+  test('given a phone then the button that opens the policy tree is as wide as its row', () => {
+    // Given / When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then
+    expect(screen.getByRole('button', { name: /browse the policy tree/i })).toHaveClass(
+      'tw:max-sm:w-full',
+      'tw:max-sm:justify-center'
+    );
+  });
+
   test('given the policy tree is open then typing a query closes it and shows the results', async () => {
     const user = userEvent.setup();
     render(<AddParameterBar onPick={vi.fn()} autoFocus />);
@@ -128,6 +140,35 @@ describe('AddParameterBar policy tree', () => {
     expect(search()).toHaveValue('personal exemption');
     expect(screen.queryByRole('button', { name: 'Close the policy tree' })).not.toBeInTheDocument();
     expect((await screen.findAllByRole('option')).length).toBeGreaterThan(0);
+  });
+
+  test('given the policy tree open then its close button has its resting background as a class, so its hover background shows (found by E9 · 3)', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /browse the policy tree/i }));
+
+    // Then
+    const close = screen.getByRole('button', { name: 'Close the policy tree' });
+    // An inline background would override the hover class.
+    expect(close).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+    expect(close.style.background).toBe('');
+  });
+
+  test("given the policy tree open then the tree starts below its close button at every width, so the button sits on the panel and not over the tree's cards (visual review)", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /browse the policy tree/i }));
+
+    // Then: the panel's top padding is the button's row, wider than a phone too
+    const panel = screen.getByRole('button', { name: 'Close the policy tree' }).parentElement!;
+    expect(panel).toHaveClass('tw:pt-4xl');
+    expect(panel.className).not.toMatch(/max-sm:pt-4xl/);
   });
 });
 
@@ -170,6 +211,41 @@ describe('AddParameterBar with a list of names', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     store.dispatch(clearMetadata());
+  });
+
+  test("then the three filters under the bar are as tall as the run bar's controls, 44px, in its text size, on every screen (audit 16)", () => {
+    // Given / When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then: the jurisdiction menu and the contributed filter
+    const jurisdictions = screen.getByRole('button', { name: /^State scope: All jurisdictions/ });
+    const contributed = screen.getByLabelText('Include contributed parameters').closest('label')!
+      .parentElement as HTMLElement;
+    for (const control of [jurisdictions, contributed]) {
+      expect(control).toHaveStyle({ height: '44px', fontSize: typography.fontSize.sm });
+      expect(control.className).not.toMatch(/max-sm:(min-)?h-10/);
+    }
+    // And the policy tree's button
+    const browse = screen.getByRole('button', { name: /browse the policy tree/i });
+    expect(browse).toHaveClass('tw:h-11');
+    expect(browse.className).not.toMatch(/h-\[30px\]|max-sm:h-10/);
+    expect(browse).toHaveStyle({ fontSize: typography.fontSize.sm });
+  });
+
+  test('given a phone then "Include contributed" wraps within its half of the row, as "Add model assumptions" does in the run bar, rather than running past its border (visual review)', () => {
+    // When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then
+    const label = screen.getByLabelText('Include contributed parameters').closest('label')!;
+    expect(label).toHaveClass(
+      'tw:whitespace-nowrap',
+      'tw:max-sm:whitespace-normal',
+      'tw:max-sm:leading-tight'
+    );
+    expect(label.style.whiteSpace).toBe('');
+    expect(label).toHaveStyle({ minWidth: '0' });
+    expect(label.parentElement).toHaveStyle({ minWidth: '0' });
   });
 
   test('given a list in the results then its value says how many options it holds', async () => {

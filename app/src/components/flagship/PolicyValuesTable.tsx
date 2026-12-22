@@ -275,8 +275,10 @@ const foldDates: React.CSSProperties = {
 const selectParameters = (state: RootState) => state.metadata.parameters;
 
 /** Current law as text: a formula's amount says so, and a switch reads True or False. */
-function currentLawText(value: unknown, unit: string | null): string {
-  return typeof value === 'boolean' ? displayValue(value, unit) : formatCurrentLaw(value, unit);
+function currentLawText(value: unknown, unit: string | null, countryId?: string): string {
+  return typeof value === 'boolean'
+    ? displayValue(value, unit)
+    : formatCurrentLaw(value, unit, countryId);
 }
 
 /** A list's names as their codes: another country's, which this page's variables don't name. */
@@ -881,7 +883,7 @@ export default function PolicyValuesTable({
       const list = listEntries(row.currentLaw);
       return list ? listContent(group, list) : '—';
     }
-    return currentLawText(row.currentLaw, group.unit);
+    return currentLawText(row.currentLaw, group.unit, countryId);
   };
   const valueCellContent = (group: ParameterGroup, row: PeriodRow, cell: CellValue): ReactNode => {
     if (group.list) {
@@ -899,8 +901,8 @@ export default function PolicyValuesTable({
       }
     }
     return cell.currentLaw
-      ? currentLawText(cell.value, group.unit)
-      : displayValue(cell.value, group.unit);
+      ? currentLawText(cell.value, group.unit, countryId)
+      : displayValue(cell.value, group.unit, countryId);
   };
 
   /**

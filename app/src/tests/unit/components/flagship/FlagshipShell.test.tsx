@@ -25,6 +25,27 @@ const ACCOUNT_PAGES_CLASSES = {
   slot: 'tw:shrink-0 tw:flex tw:h-full tw:bg-gray-50',
 };
 
+/** The shared side margin: a share of the width at each breakpoint. */
+const SIDE_MARGIN_CLASSES = [
+  'tw:sm:px-[2%]',
+  'tw:md:px-[4%]',
+  'tw:lg:px-[6%]',
+  'tw:2xl:px-[8%]',
+] as const;
+
+/** The account and admin settings pages, which have a sidebar and keep their own margin. */
+const SETTINGS_PATHS = [
+  '/us/account',
+  '/us/account/data',
+  '/us/admin/users',
+  '/us/admin/invitations',
+];
+
+/** The pages with the shared side margin: every page without a sidebar, the reports too. */
+const SIDE_MARGIN_PATHS = [...FLAGSHIP_PATHS, ...ACCOUNT_PATHS].filter(
+  (path) => !SETTINGS_PATHS.includes(path)
+);
+
 function renderShell(path: string, children: React.ReactNode = 'Page content') {
   const countryId = path.split('/')[1];
   const view = renderWithCountry(<FlagshipShell>{children}</FlagshipShell>, countryId, path);
@@ -48,6 +69,31 @@ describe('FlagshipShell', () => {
     expect(screen.getByRole('main')).toHaveClass('tw:p-lg', 'tw:sm:p-2xl');
     expect(slot).toHaveClass('tw:max-sm:h-auto');
   });
+
+  test.each(SIDE_MARGIN_PATHS)(
+    'given the page %s then its content sits within the shared side margin',
+    (path) => {
+      // When
+      renderShell(path);
+
+      // Then
+      const content = screen.getByText('Page content');
+      expect(content.parentElement).toBe(screen.getByRole('main'));
+      expect(content).toHaveClass(...SIDE_MARGIN_CLASSES);
+    }
+  );
+
+  test.each(SETTINGS_PATHS)(
+    'given the settings page %s, which has a sidebar, then it keeps its own margin, not the shared one (audit 111, 114, visual review)',
+    (path) => {
+      // When
+      renderShell(path, <p>Page content</p>);
+
+      // Then
+      const content = screen.getByText('Page content');
+      expect(content.parentElement).toBe(screen.getByRole('main'));
+    }
+  );
 
   test.each(ACCOUNT_PATHS)(
     'given the account page %s then it keeps one layout on every screen',

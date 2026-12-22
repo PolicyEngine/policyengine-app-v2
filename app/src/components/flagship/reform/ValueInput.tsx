@@ -3,21 +3,25 @@ import { IconCheck } from '@tabler/icons-react';
 import { ValueInputBox } from '@/components/flagship/reform/ValueInputBox';
 import { Input } from '@/components/ui';
 import { colors } from '@/designTokens';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { cn } from '@/lib/utils';
 import { isUnlimitedValue } from '@/libs/draftReform';
 import type { NameListWindow } from '@/libs/flagship/nameList';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import {
   CURRENCY_UNIT_SYMBOLS,
+  dateValueToIso,
   formatValue,
   getCurrentValue,
   isNameList,
+  isoToDateValue,
   isPercentageUnit,
   moneyDigits,
   SET_BY_FORMULA_SHORT,
 } from '@/utils/parameterValues';
 import { coerceByUnit } from '@/utils/valueCoercion';
 import ListValueInput, { type BesideLayout } from './ListValueInput';
+import PolicyDatePicker from './PolicyDatePicker';
 
 interface ValueInputProps {
   param: ParameterMetadata;
@@ -90,7 +94,41 @@ export default function ValueInput({
   if (param.unit === 'bool') {
     return <ValueInputBox param={param} value={value} onChange={onChange} />;
   }
+  if (param.unit === 'date') {
+    return <DateValueInput param={param} value={value} onChange={onChange} ariaLabel={ariaLabel} />;
+  }
   return <NumberInput param={param} value={value} onChange={onChange} ariaLabel={ariaLabel} />;
+}
+
+/** The first and last days a date value's calendar offers. */
+const DATE_VALUE_FIRST_DAY = '1900-01-01';
+const DATE_VALUE_LAST_DAY = '2100-12-31';
+
+/**
+ * A value whose unit is a date (20210401), set with the calendar Build's
+ * custom dates use, as the country writes dates, rather than typed as
+ * eight digits. A day picked is stored as eight digits again.
+ */
+function DateValueInput({ param, value, onChange, ariaLabel }: ValueInputProps) {
+  // A value that is no date opens on current law's, or today.
+  const isoDate =
+    dateValueToIso(value) ??
+    dateValueToIso(getCurrentValue(param.values)) ??
+    new Date().toISOString().slice(0, 10);
+  return (
+    <div className="tw:min-w-0 tw:flex-1">
+      <PolicyDatePicker
+        label={ariaLabel ?? 'Date'}
+        value={isoDate}
+        onChange={(next) => onChange(isoToDateValue(next))}
+        minDate={DATE_VALUE_FIRST_DAY}
+        maxDate={DATE_VALUE_LAST_DAY}
+        rangeStart={isoDate}
+        rangeEnd={isoDate}
+        presets={[]}
+      />
+    </div>
+  );
 }
 
 /**
@@ -110,9 +148,12 @@ export function ValueDisplay({
   boxed?: boolean;
   style?: React.CSSProperties;
 }) {
+  // Build's page: a date is written as its country writes dates.
+  const countryId = useCurrentCountry();
   const percentage = isPercentageUnit(param.unit);
   const prefix = CURRENCY_UNIT_SYMBOLS[String(param.unit)] ?? '';
-  const numeric = typeof value === 'number' && Number.isFinite(value);
+  // A date is stored as a number (20210401), but reads as a date, not an amount.
+  const numeric = typeof value === 'number' && Number.isFinite(value) && param.unit !== 'date';
   // A negative amount reads as formatValue writes it, "−£5", not "£ -5":
   // the sign goes before the symbol, so the symbol leaves its column.
   const signedAmount = numeric && Boolean(prefix) && value < 0;
@@ -132,7 +173,7 @@ export function ValueDisplay({
         : // Null: an amount current law leaves to a formula.
           value === null
           ? SET_BY_FORMULA_SHORT
-          : formatValue(value, param.unit ?? null);
+          : formatValue(value, param.unit ?? null, countryId);
   const prefixed = numeric && Boolean(prefix) && !signedAmount;
   return (
     <div

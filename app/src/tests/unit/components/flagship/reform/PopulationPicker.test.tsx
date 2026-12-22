@@ -78,11 +78,11 @@ describe('PopulationPicker', () => {
     // Then
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Nationwide',
-      'A householdSoon',
-      'AlabamaAL',
-      'AlaskaAK',
-      'ArizonaAZ',
-      'ArkansasAR',
+      'A householdIn development',
+      'Alabama',
+      'Alaska',
+      'Arizona',
+      'Arkansas',
     ]);
   });
 

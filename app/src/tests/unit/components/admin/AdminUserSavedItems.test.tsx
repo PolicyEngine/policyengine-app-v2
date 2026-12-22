@@ -559,7 +559,7 @@ describe('AdminUserSavedItems policies and reports', () => {
 
   /** The dialog's list of the reports run from the policy. */
   function reportsIn(dialog: HTMLElement): HTMLElement {
-    return within(dialog).getByRole('region', { name: 'Reports' });
+    return within(dialog).getByRole('region', { name: 'Reports that include this reform' });
   }
 
   /** Each report row's text, in the order the list shows them. */
@@ -1076,7 +1076,7 @@ describe('AdminUserSavedItems policies and reports', () => {
     const dialog = await openPolicy(user, SAVED_ITEM_NAMES.US_POLICY);
 
     // Then
-    expect(reportsIn(dialog).textContent).toBe('ReportsNo reports yet.');
+    expect(reportsIn(dialog).textContent).toBe('Reports that include this reformNo reports yet.');
   });
 
   test('given a policy no report was run from then the dialog says it has no reports', async () => {
@@ -1087,7 +1087,7 @@ describe('AdminUserSavedItems policies and reports', () => {
     const dialog = await openPolicy(user, SAVED_ITEM_NAMES.US_POLICY);
 
     // Then
-    expect(reportsIn(dialog).textContent).toBe('ReportsNo reports yet.');
+    expect(reportsIn(dialog).textContent).toBe('Reports that include this reformNo reports yet.');
   });
 
   test("given a policy saved in the UK then its reports link their pages in the UK's site, and the dialog adds no note", async () => {

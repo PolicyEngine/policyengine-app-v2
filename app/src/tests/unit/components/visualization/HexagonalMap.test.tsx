@@ -342,6 +342,19 @@ describe('HexagonalMap', () => {
     expect(layer()).toBe('translate(0 0) scale(1)');
   });
 
+  test("given a phone then its zoom buttons and Reset view keep their size on wider screens, as the US district map's (visual review)", () => {
+    // When
+    render(<HexagonalMap data={MOCK_HEX_MAP_DATA} zoomable />);
+
+    // Then: the shell's 40px phone minimum does not apply to them
+    const controls = screen.getByRole('button', { name: 'Zoom in' }).parentElement!;
+    expect(controls).toContainElement(screen.getByRole('button', { name: 'Reset view' }));
+    expect(controls).toHaveClass(
+      'tw:max-sm:[&_[data-slot=button]]:min-h-0!',
+      'tw:max-sm:[&_[data-slot=button]]:min-w-0!'
+    );
+  });
+
   test('given zoomable then a drag pans the map and does not select the hexagon under it', () => {
     const onSelect = vi.fn();
     const { container } = render(
