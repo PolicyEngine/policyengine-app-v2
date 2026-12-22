@@ -541,7 +541,7 @@ export default function PublicationEditor({
         )}
       </PublicationField>
       <PublicationField
-        label="Address"
+        label="Link"
         error={addressTaken || addressRefused ? ADDRESS_IN_USE : null}
         hint={
           publication ? 'Links to the earlier address keep working when you change it.' : undefined
@@ -599,39 +599,47 @@ export default function PublicationEditor({
           onOpenChange={setCoverImageOpen}
         >
           {(contentId) => (
-            <Stack id={contentId} gap="sm" className="tw:pt-2">
+            // The space under the upload buttons is the space between the
+            // settings' fields (Anthony, 2026-12-22).
+            <Stack id={contentId} gap="lg" className="tw:pt-2">
               <PublicationPictureField coverImage={coverImage} />
-              <PublicationField label="Image attribution">
-                {(field) => (
-                  <Input
-                    {...field}
-                    value={text.imageCredit}
-                    maxLength={MAXIMUM_IMAGE_CREDIT_LENGTH}
-                    onChange={(event) => change({ imageCredit: event.target.value })}
+              <Stack gap="sm">
+                <PublicationField label="Image attribution">
+                  {(field) => (
+                    <Input
+                      {...field}
+                      value={text.imageCredit}
+                      maxLength={MAXIMUM_IMAGE_CREDIT_LENGTH}
+                      onChange={(event) => change({ imageCredit: event.target.value })}
+                    />
+                  )}
+                </PublicationField>
+                <div className="tw:flex tw:items-center tw:gap-2">
+                  <Checkbox
+                    id="hide-header-image"
+                    checked={text.hideHeaderImage}
+                    onCheckedChange={(checked) => change({ hideHeaderImage: checked === true })}
                   />
-                )}
-              </PublicationField>
-              <div className="tw:flex tw:items-center tw:gap-2">
-                <Checkbox
-                  id="hide-header-image"
-                  checked={text.hideHeaderImage}
-                  onCheckedChange={(checked) => change({ hideHeaderImage: checked === true })}
-                />
-                <Label htmlFor="hide-header-image">
-                  Show the picture only on the research card
-                </Label>
-              </div>
+                  <Label htmlFor="hide-header-image">
+                    Show the picture only on the research card
+                  </Label>
+                </div>
+              </Stack>
             </Stack>
           )}
         </PublicationSection>
-      </div>
-      <div className="tw:flex tw:items-center tw:gap-2">
-        <Checkbox
-          id="show-past-versions"
-          checked={text.showPastVersions}
-          onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
-        />
-        <Label htmlFor="show-past-versions">Let readers open older versions</Label>
+        <PublicationSection label="Other settings">
+          {(contentId) => (
+            <div id={contentId} className="tw:flex tw:items-center tw:gap-2 tw:pt-2">
+              <Checkbox
+                id="show-past-versions"
+                checked={text.showPastVersions}
+                onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
+              />
+              <Label htmlFor="show-past-versions">Let readers open older versions</Label>
+            </div>
+          )}
+        </PublicationSection>
       </div>
       {openedReport.kind === 'household' && (
         <Text size="sm" style={{ margin: 0 }}>
