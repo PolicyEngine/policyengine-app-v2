@@ -241,6 +241,8 @@ const PATHS_READ_BY_PUBLISHED_REPORTS = [
   ),
   '/v2/model-catalog',
   ...['parameters', 'variables', 'dynamic-parameters'].map((part) => `/v2/model-catalog/${part}`),
+  // The picture on a published report's card, on the research page, and on its page.
+  `/v2/published-reports/${SAVED_RECORD_ID}/image`,
 ];
 
 describe("a published report's reads", () => {
