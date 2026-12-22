@@ -97,6 +97,8 @@ export const publicationItem = (overrides: Partial<PublicationItem> = {}): Publi
   published_at: '2026-12-18T15:00:00Z',
   updated_at: '2026-12-18T15:00:00Z',
   image: null,
+  image_credit: null,
+  hide_header_image: false,
   ...overrides,
 });
 

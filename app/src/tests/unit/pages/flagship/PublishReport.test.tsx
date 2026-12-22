@@ -63,6 +63,9 @@ const WITH_NEWER_RESULTS = {
   reports: [v2EconomyReport(), newerReport()],
 };
 
+/** The setting that shows the page's picture on its research card only. */
+const CARD_ONLY = 'Show the picture only on the research card';
+
 describe('PublishReportPage', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -271,6 +274,8 @@ describe('PublishReportPage', () => {
             tags: ['us-ca'],
             content: ECONOMY_CARD_KEYS.map((key) => outputBlock(key)),
             show_past_versions: true,
+            image_credit: null,
+            hide_header_image: false,
           },
         },
       ]);
@@ -280,6 +285,26 @@ describe('PublishReportPage', () => {
         'href',
         `/us/research/${REPORT_ADDRESS}`
       );
+    });
+
+    test('given a picture credit and the picture shown only on the research card then "Publish" sends both', async () => {
+      const { sent } = await openForm();
+      await writeWhatIsNeeded();
+      await write('Picture credit', '  Photo by the Library of Congress  ');
+      await userEvent.click(screen.getByLabelText(CARD_ONLY));
+      await press('Publish');
+
+      expect(await screen.findByText('Published.')).toBeInTheDocument();
+      expect(sent).toEqual([
+        {
+          request: PUBLISH,
+          body: expect.objectContaining({
+            image_credit: 'Photo by the Library of Congress',
+            hide_header_image: true,
+          }),
+        },
+      ]);
+      expect(field('Picture credit')).toHaveAttribute('maxLength', '300');
     });
 
     test('given two authors then they are sent in the order they were chosen, and offered by last name', async () => {
@@ -493,6 +518,26 @@ describe('PublishReportPage', () => {
       expect(await screen.findByText('Saved.')).toBeInTheDocument();
       expect(sent).toEqual([{ request: SAVE, body: { summary: 'A shorter one.' } }]);
       expect(button('Save')).toBeDisabled();
+    });
+
+    test('given its picture credit emptied and the setting turned off then "Save" sends the credit as null and the setting', async () => {
+      const { sent } = await openForm({
+        publication: publicationItem({
+          image_credit: 'Photo by the Library of Congress',
+          hide_header_image: true,
+        }),
+      });
+      expect(field('Picture credit')).toHaveValue('Photo by the Library of Congress');
+      expect(screen.getByLabelText(CARD_ONLY)).toBeChecked();
+
+      await userEvent.clear(field('Picture credit'));
+      await userEvent.click(screen.getByLabelText(CARD_ONLY));
+      await press('Save');
+
+      expect(await screen.findByText('Saved.')).toBeInTheDocument();
+      expect(sent).toEqual([
+        { request: SAVE, body: { image_credit: null, hide_header_image: false } },
+      ]);
     });
 
     test('given only a new title then the public page itself is not sent', async () => {

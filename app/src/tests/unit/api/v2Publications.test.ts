@@ -32,6 +32,8 @@ const NEW_PUBLICATION: NewPublication = {
   tags: ['us'],
   content: [outputBlock('poverty_impact', { caption: 'Share of people.' })],
   show_past_versions: true,
+  image_credit: 'Photo by the Library of Congress',
+  hide_header_image: true,
 };
 
 const client = () => createPublicApiClient({ credentials: { kind: 'none' } });
