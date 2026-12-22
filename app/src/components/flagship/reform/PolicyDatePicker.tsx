@@ -48,15 +48,19 @@ export const formatPolicyDate = (value: string, countryId: string = 'us') =>
 
 /**
  * The month and year menus draw their own downward arrow, like the month
- * arrows beside them, in place of the browser's. The words sit 4px inside the
- * menu's left border, and the arrow's 16px box sits 4px inside its right one.
- * The menu's right padding holds the box, with 4px either side, so the
- * longest month stays clear of the arrow.
+ * arrows beside them, in place of the browser's. Hiding the browser's arrow
+ * also drops the 4px the browser put before the words, so the words' own
+ * padding is 8px, where the browser's menu had them. The arrow's ink fills
+ * the middle of its 16px box, leaving about 3px either side, so the box sits
+ * 6px inside the menu's right end: its ink is then about as far from that end
+ * as the words' ink from the left one (10px in Chrome). The menu's right
+ * padding holds the box with 4px to spare, so the longest month stays clear.
  */
 const MENU_BORDER = 1;
-const MENU_WORDS_PADDING = 4;
+const MENU_WORDS_PADDING = 8;
 const MENU_ARROW_SIZE = 16;
-const MENU_ARROW_ROOM = MENU_WORDS_PADDING + MENU_ARROW_SIZE + MENU_WORDS_PADDING;
+const MENU_ARROW_INSET = 6;
+const MENU_ARROW_ROOM = MENU_ARROW_INSET + MENU_ARROW_SIZE + 4 - MENU_BORDER;
 
 const selectStyle: React.CSSProperties = {
   width: '100%',
@@ -76,7 +80,7 @@ const selectStyle: React.CSSProperties = {
 const menuArrow: React.CSSProperties = {
   position: 'absolute',
   top: '50%',
-  right: MENU_BORDER + MENU_WORDS_PADDING,
+  right: MENU_ARROW_INSET,
   transform: 'translateY(-50%)',
   color: colors.text.secondary,
   pointerEvents: 'none',
