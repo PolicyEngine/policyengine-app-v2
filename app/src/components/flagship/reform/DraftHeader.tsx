@@ -197,7 +197,7 @@ export function YearsPicker({
             </Select>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            <span style={fieldLabel}>View budgetary impacts over</span>
+            <span style={fieldLabel}>View budgetary impacts over:</span>
             <SegmentedControl
               animated
               value={String(windowYears)}

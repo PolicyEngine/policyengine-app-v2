@@ -694,19 +694,24 @@ export default function DistrictImpactCard({
         background: colors.background.primary,
       }}
     >
-      {/* On a phone each control is a row of its own, its options sharing the row. */}
+      {/* On a phone the controls are a grid four options wide, every option
+          a quarter of it: the map type across half, the view across all. */}
       <div
-        className="tw:flex tw:flex-wrap tw:justify-between tw:max-sm:flex-col tw:max-sm:items-stretch tw:max-sm:[&_[data-slot=segmented-control]]:flex tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1"
+        className="tw:flex tw:flex-wrap tw:justify-between tw:max-sm:grid tw:max-sm:grid-cols-4 tw:max-sm:[&_[data-slot=segmented-control]]:flex tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1"
         style={{ gap: spacing.md }}
       >
-        <MapTypeToggle value={mapVisualizationType} onChange={setMapVisualizationType} />
-        <SegmentedControl
-          animated
-          value={congressionalMode}
-          onValueChange={(value) => setCongressionalMode(value as CongressionalMode)}
-          size="xs"
-          options={modeOptions}
-        />
+        <div className="tw:min-w-0 tw:max-sm:col-span-2">
+          <MapTypeToggle value={mapVisualizationType} onChange={setMapVisualizationType} />
+        </div>
+        <div className="tw:min-w-0 tw:max-sm:col-span-4">
+          <SegmentedControl
+            animated
+            value={congressionalMode}
+            onValueChange={(value) => setCongressionalMode(value as CongressionalMode)}
+            size="xs"
+            options={modeOptions}
+          />
+        </div>
       </div>
       {visibleErrorCount > 0 && (
         <Text size="sm" c={colors.text.secondary}>

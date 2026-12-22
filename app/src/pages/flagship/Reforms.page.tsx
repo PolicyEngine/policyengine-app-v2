@@ -1138,8 +1138,8 @@ export default function ReformsPage() {
 
         {/* Search first, then the bill filters beside it, on the cards'
             columns: the search is two cards wide (612px holds two 300px
-            cards and their gap), and the filters take the columns after it,
-            or a row of their own where there are fewer than three. */}
+            cards and their gap), and the filters take the last card's
+            column, or a row of their own where there are fewer than three. */}
         <div className="tw:@container">
           <div style={{ ...CARD_GRID_STYLE, alignItems: 'center' }}>
             <div
@@ -1166,7 +1166,7 @@ export default function ReformsPage() {
               />
             </div>
             {tab === 'bills' && billsConfigured && bills.length > 0 && (
-              <div className="tw:col-span-full tw:@min-[924px]:col-[3/-1]">
+              <div className="tw:col-span-full tw:@min-[924px]:col-[-2/-1]">
                 <BillFeedFilters
                   bills={bills}
                   searched={searchedBills}

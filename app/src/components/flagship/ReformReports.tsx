@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -409,6 +410,7 @@ export default function ReformReports({
   emptyNote?: string;
 }) {
   const nav = useAppNavigate();
+  const headingId = useId();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // A report opens at its link: the account row's ID, which anyone can
   // open, or in this browser the v1 report's number, or the v2 report's
@@ -425,10 +427,11 @@ export default function ReformReports({
 
   return (
     <section
-      aria-label="Reports"
+      aria-labelledby={headingId}
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}
     >
       <Text
+        id={headingId}
         style={{
           margin: 0,
           fontSize: typography.fontSize.sm,
@@ -436,7 +439,7 @@ export default function ReformReports({
           color: colors.text.primary,
         }}
       >
-        Reports
+        Reports that include this reform
       </Text>
       {sorted.length === 0 ? (
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
