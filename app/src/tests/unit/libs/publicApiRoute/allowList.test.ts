@@ -233,6 +233,31 @@ describe('matchAllowedOperation', () => {
   });
 });
 
+// The paths that policyengine.org passes to the app for a published report's
+// page: the sources of `appZoneApiRewrites` in website/src/data/appZoneRoutes.ts.
+const PATHS_READ_BY_PUBLISHED_REPORTS = [
+  ...['policies', 'dynamics', 'households', 'reports'].map(
+    (resource) => `/v2/${resource}/${SAVED_RECORD_ID}`
+  ),
+  '/v2/model-catalog',
+  ...['parameters', 'variables', 'dynamic-parameters'].map((part) => `/v2/model-catalog/${part}`),
+];
+
+describe("a published report's reads", () => {
+  test.each(PATHS_READ_BY_PUBLISHED_REPORTS)(
+    'given %s then the app answers GET and no other method',
+    (path) => {
+      const methods = new Set(
+        ALLOWED_OPERATIONS.filter((operation) => operation.pathPattern.test(path)).flatMap(
+          (operation) => operation.methods
+        )
+      );
+
+      expect([...methods]).toEqual(['GET']);
+    }
+  );
+});
+
 describe('CACHE_CONTROL', () => {
   test('given a saved record, a calculation or an economy comparison then no cache may keep it', () => {
     // When

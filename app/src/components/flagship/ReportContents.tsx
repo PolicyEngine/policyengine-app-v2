@@ -1,5 +1,6 @@
 import { IconChartBar, IconMap2, IconRosetteDiscountCheck, IconUsers } from '@tabler/icons-react';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import ReportHeadlineNumbers from '@/components/flagship/ReportHeadlineNumbers';
 import { Stack } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { formatCurrencyAbbr } from '@/utils/formatters';
@@ -250,48 +251,7 @@ export default function ReportContents({
               }}
             >
               {section.id === 'economy' ? (
-                <span style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xl }}>
-                  {metrics.map((metric) => (
-                    <span
-                      key={metric.label}
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: spacing.sm,
-                        borderLeft: `2px solid ${colors.primary[200]}`,
-                        paddingLeft: spacing.lg,
-                        flex: '1 1 130px',
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: typography.fontSize['4xl'],
-                          color: colors.text.primary,
-                          fontWeight: typography.fontWeight.semibold,
-                          fontVariantNumeric: 'tabular-nums',
-                        }}
-                      >
-                        {metric.value}
-                      </span>
-                      <span
-                        style={{ color: colors.text.secondary, fontSize: typography.fontSize.xs }}
-                      >
-                        {metric.label}
-                      </span>
-                    </span>
-                  ))}
-                  {metricsNote && (
-                    <span
-                      style={{
-                        flexBasis: '100%',
-                        color: colors.text.secondary,
-                        fontSize: typography.fontSize.xs,
-                      }}
-                    >
-                      {metricsNote}
-                    </span>
-                  )}
-                </span>
+                <ReportHeadlineNumbers metrics={metrics} note={metricsNote} />
               ) : (
                 <span
                   style={{

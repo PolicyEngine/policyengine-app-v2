@@ -261,6 +261,30 @@ describe("BlogChart", () => {
     );
   });
 
+  test("segment labels print each segment's value, except in thin segments", () => {
+    const spec = {
+      type: "bar",
+      xKey: "group",
+      orientation: "horizontal",
+      stacked: true,
+      segmentLabels: true,
+      series: [
+        { key: "better", name: "Better off" },
+        { key: "same", name: "No change" },
+        { key: "worse", name: "Worse off" },
+      ],
+      data: [{ group: "Renters", better: 61, same: 1, worse: 38 }],
+      format: { decimals: 0, suffix: "%" },
+    };
+    render(<BlogChart data={JSON.stringify(spec)} />);
+    expect(screen.getByText("61%")).toBeInTheDocument();
+    expect(screen.getByText("38%")).toBeInTheDocument();
+    expect(screen.queryByText("1%")).toBeNull();
+    expect(
+      parseBlogChartSpec(JSON.stringify({ ...spec, stacked: false })),
+    ).toBeNull();
+  });
+
   test("stacked bars label each row's total once and rescale the axis to the totals", () => {
     expect(
       parseBlogChartSpec(JSON.stringify({ ...SPEC, stacked: "yes" })),

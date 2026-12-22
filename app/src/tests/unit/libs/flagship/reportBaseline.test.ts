@@ -3,6 +3,7 @@ import {
   baselineProvisions,
   customBaseline,
   reportBaselineLabel,
+  reportBaselineStatus,
   reportBaselineUnknown,
   reportRunBaseline,
 } from '@/libs/flagship/reportBaseline';
@@ -26,6 +27,12 @@ describe('reportBaselineLabel', () => {
     expect(reportBaselineLabel(PLAN_B_META, PLAN_B_POLICY)).toBe('Plan B');
   });
 
+  test('given a record that names its baseline with no text then the policy names it, not current law', () => {
+    const unnamed = { baseline: { ...PLAN_B_META.baseline, label: '' } };
+    expect(reportBaselineLabel(unnamed, PLAN_B_POLICY)).toBe('Plan B (API)');
+    expect(reportBaselineLabel(unnamed, undefined)).toBe('Custom baseline policy');
+  });
+
   test('given a report run before baselines could be chosen then it reads as current law', () => {
     // Older meta has no baseline field, and its baseline policy is current law.
     expect(reportBaselineLabel({}, CURRENT_LAW_POLICY)).toBeNull();
@@ -40,34 +47,44 @@ describe('reportBaselineLabel', () => {
   });
 });
 
-describe('reportBaselineUnknown', () => {
+describe('reportBaselineStatus', () => {
   const CURRENT_LAW_ID = 2;
+  const nothingRead = {
+    currentLawId: CURRENT_LAW_ID,
+    baselinePolicy: undefined,
+    failedPolicyIds: [],
+  };
 
-  test('given a shared link whose baseline policy failed then the baseline is unknown', () => {
-    expect(
-      reportBaselineUnknown(null, '88', { currentLawId: CURRENT_LAW_ID, failedPolicyIds: ['88'] })
-    ).toBe(true);
+  test('given the baseline policy failed then its read is an error', () => {
+    expect(reportBaselineStatus('88', { ...nothingRead, failedPolicyIds: ['88'] })).toBe('error');
   });
 
-  test('given the baseline policy loaded then the baseline is known', () => {
-    expect(
-      reportBaselineUnknown(null, '88', { currentLawId: CURRENT_LAW_ID, failedPolicyIds: ['99'] })
-    ).toBe(false);
+  test('given the baseline policy has neither loaded nor failed then it is loading', () => {
+    expect(reportBaselineStatus('88', { ...nothingRead, failedPolicyIds: ['99'] })).toBe('loading');
   });
 
-  test('given current law failed to load then it is still current law', () => {
-    expect(
-      reportBaselineUnknown(null, '2', { currentLawId: CURRENT_LAW_ID, failedPolicyIds: ['2'] })
-    ).toBe(false);
+  test('given the baseline policy loaded then it is ready', () => {
+    expect(reportBaselineStatus('88', { ...nothingRead, baselinePolicy: { id: '88' } })).toBe(
+      'ready'
+    );
+  });
+
+  test('given current law then it is ready, read or not', () => {
+    expect(reportBaselineStatus('2', nothingRead)).toBe('ready');
+    expect(reportBaselineStatus('2', { ...nothingRead, failedPolicyIds: ['2'] })).toBe('ready');
+    expect(reportBaselineStatus(undefined, nothingRead)).toBe('ready');
+  });
+});
+
+describe('reportBaselineUnknown', () => {
+  test('given a shared link then only a baseline policy that failed is unknown', () => {
+    expect(reportBaselineUnknown(null, 'error')).toBe(true);
+    expect(reportBaselineUnknown(null, 'loading')).toBe(false);
+    expect(reportBaselineUnknown(null, 'ready')).toBe(false);
   });
 
   test('given the run recorded its baseline then a failed policy leaves it known', () => {
-    expect(
-      reportBaselineUnknown(PLAN_B_META, '88', {
-        currentLawId: CURRENT_LAW_ID,
-        failedPolicyIds: ['88'],
-      })
-    ).toBe(false);
+    expect(reportBaselineUnknown(PLAN_B_META, 'error')).toBe(false);
   });
 });
 

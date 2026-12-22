@@ -227,7 +227,7 @@ describe('HouseholdImpactSection analytics', () => {
 
     expect(sent('household_picker_opened')).toEqual([{ country_id: 'us', entity: 'person' }]);
     expect(sent('household_variable_added')).toEqual([
-      { country_id: 'us', variable: 'pre_subsidy_rent', source: 'featured', entity: 'group' },
+      { country_id: 'us', source: 'featured', entity: 'group' },
     ]);
   });
 });
