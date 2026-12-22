@@ -126,20 +126,20 @@ describe('PublishReportPage', () => {
       await openForm();
 
       expect(field('Title')).toHaveValue(REPORT_TITLE);
-      expect(field('Address')).toHaveValue(REPORT_ADDRESS);
+      expect(field('Link')).toHaveValue(REPORT_ADDRESS);
       expect(screen.getByText('policyengine.org/us/research/')).toBeInTheDocument();
       await write('Title', "Utah's credit");
-      expect(field('Address')).toHaveValue('utahs-credit');
+      expect(field('Link')).toHaveValue('utahs-credit');
     });
 
     test('given an address its author wrote then it takes the form of an address, and a new title leaves it', async () => {
       const { sent } = await openForm();
 
-      await write('Address', 'My Own Page!');
+      await write('Link', 'My Own Page!');
       await userEvent.tab();
-      expect(field('Address')).toHaveValue('my-own-page');
+      expect(field('Link')).toHaveValue('my-own-page');
       await write('Title', 'Another title');
-      expect(field('Address')).toHaveValue('my-own-page');
+      expect(field('Link')).toHaveValue('my-own-page');
 
       await writeWhatIsNeeded();
       await press('Publish');
@@ -155,16 +155,16 @@ describe('PublishReportPage', () => {
       await openForm();
       await writeWhatIsNeeded();
 
-      await write('Address', POST_ADDRESS);
-      expect(field('Address')).toHaveAccessibleDescription(ADDRESS_IN_USE);
-      expect(field('Address')).toBeInvalid();
+      await write('Link', POST_ADDRESS);
+      expect(field('Link')).toHaveAccessibleDescription(ADDRESS_IN_USE);
+      expect(field('Link')).toBeInvalid();
       expect(button('Publish')).toBeDisabled();
 
-      await userEvent.clear(field('Address'));
+      await userEvent.clear(field('Link'));
       expect(screen.getByText('Write an address.')).toBeInTheDocument();
       expect(button('Publish')).toBeDisabled();
 
-      await write('Address', 'a-free-address');
+      await write('Link', 'a-free-address');
       expect(button('Publish')).toBeEnabled();
     });
 
@@ -172,12 +172,12 @@ describe('PublishReportPage', () => {
       const { sent } = await openForm({ publication: publicationItem() });
 
       await write('Title', 'Another title');
-      expect(field('Address')).toHaveValue(REPORT_ADDRESS);
+      expect(field('Link')).toHaveValue(REPORT_ADDRESS);
       expect(
         screen.getByText('Links to the earlier address keep working when you change it.')
       ).toBeInTheDocument();
 
-      await write('Address', 'a-new-address');
+      await write('Link', 'a-new-address');
       await press('Save');
       await waitFor(() =>
         expect(sent).toEqual([
@@ -201,10 +201,10 @@ describe('PublishReportPage', () => {
 
       await press('Publish');
 
-      await waitFor(() => expect(field('Address')).toHaveAccessibleDescription(ADDRESS_IN_USE));
-      expect(field('Address')).toHaveFocus();
+      await waitFor(() => expect(field('Link')).toHaveAccessibleDescription(ADDRESS_IN_USE));
+      expect(field('Link')).toHaveFocus();
       expect(field('Summary')).toHaveValue('Who gains.');
-      await write('Address', 'another-address');
+      await write('Link', 'another-address');
       expect(screen.queryByText(ADDRESS_IN_USE)).not.toBeInTheDocument();
     });
 
@@ -227,12 +227,12 @@ describe('PublishReportPage', () => {
       await writeWhatIsNeeded();
       await press('Publish');
       await press('Hide the settings');
-      expect(screen.queryByLabelText('Address')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Link')).not.toBeInTheDocument();
 
       await act(async () => refuse());
 
-      await waitFor(() => expect(field('Address')).toHaveFocus());
-      expect(field('Address')).toHaveAccessibleDescription(ADDRESS_IN_USE);
+      await waitFor(() => expect(field('Link')).toHaveFocus());
+      expect(field('Link')).toHaveAccessibleDescription(ADDRESS_IN_USE);
     });
   });
 
@@ -241,11 +241,11 @@ describe('PublishReportPage', () => {
       await openForm();
       await writeWhatIsNeeded();
 
-      await write('Address', `2026-01-15-${POST_ADDRESS}`);
-      expect(field('Address')).toHaveAccessibleDescription(ADDRESS_IN_USE);
+      await write('Link', `2026-01-15-${POST_ADDRESS}`);
+      expect(field('Link')).toHaveAccessibleDescription(ADDRESS_IN_USE);
       expect(button('Publish')).toBeDisabled();
 
-      await write('Address', '2026-01-15-a-free-address');
+      await write('Link', '2026-01-15-a-free-address');
       expect(button('Publish')).toBeEnabled();
     });
 
@@ -263,6 +263,7 @@ describe('PublishReportPage', () => {
       expect(button('Publish')).not.toHaveAccessibleDescription();
       await press('Tags');
       await userEvent.click(screen.getByRole('checkbox', { name: 'California' }));
+      await press('Other settings');
       await userEvent.click(screen.getByLabelText('Let readers open older versions'));
       await press('Publish');
 
@@ -484,6 +485,50 @@ describe('PublishReportPage', () => {
       expect(button(COVER_IMAGE)).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByLabelText(IMAGE_ATTRIBUTION)).not.toBeInTheDocument();
     });
+
+    test('given the settings then "Let readers open older versions" is in a closed "Other settings" section, after the cover image', async () => {
+      await openForm();
+
+      const section = screen.getByRole('region', { name: 'Other settings' });
+      expect(button('Other settings')).toHaveAttribute('aria-expanded', 'false');
+      expect(chevron('Other settings')).toHaveClass('tabler-icon-chevron-right');
+      expect(screen.queryByLabelText('Let readers open older versions')).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('region', { name: COVER_IMAGE }).compareDocumentPosition(section) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+
+      await press('Other settings');
+      expect(within(section).getByLabelText('Let readers open older versions')).not.toBeChecked();
+    });
+
+    test('given the settings then the page\'s address is named "Link"', async () => {
+      await openForm();
+
+      expect(field('Link')).toHaveValue(REPORT_ADDRESS);
+      expect(screen.queryByLabelText('Address')).not.toBeInTheDocument();
+    });
+
+    test('given the cover image open then the space between its upload button and "Image attribution" is the space between the link and the summary', async () => {
+      await openForm();
+      await press(COVER_IMAGE);
+
+      /** The closest element holding both, whose gap is the space between them. */
+      const sharedParent = (first: HTMLElement, second: HTMLElement) => {
+        let parent = first.parentElement!;
+        while (!parent.contains(second)) {
+          parent = parent.parentElement!;
+        }
+        return parent;
+      };
+      const gapOf = (element: HTMLElement) =>
+        Array.from(element.classList).filter((name) => name.startsWith('tw:gap-'));
+
+      const uploadButton = button('Upload an image');
+      const linkGap = gapOf(sharedParent(field('Link'), field('Summary')));
+      expect(linkGap).toEqual(['tw:gap-4']);
+      expect(gapOf(sharedParent(uploadButton, field(IMAGE_ATTRIBUTION)))).toEqual(linkGap);
+    });
   });
 
   describe('a report that can’t be published yet', () => {
@@ -600,7 +645,7 @@ describe('PublishReportPage', () => {
       expect(sent).toEqual([{ request: TAKE_DOWN, body: undefined }]);
       expect(stored.publication).toBeNull();
       expect(button('Publish')).toBeEnabled();
-      expect(field('Address')).toHaveValue(REPORT_ADDRESS);
+      expect(field('Link')).toHaveValue(REPORT_ADDRESS);
     });
 
     test('given "Take down the page" confirmed twice before the page draws again then it is sent once, and no failure shows', async () => {
@@ -747,6 +792,7 @@ describe('PublishReportPage', () => {
         preview().queryByRole('navigation', { name: 'Versions of this page' })
       ).not.toBeInTheDocument();
 
+      await press('Other settings');
       await userEvent.click(screen.getByLabelText('Let readers open older versions'));
 
       expect(
