@@ -202,8 +202,8 @@ function stillToDo(
   return [
     writing && 'Confirm or cancel the markdown section you’re writing.',
     !text.title.trim() && 'Write a title.',
-    !address && 'Write an address.',
-    addressTaken && 'Choose another address.',
+    !address && 'Write a link.',
+    addressTaken && 'Choose another link.',
     !text.summary.trim() && 'Write a summary.',
     text.authorIds.length === 0 && 'Choose at least one author.',
     blocks.some((block) => block.type === 'markdown' && !block.markdown.trim()) &&
@@ -543,9 +543,7 @@ export default function PublicationEditor({
       <PublicationField
         label="Link"
         error={addressTaken || addressRefused ? ADDRESS_IN_USE : null}
-        hint={
-          publication ? 'Links to the earlier address keep working when you change it.' : undefined
-        }
+        hint={publication ? 'The earlier link keeps working when you change it.' : undefined}
       >
         {(field) => (
           <div>
@@ -621,7 +619,7 @@ export default function PublicationEditor({
                     onCheckedChange={(checked) => change({ hideHeaderImage: checked === true })}
                   />
                   <Label htmlFor="hide-header-image">
-                    Show the picture only on the research card
+                    Show the image only on the research card
                   </Label>
                 </div>
               </Stack>
