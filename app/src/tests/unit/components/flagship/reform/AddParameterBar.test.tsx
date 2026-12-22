@@ -203,6 +203,22 @@ describe('AddParameterBar with a list of names', () => {
     expect(browse).toHaveStyle({ fontSize: typography.fontSize.sm });
   });
 
+  test('given a phone then "Include contributed" wraps within its half of the row, as "Add model assumptions" does in the run bar, rather than running past its border (visual review)', () => {
+    // When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then
+    const label = screen.getByLabelText('Include contributed parameters').closest('label')!;
+    expect(label).toHaveClass(
+      'tw:whitespace-nowrap',
+      'tw:max-sm:whitespace-normal',
+      'tw:max-sm:leading-tight'
+    );
+    expect(label.style.whiteSpace).toBe('');
+    expect(label).toHaveStyle({ minWidth: '0' });
+    expect(label.parentElement).toHaveStyle({ minWidth: '0' });
+  });
+
   test('given a list in the results then its value says how many options it holds', async () => {
     const user = userEvent.setup();
     render(<AddParameterBar onPick={vi.fn()} autoFocus />);
