@@ -96,7 +96,7 @@ const WIDTH_OPTIONS: Array<{ label: string; value: OutputBlock['width'] }> = [
 const ADD_SECTION_TEXT = 'Add new markdown section';
 
 /** What a handle that drags says while the pointer is over it. */
-const DRAG_HANDLE_TITLE = 'Drag to move';
+const DRAG_HANDLE_HINT = 'Drag to move this section';
 
 /** A block's controls (`data-block-control`) that are on. */
 const BLOCK_CONTROLS_ON = '[data-block-control]:not(:disabled)';
@@ -566,17 +566,19 @@ function DragHandle({
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
   onDragEnd?: () => void;
 }) {
+  // The hover text replaces a `title`, which the browser would show as well.
   return (
-    <span
-      aria-hidden
-      draggable={!!onDragStart}
-      title={DRAG_HANDLE_TITLE}
-      className="tw:flex tw:cursor-grab tw:items-center tw:text-gray-500 tw:active:cursor-grabbing"
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-    >
-      <IconGripVertical size={16} />
-    </span>
+    <ButtonHint hint={DRAG_HANDLE_HINT}>
+      <span
+        aria-hidden
+        draggable={!!onDragStart}
+        className="tw:flex tw:cursor-grab tw:items-center tw:text-gray-500 tw:active:cursor-grabbing"
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+      >
+        <IconGripVertical size={16} />
+      </span>
+    </ButtonHint>
   );
 }
 
