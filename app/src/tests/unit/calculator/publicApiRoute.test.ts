@@ -20,6 +20,7 @@ const HTTP_STATUS = {
   NO_CONTENT: 204,
   FORBIDDEN: 403,
   NOT_FOUND: 404,
+  CONTENT_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
 } as const;
 
@@ -382,5 +383,206 @@ describe('calculator /api/policyengine/{Public API path}', () => {
     // Then
     expect(response.status).toBe(503);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("calculator /api/policyengine/{Public API path}: a published report's picture", () => {
+  const PICTURE_PATH = `/v2/user-reports/${UNAUTHENTICATED_USER_ID}/publication/image?country_id=us`;
+  const PUBLIC_PICTURE_PATH = `/v2/published-reports/${UNAUTHENTICATED_USER_ID}/image?country_id=us`;
+  const MAXIMUM_PICTURE_BYTES = 1_048_576;
+  // A PNG's signature, then bytes that aren't text in any encoding.
+  const PICTURE_BYTES = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0xfe, 0x80,
+  ]);
+  const STORED_PICTURE = {
+    status: 'ok',
+    message: null,
+    result: {
+      item: {
+        media_type: 'image/png',
+        sha256: 'a'.repeat(64),
+        size_bytes: PICTURE_BYTES.length,
+        updated_at: '2026-12-21T12:00:00Z',
+      },
+    },
+  };
+
+  /** A request whose body is `bytes`, sent as `contentType`, as a stream when `stream` is set. */
+  function pictureRequest(
+    pathAndQuery: string,
+    bytes: Uint8Array,
+    {
+      method = 'PUT',
+      contentType = 'image/png',
+      contentLength,
+      stream = false,
+    }: { method?: string; contentType?: string; contentLength?: number; stream?: boolean } = {}
+  ): Request {
+    const headers = new Headers({ host: 'app.policyengine.org', 'content-type': contentType });
+    if (contentLength !== undefined) {
+      headers.set('content-length', String(contentLength));
+    }
+    const body = stream
+      ? new ReadableStream<Uint8Array>({
+          start(controller) {
+            // Sent in parts, as a browser may send it, with no length given.
+            for (let start = 0; start < bytes.length; start += 65_536) {
+              controller.enqueue(bytes.slice(start, start + 65_536));
+            }
+            controller.close();
+          },
+        })
+      : bytes;
+    return new Request(`${APP_URL}/api/policyengine${pathAndQuery}`, {
+      method,
+      headers,
+      body,
+      ...(stream ? { duplex: 'half' } : {}),
+    } as RequestInit);
+  }
+
+  const sentBody = async () => {
+    const [, init] = publicApiCalls()[0];
+    return new Uint8Array(await new Response(init?.body).arrayBuffer());
+  };
+
+  test.each(['image/png', 'image/jpeg', 'image/webp'])(
+    'given a picture sent as %s then API v2 receives its bytes unchanged, with that type',
+    async (contentType) => {
+      // Given
+      fetchMock.mockImplementation(async () => Response.json(STORED_PICTURE));
+
+      // When
+      const response = await publicApiRoute.PUT(
+        pictureRequest(PICTURE_PATH, PICTURE_BYTES, { contentType })
+      );
+
+      // Then
+      expect(response.status).toBe(HTTP_STATUS.OK);
+      const { url, method, headers } = onlyPublicApiCall();
+      expect({ url, method }).toEqual({
+        url: `${STAGING_PUBLIC_API_URL}${PICTURE_PATH}`,
+        method: 'PUT',
+      });
+      expect(headers.get('content-type')).toBe(contentType);
+      expect(await sentBody()).toEqual(PICTURE_BYTES);
+    }
+  );
+
+  test('given a picture of exactly 1 MiB, sent in parts without its length, then it is forwarded whole', async () => {
+    // Given
+    const largestPicture = new Uint8Array(MAXIMUM_PICTURE_BYTES).fill(7);
+
+    // When
+    const response = await publicApiRoute.PUT(
+      pictureRequest(PICTURE_PATH, largestPicture, { stream: true })
+    );
+
+    // Then
+    expect(response.status).toBe(HTTP_STATUS.OK);
+    expect((await sentBody()).length).toBe(MAXIMUM_PICTURE_BYTES);
+  });
+
+  test.each([
+    ['a GIF', 'image/gif'],
+    ['an SVG', 'image/svg+xml'],
+    ['a PDF', 'application/pdf'],
+    ['JSON', 'application/json'],
+  ])(
+    'given %s sent as the picture then it answers 415 without calling API v2',
+    async (_label, contentType) => {
+      // When
+      const response = await publicApiRoute.PUT(
+        pictureRequest(PICTURE_PATH, PICTURE_BYTES, { contentType })
+      );
+
+      // Then
+      expect(response.status).toBe(HTTP_STATUS.UNSUPPORTED_MEDIA_TYPE);
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
+
+  test('given a picture whose stated length is over 1 MiB then it answers 413 without reading it or calling API v2', async () => {
+    // Given
+    const request = pictureRequest(PICTURE_PATH, PICTURE_BYTES, {
+      contentLength: MAXIMUM_PICTURE_BYTES + 1,
+    });
+
+    // When
+    const response = await publicApiRoute.PUT(request);
+
+    // Then
+    expect(response.status).toBe(HTTP_STATUS.CONTENT_TOO_LARGE);
+    expect(request.bodyUsed).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('given a picture over 1 MiB sent without its length then it answers 413 without calling API v2', async () => {
+    // When
+    const response = await publicApiRoute.PUT(
+      pictureRequest(PICTURE_PATH, new Uint8Array(MAXIMUM_PICTURE_BYTES + 1), { stream: true })
+    );
+
+    // Then
+    expect(response.status).toBe(HTTP_STATUS.CONTENT_TOO_LARGE);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('given a picture sent to an operation that takes JSON then it answers 415 without calling API v2', async () => {
+    // When
+    const response = await publicApiRoute.POST(
+      // Saving a household, which takes JSON.
+      pictureRequest('/v2/user-households?country_id=us', PICTURE_BYTES, {
+        method: 'POST',
+      })
+    );
+
+    // Then
+    expect(response.status).toBe(HTTP_STATUS.UNSUPPORTED_MEDIA_TYPE);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("given the picture's removal then it is forwarded, with no body", async () => {
+    // Given
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: HTTP_STATUS.NO_CONTENT })
+    );
+
+    // When
+    const response = await publicApiRoute.DELETE(routeRequest(PICTURE_PATH, { method: 'DELETE' }));
+
+    // Then
+    expect(response.status).toBe(HTTP_STATUS.NO_CONTENT);
+    const [, init] = publicApiCalls()[0];
+    expect(init?.method).toBe('DELETE');
+    expect(init?.body).toBeUndefined();
+  });
+
+  test("given a reader's request for a published report's picture then its bytes come back, cacheable for 5 minutes, with nosniff and a sandboxing Content-Security-Policy", async () => {
+    // Given
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(PICTURE_BYTES, {
+          headers: {
+            'Content-Type': 'image/png',
+            ETag: `"${'a'.repeat(64)}"`,
+            'X-Content-Type-Options': 'nosniff',
+            'Content-Security-Policy': "default-src 'none'; sandbox",
+          },
+        })
+    );
+
+    // When
+    const response = await publicApiRoute.GET(routeRequest(PUBLIC_PICTURE_PATH));
+
+    // Then
+    expect(onlyPublicApiCall().url).toBe(`${STAGING_PUBLIC_API_URL}${PUBLIC_PICTURE_PATH}`);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(PICTURE_BYTES);
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      'content-type': 'image/png',
+      'cache-control': 'public, max-age=300',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; sandbox",
+    });
   });
 });
