@@ -4,11 +4,11 @@ import {
   IconCheck,
   IconChevronRight,
   IconFolder,
-  IconInfoCircle,
   IconSearch,
 } from '@tabler/icons-react';
+import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import { EmptyState } from '@/components/flagship/states';
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useParameterSearch } from '@/hooks/useParameterSearch';
 import {
@@ -686,9 +686,14 @@ export default function ParameterSearchBox({
           />
         )}
         {/* The whole height a tap on the label. On a phone its text wraps
-            within its half of the row, as the run bar's buttons do. */}
+            within its half of the row, as the run bar's buttons do, and the
+            box keeps little padding on its right and around the icon, so
+            the words fit on one line from a 390px screen. */}
         {contributedFilter && (
-          <div style={{ ...controlShell, minWidth: 0 }}>
+          <div
+            className="tw:gap-xs tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs"
+            style={{ ...controlShell, padding: undefined, gap: undefined, minWidth: 0 }}
+          >
             <label
               className="tw:whitespace-nowrap tw:max-sm:self-stretch tw:max-sm:whitespace-normal tw:max-sm:leading-tight"
               style={{
@@ -718,28 +723,7 @@ export default function ParameterSearchBox({
               Include contributed
             </label>
             {/* Outside the label: a control inside it would toggle the filter. */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={CONTRIB_EXPLANATION}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: 0,
-                    border: 'none',
-                    background: 'transparent',
-                    cursor: 'help',
-                    color: colors.text.secondary,
-                  }}
-                >
-                  <IconInfoCircle size={14} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" style={{ maxWidth: 240 }}>
-                {CONTRIB_EXPLANATION}
-              </TooltipContent>
-            </Tooltip>
+            <InfoIconButton explanation={CONTRIB_EXPLANATION} />
           </div>
         )}
         {backgroundSearch && (

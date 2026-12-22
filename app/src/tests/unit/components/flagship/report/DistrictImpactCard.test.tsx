@@ -81,6 +81,7 @@ describe('DistrictImpactCard', () => {
     // Each control a grid of equal columns, one per option, at its size on wider screens.
     expect(controls).toHaveClass(
       'tw:max-sm:grid',
+      'tw:max-sm:grid-cols-1',
       'tw:max-sm:[&_[data-slot=segmented-control]]:grid',
       'tw:max-sm:[&_[data-slot=segmented-control]]:grid-flow-col',
       'tw:max-sm:[&_[data-slot=segmented-control]]:auto-cols-fr',

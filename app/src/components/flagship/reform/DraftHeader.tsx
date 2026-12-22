@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import {
   IconCalendarEvent,
   IconChartBar,
@@ -11,6 +11,7 @@ import { useSelector } from 'react-redux';
 import { ReformNotFoundError } from '@/api/reformStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { isV2ApiError } from '@/api/v2UserClient';
+import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import { ErrorState } from '@/components/flagship/states';
 import {
@@ -24,13 +25,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
@@ -61,6 +60,7 @@ import { dynamicsFromPolicy } from '@/libs/flagship/reportProvenance';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -342,7 +342,7 @@ export function DraftRunBar({
 }) {
   const nav = useAppNavigate();
   const queryClient = useQueryClient();
-  const assumptionsExplanationId = useId();
+  const phone = useMediaQuery(PHONE_QUERY);
   const runReport = useRunFlagshipReport();
   const reformStore = useReformStore();
   const saveDynamics = useSaveDynamics();
@@ -630,42 +630,35 @@ export function DraftRunBar({
           />
           {/* On API v2 the run's model assumptions have their own panel, under the reform. */}
           {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
-            // The button says what model assumptions are itself: on hover, and to screen readers.
-            <>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={onAddAssumptions}
-                    aria-describedby={assumptionsExplanationId}
-                    // Boxed like the year, population and comparison pickers beside it.
-                    // On a phone, where half a row is narrow, its words may wrap.
-                    className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-w-0 tw:max-sm:justify-between tw:max-sm:whitespace-normal tw:max-sm:text-left tw:max-sm:leading-tight"
-                    style={{
-                      gap: spacing.xs,
-                      fontFamily: typography.fontFamily.primary,
-                      color: colors.text.secondary,
-                    }}
-                  >
-                    Add model assumptions
-                    <IconPlus size={16} aria-hidden className="tw:shrink-0" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="top" style={{ maxWidth: 260 }}>
-                  {MODEL_ASSUMPTIONS_EXPLANATION}
-                </TooltipContent>
-              </Tooltip>
-              <span id={assumptionsExplanationId} className="tw:sr-only">
-                {MODEL_ASSUMPTIONS_EXPLANATION}
-              </span>
-            </>
+            // Boxed like the year, population and comparison pickers beside
+            // it, with their icon first, and an information icon in the box
+            // that says what model assumptions are, as "Include contributed"
+            // has. On a phone, where half a row is narrow, its words may wrap,
+            // and the box keeps little padding on its right and around the icon.
+            <div className="tw:flex tw:h-11 tw:items-center tw:gap-xs tw:rounded-md tw:border tw:border-input tw:bg-white tw:pr-3 tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-w-0 tw:max-sm:gap-0.5 tw:max-sm:pr-xs">
+              <button
+                type="button"
+                onClick={onAddAssumptions}
+                className="tw:flex tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:items-center tw:rounded-md tw:border-none tw:bg-transparent tw:pl-3 tw:text-sm tw:whitespace-nowrap tw:max-sm:whitespace-normal tw:max-sm:text-left tw:max-sm:leading-tight"
+                style={{
+                  gap: spacing.xs,
+                  fontFamily: typography.fontFamily.primary,
+                  color: colors.text.secondary,
+                }}
+              >
+                <IconPlus size={16} aria-hidden className="tw:shrink-0" />
+                Add model assumptions
+              </button>
+              <InfoIconButton explanation={MODEL_ASSUMPTIONS_EXPLANATION} tooltipMaxWidth={260} />
+            </div>
           )}
         </div>
         <div
           className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
           style={{ gap: spacing.sm }}
         >
-          <Button variant="ghost" onClick={() => clearDraftReform()}>
+          {/* On a phone, boxed like Save beside it; wider, a text button. */}
+          <Button variant={phone ? 'outline' : 'ghost'} onClick={() => clearDraftReform()}>
             Discard
           </Button>
           <Button
