@@ -39,4 +39,15 @@ describe('ReportCalculationError', () => {
 
     expect(onEdit).toHaveBeenCalledTimes(1);
   });
+
+  test('given a reference then its copy button has its resting background as a class, so its hover background shows (found by E9 · 3)', () => {
+    // When
+    render(<ReportCalculationError message={SERVER_FAILURE} />);
+
+    // Then
+    const copy = screen.getByRole('button', { name: 'Copy reference' });
+    // An inline background would override the hover class.
+    expect(copy).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+    expect(copy.style.background).toBe('');
+  });
 });

@@ -914,6 +914,23 @@ describe('DraftTable', () => {
     expect(cell('Single, 2026')).toHaveFocus();
   });
 
+  test('given a row then its details and remove buttons have their resting background as a class, so their hover background shows (found by E9 · 3)', () => {
+    // When
+    render(<TableHarness />);
+
+    // Then
+    const rowButtons = [
+      ...screen.getAllByRole('button', { name: /^Show .* details$/ }),
+      ...screen.getAllByRole('button', { name: /^Remove / }),
+    ];
+    expect(rowButtons.length).toBeGreaterThanOrEqual(2);
+    for (const rowButton of rowButtons) {
+      // An inline background would override the hover class.
+      expect(rowButton).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+      expect(rowButton.style.background).toBe('');
+    }
+  });
+
   test('given a breakdown row is removed then all its members leave the draft', async () => {
     const user = userEvent.setup();
     addDraftProvision('us', { ...SINGLE, path: JOINT_PATH, breadcrumb: 'IRS → JOINT' });
