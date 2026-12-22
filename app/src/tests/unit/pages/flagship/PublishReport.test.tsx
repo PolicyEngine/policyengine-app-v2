@@ -395,8 +395,11 @@ describe('PublishReportPage', () => {
           'false'
         );
         expect(chevron(name)).toHaveClass('tabler-icon-chevron-right');
-        // Hovered, the heading darkens against the settings' gray-100 panel.
-        expect(button(name)).toHaveClass('tw:hover:bg-gray-200');
+        // Hovered, the heading darkens against the settings' gray-100 panel:
+        // its resting background is a class too, as an inline one would
+        // override the hover class.
+        expect(button(name)).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-200');
+        expect(button(name).style.background).toBe('');
         expect(within(section).queryByRole('checkbox')).not.toBeInTheDocument();
         // A section between rules, not inside a bordered box like a field.
         expect(within(section).getByRole('button', { name }).closest('.tw\\:border')).toBeNull();
