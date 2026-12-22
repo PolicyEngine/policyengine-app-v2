@@ -30,7 +30,8 @@ type Schemas = components['schemas'];
 /**
  * What the page shows of a published report, as `GET /v2/published-reports/{id}`
  * answers it. Its picture is left out of the author's preview, which would
- * show the browser's copy of an older one for up to 5 minutes.
+ * show the browser's copy of an older one for up to 5 minutes, and so is
+ * `hide_header_image`, which only says whether the page shows that picture.
  */
 export type PublishedReportShown = Pick<
   Schemas['PublishedReportItem'],
@@ -49,7 +50,7 @@ export type PublishedReportShown = Pick<
   | 'updated_at'
   | 'report'
 > &
-  Partial<Pick<Schemas['PublishedReportItem'], 'image'>>;
+  Partial<Pick<Schemas['PublishedReportItem'], 'image' | 'hide_header_image'>>;
 
 export interface PublishedReportContentProperties {
   shown: PublishedReportShown;
@@ -354,7 +355,14 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
       <ArticleLayout
         title={shown.title ?? ''}
         description={shown.summary}
-        image={shown.image ? publishedReportImagePath(shown.country_id, shown.id) : undefined}
+        // A page that hides its picture at the top, as a research post with
+        // hideHeaderImage does, still has it on its card and as its og:image.
+        image={
+          shown.image && !shown.hide_header_image
+            ? publishedReportImagePath(shown.country_id, shown.id)
+            : undefined
+        }
+        compactHeading={Boolean(shown.image && shown.hide_header_image)}
         notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
         date={fullDate(shown.updated_at, shown.country_id)}
         readingTime={readingTimeForWords(wordsOf(blocks))}
