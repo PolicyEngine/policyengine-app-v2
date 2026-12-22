@@ -17,8 +17,9 @@ interface RecalculateButtonProps {
 
 /**
  * An admin's recalculation of a report on the versions it already ran on,
- * in the row of buttons beside the report's title, to the right of
- * "Publish" (Anthony's decision of 2026-12-22). It shows only while
+ * in the row of buttons with "Publish", to its right: the economy report's
+ * cover buttons, the household report's title row (Anthony's decision of
+ * 2026-12-22). It shows only while
  * nothing else is offered: while a re-run calculates or after it fails,
  * ReportRerunNotice shows its progress or its error instead.
  */

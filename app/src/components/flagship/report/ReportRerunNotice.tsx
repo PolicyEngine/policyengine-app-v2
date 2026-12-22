@@ -110,7 +110,7 @@ function OutOfDateNotice({
  * that runs the report again. A run on older versions than API v2 runs
  * now is marked out of date, with a re-run, which joins a run someone
  * else already has on the current versions. An admin's recalculation of
- * a report on the same versions is a button beside the page's title
+ * a report on the same versions is a button in the row with "Publish"
  * (RecalculateButton), whose progress and error show here. Only a reader
  * who may run the report again (`canRerun`) gets the re-run. While a re-run calculates its
  * progress shows here, over the earlier results; if it fails, they stay,
@@ -199,7 +199,7 @@ export default function ReportRerunNotice({
       );
     default:
       // An admin's recalculation on the same versions ('recalculate') is a
-      // button beside the page's title (RecalculateButton), not a notice.
+      // button in the row with "Publish" (RecalculateButton), not a notice.
       return null;
   }
 }

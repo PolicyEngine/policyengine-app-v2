@@ -33,6 +33,7 @@ interface PublicationPickerProps {
  * chosen is listed under the heading, open or closed; open, the section
  * lists the options as checkboxes. It starts closed. It draws the rule
  * above it; the list that holds the sections draws the one below the last.
+ * Its heading darkens to gray-200 on hover, as the settings panel is gray-100.
  */
 export default function PublicationPicker({
   label,
@@ -74,7 +75,7 @@ export default function PublicationPicker({
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
           aria-controls={open ? optionsId : undefined}
-          className="tw:cursor-pointer tw:rounded-md tw:hover:bg-gray-100 tw:max-sm:min-h-10"
+          className="tw:cursor-pointer tw:rounded-md tw:hover:bg-gray-200 tw:max-sm:min-h-10"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
