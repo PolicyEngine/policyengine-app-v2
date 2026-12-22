@@ -425,13 +425,16 @@ describe('ParameterSearchBox', () => {
 
     // Then: an inline border colour would override the hover class
     const statePicker = screen.getByRole('button', { name: /^State scope: / });
-    expect(statePicker).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
-    expect(statePicker.style.borderColor).toBe('');
     const box = screen
       .getByRole('checkbox', { name: /include contributed/i })
       .closest('label')!.parentElement!;
+    expect(statePicker).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
     expect(box).toHaveClass('tw:border-border-light');
-    expect(box.style.borderColor).toBe('');
+    for (const control of [statePicker, box]) {
+      expect(control.style.borderColor).toBe('');
+      // The border itself stays: 1px and solid.
+      expect(control).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
+    }
   });
 
   test('given the contributed filter then its meaning is available to the reader', () => {

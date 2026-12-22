@@ -1,5 +1,5 @@
 import { act, render, screen, userEvent, waitFor } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 
 const EXPLANATION = 'Optional settings for how the model simulates the reform.';
@@ -10,16 +10,18 @@ const HOVER_CLOSE_DELAY_MS = 150;
 /**
  * A click or a tap focuses the button without matching `:focus-visible` in a
  * browser, though jsdom matches it on every focus: so a test of a click or a
- * tap tests the click, not keyboard focus.
+ * tap tests the click, not keyboard focus. Only this spy is put back after
+ * the test: restoring every mock would also reset the setup's matchMedia.
  */
 function pointerFocusIsNotVisible() {
   const matches = Element.prototype.matches;
-  vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+  const focusVisibleSpy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
     this: Element,
     selector: string
   ) {
     return selector === ':focus-visible' ? false : matches.call(this, selector);
   });
+  onTestFinished(() => focusVisibleSpy.mockRestore());
 }
 
 function renderInfoIconButton() {
@@ -33,10 +35,6 @@ function renderInfoIconButton() {
 }
 
 describe('InfoIconButton', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   test('given a tap on a phone then its explanation shows, and a second tap hides it (review round 5)', async () => {
     // Given
     pointerFocusIsNotVisible();

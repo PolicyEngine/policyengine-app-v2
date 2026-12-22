@@ -351,10 +351,13 @@ describe('ReformsPage', () => {
     const search = screen.getByRole('textbox', { name: 'Search reforms' }).parentElement!;
     expect(search).toHaveClass('tw:border-border-light');
     expect(search.style.borderColor).toBe('');
+    // The border itself stays: 1px and solid.
+    expect(search).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
     for (const menu of ['Level', 'Stage']) {
       const trigger = screen.getByRole('combobox', { name: menu });
       expect(trigger).toHaveClass('tw:border-input', 'tw:hover:border-primary-500');
       expect(trigger.style.borderColor).toBe('');
+      expect(trigger).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
     }
 
     // When
@@ -364,6 +367,7 @@ describe('ReformsPage', () => {
     const statePicker = screen.getByRole('button', { name: 'State: All states' });
     expect(statePicker).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
     expect(statePicker.style.borderColor).toBe('');
+    expect(statePicker).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
   });
 
   test('given US reforms then the header links to the bill tracker home', async () => {
