@@ -490,22 +490,26 @@ export function CalibrationMatchSection({
   matches,
   pin,
   countryId: reportCountryId,
+  geography: reportGeography,
 }: {
   matches: CalibrationMatches | null | undefined;
   pin?: CalibrationPin;
   /**
-   * The report's country, for the dashboard link while the matches are
-   * loading or unavailable; the matches name their own. Unset means the US.
+   * The report's country and calibration geography ("US", "KS", "Wales"),
+   * for the dashboard link while the matches are loading or unavailable;
+   * the matches name their own. An unset country means the US.
    */
   countryId?: CalibrationCountry;
+  geography?: string;
 }) {
   const variables = useSelector((state: RootState) => state.metadata.variables);
   // On v2 the variables (target names) load in the background; wait for them.
   const variablesStatus = useV3Variables();
   const countryId: CalibrationCountry = matches?.countryId ?? reportCountryId ?? 'us';
   const uk = countryId === 'uk';
+  const geography = matches?.geography ?? reportGeography;
   // UK nations, the UK itself and the whole US are the dashboard's "country" level.
-  const level = matches ? (uk || matches.geography === 'US' ? 'country' : 'state') : null;
+  const level = geography ? (uk || isNationalGeography(geography) ? 'country' : 'state') : null;
   const card = (content: React.ReactNode) => (
     <ValidationCard
       id="data-calibration"
@@ -513,7 +517,7 @@ export function CalibrationMatchSection({
       href={dashboardTargetsUrl({
         level,
         country: countryId,
-        release: dashboardRelease(matches?.geography, countryId, matches?.releaseId),
+        release: dashboardRelease(geography, countryId, matches?.releaseId),
       })}
       linkLabel="View dashboard"
     >

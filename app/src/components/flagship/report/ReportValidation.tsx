@@ -24,7 +24,7 @@ import {
 } from '@/components/flagship/ValidationPanel';
 import { Stack } from '@/components/ui';
 import { spacing } from '@/designTokens';
-import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
+import { geographyForRegion, type CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 
 export interface ReportValidationProps {
   countryId: string;
@@ -133,6 +133,7 @@ export default function ReportValidation({
           matches={calibration}
           pin={calibrationPin}
           countryId={countryId === 'uk' ? 'uk' : 'us'}
+          geography={geographyForRegion(region, countryId)}
         />
       ) : (
         // Calibration diagnostics cover the US and the UK only.

@@ -14,8 +14,9 @@ import {
 // the calibration dashboard's per-target diagnostics for a Microcosm
 // release. The dashboard filters by its own label keys, not by
 // PolicyEngine variable names, so this route pulls a release's targets
-// of one level once (500-row pages), caches them, and indexes them by
-// `policyengine_variables`, the join key the validation layer uses. With
+// once (500-row pages; for the US, of one level), caches them, and
+// indexes them by `policyengine_variables`, the join key the validation
+// layer uses. With
 // `all`, it answers every target of one geography instead: a state's
 // overall data fit, whatever the reform changes.
 //
@@ -26,10 +27,12 @@ import {
 // passes names, and may pass several (`geographies`): a nation report
 // reads the nation's targets and those of the UK and Great Britain.
 //
-// A US report is compared with the build it runs on, asked with
-// `release`, and only at its own level, asked with `level`: the US with
-// the national build's "country" targets, a state with the ACS local-area
-// build's "state" targets (not its county or district ones).
+// A US report is compared with a named build, asked with `release`, at
+// its geography's level, asked with `level`: the US with the national
+// build's "country" targets, a state with the ACS local-area build's
+// "state" targets (not its county or district ones). A congressional
+// district report asks for the US (geographyForRegion), so it reads the
+// national build, although it runs on the local-area build.
 // CALIBRATION_US_LOCAL_RELEASE overrides the local-area build. The UK
 // reads the dashboard's default release, every level.
 
