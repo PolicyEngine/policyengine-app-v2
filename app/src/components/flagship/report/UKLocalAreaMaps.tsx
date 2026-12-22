@@ -337,9 +337,11 @@ export default function UKLocalAreaMaps({
         background: colors.background.primary,
       }}
     >
-      {/* On a phone each choice is a row of its own, its options sharing the row. */}
+      {/* On a phone each choice is a row of its own, its options sharing the
+          row, at its height on wider screens (not the shell's taller phone
+          size), as on the US districts card. */}
       <div
-        className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:max-sm:flex-col tw:max-sm:items-stretch tw:max-sm:[&_[data-slot=segmented-control]]:flex tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1"
+        className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:max-sm:flex-col tw:max-sm:items-stretch tw:max-sm:[&_[data-slot=segmented-control]]:flex tw:max-sm:[&_[data-slot=segmented-control]]:h-7! tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1"
         style={{ gap: spacing.md }}
       >
         {/* As the US districts card: the map type first, then (UK only) the area kind. */}
