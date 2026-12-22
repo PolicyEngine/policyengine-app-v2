@@ -512,7 +512,7 @@ export const US_BUDGET_TAX_VARIABLES: readonly UsBudgetTaxVariablesEntry[] = [
   // From this release on, the simulation service's US tax revenue change also
   // counts the federal employer payroll taxes.
   {
-    fromVersion: '6.29.0',
+    fromVersion: '6.28.9',
     terms: [
       { entity: 'household', variable: 'household_tax' },
       { entity: 'person', variable: 'employer_social_security_tax' },
