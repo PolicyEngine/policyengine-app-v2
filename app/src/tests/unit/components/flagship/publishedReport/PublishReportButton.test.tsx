@@ -97,17 +97,13 @@ describe('PublishReportButton', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  test('given a standard user whose report is published, as an author who was demoted, then they may open the public page and take it down, after a question', async () => {
+  test('given a standard user whose report is published, as an author who was demoted, then "Take down the public page" shows in place of "Publish", and takes it down after a question', async () => {
     const { sent } = stubAuthorsApi({ userType: 'standard', publication: publicationItem() });
     renderButton();
 
     const takeDown = await screen.findByRole('button', { name: TAKE_DOWN });
-    expect(screen.getByRole('link', { name: 'Open public page' })).toHaveAttribute(
-      'href',
-      `/us/research/${REPORT_ADDRESS}`
-    );
-    expect(screen.queryByRole('button', { name: 'Edit public page' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toEqual([takeDown]);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
     await userEvent.click(takeDown);
     expect(sent).toEqual([]);
     const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
@@ -117,38 +113,34 @@ describe('PublishReportButton', () => {
       expect(screen.queryByRole('button', { name: TAKE_DOWN })).not.toBeInTheDocument()
     );
     expect(sent).toEqual([{ request: `DELETE ${PUBLICATION_PATH}`, body: undefined }]);
-    expect(screen.queryByRole('link', { name: 'Open public page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  test('given an author\'s published report then "Take down the public page" follows "Open public page", and "Cancel" sends nothing', async () => {
-    const { sent } = stubAuthorsApi({ publication: publicationItem() });
+  test('given a standard owner who answers "Cancel" then nothing is sent and the page stays', async () => {
+    const { sent } = stubAuthorsApi({ userType: 'standard', publication: publicationItem() });
     renderButton();
 
-    const takeDown = await screen.findByRole('button', { name: TAKE_DOWN });
-    const publicPage = screen.getByRole('link', { name: 'Open public page' });
-    expect(publicPage.compareDocumentPosition(takeDown)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    await userEvent.click(takeDown);
+    await userEvent.click(await screen.findByRole('button', { name: TAKE_DOWN }));
     const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
     await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(sent).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Edit public page' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: TAKE_DOWN })).toBeInTheDocument();
   });
 
-  test('given an author whose page is taken down here then "Publish" shows again', async () => {
-    stubAuthorsApi({ publication: publicationItem() });
-    renderButton();
+  test.each(['author', 'admin'] as const)(
+    "given an %s's published report then the report's page offers no take-down: the author's page has it",
+    async (userType) => {
+      stubAuthorsApi({ userType, publication: publicationItem() });
+      renderButton();
 
-    await userEvent.click(await screen.findByRole('button', { name: TAKE_DOWN }));
-    const question = await screen.findByRole('dialog', { name: TAKE_DOWN_QUESTION });
-    await userEvent.click(within(question).getByRole('button', { name: TAKE_DOWN }));
+      expect(await screen.findByRole('button', { name: 'Edit public page' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: TAKE_DOWN })).not.toBeInTheDocument();
+    }
+  );
 
-    expect(await screen.findByRole('button', { name: 'Publish' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: TAKE_DOWN })).not.toBeInTheDocument();
-  });
-
-  test("given the take-down fails then it says so and the public page's controls stay", async () => {
+  test('given the take-down fails then it says so and the button stays', async () => {
     stubAuthorsApi({
       userType: 'standard',
       publication: publicationItem(),
@@ -167,7 +159,6 @@ describe('PublishReportButton', () => {
       'Could not take down the public page. Try again.'
     );
     expect(screen.getByRole('button', { name: TAKE_DOWN })).toBeEnabled();
-    expect(screen.getByRole('link', { name: 'Open public page' })).toBeInTheDocument();
   });
 
   test('given a signed-out reader then nothing shows and nothing is read', async () => {
