@@ -46,6 +46,10 @@
  * the series readers should compare across rows, since only it shares a
  * baseline.
  *
+ * "segmentLabels" (default false, stacked bars only) prints each segment's
+ * value inside it in place of the row's total, and skips a segment too small
+ * to hold its label; the tooltip still gives that value.
+ *
  * "select" (optional, e.g. { "label": "Year", "default": "y2029" }) shows one
  * series at a time, with a labelled control of the series names above the
  * chart (BlogOptionControl.tsx: a segmented button group for a few short
@@ -135,6 +139,7 @@ export interface BlogBarChartSpec {
   orientation?: "vertical" | "horizontal";
   legend?: boolean;
   stacked?: boolean;
+  segmentLabels?: boolean;
   select?: BlogChartSelect;
   source?: string;
   height?: number;
@@ -160,6 +165,12 @@ function parseBarSpec(s: Record<string, unknown>): BlogBarChartSpec | null {
   }
   if (s.legend !== undefined && typeof s.legend !== "boolean") return null;
   if (s.stacked !== undefined && typeof s.stacked !== "boolean") return null;
+  if (
+    s.segmentLabels !== undefined &&
+    !(typeof s.segmentLabels === "boolean" && s.stacked === true)
+  ) {
+    return null;
+  }
   if (!Array.isArray(s.series) || s.series.length === 0) return null;
   if (!Array.isArray(s.data) || s.data.length === 0) return null;
   if (
@@ -278,6 +289,26 @@ function ValueLabel({
       style={{ ...AXIS_STYLE, fill: "var(--text-secondary)" }}
     >
       {formatChartValue(v, { ...format, suffix: "" })}
+    </text>
+  );
+}
+
+/** A stacked segment's value, centred inside it, if the segment has room. */
+function SegmentLabel({ x, y, width, height, value, format }: ValueLabelProps) {
+  const v = Number(value);
+  const [nx, ny, nw, nh] = [x, y, width, height].map(Number);
+  const text = formatChartValue(v, format);
+  if (![v, nx, ny, nw, nh].every(Number.isFinite)) return null;
+  if (Math.abs(nw) < text.length * 7 + 4 || Math.abs(nh) < 14) return null;
+  return (
+    <text
+      x={nx + nw / 2}
+      y={ny + nh / 2}
+      textAnchor="middle"
+      dominantBaseline="central"
+      style={{ ...AXIS_STYLE, fill: "var(--foreground)", fontWeight: 600 }}
+    >
+      {text}
     </text>
   );
 }
@@ -446,7 +477,9 @@ function BarBody({
           // label, which gives the row's total.
           const rounded = !spec.stacked || last;
           const labelled =
-            spec.valueLabels !== false && (!spec.stacked || last);
+            spec.valueLabels !== false &&
+            !spec.segmentLabels &&
+            (!spec.stacked || last);
           return (
             <Bar
               key={s.key}
@@ -463,6 +496,22 @@ function BarBody({
               }
               isAnimationActive={false}
             >
+              {spec.segmentLabels && (
+                <LabelList
+                  dataKey={s.key}
+                  content={(props) => (
+                    <SegmentLabel
+                      {...props}
+                      value={
+                        typeof props.index === "number"
+                          ? spec.data[props.index][s.key]
+                          : undefined
+                      }
+                      format={format}
+                    />
+                  )}
+                />
+              )}
               {labelled && (
                 <LabelList
                   dataKey={s.key}
