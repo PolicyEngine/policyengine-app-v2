@@ -57,7 +57,9 @@ import {
 } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
+  baselineLoadErrorDescription,
   reportBaselineLabel,
+  reportBaselineStatus,
   reportBaselineUnknown,
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
@@ -305,14 +307,21 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
 
   const output = calcStatus.isComplete ? (calcStatus.result as SocietyWideOutput) : null;
 
-  // A baseline policy that failed to load is unknown, not current law.
-  const baselineUnknown = reportBaselineUnknown(meta, baselinePolicyId, {
+  const baselineStatus = reportBaselineStatus(baselinePolicyId, {
     currentLawId,
+    baselinePolicy,
     failedPolicyIds,
   });
+  // A baseline policy that failed to load is unknown, not current law.
+  const baselineUnknown = reportBaselineUnknown(meta, baselineStatus);
   const customBaselineLabel = baselineUnknown
     ? UNKNOWN_BASELINE_LABEL
     : reportBaselineLabel(meta, baselinePolicy);
+  // What a saved reform it is compared with changes, for the changes card.
+  const baselineProvisions =
+    customBaselineLabel && !baselineUnknown && reportParameters.status === 'ready'
+      ? provisionsFromPolicy(baselinePolicy, parameters, changesYear, reportCountryId)
+      : [];
   // Adjusted, the report keeps what it was compared with; an unknown one gives it nothing to keep.
   const runBaseline = baselineUnknown
     ? undefined
@@ -705,12 +714,12 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
               />
             </LeadError>
           )}
-          {baselineUnknown && !runsBlocked && (
+          {baselineStatus === 'error' && !runsBlocked && (
             <LeadError>
               <ErrorState
                 compact
                 title="Could not load the baseline policy"
-                description="The results compare with it, but its name and values are missing."
+                description={baselineLoadErrorDescription(baselineUnknown)}
                 onRetry={retry}
               />
             </LeadError>
@@ -718,7 +727,8 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
         </>
       }
       customBaselineLabel={customBaselineLabel}
-      baselineUnknown={baselineUnknown}
+      baselineProvisions={baselineProvisions}
+      baselineStatus={baselineStatus}
       baseline={runBaseline}
       runsBlocked={runsBlocked}
       year={year}

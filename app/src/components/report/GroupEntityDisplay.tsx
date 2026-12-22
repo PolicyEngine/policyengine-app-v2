@@ -7,6 +7,11 @@ interface GroupEntityDisplayProps {
   baselineLabel: string;
   reformLabel: string;
   isSameHousehold: boolean;
+  /**
+   * The level of the entity type's heading: 3 under the app's "Population
+   * information", 4 under a published report's card title. Default 3.
+   */
+  headingLevel?: 3 | 4;
 }
 
 /**
@@ -21,7 +26,9 @@ export default function GroupEntityDisplay({
   baselineLabel,
   reformLabel,
   isSameHousehold,
+  headingLevel = 3,
 }: GroupEntityDisplayProps) {
+  const EntityTypeHeading = `h${headingLevel}` as const;
   // Get the entity type name (e.g., "Your household", "Your tax unit")
   const entityTypeName = baselineEntity?.entityTypeName || reformEntity?.entityTypeName || '';
   const entityType = baselineEntity?.entityType || reformEntity?.entityType || '';
@@ -38,7 +45,9 @@ export default function GroupEntityDisplay({
   return (
     <div className="tw:mt-3xl">
       {/* Entity type header (e.g., "Your household") */}
-      <h3 className="tw:text-xl tw:font-bold tw:text-gray-900 tw:mb-lg">{entityTypeName}</h3>
+      <EntityTypeHeading className="tw:text-xl tw:font-bold tw:text-gray-900 tw:mb-lg">
+        {entityTypeName}
+      </EntityTypeHeading>
 
       {sortedInstanceIds.map((instanceId) => {
         // Find this instance in baseline and reform
@@ -55,6 +64,7 @@ export default function GroupEntityDisplay({
             baselineLabel={baselineLabel}
             reformLabel={reformLabel}
             isSameHousehold={isSameHousehold}
+            headingLevel={headingLevel === 3 ? 4 : 5}
           />
         );
       })}

@@ -1,15 +1,15 @@
 /**
- * Submits one weekly scheduled report and follows its runs to the end
- * (src/libs/weeklyReports). .github/workflows/weekly-scheduled-reports.yml
- * runs it once for each report and API:
+ * Submits one weekly scheduled report through API v2 and follows its runs
+ * to the end (src/libs/weeklyReports).
+ * .github/workflows/weekly-scheduled-reports.yml runs it once for each
+ * report:
  *
- *   WEEKLY_REPORT_ID=uk WEEKLY_REPORT_API=v1 bun run weekly-report
+ *   WEEKLY_REPORT_ID=uk bun run weekly-report
  *
- * - WEEKLY_REPORT_ID: uk, us, california, utah or rhode-island.
- * - WEEKLY_REPORT_API: v1 or v2, the API whose routes the report goes
- *   through. Either way it is sent as the app sends it, through
- *   app.policyengine.org's route, which adds the app's own server
- *   credential, so the job needs no credential of its own.
+ * - WEEKLY_REPORT_ID: uk, us, california, utah or rhode-island. The report
+ *   is sent as the app sends it, through app.policyengine.org's route,
+ *   which adds the app's own server credential, so the job needs no
+ *   credential of its own.
  * - GITHUB_EVENT_NAME, GITHUB_RUN_NUMBER and GITHUB_RUN_ATTEMPT, which
  *   GitHub Actions sets: any run but a scheduled run's first attempt (a
  *   run started by hand, or a re-run) gets a reform value of its own
@@ -31,9 +31,7 @@ import { appendFile } from 'node:fs/promises';
 import { createPublicApiClient } from '../src/api/publicApi/client';
 import { BASE_URL } from '../src/constants';
 import {
-  fetchResolvingAgainst,
   planWeeklyReform,
-  submitApiV1WeeklyReport,
   submitApiV2WeeklyReport,
   weeklyReportSummary,
   weeklySetupFailureSummary,
@@ -79,13 +77,7 @@ async function main(): Promise<number> {
     ({ outcomes, summary } = await submitWeeklyReport());
   } catch (error) {
     // Stopped before submitting: settings, the catalog or the parameter.
-    await writeSummary(
-      weeklySetupFailureSummary(
-        process.env.WEEKLY_REPORT_ID ?? '',
-        process.env.WEEKLY_REPORT_API ?? '',
-        error
-      )
-    );
+    await writeSummary(weeklySetupFailureSummary(process.env.WEEKLY_REPORT_ID ?? '', error));
     return 1;
   }
   await writeSummary(summary);
@@ -95,10 +87,6 @@ async function main(): Promise<number> {
 /** Plans the report, submits it and follows its runs, and answers how each ended. */
 async function submitWeeklyReport(): Promise<{ outcomes: WeeklyRunOutcome[]; summary: string }> {
   const definition = findWeeklyReport(process.env.WEEKLY_REPORT_ID ?? '');
-  const api = process.env.WEEKLY_REPORT_API;
-  if (api !== 'v1' && api !== 'v2') {
-    throw new Error('WEEKLY_REPORT_API must be v1 or v2');
-  }
   const eventName = process.env.GITHUB_EVENT_NAME;
   if (!eventName) {
     throw new Error(
@@ -110,28 +98,23 @@ async function submitWeeklyReport(): Promise<{ outcomes: WeeklyRunOutcome[]; sum
     runNumber: workflowRunNumber('GITHUB_RUN_NUMBER'),
     runAttempt: workflowRunNumber('GITHUB_RUN_ATTEMPT'),
   });
-  // The app's API v1 requests name its route by path, as a page on its
-  // origin does; its API v2 requests go through a client given the route's
-  // full address, as there is no page to resolve that path against.
-  globalThis.fetch = fetchResolvingAgainst(APP_ORIGIN, globalThis.fetch.bind(globalThis));
+  // Every request goes through a client given the route's full address, as
+  // there is no page to resolve the route's path against.
   const routeClient = createPublicApiClient({ baseUrl: new URL(BASE_URL, APP_ORIGIN).href });
 
   const plan = await planWeeklyReform(definition, { date: new Date(), extraSteps }, routeClient);
   const runNote = extraSteps === null ? '' : ` (${eventName} run, ${extraSteps} extra steps)`;
   log(
-    `${definition.title} through API ${api}: ${definition.parameterPath} ${plan.baselineValue} → ${plan.reformValue} in ${plan.year}${runNote}`
+    `${definition.title}: ${definition.parameterPath} ${plan.baselineValue} → ${plan.reformValue} in ${plan.year}${runNote}`
   );
 
   const dependencies: WeeklyRunDependencies = {
     sleep: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
     log,
   };
-  const outcomes =
-    api === 'v1'
-      ? await submitApiV1WeeklyReport(plan, dependencies)
-      : await submitApiV2WeeklyReport(plan, { ...dependencies, routeClient });
+  const outcomes = await submitApiV2WeeklyReport(plan, { ...dependencies, routeClient });
 
-  return { outcomes, summary: weeklyReportSummary(definition, api, outcomes) };
+  return { outcomes, summary: weeklyReportSummary(definition, outcomes) };
 }
 
 main().then(

@@ -23,39 +23,21 @@ export function provisionName(provision: Pick<DraftProvision, 'breadcrumb' | 'pa
     : humanizeSegment(last);
 }
 
+/** The child tax credit's base amount: the whole schedule, or its first bracket's amount. */
+const CTC_BASE_AMOUNT = /^gov\.irs\.credits\.ctc\.amount\.base(\[0\]\.amount)?$/;
+
 /**
  * A report provision's name, as the report's table and adjust panel say
  * it. The child tax credit's base amount reads as what it is, the
- * maximum credit per child; everything else as `provisionName`.
+ * maximum credit per child; everything else, the schedule's other fields
+ * included, as `provisionName`.
  */
 export function reportProvisionName(
   provision: Pick<DraftProvision, 'breadcrumb' | 'path'>
 ): string {
-  return provision.path.startsWith('gov.irs.credits.ctc.amount.base')
+  return CTC_BASE_AMOUNT.test(provision.path)
     ? 'Maximum credit per child'
     : provisionName(provision);
-}
-
-/**
- * A change as a reader says it: "$1,700 → $2,500", or for a set of
- * variables, what the reform takes out and puts in.
- */
-export function describeChange(
-  baseline: unknown,
-  value: unknown,
-  formatScalar: (value: unknown) => string,
-  variableLabel: (name: string) => string = (name) => name
-): string {
-  if (Array.isArray(baseline) && Array.isArray(value)) {
-    const removed = baseline.filter((name) => !value.includes(name)).map(variableLabel);
-    const added = value.filter((name) => !baseline.includes(name)).map(variableLabel);
-    const parts = [
-      removed.length ? `removes ${removed.join(', ')}` : '',
-      added.length ? `adds ${added.join(', ')}` : '',
-    ].filter(Boolean);
-    return parts.length ? parts.join('; ') : 'no change';
-  }
-  return `${formatScalar(baseline)} → ${formatScalar(value)}`;
 }
 
 const isYearStart = (date: string) => date.endsWith('-01-01');

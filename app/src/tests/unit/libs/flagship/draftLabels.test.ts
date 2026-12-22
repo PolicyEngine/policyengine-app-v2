@@ -3,9 +3,9 @@ import { FOREVER } from '@/constants';
 import {
   changeDateLabel,
   dayLabel,
-  describeChange,
   periodLabel,
   provisionName,
+  reportProvisionName,
   reportYearLabel,
   reportYearSpanLabel,
   summarizeIntervals,
@@ -43,21 +43,6 @@ describe('reportYearLabel', () => {
   });
 });
 
-describe('describeChange', () => {
-  test('given numbers then the change reads current law to new value', () => {
-    expect(describeChange(1700, 2500, (v) => `$${v}`)).toBe('$1700 → $2500');
-  });
-
-  test('given sets of variables then it says what is taken out and put in', () => {
-    const label = (name: string) => ({ a_tax: 'A tax', c_tax: 'C tax' })[name] ?? name;
-
-    expect(describeChange(['a_tax', 'b_tax'], ['b_tax', 'c_tax'], String, label)).toBe(
-      'removes A tax; adds C tax'
-    );
-    expect(describeChange(['a_tax'], ['a_tax'], String)).toBe('no change');
-  });
-});
-
 describe('provisionName', () => {
   test('given a breakdown member then it borrows its parent', () => {
     expect(
@@ -75,6 +60,34 @@ describe('provisionName', () => {
         breadcrumb: 'IRS → Credits → EITC maximum → Bracket 2 → Amount',
       })
     ).toBe('EITC maximum · Bracket 2 amount');
+  });
+});
+
+describe('reportProvisionName', () => {
+  test("given the CTC's base amount for young children then it reads as the maximum credit per child", () => {
+    for (const path of [
+      'gov.irs.credits.ctc.amount.base',
+      'gov.irs.credits.ctc.amount.base[0].amount',
+    ]) {
+      expect(reportProvisionName({ path, breadcrumb: 'IRS → Credits → CTC → Base' })).toBe(
+        'Maximum credit per child'
+      );
+    }
+  });
+
+  test("given another field of the CTC's base schedule then it keeps its own name", () => {
+    expect(
+      reportProvisionName({
+        path: 'gov.irs.credits.ctc.amount.base[1].threshold',
+        breadcrumb: 'IRS → Credits → CTC base amount → Bracket 2 → Threshold',
+      })
+    ).toBe('CTC base amount · Bracket 2 threshold');
+    expect(
+      reportProvisionName({
+        path: 'gov.irs.credits.ctc.amount.base[0].threshold',
+        breadcrumb: 'IRS → Credits → CTC base amount → Bracket 1 → Threshold',
+      })
+    ).toBe('CTC base amount · Bracket 1 threshold');
   });
 });
 

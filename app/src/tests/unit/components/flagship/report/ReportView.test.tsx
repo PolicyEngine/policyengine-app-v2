@@ -6,6 +6,7 @@ import ReportView from '@/components/flagship/report/ReportView';
 import { BillExternalEstimates } from '@/components/flagship/ValidationPanel';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { colors } from '@/designTokens';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import {
   NATIONAL_UK_BODY_FROM_BREAKDOWN_RELEASE,
@@ -143,7 +144,18 @@ describe('ReportView compared with a saved reform', () => {
     baselineValue: 2000,
     value: 2500,
   };
-  const renderWith = (customBaselineLabel?: string) => {
+  /** The saved reform it is compared with: a smaller CTC rise, and the EITC. */
+  const PLAN_B_PROVISIONS: RunReportProvision[] = [
+    { ...PROVISION, value: 2200 },
+    {
+      path: 'gov.irs.credits.eitc.max[0].amount',
+      breadcrumb: 'IRS → Credits → EITC maximum → Bracket 1 → Amount',
+      unit: 'currency-USD',
+      baselineValue: 632,
+      value: 700,
+    },
+  ];
+  const renderWith = (customBaselineLabel?: string, baselineProvisions?: RunReportProvision[]) => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
@@ -152,6 +164,7 @@ describe('ReportView compared with a saved reform', () => {
           sourceNote="Hand-built"
           provisions={[PROVISION]}
           customBaselineLabel={customBaselineLabel}
+          baselineProvisions={baselineProvisions}
           year="2026"
           output={null}
           calibration={null}
@@ -171,10 +184,37 @@ describe('ReportView compared with a saved reform', () => {
     expect(valueHeadings()).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
   });
 
-  test('given current law then the changes table reads before and after, as before', () => {
+  test("given the saved reform's changes then the changes table shows them in a column of its own, between current law and after", () => {
+    renderWith('Plan B', PLAN_B_PROVISIONS);
+
+    const card = screen.getByRole('region', { name: 'Policy changes' });
+    expect(valueHeadings()).toEqual(['Change', 'Current law', 'Plan B', 'After', 'Start', 'End']);
+    // Every change either makes; current law where one of them makes none.
+    expect(
+      within(card)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) =>
+          within(row)
+            .getAllByRole('cell')
+            .slice(0, 3)
+            .map((cell) => cell.textContent)
+        )
+    ).toEqual([
+      ['$2,000', '$2,200', '$2,500'],
+      ['$632', '$700', '$632'],
+    ]);
+    // Only the reform's values are teal and bold; Plan B's are plain, as current law's.
+    const [, planB, after] = within(within(card).getAllByRole('row')[1]).getAllByRole('cell');
+    expect(planB).toHaveStyle({ color: colors.text.secondary });
+    expect(planB.style.fontWeight).toBe('');
+    expect(after).toHaveStyle({ color: colors.primary[700] });
+  });
+
+  test('given current law then the changes table also reads current law and after', () => {
     renderWith();
 
-    expect(valueHeadings()).toEqual(['Change', 'Before', 'After', 'Start', 'End']);
+    expect(valueHeadings()).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
   });
 });
 
@@ -659,10 +699,12 @@ describe('ReportView US districts from state runs', () => {
       region = 'us',
       year = STATE_RUNS_YEAR,
       output = NATIONWIDE_OUTPUT_WITH_DISTRICTS,
+      runsBlocked = false,
     }: {
       region?: string;
       year?: string;
       output?: Parameters<typeof ReportView>[0]['output'];
+      runsBlocked?: boolean;
     } = {}
   ) => (
     <QueryClientProvider client={queryClient}>
@@ -675,6 +717,7 @@ describe('ReportView US districts from state runs', () => {
         reformPolicyId={STATE_RUNS_REFORM_POLICY_ID}
         baselinePolicyId={STATE_RUNS_BASELINE_POLICY_ID}
         output={output}
+        runsBlocked={runsBlocked}
         calibration={null}
         trackRecord={null}
       />
@@ -720,6 +763,39 @@ describe('ReportView US districts from state runs', () => {
     // Then
     expect(api.reportRequests()).toHaveLength(STATE_COUNT);
     expect(api.economyRequests()).toHaveLength(0);
+  });
+
+  test('given runs are blocked then the districts tab says why, maps the stored results and asks for no state', async () => {
+    // When
+    await openDistricts({ runsBlocked: true });
+
+    // Then
+    const panel = screen.getByRole('tabpanel');
+    expect(
+      within(panel).getByText(/district results cannot be calculated for this report/i)
+    ).toBeInTheDocument();
+    expect((await within(panel).findAllByText('AL-01')).length).toBeGreaterThan(0);
+    expect(
+      within(panel).queryByRole('button', { name: COMPUTE_DISTRICTS_LABEL })
+    ).not.toBeInTheDocument();
+    expect(api.reportRequests()).toHaveLength(0);
+    expect(api.economyRequests()).toHaveLength(0);
+  });
+
+  test('given runs are blocked then the overview card does not say each state runs on its own data', () => {
+    // When
+    api = fakeStateDistrictApi();
+    vi.stubGlobal('fetch', api.fetch);
+    render(
+      reportFor(new QueryClient({ defaultOptions: { queries: { retry: false } } }), {
+        runsBlocked: true,
+      })
+    );
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Explore districts' })).not.toHaveTextContent(
+      /run on its own data/i
+    );
   });
 
   test('given Compute then the states fill in the map, with how many are in', async () => {

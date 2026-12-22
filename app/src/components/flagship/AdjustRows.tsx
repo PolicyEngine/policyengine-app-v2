@@ -1,14 +1,23 @@
 import { useState } from 'react';
 import { IconX } from '@tabler/icons-react';
+import { useSelector } from 'react-redux';
 import { Stack, Text } from '@/components/ui';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
 import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import {
+  currentLawLists,
+  listsFromYear,
+  nameListOrigin,
+  nameListOriginAt,
+  nameListOriginNames,
+} from '@/libs/flagship/nameList';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import type { RootState } from '@/store';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
-import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { formatCurrentLaw } from '@/utils/parameterValues';
+import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
+import { formatCurrentLaw, isNameList } from '@/utils/parameterValues';
 import { DRAFT_LIST_WORDS } from './reform/draftListEditor';
 import NumberInput from './reform/ValueInput';
 import ValueInput from './ValueInput';
@@ -19,6 +28,42 @@ import ValueInput from './ValueInput';
  */
 export function periodsOf(provision: RunReportProvision) {
   return (provision.intervals?.length ?? 0) > 1 ? provision.intervals! : null;
+}
+
+/**
+ * Current law for a list on a period's start, which its checklist shows:
+ * the parameter's own history, or the report's recorded current law.
+ */
+function periodBaseline(
+  values: Record<string, any> | undefined,
+  startDate: string,
+  fallback: unknown
+): unknown {
+  return (
+    (values ? new ValueIntervalCollection(values).getValueAtDate(startDate) : undefined) ?? fallback
+  );
+}
+
+/**
+ * A list's dated values for the run: what its checklists wrote, or, where
+ * they wrote none (every name ticked back), current law's lists over the
+ * same dates. A run reads no dated values as the provision's one value
+ * from the current year on, which would send the report's list again.
+ */
+function listIntervalsToSend(
+  written: ValueInterval[],
+  values: Record<string, any> | undefined,
+  from: string,
+  to: string,
+  fallback: unknown
+): ValueInterval[] {
+  if (written.length > 0) {
+    return written;
+  }
+  const currentLaw = currentLawLists(values, from, to, fallback);
+  return currentLaw.length > 0
+    ? currentLaw
+    : [{ startDate: from, endDate: to, value: fallback as ValueInterval['value'] }];
 }
 
 /** No dated growth: a value set from one year on no longer grows as the old one did. */
@@ -36,8 +81,10 @@ const NO_GROWTH = {
  * period's, as edited here, and which are removed.
  */
 export function useAdjustRows(provisions: RunReportProvision[]) {
+  // Current law's dated values, which a list's change is written over.
+  const parameters = useSelector((state: RootState) => state.metadata.parameters);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
-  const [values, setValues] = useState<Record<string, any>>(() =>
+  const [rowValues, setValues] = useState<Record<string, any>>(() =>
     Object.fromEntries(provisions.map((provision) => [provision.path, provision.value]))
   );
   const [periodValues, setPeriodValues] = useState<Record<string, any[]>>(() =>
@@ -64,26 +111,87 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
    * 1 January of the report's year on, over whatever dated values come
    * before it (as Build's inline edit sets it): left on the provision's
    * old dates, or on the current year's, the run would miss the edit.
+   * A list's checklist writes its change as Build's does (`listsFromYear`):
+   * from 1 January of the report's year on, or over its period.
    */
   const adjusted = (runYear: number | undefined, countryId: string): RunReportProvision[] =>
     active.map((provision) => {
+      // A changed list keeps the report's lists, which Build gives back.
+      const origin = provision.listOrigin ?? nameListOrigin(provision);
+      const keptNames = origin ? { listOrigin: origin } : {};
+      const values = parameters?.[provision.path]?.values;
       const periods = periodsOf(provision);
       if (periods) {
         if (!periodChanged(provision)) {
           return { ...provision };
         }
-        const intervals = periods.map((period, index) => ({
-          ...period,
-          value: periodValues[provision.path][index],
-        }));
+        const written = periods.reduce<ValueInterval[]>((sofar, period, index) => {
+          const value = periodValues[provision.path][index];
+          if (sameParameterValue(value, period.value)) {
+            return sofar;
+          }
+          if (isNameList(value)) {
+            return listsFromYear({
+              intervals: sofar,
+              values,
+              baseline: periodBaseline(values, period.startDate, provision.baselineValue),
+              ticked: value,
+              from: period.startDate,
+              to: period.endDate,
+            });
+          }
+          return sofar.map((interval) =>
+            interval.startDate === period.startDate ? { ...interval, value } : interval
+          );
+        }, periods);
+        const intervals = listIntervalsToSend(
+          written,
+          values,
+          periods[0].startDate,
+          periods[periods.length - 1].endDate,
+          provision.baselineValue
+        );
         const inYear = new ValueIntervalCollection(intervals).getValueAtDate(
           yearReadDate(runYear ?? CURRENT_YEAR, countryId)
         );
-        return { ...provision, value: inYear ?? provision.value, intervals, ...NO_GROWTH };
+        return {
+          ...provision,
+          value: inYear ?? provision.value,
+          intervals,
+          ...NO_GROWTH,
+          ...keptNames,
+        };
       }
-      const value = values[provision.path];
+      const value = rowValues[provision.path];
       if (sameParameterValue(value, provision.value)) {
         return { ...provision };
+      }
+      if (isNameList(value)) {
+        const from = `${runYear ?? CURRENT_YEAR}-01-01`;
+        const intervals = listIntervalsToSend(
+          listsFromYear({
+            intervals: provisionIntervals(provision),
+            values,
+            baseline: provision.baselineValue,
+            ticked: value,
+            from,
+            to: FOREVER,
+          }),
+          values,
+          from,
+          FOREVER,
+          provision.baselineValue
+        );
+        const inYear = new ValueIntervalCollection(intervals).getValueAtDate(
+          yearReadDate(runYear ?? CURRENT_YEAR, countryId)
+        );
+        return {
+          ...provision,
+          value: inYear ?? provision.baselineValue,
+          intervals,
+          ...NO_GROWTH,
+          ...keptNames,
+        };
       }
       const schedule = new ValueIntervalCollection(provisionIntervals(provision));
       schedule.addInterval({
@@ -91,7 +199,13 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
         endDate: FOREVER,
         value,
       });
-      return { ...provision, value, intervals: schedule.getIntervals(), ...NO_GROWTH };
+      return {
+        ...provision,
+        value,
+        intervals: schedule.getIntervals(),
+        ...NO_GROWTH,
+        ...keptNames,
+      };
     });
 
   return {
@@ -100,7 +214,7 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
     removed,
     remove: (path: string) => setRemoved((current) => new Set([...current, path])),
     restoreAll: () => setRemoved(new Set()),
-    values,
+    values: rowValues,
     setValue: (path: string, value: unknown) =>
       setValues((current) => ({ ...current, [path]: value })),
     periodValues,
@@ -112,12 +226,15 @@ export function useAdjustRows(provisions: RunReportProvision[]) {
     periodChanged,
     /** Its value, or a period's, typed here differs from the report's. */
     edited: (provision: RunReportProvision) =>
-      periodsOf(provision) ? periodChanged(provision) : values[provision.path] !== provision.value,
+      periodsOf(provision)
+        ? periodChanged(provision)
+        : // By content: a list ticked back to the report's is a new array.
+          !sameParameterValue(rowValues[provision.path], provision.value),
     /** Its value, or a period's, is another value than the report's. */
     valueChanged: (provision: RunReportProvision) =>
       periodsOf(provision)
         ? periodChanged(provision)
-        : !sameParameterValue(values[provision.path], provision.value),
+        : !sameParameterValue(rowValues[provision.path], provision.value),
     adjusted,
   };
 }
@@ -134,18 +251,38 @@ function AdjustRow({
   rows,
   countryId,
   noun,
+  runYear,
 }: {
   provision: RunReportProvision;
   rows: AdjustRowsState;
   countryId: string;
   noun: 'provision' | 'assumption';
+  runYear?: number;
 }) {
+  const paramMetadata = useSelector(
+    (state: RootState) => state.metadata.parameters?.[provision.path]
+  );
+  const inputParam =
+    paramMetadata ?? ({ parameter: provision.path, unit: provision.unit } as ParameterMetadata);
   const name = reportProvisionName(provision);
   // What the value was before any change: the reform's baseline, or the model's default assumption.
   const baselineBeside =
     DRAFT_LIST_WORDS[noun === 'assumption' ? 'assumption' : 'parameter'].baselineBeside;
   const periods = periodsOf(provision);
   const value = rows.values[provision.path];
+  // A list of names gets a checklist, as wide as its names.
+  const listValue = isNameList(provision.baselineValue) || isNameList(provision.value);
+  // The report's own lists (as it came in, if a recompute changed them): a
+  // checklist gives back its period's, in their order and count, after a
+  // name is unticked and ticked again, even once the panel closes and opens
+  // again; and it offers every name they held.
+  const reportOrigin = provision.listOrigin ?? nameListOrigin(provision);
+  const reportNames = nameListOriginNames(reportOrigin);
+  const originalOn = (date: string | undefined, value: unknown) =>
+    (date && nameListOriginAt(reportOrigin, date)) ?? value;
+  // Current law as the row says it beside the value. A list's checklist
+  // shows current law itself, so a list row has no such caption.
+  const baselineText = formatCurrentLaw(provision.baselineValue, provision.unit);
   return (
     <Stack
       style={{
@@ -198,6 +335,11 @@ function AdjustRow({
           {periods.map((period, index) => {
             const label = `${name}, ${periodLabel(period, countryId)}`;
             const onChange = (next: unknown) => rows.setPeriodValue(provision.path, index, next);
+            const lawThen = periodBaseline(
+              paramMetadata?.values,
+              period.startDate,
+              provision.baselineValue
+            );
             return (
               <div
                 key={period.startDate}
@@ -221,21 +363,27 @@ function AdjustRow({
                     ariaLabel={label}
                   />
                 ) : (
-                  <div style={{ width: 150 }}>
+                  <div style={{ width: listValue ? undefined : 150 }}>
                     <NumberInput
-                      param={{ unit: provision.unit } as ParameterMetadata}
+                      param={inputParam}
                       value={rows.periodValues[provision.path]?.[index]}
                       onChange={onChange}
                       ariaLabel={label}
+                      baseline={lawThen}
+                      original={originalOn(period.startDate, period.value)}
+                      listNames={reportNames}
+                      dates={{ from: period.startDate, to: period.endDate }}
                     />
                   </div>
                 )}
               </div>
             );
           })}
-          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-            {baselineBeside}: {formatCurrentLaw(provision.baselineValue, provision.unit)}
-          </Text>
+          {!listValue && (
+            <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
+              {baselineBeside}: {baselineText}
+            </Text>
+          )}
         </div>
       ) : (
         /* The value to edit; what it was, quietly beside it, as Build shows it. */
@@ -254,25 +402,43 @@ function AdjustRow({
               ariaLabel={`New value for ${name}`}
             />
           ) : (
-            // Build's box: rates as percentages, amounts with their currency.
-            <div style={{ width: 150 }}>
+            // Build's box: rates as percentages, amounts with their currency;
+            // a list of names, Build's checklist.
+            <div style={{ width: listValue ? undefined : 150 }}>
               <NumberInput
-                param={{ unit: provision.unit } as ParameterMetadata}
+                param={inputParam}
                 value={value}
                 onChange={(next) => rows.setValue(provision.path, next)}
                 ariaLabel={`New value for ${name}`}
+                baseline={provision.baselineValue}
+                // The list in the report's year, which a later start doesn't change.
+                original={originalOn(
+                  yearReadDate(runYear ?? CURRENT_YEAR, countryId),
+                  provision.value
+                )}
+                listNames={reportNames}
+                // A change here runs from the report's year on (see useAdjustRows).
+                dates={{ from: `${runYear ?? CURRENT_YEAR}-01-01`, to: FOREVER }}
               />
             </div>
           )}
-          {!sameParameterValue(value, provision.baselineValue) && (
+          {!listValue && !sameParameterValue(value, provision.baselineValue) && (
             <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-              {baselineBeside}: {formatCurrentLaw(provision.baselineValue, provision.unit)}
+              {baselineBeside}: {baselineText}
             </Text>
           )}
         </div>
       )}
     </Stack>
   );
+}
+
+/**
+ * Whether AdjustRowList ends in a row, which draws its own bottom border.
+ * The restore button and the "All … removed" text draw none.
+ */
+export function adjustListEndsInRow(rows: AdjustRowsState) {
+  return rows.active.length > 0 && rows.removed.size === 0;
 }
 
 /**
@@ -284,6 +450,7 @@ export function AdjustRowList({
   countryId,
   noun,
   allRemoved,
+  runYear,
 }: {
   rows: AdjustRowsState;
   countryId: string;
@@ -291,6 +458,8 @@ export function AdjustRowList({
   noun: 'provision' | 'assumption';
   /** Said once every row is removed. */
   allRemoved: string;
+  /** The year a recompute simulates, which a list's change runs from: this year without it. */
+  runYear?: number;
 }) {
   const removedCount = rows.removed.size;
   return (
@@ -302,6 +471,7 @@ export function AdjustRowList({
           rows={rows}
           countryId={countryId}
           noun={noun}
+          runYear={runYear}
         />
       ))}
       {rows.active.length === 0 && (

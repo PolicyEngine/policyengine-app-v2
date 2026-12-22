@@ -59,6 +59,47 @@ export const UK_PERSONAL_ALLOWANCE_PROVISION: RunReportProvision = {
   value: 13000,
 };
 
+export const SNAP_LIST_PATH = 'gov.usda.snap.categorical_eligibility';
+
+/**
+ * SNAP's categorical eligibility programs, with a law that adds two in
+ * 2029: until then, removing TANF non-cash would leave SSI alone, which
+ * the model can't calculate, so it stays ticked in a report from before.
+ */
+export const SNAP_LIST_METADATA = {
+  countryId: 'us',
+  parameters: {
+    [SNAP_LIST_PATH]: {
+      parameter: SNAP_LIST_PATH,
+      label: 'Categorical eligibility',
+      type: 'parameter',
+      unit: null,
+      values: {
+        '2009-01-01': ['ssi', 'is_tanf_non_cash_eligible'],
+        '2029-01-01': ['ssi', 'is_tanf_non_cash_eligible', 'tanf', 'state_supplement'],
+      },
+    },
+  },
+  variables: {
+    ssi: { label: 'SSI' },
+    is_tanf_non_cash_eligible: { label: 'Eligibility for TANF non-cash benefit' },
+    tanf: { label: 'TANF' },
+    state_supplement: { label: 'State supplement' },
+  },
+  regions: [],
+  firstYear: 2024,
+  lastYear: 2035,
+};
+
+/** A 2029 report that removes the state supplement from the list. */
+export const SNAP_LIST_PROVISION_2029: RunReportProvision = {
+  path: SNAP_LIST_PATH,
+  breadcrumb: 'USDA → SNAP → Categorical eligibility',
+  unit: null,
+  baselineValue: ['ssi', 'is_tanf_non_cash_eligible', 'tanf', 'state_supplement'],
+  value: ['ssi', 'is_tanf_non_cash_eligible', 'tanf'],
+};
+
 /**
  * The years choices for a UK report from 2026 while the UK model covers
  * 2024 to 2032: every window ends by 2032, so ten years become seven.
@@ -72,3 +113,22 @@ export const UK_WINDOW_CHOICES_TO_2032 = [
 
 /** A ten-year window from 2026, as a report run before the cap could keep it. */
 export const TEN_YEAR_WINDOW_FROM_2026 = { startYear: 2026, windowSize: 10 };
+
+/**
+ * Checks that each element comes after the one before it in the page, and
+ * outside it: an element inside the one before it doesn't count as after it.
+ */
+export function expectEachAfterThePrevious(elements: Element[]): void {
+  const nameOf = (element: Element) =>
+    element.textContent || element.getAttribute('aria-label') || element.tagName;
+  elements.slice(1).forEach((element, index) => {
+    const previous = elements[index];
+    const position = previous.compareDocumentPosition(element);
+    if (!(position & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      throw new Error(`Expected "${nameOf(element)}" to come after "${nameOf(previous)}"`);
+    }
+    if (position & Node.DOCUMENT_POSITION_CONTAINED_BY) {
+      throw new Error(`Expected "${nameOf(element)}" to be outside "${nameOf(previous)}"`);
+    }
+  });
+}

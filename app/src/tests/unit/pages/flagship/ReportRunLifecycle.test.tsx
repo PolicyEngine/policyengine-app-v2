@@ -267,7 +267,7 @@ describe('FlagshipReportPage run lifecycle', () => {
       expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
       const notice = screen.getByRole('alert');
       expect(within(notice).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
       expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
       expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
       await user.click(screen.getByRole('tab', { name: 'Household' }));

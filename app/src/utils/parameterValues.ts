@@ -91,6 +91,56 @@ export function moneyDigits(amount: number): Intl.NumberFormatOptions {
 }
 
 /**
+ * A list of names: the programs that make a family eligible for SNAP, the
+ * income sources a credit counts, the counties in an area. The items are
+ * variable names, enum values or codes the model reads by name. Detected
+ * by shape, since many such parameters have no "list" unit. Lists of
+ * numbers are schedules, which the app doesn't edit as lists.
+ */
+export function isNameList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+/**
+ * No limit: a threshold or cap current law leaves unbounded, which
+ * metadata sends as the text "Infinity".
+ */
+export function isUnlimitedValue(value: unknown): boolean {
+  return (
+    value === 'Infinity' ||
+    value === '-Infinity' ||
+    value === Number.POSITIVE_INFINITY ||
+    value === Number.NEGATIVE_INFINITY
+  );
+}
+
+/**
+ * Numbers, yes/no switches and lists of names: the values a number box,
+ * switch or checklist sets. No limit counts as a number: its box sets a
+ * limit in its place. A list of names counts when it is empty too: a
+ * reform can't drop a name from it, but it is one of the lists the
+ * editor offers, as API v2's search file lists it.
+ */
+export function isEditableValue(value: unknown): boolean {
+  return (
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    isUnlimitedValue(value) ||
+    isNameList(value)
+  );
+}
+
+/**
+ * How many options a list of names holds, for one row of text, which has
+ * no room for the options: "7 options". Where they are written out, they
+ * are bulleted (see components/flagship/BulletedLists).
+ */
+export function nameListCount(list: readonly string[]): string {
+  const count = new Set(list).size;
+  return count === 0 ? 'No options' : `${count} ${count === 1 ? 'option' : 'options'}`;
+}
+
+/**
  * A parameter value as the app v3 pages show it as text.
  */
 export function formatValue(value: any, unit: string | null): string {
@@ -99,6 +149,9 @@ export function formatValue(value: any, unit: string | null): string {
   }
   if (typeof value === 'boolean') {
     return value ? 'true' : 'false';
+  }
+  if (isNameList(value)) {
+    return nameListCount(value);
   }
   const currency = currencySymbolForUnit(unit);
   if (typeof value === 'number' && currency) {
@@ -109,6 +162,11 @@ export function formatValue(value: any, unit: string | null): string {
     return `${Math.round(value * 100 * 100) / 100}%`;
   }
   return String(value);
+}
+
+/** A value as the row reads it: True/False, as Build's switch says. */
+export function displayValue(value: unknown, unit: string | null): string {
+  return typeof value === 'boolean' ? (value ? 'True' : 'False') : formatValue(value, unit);
 }
 
 /**

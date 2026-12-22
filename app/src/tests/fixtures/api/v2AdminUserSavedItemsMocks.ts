@@ -101,6 +101,9 @@ export function savedReport(overrides: Partial<SavedReport> = {}): SavedReport {
     ...savedRecordBase,
     id: SAVED_ITEM_IDS.REPORT,
     report_id: null,
+    current_run_id: null,
+    owner_chooses_run: false,
+    copied_from_user_report_id: null,
     legacy_report_id: null,
     user_policy_id: null,
     baseline_user_policy_id: null,
@@ -131,7 +134,15 @@ export function exportedUser(user: AdminUserItem): UserSavedItems['user'] {
 
 /** What a user who saved nothing gets back. */
 export function nothingSaved(user: AdminUserItem): UserSavedItems {
-  return { user: exportedUser(user), policies: [], households: [], simulations: [], reports: [] };
+  return {
+    user: exportedUser(user),
+    policies: [],
+    dynamics: [],
+    households: [],
+    simulations: [],
+    reports: [],
+    user_report_households: [],
+  };
 }
 
 /**
@@ -148,6 +159,7 @@ export const GRACE_SAVED_ITEMS: UserSavedItems = {
       legacy_policy_id: SAVED_TARGET_IDS.V1_POLICY,
     }),
   ],
+  dynamics: [],
   households: [
     savedHousehold({
       name: SAVED_ITEM_NAMES.HOUSEHOLD,
@@ -167,6 +179,7 @@ export const GRACE_SAVED_ITEMS: UserSavedItems = {
       last_run_at: REPORT_LAST_RUN_AT,
     }),
   ],
+  user_report_households: [],
 };
 
 /**
@@ -176,6 +189,8 @@ export const GRACE_SAVED_ITEMS: UserSavedItems = {
 export const SAVED_POLICY_PARAMETER = {
   NAME: 'gov.irs.credits.ctc.amount.base',
   LABEL: 'Child tax credit base amount',
+  /** Its name in a policy's table, as reports name the CTC's base amount. */
+  REPORT_NAME: 'Maximum credit per child',
   CURRENT_LAW_2026: '$2,200',
 } as const;
 

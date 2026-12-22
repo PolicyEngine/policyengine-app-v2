@@ -174,7 +174,7 @@ describe('FlagshipReportPage', () => {
     renderPage();
 
     expect(screen.getByText('Calculating the nationwide results')).toBeInTheDocument();
-    expect(screen.queryByText('Adjust parameters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /recompute/i })).not.toBeInTheDocument();
   });
 
@@ -189,7 +189,7 @@ describe('FlagshipReportPage', () => {
 
     renderPage();
 
-    expect(screen.queryByText('Adjust parameters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
   });
   describe('given what the report is compared with', () => {
     const PLAN_B_META: FlagshipReportMeta = {
@@ -235,6 +235,38 @@ describe('FlagshipReportPage', () => {
           isError: false,
           result: createMockSocietyWideOutput(),
         });
+
+      test("given a saved reform then the changes card shows that reform's values between current law and the reform's", () => {
+        mockMeta = PLAN_B_META;
+        mockPolicies.current = [
+          CTC_REFORM_POLICY,
+          {
+            id: '2',
+            label: 'Plan B',
+            parameters: [
+              {
+                name: CTC_PATH,
+                values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 2300 }],
+              },
+            ],
+          },
+        ];
+        complete();
+
+        renderPage();
+
+        const card = screen.getByRole('region', { name: 'Policy changes' });
+        expect(
+          within(card)
+            .getAllByRole('columnheader')
+            .map((heading) => heading.textContent)
+        ).toEqual(['Change', 'Current law', 'Plan B', 'After', 'Start', 'End']);
+        expect(
+          within(card)
+            .getAllByRole('cell')
+            .map((cell) => cell.textContent)
+        ).toEqual(['$2,200', '$2,300', '$2,500', 'Jan 1, 2026', 'No end date']);
+      });
 
       test("given current law then the cover is headed by the report's name, not by the change to the credit", () => {
         mockMeta = META;

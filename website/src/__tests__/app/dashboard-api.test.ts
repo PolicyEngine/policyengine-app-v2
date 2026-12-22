@@ -266,6 +266,7 @@ function dashboardRequest(
   {
     method = "GET",
     origin,
+    referer,
     body,
     contentType = "application/json",
     fetchSite,
@@ -274,6 +275,7 @@ function dashboardRequest(
   }: {
     method?: string;
     origin?: string;
+    referer?: string;
     body?: unknown;
     contentType?: string;
     fetchSite?: string;
@@ -290,6 +292,9 @@ function dashboardRequest(
   }
   if (origin !== undefined) {
     headers.set("origin", origin);
+  }
+  if (referer !== undefined) {
+    headers.set("referer", referer);
   }
   if (fetchSite !== undefined) {
     headers.set("sec-fetch-site", fetchSite);
@@ -976,6 +981,80 @@ describe("the dashboard API's server credential", () => {
   });
 });
 
+describe("the dashboard's name", () => {
+  const DASHBOARD_PAGE = `${SITE_URL}/us/keep-your-pay-act`;
+
+  test.each<[string, () => Promise<Response>]>([
+    [
+      "/api/household/calculate",
+      () =>
+        householdCalculateRoute.POST(
+          dashboardRequest("/api/household/calculate", {
+            method: "POST",
+            referer: DASHBOARD_PAGE,
+            body: { country: "us", household: HOUSEHOLD },
+          }),
+        ),
+    ],
+    [
+      "/api/policies",
+      () =>
+        policiesRoute.POST(
+          dashboardRequest("/api/policies", {
+            method: "POST",
+            referer: DASHBOARD_PAGE,
+            body: { country: "us", parameters: REFORM_PARAMETERS },
+          }),
+        ),
+    ],
+    [
+      "/api/economy/compare",
+      () =>
+        economyCompareRoute.GET(
+          dashboardRequest(
+            "/api/economy/compare?country=us&policy=12&baseline=2&region=us&year=2026",
+            { referer: DASHBOARD_PAGE },
+          ),
+        ),
+    ],
+    [
+      "/api/metadata/us",
+      () =>
+        metadataRoute.GET(
+          dashboardRequest("/api/metadata/us", { referer: DASHBOARD_PAGE }),
+          metadataContext("us"),
+        ),
+    ],
+  ])(
+    "given a dashboard's page calls %s then every request to the back end names the dashboard",
+    async (_route, callRoute) => {
+      // When
+      await callRoute();
+
+      // Then
+      expect(fetchMock).toHaveBeenCalled();
+      for (const callIndex of fetchMock.mock.calls.keys()) {
+        expect(
+          publicApiCall(callIndex).headers.get("policyengine-dashboard"),
+        ).toBe("keep-your-pay-act");
+      }
+    },
+  );
+
+  test("given a page that is no dashboard then the request names none", async () => {
+    // When
+    await metadataRoute.GET(
+      dashboardRequest("/api/metadata/us", {
+        referer: `${SITE_URL}/us/research`,
+      }),
+      metadataContext("us"),
+    );
+
+    // Then
+    expect(publicApiCall().headers.has("policyengine-dashboard")).toBe(false);
+  });
+});
+
 describe("dashboard API origins", () => {
   test("given the zone routes then every dashboard *.vercel.app host is allowed and an unlisted host is not", () => {
     // Then
@@ -998,7 +1077,6 @@ describe("dashboard API origins", () => {
   // dashboard API once their phase 4.1 changes ship, and that the zone
   // routes' *.vercel.app hosts don't cover, with the repository each serves.
   test.each([
-    ["autumn-budget-2025-in-review", "autumn-budget-2025-in-review.vercel.app"],
     ["montana-flat-tax-dashboard", "montana-flat-tax-dashboard.vercel.app"],
     ["nc-stein-2027-tax-proposals", "nc-governor-tax-proposals.vercel.app"],
     [

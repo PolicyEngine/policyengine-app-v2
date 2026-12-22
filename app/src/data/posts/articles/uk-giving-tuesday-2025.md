@@ -1,3 +1,5 @@
+*As of November 17, 2026: we last checked this post's GiveCalc figures with policyengine-uk 2.134.6. GiveCalc may give different figures after that date.*
+
 We're launching [GiveCalc](https://www.policyengine.org/us/givecalc) for UK taxpayers, a free calculator that shows how Gift Aid affects your taxes. Enter your income and donation amount, and GiveCalc computes your tax relief — helping you understand the true cost of giving.
 
 ## How Gift Aid works
@@ -71,4 +73,4 @@ On November 17, 2026, we made these changes to this post:
 - We corrected how much the charity claims. It first said the charity receives £1.25 from HMRC for every £1 you give; the charity claims 25p from HMRC, so it receives £1.25 in all.
 - We updated the Scottish starter, basic and intermediate bands to their 2025-26 thresholds.
 - We corrected the Scottish relief rate in the Personal Allowance taper from 63% to 67.5%. We also now state what it and the 60% for the rest of the UK count: the charity's claim plus your own relief, as a share of the grossed-up donation.
-- The screenshot above shows £400 of tax savings and a £600 net cost for someone in England earning £60,000 and giving £1,000 in 2025-26. When we published, GiveCalc applied the donor's full marginal rate to the whole gift, a bug we fixed in October 2026 ([PolicyEngine/givecalc#85](https://github.com/PolicyEngine/givecalc/pull/85)). GiveCalc now computes £250 of savings and a £750 net cost for that household, as in the example above.
+- The screenshot above shows £400 of tax savings and a £600 net cost for someone in England earning £60,000 and giving £1,000 in 2025-26. When we published, GiveCalc applied the donor's full marginal rate to the whole gift, a bug we fixed in October 2026 ([PolicyEngine/givecalc#85](https://github.com/PolicyEngine/givecalc/pull/85)). On November 17, 2026, GiveCalc computed £250 of savings and a £750 net cost for that household with policyengine-uk 2.134.6, as in the example above.

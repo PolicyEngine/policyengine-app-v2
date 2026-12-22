@@ -1,3 +1,5 @@
+*As of 16 November 2026: we computed this post's figures with policyengine-uk 2.174.1, policyengine 6.16.1 and policyengine-core 3.33.3, on Microcosm UK build eeb6093e. PolicyEngine UK may give different figures after that date.*
+
 If AI displaces part of the UK workforce, who bears the loss: displaced workers, lower-income households or the Exchequer? Much UK employment is in professional, financial, administrative and managerial jobs that score high on AI-exposure measures ([Felten et al., 2021](https://onlinelibrary.wiley.com/doi/10.1002/smj.3286); [Eloundou et al., 2023](https://arxiv.org/abs/2303.10130); [Department for Education, 2023](https://www.gov.uk/government/publications/the-impact-of-ai-on-uk-jobs-and-training)).
 
 The answer depends on how the shock is distributed as well as on its size, and evidence on who bears AI's labour-market effects remains unsettled. Three views compete:

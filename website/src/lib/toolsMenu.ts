@@ -5,7 +5,9 @@ import appsData from "@/data/apps.json";
  *
  * A tool works for any household under current law. Interactive research
  * about one policy, bill or event (the OBBBA explorer, the bill tracker,
- * reform calculators) is not a tool, however interactive it is. apps.json
+ * reform calculators) is not a tool, however interactive it is. The exception
+ * is the UK's current policy dashboards (the Autumn Budget, the Milburn review
+ * and the Scottish Budget), which list under both Tools and Research. apps.json
  * marks each tool with a `toolsMenu` label, and the calculator's header reads
  * the same entries (app/src/utils/toolsMenu.ts). Each tool is its own zone at
  * `/<country>/<slug>` (see appZoneRoutes.ts), so links to one need a full page

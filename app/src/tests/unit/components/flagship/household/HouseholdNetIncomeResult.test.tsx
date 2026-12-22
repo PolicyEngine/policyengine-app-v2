@@ -83,4 +83,12 @@ describe('HouseholdNetIncomeResult', () => {
       `net-income · ${BASELINE_POLICY_ID} · ${BASELINE_POLICY_ID}`
     );
   });
+
+  test('given no breakdowns then only the figure shows, with no tabs', () => {
+    render(<HouseholdNetIncomeResult netIncome={52300} summary={SUMMARY} countryId="us" />);
+
+    expect(screen.getByRole('group', { name: 'Annual net income' })).toHaveTextContent('$52,300');
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Breakdown')).not.toBeInTheDocument();
+  });
 });

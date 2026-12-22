@@ -1,0 +1,13 @@
+/*
+ * The ui-kit's header and footer, for the pages in this folder only.
+ *
+ * Its components use Tailwind's class names as they are, and the app's own
+ * stylesheet makes only those that start with "tw:". So this one makes the
+ * classes that the ui-kit's files name ("theme.css" lists those files), and no
+ * others. Tailwind's reset is left out, because the app's stylesheet has it.
+ */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "@policyengine/ui-kit/theme.css";

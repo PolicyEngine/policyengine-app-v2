@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { appZoneRewrites } from "./src/data/appZoneRoutes";
+import { appZoneApiRewrites, appZoneRewrites } from "./src/data/appZoneRoutes";
 import { policyEngineIconRewrites } from "./src/data/policyEngineIconRewrites";
 
 const nextConfig: NextConfig = {
@@ -200,6 +200,16 @@ const nextConfig: NextConfig = {
           permanent: true,
         },
       ]),
+      // NZ CliffWatch lives under the canonical /cliffwatch/nz route, ahead
+      // of the generic /:countryId/cliff-watch rename below (one hop).
+      ...["/nz/cliffwatch", "/nz/cliff-watch"].flatMap((source) => [
+        { source, destination: "/cliffwatch/nz", permanent: true },
+        {
+          source: `${source}/:path*`,
+          destination: "/cliffwatch/nz/:path*",
+          permanent: true,
+        },
+      ]),
       // CliffWatch renamed from cliff-watch → cliffwatch. The US zone is
       // built with basePath /us/cliff-watch, so its _next assets and /api
       // calls also arrive through this redirect.
@@ -236,6 +246,7 @@ const nextConfig: NextConfig = {
       beforeFiles: [
         ...policyEngineIconRewrites,
         ...appZoneRewrites,
+        ...appZoneApiRewrites,
         // PolicyEngine Belgium prototype (Vercel) — static demo over Microcosm-BE
         {
           source: "/be",
