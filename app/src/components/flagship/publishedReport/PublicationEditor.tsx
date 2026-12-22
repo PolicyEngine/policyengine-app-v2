@@ -40,6 +40,9 @@ import PublicationField from '@/components/flagship/publishedReport/PublicationF
 import PublicationPicker, {
   type PickerGroup,
 } from '@/components/flagship/publishedReport/PublicationPicker';
+import PublicationPictureField, {
+  usePictureAddress,
+} from '@/components/flagship/publishedReport/PublicationPictureField';
 import PublicationPreview from '@/components/flagship/publishedReport/PublicationPreview';
 import PublicationQuestion, {
   TAKE_DOWN_DESCRIPTION,
@@ -239,6 +242,12 @@ export default function PublicationEditor({
   const client = useV2ReportClient();
   const { store } = useFlagshipReportStore();
   const userReportId = record.id;
+  // Read once here, for the cover image's field and the preview's picture.
+  const pictureAddress = usePictureAddress(
+    countryId,
+    userReportId,
+    publication?.image?.sha256 ?? null
+  );
   const cards = useMemo(() => outputCardsFor(openedReport, countryId), [openedReport, countryId]);
 
   const [text, setText] = useState<PageText>(() => ({
@@ -574,6 +583,20 @@ export default function PublicationEditor({
         <PublicationSection label="Cover image">
           {(contentId) => (
             <Stack id={contentId} gap="sm" className="tw:pt-2">
+              {publication ? (
+                <PublicationPictureField
+                  countryId={countryId}
+                  userReportId={userReportId}
+                  image={publication.image ?? null}
+                  shownPicture={pictureAddress}
+                />
+              ) : (
+                // API v2 keeps the picture with the public page, so it can
+                // only be uploaded once the page exists.
+                <Text size="sm" style={{ margin: 0, color: colors.text.secondary }}>
+                  You can upload a cover image once the page is published.
+                </Text>
+              )}
               <PublicationField label="Image attribution">
                 {(field) => (
                   <Input
@@ -811,6 +834,7 @@ export default function PublicationEditor({
               shown={shown}
               authors={previewedAuthors}
               drawBlocks={fullPreview ? undefined : drawBlocks}
+              imageAddress={pictureAddress}
             />
           ) : shownReportFailed ? (
             <ErrorState title="Could not load the report" onRetry={readShownReportAgain} />

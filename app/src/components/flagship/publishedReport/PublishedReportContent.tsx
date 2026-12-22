@@ -20,32 +20,38 @@ import { colors, spacing, typography } from '@/designTokens';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
 import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
+import { publishedReportImagePath } from '@/libs/flagship/publishedReportImage';
 import { localeCode } from '@/utils/formatters';
 import { pageFootnoteNumbers } from './pageFootnotes';
 import type { PublishedReportCardProperties } from './PublishedReportCard';
 
 type Schemas = components['schemas'];
 
-/** What the page shows of a published report, as `GET /v2/published-reports/{id}` answers it. */
-export type PublishedReportShown = Pick<
-  Schemas['PublishedReportItem'],
-  | 'id'
-  | 'slug'
-  | 'country_id'
-  | 'title'
-  | 'summary'
-  | 'author_ids'
-  | 'tags'
-  | 'content'
-  | 'show_past_versions'
-  | 'saved_report'
-  | 'version'
-  | 'versions'
-  | 'updated_at'
-  | 'report'
-  | 'image_credit'
-  | 'hide_header_image'
->;
+/**
+ * What the page shows of a published report, as `GET /v2/published-reports/{id}`
+ * answers it. The author's preview leaves its picture out, and passes the
+ * picture's address instead (`imageAddress`).
+ */
+export type PublishedReportShown = Partial<Pick<Schemas['PublishedReportItem'], 'image'>> &
+  Pick<
+    Schemas['PublishedReportItem'],
+    | 'id'
+    | 'slug'
+    | 'country_id'
+    | 'title'
+    | 'summary'
+    | 'author_ids'
+    | 'tags'
+    | 'content'
+    | 'show_past_versions'
+    | 'saved_report'
+    | 'version'
+    | 'versions'
+    | 'updated_at'
+    | 'report'
+    | 'image_credit'
+    | 'hide_header_image'
+  >;
 
 type ContentBlock = PublishedReportShown['content'][number];
 type OfferedBlock =
@@ -74,6 +80,13 @@ export interface PublishedReportContentProperties {
    * after another, as their readers see them.
    */
   drawBlocks?: (blocks: DrawnBlock[]) => ReactNode;
+  /**
+   * The picture's address, for the author's preview, which shows the copy
+   * its picture field read (null while there is none). Without it, the page
+   * reads its picture from the public address, which browsers may keep for
+   * 5 minutes.
+   */
+  imageAddress?: string | null;
 }
 
 /** "Try again" on a card reads again; nothing here starts a calculation. */
@@ -319,8 +332,15 @@ export function PublishedReportContent({
   authors,
   Card,
   drawBlocks,
+  imageAddress,
 }: PublishedReportContentProperties) {
   const blocks = useMemo(() => offeredBlocks(shown), [shown]);
+  const picture =
+    imageAddress !== undefined
+      ? imageAddress
+      : shown.image
+        ? publishedReportImagePath(shown.country_id, shown.id)
+        : null;
   // The texts number their footnotes together, and the page lists them after the last.
   const blockTexts = useMemo(() => numberedTexts(blocks), [blocks]);
   const newest = newestVersion(shown.versions);
@@ -395,6 +415,9 @@ export function PublishedReportContent({
       <ArticleLayout
         title={shown.title ?? ''}
         description={shown.summary}
+        // A page that hides its picture at the top, as a research post with
+        // hideHeaderImage does, still has it on its card and as its og:image.
+        image={picture && !shown.hide_header_image ? picture : undefined}
         notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
         date={fullDate(shown.updated_at, shown.country_id)}
         readingTime={readingTimeForWords(wordsOf(blocks))}

@@ -13,6 +13,8 @@ interface PublicationPreviewProps {
   authors: ArticleAuthor[];
   /** Draws the blocks with the author's controls; in a full preview, none. */
   drawBlocks?: PublishedReportContentProperties['drawBlocks'];
+  /** The picture's address: the copy the author's picture field read. */
+  imageAddress: string | null;
 }
 
 /**
@@ -22,7 +24,7 @@ interface PublicationPreviewProps {
  * here with the page's title in place of its owner's label, so the preview has
  * a cache of its own, as the public page has: the app's keeps what it read.
  */
-function PublicationPreview({ shown, authors, drawBlocks }: PublicationPreviewProps) {
+function PublicationPreview({ shown, authors, drawBlocks, imageAddress }: PublicationPreviewProps) {
   const defaultOptions = useQueryClient().getDefaultOptions();
   const [previewQueryClient] = useState(() => new QueryClient({ defaultOptions }));
   return (
@@ -32,6 +34,7 @@ function PublicationPreview({ shown, authors, drawBlocks }: PublicationPreviewPr
         authors={authors}
         Card={PublishedReportCard}
         drawBlocks={drawBlocks}
+        imageAddress={imageAddress}
       />
     </QueryClientProvider>
   );
