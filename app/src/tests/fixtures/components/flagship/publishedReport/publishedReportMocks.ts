@@ -74,6 +74,8 @@ export function publishedReportItem(
     updated_at: '2026-12-18T15:00:00Z',
     report: v2EconomyReport(),
     image: null,
+    image_credit: null,
+    hide_header_image: false,
     ...overrides,
   };
 }
