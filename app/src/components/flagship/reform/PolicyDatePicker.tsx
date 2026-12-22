@@ -48,22 +48,23 @@ export const formatPolicyDate = (value: string, countryId: string = 'us') =>
 
 /**
  * The month and year menus draw their own downward arrow, like the month
- * arrows beside them, in place of the browser's. The words start 4px inside
- * the border. The arrow's ink fills the middle of its 16px box, leaving about
- * 3px either side, so the box sits 2px from the menu's outer edge: its ink is
- * then about as far from the menu's right end as the words are from its left.
- * The menu's right padding keeps the longest month clear of the arrow.
+ * arrows beside them, in place of the browser's. The words sit 4px inside the
+ * menu's left border, and the arrow's 16px box sits 4px inside its right one.
+ * The menu's right padding holds the box, with 4px either side, so the
+ * longest month stays clear of the arrow.
  */
-const MENU_ARROW_EDGE = 2;
-const MENU_ARROW_ROOM = 20;
+const MENU_BORDER = 1;
+const MENU_WORDS_PADDING = 4;
+const MENU_ARROW_SIZE = 16;
+const MENU_ARROW_ROOM = MENU_WORDS_PADDING + MENU_ARROW_SIZE + MENU_WORDS_PADDING;
 
 const selectStyle: React.CSSProperties = {
   width: '100%',
   height: 28,
-  padding: `0 ${MENU_ARROW_ROOM}px 0 ${spacing.xs}`,
+  padding: `0 ${MENU_ARROW_ROOM}px 0 ${MENU_WORDS_PADDING}px`,
   appearance: 'none',
   cursor: 'pointer',
-  border: `1px solid ${colors.border.light}`,
+  border: `${MENU_BORDER}px solid ${colors.border.light}`,
   borderRadius: spacing.radius.element,
   background: colors.background.primary,
   fontSize: typography.fontSize.sm,
@@ -75,7 +76,7 @@ const selectStyle: React.CSSProperties = {
 const menuArrow: React.CSSProperties = {
   position: 'absolute',
   top: '50%',
-  right: MENU_ARROW_EDGE,
+  right: MENU_BORDER + MENU_WORDS_PADDING,
   transform: 'translateY(-50%)',
   color: colors.text.secondary,
   pointerEvents: 'none',
@@ -89,7 +90,7 @@ function MenuWithArrow({
   return (
     <span style={{ position: 'relative', display: 'inline-flex', flex: grow ? 1 : undefined }}>
       <select {...menu} style={selectStyle} />
-      <IconChevronDown size={16} aria-hidden style={menuArrow} />
+      <IconChevronDown size={MENU_ARROW_SIZE} aria-hidden style={menuArrow} />
     </span>
   );
 }

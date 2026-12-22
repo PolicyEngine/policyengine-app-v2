@@ -651,13 +651,13 @@ export function DraftRunBar({
           className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
           style={{ gap: spacing.sm }}
         >
-          {/* On a phone, outlined in the primary colour on the bar's own
-              background, as Mantine's outline buttons are; wider, a text button. */}
+          {/* On a phone, outlined in dark grey with dark grey words on the bar's
+              own background, as Mantine's outline buttons are; wider, a text button. */}
           <Button
             variant={phone ? 'outline' : 'ghost'}
             className={
               phone
-                ? 'tw:border-primary tw:bg-transparent tw:text-primary tw:shadow-none tw:hover:bg-primary-50 tw:hover:text-primary'
+                ? 'tw:border-gray-800 tw:bg-transparent tw:text-gray-800 tw:shadow-none tw:hover:bg-gray-100 tw:hover:text-gray-800'
                 : undefined
             }
             onClick={() => clearDraftReform()}
