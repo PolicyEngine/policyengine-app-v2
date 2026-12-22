@@ -65,27 +65,31 @@ describe('DistrictImpactCard', () => {
     expect(screen.getByText('Biggest gains (absolute)')).toBeVisible();
   });
 
-  test('given a phone then the controls are a grid four options wide: the view across it, the map type across half, every option a quarter (audit 56, visual review)', () => {
+  test("given a phone then every option of the two controls is one width, the map type across two of the view's four, and both at their own height (audit 56, visual review)", () => {
     // When
     render(<DistrictImpactCard output={output as any} />);
 
     // Then
     const mapType = screen.getByRole('tab', { name: 'Hex grid' }).closest('[role=tablist]')!;
     const view = screen.getByRole('tab', { name: 'Winner %' }).closest('[role=tablist]')!;
-    let grid = mapType.parentElement!;
-    while (!grid.contains(view)) {
-      grid = grid.parentElement!;
+    let controls = mapType.parentElement!;
+    while (!controls.contains(view)) {
+      controls = controls.parentElement!;
     }
     const cellHolding = (control: Element) =>
-      [...grid.children].find((child) => child.contains(control))!;
-    expect(grid).toHaveClass(
+      [...controls.children].find((child) => child.contains(control))!;
+    // Each control a grid of equal columns, one per option, at its size on wider screens.
+    expect(controls).toHaveClass(
       'tw:max-sm:grid',
-      'tw:max-sm:grid-cols-4',
-      'tw:max-sm:[&_[data-slot=segmented-control]]:flex',
-      'tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1'
+      'tw:max-sm:[&_[data-slot=segmented-control]]:grid',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:grid-flow-col',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:auto-cols-fr',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:h-7!'
     );
-    expect(cellHolding(mapType)).toHaveClass('tw:max-sm:col-span-2');
-    expect(cellHolding(view)).toHaveClass('tw:max-sm:col-span-4');
+    // Two options and the 4px gap between them, with the 4px padding at each
+    // end: half the view's width and 2px.
+    expect(cellHolding(mapType)).toHaveClass('tw:max-sm:w-[calc(50%+2px)]');
+    expect(cellHolding(view)).not.toHaveClass('tw:max-sm:w-[calc(50%+2px)]');
   });
 });
 

@@ -401,6 +401,21 @@ describe('ParameterSearchBox', () => {
     expect(actions.parentElement).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
   });
 
+  test('given a phone then "Include contributed" keeps to one line: little padding on its right, and an information button no wider than its icon (visual review)', () => {
+    // Given / When
+    render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);
+
+    // Then: no inline padding overrides the phone's
+    const box = screen
+      .getByRole('checkbox', { name: /include contributed/i })
+      .closest('label')!.parentElement!;
+    expect(box.style.padding).toBe('');
+    expect(box).toHaveClass('tw:px-md', 'tw:max-sm:pl-sm', 'tw:max-sm:pr-xs', 'tw:max-sm:gap-0.5');
+    expect(within(box).getByRole('button', { name: /not current law/i })).toHaveClass(
+      'tw:max-sm:min-w-0!'
+    );
+  });
+
   test('given the contributed filter then its meaning is available to the reader', () => {
     // Given / When
     render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);

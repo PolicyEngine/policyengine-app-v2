@@ -26,6 +26,7 @@ import {
   US_REGIONS,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { UK_PERSONAL_ALLOWANCE_PROVISION } from '@/tests/fixtures/components/flagship/reportAdjustPanelMocks';
+import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 import {
   UK_FIRST_SUPPORTED_YEAR,
   UK_LAST_SUPPORTED_YEAR,
@@ -1208,6 +1209,40 @@ describe('DraftHeader', () => {
 
     expect(getDraftReform()).toBeNull();
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  test('given a wider screen than a phone then Discard is a text button', () => {
+    // When
+    renderHeader();
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Discard' })).toHaveAttribute(
+      'data-variant',
+      'ghost'
+    );
+  });
+
+  describe('on a phone', () => {
+    let screenWidth: ReturnType<typeof mockScreenWidth>;
+
+    beforeEach(() => {
+      screenWidth = mockScreenWidth(SCREEN_WIDTHS.PHONE);
+    });
+
+    afterEach(() => {
+      screenWidth.mockRestore();
+    });
+
+    test('given a phone then Discard is an outline button, boxed like Save beside it (visual review)', () => {
+      // When
+      renderHeader();
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Discard' })).toHaveAttribute(
+        'data-variant',
+        'outline'
+      );
+    });
   });
   describe('given a UK draft and the years the UK model covers', () => {
     beforeEach(() => {

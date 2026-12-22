@@ -207,7 +207,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(onAddAssumptions).toHaveBeenCalledTimes(1);
   });
 
-  test('given the bar offers model assumptions then the button itself says what they are, with no information button beside it (audit 16, visual review)', async () => {
+  test('given the bar offers model assumptions then an information icon in its box says what they are, as "Include contributed"\'s does (audit 16, visual review)', async () => {
     // Given
     const user = userEvent.setup();
     const explanation =
@@ -216,13 +216,15 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     // When
     renderRunBar({ onAddAssumptions: vi.fn() });
 
-    // Then: no button of its own
-    expect(screen.queryByRole('button', { name: explanation })).not.toBeInTheDocument();
+    // Then: the icon is in the button's box
     const add = screen.getByRole('button', { name: 'Add model assumptions' });
-    expect(add).toHaveAccessibleDescription(explanation);
+    const info = screen.getByRole('button', { name: explanation });
+    const box = add.parentElement!;
+    expect(box).toContainElement(info);
+    expect(box).toHaveClass('tw:border');
 
-    // When: the pointer rests on it
-    await user.hover(add);
+    // When: the pointer rests on the icon
+    await user.hover(info);
 
     // Then
     expect(await screen.findByRole('tooltip')).toHaveTextContent(explanation);
