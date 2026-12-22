@@ -401,7 +401,7 @@ describe('ParameterSearchBox', () => {
     expect(actions.parentElement).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
   });
 
-  test('given a phone then "Include contributed" keeps to one line: little padding on its right, and an information button no wider than its icon (visual review)', () => {
+  test('given a phone then "Include contributed" keeps to one line: little padding on its right, and an information button that is 40px tall but takes no more of the row than its icon (visual review, review round 6)', () => {
     // Given / When
     render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);
 

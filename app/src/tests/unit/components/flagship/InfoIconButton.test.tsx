@@ -1,11 +1,19 @@
-import { render, screen, userEvent, waitFor } from '@test-utils';
-import { describe, expect, test } from 'vitest';
+import { act, render, screen, userEvent, waitFor } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 
 const EXPLANATION = 'Optional settings for how the model simulates the reform.';
 
+/** How long the tip stays after the mouse leaves the icon or the tip (the component's own). */
+const HOVER_CLOSE_DELAY_MS = 150;
+
 function renderInfoIconButton() {
-  render(<InfoIconButton explanation={EXPLANATION} />);
+  render(
+    <>
+      <InfoIconButton explanation={EXPLANATION} />
+      <button type="button">Next control</button>
+    </>
+  );
   return screen.getByRole('button', { name: EXPLANATION });
 }
 
@@ -58,47 +66,127 @@ describe('InfoIconButton', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(EXPLANATION);
   });
 
-  test('given the pointer moves from the icon onto its tip then the tip stays open until the pointer leaves it (review round 6)', async () => {
-    // Given
-    const user = userEvent.setup();
-    const info = renderInfoIconButton();
-    await user.hover(info);
-    const tip = await screen.findByRole('tooltip');
+  describe('with the mouse given a moment to reach the tip', () => {
+    beforeEach(() => {
+      // The clock moves only when a test moves it, so a slow machine can't close the tip early.
+      vi.useFakeTimers();
+      // Testing Library's async wrapper waits on a 0ms timer, which it moves past only
+      // with Jest's fake timers: it finds them through a global `jest`.
+      vi.stubGlobal('jest', {
+        advanceTimersByTime: (milliseconds: number) => vi.advanceTimersByTime(milliseconds),
+      });
+    });
 
-    // When
-    await user.unhover(info);
-    await user.hover(tip);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
 
-    // Then
-    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    const setupUser = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const passTime = (milliseconds: number) =>
+      act(() => {
+        vi.advanceTimersByTime(milliseconds);
+      });
+    const tip = () => screen.queryByRole('tooltip');
 
-    // When
-    await user.unhover(tip);
+    test('given the pointer moves from the icon onto its tip then the tip stays open until the pointer leaves it (review rounds 6 and 8)', async () => {
+      // Given
+      const user = setupUser();
+      const info = renderInfoIconButton();
+      await user.hover(info);
 
-    // Then
-    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
-  });
+      // When
+      await user.unhover(info);
+      passTime(HOVER_CLOSE_DELAY_MS - 50);
+      await user.hover(tip()!);
+      passTime(HOVER_CLOSE_DELAY_MS * 3);
 
-  test('given a click while the pointer rests on it then the tip stays after the pointer leaves, and a second click hides it', async () => {
-    // Given
-    const user = userEvent.setup();
-    const info = renderInfoIconButton();
-    await user.hover(info);
+      // Then
+      expect(tip()).toBeInTheDocument();
 
-    // When
-    await user.click(info);
-    await user.unhover(info);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+      // When
+      await user.unhover(tip()!);
+      passTime(HOVER_CLOSE_DELAY_MS);
 
-    // Then
-    expect(screen.getByRole('tooltip')).toHaveTextContent(EXPLANATION);
+      // Then
+      expect(tip()).not.toBeInTheDocument();
+    });
 
-    // When
-    await user.click(info);
+    test('given the pointer leaves the icon and comes back within the moment then the tip stays open', async () => {
+      // Given
+      const user = setupUser();
+      const info = renderInfoIconButton();
+      await user.hover(info);
 
-    // Then
-    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+      // When
+      await user.unhover(info);
+      passTime(HOVER_CLOSE_DELAY_MS - 50);
+      await user.hover(info);
+      passTime(HOVER_CLOSE_DELAY_MS * 3);
+
+      // Then
+      expect(tip()).toHaveTextContent(EXPLANATION);
+    });
+
+    test('given keyboard focus then the mouse passing over the tip leaves it open, and moving focus away closes it (review round 8)', async () => {
+      // Given
+      const user = setupUser();
+      renderInfoIconButton();
+      await user.tab();
+
+      // When
+      await user.hover(tip()!);
+      await user.unhover(tip()!);
+      passTime(HOVER_CLOSE_DELAY_MS * 3);
+
+      // Then
+      expect(tip()).toHaveTextContent(EXPLANATION);
+
+      // When
+      await user.tab();
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Next control' })).toHaveFocus();
+      expect(tip()).not.toBeInTheDocument();
+    });
+
+    test('given keyboard focus arriving while the mouse has just left the icon then the tip stays open (review round 8)', async () => {
+      // Given: focus on the control after the icon, then the mouse over the icon and off it
+      const user = setupUser();
+      const info = renderInfoIconButton();
+      act(() => screen.getByRole('button', { name: 'Next control' }).focus());
+      await user.hover(info);
+      await user.unhover(info);
+
+      // When
+      await user.tab({ shift: true });
+      passTime(HOVER_CLOSE_DELAY_MS * 3);
+
+      // Then
+      expect(info).toHaveFocus();
+      expect(tip()).toHaveTextContent(EXPLANATION);
+    });
+
+    test('given a click while the pointer rests on it then the tip stays after the pointer leaves, and a second click hides it', async () => {
+      // Given
+      const user = setupUser();
+      const info = renderInfoIconButton();
+      await user.hover(info);
+
+      // When
+      await user.click(info);
+      await user.unhover(info);
+      passTime(HOVER_CLOSE_DELAY_MS * 3);
+
+      // Then
+      expect(tip()).toHaveTextContent(EXPLANATION);
+
+      // When
+      await user.click(info);
+
+      // Then
+      expect(tip()).not.toBeInTheDocument();
+    });
   });
 
   test('given a phone then its tap area is 40px tall and reaches over the 2px gap before the icon and 8px after it, not over the words before (review rounds 5 and 6)', () => {
