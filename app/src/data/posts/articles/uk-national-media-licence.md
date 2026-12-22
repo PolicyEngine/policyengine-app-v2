@@ -1552,7 +1552,7 @@ Figure 3 shows the share of households better off and worse off by household typ
       "worse": 20.3193359375
     },
     {
-      "group": "Other working-age, no children",
+      "group": "Couple or group, no children",
       "better": 80.4462890625,
       "same": 1.310546875,
       "worse": 18.2431640625
@@ -1592,7 +1592,7 @@ Figure 3 shows the share of households better off and worse off by household typ
 {
   "type": "bar",
   "title": "Figure 4: Average change in household budgets by household type, 2028-29",
-  "subtitle": "Average per household. Above zero, the household pays less than today. Single adults are of working age. Other is two or more adults. Pensioner couple includes larger pensioner groups.",
+  "subtitle": "Average per household. Above zero, the household pays less than today. Single adults are of working age. Couples include larger groups of adults.",
   "xKey": "group",
   "yLabel": "Average change in budget (£ a year)",
   "format": {
@@ -1635,13 +1635,13 @@ Figure 3 shows the share of households better off and worse off by household typ
       "young": -36
     },
     {
-      "group": "Other, no children",
+      "group": "Couple, no children",
       "flat": -3,
       "ben": 5,
       "young": -2
     },
     {
-      "group": "Other, children",
+      "group": "Couple, children",
       "flat": -7,
       "ben": 6,
       "young": -7
