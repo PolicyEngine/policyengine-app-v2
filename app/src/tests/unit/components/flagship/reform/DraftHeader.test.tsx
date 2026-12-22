@@ -1237,35 +1237,15 @@ describe('DraftHeader', () => {
       vi.mocked(window.matchMedia).mockImplementation(setupMatchMedia!);
     });
 
-    test("given a phone then Discard is outlined in the theme's secondary text grey with words in that grey, on the bar's own background, as Mantine's outline buttons are (visual review)", () => {
+    test('given a phone then Discard is the same outline button as Save beside it, white with a grey border (visual review)', () => {
       // When
       renderHeader();
 
       // Then
       const discard = screen.getByRole('button', { name: 'Discard' });
+      const save = screen.getByRole('button', { name: 'Save' });
       expect(discard).toHaveAttribute('data-variant', 'outline');
-      expect(discard).toHaveClass(
-        'tw:bg-transparent',
-        'tw:border-text-secondary',
-        'tw:text-text-secondary',
-        'tw:shadow-none',
-        'tw:hover:bg-gray-100',
-        'tw:hover:text-text-secondary'
-      );
-      // Earlier rounds' colours, and the outline variant's white background,
-      // shadow and grey hover, are gone.
-      for (const replaced of [
-        'tw:border-gray-800',
-        'tw:text-gray-800',
-        'tw:border-primary',
-        'tw:text-primary',
-        'tw:bg-background',
-        'tw:shadow-xs',
-        'tw:hover:bg-accent',
-        'tw:hover:text-accent-foreground',
-      ]) {
-        expect(discard).not.toHaveClass(replaced);
-      }
+      expect(discard.className).toBe(save.className);
     });
   });
   describe('given a UK draft and the years the UK model covers', () => {
