@@ -685,17 +685,18 @@ export default function ParameterSearchBox({
             triggerStyle={controlShell}
           />
         )}
-        {/* The whole height a tap on the label. */}
+        {/* The whole height a tap on the label. On a phone its text wraps
+            within its half of the row, as the run bar's buttons do. */}
         {contributedFilter && (
-          <div style={controlShell}>
+          <div style={{ ...controlShell, minWidth: 0 }}>
             <label
-              className="tw:max-sm:self-stretch"
+              className="tw:whitespace-nowrap tw:max-sm:self-stretch tw:max-sm:whitespace-normal tw:max-sm:leading-tight"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: spacing.xs,
                 cursor: 'pointer',
-                whiteSpace: 'nowrap',
+                minWidth: 0,
               }}
             >
               <input
@@ -706,7 +707,13 @@ export default function ParameterSearchBox({
                   setHighlighted(0);
                 }}
                 aria-label="Include contributed parameters"
-                style={{ accentColor: colors.primary[500], width: 14, height: 14, margin: 0 }}
+                style={{
+                  accentColor: colors.primary[500],
+                  width: 14,
+                  height: 14,
+                  margin: 0,
+                  flexShrink: 0,
+                }}
               />
               Include contributed
             </label>
