@@ -566,11 +566,11 @@ export const TWO_ENTRY_US_TAX_TABLE: readonly UsBudgetTaxVariablesEntry[] = [
  */
 export const EMPLOYER_PAYROLL_TAX_VERSIONS = {
   /** The first release that counts federal employer payroll tax. */
-  RELEASE: '6.29.0',
-  /** A later patch release. */
-  LATER_PATCH: '6.29.1',
+  RELEASE: '6.28.9',
+  /** A later patch release, whose last number has two digits. */
+  LATER_PATCH: '6.28.10',
   /** The .py release just before it on PyPI. */
-  BEFORE_RELEASE: '6.28.3',
+  BEFORE_RELEASE: '6.28.8',
   /** The .py version API v1 ran on when the entry was added. */
   API_V1: '6.25.2',
 } as const;
