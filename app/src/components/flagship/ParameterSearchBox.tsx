@@ -4,11 +4,11 @@ import {
   IconCheck,
   IconChevronRight,
   IconFolder,
-  IconInfoCircle,
   IconSearch,
 } from '@tabler/icons-react';
+import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import { EmptyState } from '@/components/flagship/states';
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useParameterSearch } from '@/hooks/useParameterSearch';
 import {
@@ -171,18 +171,24 @@ const badgeStyle: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+/**
+ * The filters under the bar: as tall as the run bar's year, population and
+ * comparison controls, in their text size, on every screen.
+ */
 const controlShell: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: spacing.xs,
-  padding: `0 ${spacing.sm}`,
-  border: `1px solid ${colors.border.light}`,
+  padding: `0 ${spacing.md}`,
+  // The colour is a class on each control, as an inline one would override its hover class.
+  borderWidth: 1,
+  borderStyle: 'solid',
   borderRadius: spacing.radius.container,
   background: colors.background.primary,
-  fontSize: typography.fontSize.xs,
+  fontSize: typography.fontSize.sm,
   fontFamily: typography.fontFamily.primary,
   color: colors.text.secondary,
-  height: 30,
+  height: 44,
 };
 
 const sectionLabel: React.CSSProperties = {
@@ -666,15 +672,12 @@ export default function ParameterSearchBox({
       </div>
 
       {/* Filters sit under the bar: they refine a search, so they read
-          after it rather than competing with it for first glance. */}
+          after it rather than competing with it for first glance. On a
+          phone they are rows of two, each half the row, and the page's
+          own actions take a whole row under them. */}
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: spacing.sm,
-          marginTop: spacing.sm,
-          flexWrap: 'wrap',
-        }}
+        className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2"
+        style={{ gap: spacing.sm, marginTop: spacing.sm }}
       >
         {stateOptions.length > 0 && (
           <ScopePicker
@@ -687,17 +690,23 @@ export default function ParameterSearchBox({
             triggerStyle={controlShell}
           />
         )}
-        {/* A fingertip tall on a phone, the whole height a tap on the label. */}
+        {/* The whole height a tap on the label. On a phone its text wraps
+            within its half of the row, as the run bar's buttons do, and the
+            box keeps little padding on its right and around the icon, so
+            the words fit on one line from a 390px screen. */}
         {contributedFilter && (
-          <div className="tw:max-sm:min-h-10" style={controlShell}>
+          <div
+            className="tw:gap-xs tw:border-border-light tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs"
+            style={{ ...controlShell, padding: undefined, gap: undefined, minWidth: 0 }}
+          >
             <label
-              className="tw:max-sm:self-stretch"
+              className="tw:whitespace-nowrap tw:max-sm:self-stretch tw:max-sm:whitespace-normal tw:max-sm:leading-tight"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: spacing.xs,
                 cursor: 'pointer',
-                whiteSpace: 'nowrap',
+                minWidth: 0,
               }}
             >
               <input
@@ -708,43 +717,26 @@ export default function ParameterSearchBox({
                   setHighlighted(0);
                 }}
                 aria-label="Include contributed parameters"
-                style={{ accentColor: colors.primary[500], width: 13, height: 13, margin: 0 }}
+                style={{
+                  accentColor: colors.primary[500],
+                  width: 14,
+                  height: 14,
+                  margin: 0,
+                  flexShrink: 0,
+                }}
               />
               Include contributed
             </label>
             {/* Outside the label: a control inside it would toggle the filter. */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  aria-label={CONTRIB_EXPLANATION}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: 0,
-                    border: 'none',
-                    background: 'transparent',
-                    cursor: 'help',
-                    color: colors.text.secondary,
-                  }}
-                >
-                  <IconInfoCircle size={13} />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="top" style={{ maxWidth: 240 }}>
-                {CONTRIB_EXPLANATION}
-              </TooltipContent>
-            </Tooltip>
+            <InfoIconButton explanation={CONTRIB_EXPLANATION} />
           </div>
         )}
         {backgroundSearch && (
           <div
             role="status"
-            style={{
-              marginLeft: 'auto',
-              fontSize: typography.fontSize.xs,
-              color: colors.text.secondary,
-            }}
+            // On a phone it says so under the filters, across the row.
+            className="tw:sm:ml-auto tw:max-sm:order-last tw:max-sm:col-span-2"
+            style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
           >
             {!browsing &&
               query.trim().length >= 2 &&
@@ -759,7 +751,13 @@ export default function ParameterSearchBox({
           </div>
         )}
         {filterActions && (
-          <div style={{ marginLeft: backgroundSearch ? undefined : 'auto' }}>{filterActions}</div>
+          <div
+            className={
+              backgroundSearch ? 'tw:max-sm:col-span-2' : 'tw:sm:ml-auto tw:max-sm:col-span-2'
+            }
+          >
+            {filterActions}
+          </div>
         )}
       </div>
 
@@ -1131,7 +1129,9 @@ export default function ParameterSearchBox({
           )}
           {!browsing &&
             groups.map((group, groupIndex) => {
-              const isFolder = group.entries.length > 1 && group.folder;
+              // A folder's only result sits under its heading too, so every
+              // result reads the same way: its folder, then its own name.
+              const isFolder = Boolean(group.folder);
               return (
                 <div key={group.schedule ?? (group.folder || group.entries[0].path)}>
                   {isFolder &&

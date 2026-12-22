@@ -127,6 +127,16 @@ describe("a saved household in the admin page's dialog, with V3_API_ROUTES at v2
     ]);
   });
 
+  test('given a UK household then the day it was saved is written as the UK writes dates', async () => {
+    // When
+    openHousehold(
+      savedHousehold({ country_id: 'uk', household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })
+    );
+
+    // Then: saved on 12 October 2026, as the household's own country writes it.
+    expect(await screen.findByText(/saved 12 Oct 2026/i)).toBeInTheDocument();
+  });
+
   test('given a household stored on API v2 then the dialog reads it from API v2 and shows its inputs', async () => {
     // When
     openHousehold(savedHousehold({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY }));

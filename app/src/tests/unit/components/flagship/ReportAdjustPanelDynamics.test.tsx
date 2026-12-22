@@ -141,7 +141,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(within(section).getByText('1 changed')).toBeInTheDocument();
   });
 
-  test("given an assumption whose value differs from the model's own then the section shows that as the default assumption, as the reform's rows show their baseline", async () => {
+  test("given an assumption whose value differs from the model's own then the section shows that as the default assumption, as the reform's rows show their current law", async () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
@@ -149,7 +149,11 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const section = screen.getByRole('region', { name: 'Model assumptions' });
     expect(within(section).getByText(/^Default assumption: 0/)).toBeInTheDocument();
     expect(within(section).queryByText(/^Baseline:/)).not.toBeInTheDocument();
-    expect(screen.getByText(/^Baseline:/)).toBeInTheDocument();
+    expect(within(section).queryByText('Current law')).not.toBeInTheDocument();
+    // The reform's rows give theirs in Build's Current law column.
+    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+    expect(within(adjustParameters).getByText('Current law')).toBeInTheDocument();
+    expect(within(adjustParameters).getByText('$2,000')).toBeInTheDocument();
   });
 
   test('given the Model assumptions section collapsed then its rows hide', async () => {
@@ -266,6 +270,16 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(modelAssumptions).toHaveStyle({ borderBottom: border });
   });
 
+  test('given the Model assumptions heading then its resting background is a class, so its hover background shows (found by E9 · 3)', async () => {
+    // When
+    await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // Then: an inline background would override the hover class
+    const heading = screen.getByRole('button', { name: 'Collapse model assumptions' });
+    expect(heading).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+    expect(heading.style.background).toBe('');
+  });
+
   test('given the rows still loading then Adjust parameters and Model assumptions each draw the border under their placeholders', async () => {
     // Given
     mockModelAssumptions.loading = true;
@@ -280,7 +294,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(screen.getByRole('region', { name: 'Model assumptions' })).toHaveStyle(border);
   });
 
-  test('given a report with no model assumptions then Add model assumptions is a full-width button with black text in its own part, after Adjust parameters and before Recompute and Edit in Build', async () => {
+  test('given a report with no model assumptions then Add model assumptions is a full-width secondary button in its own part, after Adjust parameters and before Recompute and Edit in Build (audit 74, visual review)', async () => {
     // When
     await renderPanel([CTC_PROVISION]);
 
@@ -298,8 +312,8 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     ]);
     // Its own part: the block holds the button alone, apart from the name, population and years.
     expect(button.parentElement).toHaveTextContent(/^Add model assumptions$/);
-    expect(button).toHaveClass('tw:w-full');
-    expect(button).toHaveStyle({ color: colors.text.primary });
+    expect(button).toHaveClass('tw:w-full', 'tw:h-11');
+    expect(button).toHaveAttribute('data-variant', 'secondary');
   });
 
   test('given an assumption removed then a recompute runs without it, and it can be restored', async () => {

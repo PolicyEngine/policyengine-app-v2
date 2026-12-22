@@ -46,10 +46,29 @@ const MONTHS = Array.from({ length: 12 }, (_, month) => dayjs().month(month).for
 export const formatPolicyDate = (value: string, countryId: string = 'us') =>
   value === FOREVER ? 'No end date' : dayLabel(value, countryId);
 
+/**
+ * The month and year menus draw their own downward arrow, like the month
+ * arrows beside them, in place of the browser's. Hiding the browser's arrow
+ * also drops the 4px the browser put before the words, so the words' own
+ * padding is 8px, where the browser's menu had them. The arrow's ink fills
+ * the middle of its 16px box, leaving about 3px either side, so the box sits
+ * 6px inside the menu's right end: its ink is then about as far from that end
+ * as the words' ink from the left one (10px in Chrome). The menu's right
+ * padding holds the box with 4px to spare, so the longest month stays clear.
+ */
+const MENU_BORDER = 1;
+const MENU_WORDS_PADDING = 8;
+const MENU_ARROW_SIZE = 16;
+const MENU_ARROW_INSET = 6;
+const MENU_ARROW_ROOM = MENU_ARROW_INSET + MENU_ARROW_SIZE + 4 - MENU_BORDER;
+
 const selectStyle: React.CSSProperties = {
+  width: '100%',
   height: 28,
-  padding: `0 ${spacing.xs}`,
-  border: `1px solid ${colors.border.light}`,
+  padding: `0 ${MENU_ARROW_ROOM}px 0 ${MENU_WORDS_PADDING}px`,
+  appearance: 'none',
+  cursor: 'pointer',
+  border: `${MENU_BORDER}px solid ${colors.border.light}`,
   borderRadius: spacing.radius.element,
   background: colors.background.primary,
   fontSize: typography.fontSize.sm,
@@ -57,6 +76,28 @@ const selectStyle: React.CSSProperties = {
   fontFamily: typography.fontFamily.primary,
   color: colors.text.primary,
 };
+
+const menuArrow: React.CSSProperties = {
+  position: 'absolute',
+  top: '50%',
+  right: MENU_ARROW_INSET,
+  transform: 'translateY(-50%)',
+  color: colors.text.secondary,
+  pointerEvents: 'none',
+};
+
+/** A month or year menu with its arrow; `grow` lets it take the row's spare width. */
+function MenuWithArrow({
+  grow = false,
+  ...menu
+}: Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'style'> & { grow?: boolean }) {
+  return (
+    <span style={{ position: 'relative', display: 'inline-flex', flex: grow ? 1 : undefined }}>
+      <select {...menu} style={selectStyle} />
+      <IconChevronDown size={MENU_ARROW_SIZE} aria-hidden style={menuArrow} />
+    </span>
+  );
+}
 
 const navButton: React.CSSProperties = {
   display: 'inline-flex',
@@ -66,7 +107,6 @@ const navButton: React.CSSProperties = {
   height: 28,
   border: 'none',
   borderRadius: spacing.radius.element,
-  background: 'transparent',
   color: colors.text.secondary,
 };
 
@@ -126,15 +166,18 @@ export default function PolicyDatePicker({
         <button
           type="button"
           aria-label={`${label}: ${formatPolicyDate(value, countryId)}`}
-          className="tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500"
+          // Its height a class, so a row of taller boxes can match it.
+          data-slot="date-picker"
+          // Resting colours are classes, as inline ones would override the hover class.
+          className={`tw:h-9 tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 ${open ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
           style={{
             display: 'flex',
             alignItems: 'center',
             gap: spacing.sm,
             width: '100%',
-            height: 36,
             padding: `0 ${spacing.md}`,
-            border: `1px solid ${open ? colors.primary[500] : colors.border.light}`,
+            borderWidth: 1,
+            borderStyle: 'solid',
             borderRadius: spacing.radius.container,
             background: colors.background.primary,
             fontSize: typography.fontSize.sm,
@@ -162,41 +205,40 @@ export default function PolicyDatePicker({
             aria-label="Previous month"
             disabled={!canBack}
             onClick={() => setView((current) => current.subtract(1, 'month'))}
-            className="tw:cursor-pointer tw:hover:bg-gray-100 tw:disabled:cursor-default tw:disabled:opacity-30"
+            className="tw:cursor-pointer tw:bg-transparent tw:enabled:hover:bg-gray-100 tw:disabled:cursor-default tw:disabled:opacity-30"
             style={navButton}
           >
             <IconChevronLeft size={16} />
           </button>
-          <select
+          <MenuWithArrow
+            grow
             aria-label="Month"
             value={view.month()}
             onChange={(event) => setView((current) => current.month(Number(event.target.value)))}
-            style={{ ...selectStyle, flex: 1 }}
           >
             {MONTHS.map((name, month) => (
               <option key={name} value={month}>
                 {name}
               </option>
             ))}
-          </select>
-          <select
+          </MenuWithArrow>
+          <MenuWithArrow
             aria-label="Year"
             value={view.year()}
             onChange={(event) => setView((current) => current.year(Number(event.target.value)))}
-            style={selectStyle}
           >
             {years.map((year) => (
               <option key={year} value={year}>
                 {year}
               </option>
             ))}
-          </select>
+          </MenuWithArrow>
           <button
             type="button"
             aria-label="Next month"
             disabled={!canForward}
             onClick={() => setView((current) => current.add(1, 'month'))}
-            className="tw:cursor-pointer tw:hover:bg-gray-100 tw:disabled:cursor-default tw:disabled:opacity-30"
+            className="tw:cursor-pointer tw:bg-transparent tw:enabled:hover:bg-gray-100 tw:disabled:cursor-default tw:disabled:opacity-30"
             style={navButton}
           >
             <IconChevronRight size={16} />
@@ -237,13 +279,17 @@ export default function PolicyDatePicker({
                   aria-label={dayLabel(day, countryId, { long: true })}
                   aria-pressed={selected}
                   onClick={() => choose(iso)}
-                  className={selected ? undefined : 'tw:cursor-pointer tw:hover:bg-primary-100'}
+                  className={
+                    selected
+                      ? undefined
+                      : 'tw:cursor-pointer tw:bg-transparent tw:enabled:hover:bg-primary-100'
+                  }
                   style={{
                     width: '100%',
                     height: 32,
                     border: isEnd && !selected ? `1px solid ${colors.primary[500]}` : 'none',
                     borderRadius: spacing.radius.element,
-                    background: selected ? colors.primary[600] : 'transparent',
+                    background: selected ? colors.primary[600] : undefined,
                     fontSize: typography.fontSize.sm,
                     fontWeight: selected || isEnd ? typography.fontWeight.semibold : undefined,
                     fontFamily: typography.fontFamily.primary,
@@ -283,10 +329,11 @@ export default function PolicyDatePicker({
                   type="button"
                   aria-pressed={chosen}
                   onClick={() => choose(preset.value)}
-                  className="tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500"
+                  className={`tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 ${chosen ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
                   style={{
                     padding: `2px ${spacing.sm}`,
-                    border: `1px solid ${chosen ? colors.primary[500] : colors.border.light}`,
+                    borderWidth: 1,
+                    borderStyle: 'solid',
                     borderRadius: 999,
                     background: chosen ? colors.primary[50] : colors.background.primary,
                     fontSize: typography.fontSize.xs,

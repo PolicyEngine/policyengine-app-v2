@@ -14,8 +14,8 @@ import type { UserHouseholdItem } from '@/types/v2User';
  * API v1's routes a row points at the API v1 household
  * (`legacy_household_id`), and on API v2's routes at the stored API v2
  * household (`household_id`). They keep each user's households for
- * API v2's household routes. The Household tab's "Add a saved household"
- * (`SavedHouseholdPicker`) lists every row of the user, these included;
+ * API v2's household routes. The Household tab's "View impacts on a saved
+ * household" (`SavedHouseholdPicker`) lists every row of the user, these included;
  * the page of saved households (#1392) has no route yet.
  */
 export class ApiFlagshipHouseholdStore {

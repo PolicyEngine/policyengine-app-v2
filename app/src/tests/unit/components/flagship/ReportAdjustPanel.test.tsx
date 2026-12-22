@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { colors, typography } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import {
   provisionPeriods,
   type RunReportBaseline,
@@ -38,6 +39,7 @@ import {
   UK_LAST_SUPPORTED_YEAR,
   UK_REPORT_START_YEAR,
 } from '@/tests/fixtures/libs/flagship/calculationErrorMocks';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import {
   MATCHING_REFORM_POLICY_ID,
   SAVED_REFORM_POLICY_ID,
@@ -106,12 +108,16 @@ async function renderPanel({
   region,
   year,
   baseline,
-  baselineUnknown,
+  baselineProvisions,
+  baselineStatus,
+  dynamicsUnknown,
 }: {
   region?: string;
   year?: string;
   baseline?: RunReportBaseline;
-  baselineUnknown?: boolean;
+  baselineProvisions?: RunReportProvision[];
+  baselineStatus?: ReportBaselineStatus;
+  dynamicsUnknown?: boolean;
 } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = render(
@@ -123,7 +129,9 @@ async function renderPanel({
         region={region}
         year={year}
         baseline={baseline}
-        baselineUnknown={baselineUnknown}
+        baselineProvisions={baselineProvisions}
+        baselineStatus={baselineStatus}
+        dynamicsUnknown={dynamicsUnknown}
       />
     </QueryClientProvider>
   );
@@ -142,8 +150,8 @@ describe('ReportAdjustPanel', () => {
     await renderPanel();
 
     expect(screen.getByLabelText(/new value for maximum credit per child/i)).toHaveValue(2500);
-    // What it was reads beside the editor, with no Before and After labels.
-    expect(screen.getByText('Baseline: $2,000')).toBeInTheDocument();
+    // What it was reads in its Current law column, with no Before and After labels.
+    expect(screen.getByText('$2,000')).toBeInTheDocument();
     expect(screen.queryByText('Before')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
   });
@@ -628,7 +636,7 @@ describe('ReportAdjustPanel', () => {
 
   test('given the baseline policy could not be loaded then recompute is off and says why', async () => {
     const user = userEvent.setup();
-    await renderPanel({ baselineUnknown: true });
+    await renderPanel({ baselineStatus: 'error' });
 
     await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
 
@@ -640,6 +648,66 @@ describe('ReportAdjustPanel', () => {
     ).toBeInTheDocument();
   });
 
+  test('given the baseline policy still loading then recompute and Build wait for it, with nothing said to have failed', async () => {
+    const user = userEvent.setup();
+    await renderPanel({ baselineStatus: 'loading' });
+
+    await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
+
+    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+  });
+
+  describe('given a baseline that sets a removed parameter', () => {
+    const REMOVED_BY_BASELINE = [{ ...PROVISIONS[0], path: REMOVED_US_PARAMETER }];
+    const CANNOT_COMPARE = `The baseline sets ${REMOVED_US_PARAMETER}, which the model no longer has, so a recompute cannot compare with it.`;
+
+    beforeEach(() => {
+      // The model holds the path only as a node, which no policy can set.
+      seedMetadata({
+        countryId: 'us',
+        parameters: {
+          [REMOVED_US_PARAMETER]: { type: 'parameterNode', parameter: REMOVED_US_PARAMETER },
+        },
+        regions: US_REGIONS,
+        firstYear: US_FIRST_SUPPORTED_YEAR,
+        lastYear: US_LAST_SUPPORTED_YEAR,
+      });
+    });
+
+    afterEach(() => {
+      store.dispatch(clearMetadata());
+    });
+
+    test('when Build can open the reform then the message points there', async () => {
+      await renderPanel({ baselineProvisions: REMOVED_BY_BASELINE });
+
+      expect(
+        screen.getByText(`${CANNOT_COMPARE} Edit in Build to compare with something else.`)
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /edit in build/i })).toBeEnabled();
+    });
+
+    test('when the dynamics could not be loaded then the message does not point to Build', async () => {
+      await renderPanel({ baselineProvisions: REMOVED_BY_BASELINE, dynamicsUnknown: true });
+
+      expect(screen.getByText(CANNOT_COMPARE)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+    });
+
+    test('when every change is removed then the message does not point to Build', async () => {
+      const user = userEvent.setup();
+      await renderPanel({ baselineProvisions: REMOVED_BY_BASELINE });
+
+      await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
+      await user.click(screen.getByRole('button', { name: /remove maximum credit per child/i }));
+
+      expect(screen.getByText(CANNOT_COMPARE)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+    });
+  });
+
   test('given collapse then the panel shrinks to the adjust tab and reopens', async () => {
     const user = userEvent.setup();
     await renderPanel();
@@ -649,6 +717,47 @@ describe('ReportAdjustPanel', () => {
 
     await user.click(screen.getByRole('button', { name: /open modify reform/i }));
     expect(screen.getByRole('button', { name: /recompute/i })).toBeInTheDocument();
+  });
+
+  describe("given Modify reform laid out in Build's columns (audit 74, layout A)", () => {
+    test('given the open panel then it is 520px wide', async () => {
+      // When
+      await renderPanel({ year: '2026' });
+
+      // Then
+      expect(screen.getByLabelText('Modify reform')).toHaveStyle({ width: '520px' });
+    });
+
+    test("given the parameters then Build's column headings head them, and Adjust parameters only names their section", async () => {
+      // When
+      await renderPanel({ year: '2026' });
+
+      // Then
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      for (const heading of ['Parameter', 'Current law', 'New value', 'Effective']) {
+        expect(within(adjustParameters).getByText(heading)).toBeInTheDocument();
+      }
+      expect(within(adjustParameters).getByText('Adjust parameters')).toHaveClass('tw:sr-only');
+    });
+
+    test('given a parameter with one value then its row holds its name, current law, its box, when it takes effect and its ×', async () => {
+      // When
+      await renderPanel({ year: '2026' });
+
+      // Then
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      const name = within(adjustParameters).getByText('Maximum credit per child');
+      expect(name).toHaveStyle({ fontWeight: String(typography.fontWeight.normal) });
+      const row = name.closest('[data-adjust-row]') as HTMLElement;
+      expect(within(row).getByText('$2,000')).toBeInTheDocument();
+      expect(within(row).getByLabelText(/new value for maximum credit per child/i)).toHaveValue(
+        2500
+      );
+      expect(within(row).getByText('from 2026')).toBeInTheDocument();
+      expect(
+        within(row).getByRole('button', { name: /remove maximum credit per child/i })
+      ).toBeInTheDocument();
+    });
   });
 
   describe('given Modify reform with its subsection Adjust parameters', () => {
@@ -666,7 +775,7 @@ describe('ReportAdjustPanel', () => {
       expect(
         within(adjustParameters).getByLabelText(/new value for maximum credit per child/i)
       ).toHaveValue(2500);
-      expect(within(adjustParameters).getByText('Baseline: $2,000')).toBeInTheDocument();
+      expect(within(adjustParameters).getByText('$2,000')).toBeInTheDocument();
       expect(
         within(adjustParameters).getByRole('button', { name: /remove maximum allotment/i })
       ).toBeInTheDocument();
@@ -682,7 +791,7 @@ describe('ReportAdjustPanel', () => {
       expect(screen.getByText('2 provisions')).toBeInTheDocument();
     });
 
-    test('given the Adjust parameters subsection then nothing closes it, and its heading is a small label rather than a panel header', async () => {
+    test('given the Adjust parameters subsection then nothing closes it, and its title names it for screen readers only', async () => {
       // When
       await renderPanel();
 
@@ -692,11 +801,7 @@ describe('ReportAdjustPanel', () => {
         'Adjust parameters'
       );
       expect(heading.closest('button')).toBeNull();
-      expect(heading).toHaveStyle({
-        fontSize: typography.fontSize.xs,
-        textTransform: 'uppercase',
-        color: colors.text.secondary,
-      });
+      expect(heading).toHaveClass('tw:sr-only');
     });
 
     test('given a row removed in Adjust parameters then its restore button there brings it back with its value', async () => {
@@ -928,6 +1033,58 @@ describe('ReportAdjustPanel', () => {
       // Then
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
       expect(mockRun.mock.calls[0][5]).toMatchObject({ windowYears: 3 });
+    });
+
+    /** A three-year report from 2026, opened on its 2028 results. */
+    async function openOnALaterYear() {
+      mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ReportAdjustPanel
+            title="CTC expansion"
+            sourceNote=""
+            provisions={[FLAT_CTC_PROVISION]}
+            year="2028"
+            budgetWindow={{ startYear: 2026, windowSize: 3 }}
+          />
+        </QueryClientProvider>
+      );
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
+      expect(screen.getByRole('combobox', { name: 'Years' })).toHaveTextContent(
+        '2026–2028 · 3 years'
+      );
+      const input = screen.getByLabelText(/new value for maximum credit per child/i);
+      await user.clear(input);
+      await user.type(input, '3000');
+      return user;
+    }
+
+    test("given a budget window shown on a later year then a recompute runs the window's own years", async () => {
+      // Given
+      const user = await openOnALaterYear();
+
+      // When
+      await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+      // Then — from 2026, not the year on screen
+      await waitFor(() => expect(mockRun).toHaveBeenCalled());
+      const [, , provisions, , year, options] = mockRun.mock.calls[0];
+      expect(year).toBe(2026);
+      expect(options).toMatchObject({ windowYears: 3 });
+      expect(provisionPeriods(provisions[0])).toEqual({ '2026-01-01.2100-12-31': 3000 });
+    });
+
+    test("given a budget window shown on a later year then Edit in Build opens the window's own years", async () => {
+      // Given
+      const user = await openOnALaterYear();
+
+      // When
+      await user.click(screen.getByRole('button', { name: /edit in build/i }));
+
+      // Then
+      expect(getDraftReform()).toMatchObject({ year: 2026, windowYears: 3 });
     });
 
     test('given only the population changes then a saved reform with other dates is not reused', async () => {

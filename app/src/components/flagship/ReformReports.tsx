@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import { useId } from 'react';
 import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -25,6 +25,7 @@ import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
 import { flagshipReportQueryKeys, readReportMeta } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
+import { formatLocalDate } from '@/utils/dateUtils';
 
 /** The versions an API v1 report's stored result carries, as far as its row compares them. */
 interface ResultVersions {
@@ -340,8 +341,8 @@ function ReportRow({
           style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
         >
           {finished
-            ? `Results from ${dayjs(finished).format('MMM D, YYYY')}`
-            : `Run ${dayjs(report.createdAt).format('MMM D, YYYY')}`}
+            ? `Results from ${formatLocalDate(finished, 'short-month-day-year', countryId)}`
+            : `Run ${formatLocalDate(report.createdAt, 'short-month-day-year', countryId)}`}
         </span>
         <ReportBaseline
           countryId={countryId}
@@ -391,7 +392,7 @@ export default function ReformReports({
   reformName,
   openIn = 'thisTab',
   cannotOpenReason,
-  emptyNote = 'No reports yet. Run one with “View full impact report”.',
+  emptyNote = 'No reports yet.',
 }: {
   countryId: CountryId;
   reports: FlagshipReportRecord[];
@@ -409,6 +410,7 @@ export default function ReformReports({
   emptyNote?: string;
 }) {
   const nav = useAppNavigate();
+  const headingId = useId();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // A report opens at its link: the account row's ID, which anyone can
   // open, or in this browser the v1 report's number, or the v2 report's
@@ -425,10 +427,11 @@ export default function ReformReports({
 
   return (
     <section
-      aria-label="Reports"
+      aria-labelledby={headingId}
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}
     >
       <Text
+        id={headingId}
         style={{
           margin: 0,
           fontSize: typography.fontSize.sm,
@@ -436,7 +439,7 @@ export default function ReformReports({
           color: colors.text.primary,
         }}
       >
-        Reports
+        Reports that include this reform
       </Text>
       {sorted.length === 0 ? (
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>

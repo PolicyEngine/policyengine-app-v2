@@ -1,5 +1,9 @@
 import { useAppPathname } from '@/contexts/LocationContext';
-import { isFlagshipPagePath, isFullBleedPagePath } from '@/libs/flagship/shellRoutes';
+import {
+  isFlagshipPagePath,
+  isFullBleedPagePath,
+  isSettingsPagePath,
+} from '@/libs/flagship/shellRoutes';
 import FlagshipTopBar from './FlagshipTopBar';
 import { SIDE_PANEL_SLOT_ID } from './SidePanel';
 
@@ -53,6 +57,15 @@ const ACCOUNT_PAGES_LAYOUT = {
 };
 
 /**
+ * The side margin every page without a sidebar sits within, defined here
+ * once: a share of the content area's width at each breakpoint, the
+ * content filling the rest, rather than a column of fixed width. The
+ * account and admin settings pages, which have a sidebar, keep their own
+ * (see SettingsLayout). A full-bleed page (Explore) has none.
+ */
+const SIDE_MARGIN = 'tw:sm:px-[2%] tw:md:px-[4%] tw:lg:px-[6%] tw:2xl:px-[8%]';
+
+/**
  * The flagship shell: a slim top bar (brand, sections, website links)
  * over the content area and the right plane for side panels. The bar
  * stays one slim row on every viewport, so content always has the full
@@ -73,7 +86,13 @@ export default function FlagshipShell({ children }: FlagshipShellProps) {
       <FlagshipTopBar />
 
       <div className={layout.row}>
-        <main className={layout.main}>{children}</main>
+        <main className={layout.main}>
+          {isSettingsPagePath(pathname) || isFullBleedPagePath(pathname) ? (
+            children
+          ) : (
+            <div className={SIDE_MARGIN}>{children}</div>
+          )}
+        </main>
         {/* The right plane: SidePanel portals its content here, so the
             panel is a real column of the shell — outside the scrolling
             content, full height by construction — rather than a

@@ -6,6 +6,7 @@ import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useNameLabels } from '@/hooks/useNameLabels';
+import { dayLabel } from '@/libs/flagship/draftLabels';
 import { nameListChange, nameListChangeLock } from '@/libs/flagship/nameList';
 import { BracketLayout } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -116,16 +117,18 @@ export default function CustomDatesEditor({
   const startYear = Number(startDate.slice(0, 4));
   const inRange = (preset: DatePreset) =>
     preset.value === FOREVER || (preset.value >= minDate && preset.value <= maxDate);
+  // Each shortcut written as the country writes dates ("1 Jul 2026" in the UK).
+  const preset = (date: string) => ({ label: dayLabel(date, countryId), value: date });
   const fromPresets = [
-    { label: `Jan 1, ${startYear}`, value: `${startYear}-01-01` },
-    { label: `Jul 1, ${startYear}`, value: `${startYear}-07-01` },
-    { label: `Jan 1, ${startYear + 1}`, value: `${startYear + 1}-01-01` },
+    preset(`${startYear}-01-01`),
+    preset(`${startYear}-07-01`),
+    preset(`${startYear + 1}-01-01`),
   ].filter(inRange);
   const yearLater = dayjs(startDate).add(1, 'year').subtract(1, 'day');
   const toPresets = [
-    { label: `Dec 31, ${startYear}`, value: `${startYear}-12-31` },
+    preset(`${startYear}-12-31`),
     {
-      label: `One year (${yearLater.format('MMM D, YYYY')})`,
+      label: `One year (${dayLabel(yearLater, countryId)})`,
       value: yearLater.format('YYYY-MM-DD'),
     },
     { label: 'No end date', value: FOREVER },

@@ -18,3 +18,11 @@ const FULL_BLEED_PAGE_PATH = /^\/[^/]+\/explore(?:[/?#]|$)/;
 export function isFullBleedPagePath(pathname: string): boolean {
   return FULL_BLEED_PAGE_PATH.test(pathname);
 }
+
+/** The account and admin settings pages (`/us/account`, `/us/admin/users`), which have a sidebar. */
+const SETTINGS_PAGE_PATH = /^\/[^/]+\/(?:account|admin)(?:[/?#]|$)/;
+
+/** Whether `pathname` is a settings page, which keeps its own margin beside its sidebar. */
+export function isSettingsPagePath(pathname: string): boolean {
+  return SETTINGS_PAGE_PATH.test(pathname);
+}

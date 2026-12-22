@@ -71,6 +71,21 @@ function ClosingHarness() {
   );
 }
 
+/** A UK report's change to a date: Housing Benefit's pension-age cutoff moved two years on. */
+const PENSION_AGE_CUTOFF: RunReportProvision = {
+  path: 'gov.dwp.housing_benefit.allowances.pension_age_cutoff',
+  breadcrumb: 'DWP → Housing Benefit → Allowances → Pension-age cutoff',
+  unit: 'date',
+  baselineValue: 20210401,
+  value: 20230401,
+  intervals: [{ startDate: '2026-04-06', endDate: '2100-12-31', value: 20230401 }],
+};
+
+function DateHarness() {
+  const rows = useAdjustRows([PENSION_AGE_CUTOFF]);
+  return <AdjustRowList rows={rows} countryId="uk" noun="provision" allRemoved="All removed" />;
+}
+
 /** A list of credits a report set for two periods, the later one holding heat_pump twice. */
 const CREDITS: RunReportProvision = {
   path: 'gov.example.credits',
@@ -355,6 +370,30 @@ describe('Adjust panel rows for a list of names, by label', () => {
     ]);
   });
 
+  test.each([
+    ['another order', ['tanf', 'is_tanf_non_cash_eligible', 'ssi']],
+    ['a name twice', [...SNAP_PROGRAMS, 'ssi']],
+  ])(
+    "given the report's only list starts after its year, with %s, then a name unticked and ticked again leaves that list as it was",
+    async (_difference, laterList) => {
+      const user = userEvent.setup();
+      seedSnap({ '2009-01-01': SNAP_PROGRAMS });
+      // In 2026, the report's year, the list is still current law's.
+      const from2027: RunReportProvision = {
+        ...NO_BBCE,
+        value: SNAP_PROGRAMS,
+        intervals: [{ startDate: '2027-01-01', endDate: '2100-12-31', value: laterList }],
+      };
+      render(<SentHarness provision={from2027} />);
+
+      const ssi = screen.getByRole('checkbox', { name: 'SSI' });
+      await user.click(ssi);
+      await user.click(ssi);
+
+      expect(JSON.parse(screen.getByTestId('sent').textContent!)).toEqual(from2027.intervals);
+    }
+  );
+
   test('given a name unticked then the run removes it from each list current law takes from the report year', async () => {
     const user = userEvent.setup();
     // Current law gains a state program in 2028.
@@ -367,5 +406,72 @@ describe('Adjust panel rows for a list of names, by label', () => {
       { startDate: '2026-01-01', endDate: '2027-12-31', value: ['tanf'] },
       { startDate: '2028-01-01', endDate: '2100-12-31', value: ['tanf', 'state_program'] },
     ]);
+  });
+});
+
+describe('Adjust panel rows for a date', () => {
+  test("given a UK report's change to a date then current law beside it is written as the UK writes dates", () => {
+    // When
+    render(<DateHarness />, 'uk');
+
+    // Then
+    expect(screen.getByText(/1 April 2021/)).toBeInTheDocument();
+    expect(screen.queryByText(/2021-04-01/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Adjust panel rows in Build's columns", () => {
+  function ColumnsHarness({ provision }: { provision: RunReportProvision }) {
+    const rows = useAdjustRows([provision]);
+    return (
+      <AdjustRowList
+        rows={rows}
+        countryId="us"
+        noun="provision"
+        allRemoved="All removed"
+        runYear={2026}
+        columns
+      />
+    );
+  }
+
+  test("given a change the report set from a later year then Effective gives that year, as Build does, until the value is edited here, from the report's year (review round 4)", async () => {
+    // Given: a 2026 report whose reform raises an amount from 2028
+    const FROM_2028: RunReportProvision = {
+      path: 'gov.example.amount',
+      breadcrumb: 'Example → Amount',
+      unit: 'currency-USD',
+      baselineValue: 2000,
+      value: 2500,
+      intervals: [{ startDate: '2028-01-01', endDate: '2100-12-31', value: 2500 }],
+    };
+    const user = userEvent.setup();
+
+    // When
+    render(<ColumnsHarness provision={FROM_2028} />);
+
+    // Then
+    expect(screen.getByText('from 2028')).toBeInTheDocument();
+    expect(screen.queryByText('from 2026')).not.toBeInTheDocument();
+
+    // When: edited here
+    const box = screen.getByLabelText(/^New value for /);
+    await user.clear(box);
+    await user.type(box, '3000');
+    await user.tab();
+
+    // Then
+    expect(screen.getByText('from 2026')).toBeInTheDocument();
+    expect(screen.queryByText('from 2028')).not.toBeInTheDocument();
+  });
+
+  test('given a list then it keeps its own row, with no column headings or Effective chip', () => {
+    // When
+    render(<ColumnsHarness provision={NO_BBCE} />);
+
+    // Then
+    expect(screen.queryByText('Effective')).not.toBeInTheDocument();
+    expect(screen.queryByText('from 2026')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-adjust-row]')).toBeNull();
   });
 });

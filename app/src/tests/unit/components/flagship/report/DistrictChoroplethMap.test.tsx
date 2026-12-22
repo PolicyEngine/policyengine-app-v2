@@ -56,6 +56,20 @@ describe('DistrictChoroplethMap', () => {
     ).toBeInTheDocument();
   });
 
+  test('given a phone then the zoom buttons and Reset view keep their size on wider screens (visual review)', async () => {
+    // When
+    render(<DistrictChoroplethMap data={MOCK_DISTRICT_CHOROPLETH_DATA} />);
+
+    // Then: the shell's 40px phone minimum does not apply to them
+    const zoomIn = await screen.findByRole('button', { name: 'Zoom in' });
+    const controls = zoomIn.parentElement!;
+    expect(controls).toContainElement(screen.getByRole('button', { name: 'Reset view' }));
+    expect(controls).toHaveClass(
+      'tw:max-sm:[&_[data-slot=button]]:min-h-0!',
+      'tw:max-sm:[&_[data-slot=button]]:min-w-0!'
+    );
+  });
+
   test('given zoom buttons then zooming in and out changes the view', async () => {
     const { container } = render(<DistrictChoroplethMap data={MOCK_DISTRICT_CHOROPLETH_DATA} />);
     const zoomIn = await screen.findByRole('button', { name: 'Zoom in' });

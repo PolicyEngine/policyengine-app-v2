@@ -6,6 +6,7 @@ import PolicyValuesTable, {
 } from '@/components/flagship/PolicyValuesTable';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
+import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
@@ -205,6 +206,31 @@ describe('PolicyValuesTable', () => {
       expect(cellRows()).toEqual([['£16,000', '£15,000', '6 Apr 2026', 'No end date']]);
       expect(screen.getByText('From 6 Apr 2026')).toBeInTheDocument();
       expect(foldLines(screen.getByRole('rowheader'))).toEqual(['£16,000 → £15,000']);
+    });
+
+    test('given a UK change to a date then its values are written as the UK writes dates', () => {
+      // Given
+      const cutoffChange: RunReportProvision = {
+        path: 'gov.dwp.housing_benefit.allowances.pension_age_cutoff',
+        breadcrumb: 'DWP → Housing Benefit → Allowances → Pension-age cutoff',
+        unit: 'date',
+        baselineValue: 20210401,
+        value: 20230401,
+        intervals: [fromDate('2026-04-06', 20230401)],
+      };
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn([cutoffChange], 'After')]}
+          recorded={[cutoffChange]}
+          parameters={{}}
+        />,
+        'uk'
+      );
+
+      // Then
+      expect(cellRows()[0].slice(0, 2)).toEqual(['1 April 2021', '1 April 2023']);
     });
 
     test("given a UK change from a year's start then it reads as the tax year, in pence", () => {
