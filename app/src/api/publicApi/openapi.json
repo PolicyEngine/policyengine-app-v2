@@ -4264,7 +4264,7 @@
     "/v2/user-reports/{association_id}/publication": {
       "post": {
         "summary": "Publish one of the current user's saved reports",
-        "description": "Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key, each card at most once; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). With show_past_versions, readers may open the page's earlier versions. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.",
+        "description": "Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key, each card at most once; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.",
         "operationId": "publish_report_v2_user_reports__association_id__publication_post",
         "security": [
           {
@@ -4518,7 +4518,7 @@
       },
       "patch": {
         "summary": "Edit the current user's published report",
-        "description": "Authors and admins only (403 below author). Sets the fields sent, checked as on publishing; none may be null, and the others stay. The content is the whole page's, for every version. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.",
+        "description": "Authors and admins only (403 below author). Sets the fields sent, checked as on publishing, and the others stay. None may be null but image_credit, the card image's credit, which null removes. hide_header_image true shows the card image only on the research page's card; false shows it at the top of the page as well. The content is the whole page's, for every version. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.",
         "operationId": "update_publication_v2_user_reports__association_id__publication_patch",
         "security": [
           {
@@ -5024,7 +5024,7 @@
     "/v2/published-reports/{user_report_id}": {
       "get": {
         "summary": "Read a published report",
-        "description": "Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.",
+        "description": "Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.",
         "operationId": "get_published_report_v2_published_reports__user_report_id__get",
         "parameters": [
           {
@@ -24113,12 +24113,6 @@
             "title": "Show Past Versions",
             "default": false
           },
-          "run_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Run Id",
-            "description": "Exact resource UUID"
-          },
           "image_credit": {
             "anyOf": [
               {
@@ -24130,13 +24124,18 @@
                 "type": "null"
               }
             ],
-            "title": "Image Credit",
-            "default": null
+            "title": "Image Credit"
           },
           "hide_header_image": {
             "type": "boolean",
             "title": "Hide Header Image",
             "default": false
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id",
+            "description": "Exact resource UUID"
           }
         },
         "additionalProperties": false,
@@ -24387,7 +24386,7 @@
           "hide_header_image"
         ],
         "title": "PublicationItem",
-        "description": "A published report as its owner reads it, with every version, newest first.\n\n``user_report_id`` is the saved report's ID, and ``slug`` the page's current\nslug, the last part of its address. The newest version is the one the page\nshows. ``published_at`` is when it was first published, and ``updated_at``\nwhen any of it last changed, its card image included. ``image`` names the\ncard image, or is null when the page has none."
+        "description": "A published report as its owner reads it, with every version, newest first.\n\n``user_report_id`` is the saved report's ID, and ``slug`` the page's current\nslug, the last part of its address. The newest version is the one the page\nshows. ``published_at`` is when it was first published, and ``updated_at``\nwhen any of it last changed, its card image included. ``image`` names the\ncard image, or is null when the page has none. ``image_credit`` credits the\ncard image, one line of plain text the page shows only while it has the\nimage, or is null; with ``hide_header_image``, the image shows only on the\nresearch page's card, not at the top of the page."
       },
       "PublicationPatchRequest": {
         "properties": {
@@ -24849,7 +24848,7 @@
           "hide_header_image"
         ],
         "title": "PublishedReportItem",
-        "description": "A published report as anyone reads it, without its owner.\n\n``id`` is the saved report's ID, ``slug`` the page's current slug, the last\npart of its address, and ``title`` the saved report's name. ``version`` is\nthe version read, and ``report`` the report with that version's run, as\n``GET /v2/reports/{id}?run_id=`` answers it, labelled with the title.\n``versions`` lists the versions a reader may open, newest first: every\nversion while ``show_past_versions``, else only the newest. ``image`` names\nthe page's card image, or is null when it has none."
+        "description": "A published report as anyone reads it, without its owner.\n\n``id`` is the saved report's ID, ``slug`` the page's current slug, the last\npart of its address, and ``title`` the saved report's name. ``version`` is\nthe version read, and ``report`` the report with that version's run, as\n``GET /v2/reports/{id}?run_id=`` answers it, labelled with the title.\n``versions`` lists the versions a reader may open, newest first: every\nversion while ``show_past_versions``, else only the newest. ``image`` names\nthe page's card image, or is null when it has none. ``image_credit`` credits\nthe card image, one line of plain text to show only while the page has the\nimage, or is null; with ``hide_header_image``, show the image only on the\nresearch page's card, not at the top of the page."
       },
       "PublishedReportPageResponse": {
         "properties": {
