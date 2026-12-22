@@ -256,7 +256,7 @@ describe('PublishReportButton', () => {
     expect(screen.queryByRole('button', { name: TAKE_DOWN })).not.toBeInTheDocument();
   });
 
-  test('while the take-down is being sent then only its confirmation is disabled, and "Cancel" closes the question while the button waits for the answer', async () => {
+  test('while the take-down is being sent then only its confirmation is disabled, and "Cancel" closes the question, giving the focus back to the button, which waits for the answer', async () => {
     const { answerTakeDown } = stubHeldTakeDown();
     renderButton();
 
@@ -266,10 +266,14 @@ describe('PublishReportButton', () => {
     );
     await userEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: TAKE_DOWN })).toBeDisabled();
+    const waiting = screen.getByRole('button', { name: TAKE_DOWN });
+    expect(waiting).toHaveAttribute('aria-disabled', 'true');
+    expect(waiting).toHaveFocus();
     answerTakeDown();
 
-    expect(await screen.findByRole('status')).toHaveTextContent(TAKEN_DOWN);
+    const done = await screen.findByRole('status');
+    expect(done).toHaveTextContent(TAKEN_DOWN);
+    expect(done).toHaveFocus();
   });
 
   test('given the question closed while the take-down was being sent, and then it fails, then the question opens again and says so', async () => {
@@ -316,12 +320,48 @@ describe('PublishReportButton', () => {
       // The dialog hides the rest of the page from pointers; a run finishing doesn't need one.
       fireEvent.click(screen.getByText('Draw the page again'));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-      expect(screen.getByRole('button', { name: TAKE_DOWN })).toBeDisabled();
+      expect(screen.getByRole('button', { name: TAKE_DOWN })).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
       answerTakeDown();
 
       expect(await screen.findByText(message)).toBeInTheDocument();
     }
   );
+
+  test("given a page taken down, then drawn again with the focus elsewhere, then its note doesn't take the focus again", async () => {
+    stubAuthorsApi({ userType: 'standard', publication: publicationItem() });
+    renderForAuthor(<RedrawnButton />, { pathname: REPORT_PAGE });
+
+    await confirmTakeDown();
+    expect(await screen.findByRole('status')).toHaveFocus();
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.click(screen.getByText('Draw the page again'));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(TAKEN_DOWN);
+    expect(document.body).toHaveFocus();
+  });
+
+  test("given a failure the question showed, and the page drawn again, then the question doesn't open by itself", async () => {
+    stubAuthorsApi({
+      userType: 'standard',
+      publication: publicationItem(),
+      answers: {
+        [`DELETE ${PUBLICATION_PATH}`]: () =>
+          jsonResponse(v2ErrorBody('Something went wrong'), 500),
+      },
+    });
+    renderForAuthor(<RedrawnButton />, { pathname: REPORT_PAGE });
+
+    const question = await confirmTakeDown();
+    expect(await within(question).findByRole('alert')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Draw the page again'));
+
+    await waitFor(() => expect(question).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: TAKE_DOWN })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 
   test('given a signed-out reader then nothing shows and nothing is read', async () => {
     const { fetchStub } = stubAuthorsApi();
