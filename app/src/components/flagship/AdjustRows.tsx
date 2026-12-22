@@ -506,6 +506,13 @@ function AdjustColumnsRow({
   const name = reportProvisionName(provision);
   // A change here runs from the report's year on (see useAdjustRows).
   const fromYear = runYear ?? CURRENT_YEAR;
+  // Unedited, the run sends the report's change on its own dates, as
+  // Build's Effective column gives them.
+  const value = rows.values[provision.path];
+  const effective =
+    sameParameterValue(value, provision.value) && provision.intervals?.length
+      ? periodLabel(provision.intervals[0], countryId)
+      : `from ${fromYear}`;
   return (
     <div
       data-adjust-row
@@ -542,7 +549,7 @@ function AdjustColumnsRow({
       <div className="tw:min-w-0 tw:[grid-area:value] tw:[&_[data-slot=input]]:h-11 tw:[&_[data-slot=date-picker]]:h-11">
         <NumberInput
           param={inputParam}
-          value={rows.values[provision.path]}
+          value={value}
           onChange={(next) => rows.setValue(provision.path, next)}
           ariaLabel={`New value for ${name}`}
           baseline={provision.baselineValue}
@@ -551,7 +558,7 @@ function AdjustColumnsRow({
         />
       </div>
       <span className="tw:min-w-0 tw:[grid-area:when]">
-        <Chip>from {fromYear}</Chip>
+        <Chip>{effective}</Chip>
       </span>
       <button
         type="button"

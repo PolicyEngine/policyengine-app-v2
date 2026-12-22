@@ -333,6 +333,11 @@ export default function DraftTable({
    */
   const onRowClick = (key: string) => (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
+    // A click in something the row opened elsewhere on the page, such as a
+    // date box's calendar, reaches the row through React, not the page.
+    if (!event.currentTarget.contains(target)) {
+      return;
+    }
     if (
       target.closest(
         'button, input, select, textarea, a, label, [role="switch"], [role="combobox"]'
@@ -348,8 +353,8 @@ export default function DraftTable({
   };
 
   // Focus the pending pick's value, selected so typing replaces it — or
-  // the switch a yes/no parameter shows instead. False while its control
-  // has not rendered yet (an opening row's grid).
+  // the switch a yes/no parameter shows instead, or a date's calendar
+  // button. False while its control has not rendered yet (an opening row's grid).
   const applyPendingFocus = () => {
     const path = pendingFocus.current;
     if (!path) {
@@ -357,7 +362,7 @@ export default function DraftTable({
     }
     const controls = Array.from(
       tableRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
-        `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"], button[role="checkbox"])`
+        `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"], button[role="checkbox"], button[data-slot="date-picker"])`
       ) ?? []
     );
     if (controls.length === 0) {
@@ -781,9 +786,10 @@ export default function DraftTable({
                 const fields = brackets.fields.filter((field) => bracket.cells[field]);
                 return (
                   <Fragment key={bracket.index}>
-                    {/* Narrow, the bracket's name heads its fields; wide, it leads the first. */}
+                    {/* Below 800px the bracket's name heads its fields; from there, where
+                        the name column holds it beside a field's heading, it leads the first. */}
                     <div
-                      className="tw:@min-[640px]:hidden"
+                      className="tw:@min-[800px]:hidden"
                       style={{
                         padding: `${spacing.sm} ${spacing.lg} 0 ${BRACKET_INDENT}`,
                         borderTop: `1px solid ${colors.border.light}`,
@@ -807,7 +813,7 @@ export default function DraftTable({
                         <div
                           key={path}
                           data-bracket-field={path}
-                          className={`${rowGrid} tw:items-center ${fieldIndex === 0 ? 'tw:@min-[640px]:border-t tw:border-border-light' : ''}`}
+                          className={`${rowGrid} tw:items-center ${fieldIndex === 0 ? 'tw:@min-[800px]:border-t tw:border-border-light' : ''}`}
                           style={{
                             padding: `${fieldIndex === 0 ? spacing.sm : spacing.xs} ${spacing.lg} ${spacing.sm} ${BRACKET_INDENT}`,
                           }}
@@ -821,7 +827,7 @@ export default function DraftTable({
                             }}
                           >
                             <span
-                              className={WIDE_ONLY}
+                              className="tw:hidden tw:@min-[800px]:block"
                               style={{
                                 flex: '0 0 9.5rem',
                                 fontSize: typography.fontSize.sm,
