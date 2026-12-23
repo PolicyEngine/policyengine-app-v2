@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSelector, useStore } from 'react-redux';
+import { useStore } from 'react-redux';
 import { reportLink } from '@/api/flagshipReportStore';
 import {
   SavedHouseholdUnavailableError,
@@ -110,9 +110,6 @@ export function useRunHouseholdReport() {
   const nav = useAppNavigate();
   const queryClient = useQueryClient();
   const reduxStore = useStore<RootState>();
-  const metadata = useSelector((state: RootState) => state.metadata);
-  const parameters = useSelector((state: RootState) => state.metadata.parameters);
-  const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const resolveParameterIds = useResolveV2ParameterIds();
   const reportStore = useFlagshipReportStore();
   const savedHouseholds = useSavedHouseholdStore();
@@ -164,6 +161,11 @@ export function useRunHouseholdReport() {
       }
       const countryId = draft.countryId;
       const year = draftYear(draft);
+      // The model as it stands when the run starts: read here, so the run
+      // bar holding this hook doesn't draw again on every metadata change.
+      const metadata = reduxStore.getState().metadata;
+      const { parameters } = metadata;
+      const regions = metadata.economyOptions.region;
       const sent = householdAsSent(household, metadata, String(year));
       const householdId = await storedHouseholdFor(draft, sent);
       const prepared = await prepareV2RunRecords(

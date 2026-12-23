@@ -174,10 +174,21 @@ function HouseholdSection({ draft }: { draft: DraftReform }) {
         />
       )}
 
-      {!inYear && (refusal || failure) && (
+      {!inYear && refusal && (
         <Text role="alert" style={{ ...SMALL_TEXT, color: colors.error }}>
-          {refusal ?? failure}
+          {refusal}
         </Text>
+      )}
+      {/* A refused copy can be asked for again once the household is changed (an age set, say). */}
+      {!inYear && !refusal && failure && (
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
+          <Text role="alert" style={{ ...SMALL_TEXT, color: colors.error }}>
+            {failure}
+          </Text>
+          <Button size="sm" variant="ghost" onClick={() => setCopyFailure(null)}>
+            Ask again
+          </Button>
+        </div>
       )}
       {!inYear && !refusal && !failure && declined && (
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>

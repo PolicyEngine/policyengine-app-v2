@@ -307,9 +307,9 @@ const samePayload = (first: V1HouseholdCreateEnvelope, second: V1HouseholdCreate
 
 /**
  * A v3 household result's run, asked for when the reader presses
- * Calculate, for the report section's households and the standalone
- * household report alike. The household asked for is fixed when asked,
- * so the result keeps describing it while the reader edits the builder.
+ * Calculate, for the report section's households. The household asked
+ * for is fixed when asked, so the result keeps describing it while the
+ * reader edits the builder.
  * Every household is sent as householdAsSent prepares it, and the one on
  * screen is compared in that form.
  */
@@ -583,8 +583,7 @@ function useV2HouseholdPolicies({
 }
 
 /**
- * The report's policies in the app's model: for the standalone household
- * report's Policy section and Reproduce in Python, and for the v1
+ * The report's policies in the app's model: for the v1
  * household breakdowns that send a policy's parameters with their request
  * (earnings variation, marginal tax rates). They are read from the API
  * the report's policies are on, as ReportCalculationRoutesContext says:
