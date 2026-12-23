@@ -348,6 +348,7 @@ describe("compareEconomy's start", () => {
     ["a rate limit", 429],
     ["a gateway failure", 502],
     ["API v2 being unavailable", 503],
+    ["API v2 not answering in time", 504],
   ])(
     "given the start is refused for %s then it throws at once, without sending it again or reading",
     async (_reason, statusCode) => {
@@ -380,8 +381,32 @@ describe("compareEconomy's start", () => {
         retryAfterSeconds: 30,
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(sentRequest(0).method).toBe("POST");
     },
   );
+
+  test("given the start can't reach the dashboard API then it throws at once with no status, without sending it again", async () => {
+    // Given
+    vi.useFakeTimers();
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    const comparison = trackSettlement(
+      client
+        .compareEconomy(COMPARISON_REQUEST)
+        .catch((error: unknown) => error),
+    );
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+    // Then
+    expect(comparison.settled).toBe(true);
+    const failure = await comparison.promise;
+    expect(failure).toBeInstanceOf(PolicyEngineApiError);
+    expect(failure).toMatchObject({ status: null });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentRequest(0).method).toBe("POST");
+  });
 
   test("given a start answered without the run's ID then it throws without reading", async () => {
     // Given
@@ -397,6 +422,7 @@ describe("compareEconomy's start", () => {
     expect(failure).toBeInstanceOf(PolicyEngineApiError);
     expect(failure).toMatchObject({ status: 201 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentRequest(0).method).toBe("POST");
   });
 });
 

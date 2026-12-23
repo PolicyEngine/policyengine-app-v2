@@ -20,7 +20,6 @@ import {
 } from "@/lib/dashboardApi/cors";
 
 import { getLegacyAppRedirectUrl } from "@/lib/legacyRedirect";
-import { ECONOMY_COMPARISON_REQUEST_TIMEOUT_MILLISECONDS } from "@/lib/publicApi/economyComparison";
 
 import { resolveRoute } from "../helpers/resolveRoute";
 
@@ -972,6 +971,31 @@ function parameterIdOf(name: string, otherNames: string[]): string {
   return `00000000-0000-4000-8000-${position.toString(16).padStart(12, "0")}`;
 }
 
+/** The route of API v2 that a request goes to, or null for any other. */
+function comparisonRouteOf(
+  input: Parameters<typeof fetch>[0],
+  init: Parameters<typeof fetch>[1],
+): ComparisonRouteOnApiV2 | null {
+  const url = new URL(String(input));
+  const method = init?.method ?? "GET";
+  if (method === "GET" && url.pathname === "/v2/model-catalog") {
+    return "model catalog";
+  }
+  if (method === "GET" && url.pathname === "/v2/model-catalog/parameters") {
+    return "parameters";
+  }
+  if (method === "POST" && url.pathname === "/v2/policies") {
+    return "policies";
+  }
+  if (method === "POST" && url.pathname === "/v2/reports") {
+    return "reports";
+  }
+  if (method === "GET" && url.pathname === `/v2/reports/${REPORT_ID}`) {
+    return "report read";
+  }
+  return null;
+}
+
 /**
  * A fake API v2 for economy comparisons. Its catalog has every parameter
  * but those in `missingNames`; it creates the reform's policy, or the
@@ -992,19 +1016,7 @@ function apiV2Comparing({
   const otherParameterNames: string[] = [];
   return async (input, init) => {
     const url = new URL(String(input));
-    const method = init?.method ?? "GET";
-    const route: ComparisonRouteOnApiV2 | null =
-      method === "GET" && url.pathname === "/v2/model-catalog"
-        ? "model catalog"
-        : method === "GET" && url.pathname === "/v2/model-catalog/parameters"
-          ? "parameters"
-          : method === "POST" && url.pathname === "/v2/policies"
-            ? "policies"
-            : method === "POST" && url.pathname === "/v2/reports"
-              ? "reports"
-              : method === "GET" && url.pathname === `/v2/reports/${REPORT_ID}`
-                ? "report read"
-                : null;
+    const route = comparisonRouteOf(input, init);
     if (route === null) {
       return jsonAnswer({ status: "error", message: "Not found" }, 404);
     }
@@ -1088,6 +1100,66 @@ function apiV2Comparing({
       },
     });
   };
+}
+
+/**
+ * `apiV2`'s answers, each given the route's delay after its request, on
+ * the fake clock, unless the request's signal aborts first: then it
+ * rejects with the signal's reason, as fetch does.
+ */
+function answeringAfter(
+  delayMilliseconds: Partial<Record<ComparisonRouteOnApiV2, number>>,
+  apiV2: typeof fetch,
+): typeof fetch {
+  return (input, init) =>
+    new Promise<Response>((resolve, reject) => {
+      const signal = init?.signal ?? undefined;
+      if (signal?.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      const route = comparisonRouteOf(input, init);
+      const rejectOnAbort = () => {
+        clearTimeout(answerTimer);
+        reject(signal?.reason);
+      };
+      const answerTimer = setTimeout(
+        () => {
+          signal?.removeEventListener("abort", rejectOnAbort);
+          resolve(apiV2(input, init));
+        },
+        route === null ? 0 : (delayMilliseconds[route] ?? 0),
+      );
+      signal?.addEventListener("abort", rejectOnAbort, { once: true });
+    });
+}
+
+/**
+ * An answer of 200 whose headers arrive with the start of a body that then
+ * stops: the body fails with the request's abort reason when its signal
+ * aborts, as fetch's body does, or with `bodyFailure` at once when given.
+ */
+function answerThatStops(
+  init: Parameters<typeof fetch>[1],
+  bodyFailure?: Error,
+): Response {
+  const signal = init?.signal ?? undefined;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('{"status": "ok", '));
+      if (bodyFailure !== undefined) {
+        controller.error(bodyFailure);
+        return;
+      }
+      signal?.addEventListener("abort", () => controller.error(signal.reason), {
+        once: true,
+      });
+    },
+  });
+  return new Response(body, {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 /** Asks the website to start the comparison `body`. */
@@ -1333,6 +1405,45 @@ describe("POST /api/economy/compare", () => {
       { ...COMPARISON_START, baseline: { [MISSOURI_FIRST_RATE]: {} } },
     ],
     ["a body that isn't an object", [COMPARISON_START]],
+    [
+      "a reform whose parameter has no name",
+      {
+        ...COMPARISON_START,
+        reform: { "": { "2027-01-01.2100-12-31": 0.04 } },
+      },
+    ],
+    [
+      "a reform whose parameter's name is 513 characters",
+      {
+        ...COMPARISON_START,
+        reform: { ["a".repeat(513)]: { "2027-01-01.2100-12-31": 0.04 } },
+      },
+    ],
+    [
+      "a baseline whose parameter has no name",
+      {
+        ...COMPARISON_START,
+        baseline: { "": { "2027-01-01.2100-12-31": 0.02 } },
+      },
+    ],
+    [
+      "a reform and a baseline that name 501 parameters between them",
+      {
+        ...COMPARISON_START,
+        reform: Object.fromEntries(
+          Array.from({ length: 300 }, (_unused, index) => [
+            `gov.parameter_${index}`,
+            { "2027-01-01.2100-12-31": 1 },
+          ]),
+        ),
+        baseline: Object.fromEntries(
+          Array.from({ length: 201 }, (_unused, index) => [
+            `gov.parameter_${299 + index}`,
+            { "2027-01-01.2100-12-31": 2 },
+          ]),
+        ),
+      },
+    ],
   ])(
     "given %s then it answers 400 without calling API v2",
     async (_label, body) => {
@@ -1578,9 +1689,7 @@ describe("POST /api/economy/compare", () => {
         return response;
       },
     );
-    await vi.advanceTimersByTimeAsync(
-      ECONOMY_COMPARISON_REQUEST_TIMEOUT_MILLISECONDS - 1,
-    );
+    await vi.advanceTimersByTimeAsync(40_000 - 1);
     const answeredBeforeTheLimit = hasAnswered;
     await vi.advanceTimersByTimeAsync(1);
     const response = await responsePromise;
@@ -1589,6 +1698,193 @@ describe("POST /api/economy/compare", () => {
     expect(answeredBeforeTheLimit).toBe(false);
     expect(response.status).toBe(504);
   });
+
+  test("given every request to API v2 takes 39 s then it answers the website's 504 within the start's 100 s, readable by the dashboard's page, and never creates the report", async () => {
+    // Given
+    vi.useFakeTimers();
+    timeOutRequestsOnTheFakeClock();
+    fetchMock.mockImplementation(
+      answeringAfter(
+        {
+          "model catalog": 39_000,
+          parameters: 39_000,
+          policies: 39_000,
+          reports: 39_000,
+        },
+        apiV2Comparing(),
+      ),
+    );
+    let hasAnswered = false;
+
+    // When
+    const responsePromise = startComparison(COMPARISON_START, {
+      origin: LOCAL_DASHBOARD_ORIGIN,
+    }).then((response) => {
+      hasAnswered = true;
+      return response;
+    });
+    await vi.advanceTimersByTimeAsync(100_000);
+    const answeredWithinTheLimit = hasAnswered;
+    await vi.advanceTimersByTimeAsync(60_000);
+    const response = await responsePromise;
+
+    // Then: the catalog and the parameters answered at 39 s and 78 s; the
+    // policy's creation had the 22 s that were left.
+    expect(answeredWithinTheLimit).toBe(true);
+    expect(response.status).toBe(504);
+    expect(await response.json()).toEqual({
+      status: "error",
+      message: "API v2 did not answer in time.",
+      result: null,
+    });
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      LOCAL_DASHBOARD_ORIGIN,
+    );
+    expect(apiV2RequestsSent()).toEqual([
+      `GET ${STAGING_PUBLIC_API_URL}/v2/model-catalog?country_id=us`,
+      `GET ${STAGING_PUBLIC_API_URL}/v2/model-catalog/parameters?country_id=us&policyengine_version=${POLICYENGINE_VERSION}&name=${encodeURIComponent(MISSOURI_RATE)}`,
+      `POST ${STAGING_PUBLIC_API_URL}/v2/policies?country_id=us&policyengine_version=${POLICYENGINE_VERSION}`,
+    ]);
+  });
+
+  test("given less than 10 s of the start's 100 s is left for the report's creation then it answers 504 without sending it", async () => {
+    // Given
+    vi.useFakeTimers();
+    timeOutRequestsOnTheFakeClock();
+    fetchMock.mockImplementation(
+      answeringAfter(
+        { "model catalog": 39_000, parameters: 39_000, policies: 15_000 },
+        apiV2Comparing(),
+      ),
+    );
+
+    // When
+    const responsePromise = startComparison(COMPARISON_START);
+    await vi.advanceTimersByTimeAsync(100_000);
+    const response = await responsePromise;
+
+    // Then: the policy was created at 93 s.
+    expect(response.status).toBe(504);
+    expect(await response.json()).toEqual({
+      status: "error",
+      message: "The economy comparison could not be started in time.",
+      result: null,
+    });
+    expect(
+      apiV2RequestsSent().filter((request) =>
+        request.startsWith(`POST ${STAGING_PUBLIC_API_URL}/v2/reports`),
+      ),
+    ).toEqual([]);
+  });
+
+  test("given API v2's answer stops arriving until the request's 40 s run out then it answers 504 and logs it", async () => {
+    // Given
+    vi.useFakeTimers();
+    timeOutRequestsOnTheFakeClock();
+    const comparingApiV2 = apiV2Comparing();
+    fetchMock.mockImplementation(async (input, init) =>
+      comparisonRouteOf(input, init) === "model catalog"
+        ? answerThatStops(init)
+        : comparingApiV2(input, init),
+    );
+
+    // When
+    const responsePromise = startComparison(COMPARISON_START);
+    await vi.advanceTimersByTimeAsync(40_000);
+    const response = await responsePromise;
+
+    // Then
+    expect(response.status).toBe(504);
+    expect((await response.json()).message).toBe(
+      "API v2 did not answer in time.",
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "API v2's answer to GET /v2/model-catalog for the start of an economy comparison did not arrive in time.",
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("given API v2's answer is lost while it arrives then it answers 502 and logs it", async () => {
+    // Given
+    const comparingApiV2 = apiV2Comparing();
+    fetchMock.mockImplementation(async (input, init) =>
+      comparisonRouteOf(input, init) === "parameters"
+        ? answerThatStops(init, new TypeError("terminated"))
+        : comparingApiV2(input, init),
+    );
+
+    // When
+    const response = await startComparison(COMPARISON_START);
+
+    // Then
+    expect(response.status).toBe(502);
+    expect((await response.json()).message).toBe(
+      "API v2's answer was lost before it could be read.",
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "API v2's answer to GET /v2/model-catalog/parameters for the start of an economy comparison was lost before it could be read.",
+    );
+  });
+
+  test("given the browser closes the request during the start then the start sends no further request", async () => {
+    // Given
+    vi.useFakeTimers();
+    timeOutRequestsOnTheFakeClock();
+    fetchMock.mockImplementation(
+      answeringAfter({ parameters: 5_000 }, apiV2Comparing()),
+    );
+    const browserConnection = new AbortController();
+
+    // When
+    const responsePromise = startComparison(COMPARISON_START, {
+      signal: browserConnection.signal,
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    browserConnection.abort();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const response = await responsePromise;
+
+    // Then
+    expect(apiV2RequestsSent()).toHaveLength(2);
+    expect(response.status).toBe(502);
+    expect((await response.json()).message).toBe(
+      "The browser closed the request.",
+    );
+  });
+
+  test.each<[string, () => NonNullable<Parameters<typeof apiV2Comparing>[0]>]>([
+    ["a started comparison", () => ({})],
+    [
+      "a parameter the catalog doesn't have",
+      () => ({ missingNames: [MISSOURI_RATE] }),
+    ],
+    [
+      "a refusal of API v2's",
+      () => ({
+        answers: {
+          reports: () =>
+            jsonAnswer({ status: "error", message: "Too many" }, 429),
+        },
+      }),
+    ],
+  ])(
+    "given %s then a dashboard's page may read the answer",
+    async (_label, fakeOptions) => {
+      // Given
+      fetchMock.mockImplementation(apiV2Comparing(fakeOptions()));
+
+      // When
+      const response = await startComparison(COMPARISON_START, {
+        origin: LOCAL_DASHBOARD_ORIGIN,
+      });
+
+      // Then
+      expect(response.headers.get("access-control-allow-origin")).toBe(
+        LOCAL_DASHBOARD_ORIGIN,
+      );
+      expect(response.headers.get("vary")).toContain("Origin");
+    },
+  );
 
   test("given the route's longest run then it is 120 s", () => {
     expect(economyCompareRoute.maxDuration).toBe(120);
@@ -1619,6 +1915,24 @@ describe("GET /api/economy/compare with a report and run", () => {
       expect(apiV2RequestsSent()).toEqual([`GET ${API_V2_REPORT_READ_URL}`]);
     },
   );
+
+  test("given a dashboard's page then it may read the answer", async () => {
+    // Given
+    fetchMock.mockImplementation(apiV2Comparing({ runStatus: "succeeded" }));
+
+    // When
+    const response = await economyCompareRoute.GET(
+      dashboardRequest(COMPARISON_READ_PATH, {
+        origin: LOCAL_DASHBOARD_ORIGIN,
+      }),
+    );
+
+    // Then
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      LOCAL_DASHBOARD_ORIGIN,
+    );
+  });
 
   test("given a run that failed then each read answers the same error and starts no run", async () => {
     // Given
@@ -1716,23 +2030,47 @@ describe("GET /api/economy/compare with a report and run", () => {
     );
   });
 
+  const ONE_OF_REPORT_OR_POLICY =
+    "Give either report and run, to read a comparison that POST /api/economy/compare started, or policy and baseline, but not both.";
   test.each([
-    ["a report that isn't an ID", `country=us&report=..%2F1&run=${RUN_ID}`],
-    ["no run", `country=us&report=${REPORT_ID}`],
-    ["two runs", `country=us&report=${REPORT_ID}&run=${RUN_ID}&run=${RUN_ID}`],
-    ["another country", `country=fr&report=${REPORT_ID}&run=${RUN_ID}`],
+    [
+      "a report that isn't an ID",
+      `country=us&report=..%2F1&run=${RUN_ID}`,
+      "report and run must be the IDs that starting the comparison gave.",
+    ],
+    [
+      "no run",
+      `country=us&report=${REPORT_ID}`,
+      "Give the query parameter run exactly once.",
+    ],
+    [
+      "two runs",
+      `country=us&report=${REPORT_ID}&run=${RUN_ID}&run=${RUN_ID}`,
+      "Give the query parameter run exactly once.",
+    ],
+    [
+      "another country",
+      `country=fr&report=${REPORT_ID}&run=${RUN_ID}`,
+      "country must be one of: us, uk.",
+    ],
     [
       "an unknown parameter",
       `country=us&report=${REPORT_ID}&run=${RUN_ID}&year=2027`,
+      "Unknown query parameters: year.",
     ],
     [
       "both a report and a policy",
       `country=us&report=${REPORT_ID}&run=${RUN_ID}&policy=12&baseline=2&region=us&year=2026`,
+      ONE_OF_REPORT_OR_POLICY,
     ],
-    ["neither a report nor a policy", "country=us&region=us&year=2026"],
+    [
+      "neither a report nor a policy",
+      "country=us&region=us&year=2026",
+      ONE_OF_REPORT_OR_POLICY,
+    ],
   ])(
     "given %s then it answers 400 without calling API v2",
-    async (_label, query) => {
+    async (_label, query, message) => {
       // When
       const response = await economyCompareRoute.GET(
         dashboardRequest(`/api/economy/compare?${query}`),
@@ -1740,6 +2078,7 @@ describe("GET /api/economy/compare with a report and run", () => {
 
       // Then
       expect(response.status).toBe(400);
+      expect((await response.json()).message).toBe(message);
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
