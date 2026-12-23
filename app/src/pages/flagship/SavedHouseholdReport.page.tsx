@@ -68,7 +68,7 @@ import { householdReproductions } from '@/libs/flagship/householdReproductions';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
-import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
+import { householdFromV2Item, storedPersonNames } from '@/models/household/v2DocumentCodec';
 import type { RootState } from '@/store';
 import type { MetadataState } from '@/types/metadata';
 
@@ -621,7 +621,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   // The Python tab: a block for each side, which sets its policy and
   // dynamic once they are read; until then each block says why it has no
   // code, and a failed read offers Try again.
-  const pythonCode = opened?.run && opened.household && report.data && (
+  const pythonCode = opened?.run && opened.household && report.data && stored.data && (
     <Stack style={{ gap: spacing.md }}>
       {sideValues.status === 'error' && (
         <ErrorState
@@ -641,6 +641,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
             household: opened.household,
             sides: sideValues,
             hasReform: !!report.data.reform_simulation,
+            personOrder: storedPersonNames(stored.data.household_data),
           })}
           offerDataFrame
         />

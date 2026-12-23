@@ -24,10 +24,12 @@ export function versionsOf(provenance: HouseholdCalculationProvenance, countryId
  * The Python code blocks of an API v2 household report's run: one for the
  * baseline and, when the report has a reform, one for the reform. Each has
  * the household the run calculated, its side's SPM settings and receipt and
- * the versions the run recorded (`run.provenance`), and, once the side
- * values are read (`useV2ReportSideValues`), its side's policy and dynamic.
- * Until then, or when they could not be read, its policy is null, so the
- * block gives its reason in place of code.
+ * the versions the run recorded (`run.provenance`), the order the stored
+ * household lists its people in (`personOrder`), which is the order the
+ * simulation service took them in, and, once the side values are read
+ * (`useV2ReportSideValues`), its side's policy and dynamic. Until then, or
+ * when they could not be read, its policy is null, so the block gives its
+ * reason in place of code.
  */
 export function householdReproductions({
   countryId,
@@ -35,13 +37,14 @@ export function householdReproductions({
   household,
   sides,
   hasReform,
+  personOrder,
 }: {
   countryId: string;
   run: FlagshipHouseholdRun;
   household: Household;
   sides: V2ReportSideValues;
   hasReform: boolean;
-  personOrder?: readonly string[];
+  personOrder: readonly string[];
 }): HouseholdReproduction[] {
   const roles: HouseholdReproduction['role'][] = hasReform ? ['baseline', 'reform'] : ['baseline'];
   return roles.map((role) => {
@@ -55,6 +58,7 @@ export function householdReproductions({
       ...(provenance.spmConfig ? { spmConfig: provenance.spmConfig } : {}),
       ...(provenance.spmProvenance ? { spmProvenance: provenance.spmProvenance } : {}),
       ...versionsOf(provenance, countryId),
+      personOrder,
     };
   });
 }

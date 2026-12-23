@@ -3,6 +3,7 @@ import type { HouseholdScalar } from '@/models/household/appTypes';
 import {
   addVariationAxesToPythonPackageHouseholdData,
   cleanPythonPackageHouseholdNullValuesForYear,
+  getPythonPackageVariationPersonKey,
 } from '@/models/household/pythonPackageCodec';
 import type {
   PythonPackageHouseholdData,
@@ -166,9 +167,20 @@ type HouseholdCalculationPlan =
 const unavailable = (reason: string): HouseholdCalculationPlan => ({ arguments: null, reason });
 
 /**
+ * Inputs the simulation service removes from a household before it
+ * calculates (its `DEPRECATED_VARIABLES`): the country models no longer
+ * have them, and `calculate_household` refuses names its model lacks.
+ */
+const INPUTS_THE_SERVICE_REMOVES = new Set([
+  'medical_out_of_pocket_expenses',
+  'uc_has_limited_capability_for_work',
+]);
+
+/**
  * An entity's inputs for the year: each variable's value in it, with the
- * values left out that are none. Null when the entity holds a value for
- * another period, which `calculate_household` can't take.
+ * values left out that are none and the inputs the simulation service
+ * removes. Null when the entity holds a value for another period, which
+ * `calculate_household` can't take.
  */
 function inputsForYear(
   entity: Readonly<Record<string, unknown>>,
@@ -176,7 +188,11 @@ function inputsForYear(
 ): Record<string, HouseholdScalar> | null {
   const inputs: Record<string, HouseholdScalar> = {};
   for (const [variable, values] of Object.entries(entity)) {
-    if (variable === 'members' || values === undefined) {
+    if (
+      variable === 'members' ||
+      values === undefined ||
+      INPUTS_THE_SERVICE_REMOVES.has(variable)
+    ) {
       continue;
     }
     if (values === null || typeof values !== 'object' || Array.isArray(values)) {
@@ -197,8 +213,11 @@ function inputsForYear(
 
 /**
  * A stored household situation as the arguments of .py's
- * `calculate_household` at the run's release: `people` in the situation's
- * order, each with their inputs for the year; each kind of group as one
+ * `calculate_household` at the run's release, calculating what the
+ * simulation service calculates: `people` in the situation's order (the
+ * order the calculation took them in, `buildHouseholdSituation`), each with
+ * their inputs for the year, without values that are none or inputs the
+ * service removes; groups no one belongs to left out; each kind of group as one
  * mapping of inputs when one group holds everyone (left out when it sets
  * nothing, which is the same to .py), else as a list of groups, each naming
  * its `members` by their index into `people`; and the situation's `axes`.
@@ -264,6 +283,10 @@ export function householdCalculationArguments({
     const kindGroups: HouseholdCalculationGroup[] = [];
     for (const [name, group] of stored) {
       const memberNames = Array.isArray(group.members) ? (group.members as string[]) : [];
+      // A group no one belongs to changes no one's result, and .py refuses it.
+      if (!memberNames.length) {
+        continue;
+      }
       const members = memberNames.map((member) => personNames.indexOf(member));
       if (members.includes(-1)) {
         return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.UNKNOWN_MEMBER(kind.name));
@@ -304,18 +327,60 @@ export function householdCalculationArguments({
   };
 }
 
+/**
+ * The situation with its people in `personOrder`, the order the
+ * calculation took them in; anyone it doesn't name follows, in the
+ * situation's own order.
+ */
+function inPersonOrder(
+  situation: PythonPackageHouseholdSituation,
+  personOrder: readonly string[] | undefined
+): PythonPackageHouseholdSituation {
+  if (!personOrder) {
+    return situation;
+  }
+  const names = Object.keys(situation.people);
+  const placeOf = (name: string) => {
+    const place = personOrder.indexOf(name);
+    return place === -1 ? personOrder.length + names.indexOf(name) : place;
+  };
+  const ordered = [...names].sort((first, second) => placeOf(first) - placeOf(second));
+  return {
+    ...situation,
+    people: Object.fromEntries(ordered.map((name) => [name, situation.people[name]])),
+  };
+}
+
+/**
+ * The household's situation for the year, its people in the order its
+ * calculation took them in, with the earning variation's axis when there
+ * is one. The axis varies "you", else the first person, as the page's
+ * variation does, and names them by their place among the people when
+ * they aren't first (.py varies the first person of an axis without one).
+ */
 function buildHouseholdSituation(
   household: Household,
   year: number,
-  earningVariation: boolean
+  earningVariation: boolean,
+  personOrder: readonly string[] | undefined
 ): PythonPackageHouseholdSituation {
-  const situation = cleanPythonPackageHouseholdNullValuesForYear(household.toPythonPackage(), year);
-
-  if (earningVariation && Object.keys(situation.people).length > 0) {
-    return addVariationAxesToPythonPackageHouseholdData(situation, String(year));
+  const situation = inPersonOrder(
+    cleanPythonPackageHouseholdNullValuesForYear(household.toPythonPackage(), year),
+    personOrder
+  );
+  const names = Object.keys(situation.people);
+  if (!earningVariation || names.length === 0) {
+    return situation;
   }
-
-  return situation;
+  const varied = addVariationAxesToPythonPackageHouseholdData(situation, String(year));
+  const place = names.indexOf(getPythonPackageVariationPersonKey(situation));
+  if (place <= 0) {
+    return varied;
+  }
+  return {
+    ...varied,
+    axes: varied.axes.map((group) => group.map((axis) => ({ ...axis, index: place }))),
+  };
 }
 
 /**
@@ -381,7 +446,12 @@ function householdReproductionPlan(
   }
   const plan = householdCalculationArguments({
     countryId,
-    situation: buildHouseholdSituation(reproduction.household, year, earningVariation),
+    situation: buildHouseholdSituation(
+      reproduction.household,
+      year,
+      earningVariation,
+      reproduction.personOrder
+    ),
     year,
     policyengineVersion: reproduction.policyengineVersion,
   });
