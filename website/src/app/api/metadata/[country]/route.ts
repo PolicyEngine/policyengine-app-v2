@@ -24,7 +24,7 @@ import {
   countryVersions,
 } from "@/lib/dashboardApi/operations";
 import { refusedApiV2Answer } from "@/lib/dashboardApi/refusedApiV2Answer";
-import { answerIdsOf } from "@/lib/publicApi/apiV2AnswerIds";
+import { REQUEST_ID_HEADER, answerIdsOf } from "@/lib/publicApi/apiV2AnswerIds";
 import { websitePublicApi } from "@/lib/publicApi/forwarder";
 
 export const runtime = "nodejs";
@@ -166,6 +166,16 @@ export function OPTIONS(request: Request): Response {
   return dashboardApiPreflight(request);
 }
 
+// Without this, Next.js answers HEAD with GET's handler, and the website's rate
+// limit for /api/metadata/ counts only GET requests: a HEAD request would reach
+// API v2 without a limit. No dashboard needs HEAD.
+export function HEAD(): Response {
+  return new Response(null, {
+    status: 405,
+    headers: { Allow: "GET, OPTIONS", "Cache-Control": "no-store" },
+  });
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ country: string }> },
@@ -209,6 +219,10 @@ export async function GET(
     const headers = new Headers(corsHeaders);
     headers.set("Content-Type", "application/json");
     headers.set("Cache-Control", METADATA_CACHE_CONTROL);
+    const { requestId } = answerIdsOf(answer.response);
+    if (requestId !== null) {
+      headers.set(REQUEST_ID_HEADER, requestId);
+    }
     return new Response(
       JSON.stringify({ status: "ok", message: null, result: versions }),
       { status: 200, headers },
