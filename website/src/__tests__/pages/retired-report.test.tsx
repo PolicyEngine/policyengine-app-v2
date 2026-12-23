@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import RetiredReportPage from "../../app/[countryId]/retired-report/page";
+import RetiredReportPage, {
+  metadata,
+} from "../../app/[countryId]/retired-report/page";
 
 async function renderPage(countryId: string) {
   render(await RetiredReportPage({ params: Promise.resolve({ countryId }) }));
@@ -11,12 +13,12 @@ describe("RetiredReportPage", () => {
     ["us", "Open the US calculator", "https://app.policyengine.org/us"],
     ["uk", "Open the UK calculator", "https://app.policyengine.org/uk"],
   ])(
-    "given %s then it says the report is gone and links to that country's calculator",
+    "given %s then it says the old link no longer works and links to that country's calculator",
     async (countryId, linkName, calculatorUrl) => {
       await renderPage(countryId);
 
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-        "This older report is no longer available",
+        "This older link no longer works",
       );
       expect(screen.getByRole("link", { name: linkName })).toHaveAttribute(
         "href",
@@ -30,5 +32,10 @@ describe("RetiredReportPage", () => {
 
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  test("given its metadata then it has its own description and stays out of search engines", () => {
+    expect(metadata.description).toContain("earlier version of PolicyEngine");
+    expect(metadata.robots).toEqual({ index: false });
   });
 });

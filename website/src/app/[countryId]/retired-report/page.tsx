@@ -5,13 +5,16 @@ import { Button } from "@/components/ui";
 import { isCalculatorCountry } from "@/lib/countries";
 import { getMainAppHref } from "@/lib/toolsMenu";
 
-const TITLE = "This older report is no longer available";
+const TITLE = "This older link no longer works";
 
 export const metadata: Metadata = {
   title: TITLE,
+  description:
+    "Links to an earlier version of PolicyEngine no longer work, and its reports are no longer available.",
+  robots: { index: false },
 };
 
-/** Where links to the legacy app's reports land (lib/legacyRedirect.ts). */
+/** Where the legacy app's policy and household links land (lib/legacyRedirect.ts). */
 export default async function RetiredReportPage({
   params,
 }: {
@@ -23,7 +26,7 @@ export default async function RetiredReportPage({
     <>
       <HeroSection
         title={TITLE}
-        description="It was made with an earlier version of PolicyEngine."
+        description="It pointed to an earlier version of PolicyEngine, whose reports are no longer available."
       />
       {isCalculatorCountry(countryId) && (
         <ContentSection>
