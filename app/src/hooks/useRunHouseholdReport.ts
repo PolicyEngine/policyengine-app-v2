@@ -2,6 +2,12 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { reportLink } from '@/api/flagshipReportStore';
+import {
+  SavedHouseholdUnavailableError,
+  type SavedHousehold,
+  type SavedHouseholdStore,
+} from '@/api/savedHouseholdStore';
+import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { saveV2HouseholdReport, submitV2HouseholdReport } from '@/api/v2HouseholdReports';
 import { storeV2Household } from '@/api/v2Households';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -57,6 +63,29 @@ class NoDraftHouseholdError extends Error {
 }
 
 /**
+ * The saved household the draft names, or null when it no longer opens:
+ * deleted since (`get` answers null), saved before households moved to
+ * API v2 (SavedHouseholdUnavailableError), or kept only in a browser
+ * (BrowserOnlyIdError). The run then saves the household as a new one.
+ * Any other failure, such as API v2 being unavailable, fails the run, so
+ * that trying again does not leave the reader with two copies of an
+ * unchanged household.
+ */
+async function savedHouseholdIfOpens(
+  store: SavedHouseholdStore,
+  savedHouseholdId: string
+): Promise<SavedHousehold | null> {
+  try {
+    return await store.get(savedHouseholdId);
+  } catch (error) {
+    if (error instanceof SavedHouseholdUnavailableError || error instanceof BrowserOnlyIdError) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
  * Runs a household report from Build on API v2's routes, and opens it.
  *
  * The draft's household is sent as every app v3 household is sent
@@ -99,14 +128,9 @@ export function useRunHouseholdReport() {
     }
     const savedHouseholdId = draft.population.savedHouseholdId;
     if (savedHouseholdId) {
-      try {
-        const saved = await store.get(savedHouseholdId);
-        if (saved && haveSameStoredContent(sent, saved.household)) {
-          return saved.householdId;
-        }
-      } catch {
-        // A saved household that cannot be read (deleted since, say): the
-        // household is saved as a new one.
+      const saved = await savedHouseholdIfOpens(store, savedHouseholdId);
+      if (saved && haveSameStoredContent(sent, saved.household)) {
+        return saved.householdId;
       }
     }
     const saved = await store.save({

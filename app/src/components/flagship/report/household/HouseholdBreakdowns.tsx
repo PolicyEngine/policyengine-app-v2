@@ -233,8 +233,7 @@ function V2HouseholdVariationKeeper({ source }: { source: HouseholdVariationSour
  * one; and while its caller renders it, the run carries on with neither
  * output open. The Household tab's card starts it once the household is
  * stored (on API v2, once its household report is created) and keeps it
- * while another household or tab is open; the standalone household report starts it when either output
- * first opens and keeps it while that result shows. It shows nothing. The
+ * while another household or tab is open. It shows nothing. The
  * variation is calculated on the API the report's policies are on, as
  * ReportCalculationRoutesContext says: API v1 for an API v1 report, API
  * v2 for an API v2 report.

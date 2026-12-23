@@ -44,19 +44,28 @@ import {
   PICKED_FAMILY,
 } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
 
+/** Whether the session has accounts: yes unless a test says otherwise. */
+const mockSession = vi.hoisted(() => ({ accounts: true }));
+
 const mockReportStore = { create: vi.fn() };
+const mockBrowserReportStore = { create: vi.fn() };
 vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
-  useV3SavedWork: () => ({
-    account: { client: {}, countryId: 'us' },
-    scope: 'account:auth0|household-run',
-  }),
-  useFlagshipReportStore: () => ({
-    store: mockReportStore,
-    isAccount: true,
-    scope: 'account:auth0|household-run',
-  }),
+  useV3SavedWork: () =>
+    mockSession.accounts
+      ? { account: { client: {}, countryId: 'us' }, scope: 'account:auth0|household-run' }
+      : { account: null, scope: 'browser' },
+  useFlagshipReportStore: () =>
+    mockSession.accounts
+      ? { store: mockReportStore, isAccount: true, scope: 'account:auth0|household-run' }
+      : { store: mockBrowserReportStore, isAccount: false, scope: 'browser' },
   useResolveV2ParameterIds: () => vi.fn(),
+}));
+
+const mockStoreHousehold = vi.fn();
+vi.mock('@/api/v2Households', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2Households')>()),
+  storeV2Household: (...args: unknown[]) => mockStoreHousehold(...args),
 }));
 
 const mockHouseholdStore = { get: vi.fn(), save: vi.fn() };
@@ -115,6 +124,7 @@ function runRequest(draft: DraftReform, dynamicId: string | null = null) {
 describe('useRunHouseholdReport', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSession.accounts = true;
     localStorage.clear();
     clearDraftReform();
     mockHouseholdStore.save.mockResolvedValue(NEW_SAVED_HOUSEHOLD);
@@ -257,6 +267,32 @@ describe('useRunHouseholdReport', () => {
     expect(push).not.toHaveBeenCalled();
     expect(result.current.error).toBe('Could not start the report. Try again.');
     expect(getDraftReform()?.population.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
+  });
+
+  test('given no accounts then the household is only stored, and the report is kept in this browser', async () => {
+    // Given
+    mockSession.accounts = false;
+    mockStoreHousehold.mockResolvedValue({ id: NEW_STORED_HOUSEHOLD_ID });
+    setDraftHousehold('us', {
+      household: NEW_DRAFT_HOUSEHOLD.toJSON(),
+      name: DRAFT_HOUSEHOLD_NAME,
+    });
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const push = vi.fn();
+    const { result } = renderRun(push);
+
+    // When
+    await act(() => result.current.run(runRequest(runDraft())));
+
+    // Then
+    expect(mockStoreHousehold).toHaveBeenCalledTimes(1);
+    expect(mockHouseholdStore.save).not.toHaveBeenCalled();
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ householdId: NEW_STORED_HOUSEHOLD_ID })
+    );
+    expect(mockSaveReport).toHaveBeenCalledWith(mockBrowserReportStore, expect.anything());
+    expect(push).toHaveBeenCalledWith(SAVED_USER_REPORT_PATH);
+    expect(getDraftReform()?.population.savedHouseholdId).toBeUndefined();
   });
 
   test('given a dynamic then both sides of the household report run with it', async () => {

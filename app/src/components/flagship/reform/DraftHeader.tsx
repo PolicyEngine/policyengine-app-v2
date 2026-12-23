@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { IconCalendarEvent, IconChartBar, IconChevronDown, IconPencil } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useSelector } from 'react-redux';
+import { shallowEqual, useSelector } from 'react-redux';
 import { ReformNotFoundError } from '@/api/reformStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { isV2ApiError } from '@/api/v2UserClient';
@@ -356,11 +356,25 @@ export function DraftRunBar({
   const phone = useMediaQuery(PHONE_QUERY);
   const runReport = useRunFlagshipReport();
   const runHouseholdReport = useRunHouseholdReport();
+  // Whether the run last started here was a household report's; none yet.
+  const [lastRunOnHousehold, setLastRunOnHousehold] = useState<boolean | null>(null);
   const variables = useV3Variables();
   const reformStore = useReformStore();
   const saveDynamics = useSaveDynamics();
-  const metadata = useSelector((state: RootState) => state.metadata);
-  const parameters = metadata.parameters;
+  const parameters = useSelector((state: RootState) => state.metadata.parameters);
+  // What the household builder's check reads of the model: whether its
+  // information has loaded, and its SPM thresholds. Picked, so the bar
+  // doesn't draw again on every other change to the model's metadata.
+  const spmMetadata = useSelector(
+    (state: RootState) => ({
+      currentCountry: state.metadata.currentCountry,
+      loading: state.metadata.loading,
+      error: state.metadata.error,
+      version: state.metadata.version,
+      spm: state.metadata.spm,
+    }),
+    shallowEqual
+  );
   const catalogMissingNames = useSelector(
     (state: RootState) => state.metadata.v2MissingParameterNames
   );
@@ -638,7 +652,15 @@ export function DraftRunBar({
   const saveError = saveMutation.error ?? saveAndRunMutation.error;
   const starting =
     saveAndRunMutation.isPending || runReport.isRunning || runHouseholdReport.isRunning;
-  const runError = runReport.error ?? runHouseholdReport.error;
+  // Each kind of run keeps its own error: the bar shows the one of the
+  // kind it last started, so an earlier failure of the other kind doesn't
+  // show over it.
+  const runError =
+    lastRunOnHousehold === null
+      ? null
+      : lastRunOnHousehold
+        ? runHouseholdReport.error
+        : runReport.error;
   // Why the household cannot run yet, as the household builder checks it;
   // a household outside the report's year says so in its own section.
   const householdValidation = useMemo(
@@ -648,10 +670,10 @@ export function DraftRunBar({
             household,
             draft.countryId,
             String(year),
-            metadata
+            spmMetadata
           )
         : null,
-    [household, draft.countryId, year, metadata]
+    [household, draft.countryId, year, spmMetadata]
   );
   const householdNotReady = forHousehold && (!householdRunnable || !householdValidation?.isValid);
   // A draft kept across a model update can change a parameter the model
@@ -780,6 +802,7 @@ export function DraftRunBar({
                 provisionCount: adjusted.length,
                 baseline: baseline.forRun ? 'saved_reform' : 'current_law',
               });
+              setLastRunOnHousehold(forHousehold);
               saveAndRunMutation.mutate({
                 runDraft: structuredClone(draft),
                 runBaseline: baseline.forRun,

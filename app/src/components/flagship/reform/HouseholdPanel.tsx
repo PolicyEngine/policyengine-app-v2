@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { IconHome } from '@tabler/icons-react';
+import type { SavedHousehold } from '@/api/savedHouseholdStore';
 import CopyHouseholdIntoYearDialog from '@/components/flagship/household/CopyHouseholdIntoYearDialog';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import HouseholdNameInput from '@/components/flagship/household/HouseholdNameInput';
@@ -79,16 +80,23 @@ function HouseholdSection({ draft }: { draft: DraftReform }) {
   const year = String(draftYear(draft));
   const population = draft.population;
   const household = useMemo(() => draftHousehold(draft), [draft]);
-  const { savedHouseholds } = useSavedHouseholds();
   const [picking, setPicking] = useState(false);
   // Each pick asks again, even of the saved household already in the draft.
   const [picks, setPicks] = useState(0);
-  // The household and year the reader declined to copy (Cancel): the
-  // section asks again once either changes, or from "Ask again".
+  // Whether the reader declined to copy the household (Cancel), and why
+  // the household editor refused a copy. Both hold for one household in
+  // one report year: the section asks again whenever the draft, its saved
+  // household, the report's year or the pick changes, even back to a year
+  // asked about before, and from "Ask again".
   const askKey = [draft.startedAt, population.savedHouseholdId ?? '', year, picks].join('|');
-  const [declinedKey, setDeclinedKey] = useState<string | null>(null);
-  // A copy the household editor refused, with its reason.
-  const [copyFailure, setCopyFailure] = useState<{ key: string; message: string } | null>(null);
+  const [declined, setDeclined] = useState(false);
+  const [copyFailure, setCopyFailure] = useState<string | null>(null);
+  const [askedFor, setAskedFor] = useState(askKey);
+  if (askedFor !== askKey) {
+    setAskedFor(askKey);
+    setDeclined(false);
+    setCopyFailure(null);
+  }
 
   if (!household) {
     return null;
@@ -97,8 +105,7 @@ function HouseholdSection({ draft }: { draft: DraftReform }) {
   const inYear = householdMatchesReportYear(household, year);
   const setUpYear = householdSetUpYear(household);
   const refusal = inYear ? null : householdCopyRefusal(household, year);
-  const failure = copyFailure?.key === askKey ? copyFailure.message : null;
-  const declined = declinedKey === askKey;
+  const failure = copyFailure;
   const asking = !inYear && !refusal && !failure && !declined;
   // Until it is copied, the builder edits the household in its own year,
   // so an edit adds no second year.
@@ -112,11 +119,7 @@ function HouseholdSection({ draft }: { draft: DraftReform }) {
       scope: 'household',
       householdName: next === UNTITLED_HOUSEHOLD ? '' : next,
     });
-  const pick = (picked: PickedSavedHousehold) => {
-    const saved = savedHouseholds.find((listed) => listed.id === picked.id);
-    if (!saved || saved.unavailable) {
-      return;
-    }
+  const pick = (saved: SavedHousehold) => {
     setPicking(false);
     setPicks((count) => count + 1);
     setDraftHousehold(countryId, {
@@ -133,10 +136,7 @@ function HouseholdSection({ draft }: { draft: DraftReform }) {
         savedHouseholdId: population.savedHouseholdId,
       });
     } catch (error) {
-      setCopyFailure({
-        key: askKey,
-        message: error instanceof Error ? error.message : String(error),
-      });
+      setCopyFailure(error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -166,11 +166,10 @@ function HouseholdSection({ draft }: { draft: DraftReform }) {
       </header>
 
       {picking && (
-        <SavedHouseholdChoice
-          Picker={SavedHouseholdPicker}
+        <SavedHouseholdPick
           countryId={countryId as AssociationCountryId}
           year={year}
-          onSelect={pick}
+          onPick={pick}
           onClose={() => setPicking(false)}
         />
       )}
@@ -185,7 +184,7 @@ function HouseholdSection({ draft }: { draft: DraftReform }) {
           <Text style={SMALL_TEXT}>
             {`This household is set up for ${setUpYear ?? 'another year'}. Copy it into ${year} to run the report.`}
           </Text>
-          <Button size="sm" variant="ghost" onClick={() => setDeclinedKey(null)}>
+          <Button size="sm" variant="ghost" onClick={() => setDeclined(false)}>
             Ask again
           </Button>
         </div>
@@ -207,9 +206,43 @@ function HouseholdSection({ draft }: { draft: DraftReform }) {
           householdYear={setUpYear ?? 'another year'}
           reportYear={year}
           onConfirm={copy}
-          onCancel={() => setDeclinedKey(askKey)}
+          onCancel={() => setDeclined(true)}
         />
       )}
     </section>
+  );
+}
+
+/**
+ * "Add a saved household", open: the session's saved households, read
+ * only while it is open. The picker hands on which one was chosen; the
+ * section takes its household from the list.
+ */
+function SavedHouseholdPick({
+  countryId,
+  year,
+  onPick,
+  onClose,
+}: {
+  countryId: AssociationCountryId;
+  year: string;
+  onPick: (saved: SavedHousehold) => void;
+  onClose: () => void;
+}) {
+  const { savedHouseholds } = useSavedHouseholds();
+  const choose = (picked: PickedSavedHousehold) => {
+    const saved = savedHouseholds.find((listed) => listed.id === picked.id);
+    if (saved && !saved.unavailable) {
+      onPick(saved);
+    }
+  };
+  return (
+    <SavedHouseholdChoice
+      Picker={SavedHouseholdPicker}
+      countryId={countryId}
+      year={year}
+      onSelect={choose}
+      onClose={onClose}
+    />
   );
 }
