@@ -317,6 +317,43 @@ describe("publishedReportItems", () => {
     expect(logged()).toEqual([expect.stringContaining(postAddress)]);
   });
 
+  test.each<[string, () => string]>([
+    [
+      "a research post's address with a date in front",
+      () => `2025-01-01-${getPostsSorted()[0].slug}`,
+    ],
+    [
+      "an address the website redirects to another page",
+      () => "obbba-household-explorer",
+    ],
+  ])(
+    "given a card at %s then it has no item, and the log names it",
+    (_label, address) => {
+      // When
+      const items = publishedReportItems([
+        publishedReportCard({ slug: address() }),
+        UK_CARD,
+      ]);
+
+      // Then
+      expect(items.map((item) => item.slug)).toEqual([UK_CARD.slug]);
+      expect(logged()).toEqual([expect.stringContaining(address())]);
+    },
+  );
+
+  test("given a UK card at an address the website redirects only under /us/ then it has an item", () => {
+    // When
+    const items = publishedReportItems([
+      { ...UK_CARD, slug: "obbba-household-explorer" },
+    ]);
+
+    // Then
+    expect(items.map((item) => item.href)).toEqual([
+      "/uk/research/obbba-household-explorer",
+    ]);
+    expect(logged()).toEqual([]);
+  });
+
   test("given a card without a title then it has no item, and the log names it", () => {
     // When
     const items = publishedReportItems([publishedReportCard({ title: null })]);
