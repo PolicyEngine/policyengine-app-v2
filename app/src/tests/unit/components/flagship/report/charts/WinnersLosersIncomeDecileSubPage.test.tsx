@@ -1,10 +1,11 @@
 import React from 'react';
 import { render, screen } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { ColumnWidthContext } from '@/components/article/columnWidth';
 import WinnersLosersIncomeDecileSubPage, {
   WinnersLosersTooltip,
 } from '@/components/flagship/report/charts/WinnersLosersIncomeDecileSubPage';
-import { ColumnWidthContext } from '@/contexts/ColumnWidthContext';
+import { columnOfWidth } from '@/tests/fixtures/components/article/columnWidthMocks';
 import { REPORT_4332_OUTPUT } from '@/tests/fixtures/components/flagship/report/charts/reportChartMocks';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 import { downloadChartAsSvg } from '@/utils/chartUtils';
@@ -190,7 +191,7 @@ describe('WinnersLosersIncomeDecileSubPage on a phone', () => {
 
     // When
     render(
-      <ColumnWidthContext.Provider value={516}>
+      <ColumnWidthContext.Provider value={columnOfWidth(516)}>
         <WinnersLosersIncomeDecileSubPage output={REPORT_4332_OUTPUT} />
       </ColumnWidthContext.Provider>
     );

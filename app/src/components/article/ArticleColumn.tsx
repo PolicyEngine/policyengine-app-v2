@@ -1,8 +1,12 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ColumnWidthContext } from '@/contexts/ColumnWidthContext';
-import { cn } from '@/lib/utils';
+import { ColumnWidthContext, createColumnWidthStore, type ColumnWidthReader } from './columnWidth';
+
+/** A reader of the store that is a new object, so that providing it draws its readers again. */
+function readerOf({ getWidth, subscribe }: ColumnWidthReader): ColumnWidthReader {
+  return { getWidth, subscribe };
+}
 
 /**
  * Draws a page in the layout its own column's width calls for, instead of the
@@ -11,10 +15,10 @@ import { cn } from '@/lib/utils';
  * the window beside it.
  *
  * Put it around the box the page scrolls in, so that its width counts that
- * box's scrollbar, as a window's width counts the window's. Script reads the width through
- * ColumnWidthContext; CSS through the container named `article`, with classes
- * such as `tw:@max-[48rem]/article:flex-col`. Until the browser has laid the
- * column out, it has no width and the window's width decides.
+ * box's scrollbar, as a window's width counts the window's. Script reads the
+ * width through ColumnWidthContext; CSS through the container named `article`,
+ * with classes such as `tw:@max-[48rem]/article:flex-col`. Until the browser
+ * has laid the column out, it has no width and the window's width decides.
  */
 export function ArticleColumn({
   children,
@@ -24,9 +28,9 @@ export function ArticleColumn({
   className?: string;
 }) {
   const column = useRef<HTMLDivElement>(null);
-  const [columnWidth, setColumnWidth] = useState<number | null>(null);
+  const [widthStore] = useState(createColumnWidthStore);
+  const [columnReader, setColumnReader] = useState(() => readerOf(widthStore));
 
-  // Measured before the browser paints, so the page never shows the window's layout first.
   useLayoutEffect(() => {
     const element = column.current;
     if (!element) {
@@ -34,17 +38,25 @@ export function ArticleColumn({
     }
     const readColumnWidth = () => {
       const { width } = element.getBoundingClientRect();
-      setColumnWidth(width > 0 ? width : null);
+      widthStore.setWidth(width > 0 ? width : null);
     };
+    // The first width is read here, before the browser paints, and the context
+    // is given a new reader of it, so that what was drawn before the column had
+    // a width (in the window's layout) is drawn again before the first paint.
+    // Later widths reach only the components whose answer changes.
     readColumnWidth();
+    setColumnReader(readerOf(widthStore));
     const observer = new ResizeObserver(readColumnWidth);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [widthStore]);
 
   return (
-    <div ref={column} className={cn('tw:@container/article', className)}>
-      <ColumnWidthContext.Provider value={columnWidth}>{children}</ColumnWidthContext.Provider>
+    <div
+      ref={column}
+      className={className ? `tw:@container/article ${className}` : 'tw:@container/article'}
+    >
+      <ColumnWidthContext.Provider value={columnReader}>{children}</ColumnWidthContext.Provider>
     </div>
   );
 }

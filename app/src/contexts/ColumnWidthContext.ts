@@ -1,31 +1,30 @@
 'use client';
 
-import { createContext, useContext } from 'react';
+import { useColumnWidthReading } from '@/components/article/columnWidth';
 import { MOBILE_BREAKPOINT_QUERY } from '@/hooks/useChartDimensions';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { PHONE_QUERY } from '@/libs/flagship/viewport';
 
-/**
- * The width in pixels of the column a page is drawn in, scrollbar included,
- * where the column can be narrower than the window: the publish page's
- * preview, beside its settings (ArticleColumn measures it). Null everywhere
- * else, and before the browser has laid the column out, where the window's
- * width decides. A page's layouts that change by width in script read it
- * through `useLayoutWidthAtMost`; those that change in CSS follow the column
- * through classes such as `tw:@max-[48rem]/article:flex-col` beside their
- * window's `tw:max-sm:flex-col`.
+/*
+ * The app's layouts that change by width in script read the width of the
+ * column a page is drawn in through these hooks, where the column can be
+ * narrower than the window: the publish page's preview, beside its settings.
+ * The column and its context are in `components/article/columnWidth`, which the
+ * website compiles too. Layouts that change in CSS follow the column through
+ * classes such as `tw:@max-[48rem]/article:flex-col` beside their window's
+ * `tw:max-sm:flex-col`.
  */
-export const ColumnWidthContext = createContext<number | null>(null);
 
 /**
  * Whether the page is drawn at most `maxWidth` pixels wide: its column, where
  * ArticleColumn has measured one, otherwise the window, by `windowQuery`, a
- * media query for the same width.
+ * media query for the same width. A component that calls it draws again only
+ * when the answer changes.
  */
 export function useLayoutWidthAtMost(maxWidth: number, windowQuery: string): boolean {
-  const columnWidth = useContext(ColumnWidthContext);
+  const columnIsAtMost = useColumnWidthReading((columnWidth) => columnWidth <= maxWidth);
   const windowMatches = useMediaQuery(windowQuery);
-  return columnWidth === null ? windowMatches : columnWidth <= maxWidth;
+  return columnIsAtMost ?? windowMatches;
 }
 
 /** The widest window PHONE_QUERY matches, in pixels. */

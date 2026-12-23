@@ -1,9 +1,10 @@
 import React from 'react';
 import { render, screen } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { ColumnWidthContext } from '@/components/article/columnWidth';
 import BudgetaryImpactSubPage from '@/components/flagship/report/charts/BudgetaryImpactSubPage';
-import { ColumnWidthContext } from '@/contexts/ColumnWidthContext';
 import { colors } from '@/designTokens';
+import { columnOfWidth } from '@/tests/fixtures/components/article/columnWidthMocks';
 import {
   REPORT_4332_BUDGET_LABELS,
   REPORT_4332_OUTPUT,
@@ -135,7 +136,9 @@ describe('BudgetaryImpactSubPage (report)', () => {
       mockScreenWidth(SCREEN_WIDTHS.DESKTOP);
 
       const { container } = render(
-        <ColumnWidthContext.Provider value={columnWidth}>
+        <ColumnWidthContext.Provider
+          value={columnWidth === null ? null : columnOfWidth(columnWidth)}
+        >
           <BudgetaryImpactSubPage output={REPORT_4332_OUTPUT} fillHeight />
         </ColumnWidthContext.Provider>
       );

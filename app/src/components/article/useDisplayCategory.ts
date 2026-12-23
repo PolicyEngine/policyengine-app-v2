@@ -1,8 +1,8 @@
 'use client';
 
-import { useContext, useEffect, useState } from 'react';
-import { ColumnWidthContext } from '@/contexts/ColumnWidthContext';
+import { useEffect, useState } from 'react';
 import { blogBreakpoints } from './articleStyles';
+import { useColumnWidthReading } from './columnWidth';
 
 export type DisplayCategory = 'mobile' | 'tablet' | 'desktop';
 
@@ -47,14 +47,15 @@ function useMediaQueryAfterMount(query: string): boolean {
  * Returns the current display category: the column's width's, inside an
  * `ArticleColumn` that has been laid out (ColumnWidthContext), and otherwise
  * the viewport width's. Defaults to "desktop" during SSR to avoid layout shift.
+ * A component that calls it draws again only when the category changes.
  */
 export function useDisplayCategory(): DisplayCategory {
-  const columnWidth = useContext(ColumnWidthContext);
+  const columnCategory = useColumnWidthReading(displayCategoryForWidth);
   const isMobile = useMediaQueryAfterMount(`(max-width: ${blogBreakpoints.mobile}px)`);
   const isTablet = useMediaQueryAfterMount(`(max-width: ${blogBreakpoints.tablet}px)`);
 
-  if (columnWidth !== null) {
-    return displayCategoryForWidth(columnWidth);
+  if (columnCategory !== null) {
+    return columnCategory;
   }
 
   if (isMobile) {

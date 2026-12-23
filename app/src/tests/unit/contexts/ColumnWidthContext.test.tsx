@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react';
 import { renderHook } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import {
-  ColumnWidthContext,
-  useMobileChartLayout,
-  usePhoneLayout,
-} from '@/contexts/ColumnWidthContext';
+import { ColumnWidthContext } from '@/components/article/columnWidth';
+import { useMobileChartLayout, usePhoneLayout } from '@/contexts/ColumnWidthContext';
+import { columnOfWidth } from '@/tests/fixtures/components/article/columnWidthMocks';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 
 /** Draws a hook's component in a column this wide, as the publish page's preview does. */
 function inColumn(columnWidth: number) {
   return function ColumnOfWidth({ children }: { children: ReactNode }) {
     return (
-      <ColumnWidthContext.Provider value={columnWidth}>{children}</ColumnWidthContext.Provider>
+      <ColumnWidthContext.Provider value={columnOfWidth(columnWidth)}>
+        {children}
+      </ColumnWidthContext.Provider>
     );
   };
 }
