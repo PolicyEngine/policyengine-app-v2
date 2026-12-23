@@ -17,6 +17,7 @@ import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
+import { V2_DYNAMIC_ID, v2DynamicItem } from '@/tests/fixtures/api/savedDynamicMocks';
 import {
   V2_CALCULATION_COUNTRY_PACKAGE_VERSION,
   V2_CALCULATION_POLICYENGINE_VERSION,
@@ -29,6 +30,7 @@ import {
   V2_HOUSEHOLD_RERUN_ID,
   V2_OLDER_HOUSEHOLD_VERSIONS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   storedV2Household,
@@ -75,6 +77,13 @@ const mockRerunReport = vi.fn();
 const mockListRuns = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
 const mockFetchPolicy = vi.fn();
+const mockFetchDynamic = vi.fn();
+/**
+ * Whether the model assumptions' category has loaded, as on API v2's
+ * routes: on API v1's, which these tests use, it is empty, so the
+ * dynamics' section can't name their parameters.
+ */
+let mockModelAssumptionsLoaded = false;
 
 /**
  * App v3 on API v1's routes: V3_API_ROUTES is 'v1', so the parameters the
@@ -128,6 +137,18 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/reformStore')>()),
   fetchV2PolicyItem: (...args: unknown[]) => mockFetchPolicy(...args),
 }));
+vi.mock('@/api/v2Dynamics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2Dynamics')>()),
+  fetchV2DynamicItem: (...args: unknown[]) => mockFetchDynamic(...args),
+}));
+vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>();
+  return {
+    ...original,
+    useV3ModelAssumptions: () =>
+      mockModelAssumptionsLoaded ? loadedUsModelAssumptions() : original.useV3ModelAssumptions(),
+  };
+});
 let mockVariablesStatus: 'ready' | 'loading' | 'error' = 'ready';
 vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
@@ -278,6 +299,8 @@ describe('SavedHouseholdReportPage', () => {
       storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data)
     );
     mockFetchPolicy.mockResolvedValue(reformPolicyItem);
+    mockFetchDynamic.mockResolvedValue(v2DynamicItem());
+    mockModelAssumptionsLoaded = false;
   });
 
   test("given a saved report's link then its report is read at the saved report's current run, and shows under its name", async () => {
@@ -1330,6 +1353,8 @@ describe('SavedHouseholdReportPage', () => {
   describe('page tabs', () => {
     /** The `?tab=` value of the Run history tab. */
     const RUN_HISTORY_TAB = 'runs';
+    /** The `?tab=` value of the Python tab. */
+    const PYTHON_TAB = 'python';
     const SHOWN_RUN_ENTRY = `December 3, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · Shown · Current`;
     const OTHER_RUN_ENTRY = `December 10, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · View`;
 
@@ -1409,14 +1434,93 @@ describe('SavedHouseholdReportPage', () => {
       );
     });
 
-    test('given a report with one run then it has no page tabs, and shows its results under its heading', async () => {
+    test('given a report with one run then once its result shows it has Overview and Python tabs, and no Run history tab', async () => {
       // When
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
       expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
-      expect(screen.queryByRole('tab', { name: 'Run history' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
+      const sections = screen.getByRole('tablist', { name: 'Report sections' });
+      expect(within(sections).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+        'Overview',
+        'Python',
+      ]);
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
+
+    test('given the household still being read then the page has no tabs', async () => {
+      // Given
+      mockFetchStoredHousehold.mockReturnValue(new Promise(() => undefined));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText('Reading the household')).toBeInTheDocument();
+      expect(screen.queryByRole('tablist', { name: 'Report sections' })).not.toBeInTheDocument();
+    });
+
+    test("given the Python tab's address then each side's block calculates the household with .py, the reform with its policy", async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+
+      // Then
+      const reform = await screen.findByRole('region', { name: 'Reform simulation' });
+      await waitFor(() =>
+        expect(reform).toHaveTextContent('reform={**reform_policy, **reform_dynamic},')
+      );
+      expect(reform).toHaveTextContent('result = pe.us.calculate_household(');
+      expect(reform).toHaveTextContent(CTC_AMOUNT);
+      expect(reform).toHaveTextContent(
+        `"policyengine[us]==${V2_CALCULATION_POLICYENGINE_VERSION}" "policyengine-us==${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}"`
+      );
+      const baseline = screen.getByRole('region', { name: 'Baseline simulation' });
+      expect(baseline).toHaveTextContent('result = pe.us.calculate_household(');
+      expect(baseline).not.toHaveTextContent('reform=');
+      expect(screen.getByRole('tab', { name: 'Python' })).toHaveAttribute('aria-selected', 'true');
+    });
+  });
+
+  describe('dynamics', () => {
+    /** The report with a dynamic on each side. */
+    function reportWithDynamics(baselineDynamicId: string, reformDynamicId: string) {
+      const report = householdReportItem();
+      return {
+        ...report,
+        baseline_simulation: { ...report.baseline_simulation!, dynamic_id: baselineDynamicId },
+        reform_simulation: { ...report.reform_simulation!, dynamic_id: reformDynamicId },
+      };
+    }
+
+    test('given a report whose sides have a dynamic then a Model assumptions section follows Policy, listing its values', async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockWaitForReport.mockResolvedValue(reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const table = await screen.findByRole('table', { name: 'Model assumptions' });
+      expect(table).toHaveTextContent('-5%');
+      const policy = screen.getByRole('region', { name: 'Policy' });
+      expect(
+        policy.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(mockFetchDynamic).toHaveBeenCalledWith('us', V2_DYNAMIC_ID);
+    });
+
+    test('given a report with no dynamic then it has no Model assumptions section', async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByRole('region', { name: 'Policy' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Model assumptions' })).not.toBeInTheDocument();
+      expect(mockFetchDynamic).not.toHaveBeenCalled();
     });
   });
 });

@@ -30,6 +30,16 @@ describe('HouseholdReproducibility', () => {
       expect(screen.getByText(EXPECTED_TEXT.PYTHON_LABEL)).toBeInTheDocument();
     });
 
+    test('given valid props then the instructions name the dynamic each block uses', () => {
+      // When
+      render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
+
+      // Then
+      expect(
+        screen.getByText(/household, policy, dynamic, resolved package versions, and SPM settings/)
+      ).toBeInTheDocument();
+    });
+
     test('given valid props then renders Python notebook link', () => {
       // When
       render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
@@ -102,44 +112,33 @@ describe('HouseholdReproducibility', () => {
       ).not.toBeInTheDocument();
     });
 
-    test('given US country then generates US-specific code', () => {
+    test("given US country then calls .py's US household calculation", () => {
       // When
       render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
 
       // Then
       expect(
-        screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.US_HOUSEHOLD_IMPORT))
+        screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.US_HOUSEHOLD_CALL))
       ).toBeInTheDocument();
     });
 
-    test('given UK country then generates UK-specific code', () => {
+    test("given UK country then calls .py's UK household calculation", () => {
       // When
       render(<HouseholdReproducibility {...UK_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
 
       // Then
       expect(
-        screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.UK_HOUSEHOLD_IMPORT))
+        screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.UK_HOUSEHOLD_CALL))
       ).toBeInTheDocument();
     });
 
-    test('given reform policy then includes Reform import in code', () => {
+    test('given reform policy then passes it as the reform, with no Reform import', () => {
       // When
       render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
 
       // Then
-      expect(
-        screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.REFORM_IMPORT))
-      ).toBeInTheDocument();
-    });
-
-    test('given household input then includes simulation setup in code', () => {
-      // When
-      render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
-
-      // Then
-      expect(
-        screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.SIMULATION_CREATE))
-      ).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.SIDE_REFORM))).toBeInTheDocument();
+      expect(screen.queryByText(/from policyengine_core\.reforms import Reform/)).not.toBeInTheDocument();
     });
   });
 
@@ -175,12 +174,14 @@ describe('HouseholdReproducibility', () => {
   });
 
   describe('code generation', () => {
-    test('given household input then includes household data in situation', () => {
+    test("given household input then passes the household's people to the calculation", () => {
       // When
       render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
 
       // Then
-      expect(screen.getByText(/situation =/)).toBeInTheDocument();
+      expect(
+        screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.PEOPLE_ARGUMENT))
+      ).toBeInTheDocument();
       expect(screen.getByText(/employment_income/)).toBeInTheDocument();
     });
 

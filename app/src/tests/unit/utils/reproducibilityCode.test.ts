@@ -2,11 +2,16 @@ import { describe, expect, test, vi } from 'vitest';
 import type { Household } from '@/models/Household';
 import { DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS } from '@/tests/fixtures/components/flagship/report/household/reproducibilityMocks';
 import { TEST_COUNTRIES } from '@/tests/fixtures/constants';
+import {
+  householdWithSeparateClaimant,
+  ROLE_TEST_YEAR,
+} from '@/tests/fixtures/models/builderClaimantRolesMocks';
 import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
 import {
   COMPLEX_HOUSEHOLD,
   CTC_BASE_AMOUNT,
   CTC_PHASE_OUT_JOINT,
+  CTC_REFORM_POLICY,
   ECONOMY_DATASETS,
   ECONOMY_RUN_VERSIONS,
   economyReproduction,
@@ -15,16 +20,21 @@ import {
   EXPECTED_COLAB_LINKS,
   EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS,
   EXPECTED_EXTRA_VARIABLES_ARGUMENT,
+  EXPECTED_HOUSEHOLD_CODE_WITH_DYNAMIC,
   EXPECTED_IMPORTS,
   EXPECTED_STATE_REVENUE_ROWS,
   EXPECTED_UK_BUDGET_ROWS,
   EXPECTED_UK_EXTRA_VARIABLES,
   EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE,
   EXPECTED_US_STATE_ECONOMY_CODE,
+  HOUSEHOLD_RUN_VERSIONS,
   HOUSEHOLD_TAX_TERM,
   HOUSEHOLD_WITH_NULLS,
   INCOME_ELASTICITY,
+  INCOME_ELASTICITY_DYNAMIC,
+  INFINITE_DYNAMIC,
   MULTI_YEAR_HOUSEHOLD,
+  PE_IMPORT,
   PERSON_TAX_TERM,
   POLICY_WITH_INFINITY,
   POLICY_WITH_NEGATIVE_INFINITY,
@@ -49,7 +59,10 @@ import {
   getEconomyReproducibilityCode,
   getEconomyReproductionUnavailableReason,
   getHouseholdReproducibilityCode,
+  getHouseholdReproductionUnavailableReason,
   getSideReformCode,
+  HOUSEHOLD_REPRODUCTION_REASONS,
+  householdCalculationArguments,
   reformDictFromV2Values,
   sanitizeStringToPython,
   usBudgetTaxVariables,
@@ -224,24 +237,23 @@ describe('getHouseholdReproducibilityCode with a pandas DataFrame (issue #1095)'
     expect(code).toContain(
       'variables = ["household_net_income", "household_market_income", "household_tax", "household_benefits"]'
     );
-    expect(code).toContain(
-      `"value": [float(simulation.calculate(variable, ${year}).sum()) for variable in variables],`
-    );
+    expect(code).toContain('"value": [result.household[variable] for variable in variables],');
     expect(code.trimEnd().endsWith('print(df)')).toBe(true);
   });
 
-  test('given an earnings variation then the DataFrame has one row per earnings level, ready to chart', () => {
+  test("given an earnings variation then the DataFrame has one row per earnings level, with the people's earnings added up", () => {
     const code = getHouseholdReproducibilityCode(TEST_COUNTRIES.US, reproduction, year, {
       earningVariation: true,
       includeDataFrame: true,
     }).join('\n');
 
-    expect(code).toContain('axes');
+    expect(code).toContain('    axes=[[{"name": "employment_income", "period": "2024", "min": 0,');
     expect(code).toContain(
-      `"employment_income": simulation.calculate("employment_income", ${year}, map_to="household"),`
+      'employment_income = [sum(levels) for levels in zip(*(person["employment_income"] for person in result.person))]'
     );
+    expect(code).toContain('        "employment_income": employment_income,');
     expect(code).toContain(
-      `"household_net_income": simulation.calculate("household_net_income", ${year}),`
+      '        "household_net_income": result.household["household_net_income"],'
     );
   });
 
@@ -264,11 +276,55 @@ describe('getHouseholdReproducibilityCode household situations', () => {
   ): string {
     return getHouseholdReproducibilityCode(
       countryId,
-      { role: 'reform', household, policy: {}, modelVersion: '8.1.0', ...reproduction },
+      {
+        role: 'reform',
+        household,
+        policy: {},
+        policyengineVersion: HOUSEHOLD_RUN_VERSIONS.POLICYENGINE,
+        modelVersion: HOUSEHOLD_RUN_VERSIONS.US_PACKAGE,
+        ...reproduction,
+      },
       TEST_YEARS.DEFAULT,
       { earningVariation }
     ).join('\n');
   }
+
+  test("given a side with a policy and a dynamic then the block calculates the household with .py, with the side's values as one reform", () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {
+      policy: CTC_REFORM_POLICY,
+      dynamic: INCOME_ELASTICITY_DYNAMIC,
+    });
+
+    expect(code.split('\n')).toEqual(EXPECTED_HOUSEHOLD_CODE_WITH_DYNAMIC);
+  });
+
+  test('given a side with only a dynamic then its policy is an empty dictionary and the dynamic is the reform', () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {
+      dynamic: INCOME_ELASTICITY_DYNAMIC,
+    });
+
+    expect(code).toContain('reform_policy = {}\nreform_dynamic = {\n');
+    expect(code).toContain(`"${INCOME_ELASTICITY}"`);
+    expect(code).toContain('    reform={**reform_policy, **reform_dynamic},');
+  });
+
+  test('given a side with no policy and no dynamic then the code sets neither and passes no reform', () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD);
+
+    expect(code).not.toContain('reform=');
+    expect(code).not.toContain('_policy');
+    expect(code).not.toContain('_dynamic');
+    expect(code).not.toContain(EXPECTED_IMPORTS.REFORM_IMPORT);
+  });
+
+  test('given a dynamic with an infinite value then numpy is imported and the value is np.inf', () => {
+    const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {
+      dynamic: INFINITE_DYNAMIC,
+    });
+
+    expect(code).toContain(EXPECTED_IMPORTS.NUMPY_IMPORT);
+    expect(code).toContain('"2026-01-01.2200-12-31": np.inf');
+  });
 
   test('given SPM settings then reproduction preserves geography and emits Python None without rewriting strings', () => {
     const spmConfig = {
@@ -290,18 +346,21 @@ describe('getHouseholdReproducibilityCode household situations', () => {
       }
     );
     expect(code).toContain(
-      `spm={"geography_kind": "national", "forecast_content_sha256": "${SPM_RECEIPT.forecast_sha256}", "scenario": "test_null_scenario", "as_of": None}`
+      `    spm={"geography_kind": "national", "forecast_content_sha256": "${SPM_RECEIPT.forecast_sha256}", "scenario": "test_null_scenario", "as_of": None},`
     );
     expect(code).not.toContain('"as_of": null');
+    // The SPM unit's results, and the settings and receipt .py used.
+    expect(code).toContain('print(result.spm_unit)');
+    expect(code).toContain('print(result.provenance)');
   });
 
-  test('given US household with empty policy then generates basic simulation code', () => {
+  test('given US household with empty policy then the block calls .py and prints the net income', () => {
     const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD);
-    expect(code).toContain(EXPECTED_IMPORTS.US_HOUSEHOLD);
-    expect(code).toContain('situation =');
-    expect(code).toContain('simulation = Simulation(');
-    expect(code).toContain('situation=situation');
-    expect(code).toContain('simulation.calculate("household_net_income"');
+    expect(code).toContain(PE_IMPORT);
+    expect(code).toContain('result = pe.us.calculate_household(');
+    expect(code).toContain('    year=2024,');
+    expect(code).toContain('print(result.household.household_net_income)');
+    expect(code).not.toContain(EXPECTED_IMPORTS.US_HOUSEHOLD);
     expect(code).not.toContain(EXPECTED_IMPORTS.REFORM_IMPORT);
   });
 
@@ -318,47 +377,56 @@ describe('getHouseholdReproducibilityCode household situations', () => {
     }
   });
 
-  test('given UK household then uses policyengine_uk import', () => {
-    expect(householdCode(TEST_COUNTRIES.UK, UK_SIMPLE_HOUSEHOLD)).toContain(
-      EXPECTED_IMPORTS.UK_HOUSEHOLD
-    );
+  test("given UK household then the block calls .py's UK household calculation", () => {
+    const code = householdCode(TEST_COUNTRIES.UK, UK_SIMPLE_HOUSEHOLD);
+    expect(code).toContain('result = pe.uk.calculate_household(');
+    expect(code).not.toContain(EXPECTED_IMPORTS.UK_HOUSEHOLD);
   });
 
-  test('given household with reform policy then includes reform code', () => {
+  test('given household with reform policy then sets it as the reform', () => {
     const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {
       policy: REFORM_ONLY_POLICY.reform.data,
     });
-    expect(code).toContain(EXPECTED_IMPORTS.REFORM_IMPORT);
-    expect(code).toContain('reform = Reform.from_dict(');
-    expect(code).toContain('reform=reform');
+    expect(code).toContain('reform_policy = {\n  "gov.irs.credits.ctc.amount.base": {');
+    expect(code).toContain('reform_dynamic = {}');
+    expect(code).toContain('    reform={**reform_policy, **reform_dynamic},');
+    expect(code).not.toContain(EXPECTED_IMPORTS.REFORM_IMPORT);
   });
 
   test('given UK policyengine version then installs UK extra before import', () => {
     const code = householdCode(TEST_COUNTRIES.UK, UK_SIMPLE_HOUSEHOLD, {
-      policyengineVersion: '3.4.0',
+      modelVersion: HOUSEHOLD_RUN_VERSIONS.UK_PACKAGE,
     });
-    expect(code).toContain('%pip install "policyengine[uk]==3.4.0"');
-    expect(code.indexOf('policyengine[uk]==3.4.0')).toBeLessThan(
-      code.indexOf(EXPECTED_IMPORTS.UK_HOUSEHOLD)
+    expect(code).toContain(
+      `%pip install "policyengine[uk]==${HOUSEHOLD_RUN_VERSIONS.POLICYENGINE}" "policyengine-uk==${HOUSEHOLD_RUN_VERSIONS.UK_PACKAGE}"`
+    );
+    expect(code.indexOf(`policyengine[uk]==${HOUSEHOLD_RUN_VERSIONS.POLICYENGINE}`)).toBeLessThan(
+      code.indexOf(PE_IMPORT)
     );
   });
 
-  test('given household with earning variation then adds axes', () => {
+  test("given household with earning variation then varies the first adult's earnings with axes, in place of their own", () => {
     const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {}, true);
-    expect(code).toContain('axes');
-    expect(code).toContain('employment_income');
-    expect(code).toContain('count');
-    expect(code).toContain('401');
+    expect(code).toContain(
+      '    axes=[[{"name": "employment_income", "period": "2024", "min": 0, "max": 200000, "count": 401}]],'
+    );
+    expect(code).not.toContain('"employment_income": 55000');
   });
 
-  test('given null requested outputs and other-year inputs then preserves inputs and the original household', () => {
+  test('given inputs for another year then there is no code, its reason, and the household is unchanged', () => {
     const original = MULTI_YEAR_HOUSEHOLD.toJSON();
-    const code = householdCode(TEST_COUNTRIES.US, MULTI_YEAR_HOUSEHOLD);
-    expect(code).toContain('"true-null-person"');
-    expect(code).toContain('"false-household"');
-    expect(code).toContain('"2023": 34');
-    expect(code).toContain('"2023": "06037"');
-    expect(code).not.toContain('"2024": None');
+    const reproduction: HouseholdReproduction = {
+      role: 'reform',
+      household: MULTI_YEAR_HOUSEHOLD,
+      policy: {},
+      policyengineVersion: HOUSEHOLD_RUN_VERSIONS.POLICYENGINE,
+      modelVersion: HOUSEHOLD_RUN_VERSIONS.US_PACKAGE,
+    };
+
+    expect(householdCode(TEST_COUNTRIES.US, MULTI_YEAR_HOUSEHOLD)).toBe('');
+    expect(
+      getHouseholdReproductionUnavailableReason(TEST_COUNTRIES.US, reproduction, TEST_YEARS.DEFAULT)
+    ).toBe(HOUSEHOLD_REPRODUCTION_REASONS.OTHER_PERIOD(TEST_YEARS.DEFAULT));
     expect(MULTI_YEAR_HOUSEHOLD.toJSON()).toEqual(original);
   });
 
@@ -433,6 +501,147 @@ describe('getHouseholdReproducibilityCode household situations', () => {
     });
     expect(code).toContain(EXPECTED_IMPORTS.NUMPY_IMPORT);
     expect(code).toContain('"2024-01-01.2100-12-31": -np.inf');
+  });
+});
+
+describe("householdCalculationArguments (.py's calculate_household)", () => {
+  function argumentsOf(
+    countryId: string,
+    household: Household,
+    policyengineVersion: string | null = HOUSEHOLD_RUN_VERSIONS.POLICYENGINE,
+    year: number = TEST_YEARS.DEFAULT
+  ) {
+    return householdCalculationArguments({
+      countryId,
+      situation: household.toPythonPackage(),
+      year,
+      policyengineVersion,
+    });
+  }
+
+  test('given a US household with two marital units then they are a list of groups naming their members, and a group holding everyone is one mapping', () => {
+    expect(argumentsOf(TEST_COUNTRIES.US, COMPLEX_HOUSEHOLD)).toEqual({
+      reason: null,
+      arguments: {
+        people: [
+          { name: 'you', inputs: { age: 35, employment_income: 55000 } },
+          { name: 'your_partner', inputs: { age: 33, employment_income: 45000 } },
+          { name: 'child_1', inputs: { age: 8 } },
+        ],
+        groups: [
+          {
+            argument: 'marital_unit',
+            form: 'list',
+            groups: [
+              { name: 'your marital unit', members: [0, 1], inputs: {} },
+              { name: "child_1's marital unit", members: [2], inputs: {} },
+            ],
+          },
+          { argument: 'household', form: 'mapping', inputs: { state_code: 'CA' } },
+        ],
+      },
+    });
+  });
+
+  test('given a UK household with two benefit units then it gives the reason', () => {
+    const household = householdWithSeparateClaimant({ age: 40 });
+
+    expect(argumentsOf(TEST_COUNTRIES.UK, household, undefined, Number(ROLE_TEST_YEAR))).toEqual({
+      arguments: null,
+      reason: HOUSEHOLD_REPRODUCTION_REASONS.ONE_GROUP('benefit unit'),
+    });
+  });
+
+  test('given a value for another year then it gives the reason', () => {
+    expect(argumentsOf(TEST_COUNTRIES.US, MULTI_YEAR_HOUSEHOLD)).toEqual({
+      arguments: null,
+      reason: HOUSEHOLD_REPRODUCTION_REASONS.OTHER_PERIOD(TEST_YEARS.DEFAULT),
+    });
+  });
+
+  test('given two marital units on a release that takes one of each kind then it gives the reason', () => {
+    expect(
+      argumentsOf(TEST_COUNTRIES.US, COMPLEX_HOUSEHOLD, HOUSEHOLD_RUN_VERSIONS.BEFORE_GROUP_LISTS)
+    ).toEqual({
+      arguments: null,
+      reason: HOUSEHOLD_REPRODUCTION_REASONS.ONE_GROUP_ON_RELEASE(
+        'marital unit',
+        HOUSEHOLD_RUN_VERSIONS.BEFORE_GROUP_LISTS
+      ),
+    });
+  });
+
+  test.each([
+    ['no .py version', null],
+    ['a .py version that is not three numbers', HOUSEHOLD_RUN_VERSIONS.UNREADABLE],
+  ])('given %s then it gives the reason', (_case, policyengineVersion) => {
+    expect(argumentsOf(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, policyengineVersion)).toEqual({
+      arguments: null,
+      reason: HOUSEHOLD_REPRODUCTION_REASONS.NO_VERSION,
+    });
+  });
+
+  test('given a release with no household calculation then it gives the reason', () => {
+    expect(
+      argumentsOf(
+        TEST_COUNTRIES.US,
+        SIMPLE_HOUSEHOLD,
+        HOUSEHOLD_RUN_VERSIONS.BEFORE_CALCULATE_HOUSEHOLD
+      )
+    ).toEqual({
+      arguments: null,
+      reason: HOUSEHOLD_REPRODUCTION_REASONS.NO_FUNCTION(
+        HOUSEHOLD_RUN_VERSIONS.BEFORE_CALCULATE_HOUSEHOLD
+      ),
+    });
+  });
+});
+
+describe('getHouseholdReproductionUnavailableReason on .py releases', () => {
+  const reproduction = (overrides: Partial<HouseholdReproduction> = {}): HouseholdReproduction => ({
+    role: 'reform',
+    household: SIMPLE_HOUSEHOLD,
+    policy: {},
+    policyengineVersion: HOUSEHOLD_RUN_VERSIONS.POLICYENGINE,
+    modelVersion: HOUSEHOLD_RUN_VERSIONS.US_PACKAGE,
+    ...overrides,
+  });
+
+  test('given an earning variation on a release that cannot vary earnings then it gives the reason, and the point calculation none', () => {
+    const older = reproduction({ policyengineVersion: HOUSEHOLD_RUN_VERSIONS.BEFORE_AXES });
+
+    expect(
+      getHouseholdReproductionUnavailableReason(TEST_COUNTRIES.US, older, TEST_YEARS.DEFAULT, {
+        earningVariation: true,
+      })
+    ).toBe(HOUSEHOLD_REPRODUCTION_REASONS.NO_AXES(HOUSEHOLD_RUN_VERSIONS.BEFORE_AXES));
+    expect(
+      getHouseholdReproductionUnavailableReason(TEST_COUNTRIES.US, older, TEST_YEARS.DEFAULT)
+    ).toBeNull();
+  });
+
+  test('given SPM settings on a release whose household calculation takes none then it gives the reason', () => {
+    const spmConfig = {
+      geography_kind: 'national',
+      forecast_content_sha256: SPM_RECEIPT.forecast_sha256,
+      scenario: SPM_RECEIPT.scenario,
+    } as const;
+
+    expect(
+      getHouseholdReproductionUnavailableReason(
+        TEST_COUNTRIES.US,
+        reproduction({
+          household: SIMPLE_HOUSEHOLD.withSPM({ geography_kind: 'national' }),
+          policyengineVersion: HOUSEHOLD_RUN_VERSIONS.BEFORE_SPM,
+          spmConfig,
+          spmProvenance: {
+            ...SPM_RECEIPT,
+            runtime_versions: { 'policyengine-core': '7.1.0', 'spm-calculator': '6.1.0' },
+          },
+        }),
+        TEST_YEARS.DEFAULT
+      )
+    ).toBe(HOUSEHOLD_REPRODUCTION_REASONS.NO_SPM(HOUSEHOLD_RUN_VERSIONS.BEFORE_SPM));
   });
 });
 

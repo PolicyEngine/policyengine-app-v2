@@ -3,7 +3,11 @@ import {
   addVariationAxesToPythonPackageHouseholdData,
   cleanPythonPackageHouseholdNullValuesForYear,
 } from '@/models/household/pythonPackageCodec';
-import type { PythonPackageHouseholdSituation } from '@/models/household/pythonPackageTypes';
+import type { HouseholdScalar } from '@/models/household/appTypes';
+import type {
+  PythonPackageHouseholdSituation,
+  PythonPackageHouseholdVariationAxis,
+} from '@/models/household/pythonPackageTypes';
 import type { SPMProvenance, SPMSelection } from '@/types/spm';
 
 type PolicyData = { baseline: { data: any }; reform: { data: any } };
@@ -11,7 +15,10 @@ type PolicyData = { baseline: { data: any }; reform: { data: any } };
 export interface HouseholdReproduction {
   role: 'baseline' | 'reform';
   household: Household | null;
-  policy: Record<string, any> | null;
+  /** The side's policy values; null until they are read. */
+  policy: ReformDict | null;
+  /** The side's dynamic values; left out, the side has none. */
+  dynamic?: ReformDict;
   spmConfig?: SPMSelection;
   spmProvenance?: SPMProvenance;
   policyengineVersion?: string | null;
@@ -202,10 +209,77 @@ function getSituationCode(
   return lines;
 }
 
+export const HOUSEHOLD_REPRODUCTION_REASONS = {
+  NO_VERSION:
+    "This simulation records no policyengine.py version that can be read, so its code can't tell which household calculation to call. Exact reproduction is unavailable.",
+  NO_FUNCTION: (version: string) =>
+    `This simulation ran on policyengine.py ${version}, which has no household calculation (calculate_household). Exact reproduction is unavailable.`,
+  NO_AXES: (version: string) =>
+    `This simulation ran on policyengine.py ${version}, whose household calculation can't vary earnings. Turn off "Include earning variation" to see its code.`,
+  NO_SPM: (version: string) =>
+    `This simulation ran on policyengine.py ${version}, whose household calculation takes no SPM settings. Exact reproduction is unavailable.`,
+  OTHER_PERIOD: (year: number) =>
+    `This household holds inputs for periods other than ${year}, and policyengine.py's household calculation takes inputs for the calculated year only. Exact reproduction is unavailable.`,
+  ONE_GROUP: (groupName: string) =>
+    `This household's people aren't all in one ${groupName}, and policyengine.py's household calculation takes one ${groupName} holding everyone. Exact reproduction is unavailable.`,
+  ONE_GROUP_ON_RELEASE: (groupName: string, version: string) =>
+    `This household's people aren't all in one ${groupName}, and policyengine.py ${version}, which this simulation ran on, takes one ${groupName} holding everyone. Exact reproduction is unavailable.`,
+  GROUP_MEMBERSHIP: (groupName: string) =>
+    `Someone in this household is in no ${groupName}, or in more than one, and policyengine.py's household calculation needs each person in exactly one. Exact reproduction is unavailable.`,
+  UNKNOWN_MEMBER: (groupName: string) =>
+    `A ${groupName} of this household names someone who isn't among its people. Exact reproduction is unavailable.`,
+  UNKNOWN_GROUP: (groupKey: string) =>
+    `This household has groups (${groupKey}) that policyengine.py's household calculation for this country doesn't take. Exact reproduction is unavailable.`,
+  UNKNOWN_COUNTRY:
+    'policyengine.py has no household calculation for this country. Exact reproduction is unavailable.',
+} as const;
+
+/** One person of a `calculate_household` call: their name in the stored household, and their inputs for the year. */
+export interface HouseholdCalculationPerson {
+  name: string;
+  inputs: Record<string, HouseholdScalar>;
+}
+
+/** One group of a list: its name in the stored household, its people (indexes into `people`) and its inputs. */
+export interface HouseholdCalculationGroup {
+  name: string;
+  members: number[];
+  inputs: Record<string, HouseholdScalar>;
+}
+
+/**
+ * One group argument of a `calculate_household` call (`marital_unit`,
+ * `household`, `benunit`...): one mapping of inputs, for one group holding
+ * everyone, or a list of groups.
+ */
+export type HouseholdCalculationGroupArgument =
+  | { argument: string; form: 'mapping'; inputs: Record<string, HouseholdScalar> }
+  | { argument: string; form: 'list'; groups: HouseholdCalculationGroup[] };
+
+/** The household's arguments to .py's `calculate_household`, besides `year`, `reform` and `spm`. */
+export interface HouseholdCalculationArguments {
+  people: HouseholdCalculationPerson[];
+  groups: HouseholdCalculationGroupArgument[];
+  axes?: PythonPackageHouseholdVariationAxis[][];
+}
+
+/** Stand-in until the change. */
+export function householdCalculationArguments(_input: {
+  countryId: string;
+  situation: PythonPackageHouseholdSituation;
+  year: number;
+  policyengineVersion: string | null | undefined;
+}):
+  | { arguments: HouseholdCalculationArguments; reason: null }
+  | { arguments: null; reason: string } {
+  return { arguments: null, reason: 'Not written yet.' };
+}
+
 export function getHouseholdReproductionUnavailableReason(
   countryId: string,
   reproduction: HouseholdReproduction,
-  year: number | null
+  year: number | null,
+  _options: Pick<HouseholdReproductionOptions, 'earningVariation'> = {}
 ): string | null {
   if (!reproduction.household || reproduction.policy === null) {
     return "Load this simulation's household and policy to generate its code.";

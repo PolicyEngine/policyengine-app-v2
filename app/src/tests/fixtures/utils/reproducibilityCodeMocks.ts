@@ -653,3 +653,69 @@ export const EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE = [
   ...EXPECTED_EMPLOYER_PAYROLL_TAX_ROWS,
   '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
 ];
+
+/* API v2 household reports' code (getHouseholdReproducibilityCode on .py's calculate_household). */
+
+/** The .py releases a household block is written for: API v1 staging's (2026-12-24), and earlier ones. */
+export const HOUSEHOLD_RUN_VERSIONS = {
+  POLICYENGINE: '6.25.2',
+  US_PACKAGE: '2.2.3',
+  UK_PACKAGE: '3.0.1',
+  /** The last release whose US household calculation takes one group of each kind. */
+  BEFORE_GROUP_LISTS: '6.16.1',
+  /** A release whose US household calculation takes no SPM settings. */
+  BEFORE_SPM: '5.2.0',
+  /** The last release whose household calculation can't vary earnings. */
+  BEFORE_AXES: '4.18.0',
+  /** A release with no household calculation. */
+  BEFORE_CALCULATE_HOUSEHOLD: '4.0.0',
+  /** A version that isn't three numbers. */
+  UNREADABLE: '6.25.2rc1',
+} as const;
+
+/** The import every household block starts with. */
+export const PE_IMPORT = 'import policyengine as pe';
+
+/** A dynamic whose income elasticity has no bound, which the code writes as `np.inf`. */
+export const INFINITE_DYNAMIC = {
+  [INCOME_ELASTICITY]: { '2026-01-01.2200-12-31': Infinity },
+};
+
+/**
+ * The reform block of SIMPLE_HOUSEHOLD in 2024 whose side has the CTC
+ * reform and the income elasticity dynamic: one person, a household that
+ * sets its state, and the side's values as one reform.
+ */
+export const EXPECTED_HOUSEHOLD_CODE_WITH_DYNAMIC = [
+  '# Reform point calculation',
+  '# Run this block in a fresh Python notebook.',
+  `%pip install "policyengine[us]==${HOUSEHOLD_RUN_VERSIONS.POLICYENGINE}" "policyengine-us==${HOUSEHOLD_RUN_VERSIONS.US_PACKAGE}"`,
+  '',
+  PE_IMPORT,
+  '',
+  'reform_policy = {',
+  `  "${CTC_BASE_AMOUNT}": {`,
+  '    "2026-01-01.2200-12-31": 3000',
+  '  }',
+  '}',
+  'reform_dynamic = {',
+  `  "${INCOME_ELASTICITY}": {`,
+  '    "2026-01-01.2200-12-31": -0.05',
+  '  }',
+  '}',
+  '',
+  'result = pe.us.calculate_household(',
+  '    people=[',
+  '        {  # you',
+  '            "age": 35,',
+  '            "employment_income": 55000,',
+  '        },',
+  '    ],',
+  '    household={',
+  '        "state_code": "CA",',
+  '    },',
+  '    year=2024,',
+  '    reform={**reform_policy, **reform_dynamic},',
+  ')',
+  'print(result.household.household_net_income)',
+];

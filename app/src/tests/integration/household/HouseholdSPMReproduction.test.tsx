@@ -29,35 +29,45 @@ function renderReport(
 
 function codeFor(role: 'Baseline' | 'Reform') {
   return within(screen.getByRole('region', { name: `${role} simulation` })).getByText(
-    /from policyengine_us import Simulation/
+    /pe\.us\.calculate_household\(/
   ).textContent!;
 }
 
+/** A side's policy and dynamic, passed together as its reform. */
+function sideReform(role: 'Baseline' | 'Reform') {
+  const side = role.toLowerCase();
+  return `reform={**${side}_policy, **${side}_dynamic},`;
+}
+
 describe('Household report Python reproduction', () => {
-  test.each([false, true])(
-    'given canonical receipts without a bundle and wrapper installed %s then pins each recorded runtime independently',
-    (wrapperInstalled) => {
-      renderReport(REPRODUCTION_POLICIES, reproductionSimulationsWithoutBundle(wrapperInstalled));
-      for (const [index, role] of (['Baseline', 'Reform'] as const).entries()) {
-        const code = codeFor(role);
-        const versions = REPRODUCTION_RUNTIME_VERSIONS[index];
-        expect(code).toContain(`"policyengine-us==${versions['policyengine-us']}"`);
-        expect(code).toContain(`"policyengine-core==${versions['policyengine-core']}"`);
-        expect(code).toContain(`"spm-calculator==${versions['spm-calculator']}"`);
-        expect(code).not.toContain(
-          `"policyengine-core==${REPRODUCTION_RUNTIME_VERSIONS[1 - index]['policyengine-core']}"`
-        );
-        if (wrapperInstalled) {
-          expect(code).toContain(`"policyengine[us]==${versions.policyengine}"`);
-        } else {
-          expect(code).not.toContain('policyengine[us]');
-        }
-        expect(code).toContain(`reform=${role.toLowerCase()},`);
-        expect(code).toContain(REPRODUCTION_CONFIGS[index].forecast_content_sha256);
-        expect(code).toContain('simulation.spm_provenance()');
-      }
+  test('given canonical receipts without a bundle, naming .py, then pins each recorded runtime independently', () => {
+    renderReport(REPRODUCTION_POLICIES, reproductionSimulationsWithoutBundle(true));
+    for (const [index, role] of (['Baseline', 'Reform'] as const).entries()) {
+      const code = codeFor(role);
+      const versions = REPRODUCTION_RUNTIME_VERSIONS[index];
+      expect(code).toContain(`"policyengine-us==${versions['policyengine-us']}"`);
+      expect(code).toContain(`"policyengine-core==${versions['policyengine-core']}"`);
+      expect(code).toContain(`"spm-calculator==${versions['spm-calculator']}"`);
+      expect(code).not.toContain(
+        `"policyengine-core==${REPRODUCTION_RUNTIME_VERSIONS[1 - index]['policyengine-core']}"`
+      );
+      expect(code).toContain(`"policyengine[us]==${versions.policyengine}"`);
+      expect(code).toContain(sideReform(role));
+      expect(code).toContain(REPRODUCTION_CONFIGS[index].forecast_content_sha256);
+      expect(code).toContain('print(result.provenance)');
     }
-  );
+  });
+
+  test('given canonical receipts without a bundle or a .py version then withholds both blocks, saying why', () => {
+    renderReport(REPRODUCTION_POLICIES, reproductionSimulationsWithoutBundle(false));
+    for (const role of ['Baseline', 'Reform'] as const) {
+      const block = within(screen.getByRole('region', { name: `${role} simulation` }));
+      expect(block.getByRole('status')).toHaveTextContent('no policyengine.py version');
+      expect(
+        block.queryByRole('button', { name: 'Copy code to clipboard' })
+      ).not.toBeInTheDocument();
+    }
+  });
 
   test.each(['policyengine-core', 'spm-calculator'])(
     'given no recorded %s version then withholds exact code for that simulation',
@@ -100,10 +110,10 @@ describe('Household report Python reproduction', () => {
     expect(screen.getByText(/separate, fresh Python notebook/)).toBeInTheDocument();
     expect(baseline).toContain('"policyengine[us]==9.1.0" "policyengine-us==8.1.0"');
     expect(reform).toContain('"policyengine[us]==9.2.0" "policyengine-us==8.2.0"');
-    expect(baseline).toContain('reform=baseline,');
+    expect(baseline).toContain(sideReform('Baseline'));
     expect(baseline).toContain('2800');
     expect(baseline).not.toContain('3900');
-    expect(reform).toContain('reform=reform,');
+    expect(reform).toContain(sideReform('Reform'));
     expect(reform).toContain('3900');
     expect(reform).not.toContain('2800');
     expect(baseline).toContain('41000');
@@ -117,13 +127,10 @@ describe('Household report Python reproduction', () => {
       expect(code).toContain(REPRODUCTION_CONFIGS[index].forecast_content_sha256);
       expect(code).toContain(REPRODUCTION_CONFIGS[index].scenario);
       expect(code).toContain(REPRODUCTION_CONFIGS[index].as_of);
-      expect(code).toContain('"spm_unit_spm_threshold"');
-      expect(code).toContain('"spm_unit_net_income"');
-      expect(code).toContain('"spm_unit_is_in_spm_poverty"');
-      expect(code).toContain('simulation.spm_config');
-      expect(code).toContain('simulation.spm_provenance()');
-      expect(code.indexOf('simulation.spm_provenance()')).toBeGreaterThan(
-        code.indexOf('print(variable, simulation.calculate(variable, 2026))')
+      // The SPM unit's results, then the settings and receipt .py used.
+      expect(code).toContain('print(result.spm_unit)');
+      expect(code.indexOf('print(result.provenance)')).toBeGreaterThan(
+        code.indexOf('print(result.spm_unit)')
       );
     }
   });
@@ -134,8 +141,8 @@ describe('Household report Python reproduction', () => {
     await user.click(screen.getByRole('switch', { name: 'Include earning variation' }));
     expect(codeFor('Baseline')).toContain('# Baseline earning variation');
     expect(codeFor('Reform')).toContain('# Reform earning variation');
-    expect(codeFor('Baseline')).toContain('"axes"');
-    expect(codeFor('Reform')).toContain('"axes"');
+    expect(codeFor('Baseline')).toContain('axes=[[');
+    expect(codeFor('Reform')).toContain('axes=[[');
     const clipboard = vi.spyOn(navigator.clipboard, 'writeText');
     await user.click(
       within(screen.getByRole('region', { name: 'Baseline simulation' })).getByRole('button', {
@@ -160,7 +167,7 @@ describe('Household report Python reproduction', () => {
     expect(
       baseline.queryByRole('button', { name: 'Copy code to clipboard' })
     ).not.toBeInTheDocument();
-    expect(codeFor('Reform')).toContain('reform=reform,');
+    expect(codeFor('Reform')).toContain(sideReform('Reform'));
   });
   test.each([
     [

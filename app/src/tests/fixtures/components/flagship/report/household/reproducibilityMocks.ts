@@ -83,6 +83,9 @@ export const MOCK_UK_HOUSEHOLD = Household.fromV1CreationPayload(
   { id: 'mock-uk-household' }
 );
 
+/** The .py version each simulation ran on: API v1 staging's (2026-12-24). */
+export const MOCK_POLICYENGINE_VERSION = '6.25.2';
+
 /**
  * Default props for HouseholdReproducibility component
  */
@@ -92,6 +95,7 @@ export const DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS = {
   simulations: [
     {
       role: 'reform',
+      policyengineVersion: MOCK_POLICYENGINE_VERSION,
       modelVersion: '8.1.0',
       household: MOCK_HOUSEHOLD,
       policy: MOCK_POLICY_V1.reform.data,
@@ -108,6 +112,7 @@ export const UK_HOUSEHOLD_REPRODUCIBILITY_PROPS = {
   simulations: [
     {
       role: 'reform',
+      policyengineVersion: MOCK_POLICYENGINE_VERSION,
       modelVersion: '8.1.0',
       household: MOCK_UK_HOUSEHOLD,
       policy: MOCK_POLICY_V1.reform.data,
@@ -133,19 +138,18 @@ export const EXPECTED_TEXT = {
  * Note: Use regex-safe patterns (escape special chars like parentheses)
  */
 export const EXPECTED_CODE_SNIPPETS = {
-  POLICYENGINE_INSTALL: '%pip install "policyengine\\[[a-z]+\\]==3\\.4\\.0"',
-  US_HOUSEHOLD_IMPORT: 'from policyengine_us import Simulation',
-  UK_HOUSEHOLD_IMPORT: 'from policyengine_uk import Simulation',
-  REFORM_IMPORT: 'from policyengine_core.reforms import Reform',
-  // Use regex-escaped versions for patterns with special characters
-  SIMULATION_CREATE: 'simulation = Simulation\\(',
+  POLICYENGINE_INSTALL: '%pip install "policyengine\\[[a-z]+\\]==6\\.25\\.2"',
+  US_HOUSEHOLD_CALL: 'result = pe\\.us\\.calculate_household\\(',
+  UK_HOUSEHOLD_CALL: 'result = pe\\.uk\\.calculate_household\\(',
+  // The side's policy and dynamic, passed together as its reform.
+  SIDE_REFORM: 'reform=\\{\\*\\*reform_policy, \\*\\*reform_dynamic\\}',
+  PEOPLE_ARGUMENT: 'people=\\[',
 } as const;
 
 /**
  * Mock report year hook return value
  */
 export const MOCK_REPORT_YEAR = '2024';
-export const MOCK_POLICYENGINE_VERSION = '3.4.0';
 
 /**
  * Mock clipboard API
