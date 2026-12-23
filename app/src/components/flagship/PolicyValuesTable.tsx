@@ -150,10 +150,18 @@ interface PolicyValuesTableProps {
   countryId?: string;
 }
 
-/** Columns that show from the small breakpoint up; below it the values fold under the name. */
-const WIDE_ONLY = 'tw:hidden tw:sm:table-cell';
+/**
+ * Columns that show from the small breakpoint up; below it the values fold
+ * under the name. Each switch also follows a column narrower than the window
+ * that the page is drawn in, the publish page's preview (ArticleColumn).
+ */
+const WIDE_ONLY = 'tw:hidden tw:sm:table-cell tw:@max-[48rem]/article:hidden';
+/** The values folded under the name, below the small breakpoint. */
+const NARROW_ONLY = 'tw:block tw:sm:hidden tw:@max-[48rem]/article:block';
 /** The date columns need more room: they show from the medium breakpoint up. */
-const DATES_WIDE = 'tw:hidden tw:md:table-cell';
+const DATES_WIDE = 'tw:hidden tw:md:table-cell tw:@max-[62rem]/article:hidden';
+/** The dates folded under the name, below the medium breakpoint. */
+const DATES_NARROW = 'tw:block tw:md:hidden tw:@max-[62rem]/article:block';
 
 const headerCell: React.CSSProperties = {
   padding: `0 ${spacing.md} ${spacing.sm}`,
@@ -920,11 +928,11 @@ export default function PolicyValuesTable({
   const foldFor = (group: ParameterGroup) => {
     if (group.written) {
       return [
-        <span key="values" className="tw:block tw:sm:hidden" style={foldLine}>
+        <span key="values" className={NARROW_ONLY} style={foldLine}>
           {group.written.before} → <span style={newValue}>{group.written.after}</span>
         </span>,
         group.written.dates && (
-          <span key="dates" className="tw:block tw:md:hidden" style={foldDates}>
+          <span key="dates" className={DATES_NARROW} style={foldDates}>
             {spanText(group.written.dates)}
           </span>
         ),
@@ -943,7 +951,7 @@ export default function PolicyValuesTable({
         >
           {group.list ? (
             [currentLawHeading, ...valueHeadings].map((heading, index) => (
-              <span key={index} className="tw:block tw:sm:hidden" style={foldLine}>
+              <span key={index} className={NARROW_ONLY} style={foldLine}>
                 <span style={foldHeading}>{heading}</span>
                 <span
                   style={{
@@ -956,7 +964,7 @@ export default function PolicyValuesTable({
               </span>
             ))
           ) : comparedFirst ? (
-            <span className="tw:block tw:sm:hidden" style={foldLine}>
+            <span className={NARROW_ONLY} style={foldLine}>
               {contents.map((content, index) => (
                 <Fragment key={index}>
                   {index > 0 && ' → '}
@@ -971,7 +979,7 @@ export default function PolicyValuesTable({
               {law})
             </span>
           ) : shownColumns.length === 1 || dated ? (
-            <span className="tw:block tw:sm:hidden" style={foldLine}>
+            <span className={NARROW_ONLY} style={foldLine}>
               {law}
               {contents.map((content, index) => (
                 <Fragment key={index}>
@@ -986,12 +994,12 @@ export default function PolicyValuesTable({
             </span>
           ) : (
             <>
-              <span className="tw:block tw:sm:hidden" style={foldLine}>
+              <span className={NARROW_ONLY} style={foldLine}>
                 {`${currentLawHeading}: `}
                 {law}
               </span>
               {valueHeadings.map((heading, index) => (
-                <span key={index} className="tw:block tw:sm:hidden" style={foldLine}>
+                <span key={index} className={NARROW_ONLY} style={foldLine}>
                   {heading}:{' '}
                   {shownColumns[index].comparedWith ? (
                     contents[index]
@@ -1003,7 +1011,7 @@ export default function PolicyValuesTable({
             </>
           )}
           {row.period && (
-            <span className="tw:block tw:md:hidden" style={foldDates}>
+            <span className={DATES_NARROW} style={foldDates}>
               {spanText(row.period)}
             </span>
           )}

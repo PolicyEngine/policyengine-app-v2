@@ -29,6 +29,7 @@ import {
 } from '@/api/v2Publications';
 import type { V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
+import { ArticleColumn } from '@/components/article/ArticleColumn';
 import type { ArticleAuthor } from '@/components/article/ArticleLayout';
 import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
 import PublicationBlocks, {
@@ -836,27 +837,28 @@ export default function PublicationEditor({
           </aside>
         )}
 
-        <section
-          aria-label="Preview"
-          className="tw:min-w-0 tw:flex-1 tw:bg-white tw:sm:h-full tw:sm:overflow-y-auto"
-        >
-          {shown ? (
-            <PublicationPreview
-              shown={shown}
-              authors={previewedAuthors}
-              drawBlocks={fullPreview ? undefined : drawBlocks}
-              imageAddress={coverImage.shownPicture}
-            />
-          ) : shownReportFailed ? (
-            <ErrorState title="Could not load the report" onRetry={readShownReportAgain} />
-          ) : shownReport ? (
-            <EmptyState title="The preview shows once the report has results" />
-          ) : (
-            <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
-              <RunLoading label="Loading the report" />
-            </Stack>
-          )}
-        </section>
+        {/* The page takes the layout of the preview's width, its scrollbar included, as
+            a reader with a window that wide sees it: the settings may take part of the window. */}
+        <ArticleColumn className="tw:min-w-0 tw:flex-1 tw:sm:h-full">
+          <section aria-label="Preview" className="tw:bg-white tw:sm:h-full tw:sm:overflow-y-auto">
+            {shown ? (
+              <PublicationPreview
+                shown={shown}
+                authors={previewedAuthors}
+                drawBlocks={fullPreview ? undefined : drawBlocks}
+                imageAddress={coverImage.shownPicture}
+              />
+            ) : shownReportFailed ? (
+              <ErrorState title="Could not load the report" onRetry={readShownReportAgain} />
+            ) : shownReport ? (
+              <EmptyState title="The preview shows once the report has results" />
+            ) : (
+              <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
+                <RunLoading label="Loading the report" />
+              </Stack>
+            )}
+          </section>
+        </ArticleColumn>
 
         <PublicationQuestion
           open={asking === 'takeDown'}

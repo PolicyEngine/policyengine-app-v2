@@ -1,6 +1,5 @@
 import { memo, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { ArticleColumn } from '@/components/article/ArticleColumn';
 import type { ArticleAuthor } from '@/components/article/ArticleLayout';
 import { PublishedReportCard } from '@/components/flagship/publishedReport/PublishedReportCard';
 import {
@@ -24,24 +23,19 @@ interface PublicationPreviewProps {
  * preview. That component puts the report it draws in React Query's cache,
  * here with the page's title in place of its owner's label, so the preview has
  * a cache of its own, as the public page has: the app's keeps what it read.
- * The page takes the layout of the preview's own width (see ArticleColumn), as
- * a reader with a window that wide sees it, since the settings may take part of
- * the window beside it.
  */
 function PublicationPreview({ shown, authors, drawBlocks, imageAddress }: PublicationPreviewProps) {
   const defaultOptions = useQueryClient().getDefaultOptions();
   const [previewQueryClient] = useState(() => new QueryClient({ defaultOptions }));
   return (
     <QueryClientProvider client={previewQueryClient}>
-      <ArticleColumn>
-        <PublishedReportContent
-          shown={shown}
-          authors={authors}
-          Card={PublishedReportCard}
-          drawBlocks={drawBlocks}
-          imageAddress={imageAddress}
-        />
-      </ArticleColumn>
+      <PublishedReportContent
+        shown={shown}
+        authors={authors}
+        Card={PublishedReportCard}
+        drawBlocks={drawBlocks}
+        imageAddress={imageAddress}
+      />
     </QueryClientProvider>
   );
 }

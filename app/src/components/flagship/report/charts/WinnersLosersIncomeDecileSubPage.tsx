@@ -11,12 +11,11 @@ import {
   type DecileBreakdown,
 } from '@/components/flagship/report/charts/distributionalChartUtils';
 import { Stack, Text } from '@/components/ui';
+import { usePhoneLayout } from '@/contexts/ColumnWidthContext';
 import { colors } from '@/designTokens/colors';
 import { spacing } from '@/designTokens/spacing';
 import { typography } from '@/designTokens/typography';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import type { RootState } from '@/store';
 import { CHART_EXPORT_KEEP, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatPercent } from '@/utils/formatters';
@@ -101,8 +100,8 @@ export default function WinnersLosersIncomeDecileSubPage({
 }: Props) {
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
-  // On a phone the key sits under the chart, in two columns.
-  const phone = useMediaQuery(PHONE_QUERY);
+  // On a phone, or in a column as narrow, the key sits under the chart, in two columns.
+  const phone = usePhoneLayout();
 
   // Extract data
   const wealth = breakdown === 'wealth';
@@ -283,7 +282,7 @@ export default function WinnersLosersIncomeDecileSubPage({
   const legend = (
     <div
       {...CHART_EXPORT_KEEP}
-      className="tw:pr-sm tw:pl-lg tw:max-sm:px-0 tw:max-sm:pt-sm"
+      className="tw:pr-sm tw:pl-lg tw:max-sm:px-0 tw:max-sm:pt-sm tw:@max-[48rem]/article:px-0 tw:@max-[48rem]/article:pt-sm"
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -321,7 +320,10 @@ export default function WinnersLosersIncomeDecileSubPage({
   if (fillHeight) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <div className="tw:flex tw:max-sm:flex-col" style={{ flex: 1, minHeight: 0 }}>
+        <div
+          className="tw:flex tw:max-sm:flex-col tw:@max-[48rem]/article:flex-col"
+          style={{ flex: 1, minHeight: 0 }}
+        >
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             {/* Kept by the download at its short compact height. */}
             <div {...CHART_EXPORT_KEEP} style={{ height: allBarHeight, flexShrink: 0 }}>
@@ -347,7 +349,7 @@ export default function WinnersLosersIncomeDecileSubPage({
       csvData={getWinnersLosersCsvRows(output, breakdown)}
     >
       <Stack gap="sm">
-        <div className="tw:flex tw:max-sm:flex-col">
+        <div className="tw:flex tw:max-sm:flex-col tw:@max-[48rem]/article:flex-col">
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div {...CHART_EXPORT_KEEP} style={{ height: allBarHeight }}>
               {allBarChart}
