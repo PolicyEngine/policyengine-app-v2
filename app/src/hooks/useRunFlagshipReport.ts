@@ -97,7 +97,7 @@ function cacheV2RunRecords(
  * Runs the flagship report pipeline for a set of provisions and
  * navigates to the report page, exposing pending/error state for the
  * triggering button. A run answers the report's link, or null when it
- * did not start. A report on API v2 saved only in this browser opens at
+ * did not start; with `open: false` it answers the link without opening it. A report on API v2 saved only in this browser opens at
  * the run it started, which its page path names.
  */
 export function useRunFlagshipReport() {
@@ -140,10 +140,19 @@ export function useRunFlagshipReport() {
       savedReportId,
       currentLink,
       dynamics,
+      reuseExistingUserReport,
+      open = true,
     }: {
-      /** Placeholder: answer the person's own copy of the identical report (built in the next commit). */
+      /**
+       * Answer the person's own saved report of the identical report, if
+       * they have one, instead of saving another (see runFlagshipReport).
+       */
       reuseExistingUserReport?: boolean;
-      /** Placeholder: whether to open the report's link (built in the next commit). */
+      /**
+       * Whether the run opens the report's page. A caller that opens it
+       * itself, once it has added to the report, passes false: the run
+       * then answers the link and is no longer running.
+       */
       open?: boolean;
       /** A run from the draft hands the draft over: its report clears it. */
       fromDraft?: boolean;
@@ -213,6 +222,7 @@ export function useRunFlagshipReport() {
         // or this browser's unauthenticated user); otherwise this browser's.
         accountReportStore: reportStore.isAccount ? reportStore.store : null,
         savedReportId,
+        reuseExistingUserReport,
         // On the v2 routes the run's policies and region come from the catalog loaded on demand.
         v2: {
           catalog: selectV2Catalog(reduxStore.getState()),
@@ -263,6 +273,10 @@ export function useRunFlagshipReport() {
           created.v2Records,
           !!savedReportId
         );
+      }
+      if (!open) {
+        setIsRunning(false);
+        return userReportId;
       }
       // Opened again, the page the run started from would add a second
       // history entry for itself.

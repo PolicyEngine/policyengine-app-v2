@@ -548,6 +548,20 @@ export interface DraftHouseholdChoice {
   savedHouseholdId?: string;
 }
 
+/** The population of a draft that runs on a household. */
+function draftHouseholdPopulation({
+  household,
+  name,
+  savedHouseholdId,
+}: DraftHouseholdChoice): DraftPopulation {
+  return {
+    scope: 'household',
+    household,
+    householdName: name,
+    ...(savedHouseholdId ? { savedHouseholdId } : {}),
+  };
+}
+
 export function loadProvisionsIntoDraft(
   countryId: CountryId,
   provisions: DraftProvision[],
@@ -572,7 +586,10 @@ export function loadProvisionsIntoDraft(
      * into the draft's dynamics, with their values.
      */
     isDynamic?: (path: string) => boolean;
-    /** Placeholder: the household the draft runs on (built in the next commit). */
+    /**
+     * A household for the run, in place of a place: the draft's population
+     * becomes it, as setDraftHousehold writes one, and `region` is not used.
+     */
     household?: DraftHouseholdChoice;
   } = {}
 ): void {
@@ -585,7 +602,9 @@ export function loadProvisionsIntoDraft(
     label: options.label ?? '',
     provisions: separated.policy.map((provision) => ({ ...provision })),
     ...(dynamics.length > 0 ? { dynamics } : {}),
-    population: { scope: 'national', ...(options.region ? { region: options.region } : {}) },
+    population: options.household
+      ? draftHouseholdPopulation(options.household)
+      : { scope: 'national', ...(options.region ? { region: options.region } : {}) },
     source: options.source ?? 'manual',
     ...(options.sourceRef ? { sourceRef: options.sourceRef } : {}),
     startedAt: Date.now(),

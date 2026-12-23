@@ -26,6 +26,7 @@ import { dynamicValues } from '@/libs/flagship/dynamicMatch';
 import type { DynamicParameterCatalog } from '@/libs/flagship/modelAssumptionCatalog';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import { findReportCopy } from '@/libs/flagship/reportCopy';
 import {
   hasReportGrowthSettings,
   reportGrowthSettingsOf,
@@ -379,7 +380,14 @@ export interface RunFlagshipReportArgs {
    * back.
    */
   onV2RecordsCreated?: (records: V2FlagshipRunRecords) => void;
-  /** Placeholder: answer the person's own copy of the identical report (built in the next commit). */
+  /**
+   * With accounts, on API v2's routes: once API v2 answers the report,
+   * the run answers the person's own user-report association naming it, if
+   * they have one (findReportCopy), instead of saving another. It keeps its
+   * own title: the run saves nothing for it. API v2 answers the base report
+   * it already stores for the same policies, dynamic, place and year, so
+   * running the same report twice gives the person one row, not two.
+   */
   reuseExistingUserReport?: boolean;
 }
 
@@ -572,6 +580,7 @@ export async function runFlagshipReport({
   onRecordsCreated,
   reformV2PolicyId,
   onV2RecordsCreated,
+  reuseExistingUserReport,
 }: RunFlagshipReportArgs): Promise<string> {
   if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
@@ -595,6 +604,7 @@ export async function runFlagshipReport({
         savedReportId,
         reformV2PolicyId,
         onV2RecordsCreated,
+        reuseExistingUserReport,
       },
       v2
     );
@@ -829,6 +839,7 @@ async function runV2FlagshipReport(
     savedReportId,
     reformV2PolicyId,
     onV2RecordsCreated,
+    reuseExistingUserReport,
   }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
   context: V2ReportRunContext | undefined
 ): Promise<string> {
@@ -880,6 +891,19 @@ async function runV2FlagshipReport(
   const reportRunId = report.run?.id;
   if (!reportRunId) {
     throw new Error('API v2 answered the report without a run to show.');
+  }
+  if (reuseExistingUserReport && accountReportStore && !savedReportId) {
+    // A failed read fails the run, so no second row is saved while the
+    // person's rows can't be read.
+    const existing = findReportCopy(await accountReportStore.findMine(countryId), {
+      apiReportId: null,
+      reportId: report.id,
+      reportRunId,
+      budgetWindowYears: budgetWindow?.windowSize ?? null,
+    });
+    if (existing) {
+      return existing.id;
+    }
   }
   // A saved report moved onto this run shows it: its page drops the
   // re-run it kept, by the saved report it was kept for.
