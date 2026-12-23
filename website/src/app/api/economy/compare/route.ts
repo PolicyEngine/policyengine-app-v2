@@ -1,9 +1,17 @@
-// GET /api/economy/compare?country=&report=&run= reads one run of an
-// economy comparison's API v2 report: {status: "computing" | "ok" |
-// "error", message, result}, "computing" until the run has finished, so
-// callers poll; then "ok" with API v2's economy result, or "error" with the
-// run's error message. It is never cached. Any other query parameter, such
-// as the older `policy`, is refused with 400.
+// POST /api/economy/compare {country, region, year, reform, baseline?}
+// -> API v2's base policies (POST /v2/policies) and base report
+// (POST /v2/reports), after reading the parameters' IDs from its catalog.
+// The answer is 201 {report, run}: the report's ID and the ID of the run its
+// creation named.
+//
+// GET /api/economy/compare?country=&report=&run=
+// -> API v2's GET /v2/reports/{report}?run_id={run}. The answer is 200
+// {status, message, result}: "computing" until the run ends, so callers
+// poll; then "ok" with the economy result, or "error" with the run's error
+// message. A read never starts a run. Any other query parameter, such as the
+// older `policy`, is refused with 400.
+//
+// None is ever cached.
 
 import { errorResponse } from "@policyengine/public-api-forwarding";
 
@@ -11,17 +19,43 @@ import { dashboardNameOf } from "@/lib/dashboardApi/dashboardName";
 import {
   dashboardApiPreflight,
   handleDashboardApiRequest,
+  readJsonBody,
 } from "@/lib/dashboardApi/handler";
-import { comparisonRead } from "@/lib/dashboardApi/operations";
-import { readEconomyComparison } from "@/lib/publicApi/economyComparison";
+import { comparisonRead, comparisonStart } from "@/lib/dashboardApi/operations";
+import {
+  readEconomyComparison,
+  startEconomyComparison,
+} from "@/lib/publicApi/economyComparison";
 import { websitePublicApi } from "@/lib/publicApi/forwarder";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// A start makes four or more requests to API v2, each of up to 40 s, and
+// all of them within ECONOMY_COMPARISON_TIME_LIMIT_MILLISECONDS (100 s), so
+// the route answers before Vercel stops it.
+export const maxDuration = 120;
 
 export function OPTIONS(request: Request): Response {
   return dashboardApiPreflight(request);
+}
+
+export async function POST(request: Request): Promise<Response> {
+  return handleDashboardApiRequest(request, async (corsHeaders) => {
+    const bodyResult = await readJsonBody(request, corsHeaders);
+    if (!bodyResult.ok) {
+      return bodyResult.response;
+    }
+    const operation = comparisonStart(bodyResult.body);
+    if (!operation.ok) {
+      return errorResponse(400, operation.message, corsHeaders);
+    }
+    return startEconomyComparison(operation.request, {
+      forwarder: websitePublicApi,
+      incomingRequest: request,
+      dashboardName: dashboardNameOf(request),
+      responseHeaders: corsHeaders,
+    });
+  });
 }
 
 export async function GET(request: Request): Promise<Response> {

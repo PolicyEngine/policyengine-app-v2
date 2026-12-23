@@ -406,4 +406,16 @@ describe("research addresses that the settings redirect", () => {
       [...REDIRECTED_RESEARCH_SLUGS].sort(),
     );
   });
+
+  // lib/publishedReports.ts leaves out only a US report at one of these names.
+  test("redirects each one only under /us/", async () => {
+    const redirects = await getRedirects();
+
+    const redirectedCountries = redirects.flatMap(({ source }) => {
+      const match = /^\/([a-z]+)\/research\/[a-z0-9-]+$/.exec(source);
+      return match ? [match[1]] : [];
+    });
+
+    expect([...new Set(redirectedCountries)]).toEqual(["us"]);
+  });
 });

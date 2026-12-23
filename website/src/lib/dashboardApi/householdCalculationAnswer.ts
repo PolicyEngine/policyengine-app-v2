@@ -18,10 +18,11 @@ import {
 
 import {
   NO_ANSWER_IDS,
-  OBSERVABILITY_ID_HEADER,
-  REQUEST_ID_HEADER,
+  withAnswerIds,
   type ApiV2AnswerIds,
 } from "@/lib/publicApi/apiV2AnswerIds";
+
+import { refusedApiV2Answer } from "./refusedApiV2Answer";
 
 export interface HouseholdCalculationAnswerOptions {
   /** The browser's request: the calculation stops when its signal aborts. */
@@ -95,25 +96,6 @@ function unmarkedAnswer(
   });
 }
 
-function isJsonObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** The headers given, with API v2's answer IDs that are known. */
-function withAnswerIds(
-  responseHeaders: HeadersInit | undefined,
-  answerIds: ApiV2AnswerIds,
-): Headers {
-  const headers = new Headers(responseHeaders);
-  if (answerIds.requestId !== null) {
-    headers.set(REQUEST_ID_HEADER, answerIds.requestId);
-  }
-  if (answerIds.observabilityId !== null) {
-    headers.set(OBSERVABILITY_ID_HEADER, answerIds.observabilityId);
-  }
-  return headers;
-}
-
 /** /calculate's answer for a calculated household. */
 function calculatedAnswer(calculated: CalculatedHousehold) {
   return {
@@ -173,47 +155,26 @@ function failedAnswer(
 }
 
 /**
- * API v2's refusal, as /calculate would have given it: its status, message
- * and `errors`, except that a household API v2 refuses as invalid (422)
- * answers 400, as /calculate did. The route answers for API v2 itself, as
- * the forwarder did, when API v2's answer can't be read (a success status),
- * is a redirect, or isn't API v2's JSON, such as a load balancer's error;
- * and when API v2 refuses to read a calculation it accepted, which no
- * fault of the caller's explains, except for a rate limit.
+ * API v2's refusal, as /calculate would have given it: refusedApiV2Answer's
+ * answer, except that API v2's own error answer keeps /calculate's body,
+ * with its status, message and `errors`, and a household API v2 refuses as
+ * invalid (422) answers 400, as /calculate did. When API v2 refuses to read
+ * a calculation it accepted, which no fault of the caller's explains,
+ * except for a rate limit, the route answers 502 itself.
  */
 function refusedAnswer(
   refusal: HouseholdCalculationRefusedError,
   responseHeaders: HeadersInit | undefined,
   logger: Pick<ForwardingLogger, "error">,
 ): Response {
-  const requestDescription = `HTTP ${refusal.statusCode}, request ${refusal.requestId ?? "unknown"}`;
-  if (refusal.statusCode < 300) {
-    logger.error(
-      `API v2's answer for a household calculation could not be read (${requestDescription}): ${refusal.message}`,
-    );
-    return errorResponse(
-      502,
-      "API v2's answer could not be read.",
-      responseHeaders,
-    );
-  }
-  if (refusal.statusCode < 400) {
-    logger.error(
-      `API v2 answered a household calculation with a redirect (${requestDescription}).`,
-    );
-    return errorResponse(
-      502,
-      "API v2 answered with a redirect.",
-      responseHeaders,
-    );
-  }
   if (
     refusal.calculationId !== null &&
+    refusal.statusCode >= 400 &&
     refusal.statusCode < 500 &&
     refusal.statusCode !== 429
   ) {
     logger.error(
-      `API v2 refused to read household calculation ${refusal.calculationId} (${requestDescription}): ${refusal.message}`,
+      `API v2 refused to read household calculation ${refusal.calculationId} (HTTP ${refusal.statusCode}, request ${refusal.requestId ?? "unknown"}): ${refusal.message}`,
     );
     return errorResponse(
       502,
@@ -221,30 +182,23 @@ function refusedAnswer(
       responseHeaders,
     );
   }
-  if (refusal.statusCode >= 500) {
-    logger.error(
-      `API v2 answered a household calculation with ${requestDescription}: ${refusal.message}`,
-    );
-  }
-
-  const headers = withAnswerIds(responseHeaders, refusal);
-  if (refusal.retryAfterSeconds !== null) {
-    headers.set("Retry-After", String(refusal.retryAfterSeconds));
-  }
-  if (!isJsonObject(refusal.body) || refusal.body.status !== "error") {
-    return errorResponse(refusal.statusCode, refusal.message, headers);
-  }
-  const errors = refusal.body.errors;
-  return unmarkedAnswer(
-    refusal.statusCode === 422 ? 400 : refusal.statusCode,
-    {
-      status: "error",
-      message: refusal.message,
-      result: null,
-      ...(Array.isArray(errors) && errors.length > 0 ? { errors } : {}),
+  return refusedApiV2Answer(refusal, {
+    requestDescription: "a household calculation",
+    responseHeaders,
+    logger,
+    apiV2ErrorAnswer: ({ statusCode, body, message }) => {
+      const errors = (body as { errors?: unknown }).errors;
+      return {
+        statusCode: statusCode === 422 ? 400 : statusCode,
+        body: {
+          status: "error",
+          message,
+          result: null,
+          ...(Array.isArray(errors) && errors.length > 0 ? { errors } : {}),
+        },
+      };
     },
-    headers,
-  );
+  });
 }
 
 /**

@@ -12,7 +12,9 @@ import {
   type PublishedReportItem,
 } from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
-import PublishedReportPage from '../../../../../calculator-app/src/app/[countryId]/(public)/research/[slug]/page';
+import PublishedReportPage, {
+  generateMetadata,
+} from '../../../../../calculator-app/src/app/[countryId]/(public)/research/[slug]/page';
 
 const mocks = vi.hoisted(() => ({
   fetchFromServer: vi.fn<(request: { path: string }) => Promise<Response>>(),
@@ -41,7 +43,7 @@ vi.mock(
   })
 );
 
-/** The picture's address on the app's server. */
+/** The picture's address on the app's server, which policyengine.org passes on to it. */
 const PICTURE_PATH = `/api/policyengine/v2/published-reports/${PUBLISHED_REPORT_ID}/image?country_id=us`;
 const PICTURE = { media_type: 'image/png' as const, sha256: 'a'.repeat(64) };
 
@@ -99,6 +101,30 @@ describe("a published report's picture", () => {
     await renderPage();
 
     expect(screen.queryByRole('img', { name: PUBLISHED_REPORT_TITLE })).not.toBeInTheDocument();
+  });
+
+  test("given a page with a picture then its og:image, which link previews show, is the picture's address on policyengine.org", async () => {
+    answerWith(publishedReportItem({ image: PICTURE }));
+
+    const metadata = await generateMetadata(properties());
+
+    expect(metadata.openGraph?.images).toEqual([`https://www.policyengine.org${PICTURE_PATH}`]);
+  });
+
+  test('given a page whose author hides its picture at the top then its og:image still names it', async () => {
+    answerWith(publishedReportItem({ image: PICTURE, hide_header_image: true }));
+
+    const metadata = await generateMetadata(properties());
+
+    expect(metadata.openGraph?.images).toEqual([`https://www.policyengine.org${PICTURE_PATH}`]);
+  });
+
+  test('given a page without a picture then it names no og:image', async () => {
+    answerWith(publishedReportItem({ image: null }));
+
+    const metadata = await generateMetadata(properties());
+
+    expect(metadata.openGraph?.images).toBeUndefined();
   });
 
   test('given a page without a picture then none shows', async () => {

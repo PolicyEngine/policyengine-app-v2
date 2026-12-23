@@ -24,8 +24,17 @@ export interface ResearchItem {
   date: string;
   authors: string[];
   tags: string[];
+  /**
+   * A file in /assets/posts/, a full URL, or a path on policyengine.org
+   * such as a published report's picture; "" for none.
+   */
   image: string;
   slug: string;
+  /**
+   * Where the card leads, when not to the item's own place: a published
+   * report's page, which app.policyengine.org draws.
+   */
+  href?: string;
   isApp: boolean;
   countryId: string;
 }
@@ -60,6 +69,13 @@ let _postsSorted: BlogPost[] | null = null;
 let _locationTags: string[] | null = null;
 let _topicTags: string[] | null = null;
 
+/** Whether a tag names a place (a country, or a place within one). */
+function isLocationTag(tag: string): boolean {
+  return COUNTRY_IDS.some(
+    (countryId) => tag.startsWith(`${countryId}-`) || tag === countryId,
+  );
+}
+
 function initPosts() {
   if (_postsSorted) return;
 
@@ -71,11 +87,7 @@ function initPosts() {
 
   const allTags = [...new Set(_postsSorted.flatMap((p) => p.tags))].sort();
 
-  _locationTags = allTags.filter((tag) =>
-    COUNTRY_IDS.some(
-      (countryId) => tag.startsWith(`${countryId}-`) || tag === countryId,
-    ),
-  );
+  _locationTags = allTags.filter(isLocationTag);
 
   _topicTags = allTags.filter((tag) => !_locationTags!.includes(tag)).sort();
 }
@@ -96,17 +108,43 @@ export function getTopicTags(): string[] {
 }
 
 /**
+ * The research page's filter options: the tags of the posts and of `items`,
+ * split into places and topics, each sorted. A published report can carry a
+ * place or a topic that no post has.
+ */
+export function getFilterTags(
+  items: ReadonlyArray<Pick<ResearchItem, "tags">>,
+): { locationTags: string[]; topicTags: string[] } {
+  const allTags = [
+    ...new Set([
+      ...getLocationTags(),
+      ...getTopicTags(),
+      ...items.flatMap((item) => item.tags),
+    ]),
+  ].sort();
+  return {
+    locationTags: allTags.filter(isLocationTag),
+    topicTags: allTags.filter((tag) => !isLocationTag(tag)),
+  };
+}
+
+/**
  * The React key for a research card. Post slugs are unique, but an app slug
  * is unique only within its country (the US and UK apps are both "marriage"),
- * so an app's key also names its country. App slugs never contain "/", so
- * distinct apps always get distinct keys.
+ * so an app's key also names its country. A published report's address is
+ * unique across both countries; its key has the same form as an app's, with
+ * its own prefix. App and report slugs never contain "/", so distinct items
+ * always get distinct keys.
  */
 export function getResearchItemKey(
-  item: Pick<ResearchItem, "isApp" | "countryId" | "slug">,
+  item: Pick<ResearchItem, "isApp" | "countryId" | "slug" | "href">,
 ): string {
-  return item.isApp
-    ? `app-${item.countryId}/${item.slug}`
-    : `post-${item.slug}`;
+  if (item.isApp) {
+    return `app-${item.countryId}/${item.slug}`;
+  }
+  return item.href === undefined
+    ? `post-${item.slug}`
+    : `report-${item.countryId}/${item.slug}`;
 }
 
 const POST_COUNTRY_IDS = ["us", "uk", "ca", "ng"];

@@ -88,6 +88,217 @@ export function householdCalculation(
   };
 }
 
+/**
+ * A policy's parameter values, as POST /api/economy/compare takes them:
+ * each parameter's path maps each period, a start and an end date joined by
+ * a dot, to its value, which may be any JSON value.
+ */
+export type PolicyParameterValues = Readonly<
+  Record<string, Readonly<Record<string, unknown>>>
+>;
+
+/** A comparison of a reform with a baseline, which the website starts. */
+export interface EconomyComparisonStart {
+  readonly country: DashboardApiCountry;
+  /** API v2's region code, such as "us" or "state/mo". */
+  readonly region: string;
+  readonly year: number;
+  readonly reform: PolicyParameterValues;
+  /** Empty for current law. */
+  readonly baseline: PolicyParameterValues;
+}
+
+/** One run of a comparison's report, which the website reads. */
+export interface EconomyComparisonRead {
+  readonly country: DashboardApiCountry;
+  /** The API v2 report's ID. */
+  readonly report: string;
+  /** The ID of the report's run to read. */
+  readonly run: string;
+}
+
+/** An ID of API v2's, such as a report's or a run's. */
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The longest parameter name API v2's catalog looks up. */
+const MAXIMUM_PARAMETER_NAME_LENGTH = 512;
+/**
+ * The most parameters a comparison's reform and baseline name together:
+ * five reads of API v2's catalog, so that a start fits in its time.
+ */
+export const MAXIMUM_PARAMETERS_PER_COMPARISON = 500;
+const PERIOD_PATTERN =
+  /^([0-9]{4}-[0-9]{2}-[0-9]{2})\.([0-9]{4}-[0-9]{2}-[0-9]{2})$/;
+
+/** Whether `date`, such as "2027-01-01", is a day of the calendar. */
+function isCalendarDate(date: string): boolean {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date
+  );
+}
+
+/**
+ * Why `period`, such as "2027-01-01.2100-12-31", isn't a policy period: two
+ * days of the calendar joined by a dot, the first no later than the second;
+ * or null when it is one.
+ */
+function periodProblem(period: string): string | null {
+  const dates = PERIOD_PATTERN.exec(period);
+  if (dates === null) {
+    return "isn't two dates joined by a dot, such as 2027-01-01.2100-12-31";
+  }
+  const [, startDate, endDate] = dates;
+  if (!isCalendarDate(startDate) || !isCalendarDate(endDate)) {
+    return "names a day that isn't in the calendar";
+  }
+  if (endDate < startDate) {
+    return "ends before it starts";
+  }
+  return null;
+}
+
+/**
+ * Checks a policy's parameter values: an object whose every entry is a
+ * non-empty object keyed by policy periods. Each value may be any JSON
+ * value: API v2 checks only that it is finite JSON, and accepts the text
+ * "Infinity" and "-Infinity" for an infinite value.
+ */
+function parameterValuesProblem(
+  fieldName: string,
+  value: unknown,
+): string | null {
+  if (!isJsonObject(value)) {
+    return `${fieldName} must be a JSON object mapping each parameter to its values.`;
+  }
+  for (const [parameterName, valuesByPeriod] of Object.entries(value)) {
+    if (parameterName.length === 0) {
+      return `${fieldName} names a parameter with no name.`;
+    }
+    if (parameterName.length > MAXIMUM_PARAMETER_NAME_LENGTH) {
+      return `${fieldName} names a parameter whose name is longer than ${MAXIMUM_PARAMETER_NAME_LENGTH} characters: "${parameterName.slice(0, 60)}…".`;
+    }
+    if (
+      !isJsonObject(valuesByPeriod) ||
+      Object.keys(valuesByPeriod).length === 0
+    ) {
+      return `${fieldName}["${parameterName}"] must be a JSON object mapping at least one period, such as "2027-01-01.2100-12-31", to a value.`;
+    }
+    for (const period of Object.keys(valuesByPeriod)) {
+      const problem = periodProblem(period);
+      if (problem !== null) {
+        return `The period "${period}" of ${fieldName}["${parameterName}"] ${problem}.`;
+      }
+    }
+  }
+  return null;
+}
+
+const COMPARISON_START_FIELDS = [
+  "country",
+  "region",
+  "year",
+  "reform",
+  "baseline",
+] as const;
+
+/**
+ * POST /api/economy/compare {country, region, year, reform, baseline?}: a
+ * comparison of the reform with the baseline, or with current law when the
+ * baseline is absent or empty.
+ */
+export function comparisonStart(
+  body: unknown,
+): OperationResult<EconomyComparisonStart> {
+  if (!isJsonObject(body)) {
+    return refused("The request body must be a JSON object.");
+  }
+  const unknown = unknownFields(body, COMPARISON_START_FIELDS);
+  if (unknown.length > 0) {
+    return refused(`Unknown fields: ${unknown.join(", ")}.`);
+  }
+  if (!isCountry(body.country)) {
+    return refused(countryMessage());
+  }
+  if (
+    typeof body.region !== "string" ||
+    body.region.length < 1 ||
+    body.region.length > MAXIMUM_REGION_LENGTH
+  ) {
+    return refused(
+      `region must be text of 1 to ${MAXIMUM_REGION_LENGTH} characters, such as "us" or "state/mo".`,
+    );
+  }
+  if (
+    (typeof body.year !== "number" && typeof body.year !== "string") ||
+    !YEAR_PATTERN.test(String(body.year))
+  ) {
+    return refused("year must be a four-digit year.");
+  }
+  const reformProblem = parameterValuesProblem("reform", body.reform);
+  if (reformProblem !== null) {
+    return refused(reformProblem);
+  }
+  if (Object.keys(body.reform as object).length === 0) {
+    return refused("reform must change at least one parameter.");
+  }
+  const baseline = body.baseline ?? {};
+  const baselineProblem = parameterValuesProblem("baseline", baseline);
+  if (baselineProblem !== null) {
+    return refused(baselineProblem);
+  }
+  const parameterCount = new Set([
+    ...Object.keys(body.reform as object),
+    ...Object.keys(baseline as object),
+  ]).size;
+  if (parameterCount > MAXIMUM_PARAMETERS_PER_COMPARISON) {
+    return refused(
+      `A comparison can name at most ${MAXIMUM_PARAMETERS_PER_COMPARISON} parameters, in its reform and baseline together; this one names ${parameterCount}.`,
+    );
+  }
+  return {
+    ok: true,
+    request: {
+      country: body.country,
+      region: body.region,
+      year: Number(body.year),
+      reform: body.reform as PolicyParameterValues,
+      baseline: baseline as PolicyParameterValues,
+    },
+  };
+}
+
+const COMPARISON_READ_PARAMETERS = ["country", "report", "run"] as const;
+
+/** GET /api/economy/compare?country=&report=&run= */
+export function comparisonRead(
+  query: URLSearchParams,
+): OperationResult<EconomyComparisonRead> {
+  const unknown = unknownFields(query, COMPARISON_READ_PARAMETERS);
+  if (unknown.length > 0) {
+    return refused(`Unknown query parameters: ${unknown.join(", ")}.`);
+  }
+  for (const name of COMPARISON_READ_PARAMETERS) {
+    const values = query.getAll(name);
+    if (values.length !== 1 || values[0] === "") {
+      return refused(`Give the query parameter ${name} exactly once.`);
+    }
+  }
+  const country = query.get("country");
+  const report = query.get("report") as string;
+  const run = query.get("run") as string;
+  if (!isCountry(country)) {
+    return refused(countryMessage());
+  }
+  if (!UUID_PATTERN.test(report) || !UUID_PATTERN.test(run)) {
+    return refused(
+      "report and run must be the IDs that starting the comparison gave.",
+    );
+  }
+  return { ok: true, request: { country, report, run } };
+}
+
 /** Browsers keep a country's versions for an hour; Vercel's CDN does not. */
 export const METADATA_CACHE_CONTROL = "max-age=3600";
 

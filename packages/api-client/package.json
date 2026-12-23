@@ -1,7 +1,7 @@
 {
   "name": "@policyengine/api-client",
-  "version": "0.2.0",
-  "description": "Browser client for www.policyengine.org's dashboard API: household calculations, policies, economy comparisons and country metadata.",
+  "version": "0.3.0",
+  "description": "Browser client for www.policyengine.org's dashboard API: household calculations, economy comparisons and country metadata.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

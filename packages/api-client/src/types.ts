@@ -17,31 +17,34 @@ export interface HouseholdCalculationRequest {
   readonly policy?: PolicyParameters;
 }
 
-export interface PolicyCreationRequest {
-  readonly country: Country;
-  readonly parameters: PolicyParameters;
-}
-
+/** A comparison of a reform with a baseline across a region's economy. */
 export interface EconomyComparisonRequest {
   readonly country: Country;
-  /** The reform's policy ID, from createPolicy(). */
-  readonly policy: number;
-  /** The baseline's policy ID; current law's ID for the country. */
-  readonly baseline: number;
-  /** "us", "uk", or a sub-national region such as "state/ca". */
+  /**
+   * API v2's code for the region: "us", "uk", or a part of the country such
+   * as "state/mo".
+   */
   readonly region: string;
+  /** A four-digit year. */
   readonly year: number | string;
+  /**
+   * The reform's parameter changes, at least one. An infinite value is the
+   * text "Infinity" or "-Infinity": JSON has no infinite number.
+   */
+  readonly reform: PolicyParameters;
+  /** The baseline's parameter changes; current law when omitted or empty. */
+  readonly baseline?: PolicyParameters;
 }
 
 /**
- * Every answer from the dashboard API, except policy creation's and the
- * parameter search file.
+ * Every answer from the dashboard API, except the start of an economy
+ * comparison's and the parameter search file.
  */
 export interface DashboardApiAnswer<Result = unknown> {
   readonly status: "ok" | "error" | "computing";
   readonly message: string | null;
   readonly result: Result | null;
-  /** Further fields, such as an economy comparison's progress. */
+  /** Further fields, if the dashboard API adds any. */
   readonly [field: string]: unknown;
 }
 
@@ -58,8 +61,8 @@ export interface EconomyComparisonPollOptions extends RequestOptions {
    */
   readonly intervalMilliseconds?: number;
   /**
-   * How long to keep polling before giving up: a number, 0 or more, or
-   * Infinity, or compareEconomy rejects with RangeError.
+   * How long after the call to keep polling before giving up: a number, 0
+   * or more, or Infinity, or compareEconomy rejects with RangeError.
    */
   readonly timeoutMilliseconds?: number;
   /** Called with each "computing" answer, for progress displays. */

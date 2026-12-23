@@ -4,6 +4,17 @@ Changes to `@policyengine/api-client`, newest first. Versions before 0.1.2 are n
 
 <!-- towncrier release notes start -->
 
+## [0.3.0] - 2026-12-23
+
+### Changed
+
+- `compareEconomy` takes the reform's parameter values, with an optional baseline, a region and a year, and compares them through API v2: it starts the comparison once with `POST /api/economy/compare`, then reads it with `GET /api/economy/compare?country=&report=&run=`. A comparison that failed throws `PolicyEngineApiError` with `status` 200 and the calculation's error message.
+
+### Removed
+
+- `createPolicy`, `getEconomyComparison` and the `PolicyCreationRequest` type: `compareEconomy` now takes the reform itself, and a script reads one comparison with `GET /api/economy/compare?country=&report=&run=`.
+
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
