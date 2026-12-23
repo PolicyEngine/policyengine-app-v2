@@ -55,6 +55,18 @@ export function compareResearchItems(
   return compareNewestFirst(a, b) || Number(b.isApp) - Number(a.isApp);
 }
 
+/**
+ * A post's URL slug: its file name up to the first dot, lowercased, with
+ * underscores as hyphens. The comparables gate (comparables.ts) and the
+ * scorecard's comparables records name posts by it.
+ */
+export function postSlug(filename: string): string {
+  return filename
+    .substring(0, filename.indexOf("."))
+    .toLowerCase()
+    .replace(/_/g, "-");
+}
+
 // Lazy-initialized processed data
 let _postsSorted: BlogPost[] | null = null;
 let _locationTags: string[] | null = null;
