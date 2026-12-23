@@ -5,11 +5,10 @@
 
 import { PublicApiUnavailableError } from "@policyengine/public-api-forwarding";
 
-import {
-  getPostsSorted,
-  type ResearchItem,
-} from "@/data/posts/postTransformers";
+import { type ResearchItem } from "@/data/posts/postTransformers";
 import { websitePublicApi } from "@/lib/publicApi/forwarder";
+import { getPublishedReportRewriteUrl } from "@/lib/publishedReportRewrite";
+import { REDIRECTED_RESEARCH_SLUGS } from "../../../app/src/data/posts/postSlugs";
 import { publishedReportImagePath } from "../../../app/src/libs/flagship/publishedReportImage";
 
 /** The countries whose reports can be published. */
@@ -196,6 +195,22 @@ export async function readPublishedReports(): Promise<PublishedReportCard[]> {
   return countries.flat();
 }
 
+/**
+ * Whether the website itself answers /{country}/research/{slug}, so that a
+ * published report there would never show: a research post's page, with or
+ * without a date in front of its name (as the middleware decides), or a
+ * redirect in next.config.ts.
+ */
+function websiteAnswers(countryId: string, slug: string): boolean {
+  return (
+    // next.config.ts redirects these names only under /us/research/.
+    (countryId === "us" && REDIRECTED_RESEARCH_SLUGS.includes(slug)) ||
+    getPublishedReportRewriteUrl(
+      `https://www.policyengine.org/${countryId}/research/${slug}`,
+    ) === null
+  );
+}
+
 /** An ISO 8601 date and time as the posts' dates are written: "2026-12-18 15:04:05", in UTC. */
 function researchDate(isoDateTime: string): string | null {
   const moment = new Date(isoDateTime);
@@ -208,12 +223,12 @@ function researchDate(isoDateTime: string): string | null {
 /**
  * The research page's items for published reports: an article each, dated
  * when its results last changed, which opens the report's own page. A card
- * with no title, or whose address a research post has, gets none.
+ * with no title, with no date it can read, or at an address that the website
+ * gives to a research post or a redirect, gets none, and the log says why.
  */
 export function publishedReportItems(
   cards: readonly PublishedReportCard[],
 ): ResearchItem[] {
-  const postAddresses = new Set(getPostsSorted().map((post) => post.slug));
   return cards.flatMap((card) => {
     if (card.title === null) {
       console.error(
@@ -221,9 +236,9 @@ export function publishedReportItems(
       );
       return [];
     }
-    if (postAddresses.has(card.slug)) {
+    if (websiteAnswers(card.country_id, card.slug)) {
       console.error(
-        `The published report ${card.id} has the address of a research post, "${card.slug}", so the research page doesn't list it.`,
+        `The published report ${card.id} has an address that the website gives to a research post or a redirect, "${card.slug}", so the research page doesn't list it.`,
       );
       return [];
     }
