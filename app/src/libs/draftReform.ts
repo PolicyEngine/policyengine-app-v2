@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { nameListOrigin } from '@/libs/flagship/nameList';
+import type { HouseholdModelData } from '@/models/Household';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -69,6 +70,9 @@ export interface DraftPopulation {
    * the whole country.
    */
   region?: string;
+  household?: HouseholdModelData;
+  householdName?: string;
+  savedHouseholdId?: string;
 }
 
 /**
@@ -537,6 +541,13 @@ export function clearDraftAfterRun(userReportId: string): void {
  * bill's, with the bill as its source. With the saved reform the report
  * was run from, saving changes that reform.
  */
+/** A household for the draft to run on: its content, its name, and the saved household it is, if any. */
+export interface DraftHouseholdChoice {
+  household: HouseholdModelData;
+  name: string;
+  savedHouseholdId?: string;
+}
+
 export function loadProvisionsIntoDraft(
   countryId: CountryId,
   provisions: DraftProvision[],
@@ -561,6 +572,8 @@ export function loadProvisionsIntoDraft(
      * into the draft's dynamics, with their values.
      */
     isDynamic?: (path: string) => boolean;
+    /** Placeholder: the household the draft runs on (built in the next commit). */
+    household?: DraftHouseholdChoice;
   } = {}
 ): void {
   const separated = options.isDynamic

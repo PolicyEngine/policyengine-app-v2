@@ -233,6 +233,11 @@ export class ApiSavedHouseholdStore implements SavedHouseholdStore {
     return savedHouseholdOf(row, stored.id, this.remember(stored));
   }
 
+  /** Placeholder: the person's saved household naming a stored household (built in the next commit). */
+  async findByHousehold(_householdId: string): Promise<SavedHouseholdRow | null> {
+    return null;
+  }
+
   async rename(savedHouseholdId: string, label: string): Promise<SavedHouseholdRow> {
     const body: UserHouseholdPatchBody = { name: nameFor(label) };
     return rowOf(await this.routes.patch(savedHouseholdId, body));

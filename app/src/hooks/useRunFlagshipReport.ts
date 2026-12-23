@@ -141,6 +141,10 @@ export function useRunFlagshipReport() {
       currentLink,
       dynamics,
     }: {
+      /** Placeholder: answer the person's own copy of the identical report (built in the next commit). */
+      reuseExistingUserReport?: boolean;
+      /** Placeholder: whether to open the report's link (built in the next commit). */
+      open?: boolean;
       /** A run from the draft hands the draft over: its report clears it. */
       fromDraft?: boolean;
       /**

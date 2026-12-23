@@ -379,6 +379,8 @@ export interface RunFlagshipReportArgs {
    * back.
    */
   onV2RecordsCreated?: (records: V2FlagshipRunRecords) => void;
+  /** Placeholder: answer the person's own copy of the identical report (built in the next commit). */
+  reuseExistingUserReport?: boolean;
 }
 
 /** What a run on API v2 created, as API v2 and, with accounts, the account answered it. */
