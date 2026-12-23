@@ -9,6 +9,13 @@ export {
   type SharedTokenStore,
 } from "./accessToken";
 export {
+  isApiV2ErrorBody,
+  isJsonObject,
+  resultItem,
+  retryAfterSeconds,
+  type JsonObject,
+} from "./apiV2Answer";
+export {
   checkOrigin,
   corsResponseHeaders,
   isLocalDevelopmentOrigin,

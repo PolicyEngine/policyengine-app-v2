@@ -17,7 +17,6 @@ import type {
   EconomyComparisonRequest,
   HouseholdCalculationRequest,
   ParameterSearchFile,
-  PolicyCreationRequest,
   RequestOptions,
 } from "./types.js";
 
@@ -71,17 +70,12 @@ export interface PolicyEngineApiClient {
     request: HouseholdCalculationRequest,
     options?: RequestOptions,
   ): Promise<Result>;
-  /** Stores parameter changes as a policy; resolves with its ID. */
-  createPolicy(
-    request: PolicyCreationRequest,
-    options?: RequestOptions,
-  ): Promise<number>;
-  /** Reads an economy comparison once; it may still be computing. */
-  getEconomyComparison<Result = unknown>(
-    request: EconomyComparisonRequest,
-    options?: RequestOptions,
-  ): Promise<DashboardApiAnswer<Result>>;
-  /** Polls an economy comparison until it finishes; resolves with its result. */
+  /**
+   * Compares a reform with a baseline, or with current law, across a
+   * region's economy: starts the comparison, then reads it until it
+   * finishes, and resolves with its result. The type argument names the
+   * result's shape; it is not checked at run time.
+   */
   compareEconomy<Result = unknown>(
     request: EconomyComparisonRequest,
     options?: EconomyComparisonPollOptions,
@@ -351,60 +345,69 @@ export function createPolicyEngineApiClient(
     return answer.body as ParameterSearchFile;
   }
 
-  function economyComparisonPath(request: EconomyComparisonRequest): string {
-    const query = new URLSearchParams({
-      country: request.country,
-      policy: String(request.policy),
-      baseline: String(request.baseline),
-      region: request.region,
-      year: String(request.year),
-    });
-    return `/api/economy/compare?${query.toString()}`;
+  /**
+   * Starts a comparison once, and gives the report and run to read. Any
+   * answer but 201 with both IDs is thrown, 429 included: a start can
+   * create records, so it is never sent again.
+   */
+  async function startEconomyComparison(
+    request: EconomyComparisonRequest,
+    signal: AbortSignal | undefined,
+  ): Promise<{ report: string; run: string }> {
+    const answer = await send(
+      "POST",
+      "/api/economy/compare",
+      {
+        country: request.country,
+        region: request.region,
+        year: request.year,
+        reform: request.reform,
+        ...(request.baseline === undefined
+          ? {}
+          : { baseline: request.baseline }),
+      },
+      signal,
+    );
+    const started = (answer.body ?? {}) as Record<string, unknown>;
+    if (
+      answer.response.status !== 201 ||
+      typeof started.report !== "string" ||
+      typeof started.run !== "string"
+    ) {
+      throw refusal(answer.response, answer.body);
+    }
+    return { report: started.report, run: started.run };
   }
 
   /**
-   * One read of a comparison, with the HTTP status. The Public API answers
-   * a failed comparison with 502 and a body naming how long it keeps the
-   * failure (`retry_after_seconds`); that is the comparison's answer, not a
-   * gateway failure. A 502 whose `retry_after_seconds` is null, or that has
-   * none, is thrown, so polling tries again up to three times: the Public
-   * API sends null when nothing is stored, when the next request would
-   * answer from a newer run, or when it cannot read the failure's lifetime.
+   * One read of a started comparison. An answer that isn't 200 with
+   * "computing", "ok" or "error" is thrown, so polling can wait out a rate
+   * limit or a brief gateway failure.
    */
   async function readEconomyComparison(
-    request: EconomyComparisonRequest,
+    country: Country,
+    started: { report: string; run: string },
     signal: AbortSignal | undefined,
-  ): Promise<{ answer: DashboardApiAnswer; httpStatus: number }> {
+  ): Promise<DashboardApiAnswer> {
+    const query = new URLSearchParams({
+      country,
+      report: started.report,
+      run: started.run,
+    });
     const answer = await send(
       "GET",
-      economyComparisonPath(request),
+      `/api/economy/compare?${query.toString()}`,
       undefined,
       signal,
     );
-    const fields = (answer.body ?? {}) as Record<string, unknown>;
-    const isAnswer =
-      answer.response.ok &&
-      (fields.status === "ok" ||
-        fields.status === "computing" ||
-        fields.status === "error");
-    const isStoredFailure =
-      fields.status === "error" &&
-      typeof fields.retry_after_seconds === "number";
-    if (!isAnswer && !isStoredFailure) {
+    const status = (answer.body as { status?: unknown } | null)?.status;
+    if (
+      !answer.response.ok ||
+      (status !== "ok" && status !== "computing" && status !== "error")
+    ) {
       throw refusal(answer.response, answer.body);
     }
-    return {
-      answer: answer.body as DashboardApiAnswer,
-      httpStatus: answer.response.status,
-    };
-  }
-
-  async function getEconomyComparison<Result = unknown>(
-    request: EconomyComparisonRequest,
-    options: RequestOptions = {},
-  ): Promise<DashboardApiAnswer<Result>> {
-    return (await readEconomyComparison(request, options.signal))
-      .answer as DashboardApiAnswer<Result>;
+    return answer.body as DashboardApiAnswer;
   }
 
   async function compareEconomy<Result = unknown>(
@@ -432,6 +435,7 @@ export function createPolicyEngineApiClient(
       );
     }
     const deadline = Date.now() + timeoutMilliseconds;
+    const started = await startEconomyComparison(request, options.signal);
     let gatewayRetriesSinceLastAnswer = 0;
 
     /**
@@ -457,12 +461,12 @@ export function createPolicyEngineApiClient(
 
     for (;;) {
       let answer: DashboardApiAnswer;
-      let httpStatus: number;
       try {
-        ({ answer, httpStatus } = await readEconomyComparison(
-          request,
+        answer = await readEconomyComparison(
+          request.country,
+          started,
           options.signal,
-        ));
+        );
         gatewayRetriesSinceLastAnswer = 0;
       } catch (error) {
         // A rate-limited read is waited out for as long as the deadline
@@ -505,13 +509,12 @@ export function createPolicyEngineApiClient(
         return answer.result as Result;
       }
       if (answer.status === "error") {
+        // A failed comparison stays failed: reading it again starts nothing.
         throw new PolicyEngineApiError(
           messageFrom(answer, "The economy comparison failed."),
-          httpStatus,
+          200,
           answer,
-          typeof answer.retry_after_seconds === "number"
-            ? answer.retry_after_seconds
-            : null,
+          null,
         );
       }
       options.onProgress?.(answer);
@@ -535,21 +538,6 @@ export function createPolicyEngineApiClient(
         options.signal,
       ),
 
-    async createPolicy(request, options = {}) {
-      const answer = await send(
-        "POST",
-        "/api/policies",
-        { country: request.country, parameters: request.parameters },
-        options.signal,
-      );
-      const policyId = (answer.body as { id?: unknown } | null)?.id;
-      if (!answer.response.ok || typeof policyId !== "number") {
-        throw refusal(answer.response, answer.body);
-      }
-      return policyId;
-    },
-
-    getEconomyComparison,
     compareEconomy,
 
     getMetadata: <Result = unknown>(
