@@ -3,7 +3,7 @@ import { IconPencil } from '@tabler/icons-react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
-import { ApiSavedHouseholdStore } from '@/api/savedHouseholdStore';
+import { ApiSavedHouseholdStore, type SavedHouseholdRow } from '@/api/savedHouseholdStore';
 import { isAccountId } from '@/api/v2Associations';
 import {
   completeV2HouseholdReport,
@@ -453,26 +453,36 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
         : 'the reform'
       : reformDynamic.status === 'loading'
         ? 'the dynamic'
-        : ownAccountRecord && ownSavedHousehold.isPending
+        : ownAccountRecord && (ownSavedHousehold.isPending || ownSavedHousehold.isFetching)
           ? 'your saved household'
           : null;
   const editInBuildFailure = reformChangesFailed
     ? 'The reform could not be read.'
     : reformDynamic.status === 'error'
       ? 'The dynamic could not be read.'
-      : ownAccountRecord && ownSavedHousehold.isError
-        ? 'Your saved household could not be read.'
-        : null;
-  const editInBuild = () => {
+      : null;
+  // A failed read of the saved household is read again on the next press.
+  const savedHouseholdUnread = !!ownAccountRecord && ownSavedHousehold.isError;
+  const editInBuild = async () => {
     if (!ownRecord || !opened?.household || editInBuildWaitsFor || editInBuildFailure) {
       return;
     }
-    const savedHousehold = ownAccountRecord ? (ownSavedHousehold.data ?? null) : null;
+    let savedHousehold: SavedHouseholdRow | null = null;
+    if (ownAccountRecord) {
+      const read = savedHouseholdUnread ? await ownSavedHousehold.refetch() : ownSavedHousehold;
+      if (read.isError) {
+        return;
+      }
+      savedHousehold = read.data ?? null;
+    }
+    // A report without a reform shows its one policy as the reform: Build
+    // gets it as the reform, under its saved reform, compared with current law.
+    const withoutReform = !report.data?.reform_simulation;
     loadProvisionsIntoDraft(countryId as CountryId, reformChanges.provisions, {
       label: recordTitle,
       year: Number(pageYear) || undefined,
-      reformId: ownRecord.reformId,
-      baselineReformId: ownRecord.baselineReformId,
+      reformId: withoutReform ? ownRecord.baselineReformId : ownRecord.reformId,
+      baselineReformId: withoutReform ? null : ownRecord.baselineReformId,
       dynamics: reformDynamic.dynamics,
       household: {
         household: opened.household.toJSON(),
@@ -729,11 +739,15 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
           {ownRecord && report.data && oneDynamic && (
             <Button
               variant="outline"
-              onClick={editInBuild}
+              onClick={() => void editInBuild()}
               disabled={!!editInBuildWaitsFor || !!editInBuildFailure}
               title={
                 editInBuildFailure ??
-                (editInBuildWaitsFor ? `Reading ${editInBuildWaitsFor}` : undefined)
+                (editInBuildWaitsFor
+                  ? `Reading ${editInBuildWaitsFor}`
+                  : savedHouseholdUnread
+                    ? 'Your saved household could not be read. Press to try again.'
+                    : undefined)
               }
             >
               <IconPencil size={16} aria-hidden />

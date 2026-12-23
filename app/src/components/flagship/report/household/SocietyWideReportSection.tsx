@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { IconChartBar } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { reportLinkPath } from '@/api/flagshipReportStore';
@@ -43,10 +43,19 @@ export interface SocietyWideReportSectionProps {
 }
 
 /** Where adding the household to the new report stands. */
+/**
+ * The society-wide report a run made or found: its user-report
+ * association's ID, and the run its page path names (`?run=`), if any.
+ */
+interface ReportLink {
+  link: string;
+  pathRunId: string | null;
+}
+
 type HouseholdStep =
   | { status: 'idle' }
-  | { status: 'adding'; link: string }
-  | { status: 'failed'; link: string; message: string };
+  | ({ status: 'adding' } & ReportLink)
+  | ({ status: 'failed'; message: string } & ReportLink);
 
 /**
  * Why a household report offers no society-wide report, or null when it
@@ -114,6 +123,15 @@ export default function SocietyWideReportSection({
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const [region, setRegion] = useState('');
   const [step, setStep] = useState<HouseholdStep>({ status: 'idle' });
+  // A run outlasts the page it started on: once the person has left, the
+  // household still goes on the report, but the report doesn't open.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const refusal = societyWideRunRefusal(report, provisions, provisionsFailed);
   const reformSide = report.reform_simulation;
@@ -122,8 +140,8 @@ export default function SocietyWideReportSection({
   const busy = runReport.isRunning || adding;
 
   /** Adds the household to the report's Household tab, then opens the report. */
-  const addHousehold = async (link: string) => {
-    setStep({ status: 'adding', link });
+  const addHousehold = async ({ link, pathRunId }: ReportLink) => {
+    setStep({ status: 'adding', link, pathRunId });
     try {
       const savedHousehold = await new ApiSavedHouseholdStore(account).findByHousehold(
         report.household_id
@@ -145,11 +163,16 @@ export default function SocietyWideReportSection({
         });
       }
     } catch (error) {
-      setStep({ status: 'failed', link, message: messageOf(error) });
+      if (mounted.current) {
+        setStep({ status: 'failed', link, pathRunId, message: messageOf(error) });
+      }
+      return;
+    }
+    if (!mounted.current) {
       return;
     }
     setStep({ status: 'idle' });
-    nav.push(reportLinkPath(countryId, link));
+    nav.push(reportLinkPath(countryId, link, pathRunId));
   };
 
   const run = async () => {
@@ -160,6 +183,7 @@ export default function SocietyWideReportSection({
       ? { reformId: baselineReformId, label: baselineLabel, v2PolicyId: comparedPolicyId }
       : undefined;
     setStep({ status: 'idle' });
+    let pathRunId: string | null = null;
     const link = await runReport.run(title, sourceNote, provisions, reformId, year, {
       reformPolicies: { v2PolicyId: reformSide.policy_id },
       baseline,
@@ -167,9 +191,12 @@ export default function SocietyWideReportSection({
       region: region || undefined,
       reuseExistingUserReport: true,
       open: false,
+      onReportLink: (reportLink) => {
+        pathRunId = reportLink.pathRunId;
+      },
     });
     if (link) {
-      await addHousehold(link);
+      await addHousehold({ link, pathRunId });
     }
   };
 
@@ -249,11 +276,14 @@ export default function SocietyWideReportSection({
                 <span style={{ overflowWrap: 'anywhere' }}>{step.message}</span>
               </Text>
               <div className="tw:flex tw:flex-wrap tw:items-center" style={{ gap: spacing.sm }}>
-                <Button variant="outline" onClick={() => void addHousehold(step.link)}>
+                <Button variant="outline" onClick={() => void addHousehold(step)}>
                   Try again
                 </Button>
                 <Text style={quietText}>
-                  <RunLink href={reportLinkPath(countryId, step.link)} onOpen={nav.push}>
+                  <RunLink
+                    href={reportLinkPath(countryId, step.link, step.pathRunId)}
+                    onOpen={nav.push}
+                  >
                     Open the report without this household
                   </RunLink>
                 </Text>

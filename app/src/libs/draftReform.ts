@@ -537,11 +537,9 @@ export function clearDraftAfterRun(userReportId: string): void {
 }
 
 /**
- * A report's reform back in the draft, to edit and run again — or a
- * bill's, with the bill as its source. With the saved reform the report
- * was run from, saving changes that reform.
+ * A household for the draft to run on: its content, its name, and the
+ * saved household it is, if any.
  */
-/** A household for the draft to run on: its content, its name, and the saved household it is, if any. */
 export interface DraftHouseholdChoice {
   household: HouseholdModelData;
   name: string;
@@ -562,6 +560,11 @@ function draftHouseholdPopulation({
   };
 }
 
+/**
+ * A report's reform back in the draft, to edit and run again — or a
+ * bill's, with the bill as its source. With the saved reform the report
+ * was run from, saving changes that reform.
+ */
 export function loadProvisionsIntoDraft(
   countryId: CountryId,
   provisions: DraftProvision[],

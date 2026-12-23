@@ -587,6 +587,7 @@ export async function runFlagshipReport({
   reformV2PolicyId,
   onV2RecordsCreated,
   reuseExistingUserReport,
+  onV2UserReportReused,
 }: RunFlagshipReportArgs): Promise<string> {
   if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
@@ -611,6 +612,7 @@ export async function runFlagshipReport({
         reformV2PolicyId,
         onV2RecordsCreated,
         reuseExistingUserReport,
+        onV2UserReportReused,
       },
       v2
     );
@@ -846,6 +848,7 @@ async function runV2FlagshipReport(
     reformV2PolicyId,
     onV2RecordsCreated,
     reuseExistingUserReport,
+    onV2UserReportReused,
   }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
   context: V2ReportRunContext | undefined
 ): Promise<string> {
@@ -908,6 +911,11 @@ async function runV2FlagshipReport(
       budgetWindowYears: budgetWindow?.windowSize ?? null,
     });
     if (existing) {
+      // The association's page shows the run it stores; another run is
+      // named in its path, as the person chooses which run is current.
+      onV2UserReportReused?.({
+        pathRunId: existing.reportRunId === reportRunId ? null : reportRunId,
+      });
       return existing.id;
     }
   }

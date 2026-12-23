@@ -97,8 +97,11 @@ function cacheV2RunRecords(
  * Runs the flagship report pipeline for a set of provisions and
  * navigates to the report page, exposing pending/error state for the
  * triggering button. A run answers the report's link, or null when it
- * did not start; with `open: false` it answers the link without opening it. A report on API v2 saved only in this browser opens at
- * the run it started, which its page path names.
+ * did not start; with `open: false` it answers the link without opening
+ * it. A report on API v2 saved only in this browser opens at the run it
+ * started, which its page path names, and so does a user-report
+ * association a run reuses (`reuseExistingUserReport`) that stores
+ * another run as current.
  */
 export function useRunFlagshipReport() {
   const nav = useAppNavigate();
@@ -142,6 +145,7 @@ export function useRunFlagshipReport() {
       dynamics,
       reuseExistingUserReport,
       open = true,
+      onReportLink,
     }: {
       /**
        * Answer the person's own saved report of the identical report, if
@@ -207,7 +211,11 @@ export function useRunFlagshipReport() {
     const runWindowYears =
       windowYears && windowSizeWithin(windowYears, year ?? Number(CURRENT_YEAR), lastSupportedYear);
     try {
-      const created: { records?: FlagshipRunRecords; v2Records?: V2FlagshipRunRecords } = {};
+      const created: {
+        records?: FlagshipRunRecords;
+        v2Records?: V2FlagshipRunRecords;
+        reusedPathRunId?: string | null;
+      } = {};
       const userReportId = await runFlagshipReport({
         countryId,
         title,
@@ -248,6 +256,9 @@ export function useRunFlagshipReport() {
         onV2RecordsCreated: (records) => {
           created.v2Records = records;
         },
+        onV2UserReportReused: ({ pathRunId }) => {
+          created.reusedPathRunId = pathRunId;
+        },
       });
       if (fromDraft) {
         markDraftRun(userReportId);
@@ -280,6 +291,11 @@ export function useRunFlagshipReport() {
           !!savedReportId
         );
       }
+      // The run the report's page path names: the run a report saved only
+      // in this browser started, or the one API v2 answered for a reused
+      // association that stores another.
+      const pathRunId = created.v2Records?.pathRunId ?? created.reusedPathRunId ?? null;
+      onReportLink?.({ userReportId, pathRunId });
       if (!open) {
         setIsRunning(false);
         return userReportId;
@@ -287,7 +303,7 @@ export function useRunFlagshipReport() {
       // Opened again, the page the run started from would add a second
       // history entry for itself.
       if (userReportId !== currentLink) {
-        nav.push(reportLinkPath(countryId, userReportId, created.v2Records?.pathRunId));
+        nav.push(reportLinkPath(countryId, userReportId, pathRunId));
       }
       return userReportId;
     } catch {
