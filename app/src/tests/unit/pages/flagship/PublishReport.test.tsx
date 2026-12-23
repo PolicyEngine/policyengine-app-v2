@@ -69,6 +69,13 @@ const CARD_ONLY = 'Show the image only on the research card';
 const COVER_IMAGE = 'Cover image';
 /** The field that attributes the cover image (was "Picture credit"). */
 const IMAGE_ATTRIBUTION = 'Image attribution';
+/** The side margin that the workspace's shell gives every page but this one's form. */
+const SHARED_SIDE_MARGIN_CLASSES = [
+  'tw:sm:px-[2%]',
+  'tw:md:px-[4%]',
+  'tw:lg:px-[6%]',
+  'tw:2xl:px-[8%]',
+] as const;
 
 describe('PublishReportPage', () => {
   afterEach(() => {
@@ -586,6 +593,15 @@ describe('PublishReportPage', () => {
         expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
       }
     );
+
+    test('given a saved report that has no current run then the page without the form keeps the shared side margin, as the other pages have', async () => {
+      // When
+      openPublishPage({ ownReport: ownReportItem({ current_run_id: null }) });
+
+      // Then
+      const heading = await screen.findByRole('heading', { name: 'Publish this report' });
+      expect(heading.parentElement).toHaveClass(...SHARED_SIDE_MARGIN_CLASSES);
+    });
   });
 
   describe('editing the public page', () => {

@@ -6,7 +6,13 @@ import { clearDraftReform } from '@/libs/draftReform';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 
 /** The app v3 pages, which get the phone layout. */
-const FLAGSHIP_PATHS = ['/us/build', '/us/reforms', '/us/report/abc123', '/uk/report/bill/hr-1'];
+const FLAGSHIP_PATHS = [
+  '/us/build',
+  '/us/reforms',
+  '/us/report/abc123',
+  '/uk/report/bill/hr-1',
+  '/us/report/abc123/publish',
+];
 
 /** The workspace's other pages, which keep one layout on every screen. */
 const ACCOUNT_PATHS = [
@@ -41,9 +47,18 @@ const SETTINGS_PATHS = [
   '/us/admin/invitations',
 ];
 
-/** The pages with the shared side margin: every page without a sidebar, the reports too. */
-const SIDE_MARGIN_PATHS = [...FLAGSHIP_PATHS, ...ACCOUNT_PATHS].filter(
-  (path) => !SETTINGS_PATHS.includes(path)
+/**
+ * The page where an author publishes a report, which fills the content area
+ * to its edges: its settings down one side and the page's preview beside them.
+ */
+const PUBLISH_PATHS = ['/us/report/abc123/publish', '/uk/report/abc123/publish/'];
+
+/**
+ * The pages with the shared side margin: every page without a sidebar, the
+ * reports too, and a bill report whose ID is "publish".
+ */
+const SIDE_MARGIN_PATHS = [...FLAGSHIP_PATHS, ...ACCOUNT_PATHS, '/us/report/bill/publish'].filter(
+  (path) => !SETTINGS_PATHS.includes(path) && !PUBLISH_PATHS.includes(path)
 );
 
 function renderShell(path: string, children: React.ReactNode = 'Page content') {
@@ -90,6 +105,18 @@ describe('FlagshipShell', () => {
       renderShell(path, <p>Page content</p>);
 
       // Then
+      const content = screen.getByText('Page content');
+      expect(content.parentElement).toBe(screen.getByRole('main'));
+    }
+  );
+
+  test.each(PUBLISH_PATHS)(
+    'given the publish page %s, which fills the content area to its edges, then it is not inside the shared side margin',
+    (path) => {
+      // When
+      renderShell(path, <p>Page content</p>);
+
+      // Then — no empty column of margin beside its settings
       const content = screen.getByText('Page content');
       expect(content.parentElement).toBe(screen.getByRole('main'));
     }
