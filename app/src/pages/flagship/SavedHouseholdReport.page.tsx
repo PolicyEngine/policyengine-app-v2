@@ -456,21 +456,26 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
         : ownAccountRecord && (ownSavedHousehold.isPending || ownSavedHousehold.isFetching)
           ? 'your saved household'
           : null;
-  const editInBuildFailure = reformChangesFailed
-    ? 'The reform could not be read.'
-    : reformDynamic.status === 'error'
-      ? 'The dynamic could not be read.'
-      : null;
-  // A failed read of the saved household is read again on the next press.
+  const editInBuildFailure = reformChangesFailed ? 'The reform could not be read.' : null;
+  // A failed read of the dynamic, or of the saved household, is read again
+  // on the next press: the dynamic's alone, the saved household's on the
+  // way to Build.
+  const dynamicUnread = reformDynamic.status === 'error';
   const savedHouseholdUnread = !!ownAccountRecord && ownSavedHousehold.isError;
   const editInBuild = async () => {
     if (!ownRecord || !opened?.household || editInBuildWaitsFor || editInBuildFailure) {
       return;
     }
+    if (reformDynamic.status === 'error') {
+      void reformDynamic.retry();
+      return;
+    }
+    // Build opens only while the person is still on this page.
+    const pagePath = window.location.pathname;
     let savedHousehold: SavedHouseholdRow | null = null;
     if (ownAccountRecord) {
       const read = savedHouseholdUnread ? await ownSavedHousehold.refetch() : ownSavedHousehold;
-      if (read.isError) {
+      if (read.isError || window.location.pathname !== pagePath) {
         return;
       }
       savedHousehold = read.data ?? null;
@@ -745,9 +750,11 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
                 editInBuildFailure ??
                 (editInBuildWaitsFor
                   ? `Reading ${editInBuildWaitsFor}`
-                  : savedHouseholdUnread
-                    ? 'Your saved household could not be read. Press to try again.'
-                    : undefined)
+                  : dynamicUnread
+                    ? 'The dynamic could not be read. Press to read it again.'
+                    : savedHouseholdUnread
+                      ? 'Your saved household could not be read. Press to try again.'
+                      : undefined)
               }
             >
               <IconPencil size={16} aria-hidden />

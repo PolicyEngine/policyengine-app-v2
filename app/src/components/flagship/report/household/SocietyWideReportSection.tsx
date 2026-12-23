@@ -42,7 +42,6 @@ export interface SocietyWideReportSectionProps {
   variables: readonly string[];
 }
 
-/** Where adding the household to the new report stands. */
 /**
  * The society-wide report a run made or found: its user-report
  * association's ID, and the run its page path names (`?run=`), if any.
@@ -52,6 +51,7 @@ interface ReportLink {
   pathRunId: string | null;
 }
 
+/** Where adding the household to the new report stands. */
 type HouseholdStep =
   | { status: 'idle' }
   | ({ status: 'adding' } & ReportLink)
@@ -123,8 +123,9 @@ export default function SocietyWideReportSection({
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const [region, setRegion] = useState('');
   const [step, setStep] = useState<HouseholdStep>({ status: 'idle' });
-  // A run outlasts the page it started on: once the person has left, the
-  // household still goes on the report, but the report doesn't open.
+  // A run can outlast this section: the page mounts it again when its run
+  // history tabs appear, and the person may leave the page. What is left
+  // shows only while it is mounted (showStep).
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -132,6 +133,11 @@ export default function SocietyWideReportSection({
       mounted.current = false;
     };
   }, []);
+  const showStep = (next: HouseholdStep) => {
+    if (mounted.current) {
+      setStep(next);
+    }
+  };
 
   const refusal = societyWideRunRefusal(report, provisions, provisionsFailed);
   const reformSide = report.reform_simulation;
@@ -139,9 +145,17 @@ export default function SocietyWideReportSection({
   const adding = step.status === 'adding';
   const busy = runReport.isRunning || adding;
 
-  /** Adds the household to the report's Household tab, then opens the report. */
-  const addHousehold = async ({ link, pathRunId }: ReportLink) => {
-    setStep({ status: 'adding', link, pathRunId });
+  /**
+   * Adds the household to the report's Household tab, then opens the
+   * report, if the person is still on the page they pressed on
+   * (`pagePath`): once they have left, the household still goes on the
+   * report, but the report doesn't open.
+   */
+  const addHousehold = async (
+    { link, pathRunId }: ReportLink,
+    pagePath = window.location.pathname
+  ) => {
+    showStep({ status: 'adding', link, pathRunId });
     try {
       const savedHousehold = await new ApiSavedHouseholdStore(account).findByHousehold(
         report.household_id
@@ -163,16 +177,13 @@ export default function SocietyWideReportSection({
         });
       }
     } catch (error) {
-      if (mounted.current) {
-        setStep({ status: 'failed', link, pathRunId, message: messageOf(error) });
-      }
+      showStep({ status: 'failed', link, pathRunId, message: messageOf(error) });
       return;
     }
-    if (!mounted.current) {
-      return;
+    showStep({ status: 'idle' });
+    if (window.location.pathname === pagePath) {
+      nav.push(reportLinkPath(countryId, link, pathRunId));
     }
-    setStep({ status: 'idle' });
-    nav.push(reportLinkPath(countryId, link, pathRunId));
   };
 
   const run = async () => {
@@ -183,6 +194,7 @@ export default function SocietyWideReportSection({
       ? { reformId: baselineReformId, label: baselineLabel, v2PolicyId: comparedPolicyId }
       : undefined;
     setStep({ status: 'idle' });
+    const pagePath = window.location.pathname;
     let pathRunId: string | null = null;
     const link = await runReport.run(title, sourceNote, provisions, reformId, year, {
       reformPolicies: { v2PolicyId: reformSide.policy_id },
@@ -196,7 +208,7 @@ export default function SocietyWideReportSection({
       },
     });
     if (link) {
-      await addHousehold({ link, pathRunId });
+      await addHousehold({ link, pathRunId }, pagePath);
     }
   };
 
@@ -276,7 +288,10 @@ export default function SocietyWideReportSection({
                 <span style={{ overflowWrap: 'anywhere' }}>{step.message}</span>
               </Text>
               <div className="tw:flex tw:flex-wrap tw:items-center" style={{ gap: spacing.sm }}>
-                <Button variant="outline" onClick={() => void addHousehold(step)}>
+                <Button
+                  variant="outline"
+                  onClick={() => void addHousehold({ link: step.link, pathRunId: step.pathRunId })}
+                >
                   Try again
                 </Button>
                 <Text style={quietText}>
