@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
@@ -60,6 +60,7 @@ import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import type { CountryId } from '@/libs/countries';
+import { clearDraftAfterRun } from '@/libs/draftReform';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
@@ -178,8 +179,7 @@ function succeededHouseholdRead(
  * run when opened, and a run that failed is run again by the owner's Try
  * again.
  * API v2's report link page (`V2ReportLinkPage`) renders it for a link
- * whose report is a household report: see
- * `pages/flagship/householdEntryPoints.ts`.
+ * whose report is a household report.
  *
  * Its report is an API v2 report, whatever V3_API_ROUTES is, so its
  * sections calculate on API v2 (ReportCalculationRoutesContext), with its
@@ -215,6 +215,11 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   // only for its owner, and this browser's record is this browser's.
   const recordQuery = useReportRecordQuery(link, runId);
   const reportRecord = recordQuery.data ?? null;
+
+  // A run from Build handed its draft over to this report; Build starts fresh.
+  useEffect(() => {
+    clearDraftAfterRun(link);
+  }, [link]);
 
   const sharedRecord = shared.data?.record ?? null;
   const reportId = isAccount ? (sharedRecord?.reportId ?? null) : link;

@@ -794,58 +794,6 @@ export function getEconomyReproducibilityCode(
 }
 
 /**
- * Convert v2 Policy[] to v1 policy format for reproducibility code
- * v1 format: { baseline: { data: {...} }, reform: { data: {...} } }
- */
-export function convertPoliciesToV1Format(policies?: any[]): {
-  baseline: { data: Record<string, any> };
-  reform: { data: Record<string, any> };
-} {
-  const result = {
-    baseline: { data: {} as Record<string, any> },
-    reform: { data: {} as Record<string, any> },
-  };
-
-  if (!policies || policies.length === 0) {
-    return result;
-  }
-
-  // First policy is baseline, second (if exists) is reform
-  const baselinePolicy = policies[0];
-  const reformPolicy = policies.length > 1 ? policies[1] : null;
-
-  // Convert baseline parameters
-  if (baselinePolicy?.parameters) {
-    for (const param of baselinePolicy.parameters) {
-      const paramData: Record<string, any> = {};
-      for (const interval of param.values || []) {
-        const key = `${interval.startDate}.${interval.endDate}`;
-        paramData[key] = interval.value;
-      }
-      if (Object.keys(paramData).length > 0) {
-        result.baseline.data[param.name] = paramData;
-      }
-    }
-  }
-
-  // Convert reform parameters
-  if (reformPolicy?.parameters) {
-    for (const param of reformPolicy.parameters) {
-      const paramData: Record<string, any> = {};
-      for (const interval of param.values || []) {
-        const key = `${interval.startDate}.${interval.endDate}`;
-        paramData[key] = interval.value;
-      }
-      if (Object.keys(paramData).length > 0) {
-        result.reform.data[param.name] = paramData;
-      }
-    }
-  }
-
-  return result;
-}
-
-/**
  * Get Google Colab link for the country
  */
 export function getColabLink(countryId: string): string | null {

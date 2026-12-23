@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { IconCalendarEvent, IconChartBar, IconChevronDown, IconPencil } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -25,10 +25,13 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { useRunHouseholdReport } from '@/hooks/useRunHouseholdReport';
 import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
+import { useV3Variables } from '@/hooks/useV3Variables';
 import {
   clearDraftReform,
+  draftHousehold,
   DraftReform,
   draftToReform,
   draftYear,
@@ -37,14 +40,17 @@ import {
   provisionsToRun,
   setDraftBaseline,
   setDraftEditingReform,
+  setDraftHousehold,
   setDraftLabel,
   setDraftPopulation,
   setDraftSavedDynamic,
   setDraftWindowYears,
   setDraftYear,
 } from '@/libs/draftReform';
+import { householdMatchesReportYear } from '@/libs/flagship/copyHouseholdToYear';
 import { UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
 import { dynamicValues, holdsDynamicValues } from '@/libs/flagship/dynamicMatch';
+import { newV3Household } from '@/libs/flagship/householdReport';
 import {
   catalogMissingNamesForRoutes,
   pathsMissingFromModel,
@@ -60,6 +66,7 @@ import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
+import { HouseholdValidation } from '@/utils/HouseholdValidation';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
 import PopulationPicker from './PopulationPicker';
 
@@ -115,6 +122,7 @@ export function YearsPicker({
   windowOptions,
   onYearChange,
   onWindowChange,
+  windowChoice = true,
 }: {
   year: number;
   windowYears: number;
@@ -123,6 +131,11 @@ export function YearsPicker({
   windowOptions: number[];
   onYearChange: (year: number) => void;
   onWindowChange: (windowYears: number) => void;
+  /**
+   * Whether a window of several years is offered: not for a household
+   * report, which covers one year.
+   */
+  windowChoice?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const label = windowYears > 1 ? 'Years' : 'Year';
@@ -190,21 +203,23 @@ export function YearsPicker({
               </SelectContent>
             </Select>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            <span style={fieldLabel}>View budgetary impacts over:</span>
-            <SegmentedControl
-              animated
-              value={String(windowYears)}
-              onValueChange={(next) => onWindowChange(Number(next))}
-              options={windowOptions.map((years) => ({
-                value: String(years),
-                label: years === 1 ? '1 year' : `${years} years`,
-              }))}
-              // A fingertip tall on a phone. The popover portals out of the
-              // shell, so the shell's own phone sizes do not reach it.
-              className="tw:max-sm:h-12"
-            />
-          </div>
+          {windowChoice && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+              <span style={fieldLabel}>View budgetary impacts over:</span>
+              <SegmentedControl
+                animated
+                value={String(windowYears)}
+                onValueChange={(next) => onWindowChange(Number(next))}
+                options={windowOptions.map((years) => ({
+                  value: String(years),
+                  label: years === 1 ? '1 year' : `${years} years`,
+                }))}
+                // A fingertip tall on a phone. The popover portals out of the
+                // shell, so the shell's own phone sizes do not reach it.
+                className="tw:max-sm:h-12"
+              />
+            </div>
+          )}
         </div>
       </PopoverContent>
     </Popover>
@@ -305,6 +320,8 @@ interface DraftRunRequest {
    * compares with current law (the store types values with the latest).
    */
   runParameters: RootState['metadata']['parameters'];
+  /** Whether it runs a household report, on the draft's household, rather than a place's. */
+  runOnHousehold: boolean;
 }
 
 /** What Save saves for, fixed when the button is pressed. */
@@ -338,9 +355,12 @@ export function DraftRunBar({
   const queryClient = useQueryClient();
   const phone = useMediaQuery(PHONE_QUERY);
   const runReport = useRunFlagshipReport();
+  const runHouseholdReport = useRunHouseholdReport();
+  const variables = useV3Variables();
   const reformStore = useReformStore();
   const saveDynamics = useSaveDynamics();
-  const parameters = useSelector((state: RootState) => state.metadata.parameters);
+  const metadata = useSelector((state: RootState) => state.metadata);
+  const parameters = metadata.parameters;
   const catalogMissingNames = useSelector(
     (state: RootState) => state.metadata.v2MissingParameterNames
   );
@@ -361,11 +381,44 @@ export function DraftRunBar({
   // last year the model and data cover (from the country metadata): a
   // longer one ends on that year, and the draft keeps the length chosen.
   const lastSupportedYear = useSelector(getLastSupportedYear);
-  const windowYears = windowSizeWithin(draft.windowYears ?? 1, year, lastSupportedYear);
+  // A household report runs on API v2's routes, which app v3 offers in the
+  // US and UK, the countries whose household reports it shows; on API v1's
+  // routes "A household" is not offered.
+  const householdOffered = V3_API_ROUTES === 'v2';
+  const forHousehold = householdOffered && draft.population?.scope === 'household';
+  // A household report covers one year: the draft keeps its window for a place.
+  const windowYears = forHousehold
+    ? 1
+    : windowSizeWithin(draft.windowYears ?? 1, year, lastSupportedYear);
   const windowOptions = windowSizeChoices(WINDOW_YEARS, year, lastSupportedYear);
 
-  // Who the report runs on: the whole country, a state, or a congressional district.
+  // Who the report runs on: the whole country, a state, or a congressional
+  // district; or one household.
   const region = draft.population?.region;
+  const household = useMemo(
+    () => (forHousehold ? draftHousehold(draft) : null),
+    [forHousehold, draft]
+  );
+  // API v2 calculates a household in its own default year, so it runs only
+  // once it is in the report's year (the household section copies it there),
+  // and once the model's variables have loaded: they set a UK household's
+  // roles, and say which variables the report calculates.
+  const householdRunnable =
+    !!household &&
+    householdMatchesReportYear(household, String(year)) &&
+    variables.status === 'ready';
+  // "A household": the household kept in the draft, or a new one of one
+  // adult, in the report's year (in a UK nation's place when one is chosen).
+  const chooseHousehold = () => {
+    if (draft.population?.household) {
+      setDraftPopulation({ scope: 'household' });
+    } else {
+      setDraftHousehold(draft.countryId, {
+        household: newV3Household(draft.countryId, String(year), region).toJSON(),
+        name: '',
+      });
+    }
+  };
 
   // What the report compares the reform with: current law, or a saved reform.
   const baseline = useDraftBaseline(draft);
@@ -426,7 +479,7 @@ export function DraftRunBar({
     mutationFn: ({ runDraft }: DraftRunRequest) => saveForRun(runDraft),
     onSuccess: (
       { reform: saved, reused, dynamicSave },
-      { runDraft, runBaseline, runParameters }
+      { runDraft, runBaseline, runParameters, runOnHousehold }
     ) => {
       queryClient.invalidateQueries({ queryKey: ['reforms'] });
       if (!reused) {
@@ -440,6 +493,34 @@ export function DraftRunBar({
         });
       }
       const runYear = draftYear(runDraft);
+      // The run reuses the policy this save made, if it made one. A
+      // reused reform's policy may predate typed saves, and parameters
+      // that loaded during the save describe the reform differently
+      // from it: in both cases the run makes its own.
+      const reformPolicies = reused || runParameters !== parameters ? undefined : saved;
+      // Described as they stand in the year the report simulates.
+      const runProvisions = provisionsToRun(
+        runDraft.provisions,
+        runYear,
+        parameters,
+        runDraft.countryId
+      );
+      const runDynamics = runDraft.dynamics?.length ? runDraft.dynamics : undefined;
+      // Both sides name the saved dynamic's dynamic; none without one.
+      const runDynamicId = dynamicSave?.savedDynamic.dynamicId ?? undefined;
+      if (runOnHousehold) {
+        void runHouseholdReport.run({
+          draft: runDraft,
+          title: runDraft.label.trim() || UNTITLED_REFORM,
+          provisions: runProvisions,
+          reformId: saved.id,
+          reformV2PolicyId: reformPolicies?.v2PolicyId,
+          baseline: runBaseline,
+          dynamics: runDynamics,
+          dynamicId: runDynamicId,
+        });
+        return;
+      }
       // The window as the bar showed it: ending by the last year the model covers.
       const runWindowYears = windowSizeWithin(
         runDraft.windowYears ?? 1,
@@ -449,23 +530,17 @@ export function DraftRunBar({
       void runReport.run(
         runDraft.label.trim() || UNTITLED_REFORM,
         SOURCE_NOTES[runDraft.source] ?? 'Draft reform',
-        // Described as they stand in the year the report simulates.
-        provisionsToRun(runDraft.provisions, runYear, parameters, runDraft.countryId),
+        runProvisions,
         saved.id,
         runYear,
         {
           fromDraft: true,
-          // The run reuses the policy this save made, if it made one. A
-          // reused reform's policy may predate typed saves, and parameters
-          // that loaded during the save describe the reform differently
-          // from it: in both cases the run makes its own.
-          reformPolicies: reused || runParameters !== parameters ? undefined : saved,
+          reformPolicies,
           region: runDraft.population?.region,
           windowYears: runWindowYears > 1 ? runWindowYears : undefined,
           baseline: runBaseline,
-          dynamics: runDraft.dynamics?.length ? runDraft.dynamics : undefined,
-          // Both sides name the saved dynamic's dynamic; none without one.
-          dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
+          dynamics: runDynamics,
+          dynamicId: runDynamicId,
         }
       );
     },
@@ -561,7 +636,24 @@ export function DraftRunBar({
     },
   });
   const saveError = saveMutation.error ?? saveAndRunMutation.error;
-  const starting = saveAndRunMutation.isPending || runReport.isRunning;
+  const starting =
+    saveAndRunMutation.isPending || runReport.isRunning || runHouseholdReport.isRunning;
+  const runError = runReport.error ?? runHouseholdReport.error;
+  // Why the household cannot run yet, as the household builder checks it;
+  // a household outside the report's year says so in its own section.
+  const householdValidation = useMemo(
+    () =>
+      household
+        ? HouseholdValidation.isReadyForSimulation(
+            household,
+            draft.countryId,
+            String(year),
+            metadata
+          )
+        : null,
+    [household, draft.countryId, year, metadata]
+  );
+  const householdNotReady = forHousehold && (!householdRunnable || !householdValidation?.isValid);
   // A draft kept across a model update can change a parameter the model
   // has since dropped. Saving and running would both send it, and the API
   // refuses a policy that sets it, so it stops both.
@@ -610,12 +702,16 @@ export function DraftRunBar({
             windowOptions={windowOptions}
             onYearChange={setDraftYear}
             onWindowChange={setDraftWindowYears}
+            windowChoice={!forHousehold}
           />
           <PopulationPicker
-            value={region ?? ''}
+            value={forHousehold ? '' : (region ?? '')}
             onChange={(next) => setDraftPopulation({ scope: 'national', region: next })}
             regions={regions}
             countryId={draft.countryId}
+            household={
+              householdOffered ? { chosen: forHousehold, onChoose: chooseHousehold } : undefined
+            }
           />
           <BaselinePicker
             value={baseline.reform?.id}
@@ -679,7 +775,7 @@ export function DraftRunBar({
             onClick={() => {
               trackReportRunStarted({
                 countryId: draft.countryId,
-                regionKind: regionKindOf(region, draft.countryId),
+                regionKind: forHousehold ? 'household' : regionKindOf(region, draft.countryId),
                 yearsInWindow: windowYears,
                 provisionCount: adjusted.length,
                 baseline: baseline.forRun ? 'saved_reform' : 'current_law',
@@ -688,6 +784,7 @@ export function DraftRunBar({
                 runDraft: structuredClone(draft),
                 runBaseline: baseline.forRun,
                 runParameters: parameters,
+                runOnHousehold: forHousehold,
               });
             }}
             disabled={
@@ -700,7 +797,8 @@ export function DraftRunBar({
               baseline.matchesDraft ||
               currentLawUnavailable ||
               baseline.missingParameters.length > 0 ||
-              draftMissingParameters.length > 0
+              draftMissingParameters.length > 0 ||
+              householdNotReady
             }
             title={
               !empty && adjusted.length === 0
@@ -766,7 +864,20 @@ export function DraftRunBar({
         />
       )}
 
-      {(runReport.error || saveError) && (
+      {forHousehold && householdRunnable && householdValidation && !householdValidation.isValid && (
+        <p
+          style={{
+            margin: 0,
+            textAlign: 'right',
+            fontSize: typography.fontSize.xs,
+            color: colors.error,
+          }}
+        >
+          {householdValidation.errors[0]?.message}
+        </p>
+      )}
+
+      {(runError || saveError) && (
         <p
           role="alert"
           style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
@@ -775,7 +886,7 @@ export function DraftRunBar({
             ? 'Could not save the model assumptions. Try again.'
             : saveError
               ? 'Could not save the reform. Try again.'
-              : runReport.error}
+              : runError}
         </p>
       )}
     </section>

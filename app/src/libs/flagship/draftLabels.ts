@@ -144,6 +144,9 @@ export function summarizeIntervals(
 /** What an unnamed reform, and its report, is called. */
 export const UNTITLED_REFORM = 'Untitled reform';
 
+/** What a household with no name is called: in Build's household section and in Your households. */
+export const UNTITLED_HOUSEHOLD = 'Untitled household';
+
 /** What an unnamed saved dynamic is called. */
 export const UNTITLED_DYNAMIC = 'Untitled dynamic';
 

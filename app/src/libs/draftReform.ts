@@ -58,9 +58,10 @@ export interface DraftProvision {
 }
 
 /**
- * The population component of the draft — who the reform applies to.
- * National (full microsimulation population) is the default; household
- * unlocks with the run bridge.
+ * The population component of the draft — who the reform applies to: the
+ * whole country or a part of it (`national`, the default), or one household
+ * (`household`), which Build describes in its household section and runs
+ * as a household report.
  */
 export interface DraftPopulation {
   scope: 'national' | 'household';
@@ -70,9 +71,34 @@ export interface DraftPopulation {
    * the whole country.
    */
   region?: string;
+  /**
+   * The household a household report runs on, as `Household.toJSON()` gives
+   * it. Kept while the scope is national, so choosing "A household" again
+   * finds it.
+   */
   household?: HouseholdModelData;
+  /** The name typed for the household; empty or absent for none. */
   householdName?: string;
+  /**
+   * The saved household (`/v2/user-households` row) the household came from
+   * or was last saved as. A run uses it as it is while the household still
+   * holds its stored content, and saves a new one otherwise.
+   */
   savedHouseholdId?: string;
+}
+
+/** The draft population's household fields, which a change of scope keeps. */
+type DraftHouseholdFields = Pick<
+  DraftPopulation,
+  'household' | 'householdName' | 'savedHouseholdId'
+>;
+
+function householdFieldsOf(population: DraftPopulation | undefined): DraftHouseholdFields {
+  return {
+    ...(population?.household ? { household: population.household } : {}),
+    ...(population?.householdName !== undefined ? { householdName: population.householdName } : {}),
+    ...(population?.savedHouseholdId ? { savedHouseholdId: population.savedHouseholdId } : {}),
+  };
 }
 
 /**
@@ -851,13 +877,17 @@ export function provisionsForYear(
   });
 }
 
-/** Whether the draft holds choices beyond its parameters: a name, years, a population or a comparison. */
+/**
+ * Whether the draft holds choices beyond its parameters: a name, years, a
+ * population (a place or a household) or a comparison.
+ */
 function hasDraftSettings(draft: DraftReform): boolean {
   return Boolean(
     draft.label?.trim() ||
     draft.year ||
     draft.windowYears ||
     draft.population?.region ||
+    draft.population?.household ||
     draft.baselineReformId ||
     draft.dynamics?.length ||
     draft.savedDynamic?.id ||
@@ -917,23 +947,73 @@ export function setDraftBaseline(reformId: string | undefined): void {
   writeDraft({ ...draft, baselineReformId: reformId || undefined });
 }
 
-/** Placeholder: the household Build runs on (built in the next commit). */
-export function setDraftHousehold(
-  _countryId: CountryId,
-  _household: { household: HouseholdModelData; name: string; savedHouseholdId?: string }
-): void {}
-
-/** Placeholder: the draft's household (built in the next commit). */
-export function draftHousehold(_draft: DraftReform | null | undefined): Household | null {
-  return null;
-}
-
+/**
+ * Who the run is on. A change of scope keeps the draft's household, its name
+ * and its saved household, so going back to "A household" finds it again;
+ * fields given in `population` replace them.
+ */
 export function setDraftPopulation(population: DraftPopulation): void {
   const draft = getSnapshot();
   if (!draft) {
     return;
   }
-  writeDraft({ ...draft, population });
+  writeDraft({ ...draft, population: { ...householdFieldsOf(draft.population), ...population } });
+}
+
+/**
+ * Sets the household a run from Build is on, in the country's draft (or a
+ * new one when the country has none), and makes the run a household report.
+ * It replaces any household already in the draft, without asking; the
+ * draft's reform, comparison and dynamics stay as they were. Without
+ * `savedHouseholdId`, the household came from no saved household.
+ */
+export function setDraftHousehold(
+  countryId: CountryId,
+  {
+    household,
+    name,
+    savedHouseholdId,
+  }: { household: HouseholdModelData; name: string; savedHouseholdId?: string }
+): void {
+  const draft = resumeDraftFor(countryId) ?? startDraftReform(countryId, 'manual');
+  // A household report has no place: the region goes, as choosing "A household" drops it.
+  writeDraft({
+    ...draft,
+    population: {
+      scope: 'household',
+      household,
+      householdName: name,
+      ...(savedHouseholdId ? { savedHouseholdId } : {}),
+    },
+  });
+}
+
+/**
+ * Records the saved household a run saved the draft's household as, so
+ * that trying again after a failed run uses it rather than save another.
+ * Only in the draft the run started from (its `startedAt`), and only while
+ * that draft holds the household the run saved: a household changed or
+ * replaced meanwhile keeps what it has.
+ */
+export function setDraftSavedHousehold(
+  savedHouseholdId: string,
+  runDraft: Pick<DraftReform, 'startedAt' | 'population'>
+): void {
+  const draft = getSnapshot();
+  if (
+    !draft ||
+    draft.startedAt !== runDraft.startedAt ||
+    JSON.stringify(draft.population?.household) !== JSON.stringify(runDraft.population?.household)
+  ) {
+    return;
+  }
+  writeDraft({ ...draft, population: { ...draft.population, savedHouseholdId } });
+}
+
+/** The household the draft holds for a household report; null when it holds none. */
+export function draftHousehold(draft: DraftReform | null | undefined): Household | null {
+  const household = draft?.population?.household;
+  return household ? Household.fromAppInput(household) : null;
 }
 
 /** Display details and current law for a parameter path. */

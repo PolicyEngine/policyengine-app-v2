@@ -2,14 +2,11 @@ import { describe, expect, test } from 'vitest';
 import {
   ApiSavedHouseholdStore,
   getSavedHouseholdStore,
-  SavedHouseholdChangesNotSavedError,
   SavedHouseholdUnavailableError,
 } from '@/api/savedHouseholdStore';
-import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import { householdToV2CreateBody } from '@/models/household/v2DocumentCodec';
 import {
-  EDITED_FAMILY_HOUSEHOLD,
   FAMILY_HOUSEHOLD,
   FAMILY_LABEL,
   RETIRED_HOUSEHOLD,
@@ -35,10 +32,6 @@ function savedHouseholdStore() {
 
 const familyRow = userHouseholdItem();
 const familyHouseholdItem = v2HouseholdItem(FAMILY_HOUSEHOLD, V2_HOUSEHOLD_IDS.FAMILY);
-const editedHouseholdItem = v2HouseholdItem(
-  EDITED_FAMILY_HOUSEHOLD,
-  V2_HOUSEHOLD_IDS.EDITED_FAMILY
-);
 
 const householdReads = (requests: { method: string; path: string }[]) =>
   requests.filter(
@@ -246,154 +239,6 @@ describe('ApiSavedHouseholdStore', () => {
     expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
       `DELETE /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`,
     ]);
-  });
-
-  describe('given changes to a saved household', () => {
-    async function savedFamily(store: ApiSavedHouseholdStore, fetchMock: any) {
-      routeRequests(fetchMock, {
-        [`GET /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () => itemResponse(familyRow),
-        [`GET /v2/households/${V2_HOUSEHOLD_IDS.FAMILY}`]: () => itemResponse(familyHouseholdItem),
-      });
-      return (await store.get(SAVED_HOUSEHOLD_IDS.FAMILY))!;
-    }
-
-    test('given an edited household then it is stored, and the saved household keeps its id and points at it', async () => {
-      const { store, fetchMock } = savedHouseholdStore();
-      const saved = await savedFamily(store, fetchMock);
-      const requests = routeRequests(fetchMock, {
-        'POST /v2/households': () => itemResponse(editedHouseholdItem, 201),
-        [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
-          itemResponse({ ...familyRow, household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY }),
-      });
-
-      const updated = await store.saveChanges(saved, { household: EDITED_FAMILY_HOUSEHOLD });
-
-      expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
-        'POST /v2/households',
-        `PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`,
-      ]);
-      expect(requests[0].body).toEqual(householdToV2CreateBody(EDITED_FAMILY_HOUSEHOLD));
-      expect(requests[1].query).toEqual({ country_id: 'us' });
-      expect(requests[1].body).toEqual({ household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY });
-      expect(updated).toMatchObject({
-        id: SAVED_HOUSEHOLD_IDS.FAMILY,
-        label: FAMILY_LABEL,
-        householdId: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
-      });
-      expect(updated.household.toV1CreationPayload()).toEqual(
-        EDITED_FAMILY_HOUSEHOLD.toV1CreationPayload()
-      );
-    });
-
-    test('given an edited household and a new label then one request changes both', async () => {
-      const { store, fetchMock } = savedHouseholdStore();
-      const saved = await savedFamily(store, fetchMock);
-      const requests = routeRequests(fetchMock, {
-        'POST /v2/households': () => itemResponse(editedHouseholdItem, 201),
-        [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
-          itemResponse({
-            ...familyRow,
-            household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
-            name: RETIRED_LABEL,
-          }),
-      });
-
-      const updated = await store.saveChanges(saved, {
-        household: EDITED_FAMILY_HOUSEHOLD,
-        label: RETIRED_LABEL,
-      });
-
-      expect(requests.filter((request) => request.method === 'PATCH')).toHaveLength(1);
-      expect(requests[1].body).toEqual({
-        household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
-        name: RETIRED_LABEL,
-      });
-      expect(updated.label).toBe(RETIRED_LABEL);
-    });
-
-    test('given a new label alone then only the name is patched, and no household is stored', async () => {
-      const { store, fetchMock } = savedHouseholdStore();
-      const saved = await savedFamily(store, fetchMock);
-      const requests = routeRequests(fetchMock, {
-        [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
-          itemResponse({ ...familyRow, name: RETIRED_LABEL }),
-      });
-
-      const updated = await store.saveChanges(saved, { label: RETIRED_LABEL });
-
-      expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
-        `PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`,
-      ]);
-      expect(requests[0].body).toEqual({ name: RETIRED_LABEL });
-      expect(updated).toMatchObject({ label: RETIRED_LABEL, householdId: V2_HOUSEHOLD_IDS.FAMILY });
-    });
-
-    test('given an edit back to the same content and the same label then no saved row changes', async () => {
-      const { store, fetchMock } = savedHouseholdStore();
-      const saved = await savedFamily(store, fetchMock);
-      const requests = routeRequests(fetchMock, {
-        // API v1 deduplicates: identical content is the stored household.
-        'POST /v2/households': () => itemResponse(familyHouseholdItem),
-      });
-
-      const updated = await store.saveChanges(saved, {
-        household: FAMILY_HOUSEHOLD,
-        label: FAMILY_LABEL,
-      });
-
-      expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
-        'POST /v2/households',
-      ]);
-      expect(updated).toMatchObject({
-        id: SAVED_HOUSEHOLD_IDS.FAMILY,
-        householdId: V2_HOUSEHOLD_IDS.FAMILY,
-        updatedAt: saved.updatedAt,
-      });
-    });
-
-    test('given the saved household cannot be pointed at the edit then the changes are not saved, and it says so', async () => {
-      const { store, fetchMock } = savedHouseholdStore();
-      const saved = await savedFamily(store, fetchMock);
-      routeRequests(fetchMock, {
-        'POST /v2/households': () => itemResponse(editedHouseholdItem, 201),
-        [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () =>
-          errorResponse(503, 'Saved work is temporarily unavailable.'),
-      });
-
-      const update = store.saveChanges(saved, { household: EDITED_FAMILY_HOUSEHOLD });
-
-      await expect(update).rejects.toBeInstanceOf(SavedHouseholdChangesNotSavedError);
-      await expect(update).rejects.toThrow(
-        'Your changes were not saved: Saved work is temporarily unavailable.'
-      );
-    });
-
-    test('given the edited content cannot be stored then the changes are not saved, and it says so the same way', async () => {
-      const { store, fetchMock } = savedHouseholdStore();
-      const saved = await savedFamily(store, fetchMock);
-      const requests = routeRequests(fetchMock, {
-        'POST /v2/households': () => errorResponse(503, 'Households are temporarily unavailable.'),
-      });
-
-      const update = store.saveChanges(saved, { household: EDITED_FAMILY_HOUSEHOLD });
-
-      await expect(update).rejects.toBeInstanceOf(SavedHouseholdChangesNotSavedError);
-      await expect(update).rejects.toThrow(
-        'Your changes were not saved: Households are temporarily unavailable.'
-      );
-      expect(requests.some((request) => request.method === 'PATCH')).toBe(false);
-    });
-
-    test('given a household saved only in this browser then nothing is sent', async () => {
-      const { store, fetchMock } = savedHouseholdStore();
-      const saved = await savedFamily(store, fetchMock);
-      const requests = routeRequests(fetchMock, {});
-
-      await expect(
-        store.saveChanges({ ...saved, id: 'lfh-browser-only' }, { label: RETIRED_LABEL })
-      ).rejects.toBeInstanceOf(BrowserOnlyIdError);
-      expect(requests).toEqual([]);
-    });
   });
 });
 

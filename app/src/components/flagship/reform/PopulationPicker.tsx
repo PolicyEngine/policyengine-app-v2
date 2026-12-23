@@ -3,7 +3,6 @@ import { IconCheck, IconChevronDown, IconUsers } from '@tabler/icons-react';
 import { STATE_NAMES } from '@/api/billFeed';
 import { scopeFilter } from '@/components/flagship/ScopePicker';
 import {
-  Badge,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -31,7 +30,16 @@ interface PopulationPickerProps {
   regions: PopulationRegion[];
   /** The country, for what the whole of it reads as: "UK-wide" for the UK. */
   countryId?: string;
+  /**
+   * Offers "A household" as a choice, for a run on one household: whether it
+   * is chosen, and what choosing it does. Without it, no household is listed,
+   * as in a report's "Adjust" panel.
+   */
+  household?: { chosen: boolean; onChoose: () => void };
 }
+
+/** What the trigger and the list call a run on one household. */
+const HOUSEHOLD_LABEL = 'A household';
 
 /** What the whole country reads as: "UK-wide" for the UK, as v2 says it; "Nationwide" otherwise. */
 export function nationalPopulationLabel(countryId?: string): string {
@@ -168,14 +176,15 @@ export function populationLabel(
  * congressional district in the US; a nation, constituency or local
  * authority in the UK. The smaller places are too many to scan (436
  * districts, 650 constituencies), so typing narrows them by name or code
- * ("ca", "CA-01") and they list only once something is typed. A
- * household is coming.
+ * ("ca", "CA-01") and they list only once something is typed. Given
+ * `household`, one household is a choice too, after the whole country.
  */
 export default function PopulationPicker({
   value,
   onChange,
   regions,
   countryId,
+  household,
 }: PopulationPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -189,13 +198,19 @@ export default function PopulationPicker({
     };
   }).filter(({ members }) => members.length > 0);
   const nouns = nounList(kinds.map(({ kind }) => kind.noun));
-  const currentLabel = populationLabel(value, regions, countryId);
+  const householdChosen = !!household?.chosen;
+  const currentLabel = householdChosen
+    ? HOUSEHOLD_LABEL
+    : populationLabel(value, regions, countryId);
   const nationalLabel = nationalPopulationLabel(countryId);
 
-  const choose = (region: string | undefined) => {
-    onChange(region);
+  const close = () => {
     setOpen(false);
     setSearch('');
+  };
+  const choose = (region: string | undefined) => {
+    onChange(region);
+    close();
   };
 
   const check = (selected: boolean) => (
@@ -234,7 +249,7 @@ export default function PopulationPicker({
         <span>{label}</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
           {regionCode && kind.codeShown && code(regionCode)}
-          {check(region.name === value)}
+          {check(!householdChosen && region.name === value)}
         </span>
       </CommandItem>
     );
@@ -307,12 +322,21 @@ export default function PopulationPicker({
                 style={{ justifyContent: 'space-between', cursor: 'pointer' }}
               >
                 <span>{nationalLabel}</span>
-                {check(!value)}
+                {check(!householdChosen && !value)}
               </CommandItem>
-              <CommandItem value="A household" disabled style={{ justifyContent: 'space-between' }}>
-                <span>A household</span>
-                <Badge variant="secondary">In development</Badge>
-              </CommandItem>
+              {household && (
+                <CommandItem
+                  value={HOUSEHOLD_LABEL}
+                  onSelect={() => {
+                    household.onChoose();
+                    close();
+                  }}
+                  style={{ justifyContent: 'space-between', cursor: 'pointer' }}
+                >
+                  <span>{HOUSEHOLD_LABEL}</span>
+                  {check(householdChosen)}
+                </CommandItem>
+              )}
             </CommandGroup>
             {kinds.map(({ kind, members }) =>
               // The many small places would swamp the list; they join it once something is typed.

@@ -17,6 +17,7 @@ import { LATER_REPORT_YEAR, SAVED_HOUSEHOLD_YEAR } from '@/tests/fixtures/api/sa
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { PICKED_FAMILY } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
+import { CANONICAL_SPM_METADATA } from '@/tests/fixtures/spm/spmMocks';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -105,7 +106,8 @@ describe('DraftRunBar with a household', () => {
     mockVariables.status = 'ready';
     localStorage.clear();
     clearDraftReform();
-    seedDeductionMetadata();
+    // A model with SPM thresholds, which the family's household uses.
+    seedDeductionMetadata({ spm: CANONICAL_SPM_METADATA });
     mockFindMine.mockResolvedValue([]);
     mockCreate.mockResolvedValue({ id: 'rf-new', v2PolicyId: 'policy-new' });
     startDraftReform('us', 'manual');
@@ -171,6 +173,21 @@ describe('DraftRunBar with a household', () => {
 
     // Then
     expect(screen.getByRole('button', RUN_BUTTON(SAVED_HOUSEHOLD_YEAR))).toBeDisabled();
+  });
+
+  test('given a household the household builder would not calculate then Save and run is off, and says why', () => {
+    // Given
+    seedDeductionMetadata();
+    setDraftHousehold('us', PICKED_FAMILY);
+
+    // When
+    renderRunBar();
+
+    // Then
+    expect(screen.getByRole('button', RUN_BUTTON(SAVED_HOUSEHOLD_YEAR))).toBeDisabled();
+    expect(
+      screen.getByText("This version of the model can't use these thresholds.")
+    ).toBeInTheDocument();
   });
 
   test("given a household in the report's year then Save and run saves the reform and runs a household report, not a society-wide one", async () => {

@@ -38,12 +38,8 @@ import {
   TWO_ENTRY_US_TAX_TABLE,
   UK_SIMPLE_HOUSEHOLD,
   ukEconomyReproduction,
-  V2_POLICIES_BOTH_CUSTOM,
-  V2_POLICIES_EMPTY,
-  V2_POLICIES_WITH_REFORM,
 } from '@/tests/fixtures/utils/reproducibilityCodeMocks';
 import {
-  convertPoliciesToV1Format,
   ECONOMY_REPRODUCTION_REASONS,
   getColabLink,
   getEconomyReproducibilityCode,
@@ -153,60 +149,6 @@ describe('reproducibilityCode', () => {
 
       // Then
       expect(result).toBeNull();
-    });
-  });
-
-  describe('convertPoliciesToV1Format', () => {
-    test('given empty policies array then returns empty baseline and reform', () => {
-      // When
-      const result = convertPoliciesToV1Format(V2_POLICIES_EMPTY);
-
-      // Then
-      expect(result).toEqual({
-        baseline: { data: {} },
-        reform: { data: {} },
-      });
-    });
-
-    test('given undefined policies then returns empty baseline and reform', () => {
-      // When
-      const result = convertPoliciesToV1Format(undefined);
-
-      // Then
-      expect(result).toEqual({
-        baseline: { data: {} },
-        reform: { data: {} },
-      });
-    });
-
-    test('given policies with reform then converts to v1 format', () => {
-      // When
-      const result = convertPoliciesToV1Format(V2_POLICIES_WITH_REFORM);
-
-      // Then
-      expect(result.baseline.data).toEqual({});
-      expect(result.reform.data).toEqual({
-        'gov.irs.credits.ctc.amount.base': {
-          '2024-01-01.2100-12-31': 3000,
-        },
-      });
-    });
-
-    test('given policies with both baseline and reform then converts both', () => {
-      // When
-      const result = convertPoliciesToV1Format(V2_POLICIES_BOTH_CUSTOM);
-
-      // Then
-      expect(result.baseline.data).toEqual({
-        'gov.irs.income.standard_deduction.amount': {
-          '2024-01-01.2100-12-31': 15000,
-        },
-      });
-      expect(result.reform.data).toEqual({
-        'gov.irs.credits.ctc.amount.base': {
-          '2024-01-01.2100-12-31': 3000,
-        },
-      });
     });
   });
 });

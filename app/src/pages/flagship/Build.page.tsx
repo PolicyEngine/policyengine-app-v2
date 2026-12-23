@@ -4,6 +4,7 @@ import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
 import AssumptionsPanel from '@/components/flagship/reform/AssumptionsPanel';
 import DraftHeader, { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import DraftTable from '@/components/flagship/reform/DraftTable';
+import HouseholdPanel from '@/components/flagship/reform/HouseholdPanel';
 import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
 import { Title } from '@/components/ui';
@@ -179,6 +180,10 @@ export default function BuildPage() {
                 // Asked for to add one: the cursor waits in its search.
                 autoFocus={assumptionsAsked}
               />
+            )}
+            {/* A household report (API v2 routes): the household it runs on. */}
+            {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
+              <HouseholdPanel draft={current} />
             )}
             <DraftRunBar
               draft={current}

@@ -9,6 +9,7 @@ import {
   setDraftYear,
   useDraftReform,
 } from '@/libs/draftReform';
+import { Household } from '@/models/Household';
 import {
   FAMILY_LABEL,
   LATER_REPORT_YEAR,
@@ -74,6 +75,11 @@ describe('HouseholdPanel', () => {
     // Given
     const user = userEvent.setup();
     setDraftYear(Number(LATER_REPORT_YEAR));
+    // A new household in the report's year, which the section does not ask about.
+    setDraftHousehold('us', {
+      household: Household.starter('us', LATER_REPORT_YEAR).toJSON(),
+      name: DRAFT_HOUSEHOLD_NAME,
+    });
     renderPanel();
 
     // When
