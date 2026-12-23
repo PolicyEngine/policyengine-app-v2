@@ -30,7 +30,7 @@ The TRAFWA makes four changes to the CTC:
 
 In our [previous report](https://policyengine.org/us/research/wyden-smith-ctc), we showed how the TRAFWA would affect a single parent of two in 2023. That analysis still holds, so here we’ll show a more complex example: a married family with three children, in 2025, with $10,000 of earnings in 2024. This household would be affected by all TRAWFA CTC reforms: the refundability rise, phase-in rate, inflation adjustment, and lookback provision.
 
-Before getting into the analytics, let’s plug this household into our new TRAFWA calculator. This tool lets you plug in a few pieces of information to see how the bill would affect you (we don’t collect any personally identifiable information). Let’s suppose they earned $30,000 in 2023, $10,000 in 2024, and $0 in 2025.
+Before getting into the analytics, let’s plug this household into our new TRAFWA calculator. This tool, which has since been retired, let you plug in a few pieces of information to see how the bill would affect you (we didn’t collect any personally identifiable information). Let’s suppose they earned $30,000 in 2023, $10,000 in 2024, and $0 in 2025.
 
 ![](https://cdn-images-1.medium.com/max/3200/0*-TiVkn4xxhEmM812)
 
