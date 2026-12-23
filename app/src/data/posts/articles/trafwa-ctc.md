@@ -12,8 +12,6 @@ From 2023 to 2025 — in our static model assuming full take-up — we project t
 
 This report describes these results in more detail, both for individual households and society at large. We’ll show the custom mini-app we built to capture the multi-year effects of the bill on your own family. This is also the first analysis we’ve published using our Enhanced Current Population Survey, we’ve built to give everyone access to the most accurate tax-benefit microsimulation modeling available — learn more about our launch of this cutting-edge dataset [here](enhanced-cps-beta). We close with a comparison to the Joint Committee on Taxation’s results.
 
-[**Click here**](../trafwa-ctc-calculator) to see how the Tax Relief for American Families and Workers Act would affect your own household’s Child Tax Credit.
-
 ## How the Tax Relief for American Workers and Families Act of 2024 Would Reform the Child Tax Credit
 
 The United States provides the Child Tax Credit (CTC) in two parts: the nonrefundable CTC and the refundable Additional Child Tax Credit (ACTC). The Tax Cuts and Jobs Act of 2017 (TCJA) established the ACTC at $1,400 and set the core CTC at $2,000 per child. While the TCJA did not index the core CTC to inflation, it did index the ACTC, resulting in its rise to $1,600 by 2023 and $1,700 in 2024. The ACTC phases in at 15 cents per dollar of earnings in excess of $2,500.
