@@ -3,6 +3,9 @@
  * Used by the flagship (v3) Build page, reform editor and reports.
  */
 
+import { isCountryId } from '@/libs/countries';
+import { formatDate } from '@/utils/dateUtils';
+
 /** Latest value whose start date is not in the future. */
 export function getCurrentValue(values: Record<string, any> | undefined | null): any {
   if (!values) {
@@ -141,11 +144,55 @@ export function nameListCount(list: readonly string[]): string {
 }
 
 /**
- * A parameter value as the app v3 pages show it as text.
+ * A value whose unit is `date`, which metadata sends as a number such as
+ * 20210401, as the country writes dates: "1 April 2021" in the UK,
+ * "April 1, 2021" in the US. Without a country it reads 2021-04-01.
+ * Undefined when the value is no date.
  */
-export function formatValue(value: any, unit: string | null): string {
+function formatDateValue(value: unknown, countryId?: string): string | undefined {
+  const isoDate = dateValueToIso(value);
+  if (!isoDate) {
+    return undefined;
+  }
+  return isCountryId(countryId) ? formatDate(isoDate, 'full-date', countryId) : isoDate;
+}
+
+/**
+ * A value whose unit is `date` (20210401) as an ISO date, 2021-04-01.
+ * Undefined when the value is no date.
+ */
+export function dateValueToIso(value: unknown): string | undefined {
+  const digits = typeof value === 'number' ? String(value) : value;
+  const match = typeof digits === 'string' ? /^(\d{4})(\d{2})(\d{2})$/.exec(digits) : null;
+  if (!match) {
+    return undefined;
+  }
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return undefined;
+  }
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+/** An ISO date, 2021-04-01, as a value whose unit is `date` stores it: 20210401. */
+export function isoToDateValue(isoDate: string): number {
+  return Number(isoDate.replace(/-/g, ''));
+}
+
+/**
+ * A parameter value as the app v3 pages show it as text. The country
+ * decides how a date reads.
+ */
+export function formatValue(value: any, unit: string | null, countryId?: string): string {
   if (value === undefined || value === null) {
     return '—';
+  }
+  if (unit === 'date') {
+    const date = formatDateValue(value, countryId);
+    if (date) {
+      return date;
+    }
   }
   if (typeof value === 'boolean') {
     return value ? 'true' : 'false';
@@ -165,8 +212,12 @@ export function formatValue(value: any, unit: string | null): string {
 }
 
 /** A value as the row reads it: True/False, as Build's switch says. */
-export function displayValue(value: unknown, unit: string | null): string {
-  return typeof value === 'boolean' ? (value ? 'True' : 'False') : formatValue(value, unit);
+export function displayValue(value: unknown, unit: string | null, countryId?: string): string {
+  return typeof value === 'boolean'
+    ? value
+      ? 'True'
+      : 'False'
+    : formatValue(value, unit, countryId);
 }
 
 /**
@@ -180,6 +231,6 @@ export const SET_BY_FORMULA = 'Set by formula (not legislated)';
 export const SET_BY_FORMULA_SHORT = 'Set by formula';
 
 /** Current law as text: null is an amount current law leaves to a formula, not "—". */
-export function formatCurrentLaw(value: unknown, unit: string | null): string {
-  return value === null ? SET_BY_FORMULA : formatValue(value, unit);
+export function formatCurrentLaw(value: unknown, unit: string | null, countryId?: string): string {
+  return value === null ? SET_BY_FORMULA : formatValue(value, unit, countryId);
 }

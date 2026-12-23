@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { IconArrowBackUp, IconChartLine, IconChevronDown, IconPlus } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import ListChangeText from '@/components/flagship/ListChangeText';
@@ -233,6 +233,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   });
   // The year a schedule's brackets show by year; one value is the report year.
   const [scheduleTab, setScheduleTab] = useState(year);
+  // A schedule's year control, which scrolls sideways where it is wider than its place.
+  const yearControlScroller = useRef<HTMLDivElement>(null);
   // How many years the by-year grid shows: at least the default, and
   // enough to reach the latest year the draft already sets.
   const [yearSpan, setYearSpan] = useState(() => {
@@ -335,6 +337,16 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   // Added years stop at the model's last year; the first five always show.
   const shownYears = Math.max(YEAR_COLUMNS, Math.min(yearSpan, lastYear - year + 1));
   const moreYears = mode === 'byYear' && year + shownYears - 1 < lastYear;
+  const moreYearsLabel = `Add ${Math.min(YEAR_COLUMNS, lastYear - (year + shownYears - 1))} years`;
+  const addYears = () => {
+    setYearSpan(shownYears + YEAR_COLUMNS);
+    // The years added join the year control's end: it scrolls there, so a
+    // phone's control, narrower than its years, shows them.
+    window.requestAnimationFrame(() => {
+      const scroller = yearControlScroller.current;
+      scroller?.scrollTo?.({ left: scroller.scrollWidth, behavior: 'smooth' });
+    });
+  };
   const years =
     mode === 'byYear' ? Array.from({ length: shownYears }, (_, i) => year + i) : [fromYear];
   const scheduleYear =
@@ -664,7 +676,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                 ]}
               />
             ) : (
-              formatValue(interval.value, memberUnit)
+              formatValue(interval.value, memberUnit, draft.countryId)
             ),
           };
         }),
@@ -775,18 +787,44 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             // table a bracket per row is too wide to repeat across years.
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
               {mode === 'byYear' && (
-                <div className="tw:max-w-full tw:overflow-x-auto">
-                  <SegmentedControl
-                    animated
-                    value={String(scheduleYear)}
-                    onValueChange={(value) => setScheduleTab(Number(value))}
-                    options={years.map((at, index) => ({
-                      label: index === years.length - 1 ? `${at}+` : String(at),
-                      value: String(at),
-                    }))}
-                    size="xs"
-                    className="tw:[&>button]:bg-transparent"
-                  />
+                // More years are a button of their own, after the control:
+                // not one of its years, so moving along the years never adds
+                // any. The years it adds join the control. On a phone the
+                // shell makes the options 48px tall, and the button with them.
+                <div
+                  className="tw:flex tw:max-w-full tw:flex-wrap tw:items-center"
+                  style={{ gap: spacing.sm }}
+                >
+                  <div ref={yearControlScroller} className="tw:max-w-full tw:overflow-x-auto">
+                    <div
+                      role="group"
+                      aria-label="Years shown"
+                      className="tw:inline-flex tw:h-7 tw:items-center tw:rounded-lg tw:bg-muted tw:max-sm:h-12"
+                    >
+                      <SegmentedControl
+                        animated
+                        value={String(scheduleYear)}
+                        onValueChange={(value) => setScheduleTab(Number(value))}
+                        options={years.map((at, index) => ({
+                          label: index === years.length - 1 ? `${at}+` : String(at),
+                          value: String(at),
+                        }))}
+                        size="xs"
+                        className="tw:[&>button]:bg-transparent"
+                      />
+                    </div>
+                  </div>
+                  {moreYears && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={addYears}
+                      className="tw:h-7 tw:text-xs tw:max-sm:h-12"
+                    >
+                      <IconPlus size={12} aria-hidden />
+                      {moreYearsLabel}
+                    </Button>
+                  )}
                 </div>
               )}
               <BracketTable
@@ -825,15 +863,12 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               listDates={(at) => ({ from: `${at}-01-01`, to: FOREVER })}
             />
           )}
-          {moreYears && (
+          {/* A schedule offers more years beside its year control, above. */}
+          {moreYears && !group?.brackets && (
             <div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setYearSpan(shownYears + YEAR_COLUMNS)}
-              >
+              <Button variant="secondary" size="sm" onClick={addYears}>
                 <IconPlus size={14} />
-                Add {Math.min(YEAR_COLUMNS, lastYear - (year + shownYears - 1))} years
+                {moreYearsLabel}
               </Button>
             </div>
           )}
@@ -911,10 +946,12 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                     type="button"
                     aria-pressed={chosen}
                     onClick={() => setFocusedPath(member.path)}
-                    className="tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-h-10"
+                    // Its border colour is a class, as an inline one would override the hover class.
+                    className={`tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-h-10 ${chosen ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
                     style={{
                       padding: `2px ${spacing.sm}`,
-                      border: `1px solid ${chosen ? colors.primary[500] : colors.border.light}`,
+                      borderWidth: 1,
+                      borderStyle: 'solid',
                       borderRadius: 999,
                       background: chosen ? colors.primary[50] : colors.background.primary,
                       fontSize: typography.fontSize.xs,

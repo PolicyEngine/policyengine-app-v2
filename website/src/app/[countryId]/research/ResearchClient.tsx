@@ -57,7 +57,7 @@ import {
 } from "@/data/posts/postTransformers";
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
 import authorsData from "@/data/posts/authors.json";
-import { buildAuthorFilterOptions } from "@/lib/authorFilterOptions";
+import { buildAuthorFilterOptions } from "../../../../../app/src/data/posts/authorFilterOptions";
 import { formatPostDate } from "@/lib/postDate";
 import {
   searchResearchItems,

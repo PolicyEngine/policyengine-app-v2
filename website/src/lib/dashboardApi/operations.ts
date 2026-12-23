@@ -1,9 +1,10 @@
-// The dashboard API's four operations, each checked and turned into what it
-// asks of the back end: the one API v1 request it stands for, or for a
-// household calculation, the household the website's server calculates
-// through API v2's /v2/household-calculations. Dashboards see only these
-// shapes, never the back end's paths, so its routes can change without a
-// change to any dashboard.
+// The dashboard API's operations, each checked and turned into what it asks
+// of the back end: the one API v1 request it stands for, or for a household
+// calculation, the household the website's server calculates through API v2's
+// /v2/household-calculations. Dashboards see only these shapes, never the
+// back end's paths, so its routes can change without a change to any
+// dashboard. The catalog reads are the exception: they keep API v2's own
+// paths, query parameters and answers.
 
 import type {
   InlineHouseholdCalculationRequest,
@@ -48,8 +49,8 @@ function unknownFields(
   return [...new Set(names)].filter((name) => !knownFields.includes(name));
 }
 
-function countryMessage(): string {
-  return `country must be one of: ${DASHBOARD_API_COUNTRIES.join(", ")}.`;
+function countryMessage(fieldName = "country"): string {
+  return `${fieldName} must be one of: ${DASHBOARD_API_COUNTRIES.join(", ")}.`;
 }
 
 /**
@@ -174,4 +175,79 @@ export function countryMetadata(country: string): OperationResult {
     return refused(countryMessage());
   }
   return { ok: true, request: { method: "GET", path: `/${country}/metadata` } };
+}
+
+/**
+ * Browsers and Vercel's CDN keep a catalog read for an hour. The CDN passes
+ * on answers too large for it without keeping them, such as the US search
+ * file (about 24 MB before compression); browsers keep those too.
+ */
+export const CATALOG_CACHE_CONTROL = "max-age=3600, s-maxage=3600";
+
+/**
+ * API v2's reads of variables and parameters that the website passes on, by
+ * their path after /v2/, each with the query parameters it may have. None
+ * takes policyengine_version, so every answer is for the version that API v1
+ * is deployed with.
+ */
+export const CATALOG_READS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["model-catalog/variables", ["country_id"]],
+  ["model-catalog/dynamic-parameters", ["country_id"]],
+  ["model-catalog/parameters", ["country_id", "name"]],
+  ["parameters/children", ["country_id", "parent_path", "offset", "limit"]],
+  ["parameters/search-file", ["country_id"]],
+]);
+
+/** The most parameters that one read of model-catalog/parameters may name. */
+const MAXIMUM_PARAMETER_NAMES = 100;
+
+export type CatalogReadResult =
+  | { readonly ok: true; readonly request: PublicApiRequest }
+  | {
+      readonly ok: false;
+      /** 404 for a path that is not a catalog read, 400 for its query. */
+      readonly statusCode: 404 | 400;
+      readonly message: string;
+    };
+
+/**
+ * GET /api/metadata/v2/{path}: API v2's GET /v2/{path} with the same query.
+ * Checks the path, the query parameters' names, the country and how many
+ * parameters are named; API v2 answers any other mistake with its own 422.
+ */
+export function catalogRead(
+  path: string,
+  query: URLSearchParams,
+): CatalogReadResult {
+  const knownParameters = CATALOG_READS.get(path);
+  if (knownParameters === undefined) {
+    return {
+      ok: false,
+      statusCode: 404,
+      message: `The catalog reads are: ${[...CATALOG_READS.keys()].join(", ")}.`,
+    };
+  }
+  const refusedQuery = (message: string): CatalogReadResult => ({
+    ok: false,
+    statusCode: 400,
+    message,
+  });
+
+  const unknown = unknownFields(query, knownParameters);
+  if (unknown.length > 0) {
+    return refusedQuery(`Unknown query parameters: ${unknown.join(", ")}.`);
+  }
+  const countries = query.getAll("country_id");
+  if (countries.length !== 1 || !isCountry(countries[0])) {
+    return refusedQuery(countryMessage("country_id"));
+  }
+  if (knownParameters.includes("name")) {
+    const nameCount = query.getAll("name").length;
+    if (nameCount < 1 || nameCount > MAXIMUM_PARAMETER_NAMES) {
+      return refusedQuery(
+        `Give the query parameter name 1 to ${MAXIMUM_PARAMETER_NAMES} times.`,
+      );
+    }
+  }
+  return { ok: true, request: { method: "GET", path: `/v2/${path}`, query } };
 }

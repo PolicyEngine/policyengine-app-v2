@@ -219,6 +219,15 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
     ['PATCH', 'DELETE'],
     `/v2/user-reports/${UUID}/households/${UUID}`
   ),
+  // A saved report's public page, as its author reads, publishes, edits and
+  // takes it down, and moves it to another of the report's runs
+  // (api/v2Publications.ts).
+  operation(
+    'publication',
+    ['GET', 'POST', 'PATCH', 'DELETE'],
+    `/v2/user-reports/${UUID}/publication`
+  ),
+  operation('publication versions', ['POST'], `/v2/user-reports/${UUID}/publication/versions`),
   // The public page's picture, as its author adds, replaces and removes it
   // (api/v2PublicationImages.ts). The body is the picture's bytes.
   operation(

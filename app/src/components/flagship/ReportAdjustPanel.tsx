@@ -65,6 +65,9 @@ import SidePanel from './SidePanel';
 /** Years a recompute can score: the report's year alone, or a common scoring window. */
 const WINDOW_CHOICES = [1, 3, 5, 10];
 
+/** The panel's width open: Build's columns fit in one row each (SidePanel's own is 340px). */
+const ADJUST_PANEL_WIDTH = 520;
+
 interface ReportAdjustPanelProps {
   /** Title of the report being adjusted; the recomputed one appends "(adjusted)". */
   title: string;
@@ -417,6 +420,8 @@ function AdjustPanel({
       title="Modify reform"
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
+      // Wide enough for Build's columns: the name, current law, the value, when and ×.
+      width={ADJUST_PANEL_WIDTH}
     >
       {/* The name and population are adjustable too: the same reform, named or run anew. */}
       <div
@@ -425,14 +430,18 @@ function AdjustPanel({
           flexDirection: 'column',
           gap: spacing.sm,
           padding: `${spacing.md} ${spacing.lg}`,
-          borderBottom: `1px solid ${colors.border.light}`,
         }}
       >
         <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
           <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             Reform name
           </span>
-          <Input value={name} onChange={(event) => setName(event.target.value)} />
+          {/* Every box, menu and button here is 44px high, as Build's run bar. */}
+          <Input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className="tw:h-11"
+          />
         </label>
         <PopulationPicker
           value={population ?? ''}
@@ -453,7 +462,7 @@ function AdjustPanel({
           >
             <SelectTrigger
               aria-label="Years"
-              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500"
+              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:data-[size=default]:h-11"
               style={{ fontFamily: typography.fontFamily.primary }}
             >
               <SelectValue />
@@ -468,9 +477,16 @@ function AdjustPanel({
           </Select>
         </label>
       </div>
-      {/* The reform's changes, a subsection of Modify reform under its fields. */}
+      {/* The fields end at a border inset as far as they are from the panel's sides. */}
+      <div
+        aria-hidden
+        style={{ margin: `0 ${spacing.lg}`, borderTop: `1px solid ${colors.border.light}` }}
+      />
+      {/* The reform's changes, a subsection of Modify reform under its fields.
+          Build's column headings head them, so its title only names the section. */}
       <AdjustSubsection
         title="Adjust parameters"
+        titleHidden
         borderBelow={loading || !adjustListEndsInRow(provisionRows)}
       >
         {loading ? (
@@ -484,6 +500,7 @@ function AdjustPanel({
             noun="provision"
             allRemoved="All provisions removed — restore some to recompute."
             runYear={runYear}
+            columns
           />
         )}
       </AdjustSubsection>
@@ -495,21 +512,18 @@ function AdjustPanel({
             borderBottom: `1px solid ${colors.border.light}`,
           }}
         >
-          <button
+          {/* Secondary: Recompute, below, is the panel's main action. */}
+          <Button
             type="button"
+            variant="secondary"
             onClick={addAssumptionsInBuild}
             disabled={buildUnavailable || busy}
-            // Boxed like the population and years pickers, the panel's width.
-            className="tw:flex tw:h-11 tw:w-full tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
-            style={{
-              gap: spacing.xs,
-              fontFamily: typography.fontFamily.primary,
-              color: colors.text.primary,
-            }}
+            // As tall as the panel's boxes, the panel's width.
+            className="tw:h-11 tw:w-full"
           >
             Add model assumptions
             <IconPlus size={16} aria-hidden />
-          </button>
+          </Button>
         </div>
       )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
@@ -569,6 +583,7 @@ function AdjustPanel({
           </Text>
         )}
         <Button
+          className="tw:h-11"
           onClick={recompute}
           disabled={
             loading ||
@@ -587,6 +602,7 @@ function AdjustPanel({
         </Button>
         <Button
           variant="outline"
+          className="tw:h-11"
           onClick={editInBuild}
           // The baseline's message points here, so it reads buildUnavailable too.
           disabled={buildUnavailable || busy}
@@ -612,11 +628,14 @@ function AdjustSubsection({
   title,
   borderAbove = false,
   borderBelow = false,
+  titleHidden = false,
   children,
 }: {
   title: string;
   borderAbove?: boolean;
   borderBelow?: boolean;
+  /** The title names the section for screen readers only, where headings take its place. */
+  titleHidden?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -631,6 +650,7 @@ function AdjustSubsection({
     >
       <Text
         id={titleId}
+        className={titleHidden ? 'tw:sr-only' : undefined}
         style={{
           padding: `${spacing.md} ${spacing.lg} 0`,
           fontSize: typography.fontSize.xs,
@@ -696,7 +716,8 @@ function AssumptionsSection({
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
           aria-label={`${open ? 'Collapse' : 'Expand'} model assumptions`}
-          className="tw:cursor-pointer tw:rounded-md tw:hover:bg-gray-100 tw:max-sm:min-h-10"
+          // Its resting background is a class, as an inline one would override the hover class.
+          className="tw:cursor-pointer tw:rounded-md tw:bg-transparent tw:hover:bg-gray-100 tw:max-sm:min-h-10"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -704,7 +725,6 @@ function AssumptionsSection({
             marginLeft: `-${spacing.xs}`,
             padding: `2px ${spacing.xs}`,
             border: 'none',
-            background: 'transparent',
             fontSize: typography.fontSize.sm,
             fontWeight: typography.fontWeight.semibold,
             fontFamily: typography.fontFamily.primary,
@@ -738,6 +758,7 @@ function AssumptionsSection({
               Assumptions name
             </span>
             <Input
+              className="tw:h-11"
               value={name}
               maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
               placeholder={UNTITLED_ASSUMPTIONS}

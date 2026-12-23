@@ -172,6 +172,19 @@ describe('AccountSettingsLayout', () => {
     }
   );
 
+  test("given the account page then it sits 48px in from the shell's padding, its own margin beside its sidebar, not the shared one (audit 111, 114, visual review)", () => {
+    // Given
+    answerMe(fetchMock);
+
+    // When
+    renderLayout({ Layout: AccountSettingsLayout, pathname: '/us/account' });
+
+    // Then: the sidebar and the page share the layout's row
+    const layout = screen.getByRole('navigation', { name: 'My account' }).parentElement!;
+    expect(layout).toContainElement(screen.getByText(PAGE_CONTENT));
+    expect(layout).toHaveClass('tw:sm:px-4xl');
+  });
+
   test('given the My data page then My data is the current page and General is not', () => {
     // Given
     answerMe(fetchMock);

@@ -135,7 +135,7 @@ export default function ScopePicker({
         <button
           type="button"
           aria-label={`${label}: ${currentLabel}`}
-          className="tw:hover:border-border-medium"
+          className="tw:border-border-light tw:hover:border-border-medium"
           style={{ ...triggerStyle, cursor: 'pointer' }}
         >
           <IconMapPin size={13} aria-hidden />

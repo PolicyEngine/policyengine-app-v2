@@ -232,7 +232,7 @@ export interface ReportHouseholdsSource {
    */
   ownerCheck?: { state: 'checking' } | { state: 'unknown'; retry: () => void };
   /**
-   * The picker for "Add a saved household", which the owner uses to add one
+   * The picker for "View impacts on a saved household", which the owner uses to add one
    * of their saved households. API v2's economy report page gives it, so
    * that nothing app v3 shows on API v1 imports the saved household modules
    * (`householdEntryPoints.test.tsx`). Without it the tab offers none.
@@ -714,7 +714,7 @@ function HouseholdTab({
       onClick={() => setPicking((open) => !open)}
     >
       <IconHome size={16} aria-hidden />
-      Add a saved household
+      View impacts on a saved household
     </Button>
   );
   const savedChoice = store && Picker && picking && (
@@ -771,7 +771,7 @@ function HouseholdTab({
             {addSavedButton}
             <Button size="sm" onClick={add}>
               <IconPlus size={16} aria-hidden />
-              Add a household
+              Create and simulate a new household
             </Button>
           </div>
         </div>

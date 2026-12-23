@@ -82,22 +82,6 @@ describe("a published report's picture", () => {
     vi.clearAllMocks();
   });
 
-  test("given a page with a picture then its og:image, which link previews show, is the picture's address on policyengine.org", async () => {
-    answerWith(publishedReportItem({ image: PICTURE }));
-
-    const metadata = await generateMetadata(properties());
-
-    expect(metadata.openGraph?.images).toEqual([`https://www.policyengine.org${PICTURE_PATH}`]);
-  });
-
-  test('given a page without a picture then it names no og:image', async () => {
-    answerWith(publishedReportItem({ image: null }));
-
-    const metadata = await generateMetadata(properties());
-
-    expect(metadata.openGraph?.images).toBeUndefined();
-  });
-
   test('given a page with a picture then it shows below the summary, from the same host', async () => {
     answerWith(publishedReportItem({ image: PICTURE }));
 
@@ -111,19 +95,36 @@ describe("a published report's picture", () => {
     ).toBeTruthy();
   });
 
-  test('given a page whose author hides its picture at the top then none shows there, and its og:image still names it', async () => {
-    // Until the app's API types have E9 · 2a's field, the record is widened to hold it.
-    const hiddenAtTop: PublishedReportItem & { hide_header_image: boolean } = {
-      ...publishedReportItem({ image: PICTURE }),
-      hide_header_image: true,
-    };
-    answerWith(hiddenAtTop);
+  test('given a page whose author hides its picture at the top then none shows there', async () => {
+    answerWith(publishedReportItem({ image: PICTURE, hide_header_image: true }));
 
     await renderPage();
-    const metadata = await generateMetadata(properties());
 
     expect(screen.queryByRole('img', { name: PUBLISHED_REPORT_TITLE })).not.toBeInTheDocument();
+  });
+
+  test("given a page with a picture then its og:image, which link previews show, is the picture's address on policyengine.org", async () => {
+    answerWith(publishedReportItem({ image: PICTURE }));
+
+    const metadata = await generateMetadata(properties());
+
     expect(metadata.openGraph?.images).toEqual([`https://www.policyengine.org${PICTURE_PATH}`]);
+  });
+
+  test('given a page whose author hides its picture at the top then its og:image still names it', async () => {
+    answerWith(publishedReportItem({ image: PICTURE, hide_header_image: true }));
+
+    const metadata = await generateMetadata(properties());
+
+    expect(metadata.openGraph?.images).toEqual([`https://www.policyengine.org${PICTURE_PATH}`]);
+  });
+
+  test('given a page without a picture then it names no og:image', async () => {
+    answerWith(publishedReportItem({ image: null }));
+
+    const metadata = await generateMetadata(properties());
+
+    expect(metadata.openGraph?.images).toBeUndefined();
   });
 
   test('given a page without a picture then none shows', async () => {

@@ -150,8 +150,8 @@ describe('ReportAdjustPanel', () => {
     await renderPanel();
 
     expect(screen.getByLabelText(/new value for maximum credit per child/i)).toHaveValue(2500);
-    // What it was reads beside the editor, with no Before and After labels.
-    expect(screen.getByText('Baseline: $2,000')).toBeInTheDocument();
+    // What it was reads in its Current law column, with no Before and After labels.
+    expect(screen.getByText('$2,000')).toBeInTheDocument();
     expect(screen.queryByText('Before')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
   });
@@ -719,6 +719,47 @@ describe('ReportAdjustPanel', () => {
     expect(screen.getByRole('button', { name: /recompute/i })).toBeInTheDocument();
   });
 
+  describe("given Modify reform laid out in Build's columns (audit 74, layout A)", () => {
+    test('given the open panel then it is 520px wide', async () => {
+      // When
+      await renderPanel({ year: '2026' });
+
+      // Then
+      expect(screen.getByLabelText('Modify reform')).toHaveStyle({ width: '520px' });
+    });
+
+    test("given the parameters then Build's column headings head them, and Adjust parameters only names their section", async () => {
+      // When
+      await renderPanel({ year: '2026' });
+
+      // Then
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      for (const heading of ['Parameter', 'Current law', 'New value', 'Effective']) {
+        expect(within(adjustParameters).getByText(heading)).toBeInTheDocument();
+      }
+      expect(within(adjustParameters).getByText('Adjust parameters')).toHaveClass('tw:sr-only');
+    });
+
+    test('given a parameter with one value then its row holds its name, current law, its box, when it takes effect and its ×', async () => {
+      // When
+      await renderPanel({ year: '2026' });
+
+      // Then
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      const name = within(adjustParameters).getByText('Maximum credit per child');
+      expect(name).toHaveStyle({ fontWeight: String(typography.fontWeight.normal) });
+      const row = name.closest('[data-adjust-row]') as HTMLElement;
+      expect(within(row).getByText('$2,000')).toBeInTheDocument();
+      expect(within(row).getByLabelText(/new value for maximum credit per child/i)).toHaveValue(
+        2500
+      );
+      expect(within(row).getByText('from 2026')).toBeInTheDocument();
+      expect(
+        within(row).getByRole('button', { name: /remove maximum credit per child/i })
+      ).toBeInTheDocument();
+    });
+  });
+
   describe('given Modify reform with its subsection Adjust parameters', () => {
     test("given the report then its panel is titled Modify reform, and the parameters' rows are in its subsection Adjust parameters, under the name, population and years", async () => {
       // When
@@ -734,7 +775,7 @@ describe('ReportAdjustPanel', () => {
       expect(
         within(adjustParameters).getByLabelText(/new value for maximum credit per child/i)
       ).toHaveValue(2500);
-      expect(within(adjustParameters).getByText('Baseline: $2,000')).toBeInTheDocument();
+      expect(within(adjustParameters).getByText('$2,000')).toBeInTheDocument();
       expect(
         within(adjustParameters).getByRole('button', { name: /remove maximum allotment/i })
       ).toBeInTheDocument();
@@ -750,7 +791,7 @@ describe('ReportAdjustPanel', () => {
       expect(screen.getByText('2 provisions')).toBeInTheDocument();
     });
 
-    test('given the Adjust parameters subsection then nothing closes it, and its heading is a small label rather than a panel header', async () => {
+    test('given the Adjust parameters subsection then nothing closes it, and its title names it for screen readers only', async () => {
       // When
       await renderPanel();
 
@@ -760,11 +801,7 @@ describe('ReportAdjustPanel', () => {
         'Adjust parameters'
       );
       expect(heading.closest('button')).toBeNull();
-      expect(heading).toHaveStyle({
-        fontSize: typography.fontSize.xs,
-        textTransform: 'uppercase',
-        color: colors.text.secondary,
-      });
+      expect(heading).toHaveClass('tw:sr-only');
     });
 
     test('given a row removed in Adjust parameters then its restore button there brings it back with its value', async () => {
