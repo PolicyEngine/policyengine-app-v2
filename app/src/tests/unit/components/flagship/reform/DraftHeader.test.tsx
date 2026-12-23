@@ -26,6 +26,7 @@ import {
   US_REGIONS,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { UK_PERSONAL_ALLOWANCE_PROVISION } from '@/tests/fixtures/components/flagship/reportAdjustPanelMocks';
+import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 import {
   UK_FIRST_SUPPORTED_YEAR,
   UK_LAST_SUPPORTED_YEAR,
@@ -39,6 +40,12 @@ import {
 } from '@/tests/fixtures/libs/flagship/runReportMocks';
 import { US_LAST_SUPPORTED_YEAR } from '@/tests/fixtures/libs/flagship/supportedYearsMocks';
 import type { Reform } from '@/types/ingredients/Reform';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
@@ -115,9 +122,9 @@ describe('DraftHeader', () => {
     renderHeader();
 
     const header = screen.getByRole('banner');
-    // The name reads as a title until clicked: empty, it asks for one.
+    // The name reads as a title until clicked: empty, it reads as the report would be called.
     expect(within(header).getByRole('button', { name: 'Rename the reform' })).toHaveTextContent(
-      'Name your reform'
+      'Untitled reform'
     );
     expect(within(header).queryByRole('button', { name: /^Years?:/ })).not.toBeInTheDocument();
     expect(within(header).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
@@ -188,6 +195,36 @@ describe('DraftHeader', () => {
 
     expect(getDraftReform()?.year).toBe(2027);
     expect(screen.getByRole('button', { name: /run 2027 report/i })).toBeInTheDocument();
+  });
+
+  test("given a phone then the bar's controls are two to a row and the run takes the last row", () => {
+    // Given
+    addDraftProvision('us', SEEDED_CHANGE);
+
+    // When
+    renderHeader();
+
+    // Then
+    const bar = screen.getByRole('region', { name: 'Reform actions' });
+    const settings = within(bar).getByRole('button', { name: 'Year: 2026' }).parentElement!;
+    const run = within(bar).getByRole('button', { name: /^Save and run/ });
+    expect(settings).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
+    expect(run.parentElement).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
+    expect(run).toHaveClass('tw:max-sm:col-span-2');
+  });
+
+  test('given the years are opened then the window of years is labelled as the budget it shows', async () => {
+    // Given
+    seedDeductionMetadata({ lastYear: US_LAST_SUPPORTED_YEAR });
+    const user = userEvent.setup();
+    renderHeader();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Year: 2026' }));
+
+    // Then
+    expect(await screen.findByText('View budgetary impacts over:')).toBeInTheDocument();
+    expect(screen.queryByText('Budget')).not.toBeInTheDocument();
   });
 
   test('given a budget window is chosen then the draft and its run take it', async () => {
@@ -282,22 +319,27 @@ describe('DraftHeader', () => {
       value: 900,
     };
 
-    test('given no name then it runs as Untitled reform, and a quick box names it', async () => {
+    test('given no name then the run bar says nothing of it, and the title reads Untitled reform until renamed', async () => {
+      // Given
       const user = userEvent.setup();
       addDraftProvision('us', CHANGED);
       renderHeader();
 
-      expect(
-        screen.getByText('No name yet. The report will be called “Untitled reform”.')
-      ).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Name it' }));
-      const box = screen.getAllByRole('textbox', { name: 'Reform name' }).at(-1)!;
+      // Then: no note or quick name box in the run bar
+      const bar = screen.getByRole('region', { name: 'Reform actions' });
+      expect(within(bar).queryByText(/No name yet/)).not.toBeInTheDocument();
+      expect(within(bar).queryByRole('button', { name: 'Name it' })).not.toBeInTheDocument();
+      const title = screen.getByRole('button', { name: 'Rename the reform' });
+      expect(title).toHaveTextContent('Untitled reform');
+
+      // When: the title opens the name for typing
+      await user.click(title);
+      const box = screen.getByRole('textbox', { name: 'Reform name' });
+      expect(box).toHaveAttribute('placeholder', 'Name your reform');
       await user.type(box, 'Bigger EITC{Enter}');
 
+      // Then
       expect(getDraftReform()?.label).toBe('Bigger EITC');
-      expect(
-        screen.queryByText('No name yet. The report will be called “Untitled reform”.')
-      ).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][0]).toBe('Bigger EITC');
@@ -804,6 +846,38 @@ describe('DraftHeader', () => {
     );
   });
 
+  test('given the population picker then a household is marked as in development', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderHeader();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
+
+    // Then
+    const household = await screen.findByRole('option', { name: /a household/i });
+    expect(household).toHaveTextContent('In development');
+    expect(household).not.toHaveTextContent('Soon');
+  });
+
+  test('given the states are listed then each reads by its name alone, and its code still finds it', async () => {
+    // Given
+    const user = userEvent.setup();
+    seedDeductionMetadata({ regions: US_REGIONS });
+    renderHeader();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
+
+    // Then
+    expect(await screen.findByRole('option', { name: /California/ })).toHaveTextContent(
+      /^California$/
+    );
+    // "NY" is in no part of "New York" but its code, so only the code can find it.
+    await user.type(screen.getByPlaceholderText('Find a state or district…'), 'NY');
+    expect(await screen.findByRole('option', { name: 'New York' })).toBeInTheDocument();
+  });
+
   test('given a state is chosen then the draft and its run take it', async () => {
     const user = userEvent.setup();
     seedDeductionMetadata({ regions: US_REGIONS });
@@ -1135,6 +1209,44 @@ describe('DraftHeader', () => {
 
     expect(getDraftReform()).toBeNull();
     expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  test('given a wider screen than a phone then Discard is a text button', () => {
+    // When
+    renderHeader();
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Discard' })).toHaveAttribute(
+      'data-variant',
+      'ghost'
+    );
+  });
+
+  describe('on a phone', () => {
+    // The test setup's matchMedia is already a mock, so spying on it changes
+    // that mock, and restoring the spy would leave it answering nothing.
+    // The tests after these need its own answer (no query matches) back.
+    let setupMatchMedia: ((query: string) => MediaQueryList) | undefined;
+
+    beforeEach(() => {
+      setupMatchMedia = vi.mocked(window.matchMedia).getMockImplementation();
+      mockScreenWidth(SCREEN_WIDTHS.PHONE);
+    });
+
+    afterEach(() => {
+      vi.mocked(window.matchMedia).mockImplementation(setupMatchMedia!);
+    });
+
+    test('given a phone then Discard is the same outline button as Save beside it, white with a grey border (visual review)', () => {
+      // When
+      renderHeader();
+
+      // Then
+      const discard = screen.getByRole('button', { name: 'Discard' });
+      const save = screen.getByRole('button', { name: 'Save' });
+      expect(discard).toHaveAttribute('data-variant', 'outline');
+      expect(discard.className).toBe(save.className);
+    });
   });
   describe('given a UK draft and the years the UK model covers', () => {
     beforeEach(() => {

@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createPublicApiClient } from '@/api/publicApi/client';
 import {
-  fetchResolvingAgainst,
   planWeeklyReform,
-  submitApiV1WeeklyReport,
   submitApiV2WeeklyReport,
   weeklyReportSummary,
   weeklySetupFailureSummary,
@@ -11,15 +9,12 @@ import {
 } from '@/libs/weeklyReports/submitWeeklyReport';
 import { findWeeklyReport } from '@/libs/weeklyReports/weeklyReportPlan';
 import {
-  answerApiV1EconomyRuns,
-  answerApiV1RecordRequests,
   answerApiV2PolicyRequest,
   answerApiV2ReportCreatedButUnreadable,
   answerApiV2ReportCreationRefused,
   answerApiV2ReportRequests,
   answerCatalogRequests,
   answerCatalogWithoutParameter,
-  API_V1_FAILURE_MESSAGE,
   API_V2_FAILURE_MESSAGE,
   API_V2_POLL_INTERVAL_MS,
   API_V2_REFUSAL_MESSAGE,
@@ -30,15 +25,7 @@ import {
   createFakePolicyEngineServer,
   createRecordingSleep,
   FIRST_WEEK_SCHEDULED_RUN,
-  LOCAL_AREA_POLL_INTERVAL_MS,
-  NATIONAL_POLL_INTERVAL_MS,
-  NATIONAL_RESULT,
-  NATIONAL_RUN_FAILS,
-  NATIONAL_RUN_KEEPS_COMPUTING,
-  NATIONAL_RUN_STORED_FAILURE,
-  NATIONAL_RUN_SUCCEEDS,
   PAST_THE_TIME_LIMIT_MS,
-  REPORT_WRITE_FAILS,
   SIMULATED_YEAR,
   UK_BASIC_RATE,
   UK_BASIC_RATE_PARAMETER_ID,
@@ -46,10 +33,7 @@ import {
   UK_CURRENT_LAW_ID,
   UK_FIRST_WEEK_REFORM_VALUE,
   UK_MODEL_ID,
-  US_CURRENT_LAW_ID,
   US_TOP_RATE,
-  V1_REFORM_POLICY_ID,
-  V1_REPORT_ID,
   V2_LOCAL_AREA_REPORT_ID,
   V2_LOCAL_AREA_RUN_ID,
   V2_NATIONAL_REPORT_ID,
@@ -139,217 +123,6 @@ describe('planWeeklyReform', () => {
     await expect(planning).rejects.toThrow(
       `The catalog version ${CATALOG_PY_VERSION} has no parameter ${UK_BASIC_RATE}`
     );
-  });
-});
-
-describe('submitApiV1WeeklyReport', () => {
-  test('given the UK report then it sends the app run requests in the app order', async () => {
-    // Given
-    const plan = await planFor('uk');
-    answerApiV1RecordRequests(server, 'uk');
-    answerApiV1EconomyRuns(server, 'uk', NATIONAL_RUN_SUCCEEDS);
-    const { sleep } = createRecordingSleep();
-
-    // When
-    await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
-
-    // Then
-    expect(
-      requestsAfterPlanning()
-        .slice(0, 5)
-        .map((request) => `${request.method} ${request.url.pathname}`)
-    ).toEqual([
-      'POST /api/policyengine/uk/policy',
-      `GET /api/policyengine/uk/economy/${V1_REFORM_POLICY_ID}/over/${UK_CURRENT_LAW_ID}`,
-      'POST /api/policyengine/uk/simulation',
-      'POST /api/policyengine/uk/simulation',
-      'POST /api/policyengine/uk/report',
-    ]);
-  });
-
-  test('given the UK report then the reform policy sets the week value from the simulated year on', async () => {
-    // Given
-    const plan = await planFor('uk');
-    answerApiV1RecordRequests(server, 'uk');
-    answerApiV1EconomyRuns(server, 'uk', NATIONAL_RUN_SUCCEEDS);
-    const { sleep } = createRecordingSleep();
-
-    // When
-    await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
-
-    // Then
-    expect(requestsAfterPlanning().at(0)?.body).toEqual({
-      data: {
-        [UK_BASIC_RATE]: { [`${SIMULATED_YEAR}-01-01.2100-12-31`]: UK_FIRST_WEEK_REFORM_VALUE },
-      },
-    });
-  });
-
-  test('given the UK report then it polls the national run every second and the local-area run every 2 seconds', async () => {
-    // Given
-    const plan = await planFor('uk');
-    answerApiV1RecordRequests(server, 'uk');
-    answerApiV1EconomyRuns(server, 'uk', NATIONAL_RUN_SUCCEEDS);
-    const { sleep, waits } = createRecordingSleep();
-
-    // When
-    await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
-
-    // Then
-    const breakdownQueries = requestsAfterPlanning()
-      .filter((request) => request.url.searchParams.get('breakdown') === 'local_areas')
-      .map((request) => Object.fromEntries(request.url.searchParams));
-    expect({ waits: [...waits].sort(), breakdownQuery: breakdownQueries[0] }).toEqual({
-      waits: [NATIONAL_POLL_INTERVAL_MS, LOCAL_AREA_POLL_INTERVAL_MS],
-      breakdownQuery: { region: 'uk', time_period: SIMULATED_YEAR, breakdown: 'local_areas' },
-    });
-  });
-
-  test('given the national run finishes then it writes the result to the report as the page does', async () => {
-    // Given
-    const plan = await planFor('uk');
-    answerApiV1RecordRequests(server, 'uk');
-    answerApiV1EconomyRuns(server, 'uk', NATIONAL_RUN_SUCCEEDS);
-    const { sleep } = createRecordingSleep();
-
-    // When
-    const outcomes = await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
-
-    // Then
-    const reportWrites = server.requests.filter((request) => request.method === 'PATCH');
-    expect({
-      writes: reportWrites.map((request) => ({
-        id: request.body.id,
-        status: request.body.status,
-        // The app sends the output as JSON text (convertReportOutputToJson).
-        output: request.body.output && JSON.parse(request.body.output),
-      })),
-      outcomes: outcomes.map(({ api, run, status }) => ({ api, run, status })),
-    }).toEqual({
-      writes: [{ id: V1_REPORT_ID, status: 'complete', output: NATIONAL_RESULT }],
-      outcomes: [
-        { api: 'v1', run: 'national', status: 'succeeded' },
-        { api: 'v1', run: 'local areas', status: 'succeeded' },
-      ],
-    });
-  });
-
-  test('given a state report then it runs the state with no local-area run', async () => {
-    // Given
-    const plan = await planFor('california');
-    answerApiV1RecordRequests(server, 'us');
-    answerApiV1EconomyRuns(server, 'us', NATIONAL_RUN_SUCCEEDS);
-    const { sleep } = createRecordingSleep();
-
-    // When
-    const outcomes = await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
-
-    // Then
-    const economyRequests = requestsAfterPlanning().filter((request) =>
-      request.url.pathname.includes('/economy/')
-    );
-    const simulationPopulations = requestsAfterPlanning()
-      .filter((request) => request.url.pathname.endsWith('/simulation'))
-      .map((request) => request.body.population_id);
-    expect({
-      economyPath: economyRequests.at(0)?.url.pathname,
-      regions: [
-        ...new Set(economyRequests.map((request) => request.url.searchParams.get('region'))),
-      ],
-      breakdowns: economyRequests.filter((request) => request.url.searchParams.has('breakdown'))
-        .length,
-      simulationPopulations,
-      runs: outcomes.map((outcome) => outcome.run),
-    }).toEqual({
-      economyPath: `/api/policyengine/us/economy/${V1_REFORM_POLICY_ID}/over/${US_CURRENT_LAW_ID}`,
-      regions: ['state/ca'],
-      breakdowns: 0,
-      simulationPopulations: ['state/ca', 'state/ca'],
-      runs: ['national'],
-    });
-  });
-
-  test('given the national run fails then the outcome fails and the report is marked failed as the page does', async () => {
-    // Given
-    const plan = await planFor('us');
-    answerApiV1RecordRequests(server, 'us');
-    answerApiV1EconomyRuns(server, 'us', NATIONAL_RUN_FAILS);
-    const { sleep } = createRecordingSleep();
-
-    // When
-    const outcomes = await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
-
-    // Then
-    const reportWrite = server.requests.find((request) => request.method === 'PATCH');
-    expect({
-      outcome: { status: outcomes.at(0)?.status, error: outcomes.at(0)?.error },
-      write: reportWrite?.body,
-    }).toEqual({
-      outcome: { status: 'failed', error: API_V1_FAILURE_MESSAGE },
-      write: {
-        id: V1_REPORT_ID,
-        status: 'error',
-        output: null,
-        error_message: `[SOCIETY_WIDE_CALC_ERROR] ${API_V1_FAILURE_MESSAGE}`,
-      },
-    });
-  });
-
-  test('given API v1 answers with a failure it keeps then the run fails at once as the page does', async () => {
-    // Given
-    const plan = await planFor('us');
-    answerApiV1RecordRequests(server, 'us');
-    answerApiV1EconomyRuns(server, 'us', NATIONAL_RUN_STORED_FAILURE);
-    const { sleep } = createRecordingSleep();
-
-    // When
-    const outcomes = await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
-
-    // Then
-    const nationalRequests = server.requests.filter(
-      (request) => request.method === 'GET' && request.url.pathname.includes('/economy/')
-    );
-    const reportWrite = server.requests.find((request) => request.method === 'PATCH');
-    expect({
-      // The request sent without waiting, the poll that computes, and the failure.
-      nationalRequests: nationalRequests.length,
-      status: outcomes.at(0)?.status,
-      errorCode: String(reportWrite?.body.error_message).split(' ')[0],
-    }).toEqual({ nationalRequests: 3, status: 'failed', errorCode: '[SOCIETY_WIDE_CALC_FAILED]' });
-  });
-
-  test('given the report write fails once then it writes again as the page does', async () => {
-    // Given
-    const plan = await planFor('us');
-    answerApiV1RecordRequests(server, 'us', [REPORT_WRITE_FAILS]);
-    answerApiV1EconomyRuns(server, 'us', NATIONAL_RUN_SUCCEEDS);
-    const { sleep } = createRecordingSleep();
-
-    // When
-    const outcomes = await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
-
-    // Then
-    expect({
-      writes: server.requests.filter((request) => request.method === 'PATCH').length,
-      status: outcomes.at(0)?.status,
-    }).toEqual({ writes: 2, status: 'succeeded' });
-  });
-
-  test('given the national run computes past the time limit then it times out and writes nothing', async () => {
-    // Given
-    const plan = await planFor('us');
-    answerApiV1RecordRequests(server, 'us');
-    answerApiV1EconomyRuns(server, 'us', NATIONAL_RUN_KEEPS_COMPUTING);
-    const { sleep } = createRecordingSleep(PAST_THE_TIME_LIMIT_MS);
-
-    // When
-    const outcomes = await submitApiV1WeeklyReport(plan, { sleep, log: vi.fn() });
-
-    // Then
-    expect({
-      status: outcomes.at(0)?.status,
-      writes: server.requests.filter((request) => request.method === 'PATCH').length,
-    }).toEqual({ status: 'timed out', writes: 0 });
   });
 });
 
@@ -453,7 +226,8 @@ describe('submitApiV2WeeklyReport', () => {
     expect({
       reads: [...new Set(reads)].sort(),
       waits,
-      outcomes: outcomes.map(({ api, run, status, ids }) => ({ api, run, status, ids })),
+      // Each outcome whole but for its timing: the job has one API, so none names it.
+      outcomes: outcomes.map(({ seconds, ...outcome }) => outcome),
     }).toEqual({
       reads: [
         `${ROUTE_REPORTS_PREFIX}/${V2_NATIONAL_REPORT_ID}?country_id=uk&run_id=${V2_NATIONAL_RUN_ID}`,
@@ -462,19 +236,42 @@ describe('submitApiV2WeeklyReport', () => {
       waits: [API_V2_POLL_INTERVAL_MS, API_V2_POLL_INTERVAL_MS],
       outcomes: [
         {
-          api: 'v2',
           run: 'national',
           status: 'succeeded',
           ids: { report: V2_NATIONAL_REPORT_ID, run: V2_NATIONAL_RUN_ID },
         },
         {
-          api: 'v2',
           run: 'local areas',
           status: 'succeeded',
           ids: { report: V2_LOCAL_AREA_REPORT_ID, run: V2_LOCAL_AREA_RUN_ID },
         },
       ],
     });
+  });
+
+  test('given the UK report then every request names the route by its full address', async () => {
+    // Given
+    const plan = await planFor('uk');
+    answerApiV2PolicyRequest(server);
+    answerApiV2ReportRequests(server);
+    const { sleep } = createRecordingSleep();
+
+    // When
+    await submitApiV2WeeklyReport(plan, apiV2Dependencies(sleep));
+
+    // Then
+    // The job runs outside a browser, with no page to resolve a path against.
+    const requestedAddresses = vi
+      .mocked(server.fetch)
+      .mock.calls.map(([input]) =>
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      );
+    expect({
+      requests: requestedAddresses.length,
+      outsideTheRoute: requestedAddresses.filter(
+        (address) => !address.startsWith(`${ROUTE_BASE_URL}/`)
+      ),
+    }).toEqual({ requests: server.requests.length, outsideTheRoute: [] });
   });
 
   test('given a state report then it submits one report for the state', async () => {
@@ -621,40 +418,18 @@ describe('submitApiV2WeeklyReport', () => {
   });
 });
 
-describe('fetchResolvingAgainst', () => {
-  test('given a path then it requests it on the app origin, and an absolute address as it is', async () => {
-    // Given
-    const fetchImplementation = vi.fn(async () => new Response('{}'));
-    const resolvingFetch = fetchResolvingAgainst(
-      'https://app.example.org',
-      fetchImplementation as unknown as typeof fetch
-    );
-
-    // When
-    await resolvingFetch('/api/policyengine/uk/policy', { method: 'POST' });
-    await resolvingFetch('https://other.example.org/v2/reports');
-
-    // Then
-    expect(fetchImplementation.mock.calls.map((call) => String((call as unknown[])[0]))).toEqual([
-      'https://app.example.org/api/policyengine/uk/policy',
-      'https://other.example.org/v2/reports',
-    ]);
-  });
-});
-
 describe('weeklySetupFailureSummary', () => {
-  test('given the job stops before submitting then the summary says so with the error', () => {
+  test('given the job stops before submitting then the summary says so with the error, naming no API', () => {
     // When
     const summary = weeklySetupFailureSummary(
       'utah',
-      'v2',
       new Error(`The catalog version ${CATALOG_PY_VERSION} has no parameter ${US_TOP_RATE}`)
     );
 
     // Then
     expect(summary).toBe(
       [
-        '### Weekly scheduled report: utah (API v2)',
+        '### Weekly scheduled report: utah',
         '',
         `The job stopped before submitting the report: The catalog version ${CATALOG_PY_VERSION} has no parameter ${US_TOP_RATE}`,
         '',
@@ -666,9 +441,8 @@ describe('weeklySetupFailureSummary', () => {
 describe('weeklyReportSummary', () => {
   test('given a failed run then the summary names it with its error', () => {
     // When
-    const summary = weeklyReportSummary(findWeeklyReport('utah'), 'v2', [
+    const summary = weeklyReportSummary(findWeeklyReport('utah'), [
       {
-        api: 'v2',
         run: 'national',
         status: 'failed',
         ids: { report: V2_NATIONAL_REPORT_ID, run: V2_NATIONAL_RUN_ID },
@@ -681,5 +455,20 @@ describe('weeklyReportSummary', () => {
     expect(summary).toContain(
       `| national | failed | 42 | report ${V2_NATIONAL_REPORT_ID}, run ${V2_NATIONAL_RUN_ID} | ${API_V2_FAILURE_MESSAGE} |`
     );
+  });
+
+  test('given a report then the summary heading names the report and no API', () => {
+    // When
+    const summary = weeklyReportSummary(findWeeklyReport('utah'), [
+      {
+        run: 'national',
+        status: 'succeeded',
+        ids: { report: V2_NATIONAL_REPORT_ID, run: V2_NATIONAL_RUN_ID },
+        seconds: 42,
+      },
+    ]);
+
+    // Then
+    expect(summary.split('\n')[0]).toBe('### Weekly scheduled report: Utah');
   });
 });

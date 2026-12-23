@@ -19,6 +19,12 @@ import {
   ukBuilderMetadata,
 } from '@/tests/fixtures/models/builderClaimantRolesMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /**
  * Acceptance checks for UK households in v3's report section, from issues
  * #358 (a UK household API v1 once failed to calculate) and #562 (the
@@ -89,7 +95,7 @@ async function calculateUKHousehold(describe: string) {
     </QueryClientProvider>,
     'uk'
   );
-  await user.click(screen.getByRole('button', { name: 'Add a household' }));
+  await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
   await user.click(screen.getByRole('button', { name: describe }));
   await user.click(screen.getByRole('button', { name: 'Calculate' }));
   await waitFor(() => expect(mockCreateHousehold).toHaveBeenCalledTimes(1));

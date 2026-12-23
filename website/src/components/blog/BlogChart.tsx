@@ -46,19 +46,20 @@
  * the series readers should compare across rows, since only it shares a
  * baseline.
  *
+ * "segmentLabels" (default false, stacked bars only) prints each segment's
+ * value inside it in place of the row's total, and skips a segment too small
+ * to hold its label; the tooltip still gives that value.
+ *
  * "select" (optional, e.g. { "label": "Year", "default": "y2029" }) shows one
  * series at a time, with a labelled control of the series names above the
  * chart (BlogOptionControl.tsx: a segmented button group for a few short
  * names, else a drop-down); "default" is the key shown first (the first series without it). A
  * series may then carry its own "format" and "yLabel", which replace the
  * chart's while it is shown. Without "select" every series is drawn, as
- * before, and per-series formats are not used. "sharedAxis": true in
- * "select" keeps one value axis across every series, so switching series
- * keeps bar lengths comparable and a series of near-zero values doesn't
- * stretch across the whole chart; use it when the series share a unit.
+ * before, and per-series formats are not used.
  */
 
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   AXIS_STYLE,
   GRID_STYLE,
@@ -79,6 +80,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { ArticleFigure } from "../../../../app/src/components/article/ArticleFigure";
 import {
   type BlogChartFormat,
   type BlogChartRow,
@@ -122,8 +124,6 @@ export interface BlogChartSelect {
   label: string;
   /** The key of the series shown first; the first series without it. */
   default?: string;
-  /** Keep one value axis across every series. */
-  sharedAxis?: boolean;
 }
 
 export interface BlogBarChartSpec {
@@ -139,6 +139,7 @@ export interface BlogBarChartSpec {
   orientation?: "vertical" | "horizontal";
   legend?: boolean;
   stacked?: boolean;
+  segmentLabels?: boolean;
   select?: BlogChartSelect;
   source?: string;
   height?: number;
@@ -164,6 +165,12 @@ function parseBarSpec(s: Record<string, unknown>): BlogBarChartSpec | null {
   }
   if (s.legend !== undefined && typeof s.legend !== "boolean") return null;
   if (s.stacked !== undefined && typeof s.stacked !== "boolean") return null;
+  if (
+    s.segmentLabels !== undefined &&
+    !(typeof s.segmentLabels === "boolean" && s.stacked === true)
+  ) {
+    return null;
+  }
   if (!Array.isArray(s.series) || s.series.length === 0) return null;
   if (!Array.isArray(s.data) || s.data.length === 0) return null;
   if (
@@ -186,11 +193,7 @@ function parseBarSpec(s: Record<string, unknown>): BlogBarChartSpec | null {
       typeof select.label !== "string" ||
       select.label.trim() === "" ||
       (select.default !== undefined &&
-        !(
-          typeof select.default === "string" && keys.includes(select.default)
-        )) ||
-      (select.sharedAxis !== undefined &&
-        typeof select.sharedAxis !== "boolean")
+        !(typeof select.default === "string" && keys.includes(select.default)))
     ) {
       return null;
     }
@@ -290,6 +293,26 @@ function ValueLabel({
   );
 }
 
+/** A stacked segment's value, centred inside it, if the segment has room. */
+function SegmentLabel({ x, y, width, height, value, format }: ValueLabelProps) {
+  const v = Number(value);
+  const [nx, ny, nw, nh] = [x, y, width, height].map(Number);
+  const text = formatChartValue(v, format);
+  if (![v, nx, ny, nw, nh].every(Number.isFinite)) return null;
+  if (Math.abs(nw) < text.length * 7 + 4 || Math.abs(nh) < 14) return null;
+  return (
+    <text
+      x={nx + nw / 2}
+      y={ny + nh / 2}
+      textAnchor="middle"
+      dominantBaseline="central"
+      style={{ ...AXIS_STYLE, fill: "var(--foreground)", fontWeight: 600 }}
+    >
+      {text}
+    </text>
+  );
+}
+
 /**
  * A bar chart with "select": a labelled control of the series names, and
  * the chosen series drawn alone, in its own color, format and axis label.
@@ -315,13 +338,6 @@ function SelectableBarBody({
     legend: false,
     select: undefined,
   };
-  const axisValues = select.sharedAxis
-    ? spec.data.flatMap((row) =>
-        spec.series
-          .map((s) => row[s.key])
-          .filter((v): v is number => typeof v === "number"),
-      )
-    : undefined;
   return (
     <>
       <BlogOptionControl
@@ -331,7 +347,7 @@ function SelectableBarBody({
         onChange={setChosen}
         className="tw:mb-3 tw:sm:max-w-[28rem]"
       />
-      <BarBody spec={shown} colorIndex={index} axisValues={axisValues} />
+      <BarBody spec={shown} colorIndex={index} />
     </>
   );
 }
@@ -339,13 +355,10 @@ function SelectableBarBody({
 function BarBody({
   spec,
   colorIndex,
-  axisValues = [],
 }: {
   spec: BlogBarChartSpec;
   /** The palette index of a lone series chosen with "select". */
   colorIndex?: number;
-  /** Values the value axis must also cover, such as other series'. */
-  axisValues?: number[];
 }) {
   const format = spec.format ?? {};
   const hasNegative = spec.data.some((row) =>
@@ -359,19 +372,11 @@ function BarBody({
       .filter((v): v is number => typeof v === "number");
   const rowTotal = (row: BlogChartRow) =>
     rowValues(row).reduce((sum, v) => sum + v, 0);
-
   // A stack reaches its row's total, so the axis must cover the totals too.
   const values = spec.data.flatMap((row) =>
     spec.stacked ? [...rowValues(row), rowTotal(row)] : rowValues(row),
   );
-  const axis = niceTicks([...values, ...axisValues]);
-  const sharedAxis = axisValues.length > 0;
-  // On a shared axis a row with no values stays drawn, so it gets no total
-  // label rather than a zero.
-  const stackLabel = (row: BlogChartRow) =>
-    sharedAxis && rowValues(row).length === 0 ? undefined : rowTotal(row);
-  // On a shared axis, zero stays marked whenever the axis crosses it.
-  const zeroLine = hasNegative || (sharedAxis && axis.domain[0] < 0);
+  const axis = niceTicks(values);
   const tickFormat = (v: number) =>
     formatChartValue(v, { ...format, decimals: axis.decimals });
   const horizontal = spec.orientation === "horizontal";
@@ -382,8 +387,6 @@ function BarBody({
     tickFormatter: tickFormat,
     domain: axis.domain,
     ticks: axis.ticks,
-    // Keep the shared domain even when the shown series has no values.
-    ...(sharedAxis ? { allowDataOverflow: true } : {}),
   };
   const categoryAxis = {
     dataKey: spec.xKey,
@@ -451,7 +454,7 @@ function BarBody({
             }
           />
         )}
-        {zeroLine &&
+        {hasNegative &&
           (horizontal ? (
             <ReferenceLine x={0} stroke="var(--border-dark)" />
           ) : (
@@ -474,7 +477,9 @@ function BarBody({
           // label, which gives the row's total.
           const rounded = !spec.stacked || last;
           const labelled =
-            spec.valueLabels !== false && (!spec.stacked || last);
+            spec.valueLabels !== false &&
+            !spec.segmentLabels &&
+            (!spec.stacked || last);
           return (
             <Bar
               key={s.key}
@@ -491,6 +496,22 @@ function BarBody({
               }
               isAnimationActive={false}
             >
+              {spec.segmentLabels && (
+                <LabelList
+                  dataKey={s.key}
+                  content={(props) => (
+                    <SegmentLabel
+                      {...props}
+                      value={
+                        typeof props.index === "number"
+                          ? spec.data[props.index][s.key]
+                          : undefined
+                      }
+                      format={format}
+                    />
+                  )}
+                />
+              )}
               {labelled && (
                 <LabelList
                   dataKey={s.key}
@@ -499,7 +520,7 @@ function BarBody({
                       {...props}
                       value={
                         spec.stacked && typeof props.index === "number"
-                          ? stackLabel(spec.data[props.index])
+                          ? rowTotal(spec.data[props.index])
                           : props.value
                       }
                       format={format}
@@ -524,62 +545,21 @@ function ChartFigure({
   spec: { title?: string; subtitle?: string; source?: string };
   children: ReactNode;
 }) {
-  const titleId = useId();
   return (
-    <figure
-      aria-labelledby={spec.title ? titleId : undefined}
-      style={{ margin: "24px 0 32px" }}
-    >
-      {(spec.title || spec.subtitle) && (
-        <div style={{ marginBottom: 12 }}>
-          {spec.title && (
-            <h3
-              id={titleId}
-              style={{
-                fontFamily: "var(--font-sans)",
-                fontSize: 16,
-                fontWeight: 600,
-                lineHeight: 1.4,
-                color: "var(--foreground)",
-                margin: 0,
-              }}
-            >
-              {spec.title}
-            </h3>
-          )}
-          {spec.subtitle && (
-            <p
-              style={{
-                fontFamily: "var(--font-sans)",
-                fontSize: 14,
-                lineHeight: 1.5,
-                color: "var(--muted-foreground)",
-                margin: "4px 0 0",
-              }}
-            >
-              {spec.subtitle}
-            </p>
-          )}
-        </div>
-      )}
-      {children}
-      <PolicyEngineWatermark
-        styles={{
-          root: { display: "flex", justifyContent: "flex-end", marginTop: 4 },
-        }}
-      />
-      {spec.source && (
-        <figcaption
-          style={{
-            ...AXIS_STYLE,
-            color: "var(--text-secondary)",
-            marginTop: 8,
+    <ArticleFigure
+      title={spec.title}
+      subtitle={spec.subtitle}
+      watermark={
+        <PolicyEngineWatermark
+          styles={{
+            root: { display: "flex", justifyContent: "flex-end", marginTop: 4 },
           }}
-        >
-          {spec.source}
-        </figcaption>
-      )}
-    </figure>
+        />
+      }
+      caption={spec.source}
+    >
+      {children}
+    </ArticleFigure>
   );
 }
 

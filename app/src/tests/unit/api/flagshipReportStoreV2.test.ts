@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   ApiFlagshipReportStore,
   ApiV2FlagshipReportStore,
@@ -36,6 +36,12 @@ import {
 } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
 import type { UserReportItem } from '@/types/v2User';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 /**
  * A report run on the v2 routes: it names the v2 economy report, and no v1
@@ -171,6 +177,23 @@ describe('ApiV2FlagshipReportStore', () => {
       last_run_at: expect.any(String),
     });
     expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
+  });
+
+  test("given a new title then the update sends it as the row's name, and only that", async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ name: 'A larger credit' })));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, { title: 'A larger credit' });
+
+    // Then
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
+    expect(call.body).toEqual({ name: 'A larger credit' });
+    expect(record.title).toBe('A larger credit');
   });
 
   test('given a run on the v2 routes with an indexed change then the row carries its growth settings and reads them back', async () => {
@@ -500,7 +523,7 @@ describe('getFlagshipReportStore', () => {
     expect(getFlagshipReportStore(context, 'v2')).toBeInstanceOf(ApiV2FlagshipReportStore);
   });
 
-  test('given an account and no routes then the store follows V3_API_ROUTES, v1 before the switch', () => {
+  test("given an account and no routes then the store follows V3_API_ROUTES, here 'v1'", () => {
     const { context } = createTestApiContext();
 
     expect(getFlagshipReportStore(context)).toBeInstanceOf(ApiFlagshipReportStore);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { IconListTree, IconX } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import ParameterSearchBox from '@/components/flagship/ParameterSearchBox';
@@ -8,6 +8,7 @@ import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { draftListOf, useDraftReform } from '@/libs/draftReform';
 import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getStateLabels } from '@/libs/metadataUtils';
@@ -43,13 +44,16 @@ const ANOTHER_ASSUMPTION_PLACEHOLDERS: Record<string, string> = {
 const PHONE_ASSUMPTION_PLACEHOLDER = 'Add a model assumption';
 const PHONE_ANOTHER_ASSUMPTION_PLACEHOLDER = 'Add another model assumption';
 
+/** No parameters to load values for: one array, so the loader sees no change. */
+const NO_PATHS: readonly string[] = [];
+
 interface AddParameterBarProps {
   onPick: (entry: ParameterSearchEntry) => void;
   autoFocus?: boolean;
   /**
-   * The bar as the reform table's last row: it asks for another
-   * parameter, and its results and the policy tree open in the page's
-   * flow under it — scrolled into view — rather than over the page.
+   * The bar under the reform table: it asks for another parameter, and
+   * its results and the policy tree open in the page's flow under it —
+   * scrolled into view — rather than over the page.
    */
   inTable?: boolean;
 }
@@ -77,6 +81,24 @@ export default function AddParameterBar({
   const stateLabels = useSelector(getStateLabels);
   // Current-law values, for the parameters loaded so far on the v2 routes.
   const { parameters } = editor;
+  // API v2's search file carries no values, so the policy parameters with
+  // rows on screen load theirs (GET /v2/model-catalog/parameters); the
+  // model assumptions' catalog holds its own. On the API v1 routes the
+  // whole metadata holds every value already, and nothing loads.
+  const [shownPaths, setShownPaths] = useState<readonly string[]>(NO_PATHS);
+  const showEntries = useCallback((shown: readonly ParameterSearchEntry[]) => {
+    // A breakdown's row stands for every state and shows no value of its own.
+    const paths = shown.filter((entry) => !entry.jurisdictionCount).map((entry) => entry.path);
+    // The search can hand over equal rows in a new list on every render
+    // (results narrowed by a filter while the full search runs); keeping
+    // the list held stops each one from rendering the bar again.
+    setShownPaths((current) =>
+      current.length === paths.length && current.every((path, index) => path === paths[index])
+        ? current
+        : paths
+    );
+  }, []);
+  useEnsureV3Parameters(assumptions ? NO_PATHS : shownPaths);
   const draft = useDraftReform();
   const draftPaths = new Set(
     draft?.countryId === countryId ? draftListOf(draft, editor.list).map((p) => p.path) : []
@@ -125,8 +147,11 @@ export default function AddParameterBar({
   }, []);
 
   const valueFor = (path: string) => {
+    // A list reads as how many options it holds: they don't fit a search result.
     const value = getCurrentValue(parameters?.[path]?.values);
-    return value === undefined ? null : formatValue(value, entriesByPath.get(path)?.unit ?? null);
+    return value === undefined
+      ? null
+      : formatValue(value, entriesByPath.get(path)?.unit ?? null, countryId);
   };
 
   const pick = (entry: ParameterSearchEntry) => {
@@ -222,25 +247,26 @@ export default function AddParameterBar({
           setBrowseOpen(true);
         }}
         currentValueFor={(entry) => valueFor(entry.path)}
+        onShownEntriesChange={showEntries}
         filterActions={
           <button
             type="button"
             onClick={() => setBrowseOpen((open) => !open)}
             aria-expanded={browseOpen}
-            // A fingertip tall on a phone.
-            className="tw:h-[30px] tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:h-10"
+            // As tall as the run bar's controls, and as wide as its row on a phone.
+            className="tw:h-11 tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:w-full tw:max-sm:justify-center"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: spacing.xs,
-              padding: `0 ${spacing.sm}`,
+              padding: `0 ${spacing.md}`,
               borderRadius: spacing.radius.container,
-              fontSize: typography.fontSize.xs,
+              fontSize: typography.fontSize.sm,
               fontFamily: typography.fontFamily.primary,
               color: browseOpen ? colors.primary[700] : colors.text.secondary,
             }}
           >
-            <IconListTree size={14} aria-hidden />
+            <IconListTree size={16} aria-hidden />
             Browse {treeName}
           </button>
         }
@@ -248,8 +274,9 @@ export default function AddParameterBar({
 
       {browseOpen && (
         <div
-          // On a phone the close button is a fingertip tall: the tree starts under it.
-          className="tw:p-lg tw:max-sm:pt-4xl"
+          // The tree starts under the close button, so the button sits on the
+          // panel and not over the corner of the tree's top-right card.
+          className="tw:p-lg tw:pt-4xl"
           style={{
             ...(inTable
               ? { position: 'relative' as const }
@@ -267,7 +294,7 @@ export default function AddParameterBar({
             type="button"
             onClick={() => setBrowseOpen(false)}
             aria-label={`Close ${treeName}`}
-            className="tw:cursor-pointer tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
+            className="tw:cursor-pointer tw:bg-transparent tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
             style={{
               position: 'absolute',
               top: spacing.sm,
@@ -276,7 +303,6 @@ export default function AddParameterBar({
               padding: spacing.xs,
               border: 'none',
               borderRadius: spacing.radius.container,
-              background: 'transparent',
             }}
           >
             <IconX size={16} />

@@ -93,13 +93,17 @@ const NODE_LABELS: Record<string, string> = {
 
 const labelForNode = (path: string) => NODE_LABELS[path] ?? null;
 
+/** The heading a folder's results are drawn under, which opens the folder. */
+const folderHeading = (breadcrumb: string) =>
+  screen.queryByRole('button', { name: `Browse ${breadcrumb}` });
+
 async function chooseScope(user: ReturnType<typeof userEvent.setup>, option: RegExp) {
   await user.click(screen.getByRole('button', { name: /state scope/i }));
   await user.click(await screen.findByRole('option', { name: option }));
 }
 
 describe('ParameterSearchBox', () => {
-  test('given a matching query then results show breadcrumb and path', async () => {
+  test('given a matching query then each result shows under its folder, with its path', async () => {
     // Given
     const user = userEvent.setup();
     render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);
@@ -108,10 +112,23 @@ describe('ParameterSearchBox', () => {
     await user.type(screen.getByRole('combobox', { name: /search parameters/i }), 'child tax');
 
     // Then
-    expect(
-      await screen.findByText('IRS → Credits → Child tax credit → Amount')
-    ).toBeInTheDocument();
-    expect(screen.getByText('gov.irs.credits.ctc.amount')).toBeInTheDocument();
+    expect(await screen.findByText('gov.irs.credits.ctc.amount')).toBeInTheDocument();
+    expect(folderHeading('IRS → Credits → Child tax credit')).toBeInTheDocument();
+    expect(folderHeading('Utah → Income tax → Child tax credit')).toBeInTheDocument();
+  });
+
+  test("given a folder's only result then it is drawn under its folder's heading, by its own name", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);
+
+    // When
+    await user.type(screen.getByRole('combobox', { name: /search parameters/i }), 'phase-in rate');
+
+    // Then — as a folder with two or more results is drawn
+    expect(await screen.findByRole('option', { name: /^Phase-in rate/ })).toBeInTheDocument();
+    expect(folderHeading('IRS → Credits → EITC')).toBeInTheDocument();
+    expect(screen.queryByText('IRS → Credits → EITC → Phase-in rate')).not.toBeInTheDocument();
   });
 
   test('given a result is clicked then onSelect fires and the query clears', async () => {
@@ -123,7 +140,7 @@ describe('ParameterSearchBox', () => {
     await user.type(input, 'child tax');
 
     // When
-    await user.click(await screen.findByText('IRS → Credits → Child tax credit → Amount'));
+    await user.click(await screen.findByText('gov.irs.credits.ctc.amount'));
 
     // Then
     expect(onSelect).toHaveBeenCalledWith(
@@ -250,7 +267,7 @@ describe('ParameterSearchBox', () => {
     );
 
     // Then
-    expect(screen.queryByText('Contributed → CTC expansion → Amount')).not.toBeInTheDocument();
+    expect(folderHeading('Contributed → CTC expansion')).not.toBeInTheDocument();
   });
 
   test('given contributed is opted in then contributed parameters appear with a badge', async () => {
@@ -266,7 +283,9 @@ describe('ParameterSearchBox', () => {
     );
 
     // Then
-    expect(await screen.findByText('Contributed → CTC expansion → Amount')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Browse Contributed → CTC expansion' })
+    ).toBeInTheDocument();
     expect(screen.getByText('contributed')).toBeInTheDocument();
   });
 
@@ -280,10 +299,8 @@ describe('ParameterSearchBox', () => {
     await user.type(screen.getByRole('combobox', { name: /search parameters/i }), 'child tax');
 
     // Then
-    expect(screen.getByText('IRS → Credits → Child tax credit → Amount')).toBeInTheDocument();
-    expect(
-      screen.queryByText('Utah → Income tax → Child tax credit → Amount')
-    ).not.toBeInTheDocument();
+    expect(folderHeading('IRS → Credits → Child tax credit')).toBeInTheDocument();
+    expect(folderHeading('Utah → Income tax → Child tax credit')).not.toBeInTheDocument();
   });
 
   test('given a state scope then only that state appears with its badge', async () => {
@@ -298,8 +315,8 @@ describe('ParameterSearchBox', () => {
     await user.type(screen.getByRole('combobox', { name: /search parameters/i }), 'child tax');
 
     // Then
-    expect(screen.getByText('Utah → Income tax → Child tax credit → Amount')).toBeInTheDocument();
-    expect(screen.queryByText('IRS → Credits → Child tax credit → Amount')).not.toBeInTheDocument();
+    expect(folderHeading('Utah → Income tax → Child tax credit')).toBeInTheDocument();
+    expect(folderHeading('IRS → Credits → Child tax credit')).not.toBeInTheDocument();
     // The badge keeps the code; only the scope picker spells the state out.
     expect(screen.getByRole('button', { name: 'State scope: Utah' })).toBeInTheDocument();
     expect(screen.getAllByText('UT').length).toBeGreaterThan(0);
@@ -368,6 +385,58 @@ describe('ParameterSearchBox', () => {
     expect(screen.queryByRole('button', { name: /back to matches/i })).not.toBeInTheDocument();
   });
 
+  test('given a phone then the filters are two to a row and the page actions take a whole row', () => {
+    // Given / When
+    render(
+      <ParameterSearchBox
+        entries={ENTRIES}
+        onSelect={vi.fn()}
+        filterActions={<button type="button">Browse</button>}
+      />
+    );
+
+    // Then — the jurisdiction and contributed filters share a row; the actions fill the next
+    const actions = screen.getByRole('button', { name: 'Browse' }).parentElement!;
+    expect(actions).toHaveClass('tw:max-sm:col-span-2');
+    expect(actions.parentElement).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
+  });
+
+  test('given a phone then "Include contributed" keeps to one line: little padding on its right, and an information button that is 40px tall but takes no more of the row than its icon (visual review, review round 6)', () => {
+    // Given / When
+    render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);
+
+    // Then: no inline padding overrides the phone's
+    const box = screen
+      .getByRole('checkbox', { name: /include contributed/i })
+      .closest('label')!.parentElement!;
+    expect(box.style.padding).toBe('');
+    expect(box).toHaveClass('tw:px-md', 'tw:max-sm:pl-sm', 'tw:max-sm:pr-xs', 'tw:max-sm:gap-0.5');
+    expect(within(box).getByRole('button', { name: /not current law/i })).toHaveClass(
+      'tw:max-sm:min-h-10',
+      'tw:max-sm:-mr-[8px]'
+    );
+  });
+
+  test('given the search bar then its state picker and "Include contributed" box leave their border colour to a class, so the picker\'s hover border shows (review round 10)', () => {
+    // When
+    render(
+      <ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} stateLabels={{ ut: 'Utah' }} />
+    );
+
+    // Then: an inline border colour would override the hover class
+    const statePicker = screen.getByRole('button', { name: /^State scope: / });
+    const box = screen
+      .getByRole('checkbox', { name: /include contributed/i })
+      .closest('label')!.parentElement!;
+    expect(statePicker).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
+    expect(box).toHaveClass('tw:border-border-light');
+    for (const control of [statePicker, box]) {
+      expect(control.style.borderColor).toBe('');
+      // The border itself stays: 1px and solid.
+      expect(control).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
+    }
+  });
+
   test('given the contributed filter then its meaning is available to the reader', () => {
     // Given / When
     render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);
@@ -424,7 +493,7 @@ describe('ParameterSearchBox', () => {
     expect(note).toHaveTextContent('No matches for “utah” at the federal level.');
     expect(note).toHaveTextContent('1 found in all jurisdictions');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(screen.queryByText('Utah → Income tax → Child tax credit → Amount')).toBeNull();
+    expect(folderHeading('Utah → Income tax → Child tax credit')).toBeNull();
 
     // And the note's action makes the wider scope the filter, and shows them
     await user.click(screen.getByRole('button', { name: /search all jurisdictions/i }));
@@ -432,7 +501,7 @@ describe('ParameterSearchBox', () => {
     expect(
       screen.getByRole('button', { name: 'State scope: All jurisdictions' })
     ).toBeInTheDocument();
-    expect(screen.getByText('Utah → Income tax → Child tax credit → Amount')).toBeInTheDocument();
+    expect(folderHeading('Utah → Income tax → Child tax credit')).toBeInTheDocument();
   });
 
   test('given only wider matches then enter widens the search instead of picking one', async () => {

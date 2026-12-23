@@ -13,6 +13,12 @@ import {
 import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /**
  * The report page with the real calculation machinery: only the API
  * calls are stubbed, so what the page asks of the API is what it would.
@@ -261,7 +267,7 @@ describe('FlagshipReportPage run lifecycle', () => {
       expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
       const notice = screen.getByRole('alert');
       expect(within(notice).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
       expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
       expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
       await user.click(screen.getByRole('tab', { name: 'Household' }));

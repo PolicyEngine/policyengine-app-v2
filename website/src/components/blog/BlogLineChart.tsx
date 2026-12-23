@@ -31,7 +31,22 @@
  *
  * Data rows must be sorted by x, and every row needs a number for every
  * series, or the spec is rejected.
+ *
+ * "views" replaces "data" and "markers" to show one of several datasets at a
+ * time, such as household types, with a labelled control above the chart:
+ *   "select": { "label": "Household", "default": "lone" },
+ *   "views": [{ "key": "lone", "name": "Lone parent", "data": [...], "markers": [...] }, ...]
+ * Every view draws the same series; the y axis fits the view shown.
+ *
+ * "measures" adds a switch between units for the same series, such as pounds
+ * and a share of income, each with its own axis label and format:
+ *   "measureSelect": { "label": "Show change as", "default": "pct" },
+ *   "measures": [{ "key": "pct", "name": "% of net income", "yLabel": "...", "format": {...} }, ...]
+ * Each row then holds a value for every series and measure, under
+ * "<series key>_<measure key>" in place of "<series key>".
  */
+
+import { useState } from "react";
 
 import {
   AXIS_STYLE,
@@ -62,6 +77,7 @@ import {
   niceTicks,
   validFormat,
 } from "./blogChartUtils";
+import { BlogOptionControl } from "./BlogOptionControl";
 
 export interface BlogLineSeries {
   key: string;
@@ -75,6 +91,22 @@ export interface BlogLineMarker {
   label: string;
 }
 
+/** One dataset of a line chart with a menu. */
+export interface BlogLineView {
+  key: string;
+  name: string;
+  data: BlogChartRow[];
+  markers?: BlogLineMarker[];
+}
+
+/** One unit of a line chart with a switch between units. */
+export interface BlogLineMeasure {
+  key: string;
+  name: string;
+  yLabel?: string;
+  format?: BlogChartFormat;
+}
+
 export interface BlogLineSpec {
   type: "line";
   title?: string;
@@ -82,8 +114,13 @@ export interface BlogLineSpec {
   xKey: string;
   xLabel?: string;
   series: BlogLineSeries[];
-  data: BlogChartRow[];
+  /** Absent when "views" carries the data. */
+  data?: BlogChartRow[];
   markers?: BlogLineMarker[];
+  views?: BlogLineView[];
+  select?: { label: string; default?: string };
+  measures?: BlogLineMeasure[];
+  measureSelect?: { label: string; default?: string };
   yLabel?: string;
   /** False fits the y axis to the data, for levels far from zero. */
   yIncludesZero?: boolean;
@@ -91,6 +128,94 @@ export interface BlogLineSpec {
   xFormat?: BlogChartFormat;
   source?: string;
   height?: number;
+}
+
+function validLineData(data: unknown, xKey: string, keys: string[]): boolean {
+  if (!Array.isArray(data) || data.length < 2) return false;
+  let previous = -Infinity;
+  for (const row of data) {
+    if (!isRecord(row)) return false;
+    const x = row[xKey];
+    if (!isFiniteNumber(x) || x < previous) return false;
+    previous = x;
+    if (!keys.every((k) => isFiniteNumber(row[k]))) return false;
+  }
+  return true;
+}
+
+function validMarkers(markers: unknown): boolean {
+  return (
+    markers === undefined ||
+    (Array.isArray(markers) &&
+      markers.every(
+        (m) =>
+          isRecord(m) && isFiniteNumber(m.x) && typeof m.label === "string",
+      ))
+  );
+}
+
+/** A menu's label, and a default that is one of its option keys. */
+function validSelect(select: unknown, optionKeys: string[]): boolean {
+  return (
+    new Set(optionKeys).size === optionKeys.length &&
+    isRecord(select) &&
+    typeof select.label === "string" &&
+    select.label.trim() !== "" &&
+    (select.default === undefined ||
+      (typeof select.default === "string" &&
+        optionKeys.includes(select.default)))
+  );
+}
+
+/** "measures" needs a labelled "measureSelect" and unique keys. */
+function validMeasures(s: Record<string, unknown>): boolean {
+  const { measures, measureSelect } = s;
+  if (measures === undefined) return measureSelect === undefined;
+  return (
+    Array.isArray(measures) &&
+    measures.length > 0 &&
+    measures.every(
+      (m) =>
+        isRecord(m) &&
+        typeof m.key === "string" &&
+        typeof m.name === "string" &&
+        (m.yLabel === undefined || typeof m.yLabel === "string") &&
+        validFormat(m.format),
+    ) &&
+    validSelect(
+      measureSelect,
+      (measures as BlogLineMeasure[]).map((m) => m.key),
+    )
+  );
+}
+
+const measureKey = (series: string, measure: string) => `${series}_${measure}`;
+
+/** "views" needs a labelled "select", unique keys, and no top-level data. */
+function validViews(
+  s: Record<string, unknown>,
+  xKey: string,
+  keys: string[],
+): boolean {
+  const { views, select } = s;
+  if (s.data !== undefined || s.markers !== undefined) return false;
+  if (!Array.isArray(views) || views.length === 0) return false;
+  if (
+    !views.every(
+      (v) =>
+        isRecord(v) &&
+        typeof v.key === "string" &&
+        typeof v.name === "string" &&
+        validLineData(v.data, xKey, keys) &&
+        validMarkers(v.markers),
+    )
+  ) {
+    return false;
+  }
+  return validSelect(
+    select,
+    (views as BlogLineView[]).map((v) => v.key),
+  );
 }
 
 export function parseLineSpec(s: Record<string, unknown>): BlogLineSpec | null {
@@ -112,26 +237,17 @@ export function parseLineSpec(s: Record<string, unknown>): BlogLineSpec | null {
   ) {
     return null;
   }
-  if (!Array.isArray(s.data) || s.data.length < 2) return null;
-  const keys = (s.series as BlogLineSeries[]).map((x) => x.key);
-  const xKey = s.xKey;
-  let previous = -Infinity;
-  for (const row of s.data) {
-    if (!isRecord(row) || !isFiniteNumber(row[xKey])) return null;
-    if (row[xKey] < previous) return null;
-    previous = row[xKey];
-    if (!keys.every((k) => isFiniteNumber(row[k]))) return null;
-  }
-  if (
-    s.markers !== undefined &&
-    !(
-      Array.isArray(s.markers) &&
-      s.markers.every(
-        (m) =>
-          isRecord(m) && isFiniteNumber(m.x) && typeof m.label === "string",
-      )
-    )
-  ) {
+  if (!validMeasures(s)) return null;
+  const measures = s.measures as BlogLineMeasure[] | undefined;
+  const keys = (s.series as BlogLineSeries[]).flatMap((x) =>
+    measures ? measures.map((m) => measureKey(x.key, m.key)) : [x.key],
+  );
+  if (s.views === undefined) {
+    if (s.select !== undefined) return null;
+    if (!validLineData(s.data, s.xKey, keys) || !validMarkers(s.markers)) {
+      return null;
+    }
+  } else if (!validViews(s, s.xKey, keys)) {
     return null;
   }
   return s as unknown as BlogLineSpec;
@@ -172,11 +288,64 @@ function MarkerLabel({ viewBox, value, row, rows, anchor }: MarkerLabelProps) {
   );
 }
 
+/** A line chart, below a control for its "views" and one for its "measures". */
 export function LineBody({ spec }: { spec: BlogLineSpec }) {
+  const { views, measures } = spec;
+  const [viewKey, setViewKey] = useState(spec.select?.default);
+  const [unitKey, setUnitKey] = useState(spec.measureSelect?.default);
+  const view = views?.find((v) => v.key === viewKey) ?? views?.[0];
+  const measure = measures?.find((m) => m.key === unitKey) ?? measures?.[0];
+
+  const shown: BlogLineSpec = { ...spec };
+  if (view) shown.markers = view.markers;
+  if (measure) {
+    shown.yLabel = measure.yLabel;
+    shown.format = measure.format;
+    shown.series = spec.series.map((s) => ({
+      ...s,
+      key: measureKey(s.key, measure.key),
+    }));
+  }
+  return (
+    <>
+      {(view || measure) && (
+        <div className="tw:mb-3 tw:flex tw:flex-wrap tw:items-end tw:gap-x-6 tw:gap-y-3">
+          {views && view && (
+            <BlogOptionControl
+              label={spec.select?.label ?? ""}
+              options={views.map((v) => ({ value: v.key, label: v.name }))}
+              value={view.key}
+              onChange={setViewKey}
+              className="tw:w-full tw:sm:max-w-[28rem] tw:sm:flex-1"
+            />
+          )}
+          {measures && measure && (
+            <BlogOptionControl
+              label={spec.measureSelect?.label ?? ""}
+              options={measures.map((m) => ({ value: m.key, label: m.name }))}
+              value={measure.key}
+              onChange={setUnitKey}
+              className="tw:w-full tw:sm:w-auto"
+            />
+          )}
+        </div>
+      )}
+      <LinePlot spec={shown} data={view?.data ?? spec.data ?? []} />
+    </>
+  );
+}
+
+function LinePlot({
+  spec,
+  data,
+}: {
+  spec: BlogLineSpec;
+  data: BlogChartRow[];
+}) {
   const format = spec.format ?? {};
   const xFormat = spec.xFormat ?? {};
-  const xs = spec.data.map((row) => row[spec.xKey] as number);
-  const values = spec.data.flatMap((row) =>
+  const xs = data.map((row) => row[spec.xKey] as number);
+  const values = data.flatMap((row) =>
     spec.series.map((s) => row[s.key] as number),
   );
   const yAxis = niceTicks(values, 4, spec.yIncludesZero ?? true);
@@ -197,7 +366,7 @@ export function LineBody({ spec }: { spec: BlogLineSpec }) {
   return (
     <ResponsiveContainer width="100%" height={spec.height ?? 360}>
       <LineChart
-        data={spec.data}
+        data={data}
         margin={{
           top: 16 + markerRows * MARKER_ROW_HEIGHT,
           right: 24,

@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
+import { colors, typography } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import {
   provisionPeriods,
   type RunReportBaseline,
@@ -12,11 +14,13 @@ import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
   seedDeductionMetadata,
+  seedMetadata,
   seedModelYears,
   UK_REGIONS,
   US_REGIONS,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
+  expectEachAfterThePrevious,
   FLAT_3000_REFORM,
   FLAT_CTC_PROVISION,
   PAST_REPORT_YEAR,
@@ -24,6 +28,8 @@ import {
   PHASED_CTC_PROVISION,
   PHASED_CTC_REFORM,
   PHASED_REPORT_YEAR,
+  SNAP_LIST_METADATA,
+  SNAP_LIST_PROVISION_2029,
   TEN_YEAR_WINDOW_FROM_2026,
   UK_PERSONAL_ALLOWANCE_PROVISION,
   UK_WINDOW_CHOICES_TO_2032,
@@ -33,6 +39,7 @@ import {
   UK_LAST_SUPPORTED_YEAR,
   UK_REPORT_START_YEAR,
 } from '@/tests/fixtures/libs/flagship/calculationErrorMocks';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import {
   MATCHING_REFORM_POLICY_ID,
   SAVED_REFORM_POLICY_ID,
@@ -42,6 +49,12 @@ import {
   US_FIRST_SUPPORTED_YEAR,
   US_LAST_SUPPORTED_YEAR,
 } from '@/tests/fixtures/libs/flagship/supportedYearsMocks';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockRun = vi.fn();
 const mockFindMine = vi.fn();
@@ -95,12 +108,16 @@ async function renderPanel({
   region,
   year,
   baseline,
-  baselineUnknown,
+  baselineProvisions,
+  baselineStatus,
+  dynamicsUnknown,
 }: {
   region?: string;
   year?: string;
   baseline?: RunReportBaseline;
-  baselineUnknown?: boolean;
+  baselineProvisions?: RunReportProvision[];
+  baselineStatus?: ReportBaselineStatus;
+  dynamicsUnknown?: boolean;
 } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = render(
@@ -112,12 +129,14 @@ async function renderPanel({
         region={region}
         year={year}
         baseline={baseline}
-        baselineUnknown={baselineUnknown}
+        baselineProvisions={baselineProvisions}
+        baselineStatus={baselineStatus}
+        dynamicsUnknown={dynamicsUnknown}
       />
     </QueryClientProvider>
   );
   // Collapsed by default — expand via the edge tab before interacting.
-  await userEvent.setup().click(screen.getByRole('button', { name: /open adjust parameters/i }));
+  await userEvent.setup().click(screen.getByRole('button', { name: /open modify reform/i }));
   return result;
 }
 
@@ -131,8 +150,8 @@ describe('ReportAdjustPanel', () => {
     await renderPanel();
 
     expect(screen.getByLabelText(/new value for maximum credit per child/i)).toHaveValue(2500);
-    // What it was reads beside the editor, with no Before and After labels.
-    expect(screen.getByText('Baseline: $2,000')).toBeInTheDocument();
+    // What it was reads in its Current law column, with no Before and After labels.
+    expect(screen.getByText('$2,000')).toBeInTheDocument();
     expect(screen.queryByText('Before')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
   });
@@ -156,6 +175,40 @@ describe('ReportAdjustPanel', () => {
     });
   });
 
+  test('given a 2029 report that changes a list then a name only the law before 2029 needs can be unticked, and recompute removes it', async () => {
+    // Given
+    seedMetadata(SNAP_LIST_METADATA);
+    mockCreate.mockResolvedValue({ id: 'rf-new', label: 'SNAP list (adjusted)' });
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ReportAdjustPanel
+          title="SNAP list"
+          sourceNote=""
+          provisions={[SNAP_LIST_PROVISION_2029]}
+          year="2029"
+        />
+      </QueryClientProvider>
+    );
+    await user.click(screen.getByRole('button', { name: /open modify reform/i }));
+    const tanfNonCash = screen.getByRole('checkbox', {
+      name: 'Eligibility for TANF non-cash benefit',
+    });
+    expect(tanfNonCash).toBeEnabled();
+
+    // When
+    await user.click(tanfNonCash);
+    await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalled());
+    const [, , adjusted] = mockRun.mock.calls[0];
+    expect(adjusted).toHaveLength(1);
+    expect(adjusted[0].value).toEqual(['ssi', 'tanf']);
+    store.dispatch(clearMetadata());
+  });
+
   test('given the report population arrives after the panel then the panel follows it', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const panel = (region?: string) => (
@@ -169,7 +222,7 @@ describe('ReportAdjustPanel', () => {
       </QueryClientProvider>
     );
     const { rerender } = render(panel(undefined));
-    await userEvent.setup().click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.setup().click(screen.getByRole('button', { name: /open modify reform/i }));
     expect(screen.getByRole('button', { name: 'Population: Nationwide' })).toBeInTheDocument();
 
     rerender(panel('state/de'));
@@ -191,7 +244,7 @@ describe('ReportAdjustPanel', () => {
 
     // When
     rerender(panel('CTC expansion', [PROVISIONS[0]]));
-    await userEvent.setup().click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.setup().click(screen.getByRole('button', { name: /open modify reform/i }));
 
     // Then
     expect(screen.getByLabelText(/new value for maximum credit per child/i)).toHaveValue(2500);
@@ -209,7 +262,7 @@ describe('ReportAdjustPanel', () => {
     );
 
     // When
-    await userEvent.setup().click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.setup().click(screen.getByRole('button', { name: /open modify reform/i }));
 
     // Then
     expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
@@ -292,7 +345,7 @@ describe('ReportAdjustPanel', () => {
         />
       </QueryClientProvider>
     );
-    await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await user.click(screen.getByRole('button', { name: /open modify reform/i }));
 
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
@@ -583,7 +636,7 @@ describe('ReportAdjustPanel', () => {
 
   test('given the baseline policy could not be loaded then recompute is off and says why', async () => {
     const user = userEvent.setup();
-    await renderPanel({ baselineUnknown: true });
+    await renderPanel({ baselineStatus: 'error' });
 
     await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
 
@@ -595,15 +648,249 @@ describe('ReportAdjustPanel', () => {
     ).toBeInTheDocument();
   });
 
+  test('given the baseline policy still loading then recompute and Build wait for it, with nothing said to have failed', async () => {
+    const user = userEvent.setup();
+    await renderPanel({ baselineStatus: 'loading' });
+
+    await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
+
+    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+  });
+
+  describe('given a baseline that sets a removed parameter', () => {
+    const REMOVED_BY_BASELINE = [{ ...PROVISIONS[0], path: REMOVED_US_PARAMETER }];
+    const CANNOT_COMPARE = `The baseline sets ${REMOVED_US_PARAMETER}, which the model no longer has, so a recompute cannot compare with it.`;
+
+    beforeEach(() => {
+      // The model holds the path only as a node, which no policy can set.
+      seedMetadata({
+        countryId: 'us',
+        parameters: {
+          [REMOVED_US_PARAMETER]: { type: 'parameterNode', parameter: REMOVED_US_PARAMETER },
+        },
+        regions: US_REGIONS,
+        firstYear: US_FIRST_SUPPORTED_YEAR,
+        lastYear: US_LAST_SUPPORTED_YEAR,
+      });
+    });
+
+    afterEach(() => {
+      store.dispatch(clearMetadata());
+    });
+
+    test('when Build can open the reform then the message points there', async () => {
+      await renderPanel({ baselineProvisions: REMOVED_BY_BASELINE });
+
+      expect(
+        screen.getByText(`${CANNOT_COMPARE} Edit in Build to compare with something else.`)
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /edit in build/i })).toBeEnabled();
+    });
+
+    test('when the dynamics could not be loaded then the message does not point to Build', async () => {
+      await renderPanel({ baselineProvisions: REMOVED_BY_BASELINE, dynamicsUnknown: true });
+
+      expect(screen.getByText(CANNOT_COMPARE)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+    });
+
+    test('when every change is removed then the message does not point to Build', async () => {
+      const user = userEvent.setup();
+      await renderPanel({ baselineProvisions: REMOVED_BY_BASELINE });
+
+      await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
+      await user.click(screen.getByRole('button', { name: /remove maximum credit per child/i }));
+
+      expect(screen.getByText(CANNOT_COMPARE)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+    });
+  });
+
   test('given collapse then the panel shrinks to the adjust tab and reopens', async () => {
     const user = userEvent.setup();
     await renderPanel();
 
-    await user.click(screen.getByRole('button', { name: /collapse adjust parameters/i }));
+    await user.click(screen.getByRole('button', { name: /collapse modify reform/i }));
     expect(screen.queryByRole('button', { name: /recompute/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+    await user.click(screen.getByRole('button', { name: /open modify reform/i }));
     expect(screen.getByRole('button', { name: /recompute/i })).toBeInTheDocument();
+  });
+
+  describe("given Modify reform laid out in Build's columns (audit 74, layout A)", () => {
+    test('given the open panel then it is 520px wide', async () => {
+      // When
+      await renderPanel({ year: '2026' });
+
+      // Then
+      expect(screen.getByLabelText('Modify reform')).toHaveStyle({ width: '520px' });
+    });
+
+    test("given the parameters then Build's column headings head them, and Adjust parameters only names their section", async () => {
+      // When
+      await renderPanel({ year: '2026' });
+
+      // Then
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      for (const heading of ['Parameter', 'Current law', 'New value', 'Effective']) {
+        expect(within(adjustParameters).getByText(heading)).toBeInTheDocument();
+      }
+      expect(within(adjustParameters).getByText('Adjust parameters')).toHaveClass('tw:sr-only');
+    });
+
+    test('given a parameter with one value then its row holds its name, current law, its box, when it takes effect and its ×', async () => {
+      // When
+      await renderPanel({ year: '2026' });
+
+      // Then
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      const name = within(adjustParameters).getByText('Maximum credit per child');
+      expect(name).toHaveStyle({ fontWeight: String(typography.fontWeight.normal) });
+      const row = name.closest('[data-adjust-row]') as HTMLElement;
+      expect(within(row).getByText('$2,000')).toBeInTheDocument();
+      expect(within(row).getByLabelText(/new value for maximum credit per child/i)).toHaveValue(
+        2500
+      );
+      expect(within(row).getByText('from 2026')).toBeInTheDocument();
+      expect(
+        within(row).getByRole('button', { name: /remove maximum credit per child/i })
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('given Modify reform with its subsection Adjust parameters', () => {
+    test("given the report then its panel is titled Modify reform, and the parameters' rows are in its subsection Adjust parameters, under the name, population and years", async () => {
+      // When
+      await renderPanel();
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Collapse Modify reform' })).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      expect(screen.getByLabelText('Modify reform')).toContainElement(adjustParameters);
+      expect(
+        within(adjustParameters).getByLabelText(/new value for maximum credit per child/i)
+      ).toHaveValue(2500);
+      expect(within(adjustParameters).getByText('$2,000')).toBeInTheDocument();
+      expect(
+        within(adjustParameters).getByRole('button', { name: /remove maximum allotment/i })
+      ).toBeInTheDocument();
+      expect(within(adjustParameters).queryByLabelText('Reform name')).not.toBeInTheDocument();
+      expect(
+        within(adjustParameters).queryByRole('combobox', { name: 'Years' })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('combobox', { name: 'Years' }).compareDocumentPosition(adjustParameters) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      // The count of provisions stays on Modify reform's header, as today.
+      expect(screen.getByText('2 provisions')).toBeInTheDocument();
+    });
+
+    test('given the Adjust parameters subsection then nothing closes it, and its title names it for screen readers only', async () => {
+      // When
+      await renderPanel();
+
+      // Then
+      expect(screen.queryByRole('button', { name: /adjust parameters/i })).not.toBeInTheDocument();
+      const heading = within(screen.getByRole('region', { name: 'Adjust parameters' })).getByText(
+        'Adjust parameters'
+      );
+      expect(heading.closest('button')).toBeNull();
+      expect(heading).toHaveClass('tw:sr-only');
+    });
+
+    test('given a row removed in Adjust parameters then its restore button there brings it back with its value', async () => {
+      // Given
+      const user = userEvent.setup();
+      await renderPanel();
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+
+      // When
+      await user.click(
+        within(adjustParameters).getByRole('button', { name: /remove maximum allotment/i })
+      );
+
+      // Then
+      expect(
+        within(adjustParameters).queryByLabelText(/new value for maximum allotment/i)
+      ).not.toBeInTheDocument();
+
+      // When
+      await user.click(
+        within(adjustParameters).getByRole('button', { name: /^restore 1 removed provision$/i })
+      );
+
+      // Then
+      expect(
+        within(adjustParameters).getByLabelText(/new value for maximum allotment/i)
+      ).toHaveValue(350);
+    });
+
+    test('given the API v1 routes then the order is Modify reform’s fields, its Adjust parameters subsection, then Recompute and Edit in Build last', async () => {
+      // When
+      await renderPanel();
+
+      // Then
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      const recompute = screen.getByRole('button', { name: /recompute/i });
+      const editInBuild = screen.getByRole('button', { name: /edit in build/i });
+      expectEachAfterThePrevious([
+        screen.getByLabelText(/reform name/i),
+        screen.getByRole('combobox', { name: 'Years' }),
+        within(adjustParameters).getByText('Adjust parameters'),
+        within(adjustParameters).getByLabelText(/new value for maximum credit per child/i),
+        recompute,
+        editInBuild,
+      ]);
+      expect(adjustParameters).not.toContainElement(recompute);
+      expect(adjustParameters).not.toContainElement(editInBuild);
+      expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
+    });
+
+    test('given Adjust parameters ending in its restore button rather than a row then the subsection draws the border under it', async () => {
+      // Given: ending in a row, which draws the border itself.
+      const user = userEvent.setup();
+      await renderPanel();
+      const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+      const border = { borderBottom: `1px solid ${colors.border.light}` };
+      expect(adjustParameters).not.toHaveStyle(border);
+
+      // When
+      await user.click(screen.getByRole('button', { name: /remove maximum credit per child/i }));
+
+      // Then
+      expect(adjustParameters).toHaveStyle(border);
+
+      // When
+      await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
+
+      // Then
+      expect(within(adjustParameters).getByText(/all provisions removed/i)).toBeInTheDocument();
+      expect(adjustParameters).toHaveStyle(border);
+    });
+
+    test("given the report's changes still loading then Adjust parameters draws the border under their placeholders", async () => {
+      // Given
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ReportAdjustPanel title="Impact report" sourceNote="" provisions={PROVISIONS} loading />
+        </QueryClientProvider>
+      );
+
+      // When
+      await userEvent.setup().click(screen.getByRole('button', { name: /open modify reform/i }));
+
+      // Then
+      expect(screen.getByRole('region', { name: 'Adjust parameters' })).toHaveStyle({
+        borderBottom: `1px solid ${colors.border.light}`,
+      });
+    });
   });
 
   describe('given the report year and the provision’s dates', () => {
@@ -623,7 +910,7 @@ describe('ReportAdjustPanel', () => {
 
     async function editAndRecompute(value: string) {
       const user = userEvent.setup();
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
       const input = screen.getByLabelText(/new value for maximum credit per child/i);
       await user.clear(input);
       await user.type(input, value);
@@ -664,7 +951,7 @@ describe('ReportAdjustPanel', () => {
       mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
       const user = userEvent.setup();
       renderOne(PHASED_CTC_PROVISION, PHASED_REPORT_YEAR);
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
 
       // Then — one box per period, named by its dates
       expect(screen.getByLabelText(/maximum credit per child, 2026 only/i)).toBeInTheDocument();
@@ -701,7 +988,7 @@ describe('ReportAdjustPanel', () => {
           />
         </QueryClientProvider>
       );
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
       expect(screen.getByRole('combobox', { name: 'Years' })).toHaveTextContent('2026 only');
       expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
 
@@ -732,7 +1019,7 @@ describe('ReportAdjustPanel', () => {
           />
         </QueryClientProvider>
       );
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
       expect(screen.getByRole('combobox', { name: 'Years' })).toHaveTextContent(
         '2026–2028 · 3 years'
       );
@@ -748,6 +1035,58 @@ describe('ReportAdjustPanel', () => {
       expect(mockRun.mock.calls[0][5]).toMatchObject({ windowYears: 3 });
     });
 
+    /** A three-year report from 2026, opened on its 2028 results. */
+    async function openOnALaterYear() {
+      mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ReportAdjustPanel
+            title="CTC expansion"
+            sourceNote=""
+            provisions={[FLAT_CTC_PROVISION]}
+            year="2028"
+            budgetWindow={{ startYear: 2026, windowSize: 3 }}
+          />
+        </QueryClientProvider>
+      );
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
+      expect(screen.getByRole('combobox', { name: 'Years' })).toHaveTextContent(
+        '2026–2028 · 3 years'
+      );
+      const input = screen.getByLabelText(/new value for maximum credit per child/i);
+      await user.clear(input);
+      await user.type(input, '3000');
+      return user;
+    }
+
+    test("given a budget window shown on a later year then a recompute runs the window's own years", async () => {
+      // Given
+      const user = await openOnALaterYear();
+
+      // When
+      await user.click(screen.getByRole('button', { name: /recompute/i }));
+
+      // Then — from 2026, not the year on screen
+      await waitFor(() => expect(mockRun).toHaveBeenCalled());
+      const [, , provisions, , year, options] = mockRun.mock.calls[0];
+      expect(year).toBe(2026);
+      expect(options).toMatchObject({ windowYears: 3 });
+      expect(provisionPeriods(provisions[0])).toEqual({ '2026-01-01.2100-12-31': 3000 });
+    });
+
+    test("given a budget window shown on a later year then Edit in Build opens the window's own years", async () => {
+      // Given
+      const user = await openOnALaterYear();
+
+      // When
+      await user.click(screen.getByRole('button', { name: /edit in build/i }));
+
+      // Then
+      expect(getDraftReform()).toMatchObject({ year: 2026, windowYears: 3 });
+    });
+
     test('given only the population changes then a saved reform with other dates is not reused', async () => {
       // Given
       seedDeductionMetadata({ regions: US_REGIONS });
@@ -755,7 +1094,7 @@ describe('ReportAdjustPanel', () => {
       mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
       const user = userEvent.setup();
       renderOne(PHASED_CTC_PROVISION, PHASED_REPORT_YEAR);
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
 
       // When
       await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
@@ -776,7 +1115,7 @@ describe('ReportAdjustPanel', () => {
       mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
       const user = userEvent.setup();
       renderOne(PHASED_CTC_PROVISION, PHASED_REPORT_YEAR);
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
 
       // When
       await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
@@ -799,7 +1138,7 @@ describe('ReportAdjustPanel', () => {
       mockFindMine.mockResolvedValue([FLAT_3000_REFORM, PHASED_CTC_REFORM]);
       const user = userEvent.setup();
       renderOne(PHASED_CTC_PROVISION, PHASED_REPORT_YEAR);
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
 
       // When
       await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
@@ -845,7 +1184,7 @@ describe('ReportAdjustPanel', () => {
         'uk'
       );
       const user = userEvent.setup();
-      await user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+      await user.click(screen.getByRole('button', { name: /open modify reform/i }));
       return user;
     }
 

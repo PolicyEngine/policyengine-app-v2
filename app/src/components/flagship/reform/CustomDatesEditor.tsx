@@ -1,12 +1,18 @@
 import dayjs from 'dayjs';
 import { useState } from 'react';
+import BulletedLists from '@/components/flagship/BulletedLists';
 import { Button } from '@/components/ui';
 import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useNameLabels } from '@/hooks/useNameLabels';
+import { dayLabel } from '@/libs/flagship/draftLabels';
+import { nameListChange, nameListChangeLock } from '@/libs/flagship/nameList';
 import { BracketLayout } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
+import { isNameList } from '@/utils/parameterValues';
 import BracketTable from './BracketTable';
+import { lockReason } from './ListValueInput';
 import PolicyDatePicker, { DatePreset, formatPolicyDate } from './PolicyDatePicker';
 import ValueGrid, { ValueGridMember } from './ValueGrid';
 
@@ -57,8 +63,42 @@ export default function CustomDatesEditor({
   const [endDate, setEndDate] = useState(dayjs(defaultStart).endOf('year').format('YYYY-MM-DD'));
   const [typed, setTyped] = useState<Record<string, any>>({});
 
-  const ordered = startDate <= endDate;
+  // A list's checklist gives back the list it came in with on the range's start.
+  const gridMembers = members.map((member) =>
+    member.listOrigin
+      ? {
+          ...member,
+          listOrigin: { ...member.listOrigin, at: () => member.listOrigin!.on(startDate) },
+        }
+      : member
+  );
+  // Dated values span two days at least: a range of one day can't be held.
+  const ordered = startDate < endDate;
   const count = Object.keys(typed).length;
+  // A list's checklist locks names for the dates it had; dates widened
+  // after unticking can reach a year whose list the model can't calculate.
+  const labels = useNameLabels();
+  const listLock = Object.entries(typed)
+    .filter(([, value]) => isNameList(value))
+    .map(([path, value]) => {
+      const baseline = baselineOn(path, startDate);
+      const lock = nameListChangeLock(
+        parameters[path],
+        nameListChange(baseline, value),
+        { from: startDate, to: endDate },
+        baseline
+      );
+      if (!lock) {
+        return null;
+      }
+      const reason = lockReason(lock.reason, labels.forList(path, value, baseline));
+      const from = formatPolicyDate(lock.date, countryId);
+      return {
+        ...reason,
+        heading: `From ${from} this change leaves a list the model can't calculate. ${reason.heading}`,
+      };
+    })
+    .find((reason) => reason !== null);
   const rangeLabel =
     endDate === FOREVER
       ? `${formatPolicyDate(startDate, countryId)} onward`
@@ -77,16 +117,18 @@ export default function CustomDatesEditor({
   const startYear = Number(startDate.slice(0, 4));
   const inRange = (preset: DatePreset) =>
     preset.value === FOREVER || (preset.value >= minDate && preset.value <= maxDate);
+  // Each shortcut written as the country writes dates ("1 Jul 2026" in the UK).
+  const preset = (date: string) => ({ label: dayLabel(date, countryId), value: date });
   const fromPresets = [
-    { label: `Jan 1, ${startYear}`, value: `${startYear}-01-01` },
-    { label: `Jul 1, ${startYear}`, value: `${startYear}-07-01` },
-    { label: `Jan 1, ${startYear + 1}`, value: `${startYear + 1}-01-01` },
+    preset(`${startYear}-01-01`),
+    preset(`${startYear}-07-01`),
+    preset(`${startYear + 1}-01-01`),
   ].filter(inRange);
   const yearLater = dayjs(startDate).add(1, 'year').subtract(1, 'day');
   const toPresets = [
-    { label: `Dec 31, ${startYear}`, value: `${startYear}-12-31` },
+    preset(`${startYear}-12-31`),
     {
-      label: `One year (${yearLater.format('MMM D, YYYY')})`,
+      label: `One year (${dayLabel(yearLater, countryId)})`,
       value: yearLater.format('YYYY-MM-DD'),
     },
     { label: 'No end date', value: FOREVER },
@@ -98,38 +140,79 @@ export default function CustomDatesEditor({
       (preset, index, all) => all.findIndex((other) => other.value === preset.value) === index
     );
 
+  const fromPicker = (
+    <PolicyDatePicker
+      label="From"
+      value={startDate}
+      onChange={changeStart}
+      minDate={minDate}
+      maxDate={maxDate}
+      rangeStart={startDate}
+      rangeEnd={endDate}
+      presets={fromPresets}
+    />
+  );
+  const toPicker = (
+    <PolicyDatePicker
+      label="To"
+      value={endDate}
+      onChange={setEndDate}
+      minDate={startDate}
+      maxDate={maxDate}
+      rangeStart={startDate}
+      rangeEnd={endDate}
+      presets={toPresets}
+    />
+  );
+  // Lists read as New value shows them: the dates where "Applies from"
+  // stands, then current law's options beside each checklist. Anything else
+  // keeps the dates above its table.
+  const holdsLists =
+    !brackets &&
+    members.some(
+      ({ path }) =>
+        parameters[path] && [baselineOn, valueOn].some((read) => isNameList(read(path, startDate)))
+    );
+  const gridProps = {
+    members: gridMembers,
+    years: [Number(startDate.slice(0, 4))],
+    openEnded: false,
+    parameters,
+    valueAt: (path: string) => (path in typed ? typed[path] : valueOn(path, startDate)),
+    baselineAt: (path: string) => baselineOn(path, startDate),
+    onChange: (path: string, _year: number, value: any) =>
+      setTyped((current) => ({ ...current, [path]: value })),
+    focusedPath,
+    onFocus,
+    // A list's change runs over the range (see listsFromYear).
+    listDates: () => ({ from: startDate, to: endDate }),
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
-        <div style={{ flex: '1 1 180px' }}>
-          <span style={fieldLabel}>From</span>
-          <PolicyDatePicker
-            label="From"
-            value={startDate}
-            onChange={changeStart}
-            minDate={minDate}
-            maxDate={maxDate}
-            rangeStart={startDate}
-            rangeEnd={endDate}
-            presets={fromPresets}
-          />
+      {!holdsLists && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
+          <div style={{ flex: '1 1 180px' }}>
+            <span style={fieldLabel}>From</span>
+            {fromPicker}
+          </div>
+          <div style={{ flex: '1 1 180px' }}>
+            <span style={fieldLabel}>To</span>
+            {toPicker}
+          </div>
         </div>
-        <div style={{ flex: '1 1 180px' }}>
-          <span style={fieldLabel}>To</span>
-          <PolicyDatePicker
-            label="To"
-            value={endDate}
-            onChange={setEndDate}
-            minDate={startDate}
-            maxDate={maxDate}
-            rangeStart={startDate}
-            rangeEnd={endDate}
-            presets={toPresets}
-          />
-        </div>
-      </div>
+      )}
 
-      {brackets ? (
+      {holdsLists ? (
+        <ValueGrid
+          {...gridProps}
+          inline
+          leadStack={[
+            { label: 'From', content: fromPicker },
+            { label: 'To', content: toPicker },
+          ]}
+        />
+      ) : brackets ? (
         <BracketTable
           brackets={brackets}
           members={members}
@@ -141,24 +224,13 @@ export default function CustomDatesEditor({
           onFocus={onFocus}
         />
       ) : (
-        <ValueGrid
-          members={members}
-          years={[Number(startDate.slice(0, 4))]}
-          headers={[rangeLabel]}
-          openEnded={false}
-          parameters={parameters}
-          valueAt={(path) => (path in typed ? typed[path] : valueOn(path, startDate))}
-          baselineAt={(path) => baselineOn(path, startDate)}
-          onChange={(path, _year, value) => setTyped((current) => ({ ...current, [path]: value }))}
-          focusedPath={focusedPath}
-          onFocus={onFocus}
-        />
+        <ValueGrid {...gridProps} headers={[rangeLabel]} />
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
         <Button
           size="sm"
-          disabled={count === 0 || !ordered}
+          disabled={count === 0 || !ordered || Boolean(listLock)}
           onClick={() => {
             onAdd(startDate, endDate, typed);
             setTyped({});
@@ -169,6 +241,14 @@ export default function CustomDatesEditor({
         {count === 0 && (
           <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
             Type {members.length > 1 ? 'the values' : 'a value'} for these dates.
+          </span>
+        )}
+        {listLock && (
+          <span
+            role="status"
+            style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
+          >
+            <BulletedLists blocks={[listLock]} />
           </span>
         )}
       </div>

@@ -61,6 +61,31 @@ describe('populationLabel for the UK', () => {
 });
 
 describe('PopulationPicker', () => {
+  test('given states in the order of their codes, as the model catalog sends them, then the picker lists them by name, after the whole country and a household', async () => {
+    // Given
+    const user = userEvent.setup();
+    const statesByCode = [
+      { name: 'state/ak', label: 'Alaska' },
+      { name: 'state/al', label: 'Alabama' },
+      { name: 'state/ar', label: 'Arkansas' },
+      { name: 'state/az', label: 'Arizona' },
+    ];
+    render(<PopulationPicker value="" onChange={vi.fn()} regions={statesByCode} />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
+
+    // Then
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Nationwide',
+      'A householdIn development',
+      'Alabama',
+      'Alaska',
+      'Arizona',
+      'Arkansas',
+    ]);
+  });
+
   test('given UK regions then the four nations list, and the picker asks for UK places', async () => {
     const user = userEvent.setup();
     render(<PopulationPicker value="" onChange={vi.fn()} regions={UK_REGIONS} />, 'uk');

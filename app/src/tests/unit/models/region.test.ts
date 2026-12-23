@@ -4,7 +4,6 @@ import {
   createResolvedRegionTarget,
   fromMetadataRegionEntry,
   getLegacyRegionCodeFallbacks,
-  getRegionCodeCandidates,
   normalizeRegionCode,
   type RegionRecord,
 } from '@/models/region';
@@ -96,13 +95,6 @@ describe('region model helpers', () => {
     expect(normalizeRegionCode('uk', 'Sheffield Central')).toBe('Sheffield Central');
   });
 
-  test('given legacy region code then returns canonical lookup candidates', () => {
-    expect(getRegionCodeCandidates('ca')).toContain('state/ca');
-    expect(getRegionCodeCandidates('Sheffield Central')).toContain(
-      'constituency/Sheffield Central'
-    );
-  });
-
   test('given canonical or legacy district codes then returns backend fetch fallbacks only for compatibility', () => {
     expect(getLegacyRegionCodeFallbacks('us', 'congressional_district/DE-01')).toEqual([
       'congressional_district/DE-00',
@@ -156,14 +148,4 @@ describe('Northern Ireland region code', () => {
     expect(region.code).toBe(NORTHERN_IRELAND_REGION_CODE);
     expect(region.id).toBe(`metadata:uk:${NORTHERN_IRELAND_REGION_CODE}`);
   });
-
-  test.each(['ni', LEGACY_NORTHERN_IRELAND_REGION_CODE])(
-    'given %s then the lookup candidates name country/northern_ireland, never country/ni',
-    (regionCode) => {
-      const candidates = getRegionCodeCandidates(regionCode);
-
-      expect(candidates).toContain(NORTHERN_IRELAND_REGION_CODE);
-      expect(candidates).not.toContain(LEGACY_NORTHERN_IRELAND_REGION_CODE);
-    }
-  );
 });

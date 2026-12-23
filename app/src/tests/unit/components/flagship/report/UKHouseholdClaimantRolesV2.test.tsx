@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { UK_CLAIMANT_OR_PARTNER_VARIABLE, type Household } from '@/models/Household';
 import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
 import {
@@ -68,18 +69,21 @@ vi.mock('@/utils/HouseholdValidation', () => ({
 async function storeUKHousehold(): Promise<V2HouseholdCreateBody> {
   const user = userEvent.setup();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // On an API v2 report's page, whose households calculate on API v2.
   render(
     <QueryClientProvider client={queryClient}>
-      <HouseholdImpactSection
-        countryId="uk"
-        year={ROLE_TEST_YEAR}
-        baselinePolicyId={String(mockMetadata.currentLawId)}
-        reformPolicyId={V2_REFORM_POLICY_ID}
-      />
+      <ReportCalculationRoutesContext.Provider value="v2">
+        <HouseholdImpactSection
+          countryId="uk"
+          year={ROLE_TEST_YEAR}
+          baselinePolicyId={String(mockMetadata.currentLawId)}
+          reformPolicyId={V2_REFORM_POLICY_ID}
+        />
+      </ReportCalculationRoutesContext.Provider>
     </QueryClientProvider>,
     'uk'
   );
-  await user.click(screen.getByRole('button', { name: 'Add a household' }));
+  await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
   await user.click(screen.getByRole('button', { name: 'Describe the household' }));
   await user.click(screen.getByRole('button', { name: 'Calculate' }));
   await waitFor(() => expect(mockStoreHouseholdBody).toHaveBeenCalledTimes(1));

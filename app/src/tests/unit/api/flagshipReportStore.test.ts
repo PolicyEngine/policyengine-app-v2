@@ -307,6 +307,20 @@ describe('ApiFlagshipReportStore', () => {
     expect(record).not.toHaveProperty('growthSettings');
   });
 
+  test("given a new title then the update sends it as the row's name, and only that", async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(reportItem({ name: 'A larger credit' })));
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, { title: 'A larger credit' });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ name: 'A larger credit' });
+    expect(record.title).toBe('A larger credit');
+  });
+
   test('given a budget window then the row carries its years and reads them back', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
@@ -623,8 +637,8 @@ describe('getFlagshipReportStore', () => {
     expect(getFlagshipReportStore(null)).toBeInstanceOf(LocalStorageFlagshipReportStore);
   });
 
-  test('given an account then records go to the account', () => {
-    expect(getFlagshipReportStore(createTestApiContext().context)).toBeInstanceOf(
+  test('given an account on the v1 routes then records are v1 report rows', () => {
+    expect(getFlagshipReportStore(createTestApiContext().context, 'v1')).toBeInstanceOf(
       ApiFlagshipReportStore
     );
   });

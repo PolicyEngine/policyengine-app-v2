@@ -1,3 +1,5 @@
+*As of September 29, 2026: this post's runs use policyengine 6.0.0 (policyengine-us 2.2.1) on the Microcosm US release populace-us-2024-spm-20260909. The prior-model columns come from policyengine-us 1.764.6, dataset not recorded. PolicyEngine's current model may give different figures.*
+
 On September 11 we registered a prediction[^1] of the 2025 Supplemental Poverty Measure (SPM) poverty rates that the Census Bureau would publish four days later: 13.2 percent of all people, up 0.2 points from 2024; 14.3 percent of children, up 0.9; and 14.6 percent of people 65 and over, down 0.5. Census [reported](https://www.census.gov/library/publications/2026/demo/p60-290.html) 13.1 percent, 13.4 percent and 15.4 percent: up 0.1, down 0.1 and up 0.2. The prediction came within 0.1 point for all people, and it missed by 0.9 points for children and 0.8 points for people 65 and over, in opposite directions.
 
 A [companion post](/us/research/2025-supplemental-poverty-measure) covers the release itself, including the rates by state and housing tenure.

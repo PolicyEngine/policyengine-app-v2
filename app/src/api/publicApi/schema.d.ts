@@ -41,7 +41,7 @@ export interface paths {
     };
     /**
      * Export the current user and every saved record
-     * @description Covers every country, not only country_id. user is null, and every list empty, for an unauthenticated user with no saved records.
+     * @description Covers every country, not only country_id. user is null, and every list empty, for an unauthenticated user with no saved records. user_report_households lists the household links of the user's user-report associations, in the order they were added, each with the fields GET /v2/user-reports/{user_report_id}/households lists.
      */
     get: operations['export_me_v2_me_export_get'];
     put?: never;
@@ -188,8 +188,8 @@ export interface paths {
       cookie?: never;
     };
     /**
-     * Read a signed-in user's saved policies, households, simulations and reports
-     * @description Admins only; read-only. Returns what the user's own GET /v2/me/export returns, in every country: the user, with the email admins see for it, and every saved policy, household, simulation and report. An unauthenticated user's ID is not found (404). Each read is recorded with the admin's and the user's IDs.
+     * Read a signed-in user's saved policies, dynamics, households, simulations and reports
+     * @description Admins only; read-only. Returns what the user's own GET /v2/me/export returns, in every country: the user, with the email admins see for it, and every saved policy, dynamic, household, simulation and report. An unauthenticated user's ID is not found (404). Each read is recorded with the admin's and the user's IDs.
      */
     get: operations['get_user_saved_items_v2_admin_users__user_id__saved_items_get'];
     put?: never;
@@ -276,7 +276,7 @@ export interface paths {
     put?: never;
     /**
      * Save a report for the current user
-     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. Names a detailed-save report (report_id), which must be stored in the country (404 otherwise), or a v1 report output (legacy_report_id), checked in the v1 database; naming both is refused with 400, since v1 report numbers are not connected to detailed-save reports. A request naming a detailed-save report must give that report's budget window as budget_window_years, or null for a report without a window of two or more years; otherwise it is refused with 400. An optional user_policy_id must name the same user's saved policy in the same country. A saved report naming a detailed-save report answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null, whatever the request sends; one naming only a v1 report output keeps the value sent.
+     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. Names a detailed-save report (report_id), which must be stored in the country (404 otherwise), or a v1 report output (legacy_report_id), checked in the v1 database; naming both is refused with 400, since v1 report numbers are not connected to detailed-save reports. A request naming a detailed-save report must give that report's budget window as budget_window_years, or null for a report without a window of two or more years; otherwise it is refused with 400. An optional user_policy_id must name the same user's saved policy in the same country. A saved report naming a detailed-save report answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null, whatever the request sends; one naming only a v1 report output keeps the value sent. An optional current_run_id is the run of the detailed-save report the saved report's page shows, as GET /v2/reports/{id}?run_id= takes it: one of its report runs, or a budget window's budget-window run (400 otherwise); without it the saved report has no current run. An optional copied_from_user_report_id names the user-report association, of any owner, that the saved report is a copy of: it must be in the same country (422 otherwise) and name the same detailed-save report or v1 report output (400 otherwise). The answer's owner_chooses_run is true when the owner is an author or admin, or when the association copied from has it true; it never changes after the create.
      */
     post: operations['create_user_report_v2_user_reports_post'];
     delete?: never;
@@ -296,13 +296,16 @@ export interface paths {
     get: operations['get_user_report_v2_user_reports__association_id__get'];
     put?: never;
     post?: never;
-    /** Delete one of the current user's saved reports */
+    /**
+     * Delete one of the current user's saved reports
+     * @description Deletes the saved report; the detailed-save report it names stays. A published saved report's public page is deleted with it.
+     */
     delete: operations['delete_user_report_route_v2_user_reports__association_id__delete'];
     options?: never;
     head?: never;
     /**
      * Update or repoint one of the current user's saved reports
-     * @description Updates the fields sent. A saved report that names a detailed-save report after the update, and whose report_id or last_run_at the request sends, answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null.
+     * @description Updates the fields sent. Naming both report_id and legacy_report_id is refused with 400. A saved report the move of v1 report outputs left holding both, its v1 report output and the detailed-save report made of it, takes another detailed-save report (report_id) and drops its legacy_report_id; naming a legacy_report_id for it is refused with 400. A saved report that names a detailed-save report after the update, and whose report_id or last_run_at the request sends, answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null. current_run_id sets the run of the detailed-save report the page shows, which must be one of the runs of the report the update leaves named (400 otherwise), and null clears it; an update naming another report clears it unless it gives one of that report's runs. Only the owner can change it. A published saved report (/v2/user-reports/{id}/publication) can't name another report, or have its name, the page's title, cleared, until the page is withdrawn (409). An update naming another report moves the user-report association's household links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of the household it calculates, under the new report's baseline and reform policies and dynamics, with the variables its current run calculated, created through the simulation service. The new report must be an economy report or a budget window calculating every linked year (409 otherwise). A change to the association or its links while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
      */
     patch: operations['patch_user_report_route_v2_user_reports__association_id__patch'];
     trace?: never;
@@ -316,9 +319,241 @@ export interface paths {
     };
     /**
      * Read a saved report by its shareable link
-     * @description Needs no credential: a saved report's ID is its link, and anyone holding it can read the report. The owner and the owner's saved-reform IDs are left out; the reform the report was compared with is named instead.
+     * @description Needs no credential: a saved report's ID is its link, and anyone holding it can read the report. The owner and the owner's saved-reform IDs are left out; the reform the report was compared with is named instead. current_run_id is the run of the detailed-save report the page shows. households lists the user-household associations linked to the user-report association, in the order they were added: each link's id, the user-household association's name, the year, the household report's report_id, the household_id it calculates, and current_run_id, the run of that household report the page shows. The owner's user_id and user_household_id are left out; the list is empty when there are none. owner_chooses_run is true when the saved report's runs change only when its owner chooses, and the user-report association it may be a copy of is left out.
      */
     get: operations['get_shared_report_v2_shared_reports__association_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/team-reports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Save a team report, a user-report association with no user
+     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as POST /v2/user-reports, and answered the same way with user_id null.
+     */
+    post: operations['create_team_report_v2_team_reports_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/team-reports/{association_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read a team report this server created
+     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Answers the whole association, as GET /v2/user-reports/{id} does, with user_id null.
+     */
+    get: operations['get_team_report_v2_team_reports__association_id__get'];
+    put?: never;
+    post?: never;
+    /**
+     * Delete a team report
+     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Deletes the team report; the report it names, detailed-save or v1, stays.
+     */
+    delete: operations['delete_team_report_v2_team_reports__association_id__delete'];
+    options?: never;
+    head?: never;
+    /**
+     * Update or repoint a team report
+     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as PATCH /v2/user-reports/{id}, for team reports only.
+     */
+    patch: operations['patch_team_report_v2_team_reports__association_id__patch'];
+    trace?: never;
+  };
+  '/v2/user-reports/{user_report_id}/households': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the households linked to one of the user's reports
+     * @description Lists the user-household associations linked to the principal's user-report association, oldest first: each with the year it is calculated in, the household report calculated for it (report_id), the run of that report it shows (current_run_id) and the household the report calculates (household_id), which is the user-household association's household or its copy into the year. 404 when the principal has no such user-report association.
+     */
+    get: operations['list_user_report_households_v2_user_reports__user_report_id__households_get'];
+    put?: never;
+    /**
+     * Link a household to one of the user's reports
+     * @description Links one of the principal's user-household associations (user_household_id) to their user-report association, which must name an economy report or a budget window. year is the year to calculate the household in: an economy report's year, which may be left out, or one year of a budget window, which must be given. A household report is created through the simulation service, as POST /v2/reports creates one, for the household under the report's baseline and reform policies and dynamics, calculating variables (null: every variable), and the link names it and its run; the request for the run is recorded for the principal. A household whose default year or inputs are of another year is refused with 409 unless copy_into_year is true: then a copy is linked, with each input by year moved into the link's year and the default year set to it, nothing aged or uprated; the user-household association keeps its household. A household that can't be copied (inputs for more than one year, or a value set by a period other than a year or ETERNITY) is refused with 422 whether or not copy_into_year is sent. A link already stored for the association and year answers 200 with it, and nothing is created. The link is stored only if neither association was changed to name another record while the report was created (409 otherwise).
+     */
+    post: operations['create_user_report_household_v2_user_reports__user_report_id__households_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/user-reports/{user_report_id}/households/{link_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Unlink a household from one of the user's reports
+     * @description Deletes the link. The user-report and user-household associations, the household, its copy and the household report with its runs stay.
+     */
+    delete: operations['delete_user_report_household_v2_user_reports__user_report_id__households__link_id__delete'];
+    options?: never;
+    head?: never;
+    /**
+     * Set the run a linked household shows
+     * @description Sets the run of the link's household report that the link shows (current_run_id), which must be one of that report's runs (409 otherwise).
+     */
+    patch: operations['patch_user_report_household_v2_user_reports__user_report_id__households__link_id__patch'];
+    trace?: never;
+  };
+  '/v2/user-reports/{association_id}/publication': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read the current user's published report
+     * @description Any owner, whatever their type. Returns the published report with every version, newest first: the newest is the one the page shows. 404 when the saved report isn't published.
+     */
+    get: operations['get_publication_v2_user_reports__association_id__publication_get'];
+    put?: never;
+    /**
+     * Publish one of the current user's saved reports
+     * @description Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key, each card at most once; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.
+     */
+    post: operations['publish_report_v2_user_reports__association_id__publication_post'];
+    /**
+     * Withdraw the current user's published report
+     * @description Any owner, whatever their type, so an author who was demoted can still withdraw it. Deletes the published report with its versions and card image; its public read answers 404 from then on, and its slugs are free again. The saved report stays.
+     */
+    delete: operations['withdraw_publication_v2_user_reports__association_id__publication_delete'];
+    options?: never;
+    head?: never;
+    /**
+     * Edit the current user's published report
+     * @description Authors and admins only (403 below author). Sets the fields sent, checked as on publishing, and the others stay. None may be null but image_credit, the card image's credit, which null removes. hide_header_image true shows the card image only on the research page's card; false shows it at the top of the page as well. The content is the whole page's, for every version. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.
+     */
+    patch: operations['update_publication_v2_user_reports__association_id__publication_patch'];
+    trace?: never;
+  };
+  '/v2/user-reports/{association_id}/publication/versions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Move the current user's published report to another run
+     * @description Authors and admins only (403 below author). The page shows the run run_id of its report from now on, as its new version, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's) and which it hasn't shown before (409). Earlier versions stay, and readers may open them while show_past_versions is on. Running the report again never moves the page.
+     */
+    post: operations['add_publication_version_v2_user_reports__association_id__publication_versions_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/published-reports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List a country's published reports as research-page cards
+     * @description Needs no credential and never provisions a user. Returns one page of the country's published reports, newest report data first: each card's id (the saved report's ID), slug (the page's current one, the last part of its address), title (the saved report's name), summary, author IDs from the website's authors.json, tags, report_data_last_modified (when the page last moved to a newer run; an edit of its text or card image doesn't change it) and image (the card image's media type and SHA-256, or null). Nothing of the owner's is listed. With slug, the page holds only the country's published report that has that slug or had it before, or nothing; a card whose slug differs from the one asked for has moved to it. When has_more is true, ask for the next page with offset + limit.
+     */
+    get: operations['list_published_reports_v2_published_reports_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/published-reports/{user_report_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read a published report
+     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.
+     */
+    get: operations['get_published_report_v2_published_reports__user_report_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/user-reports/{association_id}/publication/image': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Upload the card image of the current user's published report
+     * @description Authors and admins only (403 below author). The raw request body is the image: a PNG, JPEG or WebP of at most 1 MiB (413 above), recognised by its first bytes, sent with the Content-Type of its type (415 otherwise; SVG never). Replaces any card image the page had. The research page's listing card shows it, and GET /v2/published-reports/{id}/image serves it. Sets the page's updated_at.
+     */
+    put: operations['put_publication_image_v2_user_reports__association_id__publication_image_put'];
+    post?: never;
+    /**
+     * Remove the card image of the current user's published report
+     * @description Authors and admins only (403 below author). Deletes the page's card image (404 when it has none) and sets the page's updated_at. Withdrawing the page also deletes it.
+     */
+    delete: operations['remove_publication_image_v2_user_reports__association_id__publication_image_delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/published-reports/{user_report_id}/image': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read a published report's card image
+     * @description Needs no credential and never provisions a user. Returns the card image of the published report with this saved report ID in the country, as its author uploaded it: a PNG, JPEG or WebP. Its ETag is its SHA-256, which the published report's reads and listing cards name; it may be reused for five minutes, and a request whose If-None-Match names the ETag gets 304. 404 when there is no such published report or it has no card image.
+     */
+    get: operations['get_published_report_image_v2_published_reports__user_report_id__image_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -405,7 +640,7 @@ export interface paths {
     head?: never;
     /**
      * Update or repoint one of the current user's saved households
-     * @description The row keeps its id, owner and creation time. Changing legacy_household_id repoints the row and re-resolves household_id from the Stage 11 copy mapping, or clears it. Changing household_id alone points the row at that v2 household, which must exist in the same country, and clears legacy_household_id. Supplied together, both are stored, and household_id must be the copy of legacy_household_id when one exists.
+     * @description The row keeps its id, owner and creation time. Changing legacy_household_id repoints the row and re-resolves household_id from the Stage 11 copy mapping, or clears it. Changing household_id alone points the row at that v2 household, which must exist in the same country, and clears legacy_household_id. Supplied together, both are stored, and household_id must be the copy of legacy_household_id when one exists. An update naming another household moves the user-household association's links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of that household, or of its copy into the link's year, under the policies and dynamics of the link's report, with the variables its current run calculated, created through the simulation service. A linked association can't be left naming only an API v1 household (409). A change to the association, its links or their user-report associations while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
      */
     patch: operations['patch_user_household_route_v2_user_households__association_id__patch'];
     trace?: never;
@@ -451,6 +686,55 @@ export interface paths {
      * @description The row keeps its id, owner and creation time. Changing legacy_policy_id repoints the row and re-resolves policy_id from the Stage 10 mirror mapping, or clears it. Changing policy_id alone points the row at that v2 policy, which must exist in the same country, and clears legacy_policy_id. Supplied together, both are stored, and policy_id must be the mirror copy of legacy_policy_id when one exists. Rows maintained by the v1 saved-policy mirror return 409.
      */
     patch: operations['patch_user_policy_route_v2_user_policies__association_id__patch'];
+    trace?: never;
+  };
+  '/v2/user-dynamics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the current user's saved dynamics
+     * @description Oldest first. dynamic_id keeps only the saved dynamics that name that dynamic.
+     */
+    get: operations['get_user_dynamics_v2_user_dynamics_get'];
+    put?: never;
+    /**
+     * Save a dynamic for the current user
+     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. dynamic_id names a dynamic (POST /v2/dynamics) stored in the same country: an unknown one is not found (404), and another country's is refused (400). A user may save the same dynamic more than once.
+     */
+    post: operations['create_user_dynamic_v2_user_dynamics_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/user-dynamics/{association_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Read one of the current user's saved dynamics */
+    get: operations['get_user_dynamic_v2_user_dynamics__association_id__get'];
+    put?: never;
+    post?: never;
+    /**
+     * Delete one of the current user's saved dynamics
+     * @description The dynamic it names is kept.
+     */
+    delete: operations['delete_user_dynamic_route_v2_user_dynamics__association_id__delete'];
+    options?: never;
+    head?: never;
+    /**
+     * Rename or repoint one of the current user's saved dynamics
+     * @description The row keeps its id, owner and creation time. dynamic_id points it at another dynamic stored in the same country, and can't be null.
+     */
+    patch: operations['patch_user_dynamic_route_v2_user_dynamics__association_id__patch'];
     trace?: never;
   };
   '/v2/households': {
@@ -522,6 +806,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/reports/{report_id}/runs/{run_id}/household-calculations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Request extra calculations of a household report's run
+     * @description Calculates more of each side of a household report's run than the run did: the variables listed, for the side's stored household as entered, or varied along axes, under the side's policy, dynamic and year, on the run's versions. Checks that the report is a household report of the country, that the run is one of its own and hasn't failed (a failed run answers 409: run the report again first), and that each variable is a variable of the running catalog version, then has the simulation service find, for each side, the calculation of the same variables and axes that hasn't failed, or create and start one. A pending, running or succeeded run may be calculated; one on other versions than API v1 is deployed with answers 409. Answers 201 with each side's calculation, found or created (reform null for a report of the baseline alone); read each with GET /v2/household-run-calculations/{id} until it has succeeded or failed. No user credential is needed, and nothing is recorded for a user.
+     */
+    post: operations['create_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/household-run-calculations/{calculation_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read an extra calculation of a household report's run
+     * @description Reads one extra calculation of a side of a household report's run, for following it until it finishes: its status, the variables and axes it calculates, the calculated household once it has succeeded and the error message once it has failed. A calculation of another country's run is not found. Never calls the simulation service.
+     */
+    get: operations['get_household_run_calculation_v2_household_run_calculations__calculation_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v2/policies': {
     parameters: {
       query?: never;
@@ -532,7 +856,10 @@ export interface paths {
     /** List immutable policies */
     get: operations['get_policies_v2_policies_get'];
     put?: never;
-    /** Create or find an immutable policy */
+    /**
+     * Create or find an immutable policy
+     * @description Binds the policy to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores it once per content hash. A policy may not set the model's assumptions, the parameters under gov.simulation (plus simulation in the US and gov.dynamic in the UK): those answer 422 with code dynamic_parameters, and go in a dynamic through POST /v2/dynamics. Answers 201 when it creates the policy and 200 when identical content is already stored.
+     */
     post: operations['create_policy_v2_policies_post'];
     delete?: never;
     options?: never;
@@ -557,6 +884,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/dynamics': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Create or find an immutable dynamic
+     * @description Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.
+     */
+    post: operations['create_dynamic_v2_dynamics_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/dynamics/{dynamic_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read one immutable dynamic
+     * @description Returns the country's dynamic with its values, and the parameters it sets that the running catalog no longer has. Another country's dynamic answers 404.
+     */
+    get: operations['get_dynamic_v2_dynamics__dynamic_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v2/reports': {
     parameters: {
       query?: never;
@@ -572,7 +939,7 @@ export interface paths {
     put?: never;
     /**
      * Create an economy report, a household report or a budget window
-     * @description Checks that the country has economy reports and stores each named policy and dynamic, and that the running catalog version has every parameter they set, then has the simulation service create the report, its two simulations and their runs on its default worker's PolicyEngine.py version, and start the run. With data_source local_area_dataset, an economy report calculates on the dataset the catalog version gives local areas, and its result also has each constituency's and local authority's impact and the codes of those withheld; the simulation service takes it for uk and its four nations only, on a release that gives local areas a dataset of their own, and the Public API answers its refusal with 422. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report's two simulation runs that has none, or whose newest one failed, and joins one under way. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and creates nothing. A household report (kind household) is checked the same way, except that the country must have household calculations instead (a household-only country does), and the household it names must be stored in the country, with a default year; its simulations each calculate that household in its default year. A household report may list the variables its runs calculate (variables), each checked last against the running catalog version; without a list, its runs calculate every variable. A budget window (kind budget_window) is checked as an economy report is; the simulation service creates a budget-window run with a report run for each year, and starts its years. label and description are optional and stored nowhere: a report's name and description are each user's saved report's (/v2/user-reports). Answers the report as stored, with the run the simulation service named: its new pending run, or, once the simulation service finds reports and runs by key, the existing run the request joined, which needn't be the newest. Read it again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger initial), or each year's report run of a budget window's run; without one, nothing is recorded. A created report that cannot be read back answers 502 with its report_id and run_id, and one whose run the simulation service failed before answering 503 answers 503 with its report_id.
+     * @description Checks that the country has economy reports and stores each named policy and dynamic, and that the running catalog version has every parameter they set, then has the simulation service create the report, its two simulations and their runs on the PolicyEngine.py version API v1 is deployed with, and start the run. With data_source local_area_dataset, an economy report calculates on the dataset the catalog version gives local areas, and its result also has each constituency's and local authority's impact and the codes of those withheld; the simulation service takes it for uk and its four nations only, on a release that gives local areas a dataset of their own, and the Public API answers its refusal with 422. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report's two simulation runs that has none, or whose newest one failed, and joins one under way. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and creates nothing. A household report (kind household) is checked the same way, except that the country must have household calculations instead (a household-only country does), and the household it names must be stored in the country, with a default year; its simulations each calculate that household in its default year. A household report may list the variables its runs calculate (variables), each checked last against the running catalog version; without a list, its runs calculate every variable. A budget window (kind budget_window) is checked as an economy report is; the simulation service creates a budget-window run with a report run for each year, and starts its years. label and description are optional and stored nowhere: a report's name and description are each user's saved report's (/v2/user-reports). Answers the report as stored, with the run the simulation service named: its new pending run, or, once the simulation service finds reports and runs by key, the existing run the request joined, which needn't be the newest. Read it again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger initial), or each year's report run of a budget window's run; without one, nothing is recorded. A created report that cannot be read back answers 502 with its report_id and run_id, and one whose run the simulation service failed before answering 503 answers 503 with its report_id.
      */
     post: operations['create_report_v2_reports_post'];
     delete?: never;
@@ -616,7 +983,7 @@ export interface paths {
     put?: never;
     /**
      * Run a report again
-     * @description Checks the report as a new report of its kind is checked (the country has economy reports, or household calculations for a household report, and each policy its simulations name is stored and sets only parameters the running catalog version has), then has the simulation service create the report's new run on its default worker's PolicyEngine.py version, and start it, or join the run already pending, running or succeeded on those versions, once the simulation service finds runs by key. Every earlier run is kept. Only an admin user may send force (401 without a user credential, 403 below admin, before anything is asked). Without force, each side reuses a run of its own simulation that succeeded on those versions; with force, both simulations are calculated again. A household report's sides are always calculated again, so force changes nothing for it. A household report's re-run may list the variables its new runs calculate (variables), checked as a new household report's are; any other report listing variables answers 422 before anything is asked. A run the re-run joins keeps the variables it was created with, which the report read's calculated_variables names; request others with POST /v2/reports/{report_id}/runs/{run_id}/household-calculations. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report run's simulation runs that has none, or whose newest one failed, and the answer's cliffs says how far they have got. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and starts no run. A household report or budget window asking for cliffs answers 422 before anything is asked. A budget window's new run is a budget-window run with a report run for each year, and with force each year calculates its simulations again. Answers the report as stored, with the run the simulation service named (a budget window's budget-window run), which needn't be its newest. A simulation service that refuses because a run is pending or running answers 409 naming that run. Read the report again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger manual), or each year's report run of a budget window's run; without one, nothing is recorded.
+     * @description Checks the report as a new report of its kind is checked (the country has economy reports, or household calculations for a household report, and each policy its simulations name is stored and sets only parameters the running catalog version has), then has the simulation service create the report's new run on the PolicyEngine.py version API v1 is deployed with, and start it, or join the run already pending, running or succeeded on those versions, once the simulation service finds runs by key. Every earlier run is kept. Only an admin user may send force (401 without a user credential, 403 below admin, before anything is asked). Without force, each side reuses a run of its own simulation that succeeded on those versions; with force, both simulations are calculated again. A household report's sides are always calculated again, so force changes nothing for it. A household report's re-run may list the variables its new runs calculate (variables), checked as a new household report's are; any other report listing variables answers 422 before anything is asked. A run the re-run joins keeps the variables it was created with, which the report read's calculated_variables names; request others with POST /v2/reports/{report_id}/runs/{run_id}/household-calculations. With include_cliffs, the simulation service also starts a cliff calculation for each of an economy report run's simulation runs that has none, or whose newest one failed, and the answer's cliffs says how far they have got. A simulation service that doesn't calculate cliffs per simulation run refuses include_cliffs: true with 422 and starts no run. A household report or budget window asking for cliffs answers 422 before anything is asked. A budget window's new run is a budget-window run with a report run for each year, and with force each year calculates its simulations again. Answers the report as stored, with the run the simulation service named (a budget window's budget-window run), which needn't be its newest. A simulation service that refuses because a run is pending or running answers 409 naming that run. Read the report again with run_id to follow the run. With a user credential (a bearer access token, or the unauthenticated-user header of a signed-out browser), the request is recorded for that user, naming the run it ended on (trigger manual), or each year's report run of a budget window's run; without one, nothing is recorded.
      */
     post: operations['rerun_report_v2_reports__report_id__runs_post'];
     delete?: never;
@@ -636,7 +1003,7 @@ export interface paths {
     put?: never;
     /**
      * Create an economy simulation
-     * @description Checks that the country has economy calculations and stores the named policy, and that the running catalog version has every parameter it sets, then has the simulation service create the simulation and its first run on its default worker's PolicyEngine.py version, and start the run. Answers the simulation as stored, with its pending run. A created simulation that cannot be read back answers 502 with its simulation_id, and one whose run the simulation service failed before answering 503 answers 503 with its simulation_id.
+     * @description Checks that the country has economy calculations and stores the named policy and dynamic, and that the running catalog version has every parameter they set, then has the simulation service create the simulation and its first run on the PolicyEngine.py version API v1 is deployed with, and start the run. Answers the simulation as stored, with its pending run. A created simulation that cannot be read back answers 502 with its simulation_id, and one whose run the simulation service failed before answering 503 answers 503 with its simulation_id.
      */
     post: operations['create_simulation_v2_simulations_post'];
     delete?: never;
@@ -672,7 +1039,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the served countries and the calculations each supports */
+    /** List the served countries, what each supports and its versions */
     get: operations['list_countries_v2_countries_get'];
     put?: never;
     post?: never;
@@ -827,7 +1194,7 @@ export interface paths {
     };
     /**
      * List one level of a catalog version's parameter tree
-     * @description Lists the direct children of `parent_path` (the top level when empty). With `reform_changeable=true`, only the children a reform can change, sorted by label, with child counts that count only those. Invalid query parameters return 422, including a malformed policyengine_version, an unsupported country, and an unknown or repeated parameter. A catalog version without a tree (publication writes trees only for the versions it publishes and for the installed version with catalog format 2) returns 503 with a message naming it.
+     * @description Lists the direct children of `parent_path` (the top level when empty). With `reform_changeable=true`, only the children a reform can change, sorted by label, with child counts that count only those. Each folder's `logical_parameter_count` gives how many logical parameters of this tree are at or below it, by the model explorer's rule, in both views, whichever group the explorer shows them in (so UK HMRC folders count Scotland's income tax rates); it is null for a parameter, and for a folder of a version whose tree was written without counts. Invalid query parameters return 422, including a malformed policyengine_version, an unsupported country, and an unknown or repeated parameter. A catalog version without a tree (publication writes trees only for the versions it publishes and for the installed version with catalog format 2) returns 503 with a message naming it.
      */
     get: operations['list_parameter_children_v2_parameters_children_get'];
     put?: never;
@@ -898,6 +1265,100 @@ export interface paths {
     };
     /** Get one canonical value from a selected PolicyEngine.py catalog */
     get: operations['get_parameter_value_v2_parameter_values__value_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/dynamic-parameters': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List dynamic parameters from a selected PolicyEngine.py catalog
+     * @description Lists the model assumptions a dynamic sets, in name order, apart from policy parameters. A dynamic may set one whose economy or household flag is true.
+     */
+    get: operations['list_dynamic_parameters_v2_dynamic_parameters_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/dynamic-parameters/children': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List one level of a catalog version's dynamic parameter tree
+     * @description Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels, order and `logical_parameter_count` on each folder (null for a parameter).
+     */
+    get: operations['list_dynamic_parameter_children_v2_dynamic_parameters_children_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/dynamic-parameters/{parameter_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get one dynamic parameter from a selected PolicyEngine.py catalog */
+    get: operations['get_dynamic_parameter_v2_dynamic_parameters__parameter_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/dynamic-parameter-values': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List current-law values of a catalog's dynamic parameters
+     * @description Lists current-law values only: the values a dynamic sets are never listed. parameter_id is a dynamic parameter's ID.
+     */
+    get: operations['list_dynamic_parameter_values_v2_dynamic_parameter_values_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/dynamic-parameter-values/{value_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get one current-law value of a catalog's dynamic parameter */
+    get: operations['get_dynamic_parameter_value_v2_dynamic_parameter_values__value_id__get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1080,135 +1541,6 @@ export interface paths {
      * @description Returns all of the selected version's dynamic parameters (the model assumptions a dynamic sets) in name order, in one response: each with its catalog ID, which POST /v2/dynamics takes, its economy and household flags (a dynamic may set it when either is true) and its current-law values by date, plus the stored labels of their ancestor nodes. It takes no names.
      */
     get: operations['get_catalog_dynamic_parameters_v2_model_catalog_dynamic_parameters_get'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/dynamics': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Create or find an immutable dynamic
-     * @description Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.
-     */
-    post: operations['create_dynamic_v2_dynamics_post'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/dynamics/{dynamic_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Read one immutable dynamic
-     * @description Returns the country's dynamic with its values, and the parameters it sets that the running catalog no longer has. Another country's dynamic answers 404.
-     */
-    get: operations['get_dynamic_v2_dynamics__dynamic_id__get'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/user-dynamics': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * List the current user's saved dynamics
-     * @description Oldest first. dynamic_id keeps only the saved dynamics that name that dynamic.
-     */
-    get: operations['get_user_dynamics_v2_user_dynamics_get'];
-    put?: never;
-    /**
-     * Save a dynamic for the current user
-     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. dynamic_id names a dynamic (POST /v2/dynamics) stored in the same country: an unknown one is not found (404), and another country's is refused (400). A user may save the same dynamic more than once.
-     */
-    post: operations['create_user_dynamic_v2_user_dynamics_post'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/user-dynamics/{association_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Read one of the current user's saved dynamics */
-    get: operations['get_user_dynamic_v2_user_dynamics__association_id__get'];
-    put?: never;
-    post?: never;
-    /**
-     * Delete one of the current user's saved dynamics
-     * @description The dynamic it names is kept.
-     */
-    delete: operations['delete_user_dynamic_route_v2_user_dynamics__association_id__delete'];
-    options?: never;
-    head?: never;
-    /**
-     * Rename or repoint one of the current user's saved dynamics
-     * @description The row keeps its id, owner and creation time. dynamic_id points it at another dynamic stored in the same country, and can't be null.
-     */
-    patch: operations['patch_user_dynamic_route_v2_user_dynamics__association_id__patch'];
-    trace?: never;
-  };
-  '/v2/reports/{report_id}/runs/{run_id}/household-calculations': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Request extra calculations of a household report's run
-     * @description Calculates more of each side of a household report's run than the run did: the variables listed, for the side's stored household as entered, or varied along axes, under the side's policy, dynamic and year, on the run's versions. Checks that the report is a household report of the country, that the run is one of its own and hasn't failed (a failed run answers 409: run the report again first), and that each variable is a variable of the running catalog version, then has the simulation service find, for each side, the calculation of the same variables and axes that hasn't failed, or create and start one. A pending, running or succeeded run may be calculated; one on other versions than the simulation service's default worker's answers 409. Answers 201 with each side's calculation, found or created (reform null for a report of the baseline alone); read each with GET /v2/household-run-calculations/{id} until it has succeeded or failed. No user credential is needed, and nothing is recorded for a user.
-     */
-    post: operations['create_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v2/household-run-calculations/{calculation_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Read an extra calculation of a household report's run
-     * @description Reads one extra calculation of a side of a household report's run, for following it until it finishes: its status, the variables and axes it calculates, the calculated household once it has succeeded and the error message once it has failed. A calculation of another country's run is not found. Never calls the simulation service.
-     */
-    get: operations['get_household_run_calculation_v2_household_run_calculations__calculation_id__get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -1426,8 +1758,8 @@ export interface components {
      * @description The response for a signed-in user's saved items, in every country.
      *
      *     ``result`` is what the user's own ``GET /v2/me/export`` returns: the user,
-     *     with the email admins see for it, and every policy, household, simulation
-     *     and report it saved.
+     *     with the email admins see for it, and every policy, dynamic, household,
+     *     simulation and report it saved.
      */
     AdminUserSavedItemsResponse: {
       /**
@@ -1833,6 +2165,23 @@ export interface components {
       baseline_net_income: number;
     };
     /**
+     * CalculatedVariablesItem
+     * @description The variables each side's simulation run calculates, sorted.
+     *
+     *     A side is null when its run calculates every variable: one created before
+     *     a household report could list variables, or by a request that listed
+     *     none. ``reform`` is also null for a report of the baseline alone. A view
+     *     that reads a variable a side doesn't list asks for it as an extra
+     *     calculation of the run
+     *     (``POST /v2/reports/{report_id}/runs/{run_id}/household-calculations``).
+     */
+    CalculatedVariablesItem: {
+      /** Baseline */
+      baseline: string[] | null;
+      /** Reform */
+      reform: string[] | null;
+    };
+    /**
      * CliffCalculationItem
      * @description How far one side's cliff calculation of its simulation run has got.
      *
@@ -1929,12 +2278,14 @@ export interface components {
     };
     /**
      * CountryItem
-     * @description One served country and the calculations it supports.
+     * @description One served country, the calculations it supports and the versions it runs.
      *
      *     ``id`` is the value other v2 resources take as ``country_id``.
      *     ``household_enabled`` means household calculations and saved households
      *     are available; ``society_wide_enabled`` means society-wide reports are,
      *     and is only set for a country that is also household enabled.
+     *     ``current_versions`` are the country package and PolicyEngine.py versions
+     *     API v1 runs now, which a new calculation uses.
      */
     CountryItem: {
       /** Id */
@@ -1943,6 +2294,7 @@ export interface components {
       household_enabled: boolean;
       /** Society Wide Enabled */
       society_wide_enabled: boolean;
+      current_versions: components['schemas']['PackageVersionsItem'];
     };
     /**
      * CountryListResponse
@@ -2054,12 +2406,100 @@ export interface components {
       revision: string | null;
     };
     /**
+     * DynamicCreateRequest
+     * @description Native body containing immutable dynamic content only.
+     *
+     *     A dynamic holds the model's assumptions: parameters under
+     *     ``gov.simulation``, plus ``simulation`` in the US and ``gov.dynamic`` in
+     *     the UK. Any other parameter belongs in a policy (``POST /v2/policies``).
+     */
+    DynamicCreateRequest: {
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /**
+       * Tax Benefit Model Id
+       * Format: uuid
+       */
+      tax_benefit_model_id: string;
+      /**
+       * Parameter Values
+       * @description The model assumptions the dynamic sets, by catalog parameter ID: parameters under gov.simulation, plus simulation in the US and gov.dynamic in the UK. At least one: for none, send dynamic_id null.
+       */
+      parameter_values: components['schemas']['PolicyParameterValueInput'][];
+    };
+    /**
+     * DynamicDetailResponse
+     * @description Success response holding one dynamic.
+     */
+    DynamicDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['DynamicDetailResult'];
+    };
+    /**
+     * DynamicDetailResult
+     * @description Result holding one dynamic in ``item``.
+     */
+    DynamicDetailResult: {
+      item: components['schemas']['DynamicItem'];
+    };
+    /**
+     * DynamicItem
+     * @description A stored dynamic: the model assumptions a simulation applies with its policy.
+     *
+     *     Dynamics are stored as policies are: immutable, bound to one catalog
+     *     version and deduplicated, so creating one with identical content returns
+     *     the existing dynamic and its ``id``. A dynamic has no name; a user's saved
+     *     dynamic names it.
+     */
+    DynamicItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Country Id */
+      country_id: string;
+      /**
+       * Tax Benefit Model Id
+       * Format: uuid
+       */
+      tax_benefit_model_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Parameter Values */
+      parameter_values: components['schemas']['PolicyParameterValueItem'][];
+      /**
+       * Missing Parameters
+       * @description The parameter paths this dynamic sets that the current tax-benefit model (the catalog of the running PolicyEngine.py version) no longer has, sorted; empty when it has them all. Null when that catalog is not published, so nothing could be checked. A dynamic with missing parameters cannot be run on the current model.
+       */
+      missing_parameters: string[] | null;
+    };
+    /**
      * EconomyReportCreateRequest
      * @description An economy report to create; ``country_id`` must match the query's.
      *
      *     Each simulation's empty object is current law. No field names a
-     *     PolicyEngine.py version: the simulation service runs its default
-     *     worker's.
+     *     PolicyEngine.py version: the report runs on the one API v1 is deployed
+     *     with.
      */
     EconomyReportCreateRequest: {
       /**
@@ -2823,6 +3263,142 @@ export interface components {
       run: components['schemas']['ReportRunItem'] | null;
     };
     /**
+     * HouseholdRunCalculationItem
+     * @description One extra calculation of a side of a household report's run.
+     *
+     *     It calculates ``variables`` (sorted, distinct names) for the side's
+     *     stored household, policy, dynamic and year, on its run's versions:
+     *     for the household as entered when ``axes`` is null, or varied along
+     *     ``axes``, as ``/v2/household-calculations`` takes them. Read it again
+     *     until ``status`` is ``succeeded`` or ``failed``. ``result`` is the
+     *     calculated household once it has succeeded, with one value per period
+     *     for each listed variable, or one list per period when varied along
+     *     axes, and null otherwise; ``error_message`` says why it failed, as
+     *     ``code: message``, and is null otherwise. ``completed_at`` is null until
+     *     it has finished.
+     */
+    HouseholdRunCalculationItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'pending' | 'running' | 'succeeded' | 'failed';
+      /** Variables */
+      variables: string[];
+      /** Axes */
+      axes:
+        | {
+            [key: string]: components['schemas']['JsonValue'];
+          }[][]
+        | null;
+      result: components['schemas']['HouseholdCalculationOutputItem'] | null;
+      /** Error Message */
+      error_message: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Completed At */
+      completed_at: string | null;
+    };
+    /**
+     * HouseholdRunCalculationResponse
+     * @description Success response holding one extra calculation.
+     */
+    HouseholdRunCalculationResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['HouseholdRunCalculationResult'];
+    };
+    /**
+     * HouseholdRunCalculationResult
+     * @description Result holding one extra calculation in ``item``.
+     */
+    HouseholdRunCalculationResult: {
+      item: components['schemas']['HouseholdRunCalculationItem'];
+    };
+    /**
+     * HouseholdRunCalculationsCreatedResponse
+     * @description Success response holding each side's extra calculation.
+     */
+    HouseholdRunCalculationsCreatedResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['HouseholdRunCalculationsCreatedResult'];
+    };
+    /**
+     * HouseholdRunCalculationsCreatedResult
+     * @description Each side's extra calculation of a household report's run.
+     *
+     *     ``reform`` is null for a report of the baseline alone. A report comparing
+     *     a policy with itself names one calculation on both sides.
+     */
+    HouseholdRunCalculationsCreatedResult: {
+      baseline: components['schemas']['HouseholdRunCalculationItem'];
+      reform: components['schemas']['HouseholdRunCalculationItem'] | null;
+    };
+    /**
+     * HouseholdRunCalculationsRequest
+     * @description The variables to calculate on each side of a household report's run.
+     *
+     *     ``variables`` lists 1 to 10,000 distinct names of 1 to 255 characters,
+     *     each a variable of the running catalog version. ``axes`` varies the
+     *     stored household's inputs across points, as ``/v2/household-calculations``
+     *     takes axes for a stored household: the axes of one group vary together,
+     *     so they share one point count, and the groups form a grid of at most
+     *     10,000 points. Without ``axes``, or with null, the household is
+     *     calculated as stored. No other field is accepted.
+     */
+    HouseholdRunCalculationsRequest: {
+      /** Variables */
+      variables: string[];
+      /** Axes */
+      axes?: components['schemas']['HouseholdCalculationAxis'][][] | null;
+    };
+    /**
+     * HouseholdRunCalculationsUnreadableResponse
+     * @description The 502 answer when the calculations exist but can't be read back.
+     *
+     *     The caller reads each with ``GET
+     *     /v2/household-run-calculations/{id}`` rather than requesting them again.
+     *     ``reform_calculation_id`` is null for a report of the baseline alone.
+     */
+    HouseholdRunCalculationsUnreadableResponse: {
+      /**
+       * Status
+       * @default error
+       * @constant
+       */
+      status: 'error';
+      /** Message */
+      message: string;
+      /**
+       * Baseline Calculation Id
+       * Format: uuid
+       */
+      baseline_calculation_id: string;
+      /** Reform Calculation Id */
+      reform_calculation_id: string | null;
+    };
+    /**
      * InequalityChange
      * @description The Gini coefficient and the top 10% and top 1% income shares.
      */
@@ -2830,6 +3406,60 @@ export interface components {
       gini: components['schemas']['BaselineReformValue'];
       top_10_pct_share: components['schemas']['BaselineReformValue'];
       top_1_pct_share: components['schemas']['BaselineReformValue'];
+    };
+    /**
+     * InlineHouseholdCalculationRequest
+     * @description A household given in the request, to calculate for one year.
+     *
+     *     ``household`` is the situation ``/calculate`` takes, without axes: its
+     *     people and groups by plural (``people``, ``households``, ``tax_units``
+     *     and so on), each record keyed by a name, with the groups' ``members``
+     *     and one plain value per variable, such as ``"age": 40``, which is
+     *     ``year``'s value; ``null`` asks for a value to be calculated. A variable
+     *     may instead give values by month of ``year``, keyed ``YYYY-MM`` (such as
+     *     ``{"2026-01": 4000}``), which are calculated as given; a value given by
+     *     any other period is refused. ``policy`` gives each parameter's values by
+     *     period, as ``/calculate``'s policy does; without it the household is
+     *     calculated under current law. Each group in ``axes`` varies its inputs
+     *     in ``year`` across ``count`` points; several groups form a grid of at
+     *     most 10,000 points. ``add_missing_variables``, ``variables`` and ``spm``
+     *     are as for a stored household. Neither the household nor the policy is stored, and
+     *     the calculation is answered with no household or policy ID. Each
+     *     submission starts a new calculation.
+     */
+    InlineHouseholdCalculationRequest: {
+      /** Axes */
+      axes?: components['schemas']['HouseholdCalculationAxis'][][] | null;
+      /**
+       * Add Missing Variables
+       * @default false
+       */
+      add_missing_variables: boolean;
+      /** Variables */
+      variables?: string[] | null;
+      /** Spm */
+      spm?: components['schemas']['SPMSelection'];
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /**
+       * Year
+       * @description The calculation's year: the year of every plain value in household, of axes without a period, and of the variables add_missing_variables adds
+       */
+      year: number;
+      /** Household */
+      household: {
+        [key: string]: components['schemas']['JsonValue'];
+      };
+      /** Policy */
+      policy?: {
+        [key: string]: {
+          [key: string]: components['schemas']['JsonValue'];
+        };
+      } | null;
     };
     /**
      * IntraDecileShares
@@ -3037,6 +3667,32 @@ export interface components {
       local_authority_name: string;
     };
     /**
+     * MarkdownBlock
+     * @description A section of Markdown the author wrote, rendered without raw HTML.
+     */
+    MarkdownBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'markdown';
+      /** Markdown */
+      markdown: string;
+    };
+    /**
+     * MarkdownBlockItem
+     * @description A section of Markdown the author wrote; render it without raw HTML.
+     */
+    MarkdownBlockItem: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'markdown';
+      /** Markdown */
+      markdown: string;
+    };
+    /**
      * MeDetailResponse
      * @description Success response holding the current user.
      */
@@ -3075,22 +3731,29 @@ export interface components {
     };
     /**
      * MeExportResult
-     * @description A user and every policy, household, simulation and report it saved.
+     * @description A user and every policy, dynamic, household, simulation and report it saved.
      *
      *     The export covers every country, not only the requested one.
      *     ``GET /v2/me/export`` returns the current user's, and
      *     ``GET /v2/admin/users/{user_id}/saved-items`` a signed-in user's, to admins.
+     *     ``user_report_households`` are the household links of the user's
+     *     user-report associations, each as
+     *     ``GET /v2/user-reports/{user_report_id}/households`` lists it.
      */
     MeExportResult: {
       user: components['schemas']['MeItem'] | null;
       /** Policies */
       policies: components['schemas']['UserPolicyItem'][];
+      /** Dynamics */
+      dynamics: components['schemas']['UserDynamicItem'][];
       /** Households */
       households: components['schemas']['UserHouseholdItem'][];
       /** Simulations */
       simulations: components['schemas']['UserSimulationItem'][];
       /** Reports */
       reports: components['schemas']['UserReportItem'][];
+      /** User Report Households */
+      user_report_households: components['schemas']['UserReportHouseholdItem'][];
     };
     /**
      * MeItem
@@ -3269,6 +3932,8 @@ export interface components {
       data_type: string | null;
       /** Unit */
       unit: string | null;
+      /** Period */
+      period: string | null;
       /** Economy */
       economy: boolean | null;
       /** Household */
@@ -3483,6 +4148,81 @@ export interface components {
       /** Policyengine Version */
       policyengine_version: string;
       item: components['schemas']['MetadataVariable'];
+    };
+    /**
+     * MetadataDynamicParameterChildPageResponse
+     * @description Success response holding one page of a dynamic parameter path's children.
+     */
+    MetadataDynamicParameterChildPageResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['MetadataPageResult_MetadataParameterChild_'];
+    };
+    /**
+     * MetadataDynamicParameterDetailResponse
+     * @description Success response holding one dynamic parameter.
+     */
+    MetadataDynamicParameterDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['MetadataDetailResult_MetadataParameterSummary_'];
+    };
+    /**
+     * MetadataDynamicParameterPageResponse
+     * @description Success response holding one page of dynamic parameters.
+     */
+    MetadataDynamicParameterPageResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['MetadataPageResult_MetadataParameterSummary_'];
+    };
+    /**
+     * MetadataDynamicParameterValueDetailResponse
+     * @description Success response holding one current-law value of a dynamic parameter.
+     */
+    MetadataDynamicParameterValueDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['MetadataDetailResult_MetadataCanonicalParameterValue_'];
+    };
+    /**
+     * MetadataDynamicParameterValuePageResponse
+     * @description Success response holding one page of dynamic parameters' current-law values.
+     */
+    MetadataDynamicParameterValuePageResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['MetadataPageResult_MetadataCanonicalParameterValue_'];
     };
     /**
      * MetadataEconomyOptions
@@ -3839,13 +4579,24 @@ export interface components {
      * MetadataParameterChild
      * @description A direct child in the parameter tree.
      *
-     *     A node has a child_count; a parameter leaf carries the parameter's summary.
+     *     A node has a child_count and a logical_parameter_count: how many logical
+     *     parameters of its tree are at or below it, by the model explorer's rule (a
+     *     schedule's brackets and a breakdown's cases are one; see
+     *     ``policyengine_api.data.v2.catalog.parameter_tree``), whichever group the
+     *     explorer shows them in. The latter is the same in both views, and null for
+     *     a node of a version whose stored tree was written without counts. A
+     *     parameter leaf carries the parameter's summary, which holds its
+     *     description, and null counts. description is a node's of
+     *     the policy parameter tree, null when the country package states none; it
+     *     is null for every parameter leaf and in the dynamic parameter tree.
      */
     MetadataParameterChild: {
       /** Path */
       path: string;
       /** Label */
       label: string;
+      /** Description */
+      description: string | null;
       /**
        * Type
        * @enum {string}
@@ -3853,6 +4604,8 @@ export interface components {
       type: 'node' | 'parameter';
       /** Child Count */
       child_count?: number | null;
+      /** Logical Parameter Count */
+      logical_parameter_count?: number | null;
       parameter?: components['schemas']['MetadataParameterSummary'] | null;
     };
     /**
@@ -3980,11 +4733,18 @@ export interface components {
     };
     /**
      * MetadataParameterSummary
-     * @description A policy parameter, described without its values.
+     * @description A policy or dynamic parameter, described without its values.
      *
-     *     Its current-law values are listed by GET /v2/parameter-values. economy and
-     *     household say whether a reform of an economy or of a household may change
-     *     it; they are null in versions published before catalog format 2.
+     *     A policy parameter's current-law values are listed by GET
+     *     /v2/parameter-values, and a dynamic parameter's by GET
+     *     /v2/dynamic-parameter-values. economy and household say whether a reform
+     *     of an economy or of a household may change it; they are null in versions
+     *     published before catalog format 2. A dynamic may set a dynamic parameter
+     *     when either is true. period is the period a policy parameter's value
+     *     covers, in the country package's words (for example ``month`` or
+     *     ``year``). It is null when the package states none, in versions published
+     *     from a PolicyEngine.py release without it, and for every dynamic
+     *     parameter.
      */
     MetadataParameterSummary: {
       /**
@@ -4002,6 +4762,8 @@ export interface components {
       data_type: string | null;
       /** Unit */
       unit: string | null;
+      /** Period */
+      period: string | null;
       /** Economy */
       economy: boolean | null;
       /** Household */
@@ -4252,6 +5014,61 @@ export interface components {
       /** Message */
       message?: null;
       result: components['schemas']['MetadataPageResult_MetadataVariable_'];
+    };
+    /**
+     * OutputBlock
+     * @description One of the report's output cards, named by app v3's key, and its layout.
+     *
+     *     ``width`` is ``full``, the width of the page's text, or ``half``, with
+     *     the Markdown ``side_text`` beside the card: a half-width card always has
+     *     some, so no page shows half a row empty, and a full-width one never does.
+     *     ``caption`` is a line of Markdown below the card, or None.
+     */
+    OutputBlock: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'output';
+      /** Output */
+      output: string;
+      /**
+       * Width
+       * @default full
+       * @enum {string}
+       */
+      width: 'full' | 'half';
+      /** Caption */
+      caption?: string | null;
+      /** Side Text */
+      side_text?: string | null;
+    };
+    /**
+     * OutputBlockItem
+     * @description One of the report's output cards, by app v3's key, and its layout.
+     *
+     *     ``width`` is the width of the page's text, or half of it with the
+     *     Markdown ``side_text`` beside the card; ``side_text`` is null for a
+     *     full-width card. ``caption`` is a line of Markdown below the card, or
+     *     null.
+     */
+    OutputBlockItem: {
+      /**
+       * @description discriminator enum property added by openapi-typescript
+       * @enum {string}
+       */
+      type: 'output';
+      /** Output */
+      output: string;
+      /**
+       * Width
+       * @enum {string}
+       */
+      width: 'full' | 'half';
+      /** Caption */
+      caption: string | null;
+      /** Side Text */
+      side_text: string | null;
     };
     /**
      * PackageVersionsItem
@@ -4506,6 +5323,416 @@ export interface components {
       is_tax: boolean | null;
     };
     /**
+     * PublicationCreateRequest
+     * @description A publication's fields and the run it shows; the owner is the credential's.
+     */
+    PublicationCreateRequest: {
+      /** Slug */
+      slug: string;
+      /** Summary */
+      summary: string;
+      /** Author Ids */
+      author_ids: string[];
+      /** Tags */
+      tags?: string[];
+      /** Content */
+      content?: (components['schemas']['MarkdownBlock'] | components['schemas']['OutputBlock'])[];
+      /**
+       * Show Past Versions
+       * @default false
+       */
+      show_past_versions: boolean;
+      /** Image Credit */
+      image_credit?: string | null;
+      /**
+       * Hide Header Image
+       * @default false
+       */
+      hide_header_image: boolean;
+      /**
+       * Run Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      run_id: string;
+    };
+    /**
+     * PublicationDetailResponse
+     * @description Success response holding the owner's published report.
+     */
+    PublicationDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['PublicationDetailResult'];
+    };
+    /**
+     * PublicationDetailResult
+     * @description Result holding the owner's published report in ``item``.
+     */
+    PublicationDetailResult: {
+      item: components['schemas']['PublicationItem'];
+    };
+    /**
+     * PublicationImageDetailResponse
+     * @description Success response holding the stored card image.
+     */
+    PublicationImageDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['PublicationImageDetailResult'];
+    };
+    /**
+     * PublicationImageDetailResult
+     * @description Result holding the stored card image in ``item``.
+     */
+    PublicationImageDetailResult: {
+      item: components['schemas']['PublicationImageItem'];
+    };
+    /**
+     * PublicationImageItem
+     * @description A card image as its author stored it: its type, SHA-256, size and time.
+     *
+     *     ``updated_at`` is when it was stored, which is also when its page last
+     *     changed.
+     */
+    PublicationImageItem: {
+      /**
+       * Media Type
+       * @enum {string}
+       */
+      media_type: 'image/png' | 'image/jpeg' | 'image/webp';
+      /** Sha256 */
+      sha256: string;
+      /** Size Bytes */
+      size_bytes: number;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * PublicationItem
+     * @description A published report as its owner reads it, with every version, newest first.
+     *
+     *     ``user_report_id`` is the saved report's ID, and ``slug`` the page's current
+     *     slug, the last part of its address. The newest version is the one the page
+     *     shows. ``published_at`` is when it was first published, and ``updated_at``
+     *     when any of it last changed, its card image included. ``image`` names the
+     *     card image, or is null when the page has none. ``image_credit`` credits the
+     *     card image, one line of plain text the page shows only while it has the
+     *     image, or is null; with ``hide_header_image``, the image shows only on the
+     *     research page's card, not at the top of the page.
+     */
+    PublicationItem: {
+      /**
+       * User Report Id
+       * Format: uuid
+       */
+      user_report_id: string;
+      /** Slug */
+      slug: string;
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /** Summary */
+      summary: string;
+      /** Author Ids */
+      author_ids: string[];
+      /** Tags */
+      tags: string[];
+      /** Content */
+      content: (
+        | components['schemas']['MarkdownBlockItem']
+        | components['schemas']['OutputBlockItem']
+      )[];
+      /** Show Past Versions */
+      show_past_versions: boolean;
+      /** Versions */
+      versions: components['schemas']['PublicationVersionItem'][];
+      /**
+       * Published At
+       * Format: date-time
+       */
+      published_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      image: components['schemas']['PublishedImageItem'] | null;
+      /** Image Credit */
+      image_credit: string | null;
+      /** Hide Header Image */
+      hide_header_image: boolean;
+    };
+    /**
+     * PublicationPatchRequest
+     * @description The published report's fields to change; the others stay.
+     */
+    PublicationPatchRequest: {
+      /** Slug */
+      slug?: string;
+      /** Summary */
+      summary?: string;
+      /** Author Ids */
+      author_ids?: string[];
+      /** Tags */
+      tags?: string[];
+      /** Content */
+      content?: (components['schemas']['MarkdownBlock'] | components['schemas']['OutputBlock'])[];
+      /** Show Past Versions */
+      show_past_versions?: boolean;
+      /** Image Credit */
+      image_credit?: string | null;
+      /** Hide Header Image */
+      hide_header_image?: boolean;
+    };
+    /**
+     * PublicationVersionItem
+     * @description One run the published report has shown.
+     *
+     *     ``run_id`` is a report run's ID, or a budget window's budget-window run's,
+     *     and names the version: a page shows each run at most once.
+     *     ``country_package_version`` and ``policyengine_version`` are the versions it
+     *     ran on (a budget-window run's are its first year's, and none without a
+     *     year), and ``published_at`` is when the page moved to it.
+     */
+    PublicationVersionItem: {
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /** Country Package Version */
+      country_package_version: string | null;
+      /** Policyengine Version */
+      policyengine_version: string | null;
+      /**
+       * Published At
+       * Format: date-time
+       */
+      published_at: string;
+    };
+    /**
+     * PublicationVersionRequest
+     * @description The run the published report moves to, as its new version.
+     */
+    PublicationVersionRequest: {
+      /**
+       * Run Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      run_id: string;
+    };
+    /**
+     * PublishedImageItem
+     * @description A published report's card image: its media type and SHA-256.
+     *
+     *     ``sha256`` is the SHA-256 of the image's bytes in lower-case hexadecimal,
+     *     the ETag of ``GET /v2/published-reports/{id}/image``.
+     */
+    PublishedImageItem: {
+      /**
+       * Media Type
+       * @enum {string}
+       */
+      media_type: 'image/png' | 'image/jpeg' | 'image/webp';
+      /** Sha256 */
+      sha256: string;
+    };
+    /**
+     * PublishedReportCardItem
+     * @description A published report as the research page's listing shows it, as a card.
+     *
+     *     ``id`` is the saved report's ID, ``slug`` the page's current slug, the last
+     *     part of its address, and ``title`` the saved report's name.
+     *     ``report_data_last_modified`` is when the page last moved to a newer run; an
+     *     edit of its text or card image doesn't change it. ``image`` names the card
+     *     image (``GET /v2/published-reports/{id}/image``), or is null when the page
+     *     has none.
+     */
+    PublishedReportCardItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Slug */
+      slug: string;
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /** Title */
+      title: string | null;
+      /** Summary */
+      summary: string;
+      /** Author Ids */
+      author_ids: string[];
+      /** Tags */
+      tags: string[];
+      /**
+       * Report Data Last Modified
+       * Format: date-time
+       */
+      report_data_last_modified: string;
+      image: components['schemas']['PublishedImageItem'] | null;
+    };
+    /**
+     * PublishedReportDetailResponse
+     * @description Success response holding a published report.
+     */
+    PublishedReportDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['PublishedReportDetailResult'];
+    };
+    /**
+     * PublishedReportDetailResult
+     * @description Result holding a published report in ``item``.
+     */
+    PublishedReportDetailResult: {
+      item: components['schemas']['PublishedReportItem'];
+    };
+    /**
+     * PublishedReportItem
+     * @description A published report as anyone reads it, without its owner.
+     *
+     *     ``id`` is the saved report's ID, ``slug`` the page's current slug, the last
+     *     part of its address, and ``title`` the saved report's name. ``version`` is
+     *     the version read, and ``report`` the report with that version's run, as
+     *     ``GET /v2/reports/{id}?run_id=`` answers it, labelled with the title.
+     *     ``versions`` lists the versions a reader may open, newest first: every
+     *     version while ``show_past_versions``, else only the newest. ``image`` names
+     *     the page's card image, or is null when it has none. ``image_credit`` credits
+     *     the card image, one line of plain text to show only while the page has the
+     *     image, or is null; with ``hide_header_image``, show the image only on the
+     *     research page's card, not at the top of the page.
+     */
+    PublishedReportItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Slug */
+      slug: string;
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /** Title */
+      title: string | null;
+      /** Summary */
+      summary: string;
+      /** Author Ids */
+      author_ids: string[];
+      /** Tags */
+      tags: string[];
+      /** Content */
+      content: (
+        | components['schemas']['MarkdownBlockItem']
+        | components['schemas']['OutputBlockItem']
+      )[];
+      /** Show Past Versions */
+      show_past_versions: boolean;
+      saved_report: components['schemas']['PublishedSavedReportItem'];
+      version: components['schemas']['PublicationVersionItem'];
+      /** Versions */
+      versions: components['schemas']['PublicationVersionItem'][];
+      /**
+       * Published At
+       * Format: date-time
+       */
+      published_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Report */
+      report:
+        | components['schemas']['ReportItem']
+        | components['schemas']['HouseholdReportItem']
+        | components['schemas']['BudgetWindowReportItem'];
+      image: components['schemas']['PublishedImageItem'] | null;
+      /** Image Credit */
+      image_credit: string | null;
+      /** Hide Header Image */
+      hide_header_image: boolean;
+    };
+    /**
+     * PublishedReportPageResponse
+     * @description Success response holding a page of published reports as cards.
+     */
+    PublishedReportPageResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['PublishedReportPageResult'];
+    };
+    /**
+     * PublishedReportPageResult
+     * @description One page of a country's published reports, newest report data first.
+     *
+     *     ``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask
+     *     for the next page with ``offset + limit``.
+     */
+    PublishedReportPageResult: {
+      /** Items */
+      items: components['schemas']['PublishedReportCardItem'][];
+      /** Offset */
+      offset: number;
+      /** Limit */
+      limit: number;
+      /** Has More */
+      has_more: boolean;
+    };
+    /**
+     * PublishedSavedReportItem
+     * @description The saved report's presentation: as a shared report shows it, without IDs.
+     */
+    PublishedSavedReportItem: {
+      /** Source Note */
+      source_note: string | null;
+      validation: components['schemas']['ReportValidationItem'] | null;
+      /** Budget Window Years */
+      budget_window_years: number | null;
+      baseline_reform: components['schemas']['SharedBaselineReformItem'] | null;
+    };
+    /**
      * RacePoverty
      * @description US poverty rates by race and ethnicity.
      */
@@ -4666,6 +5893,30 @@ export interface components {
         | components['schemas']['BudgetWindowReportItem'];
     };
     /**
+     * ReportGrowthSettingsItem
+     * @description How one indexed change in the report's reform grows, under app v3's names.
+     *
+     *     ``path`` is the parameter path. ``growth`` is ``current_law`` or an
+     *     index's parameter path, which moves the value set from one year on in
+     *     later years. ``growth_start`` is the first year it moves, ``growth_base``
+     *     the year the index is measured from, and ``growth_round_to`` and
+     *     ``growth_round`` how grown values round; each is present only when set.
+     */
+    ReportGrowthSettingsItem: {
+      /** Path */
+      path: string;
+      /** Growth */
+      growth: string;
+      /** Growth Start */
+      growth_start?: number | null;
+      /** Growth Base */
+      growth_base?: number | null;
+      /** Growth Round To */
+      growth_round_to?: number | null;
+      /** Growth Round */
+      growth_round?: string | null;
+    };
+    /**
      * ReportItem
      * @description An economy report with its run's result.
      *
@@ -4805,7 +6056,7 @@ export interface components {
      * @description One dated value in a provision's schedule, from ``start_date`` to ``end_date``.
      *
      *     Dates are ``YYYY-MM-DD`` strings and ``value`` is any finite JSON value.
-     *     ``parameter`` is optional, and is left out of the stored report when unset.
+     *     ``parameter`` is optional.
      */
     ReportProvisionInterval: {
       /** Parameter */
@@ -4840,7 +6091,7 @@ export interface components {
     };
     /**
      * ReportRerunRequest
-     * @description Run a stored report again on the simulation service's current versions.
+     * @description Run a stored report again on the versions API v1 is deployed with.
      *
      *     Without ``force`` (``{}``), each side reuses a run of its own simulation
      *     that succeeded on those versions; with it, both simulations are
@@ -5248,6 +6499,43 @@ export interface components {
       name: string | null;
     };
     /**
+     * SharedReportHouseholdItem
+     * @description A household linked to the user-report association, without the owner's IDs.
+     *
+     *     ``id`` is the link's. ``name`` is the user-household association's name
+     *     and ``year`` the year the household is calculated in: the economy
+     *     report's year, or one year of the budget window. ``report_id`` is the
+     *     household report calculated for the link, which ``GET
+     *     /v2/reports/{report_id}`` reads, ``household_id`` the household that
+     *     report calculates, and ``current_run_id`` the run of it the page shows.
+     */
+    SharedReportHouseholdItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Name */
+      name: string | null;
+      /** Year */
+      year: number;
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /**
+       * Household Id
+       * Format: uuid
+       */
+      household_id: string;
+      /**
+       * Current Run Id
+       * Format: uuid
+       */
+      current_run_id: string;
+    };
+    /**
      * SharedUserReportDetailResponse
      * @description Success response holding one shared report.
      */
@@ -5275,8 +6563,12 @@ export interface components {
      *
      *     ``report_id`` is the detailed-save report it shows, and
      *     ``legacy_report_id`` the v1 report output; one of them is set.
-     *     ``provisions`` holds the growth settings of its reform's indexed changes,
-     *     as on the owner's read.
+     *     ``current_run_id`` is the run of the detailed-save report its page shows,
+     *     and ``provisions`` the growth settings of its reform's indexed changes, as
+     *     on the owner's read. ``households`` are the user-household associations
+     *     linked to the user-report association, in the order they were added;
+     *     empty when there are none. ``owner_chooses_run`` is as on the owner's
+     *     read; the saved report it may be a copy of is left out.
      */
     SharedUserReportItem: {
       /**
@@ -5292,11 +6584,6 @@ export interface components {
       country_id: 'us' | 'uk';
       /** Report Id */
       report_id: string | null;
-      /**
-       * Current Run Id
-       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when it names none (a report migrated from API v1 before its first run).
-       */
-      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id: number | null;
       /** Name */
@@ -5311,6 +6598,10 @@ export interface components {
       baseline_reform: components['schemas']['SharedBaselineReformItem'] | null;
       /** Last Run At */
       last_run_at: string | null;
+      /** Current Run Id */
+      current_run_id: string | null;
+      /** Owner Chooses Run */
+      owner_chooses_run: boolean;
       /**
        * Created At
        * Format: date-time
@@ -5321,13 +6612,15 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /** Households */
+      households: components['schemas']['SharedReportHouseholdItem'][];
     };
     /**
      * SimulationCreateRequest
      * @description An economy simulation to create; ``country_id`` must match the query's.
      *
-     *     No field names a PolicyEngine.py version: the simulation service runs its
-     *     default worker's.
+     *     No field names a PolicyEngine.py version: the simulation runs on the one
+     *     API v1 is deployed with.
      */
     SimulationCreateRequest: {
       /** Policy Id */
@@ -5346,8 +6639,6 @@ export interface components {
       year: number;
       /** Region Code */
       region_code: string;
-      /** Dataset Name */
-      dataset_name?: string | null;
       /**
        * Country Id
        * @description Supported PolicyEngine country ID
@@ -5539,6 +6830,137 @@ export interface components {
        * Format: uuid
        */
       simulation_id: string;
+    };
+    /**
+     * UserDynamicCreateRequest
+     * @description Saved-dynamic fields; the owner is taken from the request credential.
+     */
+    UserDynamicCreateRequest: {
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /**
+       * Dynamic Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      dynamic_id: string;
+      /** Name */
+      name?: string | null;
+      /** Description */
+      description?: string | null;
+    };
+    /**
+     * UserDynamicDetailResponse
+     * @description Success response holding one saved dynamic.
+     */
+    UserDynamicDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['UserDynamicDetailResult'];
+    };
+    /**
+     * UserDynamicDetailResult
+     * @description Result holding one saved dynamic in ``item``.
+     */
+    UserDynamicDetailResult: {
+      item: components['schemas']['UserDynamicItem'];
+    };
+    /**
+     * UserDynamicItem
+     * @description A dynamic saved by a v2 user, with the user's name and description for it.
+     *
+     *     Unlike dynamics, saved dynamics can be renamed, repointed or deleted.
+     */
+    UserDynamicItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Country Id
+       * @description Supported PolicyEngine country ID
+       * @enum {string}
+       */
+      country_id: 'us' | 'uk';
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
+      /**
+       * Dynamic Id
+       * Format: uuid
+       */
+      dynamic_id: string;
+      /** Name */
+      name: string | null;
+      /** Description */
+      description: string | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * UserDynamicPageResponse
+     * @description Success response holding one page of saved dynamics.
+     */
+    UserDynamicPageResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['UserDynamicPageResult'];
+    };
+    /**
+     * UserDynamicPageResult
+     * @description One page of saved dynamics, oldest first.
+     *
+     *     ``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask
+     *     for the next page with ``offset + limit``.
+     */
+    UserDynamicPageResult: {
+      /** Items */
+      items: components['schemas']['UserDynamicItem'][];
+      /** Offset */
+      offset: number;
+      /** Limit */
+      limit: number;
+      /** Has More */
+      has_more: boolean;
+    };
+    /**
+     * UserDynamicPatchRequest
+     * @description Explicitly supplied fields to rename or repoint a saved dynamic.
+     */
+    UserDynamicPatchRequest: {
+      /** Dynamic Id */
+      dynamic_id?: string | null;
+      /** Name */
+      name?: string | null;
+      /** Description */
+      description?: string | null;
     };
     /**
      * UserHouseholdCreateRequest
@@ -5839,17 +7261,19 @@ export interface components {
       country_id: 'us' | 'uk';
       /** Report Id */
       report_id?: string | null;
-      /**
-       * Current Run Id
-       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when left out.
-       */
-      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id?: number | null;
       /** User Policy Id */
       user_policy_id?: string | null;
       /** Baseline User Policy Id */
       baseline_user_policy_id?: string | null;
+      /** Current Run Id */
+      current_run_id?: string | null;
+      /**
+       * Copied From User Report Id
+       * @description The user-report association this one is a copy of, of any owner, which must be in the same country (422 otherwise) and name the same report (400 otherwise). The copy's owner_chooses_run is true when that association's is.
+       */
+      copied_from_user_report_id?: string | null;
     };
     /**
      * UserReportDetailResponse
@@ -5874,6 +7298,139 @@ export interface components {
       item: components['schemas']['UserReportItem'];
     };
     /**
+     * UserReportHouseholdCreateRequest
+     * @description The user-household association to link; the owner comes from the credential.
+     */
+    UserReportHouseholdCreateRequest: {
+      /**
+       * User Household Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      user_household_id: string;
+      /** Year */
+      year?: number | null;
+      /** Variables */
+      variables?: string[] | null;
+      /**
+       * Copy Into Year
+       * @default false
+       */
+      copy_into_year: boolean;
+    };
+    /**
+     * UserReportHouseholdDetailResponse
+     * @description Success response holding one link.
+     */
+    UserReportHouseholdDetailResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['UserReportHouseholdDetailResult'];
+    };
+    /**
+     * UserReportHouseholdDetailResult
+     * @description Result holding one link in ``item``.
+     */
+    UserReportHouseholdDetailResult: {
+      item: components['schemas']['UserReportHouseholdItem'];
+    };
+    /**
+     * UserReportHouseholdItem
+     * @description One user-household association linked to a user-report association.
+     *
+     *     ``year`` is the year the household is calculated in: the economy
+     *     report's year, or one year of the budget window. ``report_id`` is the
+     *     household report calculated for the link, which ``GET
+     *     /v2/reports/{report_id}`` reads, and ``current_run_id`` the run of it the
+     *     link shows. ``household_id`` is the household that report calculates:
+     *     the user-household association's household, or its copy into ``year``.
+     */
+    UserReportHouseholdItem: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * User Report Id
+       * Format: uuid
+       */
+      user_report_id: string;
+      /**
+       * User Household Id
+       * Format: uuid
+       */
+      user_household_id: string;
+      /** Year */
+      year: number;
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /**
+       * Household Id
+       * Format: uuid
+       */
+      household_id: string;
+      /**
+       * Current Run Id
+       * Format: uuid
+       */
+      current_run_id: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+    };
+    /**
+     * UserReportHouseholdListResponse
+     * @description Success response holding the links of a user-report association.
+     */
+    UserReportHouseholdListResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['UserReportHouseholdListResult'];
+    };
+    /**
+     * UserReportHouseholdListResult
+     * @description Every link of the user-report association, in the order they were added.
+     */
+    UserReportHouseholdListResult: {
+      /** Items */
+      items: components['schemas']['UserReportHouseholdItem'][];
+    };
+    /**
+     * UserReportHouseholdPatchRequest
+     * @description The run of the link's household report that the link shows.
+     */
+    UserReportHouseholdPatchRequest: {
+      /**
+       * Current Run Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      current_run_id: string;
+    };
+    /**
      * UserReportItem
      * @description A report saved by a user, with the user's name, notes and saved presentation.
      *
@@ -5884,10 +7441,24 @@ export interface components {
      *     ``baseline_user_policy_id`` the saved reform it was compared with instead of
      *     current law; each is null when not set or once that reform is deleted.
      *     ``budget_window_years`` is null for a report without a budget window.
+     *     ``current_run_id`` is the run of the detailed-save report the saved
+     *     report's page shows, as ``GET /v2/reports/{id}?run_id=`` takes it: one of
+     *     its report runs, or a budget window's budget-window run; null when it has
+     *     none yet, which a saved report naming only a v1 report output never has.
      *     ``provisions`` holds the growth settings of each indexed change in the
      *     report's reform, which app v3 reads to reopen the change as indexed; a
      *     policy keeps only the yearly values that growth gives. It is temporary:
-     *     the settings will move into policies.
+     *     the settings will move into policies. ``user_id`` is null only for a team
+     *     report, which only the team-report routes answer.
+     *     ``owner_chooses_run`` is true when the saved report's runs change only
+     *     when its owner chooses: app v3 doesn't re-run it by itself, and its owner
+     *     chooses the run its link shows. It is set when the saved report is
+     *     created, or for one saved before API v1 recorded it, when that began,
+     *     and never changes: true for an author's or admin's, a team report, or a
+     *     copy of a saved report where it is true.
+     *     ``copied_from_user_report_id`` is the user-report association it was
+     *     copied from; null for one that isn't a copy, whose source was deleted, or
+     *     that was saved before API v1 recorded sources.
      */
     UserReportItem: {
       /**
@@ -5901,18 +7472,10 @@ export interface components {
        * @enum {string}
        */
       country_id: 'us' | 'uk';
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
+      /** User Id */
+      user_id: string | null;
       /** Report Id */
       report_id: string | null;
-      /**
-       * Current Run Id
-       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id; null when it names none (a report migrated from API v1 before its first run).
-       */
-      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id: number | null;
       /** Name */
@@ -5932,6 +7495,12 @@ export interface components {
       budget_window_years: number | null;
       /** Last Run At */
       last_run_at: string | null;
+      /** Current Run Id */
+      current_run_id: string | null;
+      /** Owner Chooses Run */
+      owner_chooses_run: boolean;
+      /** Copied From User Report Id */
+      copied_from_user_report_id: string | null;
       /**
        * Created At
        * Format: date-time
@@ -5998,17 +7567,14 @@ export interface components {
       last_run_at?: string | null;
       /** Report Id */
       report_id?: string | null;
-      /**
-       * Current Run Id
-       * @description The run of the report that the saved report shows, a report run of an economy report, or a budget window’s budget-window run: the same kind of ID as GET /v2/reports/{report_id} takes in run_id. A change of report_id clears it unless a run of the new report is sent with it. Only the saved report's owner may change it.
-       */
-      current_run_id?: string | null;
       /** Legacy Report Id */
       legacy_report_id?: number | null;
       /** User Policy Id */
       user_policy_id?: string | null;
       /** Baseline User Policy Id */
       baseline_user_policy_id?: string | null;
+      /** Current Run Id */
+      current_run_id?: string | null;
     };
     /**
      * UserSimulationCreateRequest
@@ -6262,6 +7828,33 @@ export interface components {
       code: string;
     };
     /**
+     * V2DynamicParametersErrorResponse
+     * @description A refused policy that sets parameters only a dynamic may hold.
+     *
+     *     ``dynamic_parameters`` names each of the model's assumptions the policy
+     *     sets, sorted: parameters under ``gov.simulation``, plus ``simulation`` in
+     *     the US and ``gov.dynamic`` in the UK. Send them as a dynamic through
+     *     ``POST /v2/dynamics``.
+     */
+    V2DynamicParametersErrorResponse: {
+      /**
+       * Status
+       * @default error
+       * @constant
+       */
+      status: 'error';
+      /** Message */
+      message: string;
+      /**
+       * Code
+       * @default dynamic_parameters
+       * @constant
+       */
+      code: 'dynamic_parameters';
+      /** Dynamic Parameters */
+      dynamic_parameters: string[];
+    };
+    /**
      * V2ErrorResponse
      * @description Strict error response shared by every API v2 resource.
      */
@@ -6302,94 +7895,6 @@ export interface components {
       missing_parameters: string[];
     };
     /**
-     * DynamicCreateRequest
-     * @description Native body containing immutable dynamic content only.
-     *
-     *     A dynamic holds the model's assumptions: parameters under
-     *     ``gov.simulation``, plus ``simulation`` in the US and ``gov.dynamic`` in
-     *     the UK. Any other parameter belongs in a policy (``POST /v2/policies``).
-     */
-    DynamicCreateRequest: {
-      /**
-       * Country Id
-       * @description Supported PolicyEngine country ID
-       * @enum {string}
-       */
-      country_id: 'us' | 'uk';
-      /**
-       * Tax Benefit Model Id
-       * Format: uuid
-       */
-      tax_benefit_model_id: string;
-      /**
-       * Parameter Values
-       * @description The model assumptions the dynamic sets, by catalog parameter ID: parameters under gov.simulation, plus simulation in the US and gov.dynamic in the UK. At least one: for none, send dynamic_id null.
-       */
-      parameter_values: components['schemas']['PolicyParameterValueInput'][];
-    };
-    /**
-     * DynamicDetailResponse
-     * @description Success response holding one dynamic.
-     */
-    DynamicDetailResponse: {
-      /**
-       * Status
-       * @default ok
-       * @constant
-       */
-      status: 'ok';
-      /** Message */
-      message?: null;
-      result: components['schemas']['DynamicDetailResult'];
-    };
-    /**
-     * DynamicDetailResult
-     * @description Result holding one dynamic in ``item``.
-     */
-    DynamicDetailResult: {
-      item: components['schemas']['DynamicItem'];
-    };
-    /**
-     * DynamicItem
-     * @description A stored dynamic: the model assumptions a simulation applies with its policy.
-     *
-     *     Dynamics are stored as policies are: immutable, bound to one catalog
-     *     version and deduplicated, so creating one with identical content returns
-     *     the existing dynamic and its ``id``. A dynamic has no name; a user's saved
-     *     dynamic names it.
-     */
-    DynamicItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /** Country Id */
-      country_id: string;
-      /**
-       * Tax Benefit Model Id
-       * Format: uuid
-       */
-      tax_benefit_model_id: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-      /** Parameter Values */
-      parameter_values: components['schemas']['PolicyParameterValueItem'][];
-      /**
-       * Missing Parameters
-       * @description The parameter paths this dynamic sets that the current tax-benefit model (the catalog of the running PolicyEngine.py version) no longer has, sorted; empty when it has them all. Null when that catalog is not published, so nothing could be checked. A dynamic with missing parameters cannot be run on the current model.
-       */
-      missing_parameters: string[] | null;
-    };
-    /**
      * V2PolicyParametersErrorResponse
      * @description A refused dynamic that sets parameters belonging in a policy.
      *
@@ -6415,215 +7920,6 @@ export interface components {
       policy_parameters: string[];
     };
     /**
-     * UserDynamicCreateRequest
-     * @description Saved-dynamic fields; the owner is taken from the request credential.
-     */
-    UserDynamicCreateRequest: {
-      /**
-       * Country Id
-       * @description Supported PolicyEngine country ID
-       * @enum {string}
-       */
-      country_id: 'us' | 'uk';
-      /**
-       * Dynamic Id
-       * Format: uuid
-       * @description Exact resource UUID
-       */
-      dynamic_id: string;
-      /** Name */
-      name?: string | null;
-      /** Description */
-      description?: string | null;
-    };
-    /**
-     * UserDynamicDetailResponse
-     * @description Success response holding one saved dynamic.
-     */
-    UserDynamicDetailResponse: {
-      /**
-       * Status
-       * @default ok
-       * @constant
-       */
-      status: 'ok';
-      /** Message */
-      message?: null;
-      result: components['schemas']['UserDynamicDetailResult'];
-    };
-    /**
-     * UserDynamicDetailResult
-     * @description Result holding one saved dynamic in ``item``.
-     */
-    UserDynamicDetailResult: {
-      item: components['schemas']['UserDynamicItem'];
-    };
-    /**
-     * UserDynamicItem
-     * @description A dynamic saved by a v2 user, with the user's name and description for it.
-     *
-     *     Unlike dynamics, saved dynamics can be renamed, repointed or deleted.
-     */
-    UserDynamicItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Country Id
-       * @description Supported PolicyEngine country ID
-       * @enum {string}
-       */
-      country_id: 'us' | 'uk';
-      /**
-       * User Id
-       * Format: uuid
-       */
-      user_id: string;
-      /**
-       * Dynamic Id
-       * Format: uuid
-       */
-      dynamic_id: string;
-      /** Name */
-      name: string | null;
-      /** Description */
-      description: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /**
-     * UserDynamicPageResponse
-     * @description Success response holding one page of saved dynamics.
-     */
-    UserDynamicPageResponse: {
-      /**
-       * Status
-       * @default ok
-       * @constant
-       */
-      status: 'ok';
-      /** Message */
-      message?: null;
-      result: components['schemas']['UserDynamicPageResult'];
-    };
-    /**
-     * UserDynamicPageResult
-     * @description One page of saved dynamics, oldest first.
-     *
-     *     ``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask
-     *     for the next page with ``offset + limit``.
-     */
-    UserDynamicPageResult: {
-      /** Items */
-      items: components['schemas']['UserDynamicItem'][];
-      /** Offset */
-      offset: number;
-      /** Limit */
-      limit: number;
-      /** Has More */
-      has_more: boolean;
-    };
-    /**
-     * UserDynamicPatchRequest
-     * @description Explicitly supplied fields to rename or repoint a saved dynamic.
-     */
-    UserDynamicPatchRequest: {
-      /** Dynamic Id */
-      dynamic_id?: string | null;
-      /** Name */
-      name?: string | null;
-      /** Description */
-      description?: string | null;
-    };
-    /**
-     * ReportGrowthSettingsItem
-     * @description How one indexed change in the report's reform grows, under app v3's names.
-     *
-     *     ``path`` is the parameter path. ``growth`` is ``current_law`` or an
-     *     index's parameter path, which moves the value set from one year on in
-     *     later years. ``growth_start`` is the first year it moves, ``growth_base``
-     *     the year the index is measured from, and ``growth_round_to`` and
-     *     ``growth_round`` how grown values round; each is present only when set.
-     */
-    ReportGrowthSettingsItem: {
-      /** Path */
-      path: string;
-      /** Growth */
-      growth: string;
-      /** Growth Start */
-      growth_start?: number | null;
-      /** Growth Base */
-      growth_base?: number | null;
-      /** Growth Round To */
-      growth_round_to?: number | null;
-      /** Growth Round */
-      growth_round?: string | null;
-    };
-    /**
-     * InlineHouseholdCalculationRequest
-     * @description A household given in the request, to calculate for one year.
-     *
-     *     ``household`` is the situation ``/calculate`` takes, without axes: its
-     *     people and groups by plural (``people``, ``households``, ``tax_units``
-     *     and so on), each record keyed by a name, with the groups' ``members``
-     *     and one plain value per variable, such as ``"age": 40``, which is
-     *     ``year``'s value; ``null`` asks for a value to be calculated. A variable
-     *     may instead give values by month of ``year``, keyed ``YYYY-MM`` (such as
-     *     ``{"2026-01": 4000}``), which are calculated as given; a value given by
-     *     any other period is refused. ``policy`` gives each parameter's values by
-     *     period, as ``/calculate``'s policy does; without it the household is
-     *     calculated under current law. Each group in ``axes`` varies its inputs
-     *     in ``year`` across ``count`` points; several groups form a grid of at
-     *     most 10,000 points. ``add_missing_variables``, ``variables`` and ``spm``
-     *     are as for a stored household. Neither the household nor the policy is stored, and
-     *     the calculation is answered with no household or policy ID. Each
-     *     submission starts a new calculation.
-     */
-    InlineHouseholdCalculationRequest: {
-      /** Axes */
-      axes?: components['schemas']['HouseholdCalculationAxis'][][] | null;
-      /**
-       * Add Missing Variables
-       * @default false
-       */
-      add_missing_variables: boolean;
-      /** Variables */
-      variables?: string[] | null;
-      /** Spm */
-      spm?: components['schemas']['SPMSelection'];
-      /**
-       * Country Id
-       * @description Supported PolicyEngine country ID
-       * @enum {string}
-       */
-      country_id: 'us' | 'uk';
-      /**
-       * Year
-       * @description The calculation's year: the year of every plain value in household, of axes without a period, and of the variables add_missing_variables adds
-       */
-      year: number;
-      /** Household */
-      household: {
-        [key: string]: components['schemas']['JsonValue'];
-      };
-      /** Policy */
-      policy?: {
-        [key: string]: {
-          [key: string]: components['schemas']['JsonValue'];
-        };
-      } | null;
-    };
-    /**
      * V2UnknownVariablesErrorResponse
      * @description A refused calculation listing variables the catalog lacks.
      *
@@ -6647,159 +7943,6 @@ export interface components {
       code: 'unknown_variables';
       /** Unknown Variables */
       unknown_variables: string[];
-    };
-    /**
-     * CalculatedVariablesItem
-     * @description The variables each side's simulation run calculates, sorted.
-     *
-     *     A side is null when its run calculates every variable: one created before
-     *     a household report could list variables, or by a request that listed
-     *     none. ``reform`` is also null for a report of the baseline alone. A view
-     *     that reads a variable a side doesn't list asks for it as an extra
-     *     calculation of the run
-     *     (``POST /v2/reports/{report_id}/runs/{run_id}/household-calculations``).
-     */
-    CalculatedVariablesItem: {
-      /** Baseline */
-      baseline: string[] | null;
-      /** Reform */
-      reform: string[] | null;
-    };
-    /**
-     * HouseholdRunCalculationItem
-     * @description One extra calculation of a side of a household report's run.
-     *
-     *     It calculates ``variables`` (sorted, distinct names) for the side's
-     *     stored household, policy, dynamic and year, on its run's versions:
-     *     for the household as entered when ``axes`` is null, or varied along
-     *     ``axes``, as ``/v2/household-calculations`` takes them. Read it again
-     *     until ``status`` is ``succeeded`` or ``failed``. ``result`` is the
-     *     calculated household once it has succeeded, with one value per period
-     *     for each listed variable, or one list per period when varied along
-     *     axes, and null otherwise; ``error_message`` says why it failed, as
-     *     ``code: message``, and is null otherwise. ``completed_at`` is null until
-     *     it has finished.
-     */
-    HouseholdRunCalculationItem: {
-      /**
-       * Id
-       * Format: uuid
-       */
-      id: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'pending' | 'running' | 'succeeded' | 'failed';
-      /** Variables */
-      variables: string[];
-      /** Axes */
-      axes:
-        | {
-            [key: string]: components['schemas']['JsonValue'];
-          }[][]
-        | null;
-      result: components['schemas']['HouseholdCalculationOutputItem'] | null;
-      /** Error Message */
-      error_message: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /** Completed At */
-      completed_at: string | null;
-    };
-    /**
-     * HouseholdRunCalculationResponse
-     * @description Success response holding one extra calculation.
-     */
-    HouseholdRunCalculationResponse: {
-      /**
-       * Status
-       * @default ok
-       * @constant
-       */
-      status: 'ok';
-      /** Message */
-      message?: null;
-      result: components['schemas']['HouseholdRunCalculationResult'];
-    };
-    /**
-     * HouseholdRunCalculationResult
-     * @description Result holding one extra calculation in ``item``.
-     */
-    HouseholdRunCalculationResult: {
-      item: components['schemas']['HouseholdRunCalculationItem'];
-    };
-    /**
-     * HouseholdRunCalculationsCreatedResponse
-     * @description Success response holding each side's extra calculation.
-     */
-    HouseholdRunCalculationsCreatedResponse: {
-      /**
-       * Status
-       * @default ok
-       * @constant
-       */
-      status: 'ok';
-      /** Message */
-      message?: null;
-      result: components['schemas']['HouseholdRunCalculationsCreatedResult'];
-    };
-    /**
-     * HouseholdRunCalculationsCreatedResult
-     * @description Each side's extra calculation of a household report's run.
-     *
-     *     ``reform`` is null for a report of the baseline alone. A report comparing
-     *     a policy with itself names one calculation on both sides.
-     */
-    HouseholdRunCalculationsCreatedResult: {
-      baseline: components['schemas']['HouseholdRunCalculationItem'];
-      reform: components['schemas']['HouseholdRunCalculationItem'] | null;
-    };
-    /**
-     * HouseholdRunCalculationsRequest
-     * @description The variables to calculate on each side of a household report's run.
-     *
-     *     ``variables`` lists 1 to 10,000 distinct names of 1 to 255 characters,
-     *     each a variable of the running catalog version. ``axes`` varies the
-     *     stored household's inputs across points, as ``/v2/household-calculations``
-     *     takes axes for a stored household: the axes of one group vary together,
-     *     so they share one point count, and the groups form a grid of at most
-     *     10,000 points. Without ``axes``, or with null, the household is
-     *     calculated as stored. No other field is accepted.
-     */
-    HouseholdRunCalculationsRequest: {
-      /** Variables */
-      variables: string[];
-      /** Axes */
-      axes?: components['schemas']['HouseholdCalculationAxis'][][] | null;
-    };
-    /**
-     * HouseholdRunCalculationsUnreadableResponse
-     * @description The 502 answer when the calculations exist but can't be read back.
-     *
-     *     The caller reads each with ``GET
-     *     /v2/household-run-calculations/{id}`` rather than requesting them again.
-     *     ``reform_calculation_id`` is null for a report of the baseline alone.
-     */
-    HouseholdRunCalculationsUnreadableResponse: {
-      /**
-       * Status
-       * @default error
-       * @constant
-       */
-      status: 'error';
-      /** Message */
-      message: string;
-      /**
-       * Baseline Calculation Id
-       * Format: uuid
-       */
-      baseline_calculation_id: string;
-      /** Reform Calculation Id */
-      reform_calculation_id: string | null;
     };
   };
   responses: never;
@@ -8609,7 +9752,7 @@ export interface operations {
           'application/json': components['schemas']['UserReportDetailResponse'];
         };
       };
-      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. */
+      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. */
       400: {
         headers: {
           [name: string]: unknown;
@@ -8929,7 +10072,618 @@ export interface operations {
           'application/json': components['schemas']['UserReportDetailResponse'];
         };
       };
-      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. */
+      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. Or a policy, dynamic or household the household report a link moves to names is not stored, and nothing was changed. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-report association has household links (/v2/user-reports/{user_report_id}/households) and the update names a report that isn't an economy report or a budget window calculating every linked year, or leaves it naming only an API v1 report; or the association or its links changed while the household reports its links move to were created. Nothing was changed. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2UnknownVariablesErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service failed, or its answer was lost or can't be read, while it created the household report a link moves to; or it created that household report, which can't be read back: the answer gives its report_id and run_id. Nothing was changed. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2ErrorResponse']
+            | components['schemas']['CreatedReportUnreadableResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. Or the simulation service or the v2 database is unavailable while the household report a link moves to is created, and nothing was changed. When the service created that household report and then failed its run, or the request for its run could not be recorded, the answer names the report (and run). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2ErrorResponse']
+            | components['schemas']['UnavailableAfterReportCreatedResponse']
+            | components['schemas']['ReportRunNotRecordedResponse'];
+        };
+      };
+    };
+  };
+  get_shared_report_v2_shared_reports__association_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SharedUserReportDetailResponse'];
+        };
+      };
+      /** @description No saved report has this ID in this country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The ID or the query does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  create_team_report_v2_team_reports_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserReportCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserReportDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No server credential, or one that is not valid. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The caller is not a server whose token carries the team_reports:write permission. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No team report this server created has this ID in this country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_team_report_v2_team_reports__association_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserReportDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No server credential, or one that is not valid. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The caller is not a server whose token carries the team_reports:write permission. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No team report this server created has this ID in this country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  delete_team_report_v2_team_reports__association_id__delete: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No server credential, or one that is not valid. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The caller is not a server whose token carries the team_reports:write permission. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No team report this server created has this ID in this country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  patch_team_report_v2_team_reports__association_id__patch: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserReportPatchRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserReportDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No server credential, or one that is not valid. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The caller is not a server whose token carries the team_reports:write permission. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No team report this server created has this ID in this country. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  list_user_report_households_v2_user_reports__user_report_id__households_get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        user_report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserReportHouseholdListResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
       400: {
         headers: {
           [name: string]: unknown;
@@ -9012,7 +10766,358 @@ export interface operations {
       };
     };
   };
-  get_shared_report_v2_shared_reports__association_id__get: {
+  create_user_report_household_v2_user_reports__user_report_id__households_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        user_report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserReportHouseholdCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description The user-household association was already linked for this year; the stored link is answered and nothing is created. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserReportHouseholdDetailResponse'];
+        };
+      };
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserReportHouseholdDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The principal has no user-report association with this ID in the country, or a policy, dynamic or household the household report names is not stored. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The user-report association names no economy report or budget window, or only an API v1 report; the user-household association names only an API v1 household; the year is not the economy report's or one of the budget window's; the household is of another year, can be copied into the link's year, and copy_into_year is not true (the message names both years); or either association was changed to name another record while the household report was created, and nothing was linked. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 1 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema; the principal has no user-household association with this ID in the country; the household can't be copied into the year (inputs for more than one year, or a value set by a period other than a year or ETERNITY), whether or not copy_into_year is sent, or the households service refuses the copy (the message says why); the household report lists variables the running catalog version does not have (code unknown_variables); or the simulation service can't run the household report. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2UnknownVariablesErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service failed, or its answer was lost or can't be read; or it created the household report, which can't be read back: the answer gives its report_id and run_id, and nothing was linked. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2ErrorResponse']
+            | components['schemas']['CreatedReportUnreadableResponse'];
+        };
+      };
+      /** @description The simulation service or the v2 database is unavailable, and nothing was linked. When the service created the household report and then failed its run, or the request for its run could not be recorded, the answer names the report (and run). */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2ErrorResponse']
+            | components['schemas']['UnavailableAfterReportCreatedResponse']
+            | components['schemas']['ReportRunNotRecordedResponse'];
+        };
+      };
+    };
+  };
+  delete_user_report_household_v2_user_reports__user_report_id__households__link_id__delete: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        user_report_id: string;
+        link_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The principal has no user-report association with this ID in the country, or the association has no link with this ID. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  patch_user_report_household_v2_user_reports__user_report_id__households__link_id__patch: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        user_report_id: string;
+        link_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserReportHouseholdPatchRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserReportHouseholdDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The principal has no user-report association with this ID in the country, or the association has no link with this ID. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description current_run_id is not a run of the link's household report. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_publication_v2_user_reports__association_id__publication_get: {
     parameters: {
       query: {
         /** @description Supported PolicyEngine country ID */
@@ -9032,11 +11137,631 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['SharedUserReportDetailResponse'];
+          'application/json': components['schemas']['PublicationDetailResponse'];
         };
       };
-      /** @description No saved report has this ID in this country. */
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The saved report does not exist, belongs to another user, or is not published. */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The ID, the query or the body does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  publish_report_v2_user_reports__association_id__publication_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PublicationCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicationDetailResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Publishing, editing and moving a published report need an author or admin; machine (client-credentials) principals are not permitted. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The saved report does not exist or belongs to another user, or the run is not one of its report's runs. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The saved report is published already, names only a v1 report output or has no name; the run has not succeeded; or another published report has the slug, or had it before. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 16 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The ID, the query or the body does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  withdraw_publication_v2_user_reports__association_id__publication_delete: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The saved report does not exist, belongs to another user, or is not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The ID, the query or the body does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  update_publication_v2_user_reports__association_id__publication_patch: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PublicationPatchRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicationDetailResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Publishing, editing and moving a published report need an author or admin; machine (client-credentials) principals are not permitted. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The saved report does not exist, belongs to another user, or is not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Another published report has the slug, or had it before. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 16 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The ID, the query or the body does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  add_publication_version_v2_user_reports__association_id__publication_versions_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PublicationVersionRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicationDetailResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Publishing, editing and moving a published report need an author or admin; machine (client-credentials) principals are not permitted. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The saved report does not exist, belongs to another user or is not published, or the run is not one of its report's runs. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The run has not succeeded, or the page has shown it already. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 16 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The ID, the query or the body does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  list_published_reports_v2_published_reports_get: {
+    parameters: {
+      query: {
+        /** @description Zero-based result offset */
+        offset?: number;
+        /** @description Maximum number of returned resources */
+        limit?: number;
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        /** @description Lists only the published report that has, or had, this slug, the last part of its address; none when there isn't one in the country. The card's own slug is its current one. */
+        slug?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublishedReportPageResponse'];
+        };
+      };
+      /** @description The query does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The published reports could not be listed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description V2 report storage is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_published_report_v2_published_reports__user_report_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        /** @description The run of the published report's version to read: its newest version's, or an earlier one's while its author shows past versions. Without it, the newest. */
+        run_id?: string | null;
+      };
+      header?: never;
+      path: {
+        user_report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublishedReportDetailResponse'];
+        };
+      };
+      /** @description No published report has this ID in this country, or it has no version with the run run_id that readers may open. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The ID or the query does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The report's stored result cannot be read. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description V2 report storage is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  put_publication_image_v2_user_reports__association_id__publication_image_put: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'image/png': string;
+        'image/jpeg': string;
+        'image/webp': string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PublicationImageDetailResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Changing a card image needs an author or admin; machine (client-credentials) principals are not permitted. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The saved report does not exist, belongs to another user, or is not published. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The image is larger than 1 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The body is not a PNG, JPEG or WebP image, or the Content-Type does not name its type. */
+      415: {
         headers: {
           [name: string]: unknown;
         };
@@ -9063,6 +11788,182 @@ export interface operations {
         };
       };
       /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  remove_publication_image_v2_user_reports__association_id__publication_image_delete: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Changing a card image needs an author or admin; machine (client-credentials) principals are not permitted. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The saved report does not exist, belongs to another user or is not published, or the page has no card image. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body is larger than 1 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The ID or the query does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_published_report_image_v2_published_reports__user_report_id__image_get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        user_report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The card image, as its author uploaded it. */
+      200: {
+        headers: {
+          /** @description The image's SHA-256 in lower-case hexadecimal, quoted. */
+          ETag?: string;
+          /** @description public, max-age=300. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by the encoding a reader accepts. */
+          Vary?: string;
+          /** @description nosniff: a browser never takes the image for another type. */
+          'X-Content-Type-Options'?: string;
+          /** @description default-src 'none'; sandbox: an image opened directly loads and runs nothing. */
+          'Content-Security-Policy'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'image/png': string;
+          'image/jpeg': string;
+          'image/webp': string;
+        };
+      };
+      /** @description Not modified: If-None-Match names the current ETag. No body is sent. */
+      304: {
+        headers: {
+          /** @description The image's SHA-256 in lower-case hexadecimal, quoted. */
+          ETag?: string;
+          /** @description public, max-age=300. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by the encoding a reader accepts. */
+          Vary?: string;
+          /** @description nosniff: a browser never takes the image for another type. */
+          'X-Content-Type-Options'?: string;
+          /** @description default-src 'none'; sandbox: an image opened directly loads and runs nothing. */
+          'Content-Security-Policy'?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No published report has this ID in this country, or it has no card image. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The ID or the query does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The card image read failed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description V2 report storage is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -10092,7 +12993,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The record does not exist or belongs to another user. */
+      /** @description The record does not exist or belongs to another user. Or a policy, dynamic or household the household report a link moves to names is not stored, and nothing was changed. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -10101,7 +13002,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-household association is linked to user-report associations (/v2/user-reports/{user_report_id}/households) and the update leaves it naming only an API v1 household; or the association, its links or their user-report associations changed while the household reports its links move to were created. Nothing was changed. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -10119,13 +13020,15 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. Or the household can't be copied into a link's year (inputs for more than one year, or a value set by a period other than a year or ETERNITY), or the households service refuses the copy (the message says why). Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
+          'application/json':
+            | components['schemas']['V2UnknownVariablesErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
         };
       };
       /** @description The operation could not be completed. */
@@ -10137,13 +13040,27 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description User authentication or persistence is unavailable. */
+      /** @description The simulation service failed, or its answer was lost or can't be read, while it created the household report a link moves to; or it created that household report, which can't be read back: the answer gives its report_id and run_id. Nothing was changed. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2ErrorResponse']
+            | components['schemas']['CreatedReportUnreadableResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. Or the simulation service or the v2 database is unavailable while the household report a link moves to is created, and nothing was changed. When the service created that household report and then failed its run, or the request for its run could not be recorded, the answer names the report (and run). */
       503: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
+          'application/json':
+            | components['schemas']['V2ErrorResponse']
+            | components['schemas']['UnavailableAfterReportCreatedResponse']
+            | components['schemas']['ReportRunNotRecordedResponse'];
         };
       };
     };
@@ -10686,6 +13603,543 @@ export interface operations {
       };
     };
   };
+  get_user_dynamics_v2_user_dynamics_get: {
+    parameters: {
+      query: {
+        /** @description Zero-based result offset */
+        offset?: number;
+        /** @description Maximum number of returned resources */
+        limit?: number;
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        dynamic_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserDynamicPageResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  create_user_dynamic_v2_user_dynamics_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserDynamicCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserDynamicDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_user_dynamic_v2_user_dynamics__association_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserDynamicDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  delete_user_dynamic_route_v2_user_dynamics__association_id__delete: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  patch_user_dynamic_route_v2_user_dynamics__association_id__patch: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        association_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UserDynamicPatchRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['UserDynamicDetailResponse'];
+        };
+      };
+      /** @description The supplied references or countries contradict each other. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The record does not exist or belongs to another user. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 256 KiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description User authentication or persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
   get_households_v2_households_get: {
     parameters: {
       query: {
@@ -11027,7 +14481,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description No job of the submission will run: the simulation service cannot be reached, or the Public API has no URL or credentials for it; it refuses a household, policy or catalog version the Public API has already checked (400); its authentication, routing, body-size or rate limits refuse the request; it answers its own 503, naming its code, because it is not configured, cannot read its manifest or database, or Modal refused the call; or it refuses in a shape the Public API cannot read. Or v2 storage is unavailable. Of the simulation service's answers, the message gives the reason only for a 400, otherwise only its status and code. */
+      /** @description No job of the submission will run: the simulation service cannot be reached, or API v1 has no URL or credentials for it; it refuses a household or policy API v1 has already checked, or has no worker, household function or catalog version for the PolicyEngine.py version API v1 is deployed with (400); its authentication, routing, body-size or rate limits refuse the request; it answers its own 503, naming its code, because it is not configured, cannot read its manifest or database, or Modal refused the call; or it refuses in a shape API v1 cannot read. Or v2 storage is unavailable. Of the simulation service's answers, the message gives the reason only for a 400, otherwise only its status and code. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -11086,6 +14540,155 @@ export interface operations {
         };
       };
       /** @description The simulation service or v2 storage is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  create_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        report_id: string;
+        run_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['HouseholdRunCalculationsRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HouseholdRunCalculationsCreatedResponse'];
+        };
+      };
+      /** @description No report has this ID in this country, or the report has no run of that ID. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The run failed, or the simulation service will not calculate it now: the run calculated on other versions than API v1 is deployed with (report_run_not_current), or the stored report lacks a row its runs calculate on (rerun_not_supported). Run the report again, then request the calculations of its new run. Nothing was started. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request body exceeds 1 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema (such as an empty list of variables, one naming a variable twice, or axes of one group with different point counts); the report is not a household report; the country has no household calculations; the list names variables the running catalog version does not have (code unknown_variables, which names them); or the simulation service cannot calculate the stored household or policies, with its code and reason. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2UnknownVariablesErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The simulation service may have created the calculations, but its answer does not say so: its answer was lost, a proxy answered in its place, it failed (500), or it answered in a shape or status API v1 does not expect. Request the same calculations again: an identical request finds those it created. Or it created them, but they cannot be read back: the answer names each, to read with GET /v2/household-run-calculations/{id}. */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2ErrorResponse']
+            | components['schemas']['HouseholdRunCalculationsUnreadableResponse'];
+        };
+      };
+      /** @description The simulation service is not configured or unavailable, and started nothing; or the v2 database is not configured or cannot be read. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_household_run_calculation_v2_household_run_calculations__calculation_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        calculation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HouseholdRunCalculationResponse'];
+        };
+      };
+      /** @description No extra calculation of that ID is of one of the country's household runs. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A succeeded calculation's stored result cannot be read, or the read failed unexpectedly. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The v2 database is not configured or cannot be read. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -11158,13 +14761,15 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the policy schema. */
+      /** @description The request does not match the policy schema, or the policy sets parameters only a dynamic may hold (code dynamic_parameters, naming them). */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
+          'application/json':
+            | components['schemas']['V2DynamicParametersErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
         };
       };
       /** @description Stored policy integrity validation failed. */
@@ -11258,13 +14863,15 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the policy schema. */
+      /** @description The request does not match the policy schema, or the policy sets parameters only a dynamic may hold (code dynamic_parameters, naming them). */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
+          'application/json':
+            | components['schemas']['V2DynamicParametersErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
         };
       };
       /** @description Stored policy integrity validation failed. */
@@ -11346,13 +14953,15 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the policy schema. */
+      /** @description The request does not match the policy schema, or the policy sets parameters only a dynamic may hold (code dynamic_parameters, naming them). */
       422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
+          'application/json':
+            | components['schemas']['V2DynamicParametersErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
         };
       };
       /** @description Stored policy integrity validation failed. */
@@ -11365,6 +14974,198 @@ export interface operations {
         };
       };
       /** @description Supabase policy persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  create_dynamic_v2_dynamics_post: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        policyengine_version?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DynamicCreateRequest'];
+      };
+    };
+    responses: {
+      /** @description Equivalent immutable content already exists. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DynamicDetailResponse'];
+        };
+      };
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DynamicDetailResponse'];
+        };
+      };
+      /** @description The dynamic content or country selection is invalid. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The selected dynamic or catalog does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Immutable dynamic identity conflicts with stored state. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dynamic request body exceeds 1 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the dynamic schema (a dynamic sets at least one value), or the dynamic sets parameters that belong in a policy (code policy_parameters, naming them). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2PolicyParametersErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Stored dynamic integrity validation failed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Supabase dynamic persistence is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_dynamic_v2_dynamics__dynamic_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+      };
+      header?: never;
+      path: {
+        dynamic_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DynamicDetailResponse'];
+        };
+      };
+      /** @description The dynamic content or country selection is invalid. */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The selected dynamic or catalog does not exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Immutable dynamic identity conflicts with stored state. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dynamic request body exceeds 1 MiB. */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the dynamic schema (a dynamic sets at least one value), or the dynamic sets parameters that belong in a policy (code policy_parameters, naming them). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2PolicyParametersErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Stored dynamic integrity validation failed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description Supabase dynamic persistence is unavailable. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -11552,7 +15353,7 @@ export interface operations {
             | components['schemas']['CreatedReportUnreadableResponse'];
         };
       };
-      /** @description The simulation service created nothing: it cannot be reached or is not configured; it answered a readable 503 naming no record, and the message gives its status and code; it answered a 400 for anything but a missing region, dynamic or region dataset (such as a catalog version missing while a release deploys), and the message gives its code and reason; it answered 400 or 422 in a shape the Public API cannot read; or it answered 401, 403, 404, 405, 413 or 429, which are sent before its route runs. Or the v2 database, or the catalog the policies are checked against, cannot be read. Or the service created the report, then Modal refused the run's call and the service failed the run: its 503 named the report, with its status and code, and the answer gives its report_id. Or the simulation service started the run, but the user's request for it could not be recorded: the answer gives its report_id and run_id, to read with GET /v2/reports/{report_id}?run_id={run_id}. */
+      /** @description The simulation service created nothing: it cannot be reached or is not configured; it answered a readable 503 naming no record, and the message gives its status and code; it answered a 400 for anything but a missing region, dynamic or region dataset (such as no worker for the PolicyEngine.py version API v1 is deployed with), and the message gives its code and reason; it answered 400 or 422 in a shape API v1 cannot read; or it answered 401, 403, 404, 405, 413 or 429, which are sent before its route runs. Or the v2 database, or the catalog the policies are checked against, cannot be read. Or the service created the report, then Modal refused the run's call and the service failed the run: its 503 named the report, with its status and code, and the answer gives its report_id. Or the simulation service started the run, but the user's request for it could not be recorded: the answer gives its report_id and run_id, to read with GET /v2/reports/{report_id}?run_id={run_id}. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -11814,7 +15615,7 @@ export interface operations {
             | components['schemas']['RerunReportUnreadableResponse'];
         };
       };
-      /** @description The simulation service started nothing that runs: it cannot be reached or is not configured; it answered a readable 503, and the message gives its status and code, and names the new run it failed when Modal refused the run's call; it answered a 400 about its own state rather than a row the report names (such as a catalog version missing while a release deploys), and the message gives its code and reason; it answered 400, 409 or 422 in a shape the Public API cannot read; or it answered 401, 403, 404, 405, 413 or 429, which it sends before writing anything. Or the v2 database, or the catalog the policies are checked against, cannot be read. Or the simulation service started the run, but the user's request for it could not be recorded: the answer gives its report_id and run_id, to read with GET /v2/reports/{report_id}?run_id={run_id}. */
+      /** @description The simulation service started nothing that runs: it cannot be reached or is not configured; it answered a readable 503, and the message gives its status and code, and names the new run it failed when Modal refused the run's call; it answered a 400 about its own state rather than a row the report names (such as no worker for the PolicyEngine.py version API v1 is deployed with), and the message gives its code and reason; it answered 400, 409 or 422 in a shape API v1 cannot read; or it answered 401, 403, 404, 405, 413 or 429, which it sends before writing anything. Or the v2 database, or the catalog the policies are checked against, cannot be read. Or the simulation service started the run, but the user's request for it could not be recorded: the answer gives its report_id and run_id, to read with GET /v2/reports/{report_id}?run_id={run_id}. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -11861,7 +15662,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The policy the simulation names is not stored in the country. */
+      /** @description The policy or dynamic the simulation names is not stored in the country. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -11879,7 +15680,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema; the country has no economy calculations; the policy sets parameters the running catalog version does not have (code missing_parameters, which names them); or the simulation service cannot run the simulation: its 422, or its 400 for a region, dataset or dynamic it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. */
+      /** @description The request does not match the schema; the country has no economy calculations; the policy or dynamic sets parameters the running catalog version does not have (code missing_parameters, which names them; the policy is checked first); or the simulation service cannot run the simulation: its 422, or its 400 for a region or dataset it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -11910,7 +15711,7 @@ export interface operations {
             | components['schemas']['CreatedSimulationUnreadableResponse'];
         };
       };
-      /** @description The simulation service created nothing: it cannot be reached or is not configured; it answered a readable 503 naming no record, and the message gives its status and code; it answered a 400 naming no region, dataset or dynamic of the caller's (such as a catalog version missing while a release deploys), and the message gives its code and reason; it answered 400 or 422 in a shape the Public API cannot read; or it answered 401, 403, 404, 405, 413 or 429, which are sent before its route runs. Or the v2 database, or the catalog the policy is checked against, cannot be read. Or the service created the simulation, then Modal refused the run's call and the service failed the run: its 503 named the simulation, with its status and code, and the answer gives its simulation_id. */
+      /** @description The simulation service created nothing: it cannot be reached or is not configured; it answered a readable 503 naming no record, and the message gives its status and code; it answered a 400 for anything but a missing region, dynamic or region dataset (such as no worker for the PolicyEngine.py version API v1 is deployed with), and the message gives its code and reason; it answered 400 or 422 in a shape API v1 cannot read; or it answered 401, 403, 404, 405, 413 or 429, which are sent before its route runs. Or the v2 database, or the catalog the policy is checked against, cannot be read. Or the service created the simulation, then Modal refused the run's call and the service failed the run: its 503 named the simulation, with its status and code, and the answer gives its simulation_id. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -12956,7 +16757,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The initialized v2 catalog is unavailable, or the catalog version has no parameter search file: only catalog format 2 versions that publication has published, or run with installed, since search files were added have one. The message then names the version. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version. */
+      /** @description The initialized v2 catalog is unavailable, or the catalog version has no parameter search file of the current format: only catalog format 2 versions that publication has published, or run with installed, since that format was added have one. The message then names the version. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version. */
       503: {
         headers: {
           [name: string]: unknown;
@@ -13182,6 +16983,475 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MetadataParameterValueDetailResponse'];
+        };
+      };
+      /** @description Not modified: If-None-Match names the current ETag. No body is sent. */
+      304: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The requested catalog resource is absent. A catalog version other than the running one that catalog publication pruned (it removed the version's current-law parameter values, parameter tree and parameter search file, which return when that PolicyEngine.py version is installed again) also returns 404, with Cache-Control: no-store and a message naming the country and version. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dormant v2 metadata resources support GET only. */
+      405: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The query parameters do not match the resource schema, for example an unknown parameter or a malformed PolicyEngine.py version. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The resource query failed internally. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The initialized v2 catalog is unavailable. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  list_dynamic_parameters_v2_dynamic_parameters_get: {
+    parameters: {
+      query: {
+        /** @description Zero-based result offset */
+        offset?: number;
+        /** @description Maximum number of returned resources */
+        limit?: number;
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        policyengine_version?: string | null;
+        /** @description Case-insensitive substring of the name, label or description */
+        search?: string | null;
+        /** @description Keep only these exact parameter paths; repeat the key */
+        name?: string[] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MetadataDynamicParameterPageResponse'];
+        };
+      };
+      /** @description Not modified: If-None-Match names the current ETag. No body is sent. */
+      304: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The requested catalog resource is absent. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dormant v2 metadata resources support GET only. */
+      405: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The query parameters do not match the resource schema, for example an unknown parameter or a malformed PolicyEngine.py version. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The resource query failed internally. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The initialized v2 catalog is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  list_dynamic_parameter_children_v2_dynamic_parameters_children_get: {
+    parameters: {
+      query: {
+        /** @description Zero-based result offset */
+        offset?: number;
+        /** @description Maximum number of returned resources */
+        limit?: number;
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        policyengine_version?: string | null;
+        /** @description Path of the node whose direct children are listed; empty for the top level. A bracket schedule's brackets are its children. */
+        parent_path?: string;
+        /** @description List only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those */
+        settable?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MetadataDynamicParameterChildPageResponse'];
+        };
+      };
+      /** @description Not modified: If-None-Match names the current ETag. No body is sent. */
+      304: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The requested catalog resource is absent. A catalog version other than the running one that catalog publication pruned (it removed the version's current-law parameter values, parameter tree and parameter search file, which return when that PolicyEngine.py version is installed again) also returns 404, with Cache-Control: no-store and a message naming the country and version. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dormant v2 metadata resources support GET only. */
+      405: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The query parameters do not match the resource schema, for example an unknown parameter or a malformed PolicyEngine.py version. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The resource query failed internally. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The initialized v2 catalog is unavailable. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_dynamic_parameter_v2_dynamic_parameters__parameter_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        policyengine_version?: string | null;
+      };
+      header?: never;
+      path: {
+        parameter_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MetadataDynamicParameterDetailResponse'];
+        };
+      };
+      /** @description Not modified: If-None-Match names the current ETag. No body is sent. */
+      304: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The requested catalog resource is absent. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dormant v2 metadata resources support GET only. */
+      405: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The query parameters do not match the resource schema, for example an unknown parameter or a malformed PolicyEngine.py version. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The resource query failed internally. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The initialized v2 catalog is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  list_dynamic_parameter_values_v2_dynamic_parameter_values_get: {
+    parameters: {
+      query: {
+        /** @description Zero-based result offset */
+        offset?: number;
+        /** @description Maximum number of returned resources */
+        limit?: number;
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        policyengine_version?: string | null;
+        parameter_id?: string | null;
+        /** @description Keep only these exact parameter paths' values; repeat the key */
+        parameter_name?: string[] | null;
+        /** @description Keep only the values in effect today (UTC) */
+        current?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MetadataDynamicParameterValuePageResponse'];
+        };
+      };
+      /** @description Not modified: If-None-Match names the current ETag. No body is sent. */
+      304: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The requested catalog resource is absent. A catalog version other than the running one that catalog publication pruned (it removed the version's current-law parameter values, parameter tree and parameter search file, which return when that PolicyEngine.py version is installed again) also returns 404, with Cache-Control: no-store and a message naming the country and version. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The dormant v2 metadata resources support GET only. */
+      405: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The query parameters do not match the resource schema, for example an unknown parameter or a malformed PolicyEngine.py version. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The resource query failed internally. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The initialized v2 catalog is unavailable. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_dynamic_parameter_value_v2_dynamic_parameter_values__value_id__get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        policyengine_version?: string | null;
+      };
+      header?: never;
+      path: {
+        value_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          /** @description Strong validator: a hash of the uncompressed response body, so a gzip-encoded response carries the same tag. */
+          ETag?: string;
+          /** @description public, with max-age 86400 when the request names policyengine_version and 300 otherwise; current parameter values expire at the next UTC midnight. */
+          'Cache-Control'?: string;
+          /** @description Origin, Accept-Encoding: caches keep responses apart by origin and by compression; a 304 carries the same value. */
+          Vary?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MetadataDynamicParameterValueDetailResponse'];
         };
       };
       /** @description Not modified: If-None-Match names the current ETag. No body is sent. */
@@ -14132,884 +18402,6 @@ export interface operations {
         };
       };
       /** @description The initialized v2 catalog is unavailable. If catalog pruning removed the data of the running PolicyEngine.py version, which a request without policyengine_version selects, it also returns 503, with Cache-Control: no-store and a message naming the country and version. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
-  create_dynamic_v2_dynamics_post: {
-    parameters: {
-      query: {
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-        policyengine_version?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['DynamicCreateRequest'];
-      };
-    };
-    responses: {
-      /** @description Equivalent immutable content already exists. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DynamicDetailResponse'];
-        };
-      };
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DynamicDetailResponse'];
-        };
-      };
-      /** @description The dynamic content or country selection is invalid. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The selected dynamic or catalog does not exist. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Immutable dynamic identity conflicts with stored state. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The dynamic request body exceeds 1 MiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the dynamic schema (a dynamic sets at least one value), or the dynamic sets parameters that belong in a policy (code policy_parameters, naming them). */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['V2PolicyParametersErrorResponse']
-            | components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Stored dynamic integrity validation failed. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Supabase dynamic persistence is unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
-  get_dynamic_v2_dynamics__dynamic_id__get: {
-    parameters: {
-      query: {
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-      };
-      header?: never;
-      path: {
-        dynamic_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['DynamicDetailResponse'];
-        };
-      };
-      /** @description The dynamic content or country selection is invalid. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The selected dynamic or catalog does not exist. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Immutable dynamic identity conflicts with stored state. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The dynamic request body exceeds 1 MiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the dynamic schema (a dynamic sets at least one value), or the dynamic sets parameters that belong in a policy (code policy_parameters, naming them). */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['V2PolicyParametersErrorResponse']
-            | components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Stored dynamic integrity validation failed. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Supabase dynamic persistence is unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
-  get_user_dynamics_v2_user_dynamics_get: {
-    parameters: {
-      query: {
-        /** @description Zero-based result offset */
-        offset?: number;
-        /** @description Maximum number of returned resources */
-        limit?: number;
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-        dynamic_id?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserDynamicPageResponse'];
-        };
-      };
-      /** @description The supplied references or countries contradict each other. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The record does not exist or belongs to another user. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request body exceeds 256 KiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The operation could not be completed. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description User authentication or persistence is unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
-  create_user_dynamic_v2_user_dynamics_post: {
-    parameters: {
-      query: {
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UserDynamicCreateRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserDynamicDetailResponse'];
-        };
-      };
-      /** @description The supplied references or countries contradict each other. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The record does not exist or belongs to another user. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request body exceeds 256 KiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The operation could not be completed. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description User authentication or persistence is unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
-  get_user_dynamic_v2_user_dynamics__association_id__get: {
-    parameters: {
-      query: {
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-      };
-      header?: never;
-      path: {
-        association_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserDynamicDetailResponse'];
-        };
-      };
-      /** @description The supplied references or countries contradict each other. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The record does not exist or belongs to another user. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request body exceeds 256 KiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The operation could not be completed. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description User authentication or persistence is unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
-  delete_user_dynamic_route_v2_user_dynamics__association_id__delete: {
-    parameters: {
-      query: {
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-      };
-      header?: never;
-      path: {
-        association_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description The supplied references or countries contradict each other. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The record does not exist or belongs to another user. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request body exceeds 256 KiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The operation could not be completed. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description User authentication or persistence is unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
-  patch_user_dynamic_route_v2_user_dynamics__association_id__patch: {
-    parameters: {
-      query: {
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-      };
-      header?: never;
-      path: {
-        association_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['UserDynamicPatchRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['UserDynamicDetailResponse'];
-        };
-      };
-      /** @description The supplied references or countries contradict each other. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description A valid bearer access token, or a canonical UUID in the PolicyEngine-Unauthenticated-User header, is required; that UUID may not name a signed-in account. The response carries WWW-Authenticate: Bearer. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Machine (client-credentials) principals are not permitted, and unauthenticated users cannot edit account details. */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The record does not exist or belongs to another user. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request body exceeds 256 KiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The operation could not be completed. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description User authentication or persistence is unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
-  create_household_run_calculations_v2_reports__report_id__runs__run_id__household_calculations_post: {
-    parameters: {
-      query: {
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-      };
-      header?: never;
-      path: {
-        report_id: string;
-        run_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['HouseholdRunCalculationsRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HouseholdRunCalculationsCreatedResponse'];
-        };
-      };
-      /** @description No report has this ID in this country, or the report has no run of that ID. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The run failed, or the simulation service will not calculate it now: the run calculated on other versions than its default worker's (report_run_not_current), or the stored report lacks a row its runs calculate on (rerun_not_supported). Run the report again, then request the calculations of its new run. Nothing was started. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request body exceeds 1 MiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the schema (such as an empty list of variables, one naming a variable twice, or axes of one group with different point counts); the report is not a household report; the country has no household calculations; the list names variables the running catalog version does not have (code unknown_variables, which names them); or the simulation service cannot calculate the stored household or policies, with its code and reason. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['V2UnknownVariablesErrorResponse']
-            | components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The simulation service may have created the calculations, but its answer does not say so: its answer was lost, a proxy answered in its place, it failed (500), or it answered in a shape or status API v1 does not expect. Request the same calculations again: an identical request finds those it created. Or it created them, but they cannot be read back: the answer names each, to read with GET /v2/household-run-calculations/{id}. */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json':
-            | components['schemas']['V2ErrorResponse']
-            | components['schemas']['HouseholdRunCalculationsUnreadableResponse'];
-        };
-      };
-      /** @description The simulation service is not configured or unavailable, and started nothing; or the v2 database is not configured or cannot be read. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
-  get_household_run_calculation_v2_household_run_calculations__calculation_id__get: {
-    parameters: {
-      query: {
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-      };
-      header?: never;
-      path: {
-        calculation_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HouseholdRunCalculationResponse'];
-        };
-      };
-      /** @description No extra calculation of that ID is of one of the country's household runs. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the schema. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description A succeeded calculation's stored result cannot be read, or the read failed unexpectedly. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The v2 database is not configured or cannot be read. */
       503: {
         headers: {
           [name: string]: unknown;

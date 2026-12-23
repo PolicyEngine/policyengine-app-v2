@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import { useId } from 'react';
 import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -25,12 +25,32 @@ import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
 import { flagshipReportQueryKeys, readReportMeta } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
+import { formatLocalDate } from '@/utils/dateUtils';
 
-/** The model version a report's stored results were computed on, when they say. */
-function modelVersionOf(output: unknown): string | null {
+/** The versions an API v1 report's stored result carries, as far as its row compares them. */
+interface ResultVersions {
+  /** The country package's version. */
+  model_version?: unknown;
+  /** The versions the result was computed with, the .py version among them. */
+  policyengine_bundle?: { policyengine_version?: unknown } | null;
+}
+
+/**
+ * The version an API v1 report's stored result was computed on, when it
+ * says, of the kind the loaded metadata names (`metadata.version`): API
+ * v1's metadata names the country package's version (`model_version`),
+ * and API v2's catalog the .py version, which a result names only in its
+ * version bundle (`policyengine_bundle.policyengine_version`). A result
+ * that names none counts as out of date.
+ */
+function ranVersionOf(output: unknown, catalogOnApiV2: boolean): string | null {
   try {
-    const parsed = typeof output === 'string' ? JSON.parse(output) : output;
-    const version = (parsed as { model_version?: unknown } | null)?.model_version;
+    const result = (
+      typeof output === 'string' ? JSON.parse(output) : output
+    ) as ResultVersions | null;
+    const version = catalogOnApiV2
+      ? result?.policyengine_bundle?.policyengine_version
+      : result?.model_version;
     return typeof version === 'string' ? version : null;
   } catch {
     return null;
@@ -88,6 +108,7 @@ function v2ReportOutcome(
  */
 function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
   const onV2 = readsV2Report(report);
+  const catalogOnApiV2 = useSelector((state: RootState) => state.metadata.routes === 'v2');
   const v1Report = useApiReport(countryId, onV2 ? null : report.apiReportId);
   const v2RunId = onV2 ? (report.reportRunId ?? null) : null;
   const v2ReportAtRun = useV2ReportAtRun(countryId, onV2 ? report.reportId : null, v2RunId);
@@ -117,7 +138,7 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
     known: !!v1Report,
     status: v1Report?.status,
     year: v1Report?.year,
-    ranModel: done ? modelVersionOf(v1Report?.output) : null,
+    ranModel: done ? ranVersionOf(v1Report?.output, catalogOnApiV2) : null,
     kind: undefined,
     finishedAt: done && v1Report?.finished_at ? v1Report.finished_at : null,
     baselineSimulationId: v1Report?.simulation_1_id,
@@ -284,8 +305,8 @@ function ReportRow({
   const currentModel = useSelector((state: RootState) => state.metadata.version);
   // The same reform on the same model gives the same results: a re-run
   // is offered only once the model has moved on from the one that ran it.
-  // A v2 report names the .py version it ran on, which the v2
-  // catalog's version is.
+  // API v2's catalog names the .py version, which an API v2 report's run
+  // and an API v1 report's version bundle both name too (ranVersionOf).
   const ranModel = standing.ranModel;
   const upToDate = !!ranModel && !!currentModel && ranModel === currentModel;
   // Re-run starts an economy report; a household report is re-run on its
@@ -320,8 +341,8 @@ function ReportRow({
           style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
         >
           {finished
-            ? `Results from ${dayjs(finished).format('MMM D, YYYY')}`
-            : `Run ${dayjs(report.createdAt).format('MMM D, YYYY')}`}
+            ? `Results from ${formatLocalDate(finished, 'short-month-day-year', countryId)}`
+            : `Run ${formatLocalDate(report.createdAt, 'short-month-day-year', countryId)}`}
         </span>
         <ReportBaseline
           countryId={countryId}
@@ -371,7 +392,7 @@ export default function ReformReports({
   reformName,
   openIn = 'thisTab',
   cannotOpenReason,
-  emptyNote = 'No reports yet. Run one with “View full impact report”.',
+  emptyNote = 'No reports yet.',
 }: {
   countryId: CountryId;
   reports: FlagshipReportRecord[];
@@ -389,6 +410,7 @@ export default function ReformReports({
   emptyNote?: string;
 }) {
   const nav = useAppNavigate();
+  const headingId = useId();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // A report opens at its link: the account row's ID, which anyone can
   // open, or in this browser the v1 report's number, or the v2 report's
@@ -405,10 +427,11 @@ export default function ReformReports({
 
   return (
     <section
-      aria-label="Reports"
+      aria-labelledby={headingId}
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}
     >
       <Text
+        id={headingId}
         style={{
           margin: 0,
           fontSize: typography.fontSize.sm,
@@ -416,7 +439,7 @@ export default function ReformReports({
           color: colors.text.primary,
         }}
       >
-        Reports
+        Reports that include this reform
       </Text>
       {sorted.length === 0 ? (
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>

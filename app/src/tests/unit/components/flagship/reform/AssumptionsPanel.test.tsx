@@ -180,6 +180,17 @@ describe('AssumptionsPanel', () => {
     expect(getDraftReform()?.savedDynamic).toEqual({ id: OTHER_SAVED_DYNAMIC_ROW_ID, label: '' });
   });
 
+  test('given the panel then its Model assumptions heading has its resting background as a class, so its hover background shows (found by E9 · 3)', () => {
+    // When
+    const panel = renderPanel();
+
+    // Then
+    const heading = within(panel).getByRole('button', { name: /^Collapse model assumptions/ });
+    // An inline background would override the hover class.
+    expect(heading).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+    expect(heading.style.background).toBe('');
+  });
+
   test('given the panel collapsed and values set that are not saved then loading saved assumptions still asks first', async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);

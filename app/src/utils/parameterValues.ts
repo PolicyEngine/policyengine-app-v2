@@ -3,6 +3,9 @@
  * Used by the flagship (v3) Build page, reform editor and reports.
  */
 
+import { isCountryId } from '@/libs/countries';
+import { formatDate } from '@/utils/dateUtils';
+
 /** Latest value whose start date is not in the future. */
 export function getCurrentValue(values: Record<string, any> | undefined | null): any {
   if (!values) {
@@ -91,15 +94,111 @@ export function moneyDigits(amount: number): Intl.NumberFormatOptions {
 }
 
 /**
- * A parameter value as the flagship (v3) pages show it as text. Only
- * flagship code reads it; legacy pages format values on their own.
+ * A list of names: the programs that make a family eligible for SNAP, the
+ * income sources a credit counts, the counties in an area. The items are
+ * variable names, enum values or codes the model reads by name. Detected
+ * by shape, since many such parameters have no "list" unit. Lists of
+ * numbers are schedules, which the app doesn't edit as lists.
  */
-export function formatValue(value: any, unit: string | null): string {
+export function isNameList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+/**
+ * No limit: a threshold or cap current law leaves unbounded, which
+ * metadata sends as the text "Infinity".
+ */
+export function isUnlimitedValue(value: unknown): boolean {
+  return (
+    value === 'Infinity' ||
+    value === '-Infinity' ||
+    value === Number.POSITIVE_INFINITY ||
+    value === Number.NEGATIVE_INFINITY
+  );
+}
+
+/**
+ * Numbers, yes/no switches and lists of names: the values a number box,
+ * switch or checklist sets. No limit counts as a number: its box sets a
+ * limit in its place. A list of names counts when it is empty too: a
+ * reform can't drop a name from it, but it is one of the lists the
+ * editor offers, as API v2's search file lists it.
+ */
+export function isEditableValue(value: unknown): boolean {
+  return (
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    isUnlimitedValue(value) ||
+    isNameList(value)
+  );
+}
+
+/**
+ * How many options a list of names holds, for one row of text, which has
+ * no room for the options: "7 options". Where they are written out, they
+ * are bulleted (see components/flagship/BulletedLists).
+ */
+export function nameListCount(list: readonly string[]): string {
+  const count = new Set(list).size;
+  return count === 0 ? 'No options' : `${count} ${count === 1 ? 'option' : 'options'}`;
+}
+
+/**
+ * A value whose unit is `date`, which metadata sends as a number such as
+ * 20210401, as the country writes dates: "1 April 2021" in the UK,
+ * "April 1, 2021" in the US. Without a country it reads 2021-04-01.
+ * Undefined when the value is no date.
+ */
+function formatDateValue(value: unknown, countryId?: string): string | undefined {
+  const isoDate = dateValueToIso(value);
+  if (!isoDate) {
+    return undefined;
+  }
+  return isCountryId(countryId) ? formatDate(isoDate, 'full-date', countryId) : isoDate;
+}
+
+/**
+ * A value whose unit is `date` (20210401) as an ISO date, 2021-04-01.
+ * Undefined when the value is no date.
+ */
+export function dateValueToIso(value: unknown): string | undefined {
+  const digits = typeof value === 'number' ? String(value) : value;
+  const match = typeof digits === 'string' ? /^(\d{4})(\d{2})(\d{2})$/.exec(digits) : null;
+  if (!match) {
+    return undefined;
+  }
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return undefined;
+  }
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+/** An ISO date, 2021-04-01, as a value whose unit is `date` stores it: 20210401. */
+export function isoToDateValue(isoDate: string): number {
+  return Number(isoDate.replace(/-/g, ''));
+}
+
+/**
+ * A parameter value as the app v3 pages show it as text. The country
+ * decides how a date reads.
+ */
+export function formatValue(value: any, unit: string | null, countryId?: string): string {
   if (value === undefined || value === null) {
     return '—';
   }
+  if (unit === 'date') {
+    const date = formatDateValue(value, countryId);
+    if (date) {
+      return date;
+    }
+  }
   if (typeof value === 'boolean') {
     return value ? 'true' : 'false';
+  }
+  if (isNameList(value)) {
+    return nameListCount(value);
   }
   const currency = currencySymbolForUnit(unit);
   if (typeof value === 'number' && currency) {
@@ -110,6 +209,15 @@ export function formatValue(value: any, unit: string | null): string {
     return `${Math.round(value * 100 * 100) / 100}%`;
   }
   return String(value);
+}
+
+/** A value as the row reads it: True/False, as Build's switch says. */
+export function displayValue(value: unknown, unit: string | null, countryId?: string): string {
+  return typeof value === 'boolean'
+    ? value
+      ? 'True'
+      : 'False'
+    : formatValue(value, unit, countryId);
 }
 
 /**
@@ -123,6 +231,6 @@ export const SET_BY_FORMULA = 'Set by formula (not legislated)';
 export const SET_BY_FORMULA_SHORT = 'Set by formula';
 
 /** Current law as text: null is an amount current law leaves to a formula, not "—". */
-export function formatCurrentLaw(value: unknown, unit: string | null): string {
-  return value === null ? SET_BY_FORMULA : formatValue(value, unit);
+export function formatCurrentLaw(value: unknown, unit: string | null, countryId?: string): string {
+  return value === null ? SET_BY_FORMULA : formatValue(value, unit, countryId);
 }

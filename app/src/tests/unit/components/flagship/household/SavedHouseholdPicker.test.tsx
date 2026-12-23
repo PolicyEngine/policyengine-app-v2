@@ -23,7 +23,7 @@ import {
   itemResponse,
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
-import { COPY_REFUSAL_REASONS } from '@/tests/fixtures/pages/reportBuilder/changeReportYearMocks';
+import { COPY_REFUSAL_REASONS } from '@/tests/fixtures/libs/flagship/copyHouseholdToYearMocks';
 
 const mockSavedWork = vi.fn();
 vi.mock('@/hooks/useFlagshipStores', () => ({

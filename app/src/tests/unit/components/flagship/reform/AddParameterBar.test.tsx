@@ -1,11 +1,22 @@
 import { render, screen, userEvent } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
+import { typography } from '@/designTokens';
 import { clearDraftReform } from '@/libs/draftReform';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import {
+  DEDUCTION_PARAMETERS,
+  seedDeductionMetadata,
+  seedMetadata,
+} from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const search = () => screen.getByRole('combobox', { name: 'Search parameters' });
 
@@ -105,6 +116,17 @@ describe('AddParameterBar policy tree', () => {
     store.dispatch(clearMetadata());
   });
 
+  test('given a phone then the button that opens the policy tree is as wide as its row', () => {
+    // Given / When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then
+    expect(screen.getByRole('button', { name: /browse the policy tree/i })).toHaveClass(
+      'tw:max-sm:w-full',
+      'tw:max-sm:justify-center'
+    );
+  });
+
   test('given the policy tree is open then typing a query closes it and shows the results', async () => {
     const user = userEvent.setup();
     render(<AddParameterBar onPick={vi.fn()} autoFocus />);
@@ -118,5 +140,132 @@ describe('AddParameterBar policy tree', () => {
     expect(search()).toHaveValue('personal exemption');
     expect(screen.queryByRole('button', { name: 'Close the policy tree' })).not.toBeInTheDocument();
     expect((await screen.findAllByRole('option')).length).toBeGreaterThan(0);
+  });
+
+  test('given the policy tree open then its close button has its resting background as a class, so its hover background shows (found by E9 · 3)', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /browse the policy tree/i }));
+
+    // Then
+    const close = screen.getByRole('button', { name: 'Close the policy tree' });
+    // An inline background would override the hover class.
+    expect(close).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+    expect(close.style.background).toBe('');
+  });
+
+  test("given the policy tree open then the tree starts below its close button at every width, so the button sits on the panel and not over the tree's cards (visual review)", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /browse the policy tree/i }));
+
+    // Then: the panel's top padding is the button's row, wider than a phone too
+    const panel = screen.getByRole('button', { name: 'Close the policy tree' }).parentElement!;
+    expect(panel).toHaveClass('tw:pt-4xl');
+    expect(panel.className).not.toMatch(/max-sm:pt-4xl/);
+  });
+});
+
+describe('AddParameterBar with a list of names', () => {
+  /** Lists of one name and of none, beside the fixture's list of two. */
+  const LIST_PARAMETERS = {
+    ...DEDUCTION_PARAMETERS,
+    'gov.states.ar.tax.income.credits.refundable': {
+      parameter: 'gov.states.ar.tax.income.credits.refundable',
+      label: 'Arkansas refundable income tax credits',
+      type: 'parameter',
+      unit: 'list',
+      economy: true,
+      household: true,
+      values: { '2021-01-01': [] },
+    },
+    'gov.states.ar.tax.income.credits.non_refundable': {
+      parameter: 'gov.states.ar.tax.income.credits.non_refundable',
+      label: 'Arkansas non-refundable income tax credits',
+      type: 'parameter',
+      unit: 'list',
+      economy: true,
+      household: true,
+      values: { '2021-01-01': ['ar_cdcc'] },
+    },
+  };
+
+  beforeEach(() => {
+    clearDraftReform();
+    seedMetadata({
+      countryId: 'us',
+      parameters: LIST_PARAMETERS,
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    mockScreenWidth(SCREEN_WIDTHS.DESKTOP);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    store.dispatch(clearMetadata());
+  });
+
+  test("then the three filters under the bar are as tall as the run bar's controls, 44px, in its text size, on every screen (audit 16)", () => {
+    // Given / When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then: the jurisdiction menu and the contributed filter
+    const jurisdictions = screen.getByRole('button', { name: /^State scope: All jurisdictions/ });
+    const contributed = screen.getByLabelText('Include contributed parameters').closest('label')!
+      .parentElement as HTMLElement;
+    for (const control of [jurisdictions, contributed]) {
+      expect(control).toHaveStyle({ height: '44px', fontSize: typography.fontSize.sm });
+      expect(control.className).not.toMatch(/max-sm:(min-)?h-10/);
+    }
+    // And the policy tree's button
+    const browse = screen.getByRole('button', { name: /browse the policy tree/i });
+    expect(browse).toHaveClass('tw:h-11');
+    expect(browse.className).not.toMatch(/h-\[30px\]|max-sm:h-10/);
+    expect(browse).toHaveStyle({ fontSize: typography.fontSize.sm });
+  });
+
+  test('given a phone then "Include contributed" wraps within its half of the row, as "Add model assumptions" does in the run bar, rather than running past its border (visual review)', () => {
+    // When
+    render(<AddParameterBar onPick={vi.fn()} />);
+
+    // Then
+    const label = screen.getByLabelText('Include contributed parameters').closest('label')!;
+    expect(label).toHaveClass(
+      'tw:whitespace-nowrap',
+      'tw:max-sm:whitespace-normal',
+      'tw:max-sm:leading-tight'
+    );
+    expect(label.style.whiteSpace).toBe('');
+    expect(label).toHaveStyle({ minWidth: '0' });
+    expect(label.parentElement).toHaveStyle({ minWidth: '0' });
+  });
+
+  test('given a list in the results then its value says how many options it holds', async () => {
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    await user.type(search(), 'added social security');
+
+    expect(await screen.findByText('2 options')).toBeInTheDocument();
+    expect(screen.queryByText(/\bnames?$/)).not.toBeInTheDocument();
+  });
+
+  test('given a list of one option and one current law leaves empty then they say "1 option" and "No options"', async () => {
+    const user = userEvent.setup();
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    await user.type(search(), 'arkansas income tax credits');
+
+    expect(await screen.findByText('1 option')).toBeInTheDocument();
+    expect(screen.getByText('No options')).toBeInTheDocument();
+    expect(screen.queryByText(/\bnames?$/)).not.toBeInTheDocument();
   });
 });

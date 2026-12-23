@@ -41,7 +41,7 @@ describe('ReportRunHistory', () => {
     ]);
   });
 
-  test('given a run finished a day after it started then the sentence and the history give the same date', () => {
+  test('given a run finished a day after it started then the run details and the history give the same day', () => {
     // Given
     const run = reportRunItem({ completed_at: '2026-11-13T12:00:00Z' });
 
@@ -61,9 +61,7 @@ describe('ReportRunHistory', () => {
 
     // Then
     expect(
-      screen.getByText(
-        'Calculated with PolicyEngine.py 4.18.11, policyengine-us 1.400.2 on November 13, 2026'
-      )
+      screen.getByText('policyengine.py v. 4.18.11 · Calculated Nov. 13, 2026')
     ).toBeInTheDocument();
     expect(screen.getByRole('listitem')).toHaveTextContent(/^November 13, 2026 · Complete/);
   });

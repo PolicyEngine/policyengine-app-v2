@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   IconChartBar,
   IconChevronDown,
@@ -41,8 +41,10 @@ import {
   SAVED_DYNAMIC_NAME_MAX_LENGTH,
   UNTITLED_ASSUMPTIONS,
 } from '@/libs/flagship/draftLabels';
+import { pathsMissingFromModel } from '@/libs/flagship/missingParameters';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
@@ -50,13 +52,21 @@ import { getLastSupportedYear } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
-import { AdjustRowList, useAdjustRows, type AdjustRowsState } from './AdjustRows';
+import {
+  adjustListEndsInRow,
+  AdjustRowList,
+  useAdjustRows,
+  type AdjustRowsState,
+} from './AdjustRows';
 import ProvisionSkeleton from './ProvisionSkeleton';
 import PopulationPicker from './reform/PopulationPicker';
 import SidePanel from './SidePanel';
 
 /** Years a recompute can score: the report's year alone, or a common scoring window. */
 const WINDOW_CHOICES = [1, 3, 5, 10];
+
+/** The panel's width open: Build's columns fit in one row each (SidePanel's own is 340px). */
+const ADJUST_PANEL_WIDTH = 520;
 
 interface ReportAdjustPanelProps {
   /** Title of the report being adjusted; the recomputed one appends "(adjusted)". */
@@ -81,23 +91,31 @@ interface ReportAdjustPanelProps {
   loading?: boolean;
   /** The report's population ("state/ca"), so a recompute runs on it too. */
   region?: string;
-  /** The report's year, so a recompute simulates the same year. */
+  /** The year the report shows: the one a recompute simulates, unless a budget window sets its own. */
   year?: string;
   /** What the report is compared with, so a recompute is too; current law when unset. */
   baseline?: RunReportBaseline;
+  /**
+   * What that baseline changes, against current law. One that sets a
+   * parameter the model no longer has can't be compared with again.
+   */
+  baselineProvisions?: RunReportProvision[];
   /** The report's budget window, so a recompute scores the same years. */
   budgetWindow?: { startYear: number; windowSize: number };
   /**
-   * The report's baseline policy could not be loaded. A recompute would
-   * compare with current law instead, so it is off.
+   * Whether the report's baseline policy is read. Until it is, nothing says
+   * what a recompute would compare with, so it is off.
    */
-  baselineUnknown?: boolean;
+  baselineStatus?: ReportBaselineStatus;
   /**
    * The report's policies set parameters the model no longer has: it can be
    * neither recomputed nor taken to Build.
    */
   runsBlocked?: boolean;
 }
+
+/** No baseline changes: current law. */
+const NO_PROVISIONS: RunReportProvision[] = [];
 
 /**
  * The report's companion panel: every provision stays editable (or
@@ -163,7 +181,8 @@ function AdjustPanel({
   region,
   year,
   baseline,
-  baselineUnknown = false,
+  baselineProvisions = NO_PROVISIONS,
+  baselineStatus = 'ready',
   runsBlocked = false,
   dynamicsUnknown = false,
   budgetWindow,
@@ -209,9 +228,10 @@ function AdjustPanel({
   const [name, setName] = useState(title);
   const renamed = name.trim() !== '' && name.trim() !== title.trim();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
-  // The year a recompute simulates; the current year when the report has none.
-  const runYear = year ? Number(year) : undefined;
-  const windowStart = budgetWindow?.startYear ?? runYear ?? Number(CURRENT_YEAR);
+  // The year a recompute simulates: a budget window's first year, whichever of
+  // its years the report is showing; the current year when the report has none.
+  const runYear = budgetWindow?.startYear ?? (year ? Number(year) : undefined);
+  const windowStart = runYear ?? Number(CURRENT_YEAR);
   // How many years a recompute scores, from the report's year: the report's own to start.
   // No window runs past the last year the model and data cover (from the
   // country metadata): a longer one, the report's own too, ends on that year.
@@ -230,7 +250,23 @@ function AdjustPanel({
   );
 
   const parameterMetadata = useSelector((state: RootState) => state.metadata.parameters);
+  const catalogMissingNames = useSelector(
+    (state: RootState) => state.metadata.v2MissingParameterNames
+  );
   const { active } = provisionRows;
+  // API v2 refuses a policy that sets a parameter its catalog lacks, whatever
+  // the report's own API said of it: the row has to go before a recompute.
+  const missingFromModel = pathsMissingFromModel(
+    active.map((provision) => provision.path),
+    parameterMetadata,
+    catalogMissingNames ?? []
+  );
+  // So is a baseline that sets one, which has no row here to remove.
+  const baselineMissingFromModel = pathsMissingFromModel(
+    baselineProvisions.map((provision) => provision.path),
+    parameterMetadata,
+    catalogMissingNames ?? []
+  );
   const isDirty =
     dynamicsChanged ||
     removed.size > 0 ||
@@ -239,6 +275,14 @@ function AdjustPanel({
     windowYears !== reportWindow ||
     provisions.some(provisionRows.edited);
   const busy = isReconciling || runReport.isRunning;
+  // While its baseline policy loads, a report whose record names no
+  // comparison has none to take to Build yet.
+  const buildUnavailable =
+    loading ||
+    runsBlocked ||
+    dynamicsUnknown ||
+    baselineStatus === 'loading' ||
+    active.length === 0;
 
   if (provisions.length === 0 && reportDynamics.length === 0 && !loading) {
     return null;
@@ -373,9 +417,11 @@ function AdjustPanel({
 
   return (
     <SidePanel
-      title="Adjust parameters"
+      title="Modify reform"
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
+      // Wide enough for Build's columns: the name, current law, the value, when and ×.
+      width={ADJUST_PANEL_WIDTH}
     >
       {/* The name and population are adjustable too: the same reform, named or run anew. */}
       <div
@@ -384,14 +430,18 @@ function AdjustPanel({
           flexDirection: 'column',
           gap: spacing.sm,
           padding: `${spacing.md} ${spacing.lg}`,
-          borderBottom: `1px solid ${colors.border.light}`,
         }}
       >
         <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
           <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             Reform name
           </span>
-          <Input value={name} onChange={(event) => setName(event.target.value)} />
+          {/* Every box, menu and button here is 44px high, as Build's run bar. */}
+          <Input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className="tw:h-11"
+          />
         </label>
         <PopulationPicker
           value={population ?? ''}
@@ -412,7 +462,7 @@ function AdjustPanel({
           >
             <SelectTrigger
               aria-label="Years"
-              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500"
+              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:data-[size=default]:h-11"
               style={{ fontFamily: typography.fontFamily.primary }}
             >
               <SelectValue />
@@ -426,36 +476,55 @@ function AdjustPanel({
             </SelectContent>
           </Select>
         </label>
-        {/* With none, model assumptions are added in Build's assumptions panel. */}
-        {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
-          <button
+      </div>
+      {/* The fields end at a border inset as far as they are from the panel's sides. */}
+      <div
+        aria-hidden
+        style={{ margin: `0 ${spacing.lg}`, borderTop: `1px solid ${colors.border.light}` }}
+      />
+      {/* The reform's changes, a subsection of Modify reform under its fields.
+          Build's column headings head them, so its title only names the section. */}
+      <AdjustSubsection
+        title="Adjust parameters"
+        titleHidden
+        borderBelow={loading || !adjustListEndsInRow(provisionRows)}
+      >
+        {loading ? (
+          <div style={{ padding: `0 ${spacing.lg}` }}>
+            <ProvisionSkeleton count={active.length} />
+          </div>
+        ) : (
+          <AdjustRowList
+            rows={provisionRows}
+            countryId={countryId}
+            noun="provision"
+            allRemoved="All provisions removed — restore some to recompute."
+            runYear={runYear}
+            columns
+          />
+        )}
+      </AdjustSubsection>
+      {/* With none, model assumptions are added in Build's assumptions panel. */}
+      {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
+        <div
+          style={{
+            padding: `${spacing.md} ${spacing.lg}`,
+            borderBottom: `1px solid ${colors.border.light}`,
+          }}
+        >
+          {/* Secondary: Recompute, below, is the panel's main action. */}
+          <Button
             type="button"
+            variant="secondary"
             onClick={addAssumptionsInBuild}
-            disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
-            // Boxed like the population and years pickers above it.
-            className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:self-start tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:disabled:cursor-not-allowed tw:disabled:opacity-50 tw:disabled:hover:border-input"
-            style={{
-              gap: spacing.xs,
-              fontFamily: typography.fontFamily.primary,
-              color: colors.text.secondary,
-            }}
+            disabled={buildUnavailable || busy}
+            // As tall as the panel's boxes, the panel's width.
+            className="tw:h-11 tw:w-full"
           >
             Add model assumptions
             <IconPlus size={16} aria-hidden />
-          </button>
-        )}
-      </div>
-      {loading ? (
-        <div style={{ padding: `0 ${spacing.lg}` }}>
-          <ProvisionSkeleton count={active.length} />
+          </Button>
         </div>
-      ) : (
-        <AdjustRowList
-          rows={provisionRows}
-          countryId={countryId}
-          noun="provision"
-          allRemoved="All provisions removed — restore some to recompute."
-        />
       )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
         <AssumptionsSection
@@ -468,6 +537,7 @@ function AdjustPanel({
             dynamics.filter((dynamic) => provisionAdjusts(dynamic, assumptionLawFor(dynamic)))
               .length
           }
+          runYear={runYear}
         />
       )}
 
@@ -483,29 +553,45 @@ function AdjustPanel({
             edited in Build.
           </Text>
         )}
+        {!runsBlocked && missingFromModel.length > 0 && (
+          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            The model no longer has {missingFromModel.join(', ')}. Remove{' '}
+            {missingFromModel.length === 1 ? 'it' : 'them'} before you recompute.
+          </Text>
+        )}
+        {!runsBlocked && baselineMissingFromModel.length > 0 && (
+          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            The baseline sets {baselineMissingFromModel.join(', ')}, which the model no longer has,
+            so a recompute cannot compare with it.
+            {!buildUnavailable && ' Edit in Build to compare with something else.'}
+          </Text>
+        )}
         {!runsBlocked && dynamicsUnknown && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             The report's dynamics could not be loaded, so it can be neither recomputed nor edited in
             Build.
           </Text>
         )}
-        {!runsBlocked && baselineUnknown && (
+        {!runsBlocked && baselineStatus === 'error' && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
             The baseline policy could not be loaded, so a recompute cannot compare with it.
           </Text>
         )}
-        {!baselineUnknown && isDirty && active.length > 0 && !changesLaw && (
+        {baselineStatus !== 'error' && isDirty && active.length > 0 && !changesLaw && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
             Nothing differs from current law. Change a value to recompute.
           </Text>
         )}
         <Button
+          className="tw:h-11"
           onClick={recompute}
           disabled={
             loading ||
             runsBlocked ||
-            baselineUnknown ||
+            baselineStatus !== 'ready' ||
             dynamicsUnknown ||
+            missingFromModel.length > 0 ||
+            baselineMissingFromModel.length > 0 ||
             !isDirty ||
             busy ||
             !changesLaw
@@ -516,8 +602,10 @@ function AdjustPanel({
         </Button>
         <Button
           variant="outline"
+          className="tw:h-11"
           onClick={editInBuild}
-          disabled={loading || runsBlocked || dynamicsUnknown || busy || active.length === 0}
+          // The baseline's message points here, so it reads buildUnavailable too.
+          disabled={buildUnavailable || busy}
         >
           <IconPencil size={16} />
           Edit in Build
@@ -528,10 +616,63 @@ function AdjustPanel({
 }
 
 /**
- * The report's model assumptions, under its reform's changes and like
- * them: one row each, edited and removed the same way, with the name they
- * are saved under. Its header collapses it and counts those that differ
- * from current law. New ones are added in Build.
+ * A fixed subsection holding a list of rows: "Adjust parameters" in Modify
+ * reform, "Adjust assumptions" in Model assumptions. Nothing closes it. Its
+ * heading is a small uppercase label, as SidePanel draws a kicker, so it
+ * reads as part of the panel or section above it rather than as a header of
+ * its own. A row draws its own bottom border, so the subsection draws one
+ * only when asked: when it doesn't end in a row (while loading, or ending in
+ * the restore button or the "All … removed" text).
+ */
+function AdjustSubsection({
+  title,
+  borderAbove = false,
+  borderBelow = false,
+  titleHidden = false,
+  children,
+}: {
+  title: string;
+  borderAbove?: boolean;
+  borderBelow?: boolean;
+  /** The title names the section for screen readers only, where headings take its place. */
+  titleHidden?: boolean;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  const border = `1px solid ${colors.border.light}`;
+  return (
+    <section
+      aria-labelledby={titleId}
+      style={{
+        borderTop: borderAbove ? border : undefined,
+        borderBottom: borderBelow ? border : undefined,
+      }}
+    >
+      <Text
+        id={titleId}
+        className={titleHidden ? 'tw:sr-only' : undefined}
+        style={{
+          padding: `${spacing.md} ${spacing.lg} 0`,
+          fontSize: typography.fontSize.xs,
+          textTransform: 'uppercase',
+          letterSpacing: '0.06em',
+          color: colors.text.secondary,
+          fontWeight: typography.fontWeight.semibold,
+        }}
+      >
+        {title}
+      </Text>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * The report's model assumptions, under Modify reform's Adjust parameters
+ * and like them: one row each, edited and removed the same way, in a fixed
+ * subsection, Adjust assumptions, under the name they are saved under. Its
+ * header collapses it and counts those that differ from current law. New
+ * ones are added in Build.
  */
 function AssumptionsSection({
   rows,
@@ -540,6 +681,7 @@ function AssumptionsSection({
   name,
   onNameChange,
   changed,
+  runYear,
 }: {
   rows: AdjustRowsState;
   countryId: string;
@@ -548,11 +690,18 @@ function AssumptionsSection({
   onNameChange: (name: string) => void;
   /** How many differ from current law. */
   changed: number;
+  /** The year a recompute simulates, as for the reform's changes. */
+  runYear?: number;
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
+  // Open and ending in a row, the section leaves the border under it to that row.
+  const endsInRow = open && !loading && adjustListEndsInRow(rows);
   return (
-    <section aria-labelledby={titleId} style={{ borderBottom: `1px solid ${colors.border.light}` }}>
+    <section
+      aria-labelledby={titleId}
+      style={{ borderBottom: endsInRow ? undefined : `1px solid ${colors.border.light}` }}
+    >
       <div
         style={{
           display: 'flex',
@@ -567,7 +716,8 @@ function AssumptionsSection({
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
           aria-label={`${open ? 'Collapse' : 'Expand'} model assumptions`}
-          className="tw:cursor-pointer tw:rounded-md tw:hover:bg-gray-100 tw:max-sm:min-h-10"
+          // Its resting background is a class, as an inline one would override the hover class.
+          className="tw:cursor-pointer tw:rounded-md tw:bg-transparent tw:hover:bg-gray-100 tw:max-sm:min-h-10"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -575,7 +725,6 @@ function AssumptionsSection({
             marginLeft: `-${spacing.xs}`,
             padding: `2px ${spacing.xs}`,
             border: 'none',
-            background: 'transparent',
             fontSize: typography.fontSize.sm,
             fontWeight: typography.fontWeight.semibold,
             fontFamily: typography.fontFamily.primary,
@@ -609,13 +758,15 @@ function AssumptionsSection({
               Assumptions name
             </span>
             <Input
+              className="tw:h-11"
               value={name}
               maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
               placeholder={UNTITLED_ASSUMPTIONS}
               onChange={(event) => onNameChange(event.target.value)}
             />
           </label>
-          <div style={{ borderTop: `1px solid ${colors.border.light}` }}>
+          {/* The last row or the section around it draws the border under it. */}
+          <AdjustSubsection title="Adjust assumptions" borderAbove>
             {loading ? (
               <div style={{ padding: `0 ${spacing.lg}` }}>
                 <ProvisionSkeleton count={rows.active.length} />
@@ -626,9 +777,10 @@ function AssumptionsSection({
                 countryId={countryId}
                 noun="assumption"
                 allRemoved="All model assumptions removed: a recompute runs without them."
+                runYear={runYear}
               />
             )}
-          </div>
+          </AdjustSubsection>
         </>
       )}
     </section>

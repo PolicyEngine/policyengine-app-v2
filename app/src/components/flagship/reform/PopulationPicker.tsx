@@ -64,10 +64,22 @@ interface RegionKind {
   /** What one is called, for the search's prompt. */
   noun: string;
   listed: boolean;
-  /** The code beside a region's name, which also finds it: "CA", "CA-01". */
+  /** A region's code, which also finds it: "CA", "CA-01". */
   code?: (rest: string) => string;
+  /**
+   * Whether the code shows beside the name: a district's does, since its
+   * short name ("California's 1st") does not say which district it is
+   * alone; a state's name says enough.
+   */
+  codeShown?: boolean;
   /** The name as the list shows it. */
   itemLabel?: (label: string) => string;
+  /**
+   * Listed alphabetically by name, whatever order the metadata gives: the
+   * model catalog on API v2 lists states by code, Alaska (AK) before
+   * Alabama (AL).
+   */
+  sortedByName?: boolean;
   /**
    * What a region of this kind is, after its name where the name alone is
    * not enough: a constituency and a local authority can share one.
@@ -83,6 +95,7 @@ const REGION_KINDS: RegionKind[] = [
     noun: 'state',
     listed: true,
     code: (rest) => rest.toUpperCase(),
+    sortedByName: true,
   },
   {
     prefix: DISTRICT_PREFIX,
@@ -90,6 +103,7 @@ const REGION_KINDS: RegionKind[] = [
     noun: 'district',
     listed: false,
     code: (rest) => rest,
+    codeShown: true,
     itemLabel: shortDistrictLabel,
   },
   { prefix: UK_COUNTRY_PREFIX, heading: 'Countries', noun: 'country', listed: true },
@@ -165,10 +179,15 @@ export default function PopulationPicker({
 }: PopulationPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const kinds = REGION_KINDS.map((kind) => ({
-    kind,
-    members: regions.filter((region) => region.name.startsWith(kind.prefix)),
-  })).filter(({ members }) => members.length > 0);
+  const kinds = REGION_KINDS.map((kind) => {
+    const members = regions.filter((region) => region.name.startsWith(kind.prefix));
+    return {
+      kind,
+      members: kind.sortedByName
+        ? [...members].sort((first, second) => first.label.localeCompare(second.label))
+        : members,
+    };
+  }).filter(({ members }) => members.length > 0);
   const nouns = nounList(kinds.map(({ kind }) => kind.noun));
   const currentLabel = populationLabel(value, regions, countryId);
   const nationalLabel = nationalPopulationLabel(countryId);
@@ -214,7 +233,7 @@ export default function PopulationPicker({
       >
         <span>{label}</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-          {regionCode && code(regionCode)}
+          {regionCode && kind.codeShown && code(regionCode)}
           {check(region.name === value)}
         </span>
       </CommandItem>
@@ -269,7 +288,7 @@ export default function PopulationPicker({
         align="start"
         // On a phone each choice is a fingertip tall.
         className="tw:max-sm:[&_[data-slot=command-item]]:min-h-10"
-        style={{ width: 300, padding: 0 }}
+        style={{ width: 256, padding: 0 }}
       >
         <Command filter={scopeFilter} label={`Find a ${nouns}`}>
           <CommandInput
@@ -292,7 +311,7 @@ export default function PopulationPicker({
               </CommandItem>
               <CommandItem value="A household" disabled style={{ justifyContent: 'space-between' }}>
                 <span>A household</span>
-                <Badge variant="secondary">Soon</Badge>
+                <Badge variant="secondary">In development</Badge>
               </CommandItem>
             </CommandGroup>
             {kinds.map(({ kind, members }) =>

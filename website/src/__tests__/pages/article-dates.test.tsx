@@ -1,13 +1,23 @@
 import type { ReactElement } from "react";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
-import { READER_TIME_ZONES, withTimeZone } from "@/__tests__/helpers/timeZone";
+import {
+  READER_TIME_ZONES,
+  withTimeZoneWhileAwaiting,
+} from "@/__tests__/helpers/timeZone";
 import ArticlePage, {
   generateMetadata,
 } from "@/app/[countryId]/research/[slug]/page";
 import sitemap from "@/app/sitemap";
 import { getPostsSorted } from "@/data/posts/postTransformers";
 import { parsePostDate } from "@/lib/postDate";
+
+// The sitemap also lists the reports published on API v2, which these tests
+// leave out: they never send a request, whatever this machine's settings name.
+vi.mock("@/lib/publishedReports", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/publishedReports")>()),
+  readPublishedReports: async () => [],
+}));
 
 const posts = getPostsSorted();
 const bareDatePost = posts.find((post) => !parsePostDate(post.date)?.time);
@@ -75,12 +85,14 @@ describe("article dates in machine-readable output", () => {
 });
 
 describe("sitemap lastModified for research articles", () => {
-  function researchEntries() {
-    return sitemap().filter((entry) => entry.url.includes("/research/"));
+  async function researchEntries() {
+    return (await sitemap()).filter((entry) =>
+      entry.url.includes("/research/"),
+    );
   }
 
-  test("given every article then lastModified is the post's calendar date", () => {
-    const entries = researchEntries();
+  test("given every article then lastModified is the post's calendar date", async () => {
+    const entries = await researchEntries();
     const dateBySlug = new Map(posts.map((post) => [post.slug, post.date]));
     expect(entries.length).toBeGreaterThanOrEqual(posts.length);
 
@@ -93,10 +105,15 @@ describe("sitemap lastModified for research articles", () => {
     }
   });
 
-  test("given builds in different zones then the sitemap is identical", () => {
-    const [west, east] = READER_TIME_ZONES.map(({ timeZone }) =>
-      withTimeZone(timeZone, () => researchEntries()),
-    );
+  test("given builds in different zones then the sitemap is identical", async () => {
+    // One zone at a time: the zone must stay set until the sitemap resolves.
+    const entriesByZone = [];
+    for (const { timeZone } of READER_TIME_ZONES) {
+      entriesByZone.push(
+        await withTimeZoneWhileAwaiting(timeZone, researchEntries),
+      );
+    }
+    const [west, east] = entriesByZone;
     expect(east).toEqual(west);
   });
 });

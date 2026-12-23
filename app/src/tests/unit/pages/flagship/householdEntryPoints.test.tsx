@@ -6,17 +6,17 @@ import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
 import * as householdEntryPoints from '@/pages/flagship/householdEntryPoints';
 
 /**
- * App v3's standalone household report and saved households work only on
- * API v2, so until app v3 moves to it nothing a user can reach leads there.
- * These checks keep it so: the change that moves app v3 changes them on
- * purpose. One way in is there already: API v2's report link page, itself
- * shown only once app v3 is on API v2, opens a household report's link on
- * the saved household report page, so that page and the net income result
- * it shows are not on the list below. The economy report page that link
- * page opens, also shown only on API v2, gives the Household tab the saved
- * household picker, so it alone may import the modules below
- * (API_V2_ONLY_IMPORTERS). (On API v1, a report whose simulations are
- * households still shows "This report cannot open here": see
+ * App v3's standalone household report and saved households page work only
+ * on API v2, and nothing a user can reach leads there until Build starts
+ * reports from a household and saved households get a page of their own.
+ * These checks keep it so: the changes that add those change them on
+ * purpose. One way in is there already: API v2's report link page opens a
+ * household report's link on the saved household report page, so that page
+ * and the net income result it shows are not on the list below. The
+ * economy report page that link page opens gives the Household tab the
+ * saved household picker, so it alone may import the modules below
+ * (API_V2_ONLY_IMPORTERS). (A report on API v1 whose simulations are
+ * households shows "This report cannot open here": see
  * ReportLoadStates.test.tsx.)
  */
 
@@ -46,9 +46,9 @@ const UNROUTED_MODULES = [
 ];
 
 /**
- * Modules shown only once app v3 is on API v2 that may import the household
- * modules: API v2's economy report page, opened only by API v2's report link
- * page, which gives the Household tab "Add a saved household".
+ * Modules shown only with V3_API_ROUTES at 'v2' that may import the
+ * household modules: API v2's economy report page, opened only by API v2's
+ * report link page, which gives the Household tab "View impacts on a saved household".
  */
 const API_V2_ONLY_IMPORTERS = ['@/components/flagship/report/V2EconomyReportPage'];
 
@@ -99,7 +99,7 @@ function importsAHouseholdModule(importer: string, source: string): boolean {
   );
 }
 
-describe('household entry points before v3 moves to the v2 routes', () => {
+describe('household entry points before Build starts household reports', () => {
   test('given Build\'s population picker then "A household" is listed, but cannot be chosen', async () => {
     const user = userEvent.setup();
     render(<PopulationPicker value="" onChange={() => {}} regions={[]} countryId="us" />);

@@ -58,6 +58,10 @@ describe('formatValue', () => {
     [16000, 'GBP', '£16,000'],
     [1, 'currency_GBP', '£1'],
     [2000, 'USD', '$2,000'],
+    // Zero is a value, not a missing one.
+    [0, 'currency-USD', '$0'],
+    [0, 'currency-GBP', '£0'],
+    [0, '/1', '0%'],
     // The sign goes before the symbol.
     [-500, 'currency-GBP', '−£500'],
     [-500, 'currency-USD', '−$500'],
@@ -68,8 +72,26 @@ describe('formatValue', () => {
     [-12.5, 'currency-USD', '−$12.50'],
     // An amount under 1 keeps its third decimal.
     [0.655, 'currency-USD', '$0.655'],
+    // One row of text has no room for a list's options: it says how many there are.
+    [['ssi', 'tanf', 'tanf'], null, '2 options'],
+    [['ssi'], 'list', '1 option'],
+    [[], 'list', 'No options'],
   ])('given %s with unit %s then renders %s', (value, unit, expected) => {
     expect(formatValue(value, unit as string | null)).toBe(expected);
+  });
+
+  it.each([
+    [20210401, 'uk', '1 April 2021'],
+    [20210401, 'us', 'April 1, 2021'],
+    ['20210401', 'uk', '1 April 2021'],
+    [20210401, undefined, '2021-04-01'],
+  ])('given the date %s in country %s then renders %s', (value, countryId, expected) => {
+    expect(formatValue(value, 'date', countryId)).toBe(expected);
+  });
+
+  it('given a date unit with a value that is no date then renders the value as it is', () => {
+    expect(formatValue(20211399, 'date', 'uk')).toBe('20211399');
+    expect(formatValue(2021, 'date', 'uk')).toBe('2021');
   });
 });
 

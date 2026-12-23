@@ -1,13 +1,16 @@
 import React from 'react';
 import { render, screen } from '@test-utils';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { ColumnWidthContext } from '@/components/article/columnWidth';
 import BudgetaryImpactSubPage from '@/components/flagship/report/charts/BudgetaryImpactSubPage';
 import { colors } from '@/designTokens';
+import { columnOfWidth } from '@/tests/fixtures/components/article/columnWidthMocks';
 import {
   REPORT_4332_BUDGET_LABELS,
   REPORT_4332_OUTPUT,
   withBudget,
 } from '@/tests/fixtures/components/flagship/report/charts/reportChartMocks';
+import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 
 vi.mock('@/hooks/useCurrentCountry', () => ({ useCurrentCountry: vi.fn(() => 'us') }));
 
@@ -28,6 +31,15 @@ const yTickTexts = (container: HTMLElement) =>
   Array.from(
     container.querySelectorAll('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')
   ).map((tick) => tick.textContent ?? '');
+
+/** Each x-axis label, its wrapped lines joined back with spaces. */
+const categoryLabels = (container: HTMLElement) =>
+  Array.from(
+    container.querySelectorAll('.recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value')
+  ).map((label) => {
+    const lines = Array.from(label.querySelectorAll('tspan')).map((line) => line.textContent);
+    return (lines.length > 0 ? lines.join(' ') : (label.textContent ?? '')).trim();
+  });
 
 const xAxisLineY = (container: HTMLElement) =>
   Number(
@@ -110,5 +122,28 @@ describe('BudgetaryImpactSubPage (report)', () => {
     expect(screen.getByText('This reform would cost $331.0m')).toBeInTheDocument();
     expect(screen.getByLabelText(/download as svg/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/download csv/i)).toBeInTheDocument();
+  });
+
+  describe("in a column narrower than the window, as in the publish page's preview", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    test.each([
+      ["no column, a desktop's window", 'Net impact', null],
+      ["a column as narrow as a phone's", 'Net', 516],
+    ])('given %s then the last bar reads %s', (_place, expectedLabel, columnWidth) => {
+      mockScreenWidth(SCREEN_WIDTHS.DESKTOP);
+
+      const { container } = render(
+        <ColumnWidthContext.Provider
+          value={columnWidth === null ? null : columnOfWidth(columnWidth)}
+        >
+          <BudgetaryImpactSubPage output={REPORT_4332_OUTPUT} fillHeight />
+        </ColumnWidthContext.Provider>
+      );
+
+      expect(categoryLabels(container).at(-1)).toBe(expectedLabel);
+    });
   });
 });

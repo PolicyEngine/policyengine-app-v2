@@ -1,7 +1,6 @@
 import {
   flagshipApiDisabledResponse,
   isAskChatEnabled,
-  isFlagshipApiEnabled,
 } from "@/libs/flagship/apiGate";
 
 // Same-origin proxy to the PolicyEngine UK chat service, mirroring the
@@ -26,7 +25,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ path: string[] }> },
 ): Promise<Response> {
-  if (!isFlagshipApiEnabled() || !isAskChatEnabled("uk")) {
+  if (!isAskChatEnabled("uk")) {
     return flagshipApiDisabledResponse();
   }
   const { path } = await params;

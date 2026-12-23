@@ -67,6 +67,37 @@ export function runsTableRow(changes: Partial<RunsTableRow>): RunsTableRow {
   };
 }
 
+/**
+ * A successful record of an API v2 call that ran a whole UK-wide report: it
+ * names its row of report_runs, `reportRunId`. `changes` apply as in
+ * runsTableRow, and `changes.attributes` adds to the record's attributes.
+ */
+export function apiV2ReportRunRow(
+  reportRunId: string,
+  changes: Partial<RunsTableRow> = {},
+): RunsTableRow {
+  const { attributes = {}, ...otherChanges } = changes;
+  const row = runsTableRow({
+    api: "v2",
+    operationName: "v2_economy_coordinator_execution",
+    serviceName: "policyengine-v2-economy-coordinator",
+    modalAppName: "policyengine-simulation-v2-py6-20-5",
+    pyVersion: "6.20.5",
+    durationSeconds: 300,
+    executionMode: "authoritative",
+    ...otherChanges,
+  });
+  return {
+    ...row,
+    attributes: {
+      database_table: "report_runs",
+      database_row_id: reportRunId,
+      report_type: "single_year",
+      ...attributes,
+    },
+  };
+}
+
 /** `row` as a request sent straight to the simulation gateway, not by API v1. */
 export function sentStraightToGateway(row: RunsTableRow): RunsTableRow {
   const attributes = Object.fromEntries(

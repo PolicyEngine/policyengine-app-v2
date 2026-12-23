@@ -8,6 +8,11 @@ import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import {
+  EDITED_FAMILY_HOUSEHOLD,
+  V2_HOUSEHOLD_IDS,
+  v2HouseholdItem,
+} from '@/tests/fixtures/api/savedHouseholdMocks';
+import {
   ALAN,
   answerAdminApi,
   answerAsDemotedAdmin,
@@ -21,6 +26,7 @@ import {
   answerReportReads,
   answerSavedItems,
   answerSimulationReads,
+  answerV2HouseholdReads,
   GRACE_SAVED_ITEMS,
   GRACE_V2_POLICY,
   HOUSEHOLD_VARIABLES,
@@ -553,7 +559,7 @@ describe('AdminUserSavedItems policies and reports', () => {
 
   /** The dialog's list of the reports run from the policy. */
   function reportsIn(dialog: HTMLElement): HTMLElement {
-    return within(dialog).getByRole('region', { name: 'Reports' });
+    return within(dialog).getByRole('region', { name: 'Reports that include this reform' });
   }
 
   /** Each report row's text, in the order the list shows them. */
@@ -563,17 +569,24 @@ describe('AdminUserSavedItems policies and reports', () => {
     );
   }
 
-  /** The panel's parameter rows, as the text of their cells. */
+  /**
+   * The panel's parameter rows, as text: the parameter's name (its row
+   * header's first line), then its cells.
+   */
   function parameterRowsIn(panel: HTMLElement): string[][] {
     const table = within(panel).getByRole('table', { name: 'Parameters' });
     return within(table)
       .getAllByRole('row')
       .slice(1)
-      .map((row) =>
-        within(row)
-          .getAllByRole('cell')
-          .map((cell) => cell.textContent ?? '')
-      );
+      .map((row) => {
+        const header = within(row).queryByRole('rowheader');
+        return [
+          ...(header ? [header.firstElementChild?.textContent ?? ''] : []),
+          ...within(row)
+            .getAllByRole('cell')
+            .map((cell) => cell.textContent ?? ''),
+        ];
+      });
   }
 
   /**
@@ -675,9 +688,8 @@ describe('AdminUserSavedItems policies and reports', () => {
     ]).toEqual([`/us/report/${SAVED_ITEM_IDS.REPORT}`, '_blank', 'noopener noreferrer']);
   });
 
-  test("given a report saved in another country that has the v3 interface then its link opens it in that country's site", async () => {
+  test("given a report saved in the UK then its link opens it in the UK's site, with no hosting setting for the UK", async () => {
     // Given
-    vi.stubEnv('VITE_FLAGSHIP_SHELL_UK', 'true');
     const ukReport = savedReport({ country_id: 'uk', name: SAVED_ITEM_NAMES.REPORT });
 
     // When
@@ -687,27 +699,10 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // Then
     const link = within(screen.getByRole('table', { name: 'Saved reports' })).getByRole('link');
-    expect(link.getAttribute('href')).toBe(`/uk/report/${SAVED_ITEM_IDS.REPORT}`);
-  });
-
-  test('given a report saved in a country still on the older interface then its name is not a link, and the row says why', async () => {
-    // Given
-    const ukReport = savedReport({ country_id: 'uk', name: SAVED_ITEM_NAMES.REPORT });
-
-    // When
-    await showSavedItems(GRACE.email!, {
-      savedItems: { ...GRACE_SAVED_ITEMS, reports: [ukReport] },
-    });
-
-    // Then
-    const savedReports = screen.getByRole('table', { name: 'Saved reports' });
-    expect({
-      links: within(savedReports).queryAllByRole('link'),
-      nameCell: rowsOf('Saved reports')[0][0],
-    }).toEqual({
-      links: [],
-      nameCell: `${SAVED_ITEM_NAMES.REPORT}Can't be opened while the United Kingdom uses the older interface.`,
-    });
+    expect([link.getAttribute('href'), rowsOf('Saved reports')[0][0]]).toEqual([
+      `/uk/report/${SAVED_ITEM_IDS.REPORT}`,
+      `${SAVED_ITEM_NAMES.REPORT}${NEW_TAB_NOTE}`,
+    ]);
   });
 
   test('given the admin opens a policy then a panel shows its parameters as the reforms page does', async () => {
@@ -725,13 +720,14 @@ describe('AdminUserSavedItems policies and reports', () => {
         .map((heading) => heading.textContent),
       rows: parameterRowsIn(panel),
     }).toEqual({
-      headings: ['Parameter', 'Current law', 'Reform', 'From'],
+      headings: ['Change', 'Current law', 'Reform', 'Start', 'End'],
       rows: [
         [
-          SAVED_POLICY_PARAMETER.LABEL,
+          SAVED_POLICY_PARAMETER.REPORT_NAME,
           SAVED_POLICY_PARAMETER.CURRENT_LAW_2026,
           '$3,600',
-          'from 2026',
+          'Jan 1, 2026',
+          'No end date',
         ],
       ],
     });
@@ -767,10 +763,11 @@ describe('AdminUserSavedItems policies and reports', () => {
       reads: [`/us/policy/${SAVED_TARGET_IDS.V1_POLICY}`],
       rows: [
         [
-          SAVED_POLICY_PARAMETER.LABEL,
+          SAVED_POLICY_PARAMETER.REPORT_NAME,
           SAVED_POLICY_PARAMETER.CURRENT_LAW_2026,
           '$3,000',
-          '2026 only',
+          'Jan 1, 2026',
+          'Dec 31, 2026',
         ],
       ],
     });
@@ -803,13 +800,15 @@ describe('AdminUserSavedItems policies and reports', () => {
     }).toEqual({
       note: 'This policy was saved in the United Kingdom. This page loads the United States model only, so its parameters show by their paths, without current law or units.',
       rows: [
-        ['Gov.hmrc.income_tax.allowances.personal_allowance.amount', '—', '15000', 'from 2026'],
+        // Its dates read as the United Kingdom writes them: tax years.
         [
-          `${SAVED_POLICY_PARAMETER.NAME[0].toUpperCase()}${SAVED_POLICY_PARAMETER.NAME.slice(1)}`,
+          'gov.hmrc.income_tax.allowances.personal_allowance.amount',
           '—',
-          '3000',
-          'from 2026',
+          '15000',
+          '2026-27',
+          'No end date',
         ],
+        [SAVED_POLICY_PARAMETER.NAME, '—', '3000', '2026-27', 'No end date'],
       ],
       reads: [`/uk/policy/${SAVED_TARGET_IDS.V1_POLICY}`],
     });
@@ -1077,7 +1076,7 @@ describe('AdminUserSavedItems policies and reports', () => {
     const dialog = await openPolicy(user, SAVED_ITEM_NAMES.US_POLICY);
 
     // Then
-    expect(reportsIn(dialog).textContent).toBe('ReportsNo reports yet.');
+    expect(reportsIn(dialog).textContent).toBe('Reports that include this reformNo reports yet.');
   });
 
   test('given a policy no report was run from then the dialog says it has no reports', async () => {
@@ -1088,10 +1087,10 @@ describe('AdminUserSavedItems policies and reports', () => {
     const dialog = await openPolicy(user, SAVED_ITEM_NAMES.US_POLICY);
 
     // Then
-    expect(reportsIn(dialog).textContent).toBe('ReportsNo reports yet.');
+    expect(reportsIn(dialog).textContent).toBe('Reports that include this reformNo reports yet.');
   });
 
-  test('given a policy saved in a country still on the older interface then its reports show without links, and the dialog says why', async () => {
+  test("given a policy saved in the UK then its reports link their pages in the UK's site, and the dialog adds no note", async () => {
     // Given
     const UK_V1_REPORT_ID = 617;
     const { user } = await showSavedItems(GRACE.email!, {
@@ -1120,13 +1119,13 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // Then
     expect({
-      links: within(reportsIn(dialog)).queryAllByRole('link'),
-      buttons: within(reportsIn(dialog)).queryAllByRole('button'),
-      note: within(reportsIn(dialog)).getByText(/^These reports can't be opened/).textContent,
+      links: within(reportsIn(dialog))
+        .getAllByRole('link')
+        .map((link) => [link.getAttribute('href'), link.getAttribute('target')]),
+      note: within(reportsIn(dialog)).queryByText(/can't be opened/),
     }).toEqual({
-      links: [],
-      buttons: [],
-      note: "These reports can't be opened while the United Kingdom uses the older interface.",
+      links: [[`/uk/report/${SAVED_ITEM_IDS.REPORT}`, '_blank']],
+      note: null,
     });
   });
 
@@ -1442,14 +1441,42 @@ describe('AdminUserSavedItems policies and reports', () => {
     expect(await within(panel).findByRole('table', { name: 'You' })).toBeInTheDocument();
   });
 
-  test('given a household saved only as a v2 household then the panel says it cannot show it and reads nothing', async () => {
+  test('given a household saved only as an API v2 household then the panel reads it from API v2 and shows its inputs', async () => {
     // Given
+    store.dispatch(clearMetadata());
+    seedDeductionMetadata({ variables: HOUSEHOLD_VARIABLES });
     const v2Household = savedHousehold({
       name: SAVED_ITEM_NAMES.HOUSEHOLD,
-      household_id: 'b2000000-0000-4000-8000-000000000001',
+      household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
     });
     const { user, householdReads } = await showSavedItems(GRACE.email!, {
       savedItems: savedItemsWithHousehold(v2Household),
+    });
+    const v2HouseholdReads = answerV2HouseholdReads(fetchMock, {
+      [V2_HOUSEHOLD_IDS.EDITED_FAMILY]: v2HouseholdItem(
+        EDITED_FAMILY_HOUSEHOLD,
+        V2_HOUSEHOLD_IDS.EDITED_FAMILY
+      ),
+    });
+
+    // When
+    const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
+
+    // Then
+    const you = await within(panel).findByRole('table', { name: 'You' });
+    expect(within(you).getByRole('row', { name: /Employment income/ })).toHaveTextContent(
+      '$65,000'
+    );
+    expect({ v1Reads: householdReads, v2Reads: v2HouseholdReads }).toEqual({
+      v1Reads: [],
+      v2Reads: [`/v2/households/${V2_HOUSEHOLD_IDS.EDITED_FAMILY}`],
+    });
+  });
+
+  test('given a household record that points to no household then the panel says so and reads nothing', async () => {
+    // Given
+    const { user, householdReads } = await showSavedItems(GRACE.email!, {
+      savedItems: savedItemsWithHousehold(savedHousehold({ name: SAVED_ITEM_NAMES.HOUSEHOLD })),
     });
 
     // When
@@ -1457,7 +1484,7 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // Then
     expect(await within(panel).findByRole('alert')).toHaveTextContent(
-      'This household is a v2 household, which this page cannot show yet.'
+      'This saved household points to no household.'
     );
     expect({
       v1Reads: householdReads,

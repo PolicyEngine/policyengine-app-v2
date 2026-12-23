@@ -75,6 +75,17 @@ const mockRerunReport = vi.fn();
 const mockListRuns = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
 const mockFetchPolicy = vi.fn();
+
+/**
+ * App v3 on API v1's routes: V3_API_ROUTES is 'v1', so the parameters the
+ * Policy section names are the store's, not loaded from API v2's catalog.
+ * The page itself says its sections calculate on API v2 at either setting.
+ */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
   useFlagshipReportStore: () => ({
@@ -122,15 +133,28 @@ vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
   useV3Variables: () => ({ status: mockVariablesStatus, message: null, retry: vi.fn() }),
 }));
-// The breakdowns, tested on their own: a stand-in shows the policies they are given.
-vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('@/components/flagship/report/household/HouseholdBreakdowns')
-  >()),
-  default: ({ source }: { source: { baselinePolicyId: string; reformPolicyId: string } }) => (
-    <div aria-label="Breakdown">{`${source.baselinePolicyId} · ${source.reformPolicyId}`}</div>
-  ),
-}));
+// The breakdowns, tested on their own: a stand-in shows the policies they
+// are given, and the API it is told the report's policies are on.
+vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (importOriginal) => {
+  const { useReportCalculationRoutes } = await import('@/contexts/ReportCalculationRoutesContext');
+  return {
+    ...(await importOriginal<
+      typeof import('@/components/flagship/report/household/HouseholdBreakdowns')
+    >()),
+    default: function BreakdownStandIn({
+      source,
+    }: {
+      source: { baselinePolicyId: string; reformPolicyId: string };
+    }) {
+      return (
+        <>
+          <div aria-label="Breakdown">{`${source.baselinePolicyId} · ${source.reformPolicyId}`}</div>
+          <div>{`Breakdowns calculate on API ${useReportCalculationRoutes()}`}</div>
+        </>
+      );
+    },
+  };
+});
 
 /** The saved report, naming the household report and its current run. */
 function savedReportRecord(
@@ -426,6 +450,21 @@ describe('SavedHouseholdReportPage', () => {
     );
   });
 
+  test("given a saved report then its breakdowns are told the report's policies are on API v2, whatever V3_API_ROUTES is", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderSavedReport({ link: SAVED_REPORT_ID });
+    const result = await screen.findByRole('region', { name: 'Household impact' });
+
+    // When
+    await user.click(within(result).getByRole('tab', { name: 'Net income' }));
+
+    // Then
+    expect(screen.getByText(/^Breakdowns calculate on API v[12]$/)).toHaveTextContent(
+      'Breakdowns calculate on API v2'
+    );
+  });
+
   test("given a saved report then its Policy section shows the reform's changes, read from the report's own policy", async () => {
     // When
     renderSavedReport({ link: SAVED_REPORT_ID });
@@ -435,6 +474,15 @@ describe('SavedHouseholdReportPage', () => {
     expect(await within(policy).findByText(CTC_AMOUNT)).toBeInTheDocument();
     // Current law has no policy to read.
     expect(mockFetchPolicy.mock.calls).toEqual([['us', REFORM_POLICY_ID]]);
+  });
+
+  test('given a saved report then its Policy section has the heading Policy', async () => {
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    const policy = await screen.findByRole('region', { name: 'Policy' });
+    expect(within(policy).getByRole('heading', { level: 2, name: 'Policy' })).toBeVisible();
   });
 
   test("given the report's policy could not be read then the Policy section says so, and Try again reads it again", async () => {
@@ -602,8 +650,8 @@ describe('SavedHouseholdReportPage', () => {
     const RERUN_BUTTON = 'Re-run on the new version';
     const RECALCULATE_BUTTON = 'Recalculate on the same version';
     const CURRENT_VERSIONS_TEXT = `PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}`;
-    const OLDER_VERSIONS_LINE = `Calculated with PolicyEngine.py ${V2_OLDER_HOUSEHOLD_VERSIONS.policyengine_version}, policyengine-us ${V2_OLDER_HOUSEHOLD_VERSIONS.country_package_version} on December 3, 2026`;
-    const RERUN_VERSIONS_LINE = `Calculated with ${CURRENT_VERSIONS_TEXT} on December 10, 2026`;
+    const OLDER_VERSIONS_LINE = `policyengine.py v. ${V2_OLDER_HOUSEHOLD_VERSIONS.policyengine_version} · Calculated Dec. 3, 2026`;
+    const RERUN_VERSIONS_LINE = `policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION} · Calculated Dec. 10, 2026`;
     /** How long a followed run's reads take to see a change: they repeat every 3 seconds. */
     const FOLLOW_TIMEOUT = { timeout: 6000 };
 
@@ -623,13 +671,15 @@ describe('SavedHouseholdReportPage', () => {
       );
     }
 
-    test('given a calculated report then the versions and date its run was calculated with show under its heading', async () => {
+    test('given a calculated report then the .py version and the day its run was calculated show under its heading', async () => {
       // When
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
       expect(
-        await screen.findByText(`Calculated with ${CURRENT_VERSIONS_TEXT} on December 3, 2026`)
+        await screen.findByText(
+          `policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION} · Calculated Dec. 3, 2026`
+        )
       ).toBeInTheDocument();
     });
 
@@ -738,6 +788,33 @@ describe('SavedHouseholdReportPage', () => {
         { force: true, variables: SUMMARY_VARIABLES },
         expect.anything()
       );
+    });
+
+    test("given an admin owner's report on the current versions then the recalculation sits in the title's row, not under it", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      mockIsAdmin = true;
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const recalculate = await screen.findByRole('button', { name: RECALCULATE_BUTTON });
+      const titleRow = screen.getByRole('heading', { level: 1 }).parentElement;
+      expect(titleRow).toContainElement(recalculate);
+    });
+
+    test("given a reader who sees neither Publish nor the recalculation then the title row's empty button group takes no room", async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('region', { name: 'Household impact' });
+      const buttonGroup = screen.getByRole('heading', { level: 1 }).nextElementSibling;
+      expect(buttonGroup).toBeEmptyDOMElement();
+      // Hidden while empty (CSS :empty), so a long title that fills the row
+      // doesn't leave the group on a second row, with a gap above it.
+      expect(buttonGroup).toHaveClass('tw:empty:hidden');
     });
 
     test("given an owner who isn't an admin with a report on the current versions then nothing is offered", async () => {

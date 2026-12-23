@@ -41,7 +41,7 @@ vi.mock('@/api/savedDynamicStore', async (importOriginal) => ({
 const DYNAMIC_PARAMETERS_PATH = '/v2/model-catalog/dynamic-parameters';
 
 function renderSection(query = '') {
-  renderWithCountry(
+  return renderWithCountry(
     <QueryClientProvider client={testQueryClient()}>
       <SavedDynamicsSection query={query} />
     </QueryClientProvider>,
@@ -78,7 +78,7 @@ describe('SavedDynamicsSection', () => {
     renderSection();
 
     // Then
-    expect(screen.getByRole('heading', { name: 'Dynamics' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Dynamics' })).toBeInTheDocument();
     const named = await entryNamed('Short-run elasticities');
     expect(await within(named).findByText('Income elasticity of labor supply')).toBeInTheDocument();
     const unnamed = await entryNamed('Untitled dynamic');
@@ -100,15 +100,34 @@ describe('SavedDynamicsSection', () => {
     expect(within(entry).getByText('Values could not be loaded')).toBeInTheDocument();
   });
 
-  test('given no saved dynamics then the section says there are none', async () => {
+  test('given no saved dynamics then the section is not drawn', async () => {
     // Given
     mockFindMine.mockResolvedValue([]);
+    const queryClient = testQueryClient();
 
     // When
-    renderSection();
+    const { container } = renderWithCountry(
+      <QueryClientProvider client={queryClient}>
+        <SavedDynamicsSection query="" />
+      </QueryClientProvider>,
+      'us'
+    );
+
+    // Then: once the list is read, nothing is drawn for it.
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  test('given the list is still loading then the section is not drawn', () => {
+    // Given
+    mockFindMine.mockReturnValue(new Promise(() => {}));
+
+    // When
+    const { container } = renderSection();
 
     // Then
-    expect(await screen.findByText('No saved dynamics yet.')).toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 
   test('given the list fails to load then trying again reads it again', async () => {
@@ -119,6 +138,8 @@ describe('SavedDynamicsSection', () => {
       .mockResolvedValue([savedDynamic()]);
     renderSection();
     await screen.findByText('Could not load your dynamics');
+    // The only way to try again, so the section is drawn for it.
+    expect(screen.getByRole('heading', { name: 'Dynamics' })).toBeInTheDocument();
 
     // When
     await user.click(screen.getByRole('button', { name: 'Try again' }));

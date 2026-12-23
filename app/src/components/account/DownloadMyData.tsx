@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
   Spinner,
@@ -54,7 +53,7 @@ function downloadJson(data: unknown, fileName: string): void {
 }
 
 /**
- * "Download my data": a JSON file of everything saved to the signed-in
+ * "Download all of my account data": a JSON file of everything saved to the signed-in
  * account, in every country, from `GET /v2/me/export`.
  */
 export default function DownloadMyData({ countryId }: { countryId: AssociationCountryId }) {
@@ -77,15 +76,14 @@ export default function DownloadMyData({ countryId }: { countryId: AssociationCo
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Download my data</CardTitle>
-        <CardDescription>A JSON file with everything saved to your account.</CardDescription>
+        <CardTitle>Download all of my account data</CardTitle>
       </CardHeader>
       <CardContent>
         <Stack gap="sm">
           <div>
             <Button variant="outline" onClick={handleExport} disabled={exporting}>
               {exporting ? <Spinner size="sm" /> : <IconDownload size={16} />}
-              Download my data
+              Download all of my account data
             </Button>
           </div>
           {exportError && (

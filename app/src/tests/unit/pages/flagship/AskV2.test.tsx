@@ -229,7 +229,16 @@ describe('AskPage with v3 on the v2 routes', () => {
     expect(screen.queryByRole('button', { name: /add to draft/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('button', { name: /add to draft/i })).toBeInTheDocument();
-    expect(screen.getByText(/\$15,000 → \$20,000/)).toBeInTheDocument();
+    // Current law, then the chat's value.
+    const [row] = within(screen.getByRole('table', { name: 'Parameters' }))
+      .getAllByRole('row')
+      .slice(1);
+    expect(
+      within(row)
+        .getAllByRole('cell')
+        .slice(0, 2)
+        .map((cell) => cell.textContent)
+    ).toEqual(['$15,000', '$20,000']);
   });
 
   test('given the search file fails to load then the page says so and try again loads it', async () => {

@@ -1,22 +1,32 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { modelAssumptionsFromResult } from '@/api/publicApi/catalogDynamicParameters';
 import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
+import { colors, typography } from '@/designTokens';
+import type { V3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  loadProvisionsIntoDraft,
   setDraftBaseline,
   setDraftDynamicValue,
+  setDraftProvisionValueFrom,
   setDraftSavedDynamic,
   setDraftYear,
   startDraftReform,
   useDraftReform,
 } from '@/libs/draftReform';
+import { buildModelAssumptionCatalog } from '@/libs/flagship/modelAssumptionCatalog';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
+import {
+  catalogAssumption,
+  US_DYNAMIC_PARAMETERS_RESULT,
+  US_INCOME_ELASTICITY,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
   REPLACEMENT_V2_DYNAMIC_ID,
   SAVED_DYNAMIC_ROW_ID,
@@ -39,12 +49,39 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 }));
 
 /** The dynamics category: loaded unless a test says otherwise. */
-const mockModelAssumptions = vi.hoisted(() => ({ loading: false }));
+const mockModelAssumptions = vi.hoisted(() => ({ loading: false, withList: false }));
 vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>()),
   useV3ModelAssumptions: () =>
-    mockModelAssumptions.loading ? loadingModelAssumptions() : loadedUsModelAssumptions(),
+    mockModelAssumptions.loading
+      ? loadingModelAssumptions()
+      : mockModelAssumptions.withList
+        ? usAssumptionsWithAList()
+        : loadedUsModelAssumptions(),
 }));
+
+/** A list of names among the model assumptions, made up for the test: a, b and c at current law. */
+const LIST_ASSUMPTION = 'gov.simulation.example_names';
+
+/** The US model assumptions with LIST_ASSUMPTION among them. */
+function usAssumptionsWithAList(): V3ModelAssumptions {
+  return {
+    ...loadedUsModelAssumptions(),
+    catalog: buildModelAssumptionCatalog(
+      modelAssumptionsFromResult({
+        ...US_DYNAMIC_PARAMETERS_RESULT,
+        parameters: [
+          ...US_DYNAMIC_PARAMETERS_RESULT.parameters,
+          catalogAssumption('9f51bd73-6082-4ea4-8f57-d2b3e4f50195', LIST_ASSUMPTION, {
+            data_type: 'list',
+            unit: null,
+            values: [{ start_date: '0001-01-01T00:00:00', end_date: null, value: ['a', 'b', 'c'] }],
+          }),
+        ],
+      })
+    ),
+  };
+}
 
 /** The comparison's parameters are in, as the seeded metadata holds them. */
 vi.mock('@/hooks/useV3Parameters', async (importOriginal) => ({
@@ -136,6 +173,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockModelAssumptions.loading = false;
+    mockModelAssumptions.withList = false;
     localStorage.clear();
     clearDraftReform();
     seedDeductionMetadata();
@@ -168,6 +206,43 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
 
     // Then
     expect(onAddAssumptions).toHaveBeenCalledTimes(1);
+  });
+
+  test('given the bar offers model assumptions then an information icon in its box says what they are, as "Include contributed"\'s does (audit 16, visual review)', async () => {
+    // Given
+    const user = userEvent.setup();
+    const explanation =
+      'Optional settings for how the model simulates the reform, such as how much people change their work hours in response to it.';
+
+    // When
+    renderRunBar({ onAddAssumptions: vi.fn() });
+
+    // Then: the icon is in the button's box
+    const add = screen.getByRole('button', { name: 'Add model assumptions' });
+    const info = screen.getByRole('button', { name: explanation });
+    const box = add.parentElement!;
+    expect(box).toContainElement(info);
+    expect(box).toHaveClass('tw:border');
+
+    // When: the pointer rests on the icon
+    await user.hover(info);
+
+    // Then
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(explanation);
+  });
+
+  test('given the bar offers model assumptions then its words read like the values in the pickers beside it, with no plus sign (visual review)', () => {
+    // Given / When
+    renderRunBar({ onAddAssumptions: vi.fn() });
+
+    // Then: the pickers' values are medium weight and the main text colour
+    const add = screen.getByRole('button', { name: 'Add model assumptions' });
+    expect(add).toHaveStyle({
+      fontWeight: String(typography.fontWeight.medium),
+      color: colors.text.primary,
+    });
+    expect(add).toHaveClass('tw:text-sm');
+    expect(add.querySelector('svg')).toBeNull();
   });
 
   test('given a draft with model assumptions then the bar offers none to add', () => {
@@ -205,6 +280,48 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     await waitFor(() =>
       expect(getDraftReform()?.savedDynamic).toEqual({ id: 'dy-new', label: 'Labour supply' })
     );
+  });
+
+  test('given a list among the model assumptions then saving them alone keeps the list they came in with', async () => {
+    // Given: model assumptions that came in holding `extra` twice, then had it unticked.
+    const user = userEvent.setup();
+    mockModelAssumptions.withList = true;
+    mockCreateDynamic.mockImplementation(async (input: SavedDynamic) =>
+      savedDynamic({ ...input, id: 'dy-list' })
+    );
+    const names = {
+      path: LIST_ASSUMPTION,
+      breadcrumb: 'Example names',
+      unit: null,
+      baselineValue: ['a', 'b', 'c'],
+    };
+    const cameIn = ['a', 'b', 'extra', 'extra'];
+    loadProvisionsIntoDraft('us', [], {
+      year: Number(CURRENT_YEAR),
+      dynamics: [{ ...names, value: cameIn }],
+      savedDynamic: { label: 'Names' },
+    });
+    const origin = getDraftReform()!.dynamics![0].listOrigin;
+    setDraftProvisionValueFrom(
+      'us',
+      getDraftReform()!.dynamics![0],
+      Number(CURRENT_YEAR),
+      ['a', 'b'],
+      'dynamics'
+    );
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then: the saved values, dated, with the list they came in with.
+    await waitFor(() => expect(getDraftReform()?.savedDynamic?.id).toBe('dy-list'));
+    const [saved] = getDraftReform()!.dynamics!;
+    expect(saved.intervals).toEqual([
+      { startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: ['a', 'b'] },
+    ]);
+    expect(origin).toEqual([{ startDate: '0001-01-01', endDate: FOREVER, value: cameIn }]);
+    expect(saved.listOrigin).toEqual(origin);
   });
 
   test('given a reform and model assumptions then Save saves both', async () => {

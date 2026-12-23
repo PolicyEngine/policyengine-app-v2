@@ -11,16 +11,25 @@ export class PolicyAdapter {
   /**
    * Converts PolicyMetadata from API GET response to Policy type
    * Handles snake_case to camelCase conversion
+   *
+   * Pass `missingNames`, the parameters known to be gone from the model, to
+   * keep their stored values for display. Such a policy cannot be sent back:
+   * toCreationPayload refuses a parameter without metadata.
    */
   static fromMetadata(
     metadata: PolicyMetadata,
-    parameterMetadata: ParameterMetadataCollection
+    parameterMetadata: ParameterMetadataCollection,
+    missingNames?: readonly string[]
   ): Policy {
     return {
       id: String(metadata.id),
       countryId: metadata.country_id,
       apiVersion: metadata.api_version,
-      parameters: convertPolicyJsonToParameters(metadata.policy_json, parameterMetadata),
+      parameters: convertPolicyJsonToParameters(
+        metadata.policy_json,
+        parameterMetadata,
+        missingNames
+      ),
       ...(metadata.label ? { label: metadata.label } : {}),
     };
   }

@@ -1,13 +1,12 @@
 [
   {
-    "title": "Which states cut income tax most for gifts to charity in 2026",
-    "description": "Under Oregon's 2026 rules, we estimate donors would save 7.3 cents of state income tax per dollar given to charity, the most of any state. In 20 states, they would save almost nothing.",
-    "date": "2026-12-10 09:00:00",
-    "tags": ["us", "featured", "giving", "tax"],
-    "authors": ["max-ghenis"],
-    "filename": "us-state-charitable-deductions-2026.md",
-    "image": "us-state-charitable-deductions-2026/cover.webp",
-    "hideHeaderImage": true
+    "title": "Who would pay the £150 national media licence?",
+    "description": "The government plans to replace the £180 TV licence with a £150 national media licence paid by every household. We estimate that 22.4 million households would pay £30 less and 5.9 million would pay for the first time.",
+    "date": "2026-12-22 09:00:00",
+    "tags": ["uk", "policy"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-national-media-licence.md",
+    "image": "uk-national-media-licence/cover.webp"
   },
   {
     "title": "Scotland plans to extend the £100 energy payment beyond council tax bands A to D",

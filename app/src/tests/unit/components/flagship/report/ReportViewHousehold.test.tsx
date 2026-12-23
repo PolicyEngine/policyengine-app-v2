@@ -12,6 +12,12 @@ import {
   REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 /** A second bill's reform, run earlier in the session. */
 const OTHER_REFORM_POLICY_ID = '11111';
 
@@ -92,7 +98,7 @@ describe('ReportView household', () => {
     });
 
     await user.click(screen.getByRole('tab', { name: 'Household' }));
-    await user.click(screen.getByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     await waitFor(() => expect(mockFetchHouseholdCalculation).toHaveBeenCalledTimes(2));
@@ -125,14 +131,16 @@ describe('ReportView household', () => {
     const { rerenderWith } = renderReport(policies);
 
     await user.click(screen.getByRole('tab', { name: 'Household' }));
-    await user.click(screen.getByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
 
     rerenderWith({ ...policies, reformPolicyId: OTHER_REFORM_POLICY_ID });
 
     expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create and simulate a new household' })
+    ).toBeInTheDocument();
     expect(mockFetchHouseholdCalculation).toHaveBeenCalledTimes(2);
   });
 });

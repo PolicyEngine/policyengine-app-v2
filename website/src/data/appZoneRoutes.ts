@@ -2,6 +2,12 @@ export interface AppZoneRoute {
   source: string;
   destination: string;
   deepDestination?: string;
+  /**
+   * Set while the zone asks search engines not to index its pages, as a
+   * dashboard does before it launches. The route works; the sitemap leaves it
+   * out. Remove it when the zone drops its own noindex.
+   */
+  noindex?: true;
 }
 
 function withDeepRoute(route: AppZoneRoute): AppZoneRoute[] {
@@ -194,6 +200,11 @@ export const appZoneRoutes: AppZoneRoute[] = [
       "https://coverage-compass-policy-engine.vercel.app/us/coverage-compass",
   },
   {
+    source: "/cliffwatch",
+    destination: "https://cliff-watch.vercel.app/",
+    deepDestination: "https://cliff-watch.vercel.app/:path*",
+  },
+  {
     source: "/us/cliffwatch",
     destination: "https://cliff-watch.vercel.app/",
     deepDestination: "https://cliff-watch.vercel.app/:path*",
@@ -257,6 +268,12 @@ export const appZoneRoutes: AppZoneRoute[] = [
     source: "/uk/autumn-budget-2026",
     destination:
       "https://uk-autumn-budget-2026.vercel.app/uk/autumn-budget-2026",
+  },
+  {
+    source: "/uk/autumn-budget-2025-in-review",
+    destination:
+      "https://autumn-budget-2025-in-review.vercel.app/uk/autumn-budget-2025-in-review",
+    noindex: true,
   },
   {
     source: "/uk/milburn-review",
@@ -355,6 +372,11 @@ export const appZoneRoutes: AppZoneRoute[] = [
 ];
 
 export const appZoneAssetRoutes: AppZoneRoute[] = [
+  // App v3's script and style files, for a published report's page.
+  {
+    source: "/_zones/policyengine-app/:path*",
+    destination: "https://app.policyengine.org/_zones/policyengine-app/:path*",
+  },
   {
     source: "/_zones/property-tax-relief/:path*",
     destination:
@@ -397,4 +419,37 @@ export const appZoneRewrites: AppZoneRoute[] = [
   },
   ...appZoneRoutes.flatMap(withDeepRoute),
   ...appZoneAssetRoutes,
+];
+
+/**
+ * What a published report's page reads from the browser, and the picture its
+ * card shows on the research page. App v3 draws that page
+ * (src/lib/publishedReportRewrite.ts) and answers these paths, only for GET.
+ * Not part of `appZoneRewrites`, whose sources the sitemap lists as pages.
+ */
+export const appZoneApiRewrites: AppZoneRoute[] = [
+  {
+    source:
+      "/api/policyengine/v2/:resource(policies|dynamics|households|reports)/:id",
+    destination:
+      "https://app.policyengine.org/api/policyengine/v2/:resource/:id",
+  },
+  {
+    source: "/api/policyengine/v2/model-catalog",
+    destination:
+      "https://app.policyengine.org/api/policyengine/v2/model-catalog",
+  },
+  {
+    source:
+      "/api/policyengine/v2/model-catalog/:part(parameters|variables|dynamic-parameters)",
+    destination:
+      "https://app.policyengine.org/api/policyengine/v2/model-catalog/:part",
+  },
+  // A published report's picture: on its card, on its page and as its
+  // og:image. The query, which names its country, passes on with it.
+  {
+    source: "/api/policyengine/v2/published-reports/:id/image",
+    destination:
+      "https://app.policyengine.org/api/policyengine/v2/published-reports/:id/image",
+  },
 ];

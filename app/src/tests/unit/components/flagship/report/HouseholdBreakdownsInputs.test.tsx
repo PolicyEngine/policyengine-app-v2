@@ -14,6 +14,12 @@ import {
   REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 vi.mock('@/api/policy', () => ({
   fetchPolicyById: async (_countryId: string, policyId: string) => ({
     id: policyId,
@@ -29,12 +35,12 @@ vi.mock('@/hooks/useParameterMetadata', () => ({
 }));
 // The v2 variation pages, tested on their own: stand-ins show the inputs
 // the earnings variation is asked to offer.
-vi.mock('@/pages/report-output/earnings-variation/EarningsVariationSubPage', () => ({
+vi.mock('@/components/flagship/report/household/EarningsVariationSubPage', () => ({
   default: ({ alsoOfferInputs }: { alsoOfferInputs?: string[] }) => (
     <div aria-label="Earnings variation">{(alsoOfferInputs ?? []).join(' ') || 'none'}</div>
   ),
 }));
-vi.mock('@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage', () => ({
+vi.mock('@/components/flagship/report/household/MarginalTaxRatesSubPage', () => ({
   default: () => <div aria-label="Marginal tax rates" />,
 }));
 

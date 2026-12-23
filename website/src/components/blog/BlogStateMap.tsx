@@ -24,6 +24,13 @@
  *
  * A value falls in the first bin whose "below" it is under; the last bin has
  * no bound. Tiles print the value without the suffix; the tooltip adds it.
+ *
+ * "views" replaces "valueKey" to show one of several values of the same rows
+ * at a time, with a labelled control above the map. A view's "key" names its
+ * value in each row, and every view shares the bins, so shades compare:
+ *   "select": { "label": "Filer", "default": "renter" },
+ *   "views": [{ "key": "owner", "name": "Homeowner" }, { "key": "renter", "name": "Renter" }]
+ * A map with views takes no "summary", which holds one view's value.
  */
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
@@ -39,6 +46,7 @@ import {
   isFiniteNumber,
   isRecord,
 } from "./blogChartUtils";
+import { BlogOptionControl } from "./BlogOptionControl";
 
 /** Tile column and row on the 11 by 8 grid, from the slides' state map. */
 export const US_STATE_TILES: Record<
@@ -107,12 +115,21 @@ export interface BlogStateMapBin {
   label: string;
 }
 
+/** One value of a state map with a menu; "key" names it in each row. */
+export interface BlogStateMapView {
+  key: string;
+  name: string;
+}
+
 export interface BlogStateMapSpec {
   type: "stateMap";
   title?: string;
   subtitle?: string;
   stateKey: string;
-  valueKey: string;
+  /** Absent when "views" names the values. */
+  valueKey?: string;
+  views?: BlogStateMapView[];
+  select?: { label: string; default?: string };
   data: BlogChartRow[];
   bins: BlogStateMapBin[];
   summary?: { label: string; value: number };
@@ -142,19 +159,53 @@ function validBins(bins: unknown): bins is BlogStateMapBin[] {
   });
 }
 
+/** The row keys the map reads: "valueKey", or one per view; null if malformed. */
+function valueKeys(s: Record<string, unknown>): string[] | null {
+  const { valueKey, views, select } = s;
+  if (views === undefined) {
+    return typeof valueKey === "string" && select === undefined
+      ? [valueKey]
+      : null;
+  }
+  if (valueKey !== undefined || s.summary !== undefined) return null;
+  if (!Array.isArray(views) || views.length === 0) return null;
+  if (
+    !views.every(
+      (v) =>
+        isRecord(v) && typeof v.key === "string" && typeof v.name === "string",
+    )
+  ) {
+    return null;
+  }
+  const keys = (views as BlogStateMapView[]).map((v) => v.key);
+  const valid =
+    new Set(keys).size === keys.length &&
+    isRecord(select) &&
+    typeof select.label === "string" &&
+    select.label.trim() !== "" &&
+    (select.default === undefined ||
+      (typeof select.default === "string" && keys.includes(select.default)));
+  return valid ? keys : null;
+}
+
 export function parseStateMapSpec(
   s: Record<string, unknown>,
 ): BlogStateMapSpec | null {
-  const { stateKey, valueKey, data, bins, summary } = s;
+  const { stateKey, data, bins, summary } = s;
   if (s.type !== "stateMap") return null;
-  if (typeof stateKey !== "string" || typeof valueKey !== "string") return null;
+  const keys = valueKeys(s);
+  if (typeof stateKey !== "string" || !keys) return null;
   if (!validBins(bins)) return null;
   if (!Array.isArray(data) || data.length === 0) return null;
   const seen = new Set<string>();
   for (const row of data) {
     if (!isRecord(row)) return null;
     const code = row[stateKey];
-    if (!isState(code) || seen.has(code) || !isFiniteNumber(row[valueKey])) {
+    if (
+      !isState(code) ||
+      seen.has(code) ||
+      !keys.every((key) => isFiniteNumber(row[key]))
+    ) {
       return null;
     }
     seen.add(code);
@@ -225,7 +276,34 @@ function tooltipPosition(col: number, row: number): CSSProperties {
   };
 }
 
+/** A state map, below a control for its "views". */
 export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
+  const { views } = spec;
+  const [viewKey, setViewKey] = useState(spec.select?.default);
+  const view = views?.find((v) => v.key === viewKey) ?? views?.[0];
+  return (
+    <>
+      {views && view && (
+        <BlogOptionControl
+          label={spec.select?.label ?? ""}
+          options={views.map((v) => ({ value: v.key, label: v.name }))}
+          value={view.key}
+          onChange={setViewKey}
+          className="tw:mb-3 tw:sm:max-w-[28rem]"
+        />
+      )}
+      <StateTiles spec={spec} valueKey={view?.key ?? spec.valueKey ?? ""} />
+    </>
+  );
+}
+
+function StateTiles({
+  spec,
+  valueKey,
+}: {
+  spec: BlogStateMapSpec;
+  valueKey: string;
+}) {
   const [active, setActive] = useState<string | null>(null);
   const pointerType = useRef("mouse");
   const mapRef = useRef<HTMLDivElement>(null);
@@ -243,7 +321,7 @@ export function StateMapBody({ spec }: { spec: BlogStateMapSpec }) {
   const values = new Map(
     spec.data.map((row) => [
       row[spec.stateKey] as string,
-      row[spec.valueKey] as number,
+      row[valueKey] as number,
     ]),
   );
   const shades = spec.bins.map((_, i) => binShade(i, spec.bins.length));

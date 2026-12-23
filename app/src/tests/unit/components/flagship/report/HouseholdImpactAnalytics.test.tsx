@@ -16,6 +16,12 @@ import {
   REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const mockCreateHousehold = vi.fn();
 const mockFetchHouseholdCalculation = vi.fn();
 
@@ -125,7 +131,7 @@ describe('HouseholdImpactSection analytics', () => {
     const user = userEvent.setup();
     renderSection();
 
-    await user.click(screen.getByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
     await user.click(screen.getByRole('button', { name: 'Add another household' }));
     await user.click(screen.getByRole('button', { name: 'Remove Household 2' }));
 
@@ -139,7 +145,7 @@ describe('HouseholdImpactSection analytics', () => {
   test('given a household calculated then one event sends its counts and duration, no values', async () => {
     const user = userEvent.setup();
     renderSection();
-    act(() => screen.getByRole('button', { name: 'Add a household' }).click());
+    act(() => screen.getByRole('button', { name: 'Create and simulate a new household' }).click());
     await user.click(screen.getByRole('button', { name: 'Married' }));
     await user.click(screen.getByRole('button', { name: 'Partner earns' }));
 
@@ -162,7 +168,7 @@ describe('HouseholdImpactSection analytics', () => {
     const user = userEvent.setup();
     renderSection({ strict: true });
 
-    await user.click(screen.getByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     await screen.findByRole('region', { name: 'Household impact' });
 
@@ -174,7 +180,7 @@ describe('HouseholdImpactSection analytics', () => {
     const user = userEvent.setup();
     mockFetchHouseholdCalculation.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     renderSection();
-    act(() => screen.getByRole('button', { name: 'Add a household' }).click());
+    act(() => screen.getByRole('button', { name: 'Create and simulate a new household' }).click());
 
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     const alert = await screen.findByRole('alert');
@@ -197,7 +203,7 @@ describe('HouseholdImpactSection analytics', () => {
   test('given an output tab opened then one event names it, and the open tab sends nothing', async () => {
     const user = userEvent.setup();
     renderSection();
-    act(() => screen.getByRole('button', { name: 'Add a household' }).click());
+    act(() => screen.getByRole('button', { name: 'Create and simulate a new household' }).click());
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     const result = await screen.findByRole('region', { name: 'Household impact' });
 
@@ -214,14 +220,14 @@ describe('HouseholdImpactSection analytics', () => {
   test('given the picker opened and an input added then each sends one event', async () => {
     const user = userEvent.setup();
     renderSection();
-    act(() => screen.getByRole('button', { name: 'Add a household' }).click());
+    act(() => screen.getByRole('button', { name: 'Create and simulate a new household' }).click());
 
     await user.click(screen.getByRole('button', { name: 'Open picker' }));
     await user.click(screen.getByRole('button', { name: 'Add rent' }));
 
     expect(sent('household_picker_opened')).toEqual([{ country_id: 'us', entity: 'person' }]);
     expect(sent('household_variable_added')).toEqual([
-      { country_id: 'us', variable: 'pre_subsidy_rent', source: 'featured', entity: 'group' },
+      { country_id: 'us', source: 'featured', entity: 'group' },
     ]);
   });
 });

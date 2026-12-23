@@ -14,6 +14,7 @@ import HouseholdBreakdowns, {
   type HouseholdBreakdownView,
   type HouseholdVariationSource,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { HOUSEHOLD_VARIATION_VARIABLES } from '@/libs/flagship/householdTabVariables';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import metadataReducer from '@/reducers/metadataReducer';
@@ -96,10 +97,10 @@ function variationStandIn(label: string) {
     );
   };
 }
-vi.mock('@/pages/report-output/earnings-variation/EarningsVariationSubPage', () => ({
+vi.mock('@/components/flagship/report/household/EarningsVariationSubPage', () => ({
   default: variationStandIn('Earnings variation'),
 }));
-vi.mock('@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage', () => ({
+vi.mock('@/components/flagship/report/household/MarginalTaxRatesSubPage', () => ({
   default: variationStandIn('Marginal tax rates'),
 }));
 
@@ -177,11 +178,14 @@ function renderBreakdowns(
   }) => (
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
-        <HouseholdBreakdowns
-          view={current}
-          source={shownSource}
-          variationStartedAt={variationStartedAt}
-        />
+        {/* An API v2 report's page: its households calculate on API v2. */}
+        <ReportCalculationRoutesContext.Provider value="v2">
+          <HouseholdBreakdowns
+            view={current}
+            source={shownSource}
+            variationStartedAt={variationStartedAt}
+          />
+        </ReportCalculationRoutesContext.Provider>
       </QueryClientProvider>
     </Provider>
   );
@@ -224,7 +228,9 @@ function renderKeeper(queryClient: QueryClient) {
   return render(
     <Provider store={storeWithCurrentLaw()}>
       <QueryClientProvider client={queryClient}>
-        <HouseholdVariationKeeper source={V2_VARIATION_SOURCE} />
+        <ReportCalculationRoutesContext.Provider value="v2">
+          <HouseholdVariationKeeper source={V2_VARIATION_SOURCE} />
+        </ReportCalculationRoutesContext.Provider>
       </QueryClientProvider>
     </Provider>
   );

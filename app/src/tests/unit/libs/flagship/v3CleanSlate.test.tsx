@@ -4,7 +4,6 @@ import { Provider as ReduxProvider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocalStorageReformStore } from '@/api/reformStore';
-import { MOCK_USER_ID } from '@/constants';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { useFlagshipReport } from '@/hooks/useFlagshipReport';
 import { runFlagshipReport } from '@/libs/flagship/runReport';
@@ -72,15 +71,16 @@ describe('v3 and the legacy calculator storage', () => {
       sourceNote: 'Hand-built draft',
       provisions: [{ path: 'gov.x', breadcrumb: 'X', unit: null, baselineValue: 1, value: 2 }],
       currentLawId: 2,
+      routes: 'v1',
     });
-    await new LocalStorageReformStore().create({
+    await new LocalStorageReformStore({}, 'v1').create({
       countryId: 'us',
       label: 'CTC expansion',
       parameters: [],
       baseline: 'current-law',
       provenance: { source: 'manual' },
     });
-    await new LocalStorageFlagshipReportStore().findMine('us');
+    await new LocalStorageFlagshipReportStore('v1').findMine('us');
 
     // Then
     expect(touchedKeys.has('pe-flagship-reports')).toBe(true);
@@ -91,7 +91,7 @@ describe('v3 and the legacy calculator storage', () => {
     // Given
     localStorage.setItem(
       'user-report-associations',
-      JSON.stringify([{ id: 'sur-old1', reportId: '615', userId: MOCK_USER_ID, countryId: 'us' }])
+      JSON.stringify([{ id: 'sur-old1', reportId: '615', userId: 'anonymous', countryId: 'us' }])
     );
     touchedKeys.clear();
     const wrapper = ({ children }: { children: React.ReactNode }) => (

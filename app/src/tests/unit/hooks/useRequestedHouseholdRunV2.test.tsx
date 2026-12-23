@@ -5,6 +5,7 @@ import { act, renderHook, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { V2HouseholdReportFailedError } from '@/api/v2HouseholdReports';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { useRequestedHouseholdRun } from '@/hooks/useFlagshipHousehold';
 import type { V2HouseholdRunOptions } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
@@ -97,9 +98,14 @@ function wrapperWith(queryClient: QueryClient) {
         },
       },
     });
+    // An API v2 report's page: its households calculate on API v2.
     return (
       <Provider store={store}>
-        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        <QueryClientProvider client={queryClient}>
+          <ReportCalculationRoutesContext.Provider value="v2">
+            {children}
+          </ReportCalculationRoutesContext.Provider>
+        </QueryClientProvider>
       </Provider>
     );
   };
