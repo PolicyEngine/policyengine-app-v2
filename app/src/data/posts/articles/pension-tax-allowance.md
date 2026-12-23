@@ -1,3 +1,5 @@
+*Note, 23 December 2026: Some news reports have cited this post for a figure of up to 10,000 pensioners losing a free TV licence. We estimate that fewer than 10,000 households a year lose money overall because of the PTA, and that some of them lose a free TV licence from 2028-29. Our survey sample holds too few of these households for us to say how many.*
+
 *As of 29 October 2026: our figures use policyengine 6.11.1 with PolicyEngine UK 2.151.0 and the Microcosm UK dataset that release pins. In December 2026 we corrected two key points: the 53.3% rate starts at £13,038, where income tax starts, and Universal Credit doesn't fall when the PTA cuts tax on pension income.*
 
 In the Autumn Budget on 28 October 2026, the Chancellor announced a Pension Tax Allowance (PTA): an income tax reduction for people over State Pension age whose total income falls between the £12,570 Personal Allowance and £13,319 in 2027-28. The PTA applies for three tax years, from 6 April 2027 to 5 April 2030. This post explains how the PTA works and shows its effect on example pensioners and on the population, using PolicyEngine UK.
