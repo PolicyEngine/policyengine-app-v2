@@ -23,10 +23,12 @@ interface CopyHouseholdIntoYearDialogProps {
 }
 
 /**
- * Asks before the Household tab adds a saved household set up for a year
- * other than the report's. Confirming adds a copy of the household with
- * its values moved into the report's year, which API v2 creates; the saved
- * household stays as it is.
+ * Asks before a household set up for a year other than the report's is
+ * used in it: the report's Household tab, adding a saved household, and
+ * Build's household section. Confirming uses a copy of the household with
+ * its values moved into the report's year, which API v2 creates for the
+ * tab and the household editor (`copyHouseholdToYear`) makes in Build;
+ * the saved household stays as it is.
  */
 export default function CopyHouseholdIntoYearDialog({
   open,

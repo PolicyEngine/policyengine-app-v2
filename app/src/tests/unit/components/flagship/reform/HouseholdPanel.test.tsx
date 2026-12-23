@@ -6,6 +6,7 @@ import {
   clearDraftReform,
   getDraftReform,
   setDraftHousehold,
+  setDraftPopulation,
   setDraftYear,
   useDraftReform,
 } from '@/libs/draftReform';
@@ -20,6 +21,7 @@ import { COPY_DIALOG_TEXT } from '@/tests/fixtures/components/flagship/household
 import {
   DRAFT_HOUSEHOLD_NAME,
   FAMILY_WITH_EARLIER_DEFAULT_YEAR,
+  HOUSEHOLD_WITH_THE_AGE_SET,
   HOUSEHOLD_WITHOUT_AN_AGE,
   NEW_DRAFT_HOUSEHOLD,
   NO_AGE_COPY_REFUSAL,
@@ -195,7 +197,7 @@ describe('HouseholdPanel', () => {
     expect(getDraftReform()?.population.household).toEqual(HOUSEHOLD_WITHOUT_AN_AGE.toJSON());
   });
 
-  test('given a copy the editor refused then the section offers to ask again, once the household can be copied', async () => {
+  test('given a copy the editor refused then, once the household is fixed, asking again copies it', async () => {
     // Given
     const user = userEvent.setup();
     setDraftHousehold('us', { household: HOUSEHOLD_WITHOUT_AN_AGE.toJSON(), name: '' });
@@ -205,13 +207,23 @@ describe('HouseholdPanel', () => {
       await screen.findByRole('button', { name: COPY_DIALOG_TEXT.CONFIRM(LATER_REPORT_YEAR) })
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(NO_AGE_COPY_REFUSAL);
+    // The builder's edit: an age set for "you".
+    act(() =>
+      setDraftPopulation({
+        ...getDraftReform()!.population,
+        household: HOUSEHOLD_WITH_THE_AGE_SET.toJSON(),
+      })
+    );
 
     // When
     await user.click(screen.getByRole('button', { name: 'Ask again' }));
+    await user.click(
+      await screen.findByRole('button', { name: COPY_DIALOG_TEXT.CONFIRM(LATER_REPORT_YEAR) })
+    );
 
     // Then
-    expect(
-      await screen.findByRole('dialog', { name: COPY_DIALOG_TEXT.TITLE(LATER_REPORT_YEAR) })
-    ).toBeInTheDocument();
+    expect(getDraftReform()?.population.household?.year).toBe(Number(LATER_REPORT_YEAR));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

@@ -5,9 +5,10 @@ import type { AssociationCountryId } from '@/types/v2User';
 
 /**
  * A saved household picked to add: its user-household association's ID
- * and name, and what the picker says adding it in the tab's year needs.
- * The picker fills it, since the tab imports none of the saved household
- * modules (`ReportHouseholdsSource.SavedHouseholdPicker`).
+ * and name, and what the picker says adding it in the year shown (the
+ * report's Household tab's, or Build's report year) needs. The picker
+ * fills it, since neither imports the saved household modules
+ * (`ReportHouseholdsSource.SavedHouseholdPicker`).
  */
 export interface PickedSavedHousehold {
   id: string;
@@ -15,7 +16,7 @@ export interface PickedSavedHousehold {
   /** The name the picker showed for it: "Untitled household" without a label. */
   displayName: string;
   /**
-   * Calculating it in the tab's year needs a copy moved into that year
+   * Calculating it in the year shown needs a copy moved into that year
    * (`householdMatchesReportYear`, the rule API v2 applies), which the
    * owner confirms before it is added.
    */
@@ -24,11 +25,11 @@ export interface PickedSavedHousehold {
   householdYear: string | null;
 }
 
-/** The saved household picker the tab shows to add one: `SavedHouseholdPicker`. */
+/** The saved household picker shown to add one: `SavedHouseholdPicker`. */
 export type SavedHouseholdPickerComponent = ComponentType<{
   countryId: AssociationCountryId;
   /**
-   * The year the tab shows. Saved households of every year are offered;
+   * The year shown. Saved households of every year are offered;
    * one API v2 can't copy into it is listed but cannot be chosen.
    */
   year: string;

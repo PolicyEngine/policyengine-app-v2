@@ -51,7 +51,7 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v2',
 }));
 
-/** The standalone household report's policies: current law and a reform. */
+/** A household report's policies: current law and a reform. */
 const REPORT_POLICY_IDS = [CURRENT_LAW_POLICY_ID, HOUSEHOLD_REFORM_POLICY_ID];
 
 /** The hook on an API v2 report's page, whose policies are API v2 policies. */

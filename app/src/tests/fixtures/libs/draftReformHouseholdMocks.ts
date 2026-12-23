@@ -56,6 +56,20 @@ export const HOUSEHOLD_WITHOUT_AN_AGE = Household.fromAppInput({
   },
 });
 
+/** HOUSEHOLD_WITHOUT_AN_AGE once the reader sets an age for "you" in the builder. */
+export const HOUSEHOLD_WITH_THE_AGE_SET = Household.fromAppInput({
+  countryId: 'us',
+  year: Number(SAVED_HOUSEHOLD_YEAR),
+  householdData: {
+    people: {
+      you: {
+        age: { [SAVED_HOUSEHOLD_YEAR]: 40 },
+        employment_income: { [SAVED_HOUSEHOLD_YEAR]: 30000 },
+      },
+    },
+  },
+});
+
 /** What `copyHouseholdToYear` says of HOUSEHOLD_WITHOUT_AN_AGE. */
 export const NO_AGE_COPY_REFUSAL =
   'This household structure does not identify a calculation year supported by this editor. Re-create the household for the selected year in the household builder before running it.';
