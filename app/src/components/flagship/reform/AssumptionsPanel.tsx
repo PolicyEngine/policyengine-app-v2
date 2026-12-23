@@ -286,10 +286,11 @@ function useSavedAssumptionsChoice(draft: DraftReform) {
 
 type SavedAssumptionsChoice = ReturnType<typeof useSavedAssumptionsChoice>;
 
-/** "Load saved": the reader's saved model assumptions, by name. */
+/** "Load saved": the reader's saved model assumptions, by name, less any archived. */
 function SavedAssumptionsPicker({ choice }: { choice: SavedAssumptionsChoice }) {
   const [open, setOpen] = useState(false);
   const { list } = choice;
+  const listed = list.data?.filter((saved) => !saved.archived);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -325,12 +326,12 @@ function SavedAssumptionsPicker({ choice }: { choice: SavedAssumptionsChoice }) 
               onRetry={() => list.refetch()}
             />
           )}
-          {list.data && list.data.length === 0 && (
+          {listed && listed.length === 0 && (
             <span style={SMALL_TEXT}>
               No saved assumptions yet. Save saves the ones set here under their name.
             </span>
           )}
-          {list.data && list.data.length > 0 && (
+          {listed && listed.length > 0 && (
             <ul
               aria-label="Saved assumptions"
               style={{
@@ -342,7 +343,7 @@ function SavedAssumptionsPicker({ choice }: { choice: SavedAssumptionsChoice }) 
                 listStyle: 'none',
               }}
             >
-              {list.data.map((saved) => (
+              {listed.map((saved) => (
                 <li key={saved.id}>
                   <Button
                     size="sm"

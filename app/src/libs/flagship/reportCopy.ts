@@ -177,10 +177,11 @@ export function findReportCopy(
 /**
  * The reader's user-policy association to reuse for a policy: one naming
  * the same policy, else one that sets the same parameters. One whose
- * changes could not be loaded is compared by its policy only.
+ * changes could not be loaded is compared by its policy only, and an
+ * archived one is never reused, so the copy isn't filed out of sight.
  */
 function reusableAssociation(reforms: Reform[], policy: ReportCopyPolicy): Reform | undefined {
-  const saved = reforms.filter((reform) => !!reform.id);
+  const saved = reforms.filter((reform) => !!reform.id && !reform.archived);
   const samePolicy = saved.find(
     (reform) => reform.policyId === policy.policyId || reform.v2PolicyId === policy.policyId
   );

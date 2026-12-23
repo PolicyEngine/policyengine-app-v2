@@ -24,6 +24,12 @@ export interface SavedDynamic {
    * empty and must not be shown, run, matched or saved as its values.
    */
   parametersUnavailable?: boolean;
+  /**
+   * Set when its owner archived it: it leaves the library's "Dynamics" list
+   * for the "Archived" section, and Build neither offers nor reuses it by
+   * itself. Absent means not archived.
+   */
+  archived?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

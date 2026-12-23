@@ -106,7 +106,10 @@ export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<Dyna
           }
         }
       } else {
-        const sameValues = mine.filter((saved) => holdsDynamicValues(saved, values, currentLaw));
+        // An archived one is never reused: the values save as a new one.
+        const sameValues = mine.filter(
+          (saved) => !saved.archived && holdsDynamicValues(saved, values, currentLaw)
+        );
         const reused = label
           ? sameValues.find((saved) => (saved.label?.trim() || null) === label)
           : sameValues[0];

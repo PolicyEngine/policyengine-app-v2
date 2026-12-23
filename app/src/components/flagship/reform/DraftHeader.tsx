@@ -372,16 +372,21 @@ export function DraftRunBar({
 
   // Saving changes the reform the draft came from, or saves a new one.
   // When that reform is no longer in this store (deleted, or another
-  // user's), the draft is saved as a new reform instead.
+  // user's), the draft is saved as a new reform instead. A reform archived
+  // since the draft loaded it is brought back, as it is in use again: the
+  // update says whether it is archived, so a stale list can't miss it.
   const saveReform = async (draftToSave: DraftReform): Promise<Reform> => {
     const payload = draftToReform(draftToSave, currentLawValues);
     if (draftToSave.editingReformId) {
       try {
-        return await reformStore.update(draftToSave.editingReformId, {
+        const updated = await reformStore.update(draftToSave.editingReformId, {
           label: payload.label,
           parameters: payload.parameters,
           provenance: payload.provenance,
         });
+        return updated.archived
+          ? await reformStore.update(draftToSave.editingReformId, { archived: false })
+          : updated;
       } catch (error) {
         if (!isMissingFromStore(error)) {
           throw error;

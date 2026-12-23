@@ -34,7 +34,7 @@ type UserDynamicPatchRequest = components['schemas']['UserDynamicPatchRequest'];
  * new dynamic and point the saved dynamic at it; a rename keeps the
  * dynamic.
  */
-export type NewSavedDynamic = Omit<SavedDynamic, 'id' | 'createdAt' | 'updatedAt'>;
+export type NewSavedDynamic = Omit<SavedDynamic, 'id' | 'createdAt' | 'updatedAt' | 'archived'>;
 export type SavedDynamicUpdates = Partial<
   Omit<SavedDynamic, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>
 >;
@@ -44,8 +44,8 @@ export interface SavedDynamicStore {
   /** This session's saved dynamics in the country, most recently updated first. */
   findMine: (countryId?: string) => Promise<SavedDynamic[]>;
   findById: (savedDynamicId: string) => Promise<SavedDynamic | null>;
+  /** Changes a saved dynamic; `archived` archives it or brings it back. Nothing deletes one. */
   update: (savedDynamicId: string, updates: SavedDynamicUpdates) => Promise<SavedDynamic>;
-  delete: (savedDynamicId: string) => Promise<void>;
 }
 
 /** The saved dynamic is not in this store: deleted, or saved in the other sign-in state. */
@@ -168,10 +168,6 @@ export class LocalStorageSavedDynamicStore implements SavedDynamicStore {
     return updated;
   }
 
-  async delete(savedDynamicId: string): Promise<void> {
-    this.setStored(this.getStored().filter((saved) => saved.id !== savedDynamicId));
-  }
-
   private getStored(): SavedDynamic[] {
     try {
       const stored = localStorage.getItem(this.STORAGE_KEY);
@@ -259,14 +255,13 @@ export class ApiV2SavedDynamicStore implements SavedDynamicStore {
     } else if (isAccountId(updates.dynamicId)) {
       body.dynamic_id = updates.dynamicId;
     }
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     const item = await this.routes.patch(savedDynamicId, body);
     return updates.parameters !== undefined
       ? this.fromItem(item, updates.parameters)
       : this.withValues(item);
-  }
-
-  delete(savedDynamicId: string): Promise<void> {
-    return this.routes.delete(savedDynamicId);
   }
 
   private async withValues(item: UserDynamicItem): Promise<SavedDynamic> {
@@ -283,6 +278,8 @@ export class ApiV2SavedDynamicStore implements SavedDynamicStore {
       label: item.name ?? null,
       dynamicId: item.dynamic_id,
       parameters,
+      // Only an archived one carries the field: absent means not archived.
+      ...(item.archived === true ? { archived: true } : {}),
       createdAt: item.created_at,
       updatedAt: item.updated_at,
     };

@@ -52,7 +52,7 @@ type UserPolicyPatchRequest = components['schemas']['UserPolicyPatchRequest'];
  * `legacy_policy_id` (ApiReformStore) at 'v1', and `policy_id`
  * (ApiV2ReformStore) at 'v2'. Both APIs deduplicate identical policies.
  */
-export type NewReform = Omit<Reform, 'id' | 'createdAt' | 'updatedAt'>;
+export type NewReform = Omit<Reform, 'id' | 'createdAt' | 'updatedAt' | 'archived'>;
 export type ReformUpdates = Partial<Omit<Reform, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>>;
 
 export interface ReformStore {
@@ -60,8 +60,8 @@ export interface ReformStore {
   /** This session's reforms, most recently updated first. */
   findMine: (countryId?: string) => Promise<Reform[]>;
   findById: (reformId: string) => Promise<Reform | null>;
+  /** Changes a reform; `archived` archives it or brings it back. Nothing deletes one. */
   update: (reformId: string, updates: ReformUpdates) => Promise<Reform>;
-  delete: (reformId: string) => Promise<void>;
 }
 
 /** Most recently updated first. */
@@ -258,10 +258,6 @@ export class LocalStorageReformStore implements ReformStore {
     reforms[index] = updated;
     this.setStoredReforms(reforms);
     return updated;
-  }
-
-  async delete(reformId: string): Promise<void> {
-    this.setStoredReforms(this.getStoredReforms().filter((r) => r.id !== reformId));
   }
 
   private getStoredReforms(): Reform[] {
@@ -473,12 +469,12 @@ export class ApiReformStore implements ReformStore {
     } else if (updates.policyId !== undefined && isLegacyId(updates.policyId)) {
       body.legacy_policy_id = Number(updates.policyId);
     }
+    // Sent whenever given: a PATCH with an empty body is sent as a GET.
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     const item = await this.routes.patch(reformId, body);
     return this.toReform(item, updates.parameters);
-  }
-
-  delete(reformId: string): Promise<void> {
-    return this.routes.delete(reformId);
   }
 
   private async toReform(item: UserPolicyItem, knownParameters?: Parameter[]): Promise<Reform> {
@@ -504,6 +500,8 @@ export class ApiReformStore implements ReformStore {
       parameters,
       baseline: (item.baseline ?? 'current-law') as ReformBaseline,
       provenance: provenanceFromWire(item.provenance),
+      // Only an archived one carries the field: absent means not archived.
+      ...(item.archived === true ? { archived: true } : {}),
       createdAt: item.created_at,
       updatedAt: item.updated_at,
     };
@@ -845,14 +843,13 @@ export class ApiV2ReformStore implements ReformStore {
     } else if (isAccountId(updates.v2PolicyId)) {
       body.policy_id = updates.v2PolicyId;
     }
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     const item = await this.routes.patch(reformId, body);
     return updates.parameters !== undefined
       ? this.reformFromItem(item, updates.parameters)
       : this.toReform(item);
-  }
-
-  delete(reformId: string): Promise<void> {
-    return this.routes.delete(reformId);
   }
 
   private async toReform(item: UserPolicyItem): Promise<Reform> {
@@ -883,6 +880,8 @@ export class ApiV2ReformStore implements ReformStore {
       parameters,
       baseline: (item.baseline ?? 'current-law') as ReformBaseline,
       provenance: provenanceFromWire(item.provenance),
+      // Only an archived one carries the field: absent means not archived.
+      ...(item.archived === true ? { archived: true } : {}),
       createdAt: item.created_at,
       updatedAt: item.updated_at,
     };

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  IconArchive,
+  IconArrowBackUp,
   IconArrowLeft,
   IconChartBar,
   IconExternalLink,
@@ -12,9 +14,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
 import { readsV2Report, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import ArchivedSection from '@/components/flagship/ArchivedSection';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
-import DeleteReformDialog from '@/components/flagship/DeleteReformDialog';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import MissingParametersTransferDialog from '@/components/flagship/MissingParametersTransferDialog';
 import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
@@ -57,6 +59,7 @@ import {
   billScoresOtherThanWriteUp,
 } from '@/libs/flagship/billProvisions';
 import { dayLabel } from '@/libs/flagship/draftLabels';
+import { matchesLibrarySearch } from '@/libs/flagship/librarySearch';
 import {
   catalogMissingNamesForRoutes,
   mergedParameterPaths,
@@ -360,10 +363,21 @@ export default function ReformsPage() {
       : 'No reports yet';
   };
 
-  const deleteMutation = useMutation({
-    mutationFn: (reformId: string) => reformStore.delete(reformId),
-    onSuccess: () => {
-      setSelectedId(null);
+  // Archiving moves a reform, with its reports, from the grid to the
+  // "Archived" section; bringing it back returns both. Neither asks first,
+  // as each undoes the other, and neither changes a report.
+  const archiveMutation = useMutation({
+    mutationFn: ({ reformId, archived }: { reformId: string; archived: boolean }) =>
+      reformStore.update(reformId, { archived }),
+    onSuccess: (_reform, { reformId, archived }) => {
+      // The lists move at once; the read after it brings the rest.
+      queryClient.setQueryData<Reform[]>(['reforms', scope, countryId], (cached) =>
+        cached?.map((reform) => (reform.id === reformId ? { ...reform, archived } : reform))
+      );
+      // Archived from its page, the reform leaves with it; brought back, its page stays.
+      if (archived) {
+        setSelectedId((current) => (current === reformId ? null : current));
+      }
       invalidate();
     },
   });
@@ -395,6 +409,11 @@ export default function ReformsPage() {
 
   /** A saved reform of this session's, by its ID. */
   const savedReform = (reformId: string) => reforms?.find((reform) => reform.id === reformId);
+  /** A saved reform's name, for the reform a report was compared with. */
+  const savedReformName = (reformId: string) => {
+    const reform = savedReform(reformId);
+    return reform ? reform.label || 'Untitled reform' : undefined;
+  };
 
   // As on the bill's report: stored parameters that contradict the bill's
   // write-up (UT SB60's reform and baseline are swapped) would score
@@ -402,9 +421,7 @@ export default function ReformsPage() {
   const billScoresOtherChange = (bill: TrackedBill) =>
     !billIsLaw(bill) && billScoresOtherThanWriteUp(bill.provisions, bill.changes);
 
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (haystack: string) =>
-    tokens.every((token) => haystack.toLowerCase().includes(token));
+  const matches = (haystack: string) => matchesLibrarySearch(query, haystack);
 
   const searchedBills = bills.filter((bill) =>
     // The place reads once, as the card names it: "Federal", "Utah".
@@ -445,7 +462,10 @@ export default function ReformsPage() {
     return () => observer.disconnect();
   }, [hasMoreBills, billsShown]);
 
-  const visibleReforms = (reforms ?? []).filter((reform) =>
+  // Archived reforms are listed under "Archived" instead, with their reports.
+  const listedReforms = (reforms ?? []).filter((reform) => !reform.archived);
+  const archivedReforms = (reforms ?? []).filter((reform) => reform.archived);
+  const visibleReforms = listedReforms.filter((reform) =>
     matches(reform.label || 'Untitled reform')
   );
 
@@ -484,8 +504,8 @@ export default function ReformsPage() {
   } | null>(null);
 
   const openReform = (reform: Reform) => {
-    // A failed delete or re-run belongs to the reform it was tried on.
-    deleteMutation.reset();
+    // A failed archive or re-run belongs to the reform it was tried on.
+    archiveMutation.reset();
     setRerunError(null);
     setRerunMissingParameters([]);
     // Opened again, a reform that cannot run offers its transfer again.
@@ -904,25 +924,50 @@ export default function ReformsPage() {
               )}
             </>
           }
-          // Delete last, at the left, under the reports.
+          // Archive (or, once archived, Bring back) last, at the left, under the reports.
           footer={
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
               <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-                <DeleteReformDialog
-                  name={reformName}
-                  reportCount={reportsFor(selectedReform.id).length}
-                  disabled={deleteMutation.isPending}
-                  onConfirm={() => deleteMutation.mutate(selectedReform.id!)}
-                />
-              </div>
-              {deleteMutation.isError && (
-                <Text
-                  role="alert"
-                  style={{ fontSize: typography.fontSize.sm, color: colors.error }}
+                <Button
+                  variant="outline"
+                  disabled={archiveMutation.isPending}
+                  onClick={() =>
+                    archiveMutation.mutate({
+                      reformId: selectedReform.id!,
+                      archived: !selectedReform.archived,
+                    })
+                  }
                 >
-                  Could not delete the reform. Try again.
-                </Text>
-              )}
+                  {selectedReform.archived ? (
+                    <IconArrowBackUp size={16} aria-hidden />
+                  ) : (
+                    <IconArchive size={16} aria-hidden />
+                  )}
+                  {selectedReform.archived ? 'Bring back this reform' : 'Archive this reform'}
+                </Button>
+              </div>
+              <Text
+                style={{
+                  margin: 0,
+                  fontSize: typography.fontSize.xs,
+                  color: colors.text.secondary,
+                }}
+              >
+                {selectedReform.archived
+                  ? 'You archived this reform. It is under Archived in Your library, with its reports, and their links still open.'
+                  : 'Its reports move with it. Their links still open.'}
+              </Text>
+              {archiveMutation.isError &&
+                archiveMutation.variables?.reformId === selectedReform.id && (
+                  <Text
+                    role="alert"
+                    style={{ fontSize: typography.fontSize.sm, color: colors.error }}
+                  >
+                    {archiveMutation.variables.archived
+                      ? 'Could not archive the reform. Try again.'
+                      : 'Could not bring the reform back. Try again.'}
+                  </Text>
+                )}
             </div>
           }
           reports={{
@@ -931,10 +976,7 @@ export default function ReformsPage() {
             // Until the dynamics category loads, a report policy's dynamic
             // parameters would read as parameters the model lacks.
             rerunning: runReport.isRunning || rerunChecking || dynamicsLoading,
-            reformName: (reformId) => {
-              const reform = savedReform(reformId);
-              return reform ? reform.label || 'Untitled reform' : undefined;
-            },
+            reformName: savedReformName,
             onRerun: async (report) => {
               setRerunError(null);
               setRerunMissingParameters([]);
@@ -1223,7 +1265,7 @@ export default function ReformsPage() {
           !isPending &&
           !isError &&
           visibleReforms.length === 0 &&
-          ((reforms ?? []).length === 0 ? (
+          (listedReforms.length === 0 ? (
             <EmptyState
               icon={<IconScale size={22} />}
               title="No saved reforms yet."
@@ -1286,6 +1328,28 @@ export default function ReformsPage() {
 
         {/* Dynamics exist only on API v2, so only there does the library list saved ones. */}
         {tab === 'yours' && V3_API_ROUTES === 'v2' && <SavedDynamicsSection query={query} />}
+
+        {/* What was archived: reforms with their reports, and on API v2 saved dynamics. */}
+        {tab === 'yours' && !isPending && !isError && (
+          <ArchivedSection
+            countryId={countryId}
+            query={query}
+            reforms={archivedReforms}
+            reportsFor={reportsFor}
+            reformName={savedReformName}
+            onOpenReform={openReform}
+            onBringBackReform={(reform) =>
+              archiveMutation.mutate({ reformId: reform.id!, archived: false })
+            }
+            pendingReformId={archiveMutation.isPending ? archiveMutation.variables?.reformId : null}
+            failedReformId={
+              archiveMutation.isError && archiveMutation.variables?.archived === false
+                ? archiveMutation.variables.reformId
+                : null
+            }
+            withDynamics={V3_API_ROUTES === 'v2'}
+          />
+        )}
 
         {tab === 'bills' && hasMoreBills && (
           <div
