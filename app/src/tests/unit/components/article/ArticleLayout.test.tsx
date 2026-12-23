@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react';
-import { render, screen, within } from '@test-utils';
+import { act, render, screen, waitFor, within } from '@test-utils';
 import { render as hydrate } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { ArticleColumn } from '@/components/article/ArticleColumn';
 import { ArticleLayout } from '@/components/article/ArticleLayout';
 import {
   ARTICLE_AUTHORS,
@@ -52,6 +53,40 @@ function inheritedVariable(element: HTMLElement, variableName: string): string {
     return ownValue;
   }
   return inheritedVariable(element.parentElement, variableName);
+}
+
+/** The parts' order in each layout, as the cases above find it. */
+const TABLET_ORDER = ['Contents', 'More on', ARTICLE_TEXT, ARTICLE_AUTHORS[0].title];
+const PHONE_ORDER = ['Contents', ARTICLE_TEXT, ARTICLE_AUTHORS[0].title, 'More on'];
+
+/** Gives every element this width, as the browser lays the page out. */
+function mockLaidOutWidth(width: number): void {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    width,
+    height: 0,
+    top: 0,
+    left: 0,
+    right: width,
+    bottom: 0,
+    x: 0,
+    y: 0,
+    toJSON: () => ({}),
+  });
+}
+
+/** Stands in for the browser's ResizeObserver; `resize()` tells every observer that its element changed size. */
+function mockResizeObserver(): { resize: () => void } {
+  const callbacks: Array<() => void> = [];
+  class ResizeObserverStandIn {
+    constructor(callback: () => void) {
+      callbacks.push(callback);
+    }
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStandIn);
+  return { resize: () => callbacks.forEach((callback) => callback()) };
 }
 
 describe('ArticleLayout', () => {
@@ -303,5 +338,69 @@ describe('ArticleLayout', () => {
     ]) {
       expect(inheritedVariable(figure, variableName), variableName).not.toBe('');
     }
+  });
+
+  describe('in a column narrower than the window, as in the publish page\'s preview', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    test.each([
+      ['a tablet', 900, 'a desktop', WINDOW_WIDTHS.DESKTOP, TABLET_ORDER],
+      ['a phone', 384, 'a tablet', WINDOW_WIDTHS.TABLET, PHONE_ORDER],
+    ])(
+      'given a column as wide as %s (%i px) in %s window then the article takes the layout of the column, not the window',
+      async (_columnDevice, columnWidth, _windowDevice, windowWidth, expectedOrder) => {
+        mockWindowWidth(windowWidth);
+        mockResizeObserver();
+        mockLaidOutWidth(columnWidth);
+
+        render(
+          <ArticleColumn>
+            <ArticleLayout {...ARTICLE_LAYOUT_PROPERTIES}>
+              <p>{ARTICLE_TEXT}</p>
+            </ArticleLayout>
+          </ArticleColumn>
+        );
+
+        await waitFor(() => expect(partsInOrder()).toEqual(expectedOrder));
+      }
+    );
+
+    test("given a column the browser hasn't laid out yet, with no width, then the window's width decides", () => {
+      mockWindowWidth(WINDOW_WIDTHS.TABLET);
+      mockResizeObserver();
+      mockLaidOutWidth(0);
+
+      render(
+        <ArticleColumn>
+          <ArticleLayout {...ARTICLE_LAYOUT_PROPERTIES}>
+            <p>{ARTICLE_TEXT}</p>
+          </ArticleLayout>
+        </ArticleColumn>
+      );
+
+      expect(partsInOrder()).toEqual(TABLET_ORDER);
+    });
+
+    test('given the column widened, as when the settings beside it are hidden, then the article takes the wider layout', async () => {
+      mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+      const resizeObserver = mockResizeObserver();
+      mockLaidOutWidth(384);
+      render(
+        <ArticleColumn>
+          <ArticleLayout {...ARTICLE_LAYOUT_PROPERTIES}>
+            <p>{ARTICLE_TEXT}</p>
+          </ArticleLayout>
+        </ArticleColumn>
+      );
+      await waitFor(() => expect(partsInOrder()).toEqual(PHONE_ORDER));
+
+      mockLaidOutWidth(900);
+      act(() => resizeObserver.resize());
+
+      expect(partsInOrder()).toEqual(TABLET_ORDER);
+    });
   });
 });

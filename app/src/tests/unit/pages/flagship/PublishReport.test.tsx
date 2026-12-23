@@ -785,6 +785,33 @@ describe('PublishReportPage', () => {
       expect(await previewedCard('budgetary_impact')).toHaveAttribute('data-description', '');
     });
 
+    test('given the preview narrower than the window, as beside the settings, then it draws the page as a window that narrow would', async () => {
+      // No media query matches, as in a desktop window; the preview's column is as wide as a phone.
+      const laidOutWidth = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue({
+          width: 384,
+          height: 0,
+          top: 0,
+          left: 0,
+          right: 384,
+          bottom: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        });
+      try {
+        await openForm();
+
+        expect(await preview().findByRole('heading', { level: 1 })).toBeInTheDocument();
+        expect(preview().getByTitle('Twitter')).toBeInTheDocument();
+        // A desktop window's layout names its share links under "Share"; a phone's has only their icons.
+        expect(preview().queryAllByText('Share')).toHaveLength(0);
+      } finally {
+        laidOutWidth.mockRestore();
+      }
+    });
+
     test('given the preview then the report the app has read keeps its own label', async () => {
       const { queryClient } = await openForm({ reports: [v2EconomyReport({ label: 'My label' })] });
       await previewedCard('budgetary_impact');
@@ -843,6 +870,23 @@ describe('PublishReportPage', () => {
       await press('Hide the settings');
       const rail = screen.getByRole('complementary', { name: 'Page settings' });
       expect(within(rail).getAllByRole('button')).toEqual([button('Show the settings')]);
+    });
+
+    test('given the settings then from 768 px they stay at the left, the content area\'s full height, and only the preview beside them scrolls', async () => {
+      await openForm();
+
+      const panel = screen.getByRole('complementary', { name: 'Page settings' });
+      expect(panel.parentElement).toHaveClass('tw:sm:flex-row', 'tw:sm:h-[calc(100%+48px)]');
+      expect(panel).toHaveClass('tw:sm:w-96', 'tw:sm:h-full', 'tw:sm:border-r');
+      expect(screen.getByRole('region', { name: 'Preview' })).toHaveClass(
+        'tw:sm:h-full',
+        'tw:sm:overflow-y-auto'
+      );
+      await press('Hide the settings');
+      expect(screen.getByRole('complementary', { name: 'Page settings' })).toHaveClass(
+        'tw:sm:h-full',
+        'tw:sm:flex-col'
+      );
     });
 
     test('given "Hide the settings" then they are hidden, and kept until "Show the settings"', async () => {
