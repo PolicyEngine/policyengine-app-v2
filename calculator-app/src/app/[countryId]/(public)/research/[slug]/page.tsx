@@ -14,6 +14,7 @@ import {
   publishedReportUrl,
   WEBSITE_ORIGIN,
 } from "@/libs/flagship/publishedReportAddress";
+import { publishedReportImagePath } from "@/libs/flagship/publishedReportImage";
 import { calculatorPublicApi } from "../../../../api/calculatorPublicApi";
 import { LazyPublishedReportCard } from "./PublishedReportCards";
 
@@ -125,6 +126,12 @@ export async function generateMetadata(
       description: item.summary,
       type: "article",
       url: address,
+      // From policyengine.org, which passes the picture's address to this app.
+      ...(item.image && {
+        images: [
+          `${WEBSITE_ORIGIN}${publishedReportImagePath(countryId, item.id)}`,
+        ],
+      }),
     },
   };
 }
