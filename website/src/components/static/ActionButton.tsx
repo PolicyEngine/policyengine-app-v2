@@ -52,14 +52,16 @@ export default function ActionButton({
   };
 
   const buttonStyle = styles[variant];
+  // A mailto link opens the mail app; in a new tab it can leave a blank tab.
+  const opensNewTab = !/^\s*mailto:/i.test(href);
 
   return (
     <div className="tw:flex tw:flex-col tw:items-center tw:text-center">
       <a
         ref={buttonRef}
         href={href}
-        target="_blank"
-        rel="noopener noreferrer"
+        target={opensNewTab ? "_blank" : undefined}
+        rel={opensNewTab ? "noopener noreferrer" : undefined}
         className="tw:no-underline tw:inline-flex tw:items-center tw:justify-center tw:transition-all tw:duration-200 tw:hover:-translate-y-0.5"
         style={{
           backgroundColor: buttonStyle.backgroundColor,

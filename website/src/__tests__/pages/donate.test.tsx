@@ -1,13 +1,17 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import DonatePage from "../../app/[countryId]/donate/page";
+import { VALID_COUNTRIES } from "../../lib/countries";
 
+const COUNTRY_IDS = [...VALID_COUNTRIES];
 const PSL_EIN = "86-3092437";
 const US_DEDUCTION_LINE =
   "US taxpayers can deduct donations to the extent the law allows.";
 const US_CHARITY_LINE =
   "The PSL Foundation is a US charity, and US taxpayers can deduct donations to the extent US law allows.";
 const GIFT_AID_LINE = "Donations do not qualify for UK Gift Aid.";
+// #1589's approved paragraph, less "credit cards" now that no card route exists.
+const SPONSOR_PARAGRAPH = `The PSL Foundation, a 501(c)(3) public charity (EIN ${PSL_EIN}), fiscally sponsors PolicyEngine and receives donations on our behalf. We accept bank transfers, checks, and grants from donor-advised funds.`;
 
 async function renderDonate(countryId: string) {
   const el = await DonatePage({ params: Promise.resolve({ countryId }) });
@@ -43,14 +47,41 @@ describe("donate page giving details", () => {
     ).toHaveAttribute("href", "mailto:hello@policyengine.org");
   });
 
-  test("given any country then the card button still leads to the existing checkout", async () => {
-    await renderDonate("uk");
-    expect(screen.getByRole("link", { name: "Donate now" })).toHaveAttribute(
-      "href",
-      "https://opencollective.com/policyengine",
-    );
-    expect(screen.getByText("Donate via Open Collective")).toBeInTheDocument();
-  });
+  test.each(COUNTRY_IDS)(
+    "given %s then the donate button emails PolicyEngine in the same tab",
+    async (countryId) => {
+      await renderDonate(countryId);
+      const button = screen.getByRole("link", { name: "Email us to donate" });
+      expect(button).toHaveAttribute(
+        "href",
+        "mailto:hello@policyengine.org?subject=Donation%20to%20PolicyEngine",
+      );
+      expect(button).not.toHaveAttribute("target");
+      expect(
+        within(button.parentElement as HTMLElement).getByText(
+          "hello@policyengine.org",
+        ),
+      ).toBeInTheDocument();
+    },
+  );
+
+  test.each(COUNTRY_IDS)(
+    "given %s then nothing on the page points to Open Collective or offers a card route",
+    async (countryId) => {
+      const { container } = await renderDonate(countryId);
+      const hrefs = [...container.querySelectorAll("a")].map(
+        (a) => a.getAttribute("href") ?? "",
+      );
+      expect(hrefs.filter((href) => /opencollective\.com/i.test(href))).toEqual(
+        [],
+      );
+      expect(container.textContent).not.toMatch(/open[\s-]*collective/i);
+      expect(container.textContent).not.toMatch(/credit card/i);
+      expect(
+        screen.getByText(/fiscally sponsors PolicyEngine/),
+      ).toHaveTextContent(new RegExp(`^${escapeRegExp(SPONSOR_PARAGRAPH)}$`));
+    },
+  );
 
   test("given US then the tax line covers US deductions only", async () => {
     const { container } = await renderDonate("us");

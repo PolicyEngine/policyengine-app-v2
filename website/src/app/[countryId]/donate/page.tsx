@@ -9,6 +9,11 @@ export const metadata: Metadata = {
   title: "Donate",
 };
 
+const DONATE_EMAIL = "hello@policyengine.org";
+const DONATE_MAILTO = `mailto:${DONATE_EMAIL}?subject=${encodeURIComponent(
+  "Donation to PolicyEngine",
+)}`;
+
 const differenceItems: BulletItem[] = [
   {
     title: "Policy analysis",
@@ -75,10 +80,11 @@ export default async function DonatePage({
         content={
           <RichTextBlock variant="inverted">
             <p>
-              The PSL Foundation, a 501(c)(3) public charity (EIN 86-3092437),
+              The PSL Foundation, a 501(c)(3) public charity (EIN{" "}
+              <span className="tw:whitespace-nowrap">86-3092437</span>),
               fiscally sponsors PolicyEngine and receives donations on our
-              behalf. We accept credit cards, bank transfers, checks, and grants
-              from donor-advised funds.
+              behalf. We accept bank transfers, checks, and grants from
+              donor-advised funds.
             </p>
             <p>
               Make checks payable to PSL Foundation, write
@@ -88,8 +94,9 @@ export default async function DonatePage({
             </p>
             <p>
               To give from a donor-advised fund, recommend a grant to PSL
-              Foundation (EIN 86-3092437) with &quot;PolicyEngine&quot; as its
-              purpose or designation.
+              Foundation (EIN{" "}
+              <span className="tw:whitespace-nowrap">86-3092437</span>) with
+              &quot;PolicyEngine&quot; as its purpose or designation.
             </p>
             <p>
               For bank transfer instructions, email{" "}
@@ -99,11 +106,8 @@ export default async function DonatePage({
             <TaxNote countryId={countryId} />
           </RichTextBlock>
         }
-        cta={{
-          text: "Donate now",
-          href: "https://opencollective.com/policyengine",
-        }}
-        caption="Donate via Open Collective"
+        cta={{ text: "Email us to donate", href: DONATE_MAILTO }}
+        caption={DONATE_EMAIL}
       />
     </>
   );
