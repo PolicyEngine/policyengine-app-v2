@@ -1,7 +1,7 @@
 /**
- * The app v3 pages: Build, Reforms, a report and a bill report (and the
- * paused Ask page's address), under a country (`/us/build`,
- * `/uk/report/bill/abc`). The workspace's account, administration,
+ * The app v3 pages: Build, Reforms, a report, a report's publish page and
+ * a bill report (and the paused Ask page's address), under a country
+ * (`/us/build`, `/us/report/abc/publish`, `/uk/report/bill/abc`). The workspace's account, administration,
  * invitation and sign-in callback pages are not among them, and
  * FlagshipShell gives those another layout.
  */
