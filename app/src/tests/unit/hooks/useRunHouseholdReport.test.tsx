@@ -236,6 +236,29 @@ describe('useRunHouseholdReport', () => {
     expect(push).toHaveBeenCalledTimes(1);
   });
 
+  test('given the saved household could not be read then the run fails, and no second saved household is made', async () => {
+    // Given
+    setDraftHousehold('us', PICKED_FAMILY);
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    mockHouseholdStore.get.mockRejectedValue(new Error('API v2 is unavailable'));
+    const push = vi.fn();
+    const { result } = renderRun(push);
+
+    // When
+    let link: string | null = 'not run';
+    await act(async () => {
+      link = await result.current.run(runRequest(runDraft()));
+    });
+
+    // Then
+    expect(link).toBeNull();
+    expect(mockHouseholdStore.save).not.toHaveBeenCalled();
+    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(result.current.error).toBe('Could not start the report. Try again.');
+    expect(getDraftReform()?.population.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
+  });
+
   test('given a dynamic then both sides of the household report run with it', async () => {
     // Given
     setDraftHousehold('us', PICKED_FAMILY);

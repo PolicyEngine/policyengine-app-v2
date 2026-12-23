@@ -47,14 +47,28 @@ vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   useV3Variables: () => ({ status: mockVariables.status, message: null, retry: vi.fn() }),
 }));
 
+/** What each run's hook says went wrong: nothing unless a test says otherwise. */
+const mockRunErrors = vi.hoisted(() => ({
+  societyWide: null as string | null,
+  household: null as string | null,
+}));
+
 const mockRun = vi.fn();
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
-  useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
+  useRunFlagshipReport: () => ({
+    run: mockRun,
+    isRunning: false,
+    error: mockRunErrors.societyWide,
+  }),
 }));
 
 const mockRunHousehold = vi.fn();
 vi.mock('@/hooks/useRunHouseholdReport', () => ({
-  useRunHouseholdReport: () => ({ run: mockRunHousehold, isRunning: false, error: null }),
+  useRunHouseholdReport: () => ({
+    run: mockRunHousehold,
+    isRunning: false,
+    error: mockRunErrors.household,
+  }),
 }));
 
 const mockCreate = vi.fn();
@@ -104,6 +118,8 @@ describe('DraftRunBar with a household', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockVariables.status = 'ready';
+    mockRunErrors.societyWide = null;
+    mockRunErrors.household = null;
     localStorage.clear();
     clearDraftReform();
     // A model with SPM thresholds, which the family's household uses.
@@ -208,5 +224,20 @@ describe('DraftRunBar with a household', () => {
     expect(mockTrackRunStarted).toHaveBeenCalledWith(
       expect.objectContaining({ regionKind: 'household', yearsInWindow: 1 })
     );
+  });
+
+  test('given a society-wide run failed earlier then its error does not show while a household report runs', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockRunErrors.societyWide = 'The society-wide report could not start.';
+    setDraftHousehold('us', PICKED_FAMILY);
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', RUN_BUTTON(SAVED_HOUSEHOLD_YEAR)));
+
+    // Then
+    await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('The society-wide report could not start.')).not.toBeInTheDocument();
   });
 });

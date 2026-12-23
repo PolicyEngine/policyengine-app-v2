@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent } from '@test-utils';
+import { act, render, screen, userEvent } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdPanel from '@/components/flagship/reform/HouseholdPanel';
 import {
@@ -132,6 +132,28 @@ describe('HouseholdPanel', () => {
 
     // When
     await user.click(screen.getByRole('button', { name: 'Ask again' }));
+
+    // Then
+    expect(
+      await screen.findByRole('dialog', { name: COPY_DIALOG_TEXT.TITLE(LATER_REPORT_YEAR) })
+    ).toBeInTheDocument();
+  });
+
+  test('given the copy is cancelled and the report year changes away and back then the section asks again', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', {
+      household: SAVED_FAMILY.household.toJSON(),
+      name: FAMILY_LABEL,
+      savedHouseholdId: SAVED_FAMILY.id,
+    });
+    setDraftYear(Number(LATER_REPORT_YEAR));
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    // When
+    act(() => setDraftYear(Number(SAVED_HOUSEHOLD_YEAR)));
+    act(() => setDraftYear(Number(LATER_REPORT_YEAR)));
 
     // Then
     expect(
