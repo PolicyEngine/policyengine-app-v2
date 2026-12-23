@@ -2,6 +2,7 @@ import { useAppPathname } from '@/contexts/LocationContext';
 import {
   isFlagshipPagePath,
   isFullBleedPagePath,
+  isPublishPagePath,
   isSettingsPagePath,
 } from '@/libs/flagship/shellRoutes';
 import FlagshipTopBar from './FlagshipTopBar';
@@ -61,9 +62,19 @@ const ACCOUNT_PAGES_LAYOUT = {
  * once: a share of the content area's width at each breakpoint, the
  * content filling the rest, rather than a column of fixed width. The
  * account and admin settings pages, which have a sidebar, keep their own
- * (see SettingsLayout). A full-bleed page (Explore) has none.
+ * (see SettingsLayout). The publish page fills the content area to its
+ * edges, its settings down one side (see PublicationEditor), and gives
+ * this margin itself to what it shows without its form. A full-bleed
+ * page (Explore) has no margin.
  */
-const SIDE_MARGIN = 'tw:sm:px-[2%] tw:md:px-[4%] tw:lg:px-[6%] tw:2xl:px-[8%]';
+export const SIDE_MARGIN = 'tw:sm:px-[2%] tw:md:px-[4%] tw:lg:px-[6%] tw:2xl:px-[8%]';
+
+/** Whether the page at `pathname` sets its own margin, or has none, outside the shared one. */
+function setsOwnMargin(pathname: string): boolean {
+  return (
+    isSettingsPagePath(pathname) || isPublishPagePath(pathname) || isFullBleedPagePath(pathname)
+  );
+}
 
 /**
  * The flagship shell: a slim top bar (brand, sections, website links)
@@ -87,11 +98,7 @@ export default function FlagshipShell({ children }: FlagshipShellProps) {
 
       <div className={layout.row}>
         <main className={layout.main}>
-          {isSettingsPagePath(pathname) || isFullBleedPagePath(pathname) ? (
-            children
-          ) : (
-            <div className={SIDE_MARGIN}>{children}</div>
-          )}
+          {setsOwnMargin(pathname) ? children : <div className={SIDE_MARGIN}>{children}</div>}
         </main>
         {/* The right plane: SidePanel portals its content here, so the
             panel is a real column of the shell — outside the scrolling

@@ -23,3 +23,18 @@ export function answerIdsOf(response: Response): ApiV2AnswerIds {
     observabilityId: response.headers.get(OBSERVABILITY_ID_HEADER),
   };
 }
+
+/** The headers given, with API v2's answer IDs that are known. */
+export function withAnswerIds(
+  responseHeaders: HeadersInit | undefined,
+  answerIds: ApiV2AnswerIds,
+): Headers {
+  const headers = new Headers(responseHeaders);
+  if (answerIds.requestId !== null) {
+    headers.set(REQUEST_ID_HEADER, answerIds.requestId);
+  }
+  if (answerIds.observabilityId !== null) {
+    headers.set(OBSERVABILITY_ID_HEADER, answerIds.observabilityId);
+  }
+  return headers;
+}

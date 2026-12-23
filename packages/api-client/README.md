@@ -1,6 +1,6 @@
 # @policyengine/api-client
 
-A browser client for www.policyengine.org's dashboard API. PolicyEngine dashboards use it instead of calling the PolicyEngine Public API (api.policyengine.org) directly. The website's server sends PolicyEngine's credential, so a dashboard needs none.
+A browser client for www.policyengine.org's dashboard API. PolicyEngine dashboards use it instead of calling API v1 (api.policyengine.org) directly. The website's server sends PolicyEngine's credential, so a dashboard needs none.
 
 It has no dependencies and uses the browser's `fetch`.
 
@@ -31,41 +31,69 @@ const household = await policyengine.calculateHousehold({
   },
 });
 
-// Store parameter changes as a policy, then compare it with current law
-// across the whole economy. compareEconomy polls until the comparison is
-// ready, which can take several minutes.
-const reformId = await policyengine.createPolicy({
-  country: "us",
-  parameters: {
-    "gov.irs.credits.ctc.amount.base[0].amount": {
-      "2026-01-01.2100-12-31": 3000,
+// Compare parameter changes with current law across a state's economy.
+// compareEconomy starts the comparison, then reads it until it is ready,
+// which can take several minutes.
+const impact = await policyengine.compareEconomy(
+  {
+    country: "us",
+    region: "state/mo",
+    year: 2027,
+    reform: {
+      "gov.states.mo.tax.income.rates[1].rate": {
+        "2027-01-01.2100-12-31": 0.04,
+      },
     },
   },
-});
-const impact = await policyengine.compareEconomy(
-  { country: "us", policy: reformId, baseline: 2, region: "us", year: 2026 },
   { onProgress: (answer) => console.log(answer.status) },
 );
 
-// A country's variables and parameters.
-const metadata = await policyengine.getMetadata("uk");
+// What is in one folder of parameters, then one parameter's values.
+const credits = await policyengine.getParameterChildren(
+  "us",
+  "gov.irs.credits",
+);
+const { parameters } = await policyengine.getParameters("us", [
+  "gov.irs.credits.ctc.amount.base[0].amount",
+]);
+
+// The versions PolicyEngine runs for the UK now:
+// {version, policyengine_version}.
+const versions = await policyengine.getMetadata("uk");
 ```
 
-`baseline` is the policy ID of current law for the country, as the Public API numbers it.
+A comparison's `reform`, and its optional `baseline`, map each parameter to its values, each keyed by a start and an end date joined by a dot, as `calculateHousehold`'s `policy` does. Leave `baseline` out to compare with current law. `reform` must change at least one parameter. A value may be any JSON value; an infinite one is the text `"Infinity"` or `"-Infinity"`, since JSON has no infinite number. A parameter that only a dynamic sets, such as a labour supply elasticity, is refused. A comparison may name up to 500 parameters, in its reform and baseline together, and each name up to 512 characters. `region` is API v2's code for the region: `"us"` or `"uk"` for the whole country, or a part of it such as `"state/mo"`. `year` is a four-digit year.
 
 ## Operations
 
 | Method | Dashboard API route | Resolves with |
 | --- | --- | --- |
 | `calculateHousehold({country, household, policy?})` | `POST /api/household/calculate` | The calculated household (`result`) |
-| `createPolicy({country, parameters})` | `POST /api/policies` | The stored policy's ID |
-| `getEconomyComparison({country, policy, baseline, region, year})` | `GET /api/economy/compare` | One answer: `{status: "computing" \| "ok" \| "error", result, …}` |
-| `compareEconomy(request, {intervalMilliseconds?, timeoutMilliseconds?, onProgress?, signal?})` | the same, polled | The comparison's `result` |
-| `getMetadata(country)` | `GET /api/metadata/{country}` | The country's metadata (`result`) |
+| `compareEconomy({country, region, year, reform, baseline?}, {intervalMilliseconds?, timeoutMilliseconds?, onProgress?, signal?})` | `POST /api/economy/compare` once, then `GET /api/economy/compare?country=&report=&run=` until the comparison is ready | The comparison's `result`, API v2's economy result |
+| `getMetadata(country)` | `GET /api/metadata/{country}` | The versions PolicyEngine runs for the country now (`result`): `{version, policyengine_version}`, the country package's version, such as policyengine-us's, and the `policyengine` Python package's |
+| `getVariables(country)` | `GET /api/metadata/v2/model-catalog/variables` | Every variable (`result`, a `CatalogVariables`) |
+| `getParameterChildren(country, parentPath)` | `GET /api/metadata/v2/parameters/children`, once for each 500 children | What is directly in one folder: a list of `CatalogParameterChild` |
+| `getParameters(country, names)` | `GET /api/metadata/v2/model-catalog/parameters` | The named parameters with their values, and the names it has no parameter for (`result`, a `CatalogParameters`) |
+| `getDynamicParameters(country)` | `GET /api/metadata/v2/model-catalog/dynamic-parameters` | Every dynamic parameter with its values (`result`, a `CatalogDynamicParameters`) |
+| `getParameterSearchFile(country)` | `GET /api/metadata/v2/parameters/search-file` | The file itself, a `ParameterSearchFile` |
 
-`country` is `"us"` or `"uk"`.
+`country` is `"us"` or `"uk"`. Every method's last argument is its options, such as `{signal}`.
 
-Each method that resolves with a result takes the result's type, for example `calculateHousehold<MyHousehold>(…)` or `compareEconomy<MyImpact>(…)`. The type is not checked at run time. Without one, the result is `unknown`.
+`calculateHousehold`, `compareEconomy` and `getMetadata` take the result's type, for example `calculateHousehold<MyHousehold>(…)` or `compareEconomy<MyImpact>(…)`. The type is not checked at run time. Without one, the result is `unknown`. The last five methods have types of their own, which this package exports.
+
+## Variables and parameters
+
+The last five methods each read one part of a country's model. The dashboard API passes API v2's answer on as it is, for the version of PolicyEngine that API v1 runs, and browsers keep each answer for an hour. Load a part only when the page shows it:
+
+- **Parameters: one folder at a time.** `getParameterChildren(country, "gov")` gives the folders and parameters directly in `gov`, without values. Read the next folder when a visitor opens it. A child's `type` is `"node"` for a folder and `"parameter"` for a parameter. A bracket schedule is a folder whose children are its brackets. A folder's `child_count` is how many items are directly in it, and its `logical_parameter_count` how many logical parameters it holds, as the model explorer's folder cards count them. A bracket schedule, or a parameter broken down by household size or by region, is one logical parameter. A folder counts those whose path is the folder itself or below it, and a folder that holds only parts of one logical parameter above it, such as one region of a breakdown, counts 1.
+- **Values: only for the parameters shown.** `getParameters(country, names)` takes 1 to 100 names, such as `gov.irs.credits.ctc.amount.base[0].amount`. With none or more than 100 it throws, so split a longer list. A name that the model no longer has comes back in `missing_names`.
+- **Search: only once a visitor searches.** `getParameterSearchFile(country)` lists the parameters under `gov`, without values. `parameters` holds the name, label, unit and description of each parameter that app v3 lets a reform change (one whose `economy` or `household` is true, apart from those under `gov.abolitions` and those whose name contains `taxsim` or `pycache`), `other_parameters` the name and label of the rest, and `nodes` the path and label of each folder that has a label. Most folders have none, so `nodes` isn't a list of every folder: take a folder's path from its parameters' names. For the US it is about 1 MB compressed and 24 MB unpacked, so don't load it with the page.
+- **Dynamic parameters** are settings of the simulation itself, such as labour supply elasticities, rather than of a policy. `getDynamicParameters(country)` gives them all. The other parameter reads leave them out, so `getParameters` gives a dynamic parameter's name back in `missing_names`.
+- **Variables:** `getVariables(country)` gives them all. For the US that is about 0.6 MB compressed.
+
+For up to an hour after API v1 moves to a newer version of PolicyEngine, some answers can still be of the older one. Every result has its `policyengine_version`, except the list from `getParameterChildren`, which is always of one version: if a large folder's requests answer for two, it throws, and works again within the hour.
+
+`getMetadata` gives none of these: it gives only the versions, `{version, policyengine_version}`.
 
 ## Options
 
@@ -79,16 +107,22 @@ Every method takes a `signal` to cancel the request (or the polling).
 
 ## Polling
 
-`compareEconomy` reads the comparison every 5 seconds by default and gives up after 30 minutes with `EconomyComparisonTimeoutError`. No wait runs past that deadline: the last one is shortened so that polling reads once more at the deadline.
+`compareEconomy` starts the comparison with one `POST /api/economy/compare`, whose answer, HTTP 201, names the comparison's report and run: `{report, run}`. It then reads `GET /api/economy/compare?country=&report=&run=` every 5 seconds by default, and gives up 30 minutes after the call with `EconomyComparisonTimeoutError`. No wait runs past that deadline: the last one is shortened so that polling reads once more at the deadline.
+
+The start is sent once and never again, because it can create records. Any answer to it but 201 with both IDs throws at once, a 429 or a gateway failure included. The dashboard API answers a start within about 110 seconds, or with 504. Asking again for the same comparison gives the same report. API v2 names the run: an existing run of the same comparison where its simulation service finds one, and otherwise a new run, as after a run that failed.
+
+While reading:
 
 - A rate-limited read (429) waits the number of seconds in `Retry-After`; only decimal digits count, and a date or anything else is ignored. Without one, it waits 60 seconds (`RATE_LIMIT_WAIT_MILLISECONDS`), the length of the rate limit's window. It waits at least a second, or one interval if that is longer, unless the deadline comes sooner. On a page that can read the 429 (see [Rate limits](#rate-limits)), rate-limited reads never end polling by themselves; the deadline still applies.
 - A brief gateway failure (502, 503 or 504) waits the seconds in `Retry-After`, or one interval without it. The fourth gateway failure since the last answer ends polling.
 
-`intervalMilliseconds` must be a finite number, 0 or more. `timeoutMilliseconds` must be a number, 0 or more, or `Infinity`. Any other value, including one that is not a number, rejects with `RangeError` before the first read.
+`intervalMilliseconds` must be a finite number, 0 or more. `timeoutMilliseconds` must be a number, 0 or more, or `Infinity`. Any other value, including one that is not a number, rejects with `RangeError` before the comparison starts.
 
-Keep the interval at a few seconds: the dashboard API allows 120 comparison reads a minute from one address.
+Keep the interval at a few seconds: the dashboard API allows 120 comparison requests a minute from one address, starts and reads together.
 
-A comparison that failed is not a gateway failure. The Public API answers it with 502, `status: "error"` and `retry_after_seconds`, which says how long it keeps that failure. `getEconomyComparison` resolves with that answer, and `compareEconomy` throws it at once rather than polling.
+A comparison that failed is answered with HTTP 200, `status: "error"` and the calculation's error message. `compareEconomy` throws it at once rather than reading again: a read never starts a calculation, so it would give the same answer. Calling `compareEconomy` again starts a new calculation.
+
+To read a comparison once, as a script may, send `GET /api/economy/compare?country=&report=&run=` with the IDs from the start's answer. Its answer is `{status: "computing" | "ok" | "error", message, result}`.
 
 ## Errors
 
@@ -99,7 +133,7 @@ Every failure throws `PolicyEngineApiError`, with:
 - `body`: the parsed answer;
 - `retryAfterSeconds`: from `Retry-After`, when the answer had one.
 
-A comparison that ends in `"error"` throws it with the answer's HTTP status (502 from the Public API), and with `retryAfterSeconds` set to its `retry_after_seconds`. An abort rejects with the abort's reason, also when the answer is still arriving. A connection that drops mid-answer throws with `status` `null`.
+A comparison that ends in `"error"` throws it with `status` 200, the answer as `body`, the answer's `message`, and `retryAfterSeconds` `null`. An abort rejects with the abort's reason, also when the answer is still arriving. A connection that drops mid-answer throws with `status` `null`.
 
 ## Rate limits
 
@@ -108,12 +142,14 @@ www.policyengine.org's firewall limits the requests from each IP address, counte
 | Requests | Allowed a minute |
 | --- | --- |
 | `calculateHousehold` | 30 |
-| `getEconomyComparison`, and each read `compareEconomy` makes | 120 |
-| `createPolicy` and `getMetadata`, together | 300 |
+| `compareEconomy`'s start and each read it makes | 120 |
+| `getMetadata` and the five catalog functions, together | 300 |
+
+The five catalog functions are `getVariables`, `getParameterChildren`, `getParameters`, `getDynamicParameters` and `getParameterSearchFile`. `getParameterChildren` makes one request for each 500 children of the folder.
 
 Everyone behind one address, such as an office network, shares these limits. Each Vercel region counts separately.
 
-Over a limit, the firewall itself answers 429 with the text "Too Many Requests" and no `Retry-After`. The error therefore has `status` 429, `retryAfterSeconds` `null`, `body` `null`, and the message "The dashboard API answered HTTP 429.". Requests are accepted again when the window ends, within 60 seconds. `compareEconomy` waits that out; the other methods throw the 429.
+Over a limit, the firewall itself answers 429 with the text "Too Many Requests" and no `Retry-After`. The error therefore has `status` 429, `retryAfterSeconds` `null`, `body` `null`, and the message "The dashboard API answered HTTP 429.". Requests are accepted again when the window ends, within 60 seconds. `compareEconomy`'s reads wait that out; its start, and the other methods, throw the 429.
 
 That answer has no CORS headers. A page on www.policyengine.org reads it as above. A page on another origin cannot read it: the browser reports a network failure, so `status` is `null`, and `compareEconomy` stops at once with that error. Other origins include `http://localhost` in development, a preview, or a dashboard's own `*.vercel.app` host.
 

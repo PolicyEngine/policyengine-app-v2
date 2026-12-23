@@ -34,30 +34,21 @@ describe('ReportRerunNotice', () => {
     expect(rerun).toHaveBeenCalledWith({ force: false });
   });
 
-  test('given an admin and a run on the current versions then a forced recalculation is offered, with no sentence beside it', async () => {
-    // Given
-    const user = userEvent.setup();
-    const rerun = vi.fn();
-    render(
+  test("given an admin and a run on the current versions then nothing shows: the recalculation sits beside the page's title (RecalculateButton)", () => {
+    // When
+    const { container } = render(
       <ReportRerunNotice
         countryId="us"
         canRerun
         offer={{ kind: 'recalculate' }}
         rerun={{ status: 'idle' }}
         expectedMs={EXPECTED_MS}
-        onRerun={rerun}
+        onRerun={vi.fn()}
       />
     );
 
-    const recalculate = screen.getByRole('button', { name: 'Recalculate on the same version' });
-
-    // When
-    await user.click(recalculate);
-
     // Then
-    expect(screen.queryByRole('region', { name: OUT_OF_DATE_TITLE })).not.toBeInTheDocument();
-    expect(recalculate.parentElement).toHaveTextContent(/^Recalculate on the same version$/);
-    expect(rerun).toHaveBeenCalledWith({ force: true });
+    expect(container).toBeEmptyDOMElement();
   });
 
   test('given nothing to offer then nothing shows', () => {

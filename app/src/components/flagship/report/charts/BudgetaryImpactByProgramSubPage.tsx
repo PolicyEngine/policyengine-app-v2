@@ -16,9 +16,8 @@ import {
 } from '@/components/flagship/report/charts/budgetChartUtils';
 import ReportWaterfallChart from '@/components/flagship/report/charts/ReportWaterfallChart';
 import { Stack, Text } from '@/components/ui';
-import { MOBILE_BREAKPOINT_QUERY } from '@/hooks/useChartDimensions';
+import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import type { CountryId } from '@/libs/countries';
 import { tooltipText } from '@/libs/flagship/tooltipText';
@@ -268,7 +267,7 @@ export default function BudgetaryImpactByProgramSubPage({
   chartHeight: chartHeightProp,
   fillHeight = false,
 }: Props) {
-  const mobile = useMediaQuery(MOBILE_BREAKPOINT_QUERY);
+  const mobile = useMobileChartLayout();
   const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);

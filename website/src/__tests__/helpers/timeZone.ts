@@ -43,3 +43,21 @@ export function withTimeZone<T>(timeZone: string, fn: () => T): T {
     setTimeZone(previous);
   }
 }
+
+/**
+ * Await `fn` with the process in `timeZone`, then restore the previous zone.
+ * The zone stays set until `fn`'s promise settles, so callers must not run
+ * two of these at once.
+ */
+export async function withTimeZoneWhileAwaiting<T>(
+  timeZone: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const previous = process.env.TZ;
+  setTimeZone(timeZone);
+  try {
+    return await fn();
+  } finally {
+    setTimeZone(previous);
+  }
+}

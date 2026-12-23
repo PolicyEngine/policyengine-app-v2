@@ -998,3 +998,99 @@ describe("fetchFromServer", () => {
     });
   });
 });
+
+describe("createPublicApiForwarder pictures", () => {
+  // A PNG's signature, then bytes that aren't text in any encoding.
+  const PICTURE_BYTES = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff, 0xfe, 0x80,
+  ]);
+  const PICTURE_UPLOAD: PublicApiRequest = {
+    method: "PUT",
+    path: `/v2/user-reports/${UNAUTHENTICATED_USER_ID}/publication/image`,
+    body: { bytes: PICTURE_BYTES.slice().buffer, contentType: "image/png" },
+  };
+  const PICTURE_READ: PublicApiRequest = {
+    method: "GET",
+    path: `/v2/published-reports/${UNAUTHENTICATED_USER_ID}/image`,
+  };
+  const PICTURE_HEADERS = {
+    "Content-Type": "image/png",
+    ETag: '"picture-sha256"',
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+  };
+
+  const sentBytes = async (call: [RequestInfo | URL, RequestInit?]) =>
+    new Uint8Array(await new Response(call[1]?.body).arrayBuffer());
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test("given a picture's bytes then API v2 receives them unchanged, with their type", async () => {
+    // Given
+    const { forwarder, onlyPublicApiCall } = forwarderWith();
+
+    // When
+    await forwarder.forward(PICTURE_UPLOAD, {
+      incomingRequest: browserRequest(),
+    });
+
+    // Then
+    const call = onlyPublicApiCall();
+    expect(sentHeaders(call).get("content-type")).toBe("image/png");
+    expect(await sentBytes(call)).toEqual(PICTURE_BYTES);
+  });
+
+  test("given a picture's bytes from the server's own code then API v2 receives them unchanged, with their type", async () => {
+    // Given
+    const { forwarder, onlyPublicApiCall } = forwarderWith();
+
+    // When
+    await forwarder.fetchFromServer(PICTURE_UPLOAD);
+
+    // Then
+    const call = onlyPublicApiCall();
+    expect(sentHeaders(call).get("content-type")).toBe("image/png");
+    expect(await sentBytes(call)).toEqual(PICTURE_BYTES);
+  });
+
+  test("given a JSON body then it is still sent as JSON", async () => {
+    // Given
+    const { forwarder, onlyPublicApiCall } = forwarderWith();
+
+    // When
+    await forwarder.forward(CALCULATE_REQUEST, {
+      incomingRequest: browserRequest(),
+    });
+
+    // Then
+    const call = onlyPublicApiCall();
+    expect(sentHeaders(call).get("content-type")).toBe("application/json");
+    expect(call[1]?.body).toBe(CALCULATE_REQUEST.body);
+  });
+
+  test("given a picture then the browser gets its bytes, its type and the headers that stop a browser treating it as a page", async () => {
+    // Given
+    const { forwarder } = forwarderWith({
+      publicApiAnswer: () =>
+        new Response(PICTURE_BYTES, { headers: PICTURE_HEADERS }),
+    });
+
+    // When
+    const response = await forwarder.forward(PICTURE_READ, {
+      incomingRequest: new Request("https://www.example.test/picture"),
+      cacheControl: "public, max-age=300",
+    });
+
+    // Then
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(PICTURE_BYTES);
+    expect(Object.fromEntries(response.headers)).toMatchObject({
+      "content-type": "image/png",
+      etag: '"picture-sha256"',
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "cache-control": "public, max-age=300",
+    });
+  });
+});

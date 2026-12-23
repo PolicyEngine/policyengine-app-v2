@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { isFlagshipPagePath, isSettingsPagePath } from '@/libs/flagship/shellRoutes';
+import {
+  isFlagshipPagePath,
+  isPublishPagePath,
+  isSettingsPagePath,
+} from '@/libs/flagship/shellRoutes';
 
 describe('isFlagshipPagePath', () => {
   test.each([
@@ -48,5 +52,28 @@ describe('isSettingsPagePath', () => {
     '/us/administration',
   ])('given the other address %s then it is not a settings page', (path) => {
     expect(isSettingsPagePath(path)).toBe(false);
+  });
+});
+
+describe('isPublishPagePath', () => {
+  test.each([
+    '/us/report/abc123/publish',
+    '/uk/report/abc123/publish/',
+    '/us/report/abc123/publish?run=def456',
+    '/us/report/abc123/publish#settings',
+    '/us/report/billing/publish',
+  ])('given the publish page %s then it is the publish page', (path) => {
+    expect(isPublishPagePath(path)).toBe(true);
+  });
+
+  test.each([
+    '/us/report/abc123',
+    '/us/report/abc123/publishing',
+    '/us/report/bill/publish',
+    '/us/report/bill/hr-1',
+    '/us/report/publish',
+    '/us/build',
+  ])('given the other address %s then it is not the publish page', (path) => {
+    expect(isPublishPagePath(path)).toBe(false);
   });
 });

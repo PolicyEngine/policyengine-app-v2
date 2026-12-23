@@ -28,10 +28,9 @@ import {
 import { ReportBarLabel } from '@/components/flagship/report/charts/ReportBarLabel';
 import { usePlotSize } from '@/components/flagship/report/charts/usePlotSize';
 import { Stack, Text } from '@/components/ui';
+import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
 import { colors } from '@/designTokens/colors';
-import { MOBILE_BREAKPOINT_QUERY } from '@/hooks/useChartDimensions';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import { tooltipText } from '@/libs/flagship/tooltipText';
 import type { RootState } from '@/store';
@@ -61,7 +60,7 @@ export default function DistributionalImpactIncomeAverageSubPage({
   compact = false,
   breakdown = 'income',
 }: Props) {
-  const mobile = useMediaQuery(MOBILE_BREAKPOINT_QUERY);
+  const mobile = useMobileChartLayout();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
   const { height: viewportHeight } = useViewportSize();

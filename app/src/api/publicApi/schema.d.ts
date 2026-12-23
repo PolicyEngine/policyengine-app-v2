@@ -441,7 +441,7 @@ export interface paths {
     put?: never;
     /**
      * Publish one of the current user's saved reports
-     * @description Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key, each card at most once; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). With show_past_versions, readers may open the page's earlier versions. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.
+     * @description Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key, each card at most once; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.
      */
     post: operations['publish_report_v2_user_reports__association_id__publication_post'];
     /**
@@ -453,7 +453,7 @@ export interface paths {
     head?: never;
     /**
      * Edit the current user's published report
-     * @description Authors and admins only (403 below author). Sets the fields sent, checked as on publishing; none may be null, and the others stay. The content is the whole page's, for every version. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.
+     * @description Authors and admins only (403 below author). Sets the fields sent, checked as on publishing, and the others stay. None may be null but image_credit, the card image's credit, which null removes. hide_header_image true shows the card image only on the research page's card; false shows it at the top of the page as well. The content is the whole page's, for every version. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.
      */
     patch: operations['update_publication_v2_user_reports__association_id__publication_patch'];
     trace?: never;
@@ -507,7 +507,7 @@ export interface paths {
     };
     /**
      * Read a published report
-     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.
+     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.
      */
     get: operations['get_published_report_v2_published_reports__user_report_id__get'];
     put?: never;
@@ -1194,7 +1194,7 @@ export interface paths {
     };
     /**
      * List one level of a catalog version's parameter tree
-     * @description Lists the direct children of `parent_path` (the top level when empty). With `reform_changeable=true`, only the children a reform can change, sorted by label, with child counts that count only those. Invalid query parameters return 422, including a malformed policyengine_version, an unsupported country, and an unknown or repeated parameter. A catalog version without a tree (publication writes trees only for the versions it publishes and for the installed version with catalog format 2) returns 503 with a message naming it.
+     * @description Lists the direct children of `parent_path` (the top level when empty). With `reform_changeable=true`, only the children a reform can change, sorted by label, with child counts that count only those. Each folder's `logical_parameter_count` gives how many logical parameters of this tree are at or below it, by the model explorer's rule, in both views, whichever group the explorer shows them in (so UK HMRC folders count Scotland's income tax rates); it is null for a parameter, and for a folder of a version whose tree was written without counts. Invalid query parameters return 422, including a malformed policyengine_version, an unsupported country, and an unknown or repeated parameter. A catalog version without a tree (publication writes trees only for the versions it publishes and for the installed version with catalog format 2) returns 503 with a message naming it.
      */
     get: operations['list_parameter_children_v2_parameters_children_get'];
     put?: never;
@@ -1302,7 +1302,7 @@ export interface paths {
     };
     /**
      * List one level of a catalog version's dynamic parameter tree
-     * @description Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels and order.
+     * @description Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels, order and `logical_parameter_count` on each folder (null for a parameter).
      */
     get: operations['list_dynamic_parameter_children_v2_dynamic_parameters_children_get'];
     put?: never;
@@ -4579,10 +4579,16 @@ export interface components {
      * MetadataParameterChild
      * @description A direct child in the parameter tree.
      *
-     *     A node has a child_count; a parameter leaf carries the parameter's summary,
-     *     which holds its description. description is a node's of the policy parameter
-     *     tree, null when the country package states none; it is null for every
-     *     parameter leaf and in the dynamic parameter tree.
+     *     A node has a child_count and a logical_parameter_count: how many logical
+     *     parameters of its tree are at or below it, by the model explorer's rule (a
+     *     schedule's brackets and a breakdown's cases are one; see
+     *     ``policyengine_api.data.v2.catalog.parameter_tree``), whichever group the
+     *     explorer shows them in. The latter is the same in both views, and null for
+     *     a node of a version whose stored tree was written without counts. A
+     *     parameter leaf carries the parameter's summary, which holds its
+     *     description, and null counts. description is a node's of
+     *     the policy parameter tree, null when the country package states none; it
+     *     is null for every parameter leaf and in the dynamic parameter tree.
      */
     MetadataParameterChild: {
       /** Path */
@@ -4598,6 +4604,8 @@ export interface components {
       type: 'node' | 'parameter';
       /** Child Count */
       child_count?: number | null;
+      /** Logical Parameter Count */
+      logical_parameter_count?: number | null;
       parameter?: components['schemas']['MetadataParameterSummary'] | null;
     };
     /**
@@ -5334,6 +5342,13 @@ export interface components {
        * @default false
        */
       show_past_versions: boolean;
+      /** Image Credit */
+      image_credit?: string | null;
+      /**
+       * Hide Header Image
+       * @default false
+       */
+      hide_header_image: boolean;
       /**
        * Run Id
        * Format: uuid
@@ -5416,7 +5431,10 @@ export interface components {
      *     slug, the last part of its address. The newest version is the one the page
      *     shows. ``published_at`` is when it was first published, and ``updated_at``
      *     when any of it last changed, its card image included. ``image`` names the
-     *     card image, or is null when the page has none.
+     *     card image, or is null when the page has none. ``image_credit`` credits the
+     *     card image, one line of plain text the page shows only while it has the
+     *     image, or is null; with ``hide_header_image``, the image shows only on the
+     *     research page's card, not at the top of the page.
      */
     PublicationItem: {
       /**
@@ -5458,6 +5476,10 @@ export interface components {
        */
       updated_at: string;
       image: components['schemas']['PublishedImageItem'] | null;
+      /** Image Credit */
+      image_credit: string | null;
+      /** Hide Header Image */
+      hide_header_image: boolean;
     };
     /**
      * PublicationPatchRequest
@@ -5476,6 +5498,10 @@ export interface components {
       content?: (components['schemas']['MarkdownBlock'] | components['schemas']['OutputBlock'])[];
       /** Show Past Versions */
       show_past_versions?: boolean;
+      /** Image Credit */
+      image_credit?: string | null;
+      /** Hide Header Image */
+      hide_header_image?: boolean;
     };
     /**
      * PublicationVersionItem
@@ -5603,7 +5629,10 @@ export interface components {
      *     ``GET /v2/reports/{id}?run_id=`` answers it, labelled with the title.
      *     ``versions`` lists the versions a reader may open, newest first: every
      *     version while ``show_past_versions``, else only the newest. ``image`` names
-     *     the page's card image, or is null when it has none.
+     *     the page's card image, or is null when it has none. ``image_credit`` credits
+     *     the card image, one line of plain text to show only while the page has the
+     *     image, or is null; with ``hide_header_image``, show the image only on the
+     *     research page's card, not at the top of the page.
      */
     PublishedReportItem: {
       /**
@@ -5654,6 +5683,10 @@ export interface components {
         | components['schemas']['HouseholdReportItem']
         | components['schemas']['BudgetWindowReportItem'];
       image: components['schemas']['PublishedImageItem'] | null;
+      /** Image Credit */
+      image_credit: string | null;
+      /** Hide Header Image */
+      hide_header_image: boolean;
     };
     /**
      * PublishedReportPageResponse

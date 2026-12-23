@@ -16,10 +16,9 @@ import {
 } from 'recharts';
 import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
 import { RadioGroup, RadioGroupItem, Stack } from '@/components/ui';
+import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
 import { colors, typography } from '@/designTokens';
-import { MOBILE_BREAKPOINT_QUERY } from '@/hooks/useChartDimensions';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
@@ -116,7 +115,7 @@ export default function BaselineAndReformChart({
   tidyChart = false,
 }: Props) {
   const [viewMode, setViewMode] = useState<ViewMode>('both');
-  const mobile = useMediaQuery(MOBILE_BREAKPOINT_QUERY);
+  const mobile = useMobileChartLayout();
   const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);

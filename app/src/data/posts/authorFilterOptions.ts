@@ -11,11 +11,11 @@ function formatLastFirst(name: string): string {
   }
 
   const lastName = nameParts.pop();
-  return `${lastName}, ${nameParts.join(" ")}`;
+  return `${lastName}, ${nameParts.join(' ')}`;
 }
 
 export function buildAuthorFilterOptions(
-  authors: Record<string, { name: string }>,
+  authors: Record<string, { name: string }>
 ): AuthorFilterOption[] {
   return Object.entries(authors)
     .map(([key, author]) => ({
