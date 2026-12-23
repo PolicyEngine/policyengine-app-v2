@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { act, render, screen, waitFor, within } from '@test-utils';
 import { render as hydrate } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
@@ -385,7 +385,8 @@ describe('ArticleLayout', () => {
     });
 
     test('given the column widened, as when the settings beside it are hidden, then the article takes the wider layout', async () => {
-      mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+      // A tablet's window: only the column can give a phone's order.
+      mockWindowWidth(WINDOW_WIDTHS.TABLET);
       const resizeObserver = mockResizeObserver();
       mockLaidOutWidth(384);
       render(
@@ -396,11 +397,60 @@ describe('ArticleLayout', () => {
         </ArticleColumn>
       );
       await waitFor(() => expect(partsInOrder()).toEqual(PHONE_ORDER));
+      expect(screen.queryByText('Share')).not.toBeInTheDocument();
 
-      mockLaidOutWidth(900);
+      mockLaidOutWidth(1100);
       act(() => resizeObserver.resize());
 
-      expect(partsInOrder()).toEqual(TABLET_ORDER);
+      // Only the desktop layout names its share links.
+      expect(screen.getByText('Share')).toBeInTheDocument();
+    });
+
+    test("given the column crossing a phone's width, as when the settings beside it are hidden or shown, then the article's text stays where it is, not drawn again", async () => {
+      let textMounts = 0;
+      function CountedText() {
+        useEffect(() => {
+          textMounts += 1;
+        }, []);
+        return <p>{ARTICLE_TEXT}</p>;
+      }
+      mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+      const resizeObserver = mockResizeObserver();
+      mockLaidOutWidth(384);
+      render(
+        <ArticleColumn>
+          <ArticleLayout {...ARTICLE_LAYOUT_PROPERTIES}>
+            <CountedText />
+          </ArticleLayout>
+        </ArticleColumn>
+      );
+      await waitFor(() => expect(partsInOrder()).toEqual(PHONE_ORDER));
+
+      for (const columnWidth of [900, 1100, 384]) {
+        mockLaidOutWidth(columnWidth);
+        act(() => resizeObserver.resize());
+      }
+
+      expect(partsInOrder()).toEqual(PHONE_ORDER);
+      expect(textMounts).toBe(1);
+    });
+
+    test("given the column then the cards' CSS can follow its width: it is a container named article", () => {
+      mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+      mockResizeObserver();
+      mockLaidOutWidth(384);
+
+      render(
+        <ArticleColumn>
+          <ArticleLayout {...ARTICLE_LAYOUT_PROPERTIES}>
+            <p>{ARTICLE_TEXT}</p>
+          </ArticleLayout>
+        </ArticleColumn>
+      );
+
+      expect(
+        screen.getByText(ARTICLE_TEXT).closest('[class~="tw:@container/article"]')
+      ).toBeInTheDocument();
     });
   });
 });

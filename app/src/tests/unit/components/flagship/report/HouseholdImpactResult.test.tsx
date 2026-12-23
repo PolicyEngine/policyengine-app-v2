@@ -64,6 +64,19 @@ describe('HouseholdImpactResult', () => {
     changedAmounts().forEach((amount) => expect(amount).toHaveStyle({ whiteSpace: 'nowrap' }));
   });
 
+  test("given the publish page's preview, a column narrower than the window, then the result and what drives it stack by the column's width", () => {
+    const { container } = render(
+      <InArticle>
+        <HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />
+      </InArticle>
+    );
+
+    const sideBySide = container.querySelector(
+      '[class~="tw:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"]'
+    );
+    expect(sideBySide).toHaveClass('tw:@max-[62rem]/article:grid-cols-none');
+  });
+
   test("given the app's own page then the amounts of what changes wrap as before", () => {
     render(<HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />);
 

@@ -812,6 +812,40 @@ describe('PublishReportPage', () => {
       }
     });
 
+    test('given a scrollbar that takes room, as on Windows, then the preview draws the page by its width with its scrollbar, as a window that wide would', async () => {
+      // No media query matches, as in a desktop window 1,030 px wide. In the
+      // full preview the preview is as wide, and its scrollbar leaves the page
+      // inside it 1,013 px, a tablet's width.
+      const laidOutWidth = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const holdsPreview = [this, ...this.children].some((element) =>
+            element.matches('section[aria-label="Preview"]')
+          );
+          const width = holdsPreview ? 1030 : 1013;
+          return {
+            width,
+            height: 0,
+            top: 0,
+            left: 0,
+            right: width,
+            bottom: 0,
+            x: 0,
+            y: 0,
+          } as DOMRect;
+        });
+      try {
+        await openForm();
+        await press('Full preview');
+
+        expect(await preview().findByRole('heading', { level: 1 })).toBeInTheDocument();
+        // Only a desktop window's layout names its share links under "Share".
+        expect(preview().getByText('Share')).toBeInTheDocument();
+      } finally {
+        laidOutWidth.mockRestore();
+      }
+    });
+
     test('given the preview then the report the app has read keeps its own label', async () => {
       const { queryClient } = await openForm({ reports: [v2EconomyReport({ label: 'My label' })] });
       await previewedCard('budgetary_impact');
@@ -878,9 +912,14 @@ describe('PublishReportPage', () => {
       const panel = screen.getByRole('complementary', { name: 'Page settings' });
       expect(panel.parentElement).toHaveClass('tw:sm:flex-row', 'tw:sm:h-[calc(100%+48px)]');
       expect(panel).toHaveClass('tw:sm:w-96', 'tw:sm:h-full', 'tw:sm:border-r');
-      expect(screen.getByRole('region', { name: 'Preview' })).toHaveClass(
-        'tw:sm:h-full',
-        'tw:sm:overflow-y-auto'
+      const previewRegion = screen.getByRole('region', { name: 'Preview' });
+      expect(previewRegion).toHaveClass('tw:sm:h-full', 'tw:sm:overflow-y-auto');
+      // The column the page is laid out by holds the preview, its scrollbar included.
+      expect(previewRegion.parentElement).toHaveClass(
+        'tw:@container/article',
+        'tw:min-w-0',
+        'tw:flex-1',
+        'tw:sm:h-full'
       );
       await press('Hide the settings');
       expect(screen.getByRole('complementary', { name: 'Page settings' })).toHaveClass(

@@ -1918,4 +1918,28 @@ describe('PolicyValuesTable on a published report', () => {
     expectAppTable(screen.getByRole('table'));
     expect(screen.queryByRole('figure')).not.toBeInTheDocument();
   });
+
+  test.each([
+    ['tw:sm:table-cell', 'tw:@max-[48rem]/article:hidden'],
+    ['tw:md:table-cell', 'tw:@max-[62rem]/article:hidden'],
+    ['tw:sm:hidden', 'tw:@max-[48rem]/article:block'],
+    ['tw:md:hidden', 'tw:@max-[62rem]/article:block'],
+  ])(
+    "given the publish page's preview, a column narrower than the window, then what %s switches by the window's width %s switches by the column's",
+    (windowClass, columnClass) => {
+      seedMetadata({
+        countryId: 'us',
+        parameters: US_PARAMETERS,
+        regions: [],
+        firstYear: 2025,
+        lastYear: 2035,
+      });
+
+      const { container } = render(<InArticle>{table}</InArticle>);
+
+      const switched = [...container.querySelectorAll(`[class~="${windowClass}"]`)];
+      expect(switched.length).toBeGreaterThan(0);
+      switched.forEach((element) => expect(element).toHaveClass(columnClass));
+    }
+  );
 });
