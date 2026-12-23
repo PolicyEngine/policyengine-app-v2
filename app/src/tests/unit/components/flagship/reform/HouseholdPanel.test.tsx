@@ -194,4 +194,24 @@ describe('HouseholdPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(NO_AGE_COPY_REFUSAL);
     expect(getDraftReform()?.population.household).toEqual(HOUSEHOLD_WITHOUT_AN_AGE.toJSON());
   });
+
+  test('given a copy the editor refused then the section offers to ask again, once the household can be copied', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', { household: HOUSEHOLD_WITHOUT_AN_AGE.toJSON(), name: '' });
+    setDraftYear(Number(LATER_REPORT_YEAR));
+    renderPanel();
+    await user.click(
+      await screen.findByRole('button', { name: COPY_DIALOG_TEXT.CONFIRM(LATER_REPORT_YEAR) })
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(NO_AGE_COPY_REFUSAL);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Ask again' }));
+
+    // Then
+    expect(
+      await screen.findByRole('dialog', { name: COPY_DIALOG_TEXT.TITLE(LATER_REPORT_YEAR) })
+    ).toBeInTheDocument();
+  });
 });
