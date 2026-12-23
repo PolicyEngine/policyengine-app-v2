@@ -11,6 +11,7 @@ import { usePublication } from '@/api/v2Publications';
 import type { V2ReportItem } from '@/api/v2Reports';
 import type { ArticleAuthor } from '@/components/article/ArticleLayout';
 import MinimumUserType from '@/components/auth/MinimumUserType';
+import { SIDE_MARGIN } from '@/components/flagship/FlagshipShell';
 import PublicationEditor, {
   type ReportRead,
 } from '@/components/flagship/publishedReport/PublicationEditor';
@@ -233,7 +234,11 @@ function OwnReportPublisher({
   );
 }
 
-/** The page when there is no form to show, with the way back to the report. */
+/**
+ * The page when there is no form to show, with the way back to the report,
+ * within the side margin of the workspace's other pages: the shell leaves
+ * this page out of it, because the form fills the content area to its edges.
+ */
 function WithoutForm({
   countryId,
   userReportId,
@@ -245,7 +250,7 @@ function WithoutForm({
 }) {
   const nav = useAppNavigate();
   return (
-    <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
+    <Stack className={SIDE_MARGIN} style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
       <div>
         <Button
           variant="link"

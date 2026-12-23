@@ -69,6 +69,13 @@ const CARD_ONLY = 'Show the image only on the research card';
 const COVER_IMAGE = 'Cover image';
 /** The field that attributes the cover image (was "Picture credit"). */
 const IMAGE_ATTRIBUTION = 'Image attribution';
+/** The side margin that the workspace's shell gives every page but this one's form. */
+const SHARED_SIDE_MARGIN_CLASSES = [
+  'tw:sm:px-[2%]',
+  'tw:md:px-[4%]',
+  'tw:lg:px-[6%]',
+  'tw:2xl:px-[8%]',
+] as const;
 
 describe('PublishReportPage', () => {
   afterEach(() => {
@@ -586,6 +593,15 @@ describe('PublishReportPage', () => {
         expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
       }
     );
+
+    test('given a saved report that has no current run then the page without the form keeps the shared side margin, as the other pages have', async () => {
+      // When
+      openPublishPage({ ownReport: ownReportItem({ current_run_id: null }) });
+
+      // Then
+      const heading = await screen.findByRole('heading', { name: 'Publish this report' });
+      expect(heading.parentElement).toHaveClass(...SHARED_SIDE_MARGIN_CLASSES);
+    });
   });
 
   describe('editing the public page', () => {
@@ -769,6 +785,68 @@ describe('PublishReportPage', () => {
       expect(await previewedCard('budgetary_impact')).toHaveAttribute('data-description', '');
     });
 
+    test('given the preview narrower than the window, as beside the settings, then it draws the page as a window that narrow would', async () => {
+      // No media query matches, as in a desktop window; the preview's column is as wide as a phone.
+      const laidOutWidth = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue({
+          width: 384,
+          height: 0,
+          top: 0,
+          left: 0,
+          right: 384,
+          bottom: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => ({}),
+        });
+      try {
+        await openForm();
+
+        expect(await preview().findByRole('heading', { level: 1 })).toBeInTheDocument();
+        expect(preview().getByTitle('Twitter')).toBeInTheDocument();
+        // A desktop window's layout names its share links under "Share"; a phone's has only their icons.
+        expect(preview().queryAllByText('Share')).toHaveLength(0);
+      } finally {
+        laidOutWidth.mockRestore();
+      }
+    });
+
+    test('given a scrollbar that takes room, as on Windows, then the preview draws the page by its width with its scrollbar, as a window that wide would', async () => {
+      // No media query matches, as in a desktop window 1,030 px wide. In the
+      // full preview the preview is as wide, and its scrollbar leaves the page
+      // inside it 1,013 px, a tablet's width. What this test isolates is where
+      // the width is measured: around the scrolling preview, not inside it.
+      const laidOutWidth = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const holdsPreview = [this, ...this.children].some((element) =>
+            element.matches('section[aria-label="Preview"]')
+          );
+          const width = holdsPreview ? 1030 : 1013;
+          return {
+            width,
+            height: 0,
+            top: 0,
+            left: 0,
+            right: width,
+            bottom: 0,
+            x: 0,
+            y: 0,
+          } as DOMRect;
+        });
+      try {
+        await openForm();
+        await press('Full preview');
+
+        expect(await preview().findByRole('heading', { level: 1 })).toBeInTheDocument();
+        // Only a desktop window's layout names its share links under "Share".
+        expect(preview().getByText('Share')).toBeInTheDocument();
+      } finally {
+        laidOutWidth.mockRestore();
+      }
+    });
+
     test('given the preview then the report the app has read keeps its own label', async () => {
       const { queryClient } = await openForm({ reports: [v2EconomyReport({ label: 'My label' })] });
       await previewedCard('budgetary_impact');
@@ -827,6 +905,28 @@ describe('PublishReportPage', () => {
       await press('Hide the settings');
       const rail = screen.getByRole('complementary', { name: 'Page settings' });
       expect(within(rail).getAllByRole('button')).toEqual([button('Show the settings')]);
+    });
+
+    test("given the settings then from 768 px they stay at the left, the content area's full height, and only the preview beside them scrolls", async () => {
+      await openForm();
+
+      const panel = screen.getByRole('complementary', { name: 'Page settings' });
+      expect(panel.parentElement).toHaveClass('tw:sm:flex-row', 'tw:sm:h-[calc(100%+48px)]');
+      expect(panel).toHaveClass('tw:sm:w-96', 'tw:sm:h-full', 'tw:sm:border-r');
+      const previewRegion = screen.getByRole('region', { name: 'Preview' });
+      expect(previewRegion).toHaveClass('tw:sm:h-full', 'tw:sm:overflow-y-auto');
+      // The column the page is laid out by holds the preview, its scrollbar included.
+      expect(previewRegion.parentElement).toHaveClass(
+        'tw:@container/article',
+        'tw:min-w-0',
+        'tw:flex-1',
+        'tw:sm:h-full'
+      );
+      await press('Hide the settings');
+      expect(screen.getByRole('complementary', { name: 'Page settings' })).toHaveClass(
+        'tw:sm:h-full',
+        'tw:sm:flex-col'
+      );
     });
 
     test('given "Hide the settings" then they are hidden, and kept until "Show the settings"', async () => {

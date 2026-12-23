@@ -1,9 +1,11 @@
 import React from 'react';
 import { render, screen } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { ColumnWidthContext } from '@/components/article/columnWidth';
 import WinnersLosersIncomeDecileSubPage, {
   WinnersLosersTooltip,
 } from '@/components/flagship/report/charts/WinnersLosersIncomeDecileSubPage';
+import { columnOfWidth } from '@/tests/fixtures/components/article/columnWidthMocks';
 import { REPORT_4332_OUTPUT } from '@/tests/fixtures/components/flagship/report/charts/reportChartMocks';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 import { downloadChartAsSvg } from '@/utils/chartUtils';
@@ -168,9 +170,33 @@ describe('WinnersLosersIncomeDecileSubPage on a phone', () => {
       <WinnersLosersIncomeDecileSubPage output={REPORT_4332_OUTPUT} fillHeight={fillHeight} />
     );
 
-    // Then
+    // Then: under a phone's width, of the window or of the column the page is drawn in
     const key = screen.getByLabelText('Legend').parentElement!;
-    expect(key).toHaveClass('tw:max-sm:px-0');
-    expect(key.parentElement).toHaveClass('tw:flex', 'tw:max-sm:flex-col');
+    expect(key).toHaveClass(
+      'tw:max-sm:px-0',
+      'tw:max-sm:pt-sm',
+      'tw:@max-[48rem]/article:px-0',
+      'tw:@max-[48rem]/article:pt-sm'
+    );
+    expect(key.parentElement).toHaveClass(
+      'tw:flex',
+      'tw:max-sm:flex-col',
+      'tw:@max-[48rem]/article:flex-col'
+    );
+  });
+
+  test("given a column as narrow as a phone's in a desktop window, as in the publish page's preview, then the key is two columns", () => {
+    // Given
+    mockScreenWidth(SCREEN_WIDTHS.DESKTOP);
+
+    // When
+    render(
+      <ColumnWidthContext.Provider value={columnOfWidth(516)}>
+        <WinnersLosersIncomeDecileSubPage output={REPORT_4332_OUTPUT} />
+      </ColumnWidthContext.Provider>
+    );
+
+    // Then
+    expect(new Set(keyPlaces().map((place) => place.x)).size).toBe(2);
   });
 });

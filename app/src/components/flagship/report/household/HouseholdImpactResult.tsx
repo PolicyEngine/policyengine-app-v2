@@ -313,7 +313,7 @@ export default function HouseholdImpactResult({
 
       {/* The headline beside what drives it, so the result reads at a glance. */}
       <div
-        className="tw:grid tw:gap-4 tw:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+        className="tw:grid tw:gap-4 tw:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] tw:@max-[62rem]/article:grid-cols-none"
         style={{ alignItems: 'stretch' }}
       >
         <div

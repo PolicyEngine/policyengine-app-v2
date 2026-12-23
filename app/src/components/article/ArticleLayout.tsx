@@ -387,15 +387,18 @@ function ArticleBody({
     );
   }
 
-  // Mobile
+  // Mobile. The text stays the second child's first, as in the layouts above,
+  // so that a change of layout keeps it rather than drawing it again.
   return (
     <div>
       <div style={{ marginBottom: spacing.xl }}>
         <PartLabel>Contents</PartLabel>
         {contents}
       </div>
-      {children}
-      {authorSection}
+      <div>
+        {children}
+        {authorSection}
+      </div>
       <div style={{ marginTop: spacing.lg }}>{moreOn}</div>
     </div>
   );
