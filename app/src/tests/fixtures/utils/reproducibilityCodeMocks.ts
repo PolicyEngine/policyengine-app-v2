@@ -719,3 +719,46 @@ export const EXPECTED_HOUSEHOLD_CODE_WITH_DYNAMIC = [
   ')',
   'print(result.household.household_net_income)',
 ];
+
+/**
+ * The complex household with an input the simulation service removes before
+ * calculating (`medical_out_of_pocket_expenses`, removed from policyengine-us).
+ */
+export const HOUSEHOLD_WITH_REMOVED_INPUT = Household.fromV1CreationPayload(
+  {
+    country_id: TEST_COUNTRIES.US,
+    data: {
+      ...COMPLEX_HOUSEHOLD_INPUT,
+      people: {
+        ...COMPLEX_HOUSEHOLD_INPUT.people,
+        child_1: { age: { 2024: 8 }, medical_out_of_pocket_expenses: { 2024: 1200 } },
+      },
+    },
+  },
+  { id: 'household-with-removed-input' }
+);
+
+/** The complex household with a marital unit and a household no one belongs to. */
+export const HOUSEHOLD_WITH_EMPTY_GROUPS = Household.fromV1CreationPayload(
+  {
+    country_id: TEST_COUNTRIES.US,
+    data: {
+      ...COMPLEX_HOUSEHOLD_INPUT,
+      marital_units: {
+        ...COMPLEX_HOUSEHOLD_INPUT.marital_units,
+        'empty marital unit': { members: [] },
+      },
+      households: {
+        ...COMPLEX_HOUSEHOLD_INPUT.households,
+        'empty household': { members: [] },
+      },
+    },
+  },
+  { id: 'household-with-empty-groups' }
+);
+
+/**
+ * The order a calculation took the complex household's people in, as a
+ * stored API v2 household lists them, with "you" second.
+ */
+export const COMPLEX_HOUSEHOLD_STORED_ORDER = ['child_1', 'you', 'your_partner'] as const;

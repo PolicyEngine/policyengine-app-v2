@@ -1519,6 +1519,58 @@ describe('SavedHouseholdReportPage', () => {
       expect(baseline).not.toHaveTextContent('reform=');
       expect(screen.getByRole('tab', { name: 'Python' })).toHaveAttribute('aria-selected', 'true');
     });
+
+    test('given a stored household that lists its dependent first then the code lists its people in that order, as the calculation took them', async () => {
+      // Given
+      mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
+      const document = US_SINGLE_PARENT_V2_BODY.household_data;
+      mockFetchStoredHousehold.mockResolvedValue(
+        storedV2Household('us', { ...document, people: [...document.people].reverse() })
+      );
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+
+      // Then
+      const baseline = await screen.findByRole('region', { name: 'Baseline simulation' });
+      await waitFor(() => expect(baseline).toHaveTextContent('pe.us.calculate_household('));
+      const code = baseline.textContent ?? '';
+      const dependentRow = code.search(/#\s+your first dependent/);
+      const youRow = code.search(/#\s+you\s+"age"/);
+      expect(dependentRow).toBeGreaterThan(-1);
+      expect(youRow).toBeGreaterThan(dependentRow);
+    });
+
+    test("given the report's policies and dynamics fail to load then the tab says so, and Try again reads them again", async () => {
+      // Given
+      const user = userEvent.setup();
+      const report = reportWithFullSpmRecords();
+      mockWaitForReport.mockResolvedValue({
+        ...report,
+        reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      });
+      mockFetchDynamic.mockRejectedValue(new Error('The dynamic could not be read.'));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+
+      // Then
+      const panel = await screen.findByRole('tabpanel', { name: 'Python' });
+      expect(
+        await within(panel).findByText("Could not load the report's policies and dynamics")
+      ).toBeInTheDocument();
+      const readsBefore = mockFetchDynamic.mock.calls.length;
+      mockFetchDynamic.mockResolvedValue(v2DynamicItem());
+      await user.click(within(panel).getByRole('button', { name: 'Try again' }));
+      const reform = within(panel).getByRole('region', { name: 'Reform simulation' });
+      await waitFor(() =>
+        expect(reform).toHaveTextContent('reform={**reform_policy, **reform_dynamic},')
+      );
+      expect(mockFetchDynamic.mock.calls.length).toBeGreaterThan(readsBefore);
+      expect(
+        within(panel).queryByText("Could not load the report's policies and dynamics")
+      ).not.toBeInTheDocument();
+    });
   });
 
   describe('dynamics', () => {

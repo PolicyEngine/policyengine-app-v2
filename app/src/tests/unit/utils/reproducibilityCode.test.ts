@@ -9,6 +9,7 @@ import {
 import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
 import {
   COMPLEX_HOUSEHOLD,
+  COMPLEX_HOUSEHOLD_STORED_ORDER,
   CTC_BASE_AMOUNT,
   CTC_PHASE_OUT_JOINT,
   CTC_REFORM_POLICY,
@@ -29,7 +30,9 @@ import {
   EXPECTED_US_STATE_ECONOMY_CODE,
   HOUSEHOLD_RUN_VERSIONS,
   HOUSEHOLD_TAX_TERM,
+  HOUSEHOLD_WITH_EMPTY_GROUPS,
   HOUSEHOLD_WITH_NULLS,
+  HOUSEHOLD_WITH_REMOVED_INPUT,
   INCOME_ELASTICITY,
   INCOME_ELASTICITY_DYNAMIC,
   INFINITE_DYNAMIC,
@@ -405,6 +408,36 @@ describe('getHouseholdReproducibilityCode household situations', () => {
     );
   });
 
+  test('given the order its calculation took the people in then the code lists them in it, and each group names them by their place in it', () => {
+    const code = householdCode(TEST_COUNTRIES.US, COMPLEX_HOUSEHOLD, {
+      personOrder: COMPLEX_HOUSEHOLD_STORED_ORDER,
+    });
+
+    const childRow = code.indexOf('        {  # child_1');
+    const youRow = code.indexOf('        {  # you');
+    const partnerRow = code.indexOf('        {  # your_partner');
+    expect(childRow).toBeGreaterThan(-1);
+    expect(childRow).toBeLessThan(youRow);
+    expect(youRow).toBeLessThan(partnerRow);
+    expect(code).toContain('            "members": [1, 2],');
+    expect(code).toContain('            "members": [0],');
+  });
+
+  test('given that order with "you" second and an earning variation then the axis varies "you" by their place', () => {
+    const code = householdCode(
+      TEST_COUNTRIES.US,
+      COMPLEX_HOUSEHOLD,
+      { personOrder: COMPLEX_HOUSEHOLD_STORED_ORDER },
+      true
+    );
+
+    expect(code).toContain(
+      '    axes=[[{"name": "employment_income", "period": "2024", "min": 0, "max": 200000, "count": 401, "index": 1}]],'
+    );
+    expect(code).not.toContain('"employment_income": 55000');
+    expect(code).toContain('"employment_income": 45000');
+  });
+
   test("given household with earning variation then varies the first adult's earnings with axes, in place of their own", () => {
     const code = householdCode(TEST_COUNTRIES.US, SIMPLE_HOUSEHOLD, {}, true);
     expect(code).toContain(
@@ -541,6 +574,18 @@ describe("householdCalculationArguments (.py's calculate_household)", () => {
         ],
       },
     });
+  });
+
+  test('given an input the simulation service removes before calculating then it is left out, as the service leaves it out', () => {
+    const calculation = argumentsOf(TEST_COUNTRIES.US, HOUSEHOLD_WITH_REMOVED_INPUT);
+
+    expect(calculation.arguments?.people[2]).toEqual({ name: 'child_1', inputs: { age: 8 } });
+  });
+
+  test('given a marital unit and a household no one belongs to then they are left out, as the service calculates without them', () => {
+    expect(argumentsOf(TEST_COUNTRIES.US, HOUSEHOLD_WITH_EMPTY_GROUPS)).toEqual(
+      argumentsOf(TEST_COUNTRIES.US, COMPLEX_HOUSEHOLD)
+    );
   });
 
   test('given a UK household with two benefit units then it gives the reason', () => {

@@ -41,6 +41,7 @@ export function householdReproductions({
   household: Household;
   sides: V2ReportSideValues;
   hasReform: boolean;
+  personOrder?: readonly string[];
 }): HouseholdReproduction[] {
   const roles: HouseholdReproduction['role'][] = hasReform ? ['baseline', 'reform'] : ['baseline'];
   return roles.map((role) => {

@@ -16,6 +16,9 @@ import {
   INCOME_ELASTICITY_DYNAMIC,
 } from '@/tests/fixtures/utils/reproducibilityCodeMocks';
 
+/** The order the stored household lists its people in (synthetic), dependent first. */
+const STORED_PERSON_ORDER = ['your first dependent', 'you'];
+
 /** A succeeded US household report's run, and the household it calculated. */
 function openedReport() {
   const stored = storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data);
@@ -32,7 +35,7 @@ const RUN_VERSIONS = {
 };
 
 describe('householdReproductions', () => {
-  test("given read side values whose reform has a policy and a dynamic then each block has its side's values and the run's versions and SPM settings", () => {
+  test("given read side values whose reform has a policy and a dynamic then each block has its side's values, the run's versions and SPM settings, and the stored order of people", () => {
     const { run, household } = openedReport();
 
     const reproductions = householdReproductions({
@@ -45,6 +48,7 @@ describe('householdReproductions', () => {
         reform: { policy: CTC_REFORM_POLICY, dynamic: INCOME_ELASTICITY_DYNAMIC },
       },
       hasReform: true,
+      personOrder: STORED_PERSON_ORDER,
     });
 
     expect(reproductions).toEqual([
@@ -55,6 +59,7 @@ describe('householdReproductions', () => {
         dynamic: {},
         spmConfig: run.provenance.baseline.spmConfig,
         spmProvenance: run.provenance.baseline.spmProvenance,
+        personOrder: STORED_PERSON_ORDER,
         ...RUN_VERSIONS,
       },
       {
@@ -64,6 +69,7 @@ describe('householdReproductions', () => {
         dynamic: INCOME_ELASTICITY_DYNAMIC,
         spmConfig: run.provenance.reform.spmConfig,
         spmProvenance: run.provenance.reform.spmProvenance,
+        personOrder: STORED_PERSON_ORDER,
         ...RUN_VERSIONS,
       },
     ]);
@@ -80,6 +86,7 @@ describe('householdReproductions', () => {
       household,
       sides: { status: 'loading' },
       hasReform: true,
+      personOrder: STORED_PERSON_ORDER,
     });
 
     expect(reproductions.map(({ role, policy, dynamic }) => ({ role, policy, dynamic }))).toEqual([
@@ -101,6 +108,7 @@ describe('householdReproductions', () => {
         reform: { policy: {}, dynamic: {} },
       },
       hasReform: false,
+      personOrder: STORED_PERSON_ORDER,
     });
 
     expect(reproductions.map(({ role, dynamic }) => ({ role, dynamic }))).toEqual([

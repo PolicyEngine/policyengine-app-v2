@@ -22,6 +22,8 @@ export interface HouseholdReproduction {
   spmProvenance?: SPMProvenance;
   policyengineVersion?: string | null;
   modelVersion?: string | null;
+  /** The names of the household's people in the order its calculation took them. */
+  personOrder?: readonly string[];
 }
 
 // These distributions own the calculation runtime and canonical SPM formulas.
