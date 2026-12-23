@@ -389,6 +389,12 @@ export interface RunFlagshipReportArgs {
    * running the same report twice gives the person one row, not two.
    */
   reuseExistingUserReport?: boolean;
+  /**
+   * Called when `reuseExistingUserReport` answers the person's association:
+   * `pathRunId` is the run API v2 answered when the association stores
+   * another run as current, for its page path to name (`?run=`), else null.
+   */
+  onV2UserReportReused?: (reused: { pathRunId: string | null }) => void;
 }
 
 /** What a run on API v2 created, as API v2 and, with accounts, the account answered it. */

@@ -11,6 +11,7 @@ import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetc
 import {
   HOUSEHOLD_REPORT_TITLE,
   HOUSEHOLD_REPORT_YEAR,
+  NOT_CURRENT_RUN_ID,
   REFORM_PROVISIONS,
   SOCIETY_WIDE_LINKS,
 } from '@/tests/fixtures/components/flagship/report/household/societyWideReportSectionMocks';
@@ -106,5 +107,63 @@ describe('useRunFlagshipReport for a caller that opens the report itself', () =>
 
     // Then
     expect(mockRunFlagshipReport.mock.calls[0][0].reuseExistingUserReport).toBe(true);
+  });
+
+  describe('given a reused association that stores another run as current', () => {
+    beforeEach(() => {
+      mockRunFlagshipReport.mockImplementation(
+        async (args: { onV2UserReportReused?: (reused: { pathRunId: string | null }) => void }) => {
+          args.onV2UserReportReused?.({ pathRunId: NOT_CURRENT_RUN_ID });
+          return SOCIETY_WIDE_LINKS.EXISTING;
+        }
+      );
+    });
+
+    test('then the report opens at the run API v2 answered', async () => {
+      // Given
+      const push = vi.fn();
+      const { result } = renderRun(push);
+
+      // When
+      await act(() =>
+        result.current.run(
+          HOUSEHOLD_REPORT_TITLE,
+          '',
+          REFORM_PROVISIONS,
+          null,
+          HOUSEHOLD_REPORT_YEAR,
+          { reuseExistingUserReport: true }
+        )
+      );
+
+      // Then
+      expect(push).toHaveBeenCalledWith(
+        `/us/report/${SOCIETY_WIDE_LINKS.EXISTING}?run=${NOT_CURRENT_RUN_ID}`
+      );
+    });
+
+    test('then with open: false the caller is given the link and that run', async () => {
+      // Given
+      const onReportLink = vi.fn();
+      const { result } = renderRun();
+
+      // When
+      await act(() =>
+        result.current.run(
+          HOUSEHOLD_REPORT_TITLE,
+          '',
+          REFORM_PROVISIONS,
+          null,
+          HOUSEHOLD_REPORT_YEAR,
+          { reuseExistingUserReport: true, open: false, onReportLink }
+        )
+      );
+
+      // Then
+      expect(onReportLink).toHaveBeenCalledWith({
+        userReportId: SOCIETY_WIDE_LINKS.EXISTING,
+        pathRunId: NOT_CURRENT_RUN_ID,
+      });
+    });
   });
 });

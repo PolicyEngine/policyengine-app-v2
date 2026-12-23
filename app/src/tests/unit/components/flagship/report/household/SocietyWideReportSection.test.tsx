@@ -32,6 +32,7 @@ import {
   householdReportSides,
   NEW_SAVED_HOUSEHOLD_ID,
   NO_RUN_REASONS,
+  NOT_CURRENT_RUN_ID,
   OTHER_DYNAMIC_ID,
   REFORM_PROVISIONS,
   SOCIETY_WIDE_LINKS,
@@ -74,12 +75,12 @@ function renderSection(
     variables: HOUSEHOLD_TAB_VARIABLES,
     ...overrides,
   };
-  render(
+  const { unmount } = render(
     <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
       <SocietyWideReportSection {...props} />
     </NavigationProvider>
   );
-  return { requests, push };
+  return { requests, push, unmount };
 }
 
 /** The owner's saved household naming the household report's household, and the link it gets. */
@@ -257,6 +258,67 @@ describe('SocietyWideReportSection', () => {
     // Then
     await waitFor(() => expect(push).toHaveBeenCalledWith(`/us/report/${SOCIETY_WIDE_LINKS.NEW}`));
     expect(mockRun).toHaveBeenCalledTimes(1);
+  });
+
+  test('given the found report stores another run as current then it opens at the run the press started', async () => {
+    // Given
+    mockRun.mockImplementation(
+      async (
+        _title: string,
+        _sourceNote: string,
+        _provisions: unknown,
+        _reformId: unknown,
+        _year: unknown,
+        options: {
+          onReportLink?: (reportLink: { userReportId: string; pathRunId: string | null }) => void;
+        }
+      ) => {
+        options.onReportLink?.({
+          userReportId: SOCIETY_WIDE_LINKS.EXISTING,
+          pathRunId: NOT_CURRENT_RUN_ID,
+        });
+        return SOCIETY_WIDE_LINKS.EXISTING;
+      }
+    );
+    const user = userEvent.setup();
+    const { push } = renderSection({}, foundHouseholdRoutes(SOCIETY_WIDE_LINKS.EXISTING, 200));
+
+    // When
+    await user.click(await screen.findByRole('button', RUN_BUTTON));
+
+    // Then
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        `/us/report/${SOCIETY_WIDE_LINKS.EXISTING}?run=${NOT_CURRENT_RUN_ID}`
+      )
+    );
+  });
+
+  test('given the page is left while the report runs then the report does not open', async () => {
+    // Given
+    let finishRun: (link: string) => void = () => {};
+    mockRun.mockReturnValue(
+      new Promise<string>((resolve) => {
+        finishRun = resolve;
+      })
+    );
+    const user = userEvent.setup();
+    const { push, requests, unmount } = renderSection(
+      {},
+      foundHouseholdRoutes(SOCIETY_WIDE_LINKS.NEW)
+    );
+    await user.click(await screen.findByRole('button', RUN_BUTTON));
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+
+    // When
+    unmount();
+    finishRun(SOCIETY_WIDE_LINKS.NEW);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // Then
+    expect(push).not.toHaveBeenCalled();
+    // The report was made, so its household still goes on its Household tab.
+    await waitFor(() => expect(householdLinks(requests, SOCIETY_WIDE_LINKS.NEW)).toHaveLength(1));
   });
 
   test('given a compared saved reform then the run compares with its policy, under its name', async () => {

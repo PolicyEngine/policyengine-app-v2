@@ -21,6 +21,7 @@ import {
   HOUSEHOLD_REPORT_POLICY_IDS,
   HOUSEHOLD_REPORT_TITLE,
   HOUSEHOLD_REPORT_YEAR,
+  NOT_CURRENT_RUN_ID,
   REFORM_PROVISIONS,
   SOCIETY_WIDE_LINKS,
 } from '@/tests/fixtures/components/flagship/report/household/societyWideReportSectionMocks';
@@ -42,14 +43,22 @@ const v2Context = (): V2ReportRunContext => ({
   resolveParameterIds: async () => ({}),
 });
 
-/** The person's user-report association naming `reportId`, with its own title. */
-function ownRecord(id: string, reportId: string): FlagshipReportRecord {
+/**
+ * The person's user-report association naming `reportId`, with its own
+ * title, storing `currentRunId` (the run API v2 answers, unless given) as
+ * the run its page shows.
+ */
+function ownRecord(
+  id: string,
+  reportId: string,
+  currentRunId: string = V2_REPORT_RUN_ID
+): FlagshipReportRecord {
   return {
     id,
     countryId: 'us',
     apiReportId: null,
     reportId,
-    reportRunId: V2_REPORT_RUN_ID,
+    reportRunId: currentRunId,
     title: 'My own name for it',
     sourceNote: null,
     year: String(HOUSEHOLD_REPORT_YEAR),
@@ -135,5 +144,46 @@ describe('runFlagshipReport reusing the person’s own report', () => {
     expect(store.create).toHaveBeenCalledWith(
       expect.objectContaining({ reportId: V2_ECONOMY_REPORT_ID, title: HOUSEHOLD_REPORT_TITLE })
     );
+  });
+
+  test('given the person’s association storing the run API v2 answered then its page path names no run', async () => {
+    // Given
+    const store = accountStore([ownRecord(SOCIETY_WIDE_LINKS.EXISTING, V2_ECONOMY_REPORT_ID)]);
+    const onV2UserReportReused = vi.fn();
+
+    // When
+    await runFlagshipReport({ ...runArgs(store, true), onV2UserReportReused });
+
+    // Then
+    expect(onV2UserReportReused).toHaveBeenCalledWith({ pathRunId: null });
+  });
+
+  test('given the person’s association storing another run as current then its page path names the run API v2 answered', async () => {
+    // Given
+    const store = accountStore([
+      ownRecord(SOCIETY_WIDE_LINKS.EXISTING, V2_ECONOMY_REPORT_ID, NOT_CURRENT_RUN_ID),
+    ]);
+    const onV2UserReportReused = vi.fn();
+
+    // When
+    const link = await runFlagshipReport({ ...runArgs(store, true), onV2UserReportReused });
+
+    // Then
+    expect(link).toBe(SOCIETY_WIDE_LINKS.EXISTING);
+    expect(onV2UserReportReused).toHaveBeenCalledWith({ pathRunId: V2_REPORT_RUN_ID });
+    expect(store.create).not.toHaveBeenCalled();
+  });
+
+  test('given the person’s associations cannot be read then the run fails, and nothing is saved', async () => {
+    // Given
+    const store = accountStore([]);
+    store.findMine.mockRejectedValue(new Error('Saved reports are temporarily unavailable.'));
+
+    // When
+    const run = runFlagshipReport(runArgs(store, true));
+
+    // Then
+    await expect(run).rejects.toThrow('Saved reports are temporarily unavailable.');
+    expect(store.create).not.toHaveBeenCalled();
   });
 });

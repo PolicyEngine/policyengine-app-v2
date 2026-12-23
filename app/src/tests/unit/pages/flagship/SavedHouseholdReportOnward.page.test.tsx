@@ -306,8 +306,14 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     });
   });
 
-  test('given a report without a reform then Edit in Build takes its one policy and that side’s dynamic', async () => {
+  test('given a report without a reform then Edit in Build takes its one policy, as the reform compared with current law, and that side’s dynamic', async () => {
     // Given
+    // Its one policy is the owner's saved reform, kept as the compared one.
+    mockOwnRecord = {
+      ...ownAccountRecord(),
+      reformId: null,
+      baselineReformId: HOUSEHOLD_REPORT_BASELINE_REFORM_ID,
+    };
     mockWaitForReport.mockResolvedValue(
       reportWithSides({
         baseline_simulation: {
@@ -331,6 +337,29 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     expect(draft?.provisions.map((provision) => provision.path)).toEqual([CTC_AMOUNT]);
     expect(draft?.dynamics?.map((dynamic) => dynamic.path)).toEqual([US_INCOME_ELASTICITY]);
     expect(mockFetchDynamic).toHaveBeenCalledWith('us', V2_DYNAMIC_ID);
+    expect(draft?.editingReformId).toBe(HOUSEHOLD_REPORT_BASELINE_REFORM_ID);
+    expect(draft?.baselineReformId).toBeUndefined();
+  });
+
+  test('given the owner’s saved household could not be read then Edit in Build reads it again, and Build opens with it', async () => {
+    // Given
+    mockFindByHousehold.mockRejectedValueOnce(new Error('Saved households are unavailable.'));
+    const user = userEvent.setup();
+    const { navigation } = renderPage();
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(mockFindByHousehold).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(edit).toBeEnabled());
+
+    // When
+    await user.click(edit);
+
+    // Then
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/us/build'));
+    expect(mockFindByHousehold).toHaveBeenCalledTimes(2);
+    expect(getDraftReform()?.population).toMatchObject({
+      householdName: FOUND_SAVED_HOUSEHOLD_NAME,
+      savedHouseholdId: FOUND_SAVED_HOUSEHOLD_ID,
+    });
   });
 
   test('given the owner’s report kept only in this browser then Edit in Build alone is offered, with the report’s title for the household', async () => {

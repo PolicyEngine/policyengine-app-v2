@@ -154,6 +154,12 @@ export function useRunFlagshipReport() {
        * then answers the link and is no longer running.
        */
       open?: boolean;
+      /**
+       * Called with the report's link and the run its page path names
+       * (`?run=`), if any, once the run has saved or found the report and
+       * before it opens: for a caller that opens the report itself.
+       */
+      onReportLink?: (reportLink: { userReportId: string; pathRunId: string | null }) => void;
       /** A run from the draft hands the draft over: its report clears it. */
       fromDraft?: boolean;
       /**

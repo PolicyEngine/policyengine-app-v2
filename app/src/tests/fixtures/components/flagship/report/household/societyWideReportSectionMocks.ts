@@ -40,6 +40,12 @@ export const SOCIETY_WIDE_LINKS = {
   EXISTING: '6d6d6d6d-6d6d-4d6d-8d6d-6d6d6d6d6d61',
 } as const;
 
+/**
+ * A run of the found report that its user-report association doesn't store
+ * as current: one API v2 started because the stored one failed, say.
+ */
+export const NOT_CURRENT_RUN_ID = '6e6e6e6e-6e6e-4e6e-8e6e-6e6e6e6e6e61';
+
 /** The owner's saved household naming the household report's stored household. */
 export const FOUND_SAVED_HOUSEHOLD_ID = '7e7e7e7e-7e7e-4e7e-8e7e-7e7e7e7e7e71';
 /** Its name. */
