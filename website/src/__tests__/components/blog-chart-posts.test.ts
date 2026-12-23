@@ -299,3 +299,64 @@ describe("niceTicks", () => {
     );
   });
 });
+
+describe("state charitable giving post figures", () => {
+  const markdown =
+    posts.find((p) => p.file === "us-state-charitable-deductions-2026.md")
+      ?.markdown ?? "";
+  const [map, byEarnings] = chartFences(markdown).map(parseBlogChartSpec);
+  const FILERS = ["homeowner", "renter"];
+  const mapped = new Map(
+    map?.type === "stateMap" ? map.data.map((r) => [r.state, r]) : [],
+  );
+  const views = byEarnings?.type === "line" ? (byEarnings.views ?? []) : [];
+
+  test("maps every state for both filers", () => {
+    expect(mapped.size).toBe(51);
+    expect(map?.type === "stateMap" && map.views?.map((v) => v.key)).toEqual(
+      FILERS,
+    );
+    expect(mapped.get("CA")).toMatchObject({ homeowner: 8.5, renter: 0 });
+    expect(mapped.get("MA")).toMatchObject({ homeowner: 5, renter: 5 });
+    expect(mapped.get("TX")).toMatchObject({ homeowner: 0, renter: 0 });
+  });
+
+  test("charts exactly the states that save a filer something, and agrees with the map at $100,000", () => {
+    const saving = [...mapped.values()].filter((r) => r.homeowner !== 0);
+    expect(new Set(views.map((v) => v.key))).toEqual(
+      new Set(saving.map((r) => r.state)),
+    );
+    for (const view of views) {
+      expect(view.data.map((r) => r.wages)).toEqual(
+        Array.from({ length: 21 }, (_, i) => 50_000 + 5_000 * i),
+      );
+      const at100k = view.data.find((r) => r.wages === 100_000);
+      for (const filer of FILERS) {
+        expect(at100k?.[filer], view.name).toBe(mapped.get(view.key)?.[filer]);
+      }
+    }
+  });
+
+  test("gives each state the same figures in the table as on the map", () => {
+    const rows = new Map(
+      [
+        ...markdown.matchAll(
+          /^\| (.+?)(?:\[\^open\])? \| ([\d.]+)¢ \| ([\d.]+)¢ \|/gm,
+        ),
+      ].map((m) => [m[1], [Number(m[2]), Number(m[3])]]),
+    );
+    for (const view of views) {
+      const row = mapped.get(view.key);
+      expect(rows.get(view.name), view.name).toEqual([
+        row?.homeowner,
+        row?.renter,
+      ]);
+    }
+  });
+
+  test("counts the states the text counts", () => {
+    const states = [...mapped.values()].filter((r) => r.state !== "DC");
+    expect(states.filter((r) => r.homeowner === 0)).toHaveLength(20);
+    expect(states.filter((r) => r.renter !== 0)).toHaveLength(18);
+  });
+});
