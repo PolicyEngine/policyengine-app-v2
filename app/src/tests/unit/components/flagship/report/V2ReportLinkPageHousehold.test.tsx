@@ -1,4 +1,4 @@
-import { render, screen } from '@test-utils';
+import { render, screen, userEvent } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import V2ReportLinkPage from '@/components/flagship/report/V2ReportLinkPage';
 import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
@@ -187,6 +187,50 @@ describe('V2ReportLinkPage for household reports', () => {
 
     // Then
     expect(await screen.findByRole('status', { name: 'Loading report' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Economy report page')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Household report page')).not.toBeInTheDocument();
+  });
+
+  test("given a saved report's link with no current run whose report's runs could not be read then the page says the report could not be loaded, and Try again reads them again", async () => {
+    // Given
+    const refetch = vi.fn();
+    mockSharedReport.mockReturnValue(sharedReport(null));
+    mockReportRead.mockReturnValue(noRead());
+    mockNewestRun.mockReturnValue({
+      ...newestRunOf('economy', null),
+      kind: null,
+      error: new Error('The service is unavailable.'),
+      refetch,
+    });
+    const user = userEvent.setup();
+
+    // When
+    renderLink(SAVED_REPORT_ID);
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(screen.getByText('Could not load the report')).toBeInTheDocument();
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText('Economy report page')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Household report page')).not.toBeInTheDocument();
+  });
+
+  test("given a saved report's link with no current run whose report API v2 doesn't find then the page says the report is not found", async () => {
+    // Given
+    mockSharedReport.mockReturnValue(sharedReport(null));
+    mockReportRead.mockReturnValue(noRead());
+    mockNewestRun.mockReturnValue({
+      ...newestRunOf('economy', null),
+      kind: null,
+      notFound: true,
+      error: new Error('Report not found'),
+    });
+
+    // When
+    renderLink(SAVED_REPORT_ID);
+
+    // Then
+    expect(await screen.findByText('Report not found')).toBeInTheDocument();
     expect(screen.queryByLabelText('Economy report page')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Household report page')).not.toBeInTheDocument();
   });
