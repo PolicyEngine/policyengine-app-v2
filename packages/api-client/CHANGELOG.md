@@ -4,6 +4,13 @@ Changes to `@policyengine/api-client`, newest first. Versions before 0.1.2 are n
 
 <!-- towncrier release notes start -->
 
+## [0.3.1] - 2026-12-23
+
+### Changed
+
+- `getMetadata` resolves with only the versions PolicyEngine runs for the country, `{version, policyengine_version}`: the website's `GET /api/metadata/{country}` now reads them from API v2 and no longer gives variables or parameters. Read those with `getVariables`, `getParameterChildren`, `getParameters`, `getDynamicParameters` and `getParameterSearchFile`.
+
+
 ## [0.3.0] - 2026-12-23
 
 ### Changed
