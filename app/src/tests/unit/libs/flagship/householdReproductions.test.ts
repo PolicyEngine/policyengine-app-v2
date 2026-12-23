@@ -32,7 +32,7 @@ const RUN_VERSIONS = {
 };
 
 describe('householdReproductions', () => {
-  test("given read side values whose reform has a policy and a dynamic then each block has its side's values and the run's versions", () => {
+  test("given read side values whose reform has a policy and a dynamic then each block has its side's values and the run's versions and SPM settings", () => {
     const { run, household } = openedReport();
 
     const reproductions = householdReproductions({
@@ -48,15 +48,27 @@ describe('householdReproductions', () => {
     });
 
     expect(reproductions).toEqual([
-      { role: 'baseline', household, policy: {}, dynamic: {}, ...RUN_VERSIONS },
+      {
+        role: 'baseline',
+        household,
+        policy: {},
+        dynamic: {},
+        spmConfig: run.provenance.baseline.spmConfig,
+        spmProvenance: run.provenance.baseline.spmProvenance,
+        ...RUN_VERSIONS,
+      },
       {
         role: 'reform',
         household,
         policy: CTC_REFORM_POLICY,
         dynamic: INCOME_ELASTICITY_DYNAMIC,
+        spmConfig: run.provenance.reform.spmConfig,
+        spmProvenance: run.provenance.reform.spmProvenance,
         ...RUN_VERSIONS,
       },
     ]);
+    // Each side's SPM settings, as the run recorded them.
+    expect(reproductions[0].spmConfig).toBeDefined();
   });
 
   test('given side values still loading then each block has no policy yet, so it gives the reason in place of code', () => {

@@ -138,7 +138,9 @@ describe('HouseholdReproducibility', () => {
 
       // Then
       expect(screen.getByText(new RegExp(EXPECTED_CODE_SNIPPETS.SIDE_REFORM))).toBeInTheDocument();
-      expect(screen.queryByText(/from policyengine_core\.reforms import Reform/)).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/from policyengine_core\.reforms import Reform/)
+      ).not.toBeInTheDocument();
     });
   });
 

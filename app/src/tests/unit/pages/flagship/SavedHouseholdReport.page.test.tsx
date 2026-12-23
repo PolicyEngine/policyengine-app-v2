@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, userEvent, waitFor, within } from '@test-
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
+import type { V2HouseholdCalculationOutput } from '@/api/v2HouseholdCalculations';
 import {
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
@@ -21,6 +22,8 @@ import { V2_DYNAMIC_ID, v2DynamicItem } from '@/tests/fixtures/api/savedDynamicM
 import {
   V2_CALCULATION_COUNTRY_PACKAGE_VERSION,
   V2_CALCULATION_POLICYENGINE_VERSION,
+  V2_SPM_CONFIG,
+  V2_SPM_PROVENANCE,
 } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
 import {
   householdReportItem,
@@ -1355,6 +1358,8 @@ describe('SavedHouseholdReportPage', () => {
     const RUN_HISTORY_TAB = 'runs';
     /** The `?tab=` value of the Python tab. */
     const PYTHON_TAB = 'python';
+    /** The SPM calculation's runtime versions a full receipt records (synthetic). */
+    const SPM_RUNTIME_VERSIONS = { CORE: '3.23.0', SPM_CALCULATOR: '0.4.0' } as const;
     const SHOWN_RUN_ENTRY = `December 3, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · Shown · Current`;
     const OTHER_RUN_ENTRY = `December 10, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · View`;
 
@@ -1441,10 +1446,11 @@ describe('SavedHouseholdReportPage', () => {
       // Then
       expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
       const sections = screen.getByRole('tablist', { name: 'Report sections' });
-      expect(within(sections).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-        'Overview',
-        'Python',
-      ]);
+      expect(
+        within(sections)
+          .getAllByRole('tab')
+          .map((tab) => tab.textContent)
+      ).toEqual(['Overview', 'Python']);
       expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
         'aria-selected',
         'true'
@@ -1463,7 +1469,38 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.queryByRole('tablist', { name: 'Report sections' })).not.toBeInTheDocument();
     });
 
+    /**
+     * The report with each side's SPM settings and receipt as the
+     * simulation service records them: settings naming the forecast's hash,
+     * and a receipt with every runtime version, which its code pins.
+     */
+    function reportWithFullSpmRecords() {
+      const report = householdReportItem();
+      const full = (output: V2HouseholdCalculationOutput): V2HouseholdCalculationOutput => ({
+        ...output,
+        spm_config: {
+          ...V2_SPM_CONFIG,
+          forecast_content_sha256: V2_SPM_PROVENANCE.forecast_sha256,
+        } as V2HouseholdCalculationOutput['spm_config'],
+        spm_provenance: {
+          ...V2_SPM_PROVENANCE,
+          runtime_versions: {
+            ...V2_SPM_PROVENANCE.runtime_versions,
+            'policyengine-core': SPM_RUNTIME_VERSIONS.CORE,
+            'spm-calculator': SPM_RUNTIME_VERSIONS.SPM_CALCULATOR,
+          },
+        } as unknown as V2HouseholdCalculationOutput['spm_provenance'],
+      });
+      return {
+        ...report,
+        result: { baseline: full(report.result!.baseline), reform: full(report.result!.reform!) },
+      };
+    }
+
     test("given the Python tab's address then each side's block calculates the household with .py, the reform with its policy", async () => {
+      // Given
+      mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
+
       // When
       renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
 
@@ -1475,7 +1512,7 @@ describe('SavedHouseholdReportPage', () => {
       expect(reform).toHaveTextContent('result = pe.us.calculate_household(');
       expect(reform).toHaveTextContent(CTC_AMOUNT);
       expect(reform).toHaveTextContent(
-        `"policyengine[us]==${V2_CALCULATION_POLICYENGINE_VERSION}" "policyengine-us==${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}"`
+        `"policyengine[us]==${V2_CALCULATION_POLICYENGINE_VERSION}" "policyengine-us==${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}" "policyengine-core==${SPM_RUNTIME_VERSIONS.CORE}" "spm-calculator==${SPM_RUNTIME_VERSIONS.SPM_CALCULATOR}"`
       );
       const baseline = screen.getByRole('region', { name: 'Baseline simulation' });
       expect(baseline).toHaveTextContent('result = pe.us.calculate_household(');
@@ -1507,9 +1544,7 @@ describe('SavedHouseholdReportPage', () => {
       const table = await screen.findByRole('table', { name: 'Model assumptions' });
       expect(table).toHaveTextContent('-5%');
       const policy = screen.getByRole('region', { name: 'Policy' });
-      expect(
-        policy.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy();
+      expect(policy.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(mockFetchDynamic).toHaveBeenCalledWith('us', V2_DYNAMIC_ID);
     });
 
