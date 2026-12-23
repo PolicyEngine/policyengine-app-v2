@@ -347,6 +347,19 @@ describe("OBBBA household explorer routes", () => {
     });
   });
 
+  test("308s the SALT and AMT calculator's old address to the page", async () => {
+    const beforeFiles = await getBeforeFileRewrites();
+
+    expect(await getRedirects()).toContainEqual({
+      source: "/us/salt-amt-calculator",
+      destination: "/us/salternative",
+      permanent: true,
+    });
+    expect(beforeFiles.map((rewrite) => rewrite.source)).toContain(
+      "/us/salternative",
+    );
+  });
+
   test("keeps the ob3-households vanity alias temporary", async () => {
     const redirects = await getRedirects();
 
