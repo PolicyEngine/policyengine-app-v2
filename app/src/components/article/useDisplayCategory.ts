@@ -1,9 +1,28 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { blogBreakpoints } from './articleStyles';
 
 export type DisplayCategory = 'mobile' | 'tablet' | 'desktop';
+
+/**
+ * The layout an article takes from the width of the column it is drawn in,
+ * where that column is narrower than the window, as the publish page's preview
+ * is beside the page's settings. Null where the window's width decides, as on
+ * every other page. `ArticleColumn` provides it.
+ */
+export const ColumnDisplayCategoryContext = createContext<DisplayCategory | null>(null);
+
+/** The layout an article takes in a window, or a column, this many pixels wide. */
+export function displayCategoryForWidth(width: number): DisplayCategory {
+  if (width <= blogBreakpoints.mobile) {
+    return 'mobile';
+  }
+  if (width <= blogBreakpoints.tablet) {
+    return 'tablet';
+  }
+  return 'desktop';
+}
 
 /**
  * Whether a CSS media query matches. It starts as "doesn't match", on the
@@ -32,12 +51,18 @@ function useMediaQueryAfterMount(query: string): boolean {
 }
 
 /**
- * Returns the current display category based on viewport width.
+ * Returns the current display category: the column's, inside an
+ * `ArticleColumn` that has been laid out, and otherwise the viewport width's.
  * Defaults to "desktop" during SSR to avoid layout shift.
  */
 export function useDisplayCategory(): DisplayCategory {
+  const columnCategory = useContext(ColumnDisplayCategoryContext);
   const isMobile = useMediaQueryAfterMount(`(max-width: ${blogBreakpoints.mobile}px)`);
   const isTablet = useMediaQueryAfterMount(`(max-width: ${blogBreakpoints.tablet}px)`);
+
+  if (columnCategory) {
+    return columnCategory;
+  }
 
   if (isMobile) {
     return 'mobile';

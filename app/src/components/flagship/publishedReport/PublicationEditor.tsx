@@ -738,10 +738,11 @@ export default function PublicationEditor({
   );
 
   return (
-    // The page fills the workspace's content area to its edges: the settings
-    // down its side, and the page beside them.
+    // The page fills the workspace's content area to its edges. From 768 px
+    // wide the settings stay at its left, its full height, and only the page
+    // beside them scrolls; narrower, they sit above the page.
     <TooltipProvider>
-      <div className="tw:-m-lg tw:flex tw:flex-col tw:sm:-m-2xl tw:lg:h-[calc(100%+48px)] tw:lg:flex-row">
+      <div className="tw:-m-lg tw:flex tw:flex-col tw:sm:-m-2xl tw:sm:h-[calc(100%+48px)] tw:sm:flex-row">
         {fullPreview ? (
           // The page alone, as its readers will see it, with only the way back.
           <Button
@@ -761,7 +762,7 @@ export default function PublicationEditor({
         ) : settingsShown ? (
           <aside
             aria-label="Page settings"
-            className="tw:relative tw:flex tw:w-full tw:shrink-0 tw:flex-col tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:lg:h-full tw:lg:w-96 tw:lg:border-r tw:lg:border-b-0"
+            className="tw:relative tw:flex tw:w-full tw:shrink-0 tw:flex-col tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:sm:h-full tw:sm:w-96 tw:sm:border-r tw:sm:border-b-0"
           >
             {/* At the panel's top corner, by the edge it folds away to. */}
             <SettingsToggle
@@ -818,7 +819,7 @@ export default function PublicationEditor({
         ) : (
           <aside
             aria-label="Page settings"
-            className="tw:flex tw:shrink-0 tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:p-sm tw:lg:h-full tw:lg:flex-col tw:lg:border-r tw:lg:border-b-0"
+            className="tw:flex tw:shrink-0 tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:p-sm tw:sm:h-full tw:sm:flex-col tw:sm:border-r tw:sm:border-b-0"
           >
             <SettingsToggle
               ref={showSettingsButton}
@@ -837,7 +838,7 @@ export default function PublicationEditor({
 
         <section
           aria-label="Preview"
-          className="tw:min-w-0 tw:flex-1 tw:bg-white tw:lg:h-full tw:lg:overflow-y-auto"
+          className="tw:min-w-0 tw:flex-1 tw:bg-white tw:sm:h-full tw:sm:overflow-y-auto"
         >
           {shown ? (
             <PublicationPreview

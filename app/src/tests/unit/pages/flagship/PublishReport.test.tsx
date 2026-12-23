@@ -872,7 +872,7 @@ describe('PublishReportPage', () => {
       expect(within(rail).getAllByRole('button')).toEqual([button('Show the settings')]);
     });
 
-    test('given the settings then from 768 px they stay at the left, the content area\'s full height, and only the preview beside them scrolls', async () => {
+    test("given the settings then from 768 px they stay at the left, the content area's full height, and only the preview beside them scrolls", async () => {
       await openForm();
 
       const panel = screen.getByRole('complementary', { name: 'Page settings' });

@@ -340,7 +340,7 @@ describe('ArticleLayout', () => {
     }
   });
 
-  describe('in a column narrower than the window, as in the publish page\'s preview', () => {
+  describe("in a column narrower than the window, as in the publish page's preview", () => {
     afterEach(() => {
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
