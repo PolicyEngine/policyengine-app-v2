@@ -1194,7 +1194,7 @@ export interface paths {
     };
     /**
      * List one level of a catalog version's parameter tree
-     * @description Lists the direct children of `parent_path` (the top level when empty). With `reform_changeable=true`, only the children a reform can change, sorted by label, with child counts that count only those. Invalid query parameters return 422, including a malformed policyengine_version, an unsupported country, and an unknown or repeated parameter. A catalog version without a tree (publication writes trees only for the versions it publishes and for the installed version with catalog format 2) returns 503 with a message naming it.
+     * @description Lists the direct children of `parent_path` (the top level when empty). With `reform_changeable=true`, only the children a reform can change, sorted by label, with child counts that count only those. Each folder's `logical_parameter_count` gives how many logical parameters of this tree are at or below it, by the model explorer's rule, in both views, whichever group the explorer shows them in (so UK HMRC folders count Scotland's income tax rates); it is null for a parameter, and for a folder of a version whose tree was written without counts. Invalid query parameters return 422, including a malformed policyengine_version, an unsupported country, and an unknown or repeated parameter. A catalog version without a tree (publication writes trees only for the versions it publishes and for the installed version with catalog format 2) returns 503 with a message naming it.
      */
     get: operations['list_parameter_children_v2_parameters_children_get'];
     put?: never;
@@ -1302,7 +1302,7 @@ export interface paths {
     };
     /**
      * List one level of a catalog version's dynamic parameter tree
-     * @description Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels and order.
+     * @description Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels, order and `logical_parameter_count` on each folder (null for a parameter).
      */
     get: operations['list_dynamic_parameter_children_v2_dynamic_parameters_children_get'];
     put?: never;
@@ -4579,10 +4579,16 @@ export interface components {
      * MetadataParameterChild
      * @description A direct child in the parameter tree.
      *
-     *     A node has a child_count; a parameter leaf carries the parameter's summary,
-     *     which holds its description. description is a node's of the policy parameter
-     *     tree, null when the country package states none; it is null for every
-     *     parameter leaf and in the dynamic parameter tree.
+     *     A node has a child_count and a logical_parameter_count: how many logical
+     *     parameters of its tree are at or below it, by the model explorer's rule (a
+     *     schedule's brackets and a breakdown's cases are one; see
+     *     ``policyengine_api.data.v2.catalog.parameter_tree``), whichever group the
+     *     explorer shows them in. The latter is the same in both views, and null for
+     *     a node of a version whose stored tree was written without counts. A
+     *     parameter leaf carries the parameter's summary, which holds its
+     *     description, and null counts. description is a node's of
+     *     the policy parameter tree, null when the country package states none; it
+     *     is null for every parameter leaf and in the dynamic parameter tree.
      */
     MetadataParameterChild: {
       /** Path */
@@ -4598,6 +4604,8 @@ export interface components {
       type: 'node' | 'parameter';
       /** Child Count */
       child_count?: number | null;
+      /** Logical Parameter Count */
+      logical_parameter_count?: number | null;
       parameter?: components['schemas']['MetadataParameterSummary'] | null;
     };
     /**

@@ -17,6 +17,7 @@ import {
   isEditableValue,
   isUnlimitedValue,
   provisionChanged,
+  provisionFromSearchEntry,
   provisionIntervals,
   provisionValueInYear,
   provisionVariesOverTime,
@@ -31,6 +32,7 @@ import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups'
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
 import { formatCurrentLaw, formatValue, isNameList, nameListCount } from '@/utils/parameterValues';
+import { bracketColumnHeading, bracketRowName } from './BracketTable';
 import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
 import ProvisionDetails from './ProvisionDetails';
 import ValueInput, { NO_LIMIT } from './ValueInput';
@@ -71,6 +73,9 @@ const VALUE_BOX_SIZE = 'tw:@min-[480px]:max-w-[150px]';
 const ROW_BUTTON =
   'tw:@max-[480px]:size-10 tw:@max-[480px]:items-center tw:@max-[480px]:justify-center';
 
+/** A schedule's bracket rows sit in from its name, under it. */
+const BRACKET_INDENT = `calc(${spacing.lg} + 20px)`;
+
 /** One row of text, ending with an ellipsis where it doesn't fit. */
 const truncate: React.CSSProperties = {
   minWidth: 0,
@@ -79,7 +84,8 @@ const truncate: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
-function Chip({ children, title }: { children: React.ReactNode; title?: string }) {
+/** When a change takes effect, as a small pill: Build's Effective column, and the Adjust panel's. */
+export function Chip({ children, title }: { children: React.ReactNode; title?: string }) {
   return (
     <span
       title={title}
@@ -121,13 +127,17 @@ const summarize = (
   if (growth && intervals.length > 0) {
     const from = `from ${intervals[0].startDate.slice(0, 4)}`;
     return {
-      value: formatValue(intervals[0].value, provision.unit),
+      value: formatValue(intervals[0].value, provision.unit, countryId),
       // The chip is narrow: "from 2026 · CPI-U", in full on hover.
       when: `${from} · ${growthPhrase(provision.growth, countryId, true)}`,
       whenFull: `${from}, ${growth}${timingNote(provision, Number(intervals[0].startDate.slice(0, 4)))}`,
     };
   }
-  return summarizeIntervals(intervals, (value) => formatValue(value, provision.unit), countryId);
+  return summarizeIntervals(
+    intervals,
+    (value) => formatValue(value, provision.unit, countryId),
+    countryId
+  );
 };
 
 /**
@@ -194,7 +204,7 @@ export default function DraftTable({
   addRow,
 }: {
   draft: DraftReform;
-  /** The table's last row: where the next parameter is added. */
+  /** Where the next parameter is added: its own block, after the table. */
   addRow?: React.ReactNode;
 }) {
   // The reform's changes, or the run's model assumptions: the same table edits either.
@@ -220,6 +230,34 @@ export default function DraftTable({
   const valueInYear = (provision: DraftProvision) =>
     (provisionChanged(provision) ? provisionValueInYear(provision, year, draft.countryId) : null) ??
     currentLawInYear(provision);
+  /** A schedule member's value in the report year: the reform's where it changes it. */
+  const memberValueInYear = (path: string, provision: DraftProvision | undefined) =>
+    (provision && provisionChanged(provision)
+      ? provisionValueInYear(provision, year, draft.countryId)
+      : null) ?? currentLawForYear(parameters?.[path]?.values, year, draft.countryId);
+  /**
+   * Sets a schedule member from the report year on, as its details do. A
+   * member the reform leaves out joins it, as its search entry adds it.
+   */
+  const setMemberValue = (path: string, provision: DraftProvision | undefined, value: unknown) => {
+    const param = parameters?.[path];
+    const entry = editor.catalog.entriesByPath.get(path);
+    const base = provision ?? (entry ? provisionFromSearchEntry(entry, param?.values) : null);
+    if (!base || !param) {
+      return;
+    }
+    setValueFromYear({
+      countryId: draft.countryId,
+      provision: base,
+      year,
+      value,
+      growth: growthOf(base, param),
+      param,
+      parameters: parameters ?? {},
+      lastYear,
+      list: editor.list,
+    });
+  };
   const nameLabels = useNameLabels();
   // A value as text: one with no limit reads as such, not as "Infinity",
   // and a list, for hover text, an option a row by label.
@@ -230,7 +268,7 @@ export default function DraftTable({
         : ''
       : isUnlimitedValue(value)
         ? NO_LIMIT
-        : formatCurrentLaw(value, unit);
+        : formatCurrentLaw(value, unit, draft.countryId);
   /** A list the reform changes, named where its row holds several. */
   const changedList = (provision: DraftProvision, name?: string): ChangedList => ({
     path: provision.path,
@@ -295,6 +333,11 @@ export default function DraftTable({
    */
   const onRowClick = (key: string) => (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
+    // A click in something the row opened elsewhere on the page, such as a
+    // date box's calendar, reaches the row through React, not the page.
+    if (!event.currentTarget.contains(target)) {
+      return;
+    }
     if (
       target.closest(
         'button, input, select, textarea, a, label, [role="switch"], [role="combobox"]'
@@ -310,8 +353,8 @@ export default function DraftTable({
   };
 
   // Focus the pending pick's value, selected so typing replaces it — or
-  // the switch a yes/no parameter shows instead. False while its control
-  // has not rendered yet (an opening row's grid).
+  // the switch a yes/no parameter shows instead, or a date's calendar
+  // button. False while its control has not rendered yet (an opening row's grid).
   const applyPendingFocus = () => {
     const path = pendingFocus.current;
     if (!path) {
@@ -319,7 +362,7 @@ export default function DraftTable({
     }
     const controls = Array.from(
       tableRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
-        `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"], button[role="checkbox"])`
+        `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"], button[role="checkbox"], button[data-slot="date-picker"])`
       ) ?? []
     );
     if (controls.length === 0) {
@@ -378,7 +421,7 @@ export default function DraftTable({
     color: colors.text.secondary,
   };
 
-  return (
+  const table = (
     <div
       ref={tableRef}
       className="tw:@container"
@@ -492,6 +535,21 @@ export default function DraftTable({
         const baselineText = lone
           ? formatRowValue(currentLawInYear(lone), lone.unit, lone.path)
           : '';
+        // A schedule lists every bracket in its row, each field with current
+        // law, its box and when it changes, as a lone parameter reads. One
+        // whose values change over several periods without a growth rule,
+        // start in another year or hold lists keeps its summary.
+        const brackets =
+          row.group?.brackets &&
+          !row.provisions.some(isList) &&
+          row.provisions.every(
+            (provision) =>
+              (!provisionVariesOverTime(provision) ||
+                growthPhrase(provision.growth, draft.countryId)) &&
+              !startsInOtherYear(provision, year)
+          )
+            ? row.group.brackets
+            : null;
 
         return (
           <Fragment key={row.key}>
@@ -644,20 +702,35 @@ export default function DraftTable({
                   {/* A breakdown has a value for each member: its details list them. */}
                   <span className={WIDE_ONLY} />
                   <div className={VALUE_CELL}>
-                    <SummaryButton
-                      onClick={() => toggle(row.key, true)}
-                      title={groupSummary || undefined}
-                      accent={changed.length > 0}
-                      bulleted={bulleted}
-                    >
-                      {listGroupSummary || groupSummary || 'No values changed yet'}
-                    </SummaryButton>
+                    {brackets ? (
+                      // Its brackets below say which values changed.
+                      <span
+                        style={{
+                          fontSize: typography.fontSize.sm,
+                          color: colors.text.tertiary,
+                        }}
+                      >
+                        {changed.length === 0
+                          ? 'No values changed yet'
+                          : `${changed.length} ${changed.length === 1 ? 'value' : 'values'} changed`}
+                      </span>
+                    ) : (
+                      <SummaryButton
+                        onClick={() => toggle(row.key, true)}
+                        title={groupSummary || undefined}
+                        accent={changed.length > 0}
+                        bulleted={bulleted}
+                      >
+                        {listGroupSummary || groupSummary || 'No values changed yet'}
+                      </SummaryButton>
+                    )}
                   </div>
                 </>
               )}
 
+              {/* A schedule's dates are its fields' own, below. */}
               <span className={WIDE_ONLY}>
-                {when ? <Chip title={whenTitle}>{when}</Chip> : null}
+                {when && !brackets ? <Chip title={whenTitle}>{when}</Chip> : null}
               </span>
 
               <span
@@ -668,13 +741,12 @@ export default function DraftTable({
                   type="button"
                   onClick={() => toggle(row.key)}
                   aria-label={open ? `Hide ${name} details` : `Show ${name} details`}
-                  className={`tw:cursor-pointer tw:text-gray-500 tw:hover:bg-gray-100 ${ROW_BUTTON}`}
+                  className={`tw:cursor-pointer tw:bg-transparent tw:text-gray-500 tw:hover:bg-gray-100 ${ROW_BUTTON}`}
                   style={{
                     display: 'inline-flex',
                     padding: spacing.xs,
                     border: 'none',
                     borderRadius: spacing.radius.container,
-                    background: 'transparent',
                   }}
                 >
                   <IconChevronDown
@@ -691,19 +763,143 @@ export default function DraftTable({
                     row.provisions.forEach((p) => removeDraftProvision(p.path, editor.list))
                   }
                   aria-label={`Remove ${name}`}
-                  className={`tw:cursor-pointer tw:text-gray-400 tw:hover:bg-gray-100 tw:hover:text-gray-700 ${ROW_BUTTON}`}
+                  className={`tw:cursor-pointer tw:bg-transparent tw:text-gray-400 tw:hover:bg-gray-100 tw:hover:text-gray-700 ${ROW_BUTTON}`}
                   style={{
                     display: 'inline-flex',
                     padding: spacing.xs,
                     border: 'none',
                     borderRadius: spacing.radius.container,
-                    background: 'transparent',
                   }}
                 >
                   <IconX size={16} />
                 </button>
               </span>
             </div>
+
+            {/* Open, its details' table edits the schedule instead. */}
+            {brackets &&
+              !open &&
+              brackets.rows.map((bracket) => {
+                const bracketName = bracketRowName(bracket, name);
+                const fields = brackets.fields.filter((field) => bracket.cells[field]);
+                return (
+                  <Fragment key={bracket.index}>
+                    {/* Below 800px the bracket's name heads its fields; from there, where
+                        the name column holds it beside a field's heading, it leads the first. */}
+                    <div
+                      className="tw:@min-[800px]:hidden"
+                      style={{
+                        padding: `${spacing.sm} ${spacing.lg} 0 ${BRACKET_INDENT}`,
+                        borderTop: `1px solid ${colors.border.light}`,
+                        fontSize: typography.fontSize.sm,
+                        fontWeight: typography.fontWeight.medium,
+                        color: colors.text.primary,
+                      }}
+                    >
+                      {bracketName}
+                    </div>
+                    {fields.map((field, fieldIndex) => {
+                      const path = bracket.cells[field];
+                      const memberParam = parameters?.[path];
+                      const provision = row.provisions.find((candidate) => candidate.path === path);
+                      const memberChanged = provision ? provisionChanged(provision) : false;
+                      const memberChange = memberChanged
+                        ? changed.find((change) => change.provision.path === path)
+                        : undefined;
+                      const heading = bracketColumnHeading(field, memberParam?.unit, path);
+                      return (
+                        <div
+                          key={path}
+                          data-bracket-field={path}
+                          className={`${rowGrid} tw:items-center ${fieldIndex === 0 ? 'tw:@min-[800px]:border-t tw:border-border-light' : ''}`}
+                          style={{
+                            padding: `${fieldIndex === 0 ? spacing.sm : spacing.xs} ${spacing.lg} ${spacing.sm} ${BRACKET_INDENT}`,
+                          }}
+                        >
+                          <span
+                            style={{
+                              display: 'flex',
+                              alignItems: 'baseline',
+                              gap: spacing.md,
+                              minWidth: 0,
+                            }}
+                          >
+                            <span
+                              className="tw:hidden tw:@min-[800px]:block"
+                              style={{
+                                flex: '0 0 9.5rem',
+                                fontSize: typography.fontSize.sm,
+                                fontWeight: typography.fontWeight.medium,
+                                color: colors.text.primary,
+                                // The name leads its first field; the rest keep its column.
+                                visibility: fieldIndex === 0 ? 'visible' : 'hidden',
+                              }}
+                            >
+                              {bracketName}
+                            </span>
+                            <span
+                              title={provision?.breadcrumb || path}
+                              style={{
+                                fontSize: typography.fontSize.sm,
+                                color: colors.text.secondary,
+                              }}
+                            >
+                              {heading}
+                            </span>
+                          </span>
+                          <span
+                            className={WIDE_ONLY}
+                            style={{
+                              ...truncate,
+                              fontSize: typography.fontSize.sm,
+                              color: colors.text.secondary,
+                            }}
+                          >
+                            {formatRowValue(
+                              currentLawForYear(memberParam?.values, year, draft.countryId),
+                              memberParam?.unit ?? null,
+                              path
+                            )}
+                          </span>
+                          <div
+                            className={holdsLists ? `${VALUE_CELL} ${VALUE_BOX_SIZE}` : VALUE_CELL}
+                          >
+                            {memberParam ? (
+                              <div
+                                data-path={path}
+                                // Changed reads tinted, as a lone parameter's box does.
+                                className={memberChanged ? undefined : 'tw:[&_input]:text-gray-500'}
+                                style={{
+                                  borderRadius: spacing.radius.container,
+                                  boxShadow: memberChanged
+                                    ? `0 0 0 2px ${colors.primary[200]}`
+                                    : undefined,
+                                  background: memberChanged ? colors.primary[50] : undefined,
+                                }}
+                              >
+                                <ValueInput
+                                  param={memberParam}
+                                  value={memberValueInYear(path, provision)}
+                                  onChange={(next) => setMemberValue(path, provision, next)}
+                                  ariaLabel={`New value for ${name}, ${bracketName}, ${heading.toLowerCase()}`}
+                                />
+                              </div>
+                            ) : null}
+                          </div>
+                          <span className={WIDE_ONLY}>
+                            {memberChange?.when ? (
+                              <Chip title={memberChange.whenFull ?? memberChange.when}>
+                                {memberChange.when}
+                              </Chip>
+                            ) : null}
+                          </span>
+                          <span className={ACTIONS_CELL} />
+                        </div>
+                      );
+                    })}
+                  </Fragment>
+                );
+              })}
 
             {open && (
               <div
@@ -728,19 +924,15 @@ export default function DraftTable({
           </Fragment>
         );
       })}
-
-      {addRow && (
-        <div
-          style={{
-            padding: `${spacing.md} ${spacing.lg}`,
-            borderTop: `1px solid ${colors.border.light}`,
-            borderRadius: `0 0 ${spacing.radius.feature} ${spacing.radius.feature}`,
-            background: colors.gray[50],
-          }}
-        >
-          {addRow}
-        </div>
-      )}
     </div>
+  );
+
+  return addRow ? (
+    <div className="tw:flex tw:flex-col" style={{ gap: spacing.md }}>
+      {table}
+      {addRow}
+    </div>
+  ) : (
+    table
   );
 }

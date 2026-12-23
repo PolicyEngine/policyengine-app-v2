@@ -402,12 +402,12 @@ export default function AskPage() {
     // On the v2 routes a listed match's current law loads after it shows.
     const currentLaw =
       values !== undefined
-        ? formatValue(baseline, entry.unit)
+        ? formatValue(baseline, entry.unit, countryId)
         : matchParameters.waiting
           ? 'loading…'
           : matchParameters.status === 'error'
             ? 'could not load'
-            : formatValue(baseline, entry.unit);
+            : formatValue(baseline, entry.unit, countryId);
     return (
       <button
         key={entry.path}

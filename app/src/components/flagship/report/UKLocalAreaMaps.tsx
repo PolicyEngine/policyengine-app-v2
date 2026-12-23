@@ -149,14 +149,16 @@ function AreaFinder({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="tw:hover:border-border-medium"
+          // Its border colour is a class, as an inline one would override the hover class.
+          className="tw:border-border-light tw:hover:border-border-medium"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             gap: spacing.xs,
             height: 28,
             padding: `0 ${spacing.sm}`,
-            border: `1px solid ${colors.border.light}`,
+            borderWidth: 1,
+            borderStyle: 'solid',
             borderRadius: spacing.radius.element,
             background: colors.background.primary,
             color: colors.text.secondary,
@@ -337,17 +339,18 @@ export default function UKLocalAreaMaps({
         background: colors.background.primary,
       }}
     >
+      {/* On a phone each choice is a row of its own, its options sharing the
+          row, at its height on wider screens (not the shell's taller phone
+          size), as on the US districts card. */}
       <div
-        style={{
-          display: 'flex',
-          gap: spacing.md,
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
+        className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:max-sm:flex-col tw:max-sm:items-stretch tw:max-sm:[&_[data-slot=segmented-control]]:flex tw:max-sm:[&_[data-slot=segmented-control]]:h-7! tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1"
+        style={{ gap: spacing.md }}
       >
         {/* As the US districts card: the map type first, then (UK only) the area kind. */}
-        <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div
+          className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:flex-col tw:max-sm:items-stretch"
+          style={{ gap: spacing.sm }}
+        >
           <MapTypeToggle value={mapType} onChange={setMapType} />
           <SegmentedControl
             animated
@@ -368,15 +371,21 @@ export default function UKLocalAreaMaps({
             options={AREA_OPTIONS}
           />
         </div>
-        <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' }}>
+        {/* On a phone the change shown comes first, then finding an area beside the download. */}
+        <div
+          className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-[1fr_auto]"
+          style={{ gap: spacing.sm }}
+        >
           {areas && <AreaFinder names={names} noun={noun.one} onChoose={setSelectedName} />}
-          <SegmentedControl
-            animated
-            value={mode}
-            onValueChange={(value) => setMode(value as UKChangeMode)}
-            size="xs"
-            options={MODE_OPTIONS}
-          />
+          <div className="tw:max-sm:order-first tw:max-sm:col-span-2">
+            <SegmentedControl
+              animated
+              value={mode}
+              onValueChange={(value) => setMode(value as UKChangeMode)}
+              size="xs"
+              options={MODE_OPTIONS}
+            />
+          </div>
           {areas && (
             <MapDownloadMenu
               mapRef={mapRef}

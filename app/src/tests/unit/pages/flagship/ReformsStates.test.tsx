@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { CARD_GRID_STYLE } from '@/components/flagship/states';
 import { clearDraftReform } from '@/libs/draftReform';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
@@ -161,6 +162,23 @@ describe('ReformsPage states', () => {
 
     expect(screen.getByText('No saved reforms yet.')).toBeInTheDocument();
     expect(mockNavigate).toHaveBeenCalledWith('/us/build');
+  });
+
+  test("given the list then the search box is laid out on the cards' columns, two of them wide", async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([SAVED_REFORM]);
+    renderReforms();
+
+    // When
+    await openYours(user);
+
+    // Then
+    const searchBox = screen.getByRole('textbox', { name: 'Search reforms' }).parentElement!;
+    expect(searchBox).toHaveClass('tw:@min-[612px]:col-span-2');
+    expect(searchBox.parentElement).toHaveStyle({
+      gridTemplateColumns: CARD_GRID_STYLE.gridTemplateColumns,
+    });
   });
 
   test('given a search that hides every saved reform then clear search brings them back', async () => {

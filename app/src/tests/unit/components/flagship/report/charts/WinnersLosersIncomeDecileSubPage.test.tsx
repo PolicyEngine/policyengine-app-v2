@@ -5,6 +5,7 @@ import WinnersLosersIncomeDecileSubPage, {
   WinnersLosersTooltip,
 } from '@/components/flagship/report/charts/WinnersLosersIncomeDecileSubPage';
 import { REPORT_4332_OUTPUT } from '@/tests/fixtures/components/flagship/report/charts/reportChartMocks';
+import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 import { downloadChartAsSvg } from '@/utils/chartUtils';
 
 const PAYLOAD = [{ dataKey: 'Gain less than 5%', value: 0.141, fill: '#319795' }];
@@ -108,5 +109,68 @@ describe('WinnersLosersIncomeDecileSubPage download', () => {
         'Loss more than 5%',
       ])
     );
+  });
+});
+
+/** Where each of the key's entries sits, from its group's translate(x, y). */
+function keyPlaces() {
+  return [...screen.getByLabelText('Legend').querySelectorAll('g')].map((entry) => {
+    const [, x, y] = /translate\(([\d.]+),\s*([\d.]+)\)/.exec(entry.getAttribute('transform')!)!;
+    return { name: entry.textContent, x: Number(x), y: Number(y) };
+  });
+}
+
+describe('WinnersLosersIncomeDecileSubPage on a phone', () => {
+  beforeEach(() => {
+    mockScreenWidth(SCREEN_WIDTHS.PHONE);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test('given a phone then the key is two columns, gains then losses (audit 52, visual review)', () => {
+    // When
+    render(<WinnersLosersIncomeDecileSubPage output={REPORT_4332_OUTPUT} />);
+
+    // Then: the gains and no change down the first column, the losses down the second
+    const places = keyPlaces();
+    expect(places.map((place) => place.name)).toEqual([
+      'Gain more than 5%',
+      'Gain less than 5%',
+      'No change',
+      'Loss less than 5%',
+      'Loss more than 5%',
+    ]);
+    expect(places.slice(0, 3).map((place) => place.x)).toEqual([0, 0, 0]);
+    expect(places[3].x).toBeGreaterThan(0);
+    expect(places[4].x).toBe(places[3].x);
+    expect([places[3].y, places[4].y]).toEqual([places[0].y, places[1].y]);
+  });
+
+  test('given a wide screen then the key is one column', () => {
+    // Given
+    mockScreenWidth(SCREEN_WIDTHS.DESKTOP);
+
+    // When
+    render(<WinnersLosersIncomeDecileSubPage output={REPORT_4332_OUTPUT} />);
+
+    // Then
+    expect(new Set(keyPlaces().map((place) => place.x))).toEqual(new Set([0]));
+  });
+
+  test.each([
+    ['its card', true],
+    ['its own page', false],
+  ])('given %s then the key sits under the chart', (_place, fillHeight) => {
+    // When
+    render(
+      <WinnersLosersIncomeDecileSubPage output={REPORT_4332_OUTPUT} fillHeight={fillHeight} />
+    );
+
+    // Then
+    const key = screen.getByLabelText('Legend').parentElement!;
+    expect(key).toHaveClass('tw:max-sm:px-0');
+    expect(key.parentElement).toHaveClass('tw:flex', 'tw:max-sm:flex-col');
   });
 });

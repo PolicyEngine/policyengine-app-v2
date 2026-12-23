@@ -37,6 +37,26 @@ function Harness({
 }
 
 describe('ValueInput', () => {
+  test('given a value whose unit is a date then it is set with a calendar, as the country writes dates, and stored as eight digits (audit 13, visual review)', async () => {
+    // Given: 1 April 2021, as metadata sends it
+    const user = userEvent.setup();
+    const onCommit = vi.fn();
+    render(<Harness unit="date" initial={20210401} onCommit={onCommit} />, 'uk');
+
+    // Then: no number box
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+
+    // When: 6 April 2022 picked
+    await user.click(screen.getByRole('button', { name: 'Date: 1 Apr 2021' }));
+    await user.selectOptions(screen.getByLabelText('Year'), '2022');
+    await user.selectOptions(screen.getByLabelText('Month'), '3');
+    await user.click(screen.getByRole('button', { name: '6 April 2022' }));
+
+    // Then
+    expect(onCommit).toHaveBeenLastCalledWith(20220406);
+    expect(screen.getByRole('button', { name: 'Date: 6 Apr 2022' })).toBeInTheDocument();
+  });
+
   test('given the last digit is deleted then the field empties instead of keeping it', async () => {
     const user = userEvent.setup();
     const onCommit = vi.fn();

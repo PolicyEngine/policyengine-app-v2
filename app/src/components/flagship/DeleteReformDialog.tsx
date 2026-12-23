@@ -11,8 +11,9 @@ function reportsNote(reportCount: number): string {
 }
 
 /**
- * The reform detail's Delete button. A delete cannot be undone, and the
- * reform's reports are listed only under it, so the button asks first.
+ * The reform detail's "Delete this reform" button, at the foot of the
+ * page. A delete cannot be undone, and the reform's reports are listed
+ * only under it, so the button asks first.
  */
 export default function DeleteReformDialog({
   name,
@@ -31,6 +32,7 @@ export default function DeleteReformDialog({
       name={name}
       description={`This removes the reform for good.${reportsNote(reportCount)}`}
       confirmLabel="Delete reform"
+      triggerLabel="Delete this reform"
       disabled={disabled}
       onConfirm={onConfirm}
     />

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as economyCompareRoute from "@/app/api/economy/compare/route";
 import * as householdCalculateRoute from "@/app/api/household/calculate/route";
 import * as metadataRoute from "@/app/api/metadata/[country]/route";
+import * as catalogRoute from "@/app/api/metadata/v2/[...path]/route";
 import * as policiesRoute from "@/app/api/policies/route";
 import {
   DASHBOARD_VERCEL_HOSTS,
@@ -312,6 +313,26 @@ function dashboardRequest(
 
 function metadataContext(country: string) {
   return { params: Promise.resolve({ country }) };
+}
+
+/** Asks the website for `pathAndQuery`, such as "parameters/children?country_id=us". */
+function readCatalog(
+  pathAndQuery: string,
+  requestOptions: Parameters<typeof dashboardRequest>[1] = {},
+): Promise<Response> {
+  const [path] = pathAndQuery.split("?");
+  return catalogRoute.GET(
+    dashboardRequest(`/api/metadata/v2/${pathAndQuery}`, requestOptions),
+    { params: Promise.resolve({ path: path.split("/") }) },
+  );
+}
+
+/** A query naming `count` parameters, as `name=parameter_1&name=parameter_2`. */
+function parameterNames(count: number): string {
+  return Array.from(
+    { length: count },
+    (_unused, index) => `name=parameter_${index + 1}`,
+  ).join("&");
 }
 
 function publicApiCall(callIndex = 0) {
@@ -923,6 +944,193 @@ describe("GET /api/metadata/{country}", () => {
   });
 });
 
+describe("GET /api/metadata/v2/{path}", () => {
+  test.each([
+    "model-catalog/variables?country_id=us",
+    "model-catalog/dynamic-parameters?country_id=uk",
+    "parameters/search-file?country_id=us",
+    "parameters/children?country_id=us&parent_path=gov.irs.credits",
+    "parameters/children?country_id=uk&parent_path=gov&offset=500&limit=500",
+    "model-catalog/parameters?country_id=us&name=gov.usda.snap.max_allotment.main.CONTIGUOUS_US.1&name=gov.irs.credits.ctc.amount.base%5B0%5D.amount",
+  ])(
+    "given %s then it answers API v2's answer unchanged, kept for an hour by browsers and the CDN",
+    async (pathAndQuery) => {
+      // Given
+      const apiV2Answer = {
+        status: "ok",
+        message: null,
+        result: { policyengine_version: "6.25.2", items: [], has_more: false },
+      };
+      fetchMock.mockResolvedValue(jsonAnswer(apiV2Answer));
+
+      // When
+      const response = await readCatalog(pathAndQuery);
+
+      // Then
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(apiV2Answer);
+      expect(response.headers.get("cache-control")).toBe(
+        "max-age=3600, s-maxage=3600",
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(publicApiCall()).toMatchObject({
+        url: `${STAGING_PUBLIC_API_URL}/v2/${pathAndQuery}`,
+        method: "GET",
+      });
+    },
+  );
+
+  test.each([
+    ["the whole catalog's address", "model-catalog"],
+    ["a read of saved records", "user-reports"],
+    ["a list that API v2 also has", "parameters"],
+    ["a longer path than a read's", "parameters/children/gov"],
+    ["a path in other letters", "Parameters/Children"],
+    ["a path that steps up", "model-catalog/../me"],
+  ])(
+    "given %s then it answers 404 without calling API v2",
+    async (_label, path) => {
+      // When
+      const response = await readCatalog(`${path}?country_id=us`);
+
+      // Then
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        status: "error",
+        message: expect.any(String),
+        result: null,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each([
+    ["no country", "model-catalog/variables"],
+    ["another country", "model-catalog/variables?country_id=ca"],
+    ["two countries", "model-catalog/variables?country_id=us&country_id=uk"],
+    [
+      "a .py version",
+      "model-catalog/variables?country_id=us&policyengine_version=6.25.2",
+    ],
+    [
+      "a query parameter of another read",
+      "parameters/search-file?country_id=us&parent_path=gov",
+    ],
+    [
+      "API v2's filter for a reform's parameters",
+      "parameters/children?country_id=us&parent_path=gov&reform_changeable=true",
+    ],
+    ["no parameter names", "model-catalog/parameters?country_id=us"],
+    [
+      "101 parameter names",
+      `model-catalog/parameters?country_id=us&${parameterNames(101)}`,
+    ],
+  ])(
+    "given %s then it answers 400 without calling API v2",
+    async (_label, pathAndQuery) => {
+      // When
+      const response = await readCatalog(pathAndQuery);
+
+      // Then
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        status: "error",
+        message: expect.any(String),
+        result: null,
+      });
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  test("given 100 parameter names then it asks API v2 for all of them", async () => {
+    // Given
+    const pathAndQuery = `model-catalog/parameters?country_id=us&${parameterNames(100)}`;
+
+    // When
+    const response = await readCatalog(pathAndQuery);
+
+    // Then
+    expect(response.status).toBe(200);
+    expect(publicApiCall().url).toBe(
+      `${STAGING_PUBLIC_API_URL}/v2/${pathAndQuery}`,
+    );
+  });
+
+  test("given a mistake that only API v2 checks then its 422 is passed on and not kept", async () => {
+    // Given
+    const apiV2Refusal = { status: "error", message: "Invalid API v2 request" };
+    fetchMock.mockResolvedValue(jsonAnswer(apiV2Refusal, 422));
+
+    // When
+    const response = await readCatalog(
+      "parameters/children?country_id=us&parent_path=gov&limit=501",
+    );
+
+    // Then
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual(apiV2Refusal);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  test("given a dashboard on its own host then its page may read the answer, which varies by origin", async () => {
+    // When
+    const response = await readCatalog(
+      "model-catalog/variables?country_id=us",
+      { origin: DASHBOARD_HOST_ORIGIN },
+    );
+
+    // Then
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      DASHBOARD_HOST_ORIGIN,
+    );
+    expect(response.headers.get("vary")).toContain("Origin");
+  });
+
+  test("given another site's page then it answers 403 without calling API v2", async () => {
+    // When
+    const response = await readCatalog(
+      "model-catalog/variables?country_id=us",
+      { origin: OTHER_SITE_ORIGIN },
+    );
+
+    // Then
+    expect(response.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("given a HEAD request, which the rate limit doesn't count, then it answers 405 without calling API v2", () => {
+    // When
+    const response = catalogRoute.HEAD();
+
+    // Then
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("GET, OPTIONS");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("given a dashboard's preflight then it allows the page's GET", () => {
+    // When
+    const response = catalogRoute.OPTIONS(
+      dashboardRequest("/api/metadata/v2/parameters/children", {
+        method: "OPTIONS",
+        origin: DASHBOARD_HOST_ORIGIN,
+      }),
+    );
+
+    // Then
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      DASHBOARD_HOST_ORIGIN,
+    );
+    expect(response.headers.get("access-control-allow-methods")).toContain(
+      "GET",
+    );
+  });
+});
+
 describe("the dashboard API's server credential", () => {
   test("given the website's Auth0 client is configured then the Public API receives its token", async () => {
     // Given
@@ -1024,6 +1232,13 @@ describe("the dashboard's name", () => {
           dashboardRequest("/api/metadata/us", { referer: DASHBOARD_PAGE }),
           metadataContext("us"),
         ),
+    ],
+    [
+      "/api/metadata/v2/parameters/children",
+      () =>
+        readCatalog("parameters/children?country_id=us&parent_path=gov", {
+          referer: DASHBOARD_PAGE,
+        }),
     ],
   ])(
     "given a dashboard's page calls %s then every request to the back end names the dashboard",
@@ -1170,6 +1385,7 @@ describe("dashboard API origins", () => {
     "/api/policies",
     "/api/economy/compare",
     "/api/metadata/us",
+    "/api/metadata/v2/parameters/children",
   ])(
     "given %s then no website redirect or zone rewrite takes it",
     async (path) => {
@@ -1186,6 +1402,7 @@ describe("dashboard API origins", () => {
     "/api/policies",
     "/api/economy/compare",
     "/api/metadata/us",
+    "/api/metadata/v2/parameters/children",
   ])(
     "given %s then the middleware's legacy-app redirect leaves it alone",
     (path) => {
