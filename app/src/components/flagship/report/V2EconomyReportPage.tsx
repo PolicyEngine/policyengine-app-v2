@@ -6,6 +6,7 @@ import { isAccountId } from '@/api/v2Associations';
 import { NOT_RUN_MESSAGE, V2_CURRENT_LAW_POLICY_ID, windowYearRun } from '@/api/v2Reports';
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
+import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
 import {
   nationalPopulationLabel,
   populationLabel,
@@ -14,6 +15,7 @@ import AllYearsView from '@/components/flagship/report/AllYearsView';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
+import RecalculateButton from '@/components/flagship/report/RecalculateButton';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
@@ -25,7 +27,7 @@ import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/Repo
 import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
 import { leadsWithStateRevenue } from '@/components/flagship/ReportContents';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
-import { Stack, Title } from '@/components/ui';
+import { Group, Stack, Title } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -117,12 +119,14 @@ interface V2EconomyReportPageProps {
  * each other year the reader picks, read for that year at the window's
  * run (useV2WindowYearEconomies); its budget-window views read the window
  * itself at the same run (V2BudgetWindowContext and
- * V2BudgetWindowRunContext). Its title and source note come from the
- * run's details in this session, else from the saved report (the owner's,
- * for a shared link, or this session's record). Its changes come from the
- * reform simulation's v2 policy, which the results do not wait for. Its
- * Python tab holds code that calculates the report at the shown run with
- * .py, from each side's policy and dynamic (useV2ReportSideValues).
+ * V2BudgetWindowRunContext). Its title is the saved report's name (the
+ * owner's, for a shared link, or this session's record), which its owner
+ * can change, else the one in the run's details in this session. Its
+ * source note comes from the run's details in this session, else from the
+ * saved report. Its changes come from the reform simulation's v2 policy,
+ * which the results do not wait for. Its Python tab holds code that
+ * calculates the report at the shown run with .py, from each side's policy
+ * and dynamic (useV2ReportSideValues).
  */
 export default function V2EconomyReportPage({
   link,
@@ -616,7 +620,9 @@ export default function V2EconomyReportPage({
     runId ?? undefined
   );
 
-  const title = meta?.title || 'Impact report';
+  // The saved report's name, which its owner can change (PublishReportPage),
+  // before the one its run was given.
+  const title = (shared?.record ?? reportRecord)?.title || meta?.title || 'Impact report';
 
   // What a reader's copy of a shared report (Save to my reports) is made
   // from: the same report at the run shown, with user-policy associations
@@ -673,12 +679,33 @@ export default function V2EconomyReportPage({
   const layout = (main: React.ReactNode) => (
     <div style={{ width: '100%', minWidth: 0 }}>{main}</div>
   );
+  // The owner's controls for the report's public page, in every state of the
+  // page, so that its owner can edit or take down a published page while its
+  // current run calculates, after it fails, or when it can't be read.
+  const publishButton = (
+    <PublishReportButton
+      countryId={countryId}
+      userReportId={link}
+      ownRecord={recordQuery.data ?? null}
+    />
+  );
   const withTitle = (content: React.ReactNode) =>
     layout(
       <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
-        <Title order={1} style={{ margin: 0 }}>
-          {title}
-        </Title>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.md,
+          }}
+        >
+          <Title order={1} style={{ margin: 0 }}>
+            {title}
+          </Title>
+          {publishButton}
+        </div>
         {content}
       </Stack>
     );
@@ -799,6 +826,7 @@ export default function V2EconomyReportPage({
           alignItems: 'center',
         }}
       >
+        {publishButton}
         {!firstYearUnread &&
         (state?.status === 'pending' || (rerunState.status === 'running' && !!report)) ? (
           <RunProgress
@@ -928,7 +956,17 @@ export default function V2EconomyReportPage({
               <ReportView
                 title={title}
                 coverActions={
-                  reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined
+                  <Group gap="sm" wrap="wrap">
+                    {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}
+                    {publishButton}
+                    <RecalculateButton
+                      canRerun={mayRerun}
+                      offer={offer}
+                      rerun={reportRerun.state}
+                      // A refusal shows in the notice, from the re-run's state.
+                      onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
+                    />
+                  </Group>
                 }
                 sourceNote={meta?.sourceNote || ''}
                 populationLabel={regionLabel ?? nationalPopulationLabel(countryId)}

@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import nextConfig from "../../../next.config";
 import { appZoneApiRewrites, appZoneRewrites } from "@/data/appZoneRoutes";
 import { ALLOWED_WIDTHS } from "../../components/ui/OptimisedImage";
+import { REDIRECTED_RESEARCH_SLUGS } from "../../../../app/src/data/posts/postSlugs";
 
 const tealSquareLogoPath = "/assets/logos/policyengine/teal-square.png";
 
@@ -87,6 +88,8 @@ describe("nextConfig rewrites", () => {
       "/api/policyengine/v2/:resource(policies|dynamics|households|reports)/:id",
       "/api/policyengine/v2/model-catalog",
       "/api/policyengine/v2/model-catalog/:part(parameters|variables|dynamic-parameters)",
+      // The picture on its card, on the research page, and on its page.
+      "/api/policyengine/v2/published-reports/:id/image",
     ];
 
     expect(appZoneApiRewrites).toEqual([
@@ -99,6 +102,7 @@ describe("nextConfig rewrites", () => {
         source: reads[2],
         destination: `${app}/api/policyengine/v2/model-catalog/:part`,
       },
+      { source: reads[3], destination: `${app}${reads[3]}` },
     ]);
     const beforeFiles = await getBeforeFileRewrites();
     expect(
@@ -386,5 +390,20 @@ describe("OBBBA household explorer routes", () => {
     for (const redirect of obbbaRedirects) {
       expect(proxied).toContain(redirect.destination);
     }
+  });
+});
+
+describe("research addresses that the settings redirect", () => {
+  test("lists each one where app v3's authors can't publish a report", async () => {
+    const redirects = await getRedirects();
+
+    const redirectedNames = redirects.flatMap(({ source }) => {
+      const match = /^\/[a-z]+\/research\/([a-z0-9-]+)$/.exec(source);
+      return match ? [match[1]] : [];
+    });
+
+    expect([...new Set(redirectedNames)].sort()).toEqual(
+      [...REDIRECTED_RESEARCH_SLUGS].sort(),
+    );
   });
 });

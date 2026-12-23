@@ -23,6 +23,13 @@ export type PublicApiMethod =
   | "PATCH"
   | "DELETE";
 
+/** A request body sent byte for byte, such as a picture. */
+export interface PublicApiBinaryBody {
+  readonly bytes: ArrayBuffer;
+  /** Its media type, sent as Content-Type, such as "image/png". */
+  readonly contentType: string;
+}
+
 export interface PublicApiRequest {
   readonly method: PublicApiMethod;
   /**
@@ -31,8 +38,8 @@ export interface PublicApiRequest {
    */
   readonly path: string;
   readonly query?: URLSearchParams;
-  /** A JSON request body. */
-  readonly body?: string;
+  /** A JSON request body as text, or bytes with their media type. */
+  readonly body?: string | PublicApiBinaryBody;
 }
 
 export interface ForwardOptions {
@@ -197,15 +204,34 @@ export const DASHBOARD_NAME_HEADER = "PolicyEngine-Dashboard";
 // The only Public API response headers a browser sees. Content-Encoding and
 // Content-Length are left out on purpose: fetch has already decompressed the
 // body, so the Public API's values no longer describe it.
+// X-Content-Type-Options (nosniff) and Content-Security-Policy are passed on
+// for every answer. API v2 sends them with a published report's picture, so
+// that a browser uses its bytes only as an image of its stated type: never as
+// a script or a page.
 const FORWARDED_RESPONSE_HEADERS = [
   "content-type",
   "etag",
   "last-modified",
   "retry-after",
   "www-authenticate",
+  "x-content-type-options",
+  "content-security-policy",
   "x-policyengine-request-id",
   "x-policyengine-observability-id",
 ] as const;
+
+/** The Content-Type a request body is sent with, if it has one. */
+function bodyContentType(body: PublicApiRequest["body"]): string | undefined {
+  if (body === undefined) {
+    return undefined;
+  }
+  return typeof body === "string" ? "application/json" : body.contentType;
+}
+
+/** What fetch sends: JSON text, or the bytes unchanged. */
+function bodyToSend(body: PublicApiRequest["body"]): BodyInit | undefined {
+  return body === undefined || typeof body === "string" ? body : body.bytes;
+}
 
 // Path segments are letters, digits, "-", "_", "." and "~", and never "." or
 // "..", so a path can only name a route on the configured Public API.
@@ -239,8 +265,9 @@ function upstreamHeaders(
   const headers = new Headers();
   headers.set("Accept", "application/json");
   headers.set("User-Agent", callerName);
-  if (publicApiRequest.body !== undefined) {
-    headers.set("Content-Type", "application/json");
+  const contentType = bodyContentType(publicApiRequest.body);
+  if (contentType !== undefined) {
+    headers.set("Content-Type", contentType);
   }
 
   const userAuthorization = incomingRequest.headers.get("authorization");
@@ -506,7 +533,7 @@ export function createPublicApiForwarder(
           forwarderOptions.clientAddress(incomingRequest),
           forwardOptions.dashboardName,
         ),
-        body: publicApiRequest.body,
+        body: bodyToSend(publicApiRequest.body),
         signal: abortController.signal,
         // Never followed: a redirect would carry the server credential.
         redirect: "manual",
@@ -576,8 +603,9 @@ export function createPublicApiForwarder(
       Accept: "application/json",
       "User-Agent": forwarderOptions.callerName,
     });
-    if (publicApiRequest.body !== undefined) {
-      headers.set("Content-Type", "application/json");
+    const contentType = bodyContentType(publicApiRequest.body);
+    if (contentType !== undefined) {
+      headers.set("Content-Type", contentType);
     }
     if (serverToken !== null) {
       headers.set("Authorization", `Bearer ${serverToken}`);
@@ -593,7 +621,7 @@ export function createPublicApiForwarder(
     const init: RequestInit & { next?: ServerRequestOptions["next"] } = {
       method: publicApiRequest.method,
       headers,
-      body: publicApiRequest.body,
+      body: bodyToSend(publicApiRequest.body),
       signal:
         callerSignal === undefined
           ? timeoutSignal

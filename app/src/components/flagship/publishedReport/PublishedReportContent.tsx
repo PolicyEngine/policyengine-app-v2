@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type ComponentType, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, type ComponentType, type CSSProperties, type Key, type ReactNode } from 'react';
 import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import type { components } from '@/api/publicApi/schema';
 import {
@@ -20,30 +20,54 @@ import { colors, spacing, typography } from '@/designTokens';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
 import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
+import { publishedReportImagePath } from '@/libs/flagship/publishedReportImage';
 import { localeCode } from '@/utils/formatters';
 import { pageFootnoteNumbers } from './pageFootnotes';
 import type { PublishedReportCardProperties } from './PublishedReportCard';
 
 type Schemas = components['schemas'];
 
-/** What the page shows of a published report, as `GET /v2/published-reports/{id}` answers it. */
-export type PublishedReportShown = Pick<
-  Schemas['PublishedReportItem'],
-  | 'id'
-  | 'slug'
-  | 'country_id'
-  | 'title'
-  | 'summary'
-  | 'author_ids'
-  | 'tags'
-  | 'content'
-  | 'show_past_versions'
-  | 'saved_report'
-  | 'version'
-  | 'versions'
-  | 'updated_at'
-  | 'report'
->;
+/**
+ * What the page shows of a published report, as `GET /v2/published-reports/{id}`
+ * answers it. The author's preview leaves its picture out, and passes the
+ * picture's address instead (`imageAddress`).
+ */
+export type PublishedReportShown = Partial<Pick<Schemas['PublishedReportItem'], 'image'>> &
+  Pick<
+    Schemas['PublishedReportItem'],
+    | 'id'
+    | 'slug'
+    | 'country_id'
+    | 'title'
+    | 'summary'
+    | 'author_ids'
+    | 'tags'
+    | 'content'
+    | 'show_past_versions'
+    | 'saved_report'
+    | 'version'
+    | 'versions'
+    | 'updated_at'
+    | 'report'
+    | 'image_credit'
+    | 'hide_header_image'
+  >;
+
+type ContentBlock = PublishedReportShown['content'][number];
+type OfferedBlock =
+  | Extract<ContentBlock, { type: 'markdown' }>
+  | (Extract<ContentBlock, { type: 'output' }> & { output: OutputCardKey });
+
+/** One block of the page, drawn as its readers see it, for an editor to put its controls around. */
+export interface DrawnBlock {
+  /** The block's place in the page's `content`. */
+  position: number;
+  block: OfferedBlock;
+  /** The block as its readers see it. */
+  drawn: ReactNode;
+  /** A half-width card's row, with `beside` in place of the text beside the card. */
+  drawWithBeside?: (beside: ReactNode) => ReactNode;
+}
 
 export interface PublishedReportContentProperties {
   shown: PublishedReportShown;
@@ -51,12 +75,19 @@ export interface PublishedReportContentProperties {
   authors: ArticleAuthor[];
   /** Draws one card of the report. */
   Card: ComponentType<PublishedReportCardProperties>;
+  /**
+   * Draws the page's blocks, for an editor: without it, they are drawn one
+   * after another, as their readers see them.
+   */
+  drawBlocks?: (blocks: DrawnBlock[]) => ReactNode;
+  /**
+   * The picture's address, for the author's preview, which shows the copy
+   * its picture field read (null while there is none). Without it, the page
+   * reads its picture from the public address, which browsers may keep for
+   * 5 minutes.
+   */
+  imageAddress?: string | null;
 }
-
-type ContentBlock = PublishedReportShown['content'][number];
-type OfferedBlock =
-  | Extract<ContentBlock, { type: 'markdown' }>
-  | (Extract<ContentBlock, { type: 'output' }> & { output: OutputCardKey });
 
 /** "Try again" on a card reads again; nothing here starts a calculation. */
 const NO_RERUN: ReportRerun = {
@@ -71,6 +102,12 @@ const NO_RERUN: ReportRerun = {
  */
 const HALF_WIDTH_MINIMUM = '300px';
 const HALF_WIDTH_GAP = spacing['2xl'];
+/**
+ * The key of a block's drawing where each block has an element of its own,
+ * keyed by the block, as in the author's editing blocks.
+ */
+const OWN_ELEMENT_KEY = 'block';
+
 const halfWidthRowStyle: CSSProperties = {
   display: 'grid',
   gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(${HALF_WIDTH_MINIMUM}, calc((100% - ${HALF_WIDTH_GAP}) / 2))), 1fr))`,
@@ -290,8 +327,20 @@ function ReportDetails({ shown }: { shown: PublishedReportShown }) {
 }
 
 /** A published report, laid out as a research post. */
-export function PublishedReportContent({ shown, authors, Card }: PublishedReportContentProperties) {
+export function PublishedReportContent({
+  shown,
+  authors,
+  Card,
+  drawBlocks,
+  imageAddress,
+}: PublishedReportContentProperties) {
   const blocks = useMemo(() => offeredBlocks(shown), [shown]);
+  const picture =
+    imageAddress !== undefined
+      ? imageAddress
+      : shown.image
+        ? publishedReportImagePath(shown.country_id, shown.id)
+        : null;
   // The texts number their footnotes together, and the page lists them after the last.
   const blockTexts = useMemo(() => numberedTexts(blocks), [blocks]);
   const newest = newestVersion(shown.versions);
@@ -299,48 +348,66 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
   const baseline = shown.saved_report.baseline_reform;
   const baselineName = baseline ? (baseline.name ?? 'Untitled reform') : null;
 
-  const drawBlock = (block: OfferedBlock, position: number) => {
+  const drawCard = (block: Extract<OfferedBlock, { type: 'output' }>, key: Key) => (
+    <Card
+      key={key}
+      cardKey={block.output}
+      fullWidth={block.width !== 'half'}
+      caption={block.caption}
+      countryId={shown.country_id}
+      report={shown.report}
+      version={shown.version}
+      baselineName={baselineName}
+    />
+  );
+  const drawHalfWidthRow = (card: ReactNode, beside: ReactNode, key: Key) => (
+    <div key={key} style={halfWidthRowStyle}>
+      <div style={{ minWidth: 0 }}>{card}</div>
+      <div style={{ minWidth: 0 }}>{beside}</div>
+    </div>
+  );
+  /**
+   * One block. `key` tells it apart from the blocks beside it: its position,
+   * or, where each block has an element of its own, the same for every block,
+   * so that a block that moves is not drawn again from scratch.
+   */
+  const drawBlock = (block: OfferedBlock, position: number, key: Key = position) => {
     const { footnoteNumbers } = blockTexts[position];
     if (block.type === 'markdown') {
       return (
         <ArticleMarkdown
-          key={position}
+          key={key}
           markdown={block.markdown}
           footnoteNumbers={footnoteNumbers}
           hideFootnotes
         />
       );
     }
-    const halfWidth = block.width === 'half';
-    const card = (
-      <Card
-        key={position}
-        cardKey={block.output}
-        fullWidth={!halfWidth}
-        caption={block.caption}
-        countryId={shown.country_id}
-        report={shown.report}
-        version={shown.version}
-        baselineName={baselineName}
-      />
-    );
-    if (!halfWidth) {
+    const card = drawCard(block, key);
+    if (block.width !== 'half') {
       return card;
     }
-    return (
-      <div key={position} style={halfWidthRowStyle}>
-        <div style={{ minWidth: 0 }}>{card}</div>
-        <div style={{ minWidth: 0 }}>
-          {block.side_text && (
-            <ArticleMarkdown
-              markdown={block.side_text}
-              footnoteNumbers={footnoteNumbers}
-              hideFootnotes
-            />
-          )}
-        </div>
-      </div>
+    const beside = block.side_text && (
+      <ArticleMarkdown markdown={block.side_text} footnoteNumbers={footnoteNumbers} hideFootnotes />
     );
+    return drawHalfWidthRow(card, beside, key);
+  };
+  // `offeredBlocks` keeps the page's own blocks, so each is found in its content.
+  const drawnBlocks = (): DrawnBlock[] => {
+    let next = 0;
+    return blocks.map((block, position) => {
+      next = shown.content.indexOf(block, next) + 1;
+      return {
+        position: next - 1,
+        block,
+        drawn: drawBlock(block, position, OWN_ELEMENT_KEY),
+        drawWithBeside:
+          block.type === 'output' && block.width === 'half'
+            ? (beside) =>
+                drawHalfWidthRow(drawCard(block, OWN_ELEMENT_KEY), beside, OWN_ELEMENT_KEY)
+            : undefined,
+      };
+    });
   };
 
   return (
@@ -348,16 +415,24 @@ export function PublishedReportContent({ shown, authors, Card }: PublishedReport
       <ArticleLayout
         title={shown.title ?? ''}
         description={shown.summary}
+        // A page that hides its picture at the top, as a research post with
+        // hideHeaderImage does, still has it on its card and as its og:image.
+        image={picture && !shown.hide_header_image ? picture : undefined}
         notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
         date={fullDate(shown.updated_at, shown.country_id)}
         readingTime={readingTimeForWords(wordsOf(blocks))}
         authors={authors}
         tagLinks={tagLinksOf(shown)}
         contentsMarkdown={textsOf(blocks).join('\n\n')}
+        imageCredit={shown.image_credit ?? undefined}
+        // As a research post with hideHeaderImage: the picture shows only on its card.
+        compactHeading={shown.hide_header_image}
         countryId={shown.country_id}
         Link={ResearchLink}
       >
-        {blocks.map(drawBlock)}
+        {drawBlocks
+          ? drawBlocks(drawnBlocks())
+          : blocks.map((block, position) => drawBlock(block, position))}
         <ArticleFootnotes texts={blockTexts} />
         <ReportDetails shown={shown} />
       </ArticleLayout>

@@ -422,9 +422,10 @@ export const appZoneRewrites: AppZoneRoute[] = [
 ];
 
 /**
- * What a published report's page reads from the browser. App v3 draws that
- * page (src/lib/publishedReportRewrite.ts) and answers these paths, only for
- * GET. Not part of `appZoneRewrites`, whose sources the sitemap lists as pages.
+ * What a published report's page reads from the browser, and the picture its
+ * card shows on the research page. App v3 draws that page
+ * (src/lib/publishedReportRewrite.ts) and answers these paths, only for GET.
+ * Not part of `appZoneRewrites`, whose sources the sitemap lists as pages.
  */
 export const appZoneApiRewrites: AppZoneRoute[] = [
   {
@@ -443,5 +444,12 @@ export const appZoneApiRewrites: AppZoneRoute[] = [
       "/api/policyengine/v2/model-catalog/:part(parameters|variables|dynamic-parameters)",
     destination:
       "https://app.policyengine.org/api/policyengine/v2/model-catalog/:part",
+  },
+  // A published report's picture: on its card, on its page and as its
+  // og:image. The query, which names its country, passes on with it.
+  {
+    source: "/api/policyengine/v2/published-reports/:id/image",
+    destination:
+      "https://app.policyengine.org/api/policyengine/v2/published-reports/:id/image",
   },
 ];

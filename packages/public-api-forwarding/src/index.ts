@@ -26,6 +26,7 @@ export {
   createPublicApiForwarder,
   isForwardablePath,
   type ForwardOptions,
+  type PublicApiBinaryBody,
   type PublicApiForwarder,
   type PublicApiForwarderOptions,
   type PublicApiMethod,
