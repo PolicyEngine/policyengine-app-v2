@@ -22,6 +22,11 @@ export function OPTIONS(request: Request): Response {
   return dashboardApiPreflight(request);
 }
 
+/** Not built yet. */
+export async function POST(): Promise<Response> {
+  return errorResponse(501, "Not built yet.");
+}
+
 export async function GET(request: Request): Promise<Response> {
   return handleDashboardApiRequest(request, async (corsHeaders) => {
     const operation = economyComparison(new URL(request.url).searchParams);

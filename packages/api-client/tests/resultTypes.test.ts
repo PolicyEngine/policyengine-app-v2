@@ -10,7 +10,6 @@ import type {
   CatalogParameters,
   CatalogVariable,
   CatalogVariables,
-  DashboardApiAnswer,
   ParameterSearchFile,
 } from "../src/types";
 
@@ -47,9 +46,6 @@ describe("result types", () => {
     expectTypeOf(
       client.compareEconomy<EconomyImpact>,
     ).returns.resolves.toEqualTypeOf<EconomyImpact>();
-    expectTypeOf(
-      client.getEconomyComparison<EconomyImpact>,
-    ).returns.resolves.toEqualTypeOf<DashboardApiAnswer<EconomyImpact>>();
   });
 
   test("given no result type then each method resolves with unknown", () => {
@@ -61,18 +57,13 @@ describe("result types", () => {
     const comparisonWithoutType = () =>
       client.compareEconomy({
         country: "us",
-        policy: 98765,
-        baseline: 2,
-        region: "us",
-        year: 2026,
-      });
-    const oneReadWithoutType = () =>
-      client.getEconomyComparison({
-        country: "us",
-        policy: 98765,
-        baseline: 2,
-        region: "us",
-        year: 2026,
+        region: "state/mo",
+        year: 2027,
+        reform: {
+          "gov.states.mo.tax.income.rates[1].rate": {
+            "2027-01-01.2100-12-31": 0.04,
+          },
+        },
       });
 
     expectTypeOf(
@@ -82,9 +73,6 @@ describe("result types", () => {
     expectTypeOf(
       comparisonWithoutType,
     ).returns.resolves.toEqualTypeOf<unknown>();
-    expectTypeOf(oneReadWithoutType).returns.resolves.toEqualTypeOf<
-      DashboardApiAnswer<unknown>
-    >();
   });
 
   test("given a catalog read then it resolves with that read's own type", () => {

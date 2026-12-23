@@ -20,6 +20,7 @@ import {
 } from "@/lib/dashboardApi/cors";
 
 import { getLegacyAppRedirectUrl } from "@/lib/legacyRedirect";
+import { ECONOMY_COMPARISON_REQUEST_TIMEOUT_MILLISECONDS } from "@/lib/publicApi/economyComparison";
 
 import { resolveRoute } from "../helpers/resolveRoute";
 
@@ -914,6 +915,836 @@ describe("GET /api/economy/compare", () => {
   );
 });
 
+// The comparisons that POST /api/economy/compare starts on API v2, and the
+// reads of them.
+const MODEL_ID = "5b0f3c1e-2d4a-4e6b-8c7d-9e0f1a2b3c4d";
+const POLICYENGINE_VERSION = "3.4.0";
+const MISSOURI_RATE = "gov.states.mo.tax.income.rates[1].rate";
+const MISSOURI_FIRST_RATE = "gov.states.mo.tax.income.rates[0].rate";
+const MISSOURI_RATE_ID = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
+const MISSOURI_FIRST_RATE_ID = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+const REFORM_POLICY_ID = "3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f";
+const BASELINE_POLICY_ID = "4d5e6f7a-8b9c-4d0e-9f2a-3b4c5d6e7f8a";
+const REPORT_ID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+const RUN_ID = "0e9d8c7b-6a5f-4e3d-9c2b-1a0f9e8d7c6b";
+const ECONOMY_RESULT = { budget: { budgetary_impact: -1_000_000_000 } };
+const RUN_ERROR_MESSAGE = "The simulation failed: dataset unavailable";
+const MISSOURI_REFORM = {
+  [MISSOURI_RATE]: { "2027-01-01.2100-12-31": 0.04 },
+};
+const MISSOURI_BASELINE = {
+  [MISSOURI_FIRST_RATE]: { "2027-01-01.2100-12-31": 0.02 },
+};
+const COMPARISON_START = {
+  country: "us",
+  region: "state/mo",
+  year: 2027,
+  reform: MISSOURI_REFORM,
+};
+const COMPARISON_READ_PATH = `/api/economy/compare?country=us&report=${REPORT_ID}&run=${RUN_ID}`;
+const API_V2_REPORT_READ_URL = `${STAGING_PUBLIC_API_URL}/v2/reports/${REPORT_ID}?country_id=us&run_id=${RUN_ID}`;
+
+type ReportRunStatus = "pending" | "running" | "succeeded" | "failed";
+type ComparisonRouteOnApiV2 =
+  | "model catalog"
+  | "parameters"
+  | "policies"
+  | "reports"
+  | "report read";
+
+/** API v2's success answer, `{status: "ok", message: null, result}`. */
+function apiV2Result(result: unknown, statusCode = 200): Response {
+  return jsonAnswer({ status: "ok", message: null, result }, statusCode);
+}
+
+/** The catalog ID the fake API v2 gives a parameter. */
+function parameterIdOf(name: string, otherNames: string[]): string {
+  if (name === MISSOURI_RATE) {
+    return MISSOURI_RATE_ID;
+  }
+  if (name === MISSOURI_FIRST_RATE) {
+    return MISSOURI_FIRST_RATE_ID;
+  }
+  if (!otherNames.includes(name)) {
+    otherNames.push(name);
+  }
+  const position = otherNames.indexOf(name) + 1;
+  return `00000000-0000-4000-8000-${position.toString(16).padStart(12, "0")}`;
+}
+
+/**
+ * A fake API v2 for economy comparisons. Its catalog has every parameter
+ * but those in `missingNames`; it creates the reform's policy, or the
+ * baseline's when every value is of MISSOURI_FIRST_RATE; its report has one
+ * run, of `runStatus`. `answers` replaces the answer of a route.
+ */
+function apiV2Comparing({
+  runStatus = "pending",
+  missingNames = [],
+  answers = {},
+}: {
+  runStatus?: ReportRunStatus;
+  missingNames?: readonly string[];
+  answers?: Partial<
+    Record<ComparisonRouteOnApiV2, () => Response | Promise<Response>>
+  >;
+} = {}): typeof fetch {
+  const otherParameterNames: string[] = [];
+  return async (input, init) => {
+    const url = new URL(String(input));
+    const method = init?.method ?? "GET";
+    const route: ComparisonRouteOnApiV2 | null =
+      method === "GET" && url.pathname === "/v2/model-catalog"
+        ? "model catalog"
+        : method === "GET" && url.pathname === "/v2/model-catalog/parameters"
+          ? "parameters"
+          : method === "POST" && url.pathname === "/v2/policies"
+            ? "policies"
+            : method === "POST" && url.pathname === "/v2/reports"
+              ? "reports"
+              : method === "GET" && url.pathname === `/v2/reports/${REPORT_ID}`
+                ? "report read"
+                : null;
+    if (route === null) {
+      return jsonAnswer({ status: "error", message: "Not found" }, 404);
+    }
+    const replacement = answers[route];
+    if (replacement !== undefined) {
+      return replacement();
+    }
+    if (route === "model catalog") {
+      return apiV2Result({
+        policyengine_version: POLICYENGINE_VERSION,
+        catalog_format: 2,
+        model: {
+          id: MODEL_ID,
+          name: "policyengine-us",
+          description: null,
+        },
+      });
+    }
+    if (route === "parameters") {
+      const names = url.searchParams.getAll("name");
+      return apiV2Result({
+        policyengine_version: POLICYENGINE_VERSION,
+        catalog_format: 2,
+        parameters: names
+          .filter((name) => !missingNames.includes(name))
+          .map((name) => ({
+            id: parameterIdOf(name, otherParameterNames),
+            name,
+            label: null,
+            values: [],
+          })),
+        node_labels: {},
+        missing_names: names.filter((name) => missingNames.includes(name)),
+      });
+    }
+    if (route === "policies") {
+      const parameterIds = (
+        JSON.parse(String(init?.body)) as {
+          parameter_values: { parameter_id: string }[];
+        }
+      ).parameter_values.map((value) => value.parameter_id);
+      const isBaseline = parameterIds.every(
+        (parameterId) => parameterId === MISSOURI_FIRST_RATE_ID,
+      );
+      return apiV2Result(
+        {
+          item: {
+            id: isBaseline ? BASELINE_POLICY_ID : REFORM_POLICY_ID,
+            country_id: "us",
+            tax_benefit_model_id: MODEL_ID,
+          },
+        },
+        201,
+      );
+    }
+    if (route === "reports") {
+      return apiV2Result(
+        {
+          item: {
+            id: REPORT_ID,
+            kind: "economy",
+            status: "pending",
+            run: { id: RUN_ID, status: "pending", error_message: null },
+            result: null,
+          },
+        },
+        201,
+      );
+    }
+    return apiV2Result({
+      item: {
+        id: REPORT_ID,
+        kind: "economy",
+        status: runStatus,
+        run: {
+          id: RUN_ID,
+          status: runStatus,
+          error_message: runStatus === "failed" ? RUN_ERROR_MESSAGE : null,
+        },
+        result: runStatus === "succeeded" ? ECONOMY_RESULT : null,
+      },
+    });
+  };
+}
+
+/** Asks the website to start the comparison `body`. */
+function startComparison(
+  body: unknown,
+  requestOptions: Parameters<typeof dashboardRequest>[1] = {},
+): Promise<Response> {
+  return economyCompareRoute.POST(
+    dashboardRequest("/api/economy/compare", {
+      method: "POST",
+      body,
+      ...requestOptions,
+    }),
+  );
+}
+
+/** The requests sent to API v2, in order, as method and address. */
+function apiV2RequestsSent(): string[] {
+  return fetchMock.mock.calls.map(
+    ([input, init]) => `${init?.method ?? "GET"} ${String(input)}`,
+  );
+}
+
+describe("POST /api/economy/compare", () => {
+  test.each([
+    ["no baseline", {}],
+    ["an empty baseline", { baseline: {} }],
+  ])(
+    "given a reform and %s then it finds the parameter's ID in API v2's catalog, creates the reform's base policy and a base report over current law, and answers 201 with the report and its run",
+    async (_label, baselineField) => {
+      // Given
+      fetchMock.mockImplementation(apiV2Comparing());
+
+      // When
+      const response = await startComparison({
+        ...COMPARISON_START,
+        ...baselineField,
+      });
+
+      // Then
+      expect(response.status).toBe(201);
+      expect(await response.json()).toEqual({
+        report: REPORT_ID,
+        run: RUN_ID,
+      });
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(apiV2RequestsSent()).toEqual([
+        `GET ${STAGING_PUBLIC_API_URL}/v2/model-catalog?country_id=us`,
+        `GET ${STAGING_PUBLIC_API_URL}/v2/model-catalog/parameters?country_id=us&policyengine_version=${POLICYENGINE_VERSION}&name=${encodeURIComponent(MISSOURI_RATE)}`,
+        `POST ${STAGING_PUBLIC_API_URL}/v2/policies?country_id=us&policyengine_version=${POLICYENGINE_VERSION}`,
+        `POST ${STAGING_PUBLIC_API_URL}/v2/reports?country_id=us`,
+      ]);
+      expect(publicApiCall(2).body).toEqual({
+        country_id: "us",
+        tax_benefit_model_id: MODEL_ID,
+        parameter_values: [
+          {
+            parameter_id: MISSOURI_RATE_ID,
+            value: 0.04,
+            start_date: "2027-01-01T00:00:00Z",
+            end_date: "2100-12-31T00:00:00Z",
+          },
+        ],
+      });
+      expect(publicApiCall(3).body).toEqual({
+        kind: "economy",
+        country_id: "us",
+        year: 2027,
+        region_code: "state/mo",
+        baseline: {},
+        reform: { policy_id: REFORM_POLICY_ID },
+      });
+    },
+  );
+
+  test("given a baseline then it creates the baseline's base policy too, and the report compares the reform with it", async () => {
+    // Given
+    fetchMock.mockImplementation(apiV2Comparing());
+
+    // When
+    const response = await startComparison({
+      ...COMPARISON_START,
+      baseline: MISSOURI_BASELINE,
+    });
+
+    // Then
+    expect(response.status).toBe(201);
+    expect(apiV2RequestsSent()).toEqual([
+      `GET ${STAGING_PUBLIC_API_URL}/v2/model-catalog?country_id=us`,
+      `GET ${STAGING_PUBLIC_API_URL}/v2/model-catalog/parameters?country_id=us&policyengine_version=${POLICYENGINE_VERSION}&name=${encodeURIComponent(MISSOURI_FIRST_RATE)}&name=${encodeURIComponent(MISSOURI_RATE)}`,
+      `POST ${STAGING_PUBLIC_API_URL}/v2/policies?country_id=us&policyengine_version=${POLICYENGINE_VERSION}`,
+      `POST ${STAGING_PUBLIC_API_URL}/v2/policies?country_id=us&policyengine_version=${POLICYENGINE_VERSION}`,
+      `POST ${STAGING_PUBLIC_API_URL}/v2/reports?country_id=us`,
+    ]);
+    expect(publicApiCall(3).body.parameter_values).toEqual([
+      {
+        parameter_id: MISSOURI_FIRST_RATE_ID,
+        value: 0.02,
+        start_date: "2027-01-01T00:00:00Z",
+        end_date: "2100-12-31T00:00:00Z",
+      },
+    ]);
+    expect(publicApiCall(4).body).toMatchObject({
+      baseline: { policy_id: BASELINE_POLICY_ID },
+      reform: { policy_id: REFORM_POLICY_ID },
+    });
+  });
+
+  test("given values of any JSON type, an infinite one as text, then each is sent as given, period by period", async () => {
+    // Given
+    fetchMock.mockImplementation(apiV2Comparing());
+
+    // When
+    const response = await startComparison({
+      ...COMPARISON_START,
+      year: "2027",
+      reform: {
+        [MISSOURI_RATE]: {
+          "2028-01-01.2100-12-31": "Infinity",
+          "2027-01-01.2027-12-31": [0, 0.04],
+        },
+      },
+    });
+
+    // Then
+    expect(response.status).toBe(201);
+    expect(publicApiCall(2).body.parameter_values).toEqual([
+      {
+        parameter_id: MISSOURI_RATE_ID,
+        value: [0, 0.04],
+        start_date: "2027-01-01T00:00:00Z",
+        end_date: "2027-12-31T00:00:00Z",
+      },
+      {
+        parameter_id: MISSOURI_RATE_ID,
+        value: "Infinity",
+        start_date: "2028-01-01T00:00:00Z",
+        end_date: "2100-12-31T00:00:00Z",
+      },
+    ]);
+    expect(publicApiCall(3).body.year).toBe(2027);
+  });
+
+  test("given 101 parameters then it reads their IDs from API v2's catalog 100 at a time", async () => {
+    // Given
+    fetchMock.mockImplementation(apiV2Comparing());
+    const reform = Object.fromEntries(
+      Array.from({ length: 101 }, (_unused, index) => [
+        `gov.test.parameter_${String(index).padStart(3, "0")}`,
+        { "2027-01-01.2100-12-31": index },
+      ]),
+    );
+
+    // When
+    const response = await startComparison({ ...COMPARISON_START, reform });
+
+    // Then
+    expect(response.status).toBe(201);
+    const parameterReads = fetchMock.mock.calls
+      .map(([input]) => new URL(String(input)))
+      .filter((url) => url.pathname === "/v2/model-catalog/parameters");
+    expect(
+      parameterReads.map((url) => url.searchParams.getAll("name").length),
+    ).toEqual([100, 1]);
+    expect(publicApiCall(3).body.parameter_values).toHaveLength(101);
+  });
+
+  test("given parameters that API v2's catalog doesn't have, such as one that only a dynamic sets, then it answers 400 naming every one, and creates nothing", async () => {
+    // Given
+    const dynamicParameter =
+      "gov.simulation.labor_supply_responses.income_elasticity";
+    const removedParameter = "gov.states.mo.tax.income.removed_rate";
+    fetchMock.mockImplementation(
+      apiV2Comparing({ missingNames: [dynamicParameter, removedParameter] }),
+    );
+
+    // When
+    const response = await startComparison({
+      ...COMPARISON_START,
+      reform: {
+        ...MISSOURI_REFORM,
+        [dynamicParameter]: { "2027-01-01.2100-12-31": 0.1 },
+        [removedParameter]: { "2027-01-01.2100-12-31": 0.05 },
+      },
+    });
+
+    // Then
+    expect(response.status).toBe(400);
+    const answer = await response.json();
+    expect(answer.message).toContain(dynamicParameter);
+    expect(answer.message).toContain(removedParameter);
+    expect(answer.message).not.toContain(MISSOURI_RATE);
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method === "POST"),
+    ).toHaveLength(0);
+  });
+
+  test.each<[string, unknown]>([
+    ["an empty reform", { ...COMPARISON_START, reform: {} }],
+    ["no reform", { country: "us", region: "state/mo", year: 2027 }],
+    ["another country", { ...COMPARISON_START, country: "fr" }],
+    ["an empty region", { ...COMPARISON_START, region: "" }],
+    [
+      "a region of 201 characters",
+      { ...COMPARISON_START, region: "r".repeat(201) },
+    ],
+    ["a region that isn't text", { ...COMPARISON_START, region: 29 }],
+    ["a two-digit year", { ...COMPARISON_START, year: 27 }],
+    ["a year with a fraction", { ...COMPARISON_START, year: 2027.5 }],
+    ["an unknown field", { ...COMPARISON_START, dataset: "enhanced_cps" }],
+    [
+      "a reform whose parameter has no periods",
+      { ...COMPARISON_START, reform: { [MISSOURI_RATE]: {} } },
+    ],
+    [
+      "a reform whose parameter maps to a value, not periods",
+      { ...COMPARISON_START, reform: { [MISSOURI_RATE]: 0.04 } },
+    ],
+    [
+      "a period that is one date",
+      {
+        ...COMPARISON_START,
+        reform: { [MISSOURI_RATE]: { "2027-01-01": 0.04 } },
+      },
+    ],
+    [
+      "a period with a day that isn't in the calendar",
+      {
+        ...COMPARISON_START,
+        reform: { [MISSOURI_RATE]: { "2027-02-30.2100-12-31": 0.04 } },
+      },
+    ],
+    [
+      "a period that ends before it starts",
+      {
+        ...COMPARISON_START,
+        reform: { [MISSOURI_RATE]: { "2027-01-01.2026-12-31": 0.04 } },
+      },
+    ],
+    ["a baseline that isn't an object", { ...COMPARISON_START, baseline: 2 }],
+    [
+      "a baseline whose parameter has no periods",
+      { ...COMPARISON_START, baseline: { [MISSOURI_FIRST_RATE]: {} } },
+    ],
+    ["a body that isn't an object", [COMPARISON_START]],
+  ])(
+    "given %s then it answers 400 without calling API v2",
+    async (_label, body) => {
+      // When
+      const response = await startComparison(body);
+
+      // Then
+      expect(response.status).toBe(400);
+      expect((await response.json()).status).toBe("error");
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  test("given a body that isn't valid JSON then it answers 400 without calling API v2", async () => {
+    // When
+    const response = await economyCompareRoute.POST(
+      new Request(`${SITE_URL}/api/economy/compare`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{",
+      }),
+    );
+
+    // Then
+    expect(response.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("given a body not sent as application/json then it answers 415 without calling API v2", async () => {
+    // When
+    const response = await startComparison(COMPARISON_START, {
+      contentType: "text/plain",
+    });
+
+    // Then
+    expect(response.status).toBe(415);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test.each<[ComparisonRouteOnApiV2, number]>([
+    ["model catalog", 503],
+    ["parameters", 422],
+    ["policies", 409],
+    ["policies", 422],
+    ["reports", 429],
+    ["reports", 404],
+  ])(
+    "given API v2's %s route refuses with %i then its status, body and Retry-After are passed on",
+    async (route, statusCode) => {
+      // Given
+      const refusal = {
+        status: "error",
+        message: `Refused with ${statusCode}`,
+        code: "refused",
+      };
+      fetchMock.mockImplementation(
+        apiV2Comparing({
+          answers: {
+            [route]: () => {
+              const answer = jsonAnswer(refusal, statusCode);
+              answer.headers.set("Retry-After", "30");
+              return withIds(answer, "refusal-request");
+            },
+          },
+        }),
+      );
+
+      // When
+      const response = await startComparison(COMPARISON_START);
+
+      // Then
+      expect(response.status).toBe(statusCode);
+      expect(await response.json()).toEqual(refusal);
+      expect(response.headers.get("retry-after")).toBe("30");
+      expect(response.headers.get("x-policyengine-request-id")).toBe(
+        "refusal-request",
+      );
+      expect(response.headers.has("x-policyengine-route-error")).toBe(false);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    },
+  );
+
+  test("given an answer of 429 that isn't API v2's JSON, such as a load balancer's, then its status and Retry-After are kept, with the website's message", async () => {
+    // Given
+    fetchMock.mockImplementation(
+      apiV2Comparing({
+        answers: {
+          reports: () =>
+            new Response("Too Many Requests", {
+              status: 429,
+              headers: { "Content-Type": "text/plain", "Retry-After": "12" },
+            }),
+        },
+      }),
+    );
+
+    // When
+    const response = await startComparison(COMPARISON_START);
+
+    // Then
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("12");
+    expect(response.headers.get("x-policyengine-route-error")).toBe("true");
+    expect(await response.json()).toEqual({
+      status: "error",
+      message: "API v2 answered HTTP 429.",
+      result: null,
+    });
+  });
+
+  test("given API v2 answers 502 naming the report and run it created but couldn't read back then it answers 201 with them", async () => {
+    // Given
+    fetchMock.mockImplementation(
+      apiV2Comparing({
+        answers: {
+          reports: () =>
+            jsonAnswer(
+              {
+                status: "error",
+                message: "The report was created but could not be read.",
+                report_id: REPORT_ID,
+                run_id: RUN_ID,
+              },
+              502,
+            ),
+        },
+      }),
+    );
+
+    // When
+    const response = await startComparison(COMPARISON_START);
+
+    // Then
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({
+      report: REPORT_ID,
+      run: RUN_ID,
+    });
+  });
+
+  test("given API v2 answers 502 naming only the report then the refusal is passed on", async () => {
+    // Given
+    const refusal = {
+      status: "error",
+      message: "The report's run could not be started.",
+      report_id: REPORT_ID,
+    };
+    fetchMock.mockImplementation(
+      apiV2Comparing({
+        answers: { reports: () => jsonAnswer(refusal, 502) },
+      }),
+    );
+
+    // When
+    const response = await startComparison(COMPARISON_START);
+
+    // Then
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual(refusal);
+  });
+
+  test.each<[string, ComparisonRouteOnApiV2, () => Response, string]>([
+    [
+      "a model catalog without the model's ID",
+      "model catalog",
+      () => apiV2Result({ policyengine_version: POLICYENGINE_VERSION }),
+      "API v2's answer could not be read.",
+    ],
+    [
+      "a policy without its ID",
+      "policies",
+      () => apiV2Result({ item: { country_id: "us" } }, 201),
+      "API v2's answer could not be read.",
+    ],
+    [
+      "a report without its run",
+      "reports",
+      () => apiV2Result({ item: { id: REPORT_ID, run: null } }, 201),
+      "API v2's answer could not be read.",
+    ],
+    [
+      "a report answer that isn't JSON",
+      "reports",
+      () => new Response("<html>", { status: 201 }),
+      "API v2's answer could not be read.",
+    ],
+    [
+      "a redirect",
+      "policies",
+      () =>
+        new Response(null, {
+          status: 307,
+          headers: { Location: "https://example.test/" },
+        }),
+      "API v2 answered with a redirect.",
+    ],
+  ])(
+    "given %s then it answers 502 with the website's message",
+    async (_label, route, answer, message) => {
+      // Given
+      fetchMock.mockImplementation(
+        apiV2Comparing({ answers: { [route]: answer } }),
+      );
+
+      // When
+      const response = await startComparison(COMPARISON_START);
+
+      // Then
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({
+        status: "error",
+        message,
+        result: null,
+      });
+      expect(response.headers.get("x-policyengine-route-error")).toBe("true");
+    },
+  );
+
+  test("given API v2 doesn't answer a request within 40 s then it answers 504", async () => {
+    // Given
+    vi.useFakeTimers();
+    timeOutRequestsOnTheFakeClock();
+    const comparingApiV2 = apiV2Comparing();
+    // API v2 never answers the policy's creation; the request's timeout
+    // aborts it, as fetch does.
+    fetchMock.mockImplementation((input, init) =>
+      new URL(String(input)).pathname === "/v2/policies"
+        ? new Promise<Response>((_resolve, reject) =>
+            init?.signal?.addEventListener(
+              "abort",
+              () => reject(init.signal?.reason),
+              { once: true },
+            ),
+          )
+        : comparingApiV2(input, init),
+    );
+    let hasAnswered = false;
+
+    // When
+    const responsePromise = startComparison(COMPARISON_START).then(
+      (response) => {
+        hasAnswered = true;
+        return response;
+      },
+    );
+    await vi.advanceTimersByTimeAsync(
+      ECONOMY_COMPARISON_REQUEST_TIMEOUT_MILLISECONDS - 1,
+    );
+    const answeredBeforeTheLimit = hasAnswered;
+    await vi.advanceTimersByTimeAsync(1);
+    const response = await responsePromise;
+
+    // Then
+    expect(answeredBeforeTheLimit).toBe(false);
+    expect(response.status).toBe(504);
+  });
+
+  test("given the route's longest run then it is 120 s", () => {
+    expect(economyCompareRoute.maxDuration).toBe(120);
+  });
+});
+
+describe("GET /api/economy/compare with a report and run", () => {
+  test.each<[ReportRunStatus, unknown]>([
+    ["pending", { status: "computing", message: null, result: null }],
+    ["running", { status: "computing", message: null, result: null }],
+    ["succeeded", { status: "ok", message: null, result: ECONOMY_RESULT }],
+    ["failed", { status: "error", message: RUN_ERROR_MESSAGE, result: null }],
+  ])(
+    "given a run that is %s then it reads that run of the report and answers 200 with the comparison's status, uncached",
+    async (runStatus, comparisonAnswer) => {
+      // Given
+      fetchMock.mockImplementation(apiV2Comparing({ runStatus }));
+
+      // When
+      const response = await economyCompareRoute.GET(
+        dashboardRequest(COMPARISON_READ_PATH),
+      );
+
+      // Then
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(comparisonAnswer);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(apiV2RequestsSent()).toEqual([`GET ${API_V2_REPORT_READ_URL}`]);
+    },
+  );
+
+  test("given a run that failed then each read answers the same error and starts no run", async () => {
+    // Given
+    fetchMock.mockImplementation(apiV2Comparing({ runStatus: "failed" }));
+
+    // When
+    const answers = [];
+    for (let read = 0; read < 3; read += 1) {
+      const response = await economyCompareRoute.GET(
+        dashboardRequest(COMPARISON_READ_PATH),
+      );
+      answers.push({ status: response.status, body: await response.json() });
+    }
+
+    // Then
+    for (const answer of answers) {
+      expect(answer).toEqual({
+        status: 200,
+        body: { status: "error", message: RUN_ERROR_MESSAGE, result: null },
+      });
+    }
+    expect(apiV2RequestsSent()).toEqual(
+      Array.from({ length: 3 }, () => `GET ${API_V2_REPORT_READ_URL}`),
+    );
+  });
+
+  test("given API v2's 404 for a run that isn't the report's then it is passed on", async () => {
+    // Given
+    const refusal = { status: "error", message: "Report run not found" };
+    fetchMock.mockImplementation(
+      apiV2Comparing({
+        answers: { "report read": () => jsonAnswer(refusal, 404) },
+      }),
+    );
+
+    // When
+    const response = await economyCompareRoute.GET(
+      dashboardRequest(COMPARISON_READ_PATH),
+    );
+
+    // Then
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(refusal);
+  });
+
+  test.each<[string, () => Response]>([
+    [
+      "another run",
+      () =>
+        apiV2Result({
+          item: {
+            id: REPORT_ID,
+            run: { id: REPORT_ID, status: "pending", error_message: null },
+            result: null,
+          },
+        }),
+    ],
+    [
+      "a run of an unknown status",
+      () =>
+        apiV2Result({
+          item: {
+            id: REPORT_ID,
+            run: { id: RUN_ID, status: "queued", error_message: null },
+            result: null,
+          },
+        }),
+    ],
+    [
+      "a run that succeeded without a result",
+      () =>
+        apiV2Result({
+          item: {
+            id: REPORT_ID,
+            run: { id: RUN_ID, status: "succeeded", error_message: null },
+            result: null,
+          },
+        }),
+    ],
+  ])("given an answer with %s then it answers 502", async (_label, answer) => {
+    // Given
+    fetchMock.mockImplementation(
+      apiV2Comparing({ answers: { "report read": answer } }),
+    );
+
+    // When
+    const response = await economyCompareRoute.GET(
+      dashboardRequest(COMPARISON_READ_PATH),
+    );
+
+    // Then
+    expect(response.status).toBe(502);
+    expect((await response.json()).message).toBe(
+      "API v2's answer could not be read.",
+    );
+  });
+
+  test.each([
+    ["a report that isn't an ID", `country=us&report=..%2F1&run=${RUN_ID}`],
+    ["no run", `country=us&report=${REPORT_ID}`],
+    ["two runs", `country=us&report=${REPORT_ID}&run=${RUN_ID}&run=${RUN_ID}`],
+    ["another country", `country=fr&report=${REPORT_ID}&run=${RUN_ID}`],
+    [
+      "an unknown parameter",
+      `country=us&report=${REPORT_ID}&run=${RUN_ID}&year=2027`,
+    ],
+    [
+      "both a report and a policy",
+      `country=us&report=${REPORT_ID}&run=${RUN_ID}&policy=12&baseline=2&region=us&year=2026`,
+    ],
+    ["neither a report nor a policy", "country=us&region=us&year=2026"],
+  ])(
+    "given %s then it answers 400 without calling API v2",
+    async (_label, query) => {
+      // When
+      const response = await economyCompareRoute.GET(
+        dashboardRequest(`/api/economy/compare?${query}`),
+      );
+
+      // Then
+      expect(response.status).toBe(400);
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe("GET /api/metadata/{country}", () => {
   test("given a country then it streams the Public API's metadata with an hour of browser caching", async () => {
     // When
@@ -1224,6 +2055,22 @@ describe("the dashboard's name", () => {
             { referer: DASHBOARD_PAGE },
           ),
         ),
+    ],
+    [
+      "POST /api/economy/compare",
+      () => {
+        fetchMock.mockImplementation(apiV2Comparing());
+        return startComparison(COMPARISON_START, { referer: DASHBOARD_PAGE });
+      },
+    ],
+    [
+      "/api/economy/compare with a report and run",
+      () => {
+        fetchMock.mockImplementation(apiV2Comparing());
+        return economyCompareRoute.GET(
+          dashboardRequest(COMPARISON_READ_PATH, { referer: DASHBOARD_PAGE }),
+        );
+      },
     ],
     [
       "/api/metadata/us",

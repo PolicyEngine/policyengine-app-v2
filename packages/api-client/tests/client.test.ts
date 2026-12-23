@@ -20,16 +20,26 @@ const REFORM_PARAMETERS = {
     "2026-01-01.2100-12-31": 3000,
   },
 };
-const STORED_POLICY_ID = 98765;
-const CURRENT_LAW_POLICY_ID = 2;
 const ECONOMY_RESULT = { budget: { budgetary_impact: -1_000_000_000 } };
 const COMPARISON_REQUEST = {
   country: "us",
-  policy: STORED_POLICY_ID,
-  baseline: CURRENT_LAW_POLICY_ID,
-  region: "state/ca",
-  year: 2026,
+  region: "state/mo",
+  year: 2027,
+  reform: {
+    "gov.states.mo.tax.income.rates[1].rate": {
+      "2027-01-01.2100-12-31": 0.04,
+    },
+  },
 } as const;
+const BASELINE_PARAMETERS = {
+  "gov.states.mo.tax.income.rates[0].rate": {
+    "2027-01-01.2100-12-31": 0.02,
+  },
+};
+// The API v2 report and run that the comparison's start names.
+const REPORT_ID = "6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+const RUN_ID = "0e9d8c7b-6a5f-4e3d-9c2b-1a0f9e8d7c6b";
+const COMPARISON_READ_URL = `${DEFAULT_BASE_URL}/api/economy/compare?country=us&report=${REPORT_ID}&run=${RUN_ID}`;
 const UNAUTHENTICATED_USER_ID = "3f2c8b62-4a43-4d4f-9a5c-0d1b8ad8b7e1";
 
 function jsonAnswer(
@@ -56,15 +66,29 @@ const firewallRateLimitAnswer = () =>
   });
 /** The firewall's rate limits count requests in fixed windows this long. */
 const FIREWALL_WINDOW_MILLISECONDS = 60_000;
-const computingAnswer = (queuePosition: number) =>
-  jsonAnswer({
-    status: "computing",
-    message: null,
-    result: null,
-    queue_position: queuePosition,
-  });
+/** The dashboard API's answer to the start of a comparison. */
+const startedAnswer = () => jsonAnswer({ report: REPORT_ID, run: RUN_ID }, 201);
+const computingAnswer = () =>
+  jsonAnswer({ status: "computing", message: null, result: null });
 
 const fetchMock = vi.fn<typeof fetch>();
+
+/**
+ * A dashboard API that answers a comparison's start with startedAnswer(),
+ * and every read with `readAnswer`.
+ */
+function startedThenAnswering(
+  readAnswer: () => Response | Promise<Response>,
+): typeof fetch {
+  return async (_input, init) =>
+    init?.method === "POST" ? startedAnswer() : readAnswer();
+}
+
+/** How many reads of a comparison the client has sent. */
+function readsSent(): number {
+  return fetchMock.mock.calls.filter(([, init]) => init?.method === "GET")
+    .length;
+}
 
 function sentRequest(callIndex = 0) {
   expect(fetchMock.mock.calls.length).toBeGreaterThan(callIndex);
@@ -258,43 +282,121 @@ describe("calculateHousehold", () => {
   });
 });
 
-describe("createPolicy", () => {
-  test("given parameters then it posts them and resolves with the stored policy's ID", async () => {
+describe("compareEconomy's start", () => {
+  test("given a reform then it starts the comparison once, reads the run it names until it is ready, and resolves with the result", async () => {
     // Given
-    fetchMock.mockResolvedValue(jsonAnswer({ id: STORED_POLICY_ID }, 201));
+    fetchMock
+      .mockResolvedValueOnce(startedAnswer())
+      .mockResolvedValueOnce(computingAnswer())
+      .mockResolvedValueOnce(okAnswer(ECONOMY_RESULT));
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
 
     // When
-    const policyId = await client.createPolicy({
-      country: "us",
-      parameters: REFORM_PARAMETERS,
+    const result = await client.compareEconomy(COMPARISON_REQUEST, {
+      intervalMilliseconds: 1,
     });
 
     // Then
-    expect(policyId).toBe(STORED_POLICY_ID);
-    expect(sentRequest()).toMatchObject({
-      url: `${DEFAULT_BASE_URL}/api/policies`,
+    expect(result).toEqual(ECONOMY_RESULT);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(sentRequest(0)).toEqual({
+      url: `${DEFAULT_BASE_URL}/api/economy/compare`,
       method: "POST",
-      body: { country: "us", parameters: REFORM_PARAMETERS },
+      headers: expect.any(Headers),
+      credentials: "omit",
+      body: {
+        country: "us",
+        region: "state/mo",
+        year: 2027,
+        reform: COMPARISON_REQUEST.reform,
+      },
+    });
+    for (const readIndex of [1, 2]) {
+      expect(sentRequest(readIndex)).toMatchObject({
+        url: COMPARISON_READ_URL,
+        method: "GET",
+        body: undefined,
+      });
+    }
+  });
+
+  test("given a baseline then the start sends it with the reform", async () => {
+    // Given
+    fetchMock.mockImplementation(
+      startedThenAnswering(() => okAnswer(ECONOMY_RESULT)),
+    );
+    const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+    // When
+    await client.compareEconomy({
+      ...COMPARISON_REQUEST,
+      baseline: BASELINE_PARAMETERS,
+    });
+
+    // Then
+    expect(sentRequest(0).body).toEqual({
+      country: "us",
+      region: "state/mo",
+      year: 2027,
+      reform: COMPARISON_REQUEST.reform,
+      baseline: BASELINE_PARAMETERS,
     });
   });
-});
 
-describe("getEconomyComparison", () => {
-  test("given a comparison then it reads it once with the comparison's query", async () => {
+  test.each([
+    ["a refused reform", 400],
+    ["a rate limit", 429],
+    ["a gateway failure", 502],
+    ["API v2 being unavailable", 503],
+  ])(
+    "given the start is refused for %s then it throws at once, without sending it again or reading",
+    async (_reason, statusCode) => {
+      // Given
+      vi.useFakeTimers();
+      fetchMock.mockResolvedValue(
+        jsonAnswer(
+          { status: "error", message: "Refused", result: null },
+          statusCode,
+          { "Retry-After": "30" },
+        ),
+      );
+      const client = createPolicyEngineApiClient({ fetch: fetchMock });
+
+      // When
+      const comparison = trackSettlement(
+        client
+          .compareEconomy(COMPARISON_REQUEST)
+          .catch((error: unknown) => error),
+      );
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+      // Then
+      expect(comparison.settled).toBe(true);
+      const failure = await comparison.promise;
+      expect(failure).toBeInstanceOf(PolicyEngineApiError);
+      expect(failure).toMatchObject({
+        status: statusCode,
+        message: "Refused",
+        retryAfterSeconds: 30,
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test("given a start answered without the run's ID then it throws without reading", async () => {
     // Given
-    fetchMock.mockResolvedValue(computingAnswer(3));
+    fetchMock.mockResolvedValue(jsonAnswer({ report: REPORT_ID }, 201));
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
 
     // When
-    const answer = await client.getEconomyComparison(COMPARISON_REQUEST);
+    const failure = await client
+      .compareEconomy(COMPARISON_REQUEST, { intervalMilliseconds: 1 })
+      .catch((error: unknown) => error);
 
     // Then
-    expect(answer.status).toBe("computing");
-    expect(sentRequest()).toMatchObject({
-      url: `${DEFAULT_BASE_URL}/api/economy/compare?country=us&policy=98765&baseline=2&region=state%2Fca&year=2026`,
-      method: "GET",
-    });
+    expect(failure).toBeInstanceOf(PolicyEngineApiError);
+    expect(failure).toMatchObject({ status: 201 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -302,8 +404,9 @@ describe("compareEconomy", () => {
   test("given a comparison that computes for two reads then it polls until it resolves with the result", async () => {
     // Given
     fetchMock
-      .mockResolvedValueOnce(computingAnswer(2))
-      .mockResolvedValueOnce(computingAnswer(1))
+      .mockResolvedValueOnce(startedAnswer())
+      .mockResolvedValueOnce(computingAnswer())
+      .mockResolvedValueOnce(computingAnswer())
       .mockResolvedValueOnce(okAnswer(ECONOMY_RESULT));
     const onProgress = vi.fn();
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
@@ -316,18 +419,20 @@ describe("compareEconomy", () => {
 
     // Then
     expect(result).toEqual(ECONOMY_RESULT);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(readsSent()).toBe(3);
     expect(onProgress).toHaveBeenCalledTimes(2);
   });
 
   test("given a comparison that fails then it throws the comparison's message", async () => {
     // Given
-    fetchMock.mockResolvedValue(
-      jsonAnswer({
-        status: "error",
-        message: "Simulation failed",
-        result: null,
-      }),
+    fetchMock.mockImplementation(
+      startedThenAnswering(() =>
+        jsonAnswer({
+          status: "error",
+          message: "Simulation failed",
+          result: null,
+        }),
+      ),
     );
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
 
@@ -344,6 +449,7 @@ describe("compareEconomy", () => {
   test("given a rate-limited read then it waits and keeps polling", async () => {
     // Given
     fetchMock
+      .mockResolvedValueOnce(startedAnswer())
       .mockResolvedValueOnce(
         jsonAnswer(
           { status: "error", message: "Slow down", result: null },
@@ -367,10 +473,12 @@ describe("compareEconomy", () => {
 
   test("given four gateway failures in a row then it stops polling and throws", async () => {
     // Given
-    fetchMock.mockImplementation(async () =>
-      jsonAnswer(
-        { status: "error", message: "Bad gateway", result: null },
-        502,
+    fetchMock.mockImplementation(
+      startedThenAnswering(() =>
+        jsonAnswer(
+          { status: "error", message: "Bad gateway", result: null },
+          502,
+        ),
       ),
     );
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
@@ -382,7 +490,7 @@ describe("compareEconomy", () => {
 
     // Then
     expect(failure).toMatchObject({ status: 502 });
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(readsSent()).toBe(4);
   });
 
   test("given a gateway failure with less than an interval left then it reads once more at the deadline", async () => {
@@ -390,6 +498,7 @@ describe("compareEconomy", () => {
     vi.useFakeTimers();
     const timeoutMilliseconds = 3_000;
     fetchMock
+      .mockResolvedValueOnce(startedAnswer())
       .mockResolvedValueOnce(
         jsonAnswer(
           { status: "error", message: "Bad gateway", result: null },
@@ -416,7 +525,7 @@ describe("compareEconomy", () => {
     // Then
     expect(settledBeforeTheDeadline).toBe(false);
     expect(outcome).toEqual(ECONOMY_RESULT);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(readsSent()).toBe(2);
   });
 
   describe("given the firewall's rate limit", () => {
@@ -424,6 +533,7 @@ describe("compareEconomy", () => {
       // Given
       vi.useFakeTimers();
       fetchMock
+        .mockResolvedValueOnce(startedAnswer())
         .mockResolvedValueOnce(firewallRateLimitAnswer())
         .mockResolvedValueOnce(okAnswer(ECONOMY_RESULT));
       const client = createPolicyEngineApiClient({ fetch: fetchMock });
@@ -433,19 +543,20 @@ describe("compareEconomy", () => {
         .compareEconomy(COMPARISON_REQUEST)
         .catch((error: unknown) => error);
       await vi.advanceTimersByTimeAsync(FIREWALL_WINDOW_MILLISECONDS - 1);
-      const readsBeforeTheWindowEnds = fetchMock.mock.calls.length;
+      const readsBeforeTheWindowEnds = readsSent();
       await vi.advanceTimersByTimeAsync(1);
       const outcome = await polling;
 
       // Then
       expect(readsBeforeTheWindowEnds).toBe(1);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(readsSent()).toBe(2);
       expect(outcome).toEqual(ECONOMY_RESULT);
     });
 
     test("given more than three rate-limited reads in a row then it keeps polling until the comparison is ready", async () => {
       // Given
       vi.useFakeTimers();
+      fetchMock.mockResolvedValueOnce(startedAnswer());
       for (let refusal = 0; refusal < 5; refusal += 1) {
         fetchMock.mockResolvedValueOnce(firewallRateLimitAnswer());
       }
@@ -461,7 +572,7 @@ describe("compareEconomy", () => {
 
       // Then
       expect(outcome).toEqual(ECONOMY_RESULT);
-      expect(fetchMock).toHaveBeenCalledTimes(6);
+      expect(readsSent()).toBe(6);
     });
 
     test("given rate-limited reads between gateway failures then the fourth gateway failure since the last answer still ends polling", async () => {
@@ -473,6 +584,7 @@ describe("compareEconomy", () => {
           502,
         );
       fetchMock
+        .mockResolvedValueOnce(startedAnswer())
         .mockResolvedValueOnce(gatewayFailure())
         .mockResolvedValueOnce(firewallRateLimitAnswer())
         .mockResolvedValueOnce(gatewayFailure())
@@ -491,7 +603,7 @@ describe("compareEconomy", () => {
 
       // Then
       expect(failure).toMatchObject({ status: 502 });
-      expect(fetchMock).toHaveBeenCalledTimes(6);
+      expect(readsSent()).toBe(6);
     });
 
     test("given a rate-limited read with less than a window left then a read at the deadline can still resolve the comparison", async () => {
@@ -499,6 +611,7 @@ describe("compareEconomy", () => {
       vi.useFakeTimers();
       const timeoutMilliseconds = FIREWALL_WINDOW_MILLISECONDS * 0.75;
       fetchMock
+        .mockResolvedValueOnce(startedAnswer())
         .mockResolvedValueOnce(firewallRateLimitAnswer())
         .mockResolvedValueOnce(okAnswer(ECONOMY_RESULT));
       const client = createPolicyEngineApiClient({ fetch: fetchMock });
@@ -517,14 +630,16 @@ describe("compareEconomy", () => {
       // Then
       expect(settledBeforeTheDeadline).toBe(false);
       expect(outcome).toEqual(ECONOMY_RESULT);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(readsSent()).toBe(2);
     });
 
     test("given rate-limited reads until the deadline then it reads once more at the deadline and throws a timeout error", async () => {
       // Given
       vi.useFakeTimers();
       const timeoutMilliseconds = FIREWALL_WINDOW_MILLISECONDS * 1.5;
-      fetchMock.mockImplementation(async () => firewallRateLimitAnswer());
+      fetchMock.mockImplementation(
+        startedThenAnswering(firewallRateLimitAnswer),
+      );
       const client = createPolicyEngineApiClient({ fetch: fetchMock });
 
       // When
@@ -541,7 +656,7 @@ describe("compareEconomy", () => {
       // Then
       expect(settledBeforeTheDeadline).toBe(false);
       expect(failure).toBeInstanceOf(EconomyComparisonTimeoutError);
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(readsSent()).toBe(3);
     });
   });
 
@@ -550,6 +665,7 @@ describe("compareEconomy", () => {
     vi.useFakeTimers();
     const intervalMilliseconds = 5_000;
     fetchMock
+      .mockResolvedValueOnce(startedAnswer())
       .mockResolvedValueOnce(
         jsonAnswer(
           { status: "error", message: "Slow down", result: null },
@@ -565,7 +681,7 @@ describe("compareEconomy", () => {
       .compareEconomy(COMPARISON_REQUEST, { intervalMilliseconds })
       .catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(intervalMilliseconds - 1);
-    const readsBeforeTheInterval = fetchMock.mock.calls.length;
+    const readsBeforeTheInterval = readsSent();
     await vi.advanceTimersByTimeAsync(1);
     const outcome = await polling;
 
@@ -578,6 +694,7 @@ describe("compareEconomy", () => {
     // Given
     vi.useFakeTimers();
     fetchMock
+      .mockResolvedValueOnce(startedAnswer())
       .mockResolvedValueOnce(
         jsonAnswer(
           { status: "error", message: "Slow down", result: null },
@@ -593,7 +710,7 @@ describe("compareEconomy", () => {
       .compareEconomy(COMPARISON_REQUEST, { intervalMilliseconds: 0 })
       .catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(999);
-    const readsBeforeASecond = fetchMock.mock.calls.length;
+    const readsBeforeASecond = readsSent();
     await vi.advanceTimersByTimeAsync(1);
     const outcome = await polling;
 
@@ -606,9 +723,10 @@ describe("compareEconomy", () => {
     // Given
     vi.useFakeTimers();
     fetchMock
-      .mockResolvedValueOnce(computingAnswer(3))
-      .mockResolvedValueOnce(computingAnswer(2))
-      .mockResolvedValueOnce(computingAnswer(1))
+      .mockResolvedValueOnce(startedAnswer())
+      .mockResolvedValueOnce(computingAnswer())
+      .mockResolvedValueOnce(computingAnswer())
+      .mockResolvedValueOnce(computingAnswer())
       .mockResolvedValueOnce(okAnswer(ECONOMY_RESULT));
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
 
@@ -629,7 +747,7 @@ describe("compareEconomy", () => {
     // Then
     expect(settledBeforeTheDeadline).toBe(false);
     expect(outcome).toEqual(ECONOMY_RESULT);
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(readsSent()).toBe(4);
   });
 
   describe("given poll options that would make it read without waiting", () => {
@@ -652,7 +770,7 @@ describe("compareEconomy", () => {
       "given an interval of %s then it rejects with a RangeError without reading",
       async (intervalMilliseconds) => {
         // Given
-        fetchMock.mockImplementation(async () => computingAnswer(1));
+        fetchMock.mockImplementation(startedThenAnswering(computingAnswer));
 
         // When
         const outcome = await pollBriefly({ intervalMilliseconds });
@@ -667,7 +785,7 @@ describe("compareEconomy", () => {
       "given a timeout of %s then it rejects with a RangeError without reading",
       async (timeoutMilliseconds) => {
         // Given
-        fetchMock.mockImplementation(async () => computingAnswer(1));
+        fetchMock.mockImplementation(startedThenAnswering(computingAnswer));
 
         // When
         const outcome = await pollBriefly({ timeoutMilliseconds });
@@ -685,7 +803,7 @@ describe("compareEconomy", () => {
       "given a timeout that is $description then it rejects with a RangeError without reading",
       async ({ timeoutValue }) => {
         // Given
-        fetchMock.mockImplementation(async () => computingAnswer(1));
+        fetchMock.mockImplementation(startedThenAnswering(computingAnswer));
 
         // When
         const outcome = await pollBriefly({
@@ -701,6 +819,7 @@ describe("compareEconomy", () => {
     test("given a Retry-After longer than the longest timer and no timeout then it waits instead of reading again at once", async () => {
       // Given
       fetchMock
+        .mockResolvedValueOnce(startedAnswer())
         .mockResolvedValueOnce(
           jsonAnswer(
             { status: "error", message: "Slow down", result: null },
@@ -717,13 +836,14 @@ describe("compareEconomy", () => {
 
       // Then
       expect((outcome as DOMException).name).toBe("AbortError");
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(readsSent()).toBe(1);
     });
   });
 
   test("given the firewall's 429 on another origin, which fetch reports as a network failure, then it stops at once with no status", async () => {
     // Given
     fetchMock
+      .mockResolvedValueOnce(startedAnswer())
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValue(okAnswer(ECONOMY_RESULT));
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
@@ -736,12 +856,12 @@ describe("compareEconomy", () => {
     // Then
     expect(failure).toBeInstanceOf(PolicyEngineApiError);
     expect(failure).toMatchObject({ status: null });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(readsSent()).toBe(1);
   });
 
   test("given a comparison still computing at the deadline then it throws a timeout error", async () => {
     // Given
-    fetchMock.mockImplementation(async () => computingAnswer(1));
+    fetchMock.mockImplementation(startedThenAnswering(computingAnswer));
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
 
     // When
@@ -758,7 +878,7 @@ describe("compareEconomy", () => {
 
   test("given the caller aborts while it waits then it stops polling", async () => {
     // Given
-    fetchMock.mockImplementation(async () => computingAnswer(1));
+    fetchMock.mockImplementation(startedThenAnswering(computingAnswer));
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
     const abortController = new AbortController();
 
@@ -769,13 +889,13 @@ describe("compareEconomy", () => {
         signal: abortController.signal,
       })
       .catch((error: unknown) => error);
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(readsSent()).toBe(1));
     abortController.abort(new DOMException("Left the page", "AbortError"));
     const failure = await polling;
 
     // Then
     expect((failure as DOMException).name).toBe("AbortError");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(readsSent()).toBe(1);
   });
 });
 
@@ -798,39 +918,18 @@ describe("getMetadata", () => {
   });
 });
 
-describe("compareEconomy failures from the Public API", () => {
-  const STORED_FAILURE = {
+describe("compareEconomy's failed comparisons", () => {
+  const FAILED_ANSWER = {
     status: "error",
     message: "The simulation failed: dataset unavailable",
     result: null,
-    retry_after_seconds: 3600,
-    delete_after_seconds: 0,
-  };
-  const SIMULATION_SERVICE_UNREACHABLE = {
-    status: "error",
-    message: "The simulation service did not respond",
-    result: null,
-    retry_after_seconds: null,
-    delete_after_seconds: null,
   };
 
-  test("given a stored failed comparison answered with 502 then getEconomyComparison resolves with the error answer", async () => {
+  test("given a run that failed, answered with 200, then it throws the answer at once, without reading again", async () => {
     // Given
-    fetchMock.mockResolvedValue(jsonAnswer(STORED_FAILURE, 502));
-    const client = createPolicyEngineApiClient({ fetch: fetchMock });
-
-    // When
-    const answer = await client
-      .getEconomyComparison(COMPARISON_REQUEST)
-      .catch((error: unknown) => error);
-
-    // Then
-    expect(answer).toEqual(STORED_FAILURE);
-  });
-
-  test("given a stored failed comparison then compareEconomy throws its message once, without polling again", async () => {
-    // Given
-    fetchMock.mockResolvedValue(jsonAnswer(STORED_FAILURE, 502));
+    fetchMock.mockImplementation(
+      startedThenAnswering(() => jsonAnswer(FAILED_ANSWER)),
+    );
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
 
     // When
@@ -841,43 +940,20 @@ describe("compareEconomy failures from the Public API", () => {
     // Then
     expect(failure).toBeInstanceOf(PolicyEngineApiError);
     expect(failure).toMatchObject({
-      status: 502,
-      message: STORED_FAILURE.message,
-      body: STORED_FAILURE,
-      retryAfterSeconds: STORED_FAILURE.retry_after_seconds,
+      status: 200,
+      message: FAILED_ANSWER.message,
+      body: FAILED_ANSWER,
+      retryAfterSeconds: null,
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(readsSent()).toBe(1);
   });
 
-  test("given a stored failure whose lifetime has run out then compareEconomy still throws it once rather than starting a new run", async () => {
-    // Given
-    fetchMock.mockResolvedValue(
-      jsonAnswer({ ...STORED_FAILURE, retry_after_seconds: 0 }, 502),
-    );
-    const client = createPolicyEngineApiClient({ fetch: fetchMock });
-
-    // When
-    const failure = await client
-      .compareEconomy(COMPARISON_REQUEST, { intervalMilliseconds: 1 })
-      .catch((error: unknown) => error);
-
-    // Then
-    expect(failure).toMatchObject({ status: 502, retryAfterSeconds: 0 });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  test("given a gateway's own 502, which the dashboard API turns into JSON with no retry_after_seconds, then compareEconomy polls again", async () => {
+  test("given a 502 that names how long a failure is kept, as API v1's economy route did, then it is a gateway failure and polling reads again", async () => {
     // Given
     fetchMock
+      .mockResolvedValueOnce(startedAnswer())
       .mockResolvedValueOnce(
-        jsonAnswer(
-          {
-            status: "error",
-            message: "The Public API answered HTTP 502.",
-            result: null,
-          },
-          502,
-        ),
+        jsonAnswer({ ...FAILED_ANSWER, retry_after_seconds: 3600 }, 502),
       )
       .mockResolvedValueOnce(okAnswer(ECONOMY_RESULT));
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
@@ -889,6 +965,7 @@ describe("compareEconomy failures from the Public API", () => {
 
     // Then
     expect(result).toEqual(ECONOMY_RESULT);
+    expect(readsSent()).toBe(2);
   });
 
   test("given the caller aborts before any answer arrives then compareEconomy rejects with the abort without retrying", async () => {
@@ -911,22 +988,6 @@ describe("compareEconomy failures from the Public API", () => {
     // Then
     expect((failure as DOMException).name).toBe("AbortError");
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  test("given the simulation service did not respond, so nothing is stored, then compareEconomy polls again", async () => {
-    // Given
-    fetchMock
-      .mockResolvedValueOnce(jsonAnswer(SIMULATION_SERVICE_UNREACHABLE, 502))
-      .mockResolvedValueOnce(okAnswer(ECONOMY_RESULT));
-    const client = createPolicyEngineApiClient({ fetch: fetchMock });
-
-    // When
-    const result = await client.compareEconomy(COMPARISON_REQUEST, {
-      intervalMilliseconds: 1,
-    });
-
-    // Then
-    expect(result).toEqual(ECONOMY_RESULT);
   });
 });
 
@@ -991,9 +1052,9 @@ describe("request failures", () => {
 
   test.each([
     [
-      "createPolicy",
+      "compareEconomy",
       (client: ReturnType<typeof createPolicyEngineApiClient>) =>
-        client.createPolicy({ country: "us", parameters: REFORM_PARAMETERS }),
+        client.compareEconomy(COMPARISON_REQUEST),
       400,
     ],
     [
