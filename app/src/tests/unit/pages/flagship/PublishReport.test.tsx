@@ -815,7 +815,8 @@ describe('PublishReportPage', () => {
     test('given a scrollbar that takes room, as on Windows, then the preview draws the page by its width with its scrollbar, as a window that wide would', async () => {
       // No media query matches, as in a desktop window 1,030 px wide. In the
       // full preview the preview is as wide, and its scrollbar leaves the page
-      // inside it 1,013 px, a tablet's width.
+      // inside it 1,013 px, a tablet's width. What this test isolates is where
+      // the width is measured: around the scrolling preview, not inside it.
       const laidOutWidth = vi
         .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
         .mockImplementation(function (this: HTMLElement) {

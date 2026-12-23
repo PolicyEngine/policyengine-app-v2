@@ -5,6 +5,8 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ArticleColumn } from '@/components/article/ArticleColumn';
 import { ArticleLayout } from '@/components/article/ArticleLayout';
+import { useDisplayCategory } from '@/components/article/useDisplayCategory';
+import { useMobileChartLayout, usePhoneLayout } from '@/contexts/ColumnWidthContext';
 import {
   ARTICLE_AUTHORS,
   ARTICLE_LAYOUT_PROPERTIES,
@@ -414,7 +416,8 @@ describe('ArticleLayout', () => {
         }, []);
         return <p>{ARTICLE_TEXT}</p>;
       }
-      mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+      // A tablet's window: only the column can give a phone's order.
+      mockWindowWidth(WINDOW_WIDTHS.TABLET);
       const resizeObserver = mockResizeObserver();
       mockLaidOutWidth(384);
       render(
@@ -426,13 +429,50 @@ describe('ArticleLayout', () => {
       );
       await waitFor(() => expect(partsInOrder()).toEqual(PHONE_ORDER));
 
-      for (const columnWidth of [900, 1100, 384]) {
+      // Each width takes another layout: tablet, desktop (named share links), phone again.
+      mockLaidOutWidth(900);
+      act(() => resizeObserver.resize());
+      expect(partsInOrder()).toEqual(TABLET_ORDER);
+      mockLaidOutWidth(1100);
+      act(() => resizeObserver.resize());
+      expect(screen.getByText('Share')).toBeInTheDocument();
+      mockLaidOutWidth(384);
+      act(() => resizeObserver.resize());
+      expect(partsInOrder()).toEqual(PHONE_ORDER);
+
+      expect(textMounts).toBe(1);
+    });
+
+    test('given the column resized by pixels that change no layout, as while the window is dragged, then what reads its width is not drawn again', async () => {
+      let renders = 0;
+      let lastReading = '';
+      function WidthReader() {
+        const reading = `${useDisplayCategory()}, phone ${usePhoneLayout()}, chart phone ${useMobileChartLayout()}`;
+        renders += 1;
+        lastReading = reading;
+        return <p>{reading}</p>;
+      }
+      mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+      const resizeObserver = mockResizeObserver();
+      mockLaidOutWidth(1100);
+      render(
+        <ArticleColumn>
+          <WidthReader />
+        </ArticleColumn>
+      );
+      await waitFor(() => expect(lastReading).toBe('desktop, phone false, chart phone false'));
+      const rendersBefore = renders;
+
+      for (const columnWidth of [1099, 1050, 1025]) {
         mockLaidOutWidth(columnWidth);
         act(() => resizeObserver.resize());
       }
+      expect(renders).toBe(rendersBefore);
 
-      expect(partsInOrder()).toEqual(PHONE_ORDER);
-      expect(textMounts).toBe(1);
+      // The next pixel changes the article's layout, so it is drawn again then.
+      mockLaidOutWidth(1024);
+      act(() => resizeObserver.resize());
+      expect(lastReading).toBe('tablet, phone false, chart phone false');
     });
 
     test("given the column then the cards' CSS can follow its width: it is a container named article", () => {
