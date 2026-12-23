@@ -1,5 +1,5 @@
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, cleanup, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { NOT_RUN_MESSAGE } from '@/api/v2Reports';
@@ -593,6 +593,10 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    // A test may leave the tab unfocused. Focus is restored once its page
+    // is gone, so that no query of the page is read again on the change.
+    cleanup();
+    focusManager.setFocused(undefined);
   });
 
   describe("the owner's saved report", () => {
@@ -2332,43 +2336,38 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       // Given: a tab in the background, where the look-up's first attempt
       // fails, so its one retry waits until the tab is focused
       focusManager.setFocused(false);
-      try {
-        let lookupAnswers = 0;
-        const fetchStub = stubPublicApiFetch({
-          ...baseRoutes,
-          ...reportRoutes({
-            currentRunId: null,
-            owner: false,
-            readByRun: { [NEW_RUN_ID]: pendingNewReport },
-            rerun: pendingNewReport,
-          }),
-          [savedReportPath(ROW_ID)]: () => {
-            lookupAnswers += 1;
-            return lookupAnswers === 1
-              ? errorResponse(503, 'The database is unavailable.')
-              : errorResponse(404, 'Not found');
-          },
-        });
-        renderPage();
-        await waitFor(() => expect(lookupAnswers).toBe(1));
-        // Longer than the retry's one-second delay, after which it waits for focus
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        expect(lookupAnswers).toBe(1);
-        expect(screen.getByRole('status', { name: 'Loading report' })).toBeInTheDocument();
-        expect(posts(fetchStub)).toEqual([]);
+      let lookupAnswers = 0;
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: null,
+          owner: false,
+          readByRun: { [NEW_RUN_ID]: pendingNewReport },
+          rerun: pendingNewReport,
+        }),
+        [savedReportPath(ROW_ID)]: () => {
+          lookupAnswers += 1;
+          return lookupAnswers === 1
+            ? errorResponse(503, 'The database is unavailable.')
+            : errorResponse(404, 'Not found');
+        },
+      });
+      renderPage();
+      await waitFor(() => expect(lookupAnswers).toBe(1));
+      // Longer than the retry's one-second delay, after which it waits for
+      // focus; the page updates as the retry pauses
+      await act(() => new Promise((resolve) => setTimeout(resolve, 1500)));
+      expect(lookupAnswers).toBe(1);
+      expect(screen.getByRole('status', { name: 'Loading report' })).toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([]);
 
-        // When
-        act(() => focusManager.setFocused(true));
+      // When
+      act(() => focusManager.setFocused(true));
 
-        // Then
-        expect(
-          await screen.findByText('Calculating the results for California')
-        ).toBeInTheDocument();
-        expect(lookupAnswers).toBe(2);
-        expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
-      } finally {
-        focusManager.setFocused(undefined);
-      }
+      // Then
+      expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+      expect(lookupAnswers).toBe(2);
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
     });
 
     test("given someone else's saved report with no current run whose first run fails then the reader sees the run's error, with a Try again that reloads the page", async () => {

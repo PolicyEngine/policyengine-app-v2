@@ -58,8 +58,13 @@ function NotFound() {
  *
  * A v2 report that is a household report opens on the household report
  * page (SavedHouseholdReportPage), with the same link and `?run=`. Its kind
- * comes from the newest run's read for a link that names no run, and
- * otherwise from the economy report page's own read of the report at the
+ * comes from the read of the report's runs (`GET /v2/reports/{id}/runs`)
+ * where there is no run to read the report at: a link without accounts
+ * that names no run, and a saved report with no current run opened by a
+ * link that names none, which opens on neither page until that read
+ * answers, as the economy report page starts such a report's first run for
+ * any reader and the household report page only for its owner. Otherwise
+ * it comes from the economy report page's own read of the report at the
  * run it shows, which this page shares, so an economy report link sends
  * nothing more; until that read answers, the economy report page shows.
  */
@@ -69,13 +74,20 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
   const uuidLink = isAccountId(link);
   const sharedQuery = useSharedReport(uuidLink && isAccount ? link : undefined);
   const countryId = useCurrentCountry();
+  const sharedRecord = sharedQuery.data?.record;
+  // A saved report with no current run, opened by a link that names no
+  // run, has no run to read its report at: its runs give the report's
+  // kind instead, as they do for a link without accounts.
+  const unrunReportId =
+    uuidLink && isAccount && !runId && !sharedRecord?.reportRunId
+      ? (sharedRecord?.reportId ?? undefined)
+      : undefined;
   const newestRun = useNewestV2ReportRun(
     countryId,
-    uuidLink && !isAccount && !runId ? link : undefined
+    uuidLink && !isAccount && !runId ? link : unrunReportId
   );
   // The report and run the economy report page would read, read here too
   // (the same query, sent once) for the report's kind.
-  const sharedRecord = sharedQuery.data?.record;
   const readReportId = !uuidLink
     ? undefined
     : isAccount
@@ -127,7 +139,21 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
   if (!shared.record.reportId) {
     return renderV1Report({ userReportId: link });
   }
-  if (isHousehold) {
+  if (unrunReportId) {
+    // The economy report page starts the first run of a report with no
+    // current run for any reader, so it opens only once the report is
+    // known not to be a household report.
+    if (newestRun.isLoading) {
+      return <Loading />;
+    }
+    if (newestRun.notFound) {
+      return <NotFound />;
+    }
+    if (newestRun.error) {
+      return <ReportLoadError notFound={false} onRetry={() => newestRun.refetch()} />;
+    }
+  }
+  if (isHousehold || (unrunReportId && newestRun.kind === 'household')) {
     return <SavedHouseholdReportPage countryId={countryId} link={link} runId={runId} />;
   }
   return (
