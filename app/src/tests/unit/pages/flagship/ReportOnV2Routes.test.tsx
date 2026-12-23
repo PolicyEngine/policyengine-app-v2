@@ -253,21 +253,40 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
 
-  test("given a report's own link naming no run, of a report with no run, then it says the report has not been calculated, and reads nothing else", async () => {
-    // Given
+  test("given a report's own link naming no run, of a report with no run, then its first run is asked for once, and the report is read only at that run", async () => {
+    // Given: API v2 lists no run of the report; the first run, once asked for, is running
+    const firstRun = v2EconomyRun({
+      id: V2_OTHER_REPORT_RUN_ID,
+      status: 'running',
+      completed_at: null,
+    });
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
-      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
-        jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [])),
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: (_url, request) =>
+        request.method === 'POST'
+          ? jsonResponse(v2ItemEnvelope(v2RunningEconomyReport({ run: firstRun })), 201)
+          : jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [])),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(v2ItemEnvelope(v2RunningEconomyReport({ run: firstRun }))),
     });
 
     // When
     renderPage(V2_ECONOMY_REPORT_ID);
 
-    // Then
-    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
-    expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
+    // Then: the first run's progress shows, and every read of the report names that run
+    expect(await screen.findByText(/^Calculating the results for/)).toBeInTheDocument();
+    expect(screen.queryByText('Not calculated yet')).not.toBeInTheDocument();
+    const firstRunRequests = fetchStub.mock.calls
+      .map(([input]) => input)
+      .filter((input): input is Request => input instanceof Request && input.method === 'POST');
+    expect(firstRunRequests.map((request) => publicApiPathOf(new URL(request.url)))).toEqual([
+      runsPath(V2_ECONOMY_REPORT_ID),
+    ]);
+    const reads = requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID));
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
+      reads.map(() => V2_OTHER_REPORT_RUN_ID)
+    );
   });
 
   test("given a report's own link naming no run, of no report, then it says the report is not found, and reads nothing else", async () => {

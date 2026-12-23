@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { V2EconomyReportItem } from '@/api/v2Reports';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
@@ -9,14 +10,18 @@ import {
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
+  type RouteHandler,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_ECONOMY_REPORT_ID,
   V2_OTHER_REPORT_RUN_ID,
   V2_REPORT_RUN_ID,
   v2EconomyReport,
+  v2EconomyRun,
   v2ItemEnvelope,
+  v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { reportHouseholdRoutes } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import {
   ASSOCIATION_IDS,
@@ -178,16 +183,33 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     expect(runsRead(fetchStub)).toEqual([V2_REPORT_RUN_ID]);
   });
 
-  test('given a saved report with no current run then it says the saved report has no results yet, not that no model version calculated it', async () => {
-    // Given: a report migrated from API v1, which calculated it there
-    stubSavedReport(null);
+  test("given someone else's saved report with no current run then a signed-in reader's page asks to join its first run and shows its progress, not that it has no results", async () => {
+    // Given: a report migrated from API v1, not run since, whose first run, once asked for, is running
+    const firstRunReport = () =>
+      v2RunningEconomyReport({
+        run: v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID, status: 'running', completed_at: null }),
+      });
+    const fetchStub = stubPublicApiFetch({
+      ...stubbedSavedReportRoutes(null),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: firstRunRoute(firstRunReport),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(firstRunReport())),
+    });
 
     // When
     renderSignedIn(ASSOCIATION_IDS.REPORT);
 
-    // Then
-    expect(await screen.findByText('This saved report has no results yet.')).toBeInTheDocument();
+    // Then: one request, which joins a run rather than forcing a new one
+    expect(await screen.findByText(/^Calculating the results for/)).toBeInTheDocument();
+    expect(screen.queryByText('Not calculated yet')).not.toBeInTheDocument();
     expect(screen.queryByText(/on this or any earlier model version/)).not.toBeInTheDocument();
+    const firstRunRequests = requestsWithMethod(fetchStub, 'POST');
+    expect(firstRunRequests.map((request) => publicApiPathOf(new URL(request.url)))).toEqual([
+      runsPath(V2_ECONOMY_REPORT_ID),
+    ]);
+    expect(await firstRunRequests[0].clone().json()).toEqual({
+      force: false,
+      include_cliffs: false,
+    });
   });
 
   test('given its owner opens a saved report with no current run then its first run starts, and no validation snapshot is saved to it', async () => {
@@ -228,18 +250,23 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     expect(rowPatches).toEqual([]);
   });
 
-  test("given a saved report with no current run then it says it has not been calculated and shows no run's results", async () => {
-    // Given: a report migrated from API v1, not run since, which another reader has run
-    const fetchStub = stubSavedReport(null);
+  test("given someone else's saved report with no current run, which another reader has run, then a signed-in reader's page joins that run, shows its results and leaves the saved report's current run alone", async () => {
+    // Given: a report migrated from API v1, not run since its owner saved
+    // it, whose run another reader's request started and which has succeeded
+    const fetchStub = stubPublicApiFetch({
+      ...stubbedSavedReportRoutes(null),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: firstRunRoute(() => v2EconomyReport()),
+    });
 
     // When
     renderSignedIn(ASSOCIATION_IDS.REPORT);
 
-    // Then
-    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    // Then: the request joins the run, whose results show
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(runsRead(fetchStub)).toEqual([V2_REPORT_RUN_ID]);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
-    expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
-    expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
+    expect(requestsWithMethod(fetchStub, 'POST')).toHaveLength(1);
+    expect(requestsWithMethod(fetchStub, 'PATCH')).toEqual([]);
   });
 });
 
@@ -269,6 +296,42 @@ function stubbedSavedReportRoutes(currentRunId: string | null) {
     [SAVED_REPORTS_PATH]: () => pageResponse([]),
     [`${SAVED_REPORTS_PATH}/${ASSOCIATION_IDS.REPORT}`]: () => errorResponse(404, 'Not found'),
   };
+}
+
+/** The path of a report's runs: listed, and asked for. */
+const runsPath = (reportId: string) => `${reportPath(reportId)}/runs`;
+
+/**
+ * The economy report's runs route: a request for its first run answers
+ * the report as `firstRunReport` gives it, at the run the request joins
+ * or starts, and its listing names that run.
+ */
+function firstRunRoute(firstRunReport: () => V2EconomyReportItem): RouteHandler {
+  return (_url, request) => {
+    const report = firstRunReport();
+    return request.method === 'POST'
+      ? jsonResponse(v2ItemEnvelope(report), 201)
+      : jsonResponse({
+          status: 'ok',
+          message: null,
+          result: {
+            report_id: V2_ECONOMY_REPORT_ID,
+            kind: 'economy',
+            items: report.run ? [report.run] : [],
+            current_versions: report.current_versions,
+          },
+        });
+  };
+}
+
+/** The requests the stub received with this method, in order. */
+function requestsWithMethod(
+  fetchStub: ReturnType<typeof stubPublicApiFetch>,
+  method: string
+): Request[] {
+  return fetchStub.mock.calls
+    .map(([input]) => input)
+    .filter((input): input is Request => input instanceof Request && input.method === method);
 }
 
 /** The runs the report was read at, each once. */
