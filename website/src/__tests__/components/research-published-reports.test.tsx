@@ -14,11 +14,7 @@ import {
   type ResearchItem,
 } from "@/data/posts/postTransformers";
 import { publishedReportItems } from "@/lib/publishedReports";
-import {
-  publishedReportCard,
-  UK_REPORT_ID,
-  US_REPORT_ID,
-} from "../helpers/publishedReports";
+import { publishedReportCard, US_REPORT_ID } from "../helpers/publishedReports";
 
 const navigation = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
@@ -253,20 +249,17 @@ describe("BlogPostCard for a published report", () => {
 });
 
 describe("getResearchItemKey for published reports", () => {
-  test("given US and UK reports at one address then their card keys differ from each other and from a post's", () => {
+  test("given a report and a post with one name then their card keys differ", () => {
     // Given
-    const [usReport, ukReport] = publishedReportItems([
-      publishedReportCard(),
-      publishedReportCard({ id: UK_REPORT_ID, country_id: "uk" }),
-    ]);
+    const [report] = publishedReportItems([publishedReportCard()]);
     const post = getResearchItems().find((item) => !item.isApp)!;
 
     // When
-    const keys = [usReport, ukReport, { ...post, slug: usReport.slug }].map(
+    const keys = [report, { ...post, slug: report.slug }].map(
       getResearchItemKey,
     );
 
     // Then
-    expect(new Set(keys).size).toBe(3);
+    expect(new Set(keys).size).toBe(2);
   });
 });

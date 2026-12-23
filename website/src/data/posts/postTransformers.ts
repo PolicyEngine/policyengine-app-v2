@@ -131,9 +131,10 @@ export function getFilterTags(
 /**
  * The React key for a research card. Post slugs are unique, but an app slug
  * is unique only within its country (the US and UK apps are both "marriage"),
- * so an app's key also names its country, and so does a published report's,
- * whose address too is unique only within its country. App and report slugs
- * never contain "/", so distinct items always get distinct keys.
+ * so an app's key also names its country. A published report's address is
+ * unique across both countries; its key has the same form as an app's, with
+ * its own prefix. App and report slugs never contain "/", so distinct items
+ * always get distinct keys.
  */
 export function getResearchItemKey(
   item: Pick<ResearchItem, "isApp" | "countryId" | "slug" | "href">,
