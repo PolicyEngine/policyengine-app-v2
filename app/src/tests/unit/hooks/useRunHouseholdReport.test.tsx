@@ -1,0 +1,263 @@
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react';
+import { Provider as ReduxProvider } from 'react-redux';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { CountryProvider } from '@/contexts/CountryContext';
+import { NavigationProvider } from '@/contexts/NavigationContext';
+import { useRunHouseholdReport } from '@/hooks/useRunHouseholdReport';
+import { savedHouseholdKeys } from '@/hooks/useSavedHouseholds';
+import {
+  clearDraftAfterRun,
+  clearDraftReform,
+  getDraftReform,
+  setDraftHousehold,
+  setDraftYear,
+  type DraftReform,
+} from '@/libs/draftReform';
+import { store } from '@/store';
+import {
+  EDITED_FAMILY_HOUSEHOLD,
+  SAVED_FAMILY,
+  SAVED_HOUSEHOLD_YEAR,
+  V2_HOUSEHOLD_IDS,
+} from '@/tests/fixtures/api/savedHouseholdMocks';
+import {
+  HOUSEHOLD_RUN_PROVISIONS,
+  HOUSEHOLD_RUN_SCOPE,
+  NEW_SAVED_HOUSEHOLD,
+  NEW_SAVED_HOUSEHOLD_ID,
+  NEW_STORED_HOUSEHOLD_ID,
+  PREPARED_DYNAMIC_ID,
+  PREPARED_REFORM_POLICY_ID,
+  RUN_REFORM_ID,
+  SAVED_USER_REPORT,
+  SAVED_USER_REPORT_ID,
+  SAVED_USER_REPORT_PATH,
+  SUBMITTED_HOUSEHOLD_REPORT,
+  SUBMITTED_REPORT_ID,
+  SUBMITTED_RUN_ID,
+} from '@/tests/fixtures/hooks/useRunHouseholdReportMocks';
+import {
+  DRAFT_HOUSEHOLD_NAME,
+  NEW_DRAFT_HOUSEHOLD,
+  PICKED_FAMILY,
+} from '@/tests/fixtures/libs/draftReformHouseholdMocks';
+
+const mockReportStore = { create: vi.fn() };
+vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
+  useV3SavedWork: () => ({
+    account: { client: {}, countryId: 'us' },
+    scope: 'account:auth0|household-run',
+  }),
+  useFlagshipReportStore: () => ({
+    store: mockReportStore,
+    isAccount: true,
+    scope: 'account:auth0|household-run',
+  }),
+  useResolveV2ParameterIds: () => vi.fn(),
+}));
+
+const mockHouseholdStore = { get: vi.fn(), save: vi.fn() };
+vi.mock('@/api/savedHouseholdStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/savedHouseholdStore')>()),
+  getSavedHouseholdStore: (account: unknown) => (account ? mockHouseholdStore : null),
+}));
+
+const mockSubmit = vi.fn();
+const mockSaveReport = vi.fn();
+vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2HouseholdReports')>()),
+  submitV2HouseholdReport: (...args: unknown[]) => mockSubmit(...args),
+  saveV2HouseholdReport: (...args: unknown[]) => mockSaveReport(...args),
+}));
+
+const mockPrepare = vi.fn();
+vi.mock('@/libs/flagship/runReport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/runReport')>()),
+  prepareV2RunRecords: (...args: unknown[]) => mockPrepare(...args),
+}));
+
+function renderRun(push = vi.fn()) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The section's "Add a saved household" box reads this list.
+  queryClient.setQueryData(savedHouseholdKeys.list(HOUSEHOLD_RUN_SCOPE, 'us'), []);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={queryClient}>
+      <ReduxProvider store={store}>
+        <CountryProvider value="us">
+          <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
+            {children}
+          </NavigationProvider>
+        </CountryProvider>
+      </ReduxProvider>
+    </QueryClientProvider>
+  );
+  return { queryClient, ...renderHook(() => useRunHouseholdReport(), { wrapper }) };
+}
+
+/** The draft as "Save and run" hands it on: the one in hand. */
+function runDraft(): DraftReform {
+  return structuredClone(getDraftReform()!);
+}
+
+function runRequest(draft: DraftReform, dynamicId: string | null = null) {
+  return {
+    draft,
+    title: SAVED_USER_REPORT.title!,
+    provisions: HOUSEHOLD_RUN_PROVISIONS,
+    reformId: RUN_REFORM_ID,
+    dynamicId,
+  };
+}
+
+describe('useRunHouseholdReport', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    clearDraftReform();
+    mockHouseholdStore.save.mockResolvedValue(NEW_SAVED_HOUSEHOLD);
+    mockHouseholdStore.get.mockResolvedValue(SAVED_FAMILY);
+    mockPrepare.mockResolvedValue({
+      reformPolicyId: PREPARED_REFORM_POLICY_ID,
+      baselinePolicyId: null,
+      dynamicId: null,
+      comparison: undefined,
+      policies: [],
+    });
+    mockSubmit.mockResolvedValue(SUBMITTED_HOUSEHOLD_REPORT);
+    mockSaveReport.mockResolvedValue({ record: SAVED_USER_REPORT, path: SAVED_USER_REPORT_PATH });
+  });
+
+  test('given a new household then it is saved under its name, the saved households are read again, and the report opens at its user-report association', async () => {
+    // Given
+    setDraftHousehold('us', {
+      household: NEW_DRAFT_HOUSEHOLD.toJSON(),
+      name: DRAFT_HOUSEHOLD_NAME,
+    });
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const push = vi.fn();
+    const { result, queryClient } = renderRun(push);
+
+    // When
+    await act(() => result.current.run(runRequest(runDraft())));
+
+    // Then
+    expect(mockHouseholdStore.save).toHaveBeenCalledWith(
+      expect.objectContaining({ label: DRAFT_HOUSEHOLD_NAME })
+    );
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        countryId: 'us',
+        householdId: NEW_STORED_HOUSEHOLD_ID,
+        reformPolicyId: PREPARED_REFORM_POLICY_ID,
+        baselinePolicyId: null,
+      })
+    );
+    expect(
+      queryClient.getQueryState(savedHouseholdKeys.list(HOUSEHOLD_RUN_SCOPE, 'us'))?.isInvalidated
+    ).toBe(true);
+    expect(getDraftReform()?.population.savedHouseholdId).toBe(NEW_SAVED_HOUSEHOLD_ID);
+    expect(mockSaveReport).toHaveBeenCalledWith(
+      mockReportStore,
+      expect.objectContaining({
+        countryId: 'us',
+        year: SAVED_HOUSEHOLD_YEAR,
+        report: { reportId: SUBMITTED_REPORT_ID, runId: SUBMITTED_RUN_ID },
+        name: SAVED_USER_REPORT.title,
+        reformId: RUN_REFORM_ID,
+      })
+    );
+    expect(push).toHaveBeenCalledWith(SAVED_USER_REPORT_PATH);
+    // The report's page clears the draft the run handed over.
+    clearDraftAfterRun(SAVED_USER_REPORT_ID);
+    expect(getDraftReform()).toBeNull();
+  });
+
+  test('given a saved household that was not changed then it is used as it is, and nothing is saved', async () => {
+    // Given
+    setDraftHousehold('us', PICKED_FAMILY);
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const { result } = renderRun();
+
+    // When
+    await act(() => result.current.run(runRequest(runDraft())));
+
+    // Then
+    expect(mockHouseholdStore.get).toHaveBeenCalledWith(PICKED_FAMILY.savedHouseholdId);
+    expect(mockHouseholdStore.save).not.toHaveBeenCalled();
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ householdId: V2_HOUSEHOLD_IDS.FAMILY })
+    );
+  });
+
+  test('given a saved household that was changed then it is saved as a new household, and the first stays as it was', async () => {
+    // Given
+    setDraftHousehold('us', { ...PICKED_FAMILY, household: EDITED_FAMILY_HOUSEHOLD.toJSON() });
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const { result } = renderRun();
+
+    // When
+    await act(() => result.current.run(runRequest(runDraft())));
+
+    // Then
+    expect(mockHouseholdStore.save).toHaveBeenCalledTimes(1);
+    expect(mockHouseholdStore.save.mock.calls[0][0].household.toJSON().householdData).toEqual(
+      EDITED_FAMILY_HOUSEHOLD.toJSON().householdData
+    );
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ householdId: NEW_STORED_HOUSEHOLD_ID })
+    );
+    expect(getDraftReform()?.population.savedHouseholdId).toBe(NEW_SAVED_HOUSEHOLD_ID);
+  });
+
+  test('given the report could not be submitted then a second try uses the household the first saved', async () => {
+    // Given
+    setDraftHousehold('us', {
+      household: NEW_DRAFT_HOUSEHOLD.toJSON(),
+      name: DRAFT_HOUSEHOLD_NAME,
+    });
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    mockSubmit.mockRejectedValueOnce(new Error('API v2 is unavailable'));
+    mockHouseholdStore.get.mockResolvedValue(NEW_SAVED_HOUSEHOLD);
+    const push = vi.fn();
+    const { result } = renderRun(push);
+
+    // When
+    await act(() => result.current.run(runRequest(runDraft())));
+    await act(() => result.current.run(runRequest(runDraft())));
+
+    // Then
+    expect(mockHouseholdStore.save).toHaveBeenCalledTimes(1);
+    expect(mockHouseholdStore.get).toHaveBeenCalledWith(NEW_SAVED_HOUSEHOLD_ID);
+    expect(mockSubmit).toHaveBeenCalledTimes(2);
+    expect(mockSubmit.mock.calls[1][0].householdId).toBe(NEW_STORED_HOUSEHOLD_ID);
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  test('given a dynamic then both sides of the household report run with it', async () => {
+    // Given
+    setDraftHousehold('us', PICKED_FAMILY);
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    mockPrepare.mockResolvedValue({
+      reformPolicyId: PREPARED_REFORM_POLICY_ID,
+      baselinePolicyId: null,
+      dynamicId: PREPARED_DYNAMIC_ID,
+      comparison: undefined,
+      policies: [],
+    });
+    const { result } = renderRun();
+
+    // When
+    await act(() => result.current.run(runRequest(runDraft(), PREPARED_DYNAMIC_ID)));
+
+    // Then
+    expect(mockPrepare.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ dynamicId: PREPARED_DYNAMIC_ID })
+    );
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ dynamicId: PREPARED_DYNAMIC_ID })
+    );
+  });
+});

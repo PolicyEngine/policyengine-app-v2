@@ -70,7 +70,14 @@ describe('PopulationPicker', () => {
       { name: 'state/ar', label: 'Arkansas' },
       { name: 'state/az', label: 'Arizona' },
     ];
-    render(<PopulationPicker value="" onChange={vi.fn()} regions={statesByCode} />);
+    render(
+      <PopulationPicker
+        value=""
+        onChange={vi.fn()}
+        regions={statesByCode}
+        household={{ chosen: false, onChoose: vi.fn() }}
+      />
+    );
 
     // When
     await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
@@ -78,12 +85,70 @@ describe('PopulationPicker', () => {
     // Then
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Nationwide',
-      'A householdIn development',
+      'A household',
       'Alabama',
       'Alaska',
       'Arizona',
       'Arkansas',
     ]);
+  });
+
+  test('given a household can be chosen then choosing it calls onChoose, not onChange', async () => {
+    // Given
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onChoose = vi.fn();
+    render(
+      <PopulationPicker
+        value=""
+        onChange={onChange}
+        regions={REGIONS}
+        household={{ chosen: false, onChoose }}
+      />
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
+    await user.click(screen.getByRole('option', { name: 'A household' }));
+
+    // Then
+    expect(onChoose).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('given a household is chosen then the trigger names it, and only it is marked', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(
+      <PopulationPicker
+        value=""
+        onChange={vi.fn()}
+        regions={REGIONS}
+        household={{ chosen: true, onChoose: vi.fn() }}
+      />
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Population: A household' }));
+
+    // Then
+    const checkShown = (name: string) =>
+      screen.getByRole('option', { name }).querySelector('svg')?.style.visibility;
+    expect(checkShown('A household')).toBe('visible');
+    expect(checkShown('Nationwide')).toBe('hidden');
+  });
+
+  test('given no household property, as in the Adjust panel, then no household is listed', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<PopulationPicker value="" onChange={vi.fn()} regions={REGIONS} />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
+
+    // Then
+    expect(screen.getByRole('option', { name: 'Nationwide' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /a household/i })).not.toBeInTheDocument();
   });
 
   test('given UK regions then the four nations list, and the picker asks for UK places', async () => {

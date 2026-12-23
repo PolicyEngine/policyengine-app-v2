@@ -834,19 +834,7 @@ describe('DraftHeader', () => {
     });
   });
 
-  test('given the population picker then a household shows, but waits', async () => {
-    const user = userEvent.setup();
-    renderHeader();
-
-    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
-
-    expect(await screen.findByRole('option', { name: /a household/i })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
-  });
-
-  test('given the population picker then a household is marked as in development', async () => {
+  test("given API v1's routes, which have no household reports, then the population picker offers no household", async () => {
     // Given
     const user = userEvent.setup();
     renderHeader();
@@ -855,9 +843,8 @@ describe('DraftHeader', () => {
     await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
 
     // Then
-    const household = await screen.findByRole('option', { name: /a household/i });
-    expect(household).toHaveTextContent('In development');
-    expect(household).not.toHaveTextContent('Soon');
+    expect(await screen.findByRole('option', { name: 'Nationwide' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /a household/i })).not.toBeInTheDocument();
   });
 
   test('given the states are listed then each reads by its name alone, and its code still finds it', async () => {

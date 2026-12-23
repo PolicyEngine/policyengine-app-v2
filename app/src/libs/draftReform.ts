@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { nameListOrigin } from '@/libs/flagship/nameList';
+import { Household, type HouseholdModelData } from '@/models/Household';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -69,6 +70,9 @@ export interface DraftPopulation {
    * the whole country.
    */
   region?: string;
+  household?: HouseholdModelData;
+  householdName?: string;
+  savedHouseholdId?: string;
 }
 
 /**
@@ -911,6 +915,17 @@ export function setDraftBaseline(reformId: string | undefined): void {
     return;
   }
   writeDraft({ ...draft, baselineReformId: reformId || undefined });
+}
+
+/** Placeholder: the household Build runs on (built in the next commit). */
+export function setDraftHousehold(
+  _countryId: CountryId,
+  _household: { household: HouseholdModelData; name: string; savedHouseholdId?: string }
+): void {}
+
+/** Placeholder: the draft's household (built in the next commit). */
+export function draftHousehold(_draft: DraftReform | null | undefined): Household | null {
+  return null;
 }
 
 export function setDraftPopulation(population: DraftPopulation): void {
