@@ -234,7 +234,12 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
       },
       // The households on its Household tab, read as its first run starts: none.
       ...reportHouseholdRoutes({ userReportId: ASSOCIATION_IDS.REPORT }),
-      [`${reportPath(V2_ECONOMY_REPORT_ID)}/runs`]: () => new Promise<Response>(() => {}),
+      // Its runs, which give its kind: none yet. The first run's request
+      // is not answered.
+      [runsPath(V2_ECONOMY_REPORT_ID)]: (url, request) =>
+        request.method === 'POST'
+          ? new Promise<Response>(() => {})
+          : firstRunRoute(() => ({ ...v2EconomyReport(), run: null }))(url, request),
     });
 
     // When
@@ -244,8 +249,9 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     expect(
       await screen.findByRole('status', { name: 'Starting the calculation' })
     ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(requestsTo(fetchStub, `${reportPath(V2_ECONOMY_REPORT_ID)}/runs`)).toHaveLength(1)
+    await waitFor(() => expect(requestsWithMethod(fetchStub, 'POST')).toHaveLength(1));
+    expect(publicApiPathOf(new URL(requestsWithMethod(fetchStub, 'POST')[0].url))).toEqual(
+      runsPath(V2_ECONOMY_REPORT_ID)
     );
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
     expect(rowPatches).toEqual([]);

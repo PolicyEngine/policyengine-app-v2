@@ -41,8 +41,12 @@ vi.mock('@/pages/flagship/SavedHouseholdReport.page', () => ({
   ),
 }));
 
-/** The saved report as anyone holding its link reads it, naming its report and current run. */
-function sharedReport() {
+/**
+ * The saved report as anyone holding its link reads it, naming its report
+ * and its current run (none, as for a report API v1's saved-record
+ * migration moved and nobody has run since).
+ */
+function sharedReport(currentRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN) {
   return {
     data: {
       record: {
@@ -50,7 +54,7 @@ function sharedReport() {
         countryId: 'us',
         apiReportId: null,
         reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
-        reportRunId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+        reportRunId: currentRunId,
         title: 'Our family',
         sourceNote: null,
         createdAt: '2026-12-03T10:00:00Z',
@@ -76,6 +80,19 @@ function readOfKind(kind: 'economy' | 'budget_window' | 'household') {
   };
 }
 
+/** No read of the report: with no run to read it at, the page sends none. */
+function noRead() {
+  return { ...readOfKind('economy'), kind: undefined, notFound: false };
+}
+
+/** The read of the report's runs: its kind, and its newest run, if any. */
+function newestRunOf(
+  kind: 'economy' | 'budget_window' | 'household',
+  runId: string | null = NEWEST_RUN_ID
+) {
+  return { runId, kind, isLoading: false, notFound: false, error: null, refetch: vi.fn() };
+}
+
 function renderLink(link: string, runId: string | null = null) {
   render(<V2ReportLinkPage link={link} runId={runId} renderV1Report={() => <div>v1</div>} />);
 }
@@ -86,14 +103,7 @@ describe('V2ReportLinkPage for household reports', () => {
     mockIsAccount = true;
     mockSharedReport.mockReturnValue(sharedReport());
     mockReportRead.mockReturnValue(readOfKind('household'));
-    mockNewestRun.mockReturnValue({
-      runId: NEWEST_RUN_ID,
-      kind: 'household',
-      isLoading: false,
-      notFound: false,
-      error: null,
-      refetch: vi.fn(),
-    });
+    mockNewestRun.mockReturnValue(newestRunOf('household'));
   });
 
   test("given a saved report's link naming a household report then the household report page opens the saved report", async () => {
@@ -131,6 +141,54 @@ describe('V2ReportLinkPage for household reports', () => {
     expect(await screen.findByLabelText('Economy report page')).toHaveTextContent(
       `${V2_HOUSEHOLD_REPORT_IDS.REPORT} · ${V2_HOUSEHOLD_REPORT_IDS.RUN}`
     );
+  });
+
+  test("given a saved report's link naming a household report with no current run then the household report page opens it, the report's kind read from its runs", async () => {
+    // Given: no run to read the report at, so only its runs give its kind
+    mockSharedReport.mockReturnValue(sharedReport(null));
+    mockReportRead.mockReturnValue(noRead());
+    mockNewestRun.mockReturnValue(newestRunOf('household', null));
+
+    // When
+    renderLink(SAVED_REPORT_ID);
+
+    // Then: the household report page, whose first run only the owner starts
+    expect(await screen.findByLabelText('Household report page')).toHaveTextContent(
+      `${SAVED_REPORT_ID} · no run`
+    );
+    expect(mockNewestRun).toHaveBeenCalledWith('us', V2_HOUSEHOLD_REPORT_IDS.REPORT);
+    expect(screen.queryByLabelText('Economy report page')).not.toBeInTheDocument();
+  });
+
+  test("given a saved report's link naming an economy report with no current run then the economy report page opens it with no run, the report's kind read from its runs", async () => {
+    // Given
+    mockSharedReport.mockReturnValue(sharedReport(null));
+    mockReportRead.mockReturnValue(noRead());
+    mockNewestRun.mockReturnValue(newestRunOf('economy', null));
+
+    // When
+    renderLink(SAVED_REPORT_ID);
+
+    // Then
+    expect(await screen.findByLabelText('Economy report page')).toHaveTextContent(
+      `${V2_HOUSEHOLD_REPORT_IDS.REPORT} · no run`
+    );
+    expect(mockNewestRun).toHaveBeenCalledWith('us', V2_HOUSEHOLD_REPORT_IDS.REPORT);
+  });
+
+  test("given a saved report's link with no current run whose report's runs are still being read then neither report page opens", async () => {
+    // Given: the economy report page would start the report's first run
+    mockSharedReport.mockReturnValue(sharedReport(null));
+    mockReportRead.mockReturnValue(noRead());
+    mockNewestRun.mockReturnValue({ ...newestRunOf('economy', null), kind: null, isLoading: true });
+
+    // When
+    renderLink(SAVED_REPORT_ID);
+
+    // Then
+    expect(await screen.findByRole('status', { name: 'Loading report' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Economy report page')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Household report page')).not.toBeInTheDocument();
   });
 
   test('given a link without accounts to a household report naming no run then the household report page opens its newest run', async () => {
