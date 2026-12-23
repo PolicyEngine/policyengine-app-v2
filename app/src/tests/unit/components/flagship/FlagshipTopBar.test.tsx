@@ -66,7 +66,7 @@ describe('FlagshipTopBar', () => {
     clearDraftReform();
   });
 
-  test('given the bar renders then both sections and the more menu are in the primary navigation', () => {
+  test('given the bar renders then the sections and the more menu are in the primary navigation', () => {
     renderTopBar();
 
     const primary = screen.getByRole('navigation', { name: 'Primary' });
@@ -114,6 +114,24 @@ describe('FlagshipTopBar', () => {
     expect(within(primary).getByRole('button', { name: 'Households' })).toHaveAttribute(
       'aria-current',
       'page'
+    );
+  });
+
+  test('given the saved households page is loaded then Households is marked current', () => {
+    // Given
+    mockPathname = '/us/households';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+    expect(within(primary).getByRole('button', { name: 'Households' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(within(primary).getByRole('button', { name: 'Build' })).not.toHaveAttribute(
+      'aria-current'
     );
   });
 
@@ -176,7 +194,7 @@ describe('FlagshipTopBar', () => {
     expect(draftButton.style.background).toBe('');
   });
 
-  test("given a phone's menu is opened then it offers both sections and the website links", async () => {
+  test("given a phone's menu is opened then it offers the sections and the website links", async () => {
     // Given — the menu button a phone shows in place of the sections
     const user = userEvent.setup();
     renderTopBar();
