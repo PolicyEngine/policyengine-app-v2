@@ -1,10 +1,11 @@
 // The dashboard API's operations, each checked and turned into what it asks
-// of the back end: the one API v1 request it stands for, or for a household
-// calculation, the household the website's server calculates through API v2's
-// /v2/household-calculations. Dashboards see only these shapes, never the
-// back end's paths, so its routes can change without a change to any
-// dashboard. The catalog reads are the exception: they keep API v2's own
-// paths, query parameters and answers.
+// of API v2: for a household calculation, the household the website's
+// server calculates through /v2/household-calculations; for an economy
+// comparison, the comparison it starts or reads through /v2/policies and
+// /v2/reports; and for a country's versions, the list of countries.
+// Dashboards see only these shapes, never API v2's paths, so its routes can
+// change without a change to any dashboard. The catalog reads are the
+// exception: they keep API v2's own paths, query parameters and answers.
 
 import type {
   InlineHouseholdCalculationRequest,
@@ -19,7 +20,6 @@ export type OperationResult<Requested = PublicApiRequest> =
   | { readonly ok: true; readonly request: Requested }
   | { readonly ok: false; readonly message: string };
 
-const POLICY_ID_PATTERN = /^[0-9]{1,10}$/;
 const YEAR_PATTERN = /^[0-9]{4}$/;
 const MAXIMUM_REGION_LENGTH = 200;
 
@@ -88,93 +88,18 @@ export function householdCalculation(
   };
 }
 
-/** POST /api/policies {country, parameters} */
-export function policyCreation(body: unknown): OperationResult {
-  if (!isJsonObject(body)) {
-    return refused("The request body must be a JSON object.");
-  }
-  const unknown = unknownFields(body, ["country", "parameters"]);
-  if (unknown.length > 0) {
-    return refused(`Unknown fields: ${unknown.join(", ")}.`);
-  }
-  if (!isCountry(body.country)) {
-    return refused(countryMessage());
-  }
-  if (!isJsonObject(body.parameters)) {
-    return refused("parameters must be a JSON object.");
-  }
-  return {
-    ok: true,
-    request: {
-      method: "POST",
-      path: `/${body.country}/policy`,
-      body: JSON.stringify({ data: body.parameters }),
-    },
-  };
-}
-
-const ECONOMY_COMPARISON_PARAMETERS = [
-  "country",
-  "policy",
-  "baseline",
-  "region",
-  "year",
-] as const;
-
-/** GET /api/economy/compare?country=&policy=&baseline=&region=&year= */
-export function economyComparison(query: URLSearchParams): OperationResult {
-  const unknown = unknownFields(query, ECONOMY_COMPARISON_PARAMETERS);
-  if (unknown.length > 0) {
-    return refused(`Unknown query parameters: ${unknown.join(", ")}.`);
-  }
-  for (const name of ECONOMY_COMPARISON_PARAMETERS) {
-    const values = query.getAll(name);
-    if (values.length !== 1 || values[0] === "") {
-      return refused(`Give the query parameter ${name} exactly once.`);
-    }
-  }
-  const country = query.get("country");
-  const policyId = query.get("policy") as string;
-  const baselineId = query.get("baseline") as string;
-  const region = query.get("region") as string;
-  const year = query.get("year") as string;
-
-  if (!isCountry(country)) {
-    return refused(countryMessage());
-  }
-  if (
-    !POLICY_ID_PATTERN.test(policyId) ||
-    !POLICY_ID_PATTERN.test(baselineId)
-  ) {
-    return refused("policy and baseline must be policy IDs (whole numbers).");
-  }
-  if (region.length > MAXIMUM_REGION_LENGTH) {
-    return refused(
-      `region must be at most ${MAXIMUM_REGION_LENGTH} characters.`,
-    );
-  }
-  if (!YEAR_PATTERN.test(year)) {
-    return refused("year must be a four-digit year.");
-  }
-  return {
-    ok: true,
-    request: {
-      method: "GET",
-      path: `/${country}/economy/${policyId}/over/${baselineId}`,
-      query: new URLSearchParams({ region, time_period: year }),
-    },
-  };
-}
-
-/** Browsers keep country metadata for an hour; Vercel's CDN does not. */
+/** Browsers keep a country's versions for an hour; Vercel's CDN does not. */
 export const METADATA_CACHE_CONTROL = "max-age=3600";
 
-/** GET /api/metadata/{country} */
-export function countryMetadata(country: string): OperationResult {
+/**
+ * GET /api/metadata/{country}: the versions API v1 runs for the country,
+ * read from API v2's list of every country, which takes no query.
+ */
+export function countryVersions(country: string): OperationResult {
   if (!isCountry(country)) {
     return refused(countryMessage());
   }
-  return { ok: true, request: { method: "GET", path: `/${country}/metadata` } };
+  return { ok: true, request: { method: "GET", path: "/v2/countries" } };
 }
 
 /**

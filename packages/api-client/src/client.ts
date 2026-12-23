@@ -86,7 +86,12 @@ export interface PolicyEngineApiClient {
     request: EconomyComparisonRequest,
     options?: EconomyComparisonPollOptions,
   ): Promise<Result>;
-  /** Reads a country's model metadata. */
+  /**
+   * Reads the versions PolicyEngine runs for a country now:
+   * `{version, policyengine_version}`, the country package's version, such
+   * as policyengine-us's, and the version of the `policyengine` Python
+   * package.
+   */
   getMetadata<Result = unknown>(
     country: Country,
     options?: RequestOptions,

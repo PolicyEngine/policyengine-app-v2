@@ -56,8 +56,9 @@ const { parameters } = await policyengine.getParameters("us", [
   "gov.irs.credits.ctc.amount.base[0].amount",
 ]);
 
-// All of a country's variables and parameters, in one large answer.
-const metadata = await policyengine.getMetadata("uk");
+// The versions PolicyEngine runs for the UK now:
+// {version, policyengine_version}.
+const versions = await policyengine.getMetadata("uk");
 ```
 
 `baseline` is the policy ID of current law for the country, as the Public API numbers it.
@@ -70,7 +71,7 @@ const metadata = await policyengine.getMetadata("uk");
 | `createPolicy({country, parameters})` | `POST /api/policies` | The stored policy's ID |
 | `getEconomyComparison({country, policy, baseline, region, year})` | `GET /api/economy/compare` | One answer: `{status: "computing" \| "ok" \| "error", result, …}` |
 | `compareEconomy(request, {intervalMilliseconds?, timeoutMilliseconds?, onProgress?, signal?})` | the same, polled | The comparison's `result` |
-| `getMetadata(country)` | `GET /api/metadata/{country}` | The country's metadata (`result`) |
+| `getMetadata(country)` | `GET /api/metadata/{country}` | The versions PolicyEngine runs for the country now (`result`): `{version, policyengine_version}`, the country package's version, such as policyengine-us's, and the `policyengine` Python package's |
 | `getVariables(country)` | `GET /api/metadata/v2/model-catalog/variables` | Every variable (`result`, a `CatalogVariables`) |
 | `getParameterChildren(country, parentPath)` | `GET /api/metadata/v2/parameters/children`, once for each 500 children | What is directly in one folder: a list of `CatalogParameterChild` |
 | `getParameters(country, names)` | `GET /api/metadata/v2/model-catalog/parameters` | The named parameters with their values, and the names it has no parameter for (`result`, a `CatalogParameters`) |
@@ -93,7 +94,7 @@ The last five methods each read one part of a country's model. The dashboard API
 
 For up to an hour after API v1 moves to a newer version of PolicyEngine, some answers can still be of the older one. Every result has its `policyengine_version`, except the list from `getParameterChildren`, which is always of one version: if a large folder's requests answer for two, it throws, and works again within the hour.
 
-Don't use `getMetadata` for these: it loads every variable and parameter with every value, about 10 MB compressed for the US.
+`getMetadata` gives none of these: it gives only the versions, `{version, policyengine_version}`.
 
 ## Options
 
