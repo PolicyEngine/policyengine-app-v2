@@ -875,10 +875,13 @@ describe("GET /api/metadata/{country}", () => {
     async (country, currentVersions) => {
       // Given
       fetchMock.mockResolvedValue(
-        countriesListAnswer([
-          countryItem("uk", UK_VERSIONS),
-          countryItem("us", US_VERSIONS),
-        ]),
+        withIds(
+          countriesListAnswer([
+            countryItem("uk", UK_VERSIONS),
+            countryItem("us", US_VERSIONS),
+          ]),
+          "countries-read",
+        ),
       );
 
       // When
@@ -890,6 +893,9 @@ describe("GET /api/metadata/{country}", () => {
       // Then
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toBe("max-age=3600");
+      expect(response.headers.get("x-policyengine-request-id")).toBe(
+        "countries-read",
+      );
       const answerText = await response.text();
       expect(JSON.parse(answerText)).toEqual({
         status: "ok",
@@ -1004,8 +1010,10 @@ describe("GET /api/metadata/{country}", () => {
     // Then
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("60");
-    expect(await response.json()).toMatchObject({
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
       status: "error",
+      message: "API v2 answered HTTP 429.",
       result: null,
     });
   });
@@ -1105,6 +1113,20 @@ describe("GET /api/metadata/{country}", () => {
     // Then
     expect(answeredBeforeTheLimit).toBe(false);
     expect(response.status).toBe(504);
+  });
+
+  test("given a HEAD request, which the rate limit doesn't count, then it answers 405 without calling API v2", () => {
+    // Given
+    const routeModule: { HEAD?: () => Response } = metadataRoute;
+
+    // When
+    const response = routeModule.HEAD?.();
+
+    // Then
+    expect(response?.status).toBe(405);
+    expect(response?.headers.get("allow")).toBe("GET, OPTIONS");
+    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test("given an unknown country then it answers 404 without calling API v2", async () => {
