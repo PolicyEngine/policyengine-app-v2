@@ -1,1 +1,0 @@
-`compareEconomy` takes the reform's parameter values, with an optional baseline, a region and a year, and compares them through API v2: it starts the comparison once with `POST /api/economy/compare`, then reads it with `GET /api/economy/compare?country=&report=&run=`. A comparison that failed throws `PolicyEngineApiError` with `status` 200 and the calculation's error message.
