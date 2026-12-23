@@ -431,6 +431,28 @@ describe('DraftHeader', () => {
       expect(mockRun.mock.calls[0][3]).toBe('rf-saved');
     });
 
+    test('then an archived saved reform with the same values is not reused, and a new one is saved', async () => {
+      const user = userEvent.setup();
+      addDraftProvision('us', CHANGED);
+      mockFindMine.mockResolvedValue([
+        {
+          id: 'rf-archived',
+          countryId: 'us',
+          label: 'Put away',
+          parameters: SAVED_PARAMETERS,
+          provenance: {},
+          archived: true,
+        },
+      ]);
+      renderHeader();
+
+      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+      expect(mockRun.mock.calls[0][3]).toBe('rf-new');
+    });
+
     test('then a saved reform with the same values keeps its own name', async () => {
       const user = userEvent.setup();
       addDraftProvision('us', CHANGED);
@@ -1154,6 +1176,105 @@ describe('DraftHeader', () => {
     expect(mockUpdate).toHaveBeenCalledWith('rf-saved', expect.anything());
     expect(mockCreate).not.toHaveBeenCalled();
     expect(mockRun.mock.calls[0][3]).toBe('rf-saved');
+  });
+
+  describe('given the draft edits a reform that was archived', () => {
+    const ARCHIVED_REFORM: Reform = {
+      id: 'rf-archived',
+      countryId: 'us',
+      label: 'Put away',
+      parameters: [
+        {
+          name: 'gov.irs.credits.ctc.amount.base',
+          values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 3000 }],
+        },
+      ],
+      baseline: 'current-law',
+      provenance: { source: 'manual' },
+      archived: true,
+    };
+
+    beforeEach(() => {
+      mockFindMine.mockResolvedValue([ARCHIVED_REFORM]);
+      // The store answers the reform as updated, archived until archived false is sent.
+      mockUpdate.mockImplementation(async (reformId: string, changes: Partial<Reform>) => ({
+        ...ARCHIVED_REFORM,
+        ...changes,
+        id: reformId,
+      }));
+      loadReformIntoDraft(ARCHIVED_REFORM, () => ({
+        breadcrumb: 'CTC',
+        unit: 'currency-USD',
+        baselineValue: 2000,
+      }));
+    });
+
+    test('then saving changes brings it back', async () => {
+      // Given
+      const user = userEvent.setup();
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Then
+      await waitFor(() =>
+        expect(mockUpdate).toHaveBeenCalledWith(
+          'rf-archived',
+          expect.objectContaining({ archived: false })
+        )
+      );
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    test('then save and run brings it back and runs from it', async () => {
+      // Given
+      const user = userEvent.setup();
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save and run 2026 report' }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockUpdate).toHaveBeenCalledWith(
+        'rf-archived',
+        expect.objectContaining({ archived: false })
+      );
+      expect(mockCreate).not.toHaveBeenCalled();
+      expect(mockRun.mock.calls[0][3]).toBe('rf-archived');
+    });
+  });
+
+  test('given the draft edits a reform that is not archived then saving sends no archived', async () => {
+    // Given
+    const user = userEvent.setup();
+    loadReformIntoDraft(
+      {
+        id: 'rf-saved',
+        countryId: 'us',
+        label: 'Saved',
+        parameters: [
+          {
+            name: 'gov.irs.credits.ctc.amount.base',
+            values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 2500 }],
+          },
+        ],
+        baseline: 'current-law',
+        provenance: { source: 'manual' },
+      },
+      () => ({ breadcrumb: 'CTC', unit: 'currency-USD', baselineValue: 2000 })
+    );
+    renderHeader();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    // Then
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    for (const [, changes] of mockUpdate.mock.calls) {
+      expect(changes).not.toHaveProperty('archived');
+    }
   });
 
   test('given the save fails then no report runs and the error shows', async () => {

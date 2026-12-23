@@ -120,6 +120,30 @@ describe('AssumptionsPanel', () => {
     expect(mockFindMine).toHaveBeenCalledWith('us');
   });
 
+  test('given archived saved assumptions then Load saved leaves them out', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([
+      SHORT_RUN,
+      savedDynamic({
+        id: OTHER_SAVED_DYNAMIC_ROW_ID,
+        label: 'Put away elasticities',
+        archived: true,
+      }),
+    ]);
+    const panel = renderPanel();
+
+    // When
+    const { list } = await openSavedList(panel);
+
+    // Then
+    expect(
+      within(list).getByRole('button', { name: 'Short-run elasticities' })
+    ).toBeInTheDocument();
+    expect(
+      within(list).queryByRole('button', { name: 'Put away elasticities' })
+    ).not.toBeInTheDocument();
+  });
+
   test('given no values set then loading saved assumptions puts their values and name in the draft', async () => {
     // Given
     const panel = renderPanel();

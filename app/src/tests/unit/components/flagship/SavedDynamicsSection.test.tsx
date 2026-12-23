@@ -28,13 +28,11 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 
 const mockFindMine = vi.fn();
 const mockUpdate = vi.fn();
-const mockDelete = vi.fn();
 vi.mock('@/api/savedDynamicStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/savedDynamicStore')>()),
   getSavedDynamicStore: () => ({
     findMine: mockFindMine,
     update: mockUpdate,
-    delete: mockDelete,
   }),
 }));
 
@@ -62,7 +60,6 @@ describe('SavedDynamicsSection', () => {
     await seedV2ModelCatalog();
     mockFindMine.mockReset();
     mockUpdate.mockReset();
-    mockDelete.mockReset();
   });
 
   afterEach(() => {
@@ -209,21 +206,80 @@ describe('SavedDynamicsSection', () => {
     );
   });
 
-  test('given a confirmed delete then the saved dynamic is deleted and the list read again', async () => {
+  test('given Archive then the saved dynamic is archived at once and the list read again', async () => {
     // Given
     const user = userEvent.setup();
     mockFindMine.mockResolvedValue([savedDynamic(), UNNAMED_SAVED_DYNAMIC]);
-    mockDelete.mockResolvedValue(undefined);
+    mockUpdate.mockResolvedValue({ ...UNNAMED_SAVED_DYNAMIC, archived: true });
     renderSection();
     const entry = await entryNamed('Untitled dynamic');
 
     // When
-    await user.click(within(entry).getByRole('button', { name: 'Delete' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete dynamic' }));
+    await user.click(within(entry).getByRole('button', { name: 'Archive' }));
+
+    // Then: nothing asks first, because it can be undone
+    expect(mockUpdate).toHaveBeenCalledWith(OTHER_SAVED_DYNAMIC_ROW_ID, { archived: true });
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+  });
+
+  test('given an archive that fails then the entry says so', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    mockUpdate.mockRejectedValue(new Error('Service unavailable'));
+    renderSection();
+    const entry = await entryNamed('Short-run elasticities');
+
+    // When
+    await user.click(within(entry).getByRole('button', { name: 'Archive' }));
 
     // Then
-    expect(mockDelete).toHaveBeenCalledWith(OTHER_SAVED_DYNAMIC_ROW_ID);
-    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    expect(
+      await within(entry).findByText('Could not archive the dynamic. Try again.')
+    ).toBeInTheDocument();
+  });
+
+  test('given a saved dynamic then it offers no way to delete it', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+
+    // When
+    renderSection();
+
+    // Then
+    const entry = await entryNamed('Short-run elasticities');
+    expect(within(entry).queryByRole('button', { name: /delete/i })).toBeNull();
+  });
+
+  test('given an archived saved dynamic then it is not listed under Dynamics', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic(), { ...UNNAMED_SAVED_DYNAMIC, archived: true }]);
+
+    // When
+    renderSection();
+
+    // Then
+    expect(await entryNamed('Short-run elasticities')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: 'Untitled dynamic' })).toBeNull();
+  });
+
+  test('given only archived saved dynamics then the section is not drawn', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic({ archived: true })]);
+    const queryClient = testQueryClient();
+
+    // When
+    const { container } = renderWithCountry(
+      <QueryClientProvider client={queryClient}>
+        <SavedDynamicsSection query="" />
+      </QueryClientProvider>,
+      'us'
+    );
+
+    // Then
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(container).toBeEmptyDOMElement();
   });
 
   test('given a search then only saved dynamics whose name or dynamic parameters match are listed', async () => {

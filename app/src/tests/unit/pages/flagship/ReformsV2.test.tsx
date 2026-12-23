@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -43,9 +44,10 @@ vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
 }));
 
 const mockFindMine = vi.fn();
+const mockUpdate = vi.fn();
 vi.mock('@/api/reformStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/reformStore')>()),
-  getReformStore: () => ({ findMine: mockFindMine }),
+  getReformStore: () => ({ findMine: mockFindMine, update: mockUpdate }),
 }));
 
 /** The saved reform page's run, in its box: "Run 2026 report", or "Run 2026–2028 report" with a window. */
@@ -57,9 +59,10 @@ vi.mock('@/hooks/useRunFlagshipReport', () => ({
 }));
 
 const mockFindReports = vi.fn();
+const mockUpdateReport = vi.fn();
 vi.mock('@/api/flagshipReportStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/flagshipReportStore')>()),
-  getFlagshipReportStore: () => ({ findMine: mockFindReports }),
+  getFlagshipReportStore: () => ({ findMine: mockFindReports, update: mockUpdateReport }),
 }));
 
 /** The changes of the reform policy (89) a saved report's v1 reform simulation ran. */
@@ -562,5 +565,175 @@ describe('ReformsPage with app v3 on the v2 routes, an API v2 report that uses r
     expect(notice).toHaveTextContent(REMOVED_US_PARAMETER);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockRun).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReformsPage with app v3 on the v2 routes, archiving a reform', () => {
+  /** The reform's two reports, which aren't archived themselves. */
+  const DEDUCTION_REPORTS: FlagshipReportRecord[] = [
+    {
+      id: 'lfr-archive-1',
+      countryId: 'us',
+      apiReportId: '901',
+      title: 'Standard deduction',
+      sourceNote: 'Hand-built',
+      year: '2026',
+      createdAt: '2026-10-13T09:00:00Z',
+      reformId: DEDUCTION_REFORM.id,
+    },
+    {
+      id: 'lfr-archive-2',
+      countryId: 'us',
+      apiReportId: '902',
+      title: 'Standard deduction',
+      sourceNote: 'Hand-built',
+      year: '2027',
+      createdAt: '2026-10-14T09:00:00Z',
+      reformId: DEDUCTION_REFORM.id,
+    },
+  ];
+  const ARCHIVED_DEDUCTION_REFORM: Reform = { ...DEDUCTION_REFORM, archived: true };
+
+  /** The archived reform's row in the opened "Archived" section. */
+  async function archivedRow(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: 'Archived' }));
+    const archived = screen.getByRole('region', { name: 'Archived' });
+    return within(archived).getByRole('listitem', { name: DEDUCTION_REFORM.label! });
+  }
+
+  beforeEach(async () => {
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+    });
+    await seedV2ModelCatalog();
+    mockFindMine.mockResolvedValue([DEDUCTION_REFORM]);
+    mockFindReports.mockResolvedValue(DEDUCTION_REPORTS);
+    mockUpdate.mockReset();
+    mockUpdate.mockImplementation(async (reformId: string, changes: Partial<Reform>) => ({
+      ...DEDUCTION_REFORM,
+      ...changes,
+      id: reformId,
+    }));
+    mockUpdateReport.mockReset();
+    mockRun.mockReset();
+    mockFetchTrackerBills.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test("given Archive on a reform's page then its card leaves the grid, and Archived lists it with its reports, changing no report", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText(DEDUCTION_REFORM.label!));
+
+    // When
+    mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+
+    // Then
+    expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith(DEDUCTION_REFORM.id, { archived: true });
+    expect(mockUpdateReport).not.toHaveBeenCalled();
+    const row = await archivedRow(user);
+    const reports = within(row).getByRole('region', { name: 'Reports that include this reform' });
+    expect(within(reports).getByText('2026 report')).toBeInTheDocument();
+    expect(within(reports).getByText('2027 report')).toBeInTheDocument();
+  });
+
+  test('given Bring back on an archived reform then its card returns to the grid, with its reports', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await archivedRow(user);
+
+    // When
+    mockFindMine.mockResolvedValue([DEDUCTION_REFORM]);
+    await user.click(within(row).getByRole('button', { name: 'Bring back' }));
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledWith(DEDUCTION_REFORM.id, { archived: false });
+    const card = await screen.findByRole('button', { name: /A larger standard deduction/ });
+    expect(card).toHaveTextContent('Last run');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Archived' })).not.toBeInTheDocument()
+    );
+    expect(mockUpdateReport).not.toHaveBeenCalled();
+    await user.click(card);
+    const reports = await screen.findByRole('region', {
+      name: 'Reports that include this reform',
+    });
+    expect(within(reports).getByText('2026 report')).toBeInTheDocument();
+    expect(within(reports).getByText('2027 report')).toBeInTheDocument();
+  });
+
+  test("given an archived reform's page, opened from Archived, then it offers Bring back, which keeps the page open", async () => {
+    // Given
+    mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(within(await archivedRow(user)).getByRole('button', { name: 'Open reform' }));
+    expect(
+      await screen.findByRole('heading', { name: DEDUCTION_REFORM.label! })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archive this reform' })).not.toBeInTheDocument();
+
+    // When
+    mockFindMine.mockResolvedValue([DEDUCTION_REFORM]);
+    await user.click(screen.getByRole('button', { name: 'Bring back this reform' }));
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledWith(DEDUCTION_REFORM.id, { archived: false });
+    expect(await screen.findByRole('button', { name: 'Archive this reform' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: DEDUCTION_REFORM.label! })).toBeInTheDocument();
+  });
+
+  test('given a bring back that fails then the archived reform stays, and its row says so', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
+    mockUpdate.mockRejectedValue(new Error('Service unavailable'));
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await archivedRow(user);
+
+    // When
+    await user.click(within(row).getByRole('button', { name: 'Bring back' }));
+
+    // Then
+    expect(await within(row).findByRole('alert')).toHaveTextContent(
+      'Could not bring the reform back. Try again.'
+    );
+    expect(
+      screen.queryByRole('button', { name: /A larger standard deduction/ })
+    ).not.toBeInTheDocument();
+  });
+
+  test("given a search then the Archived section's reforms follow it", async () => {
+    // Given
+    mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const archived = await archivedRow(user).then(() =>
+      screen.getByRole('region', { name: 'Archived' })
+    );
+
+    // When
+    await user.type(screen.getByRole('textbox', { name: 'Search reforms' }), 'housing');
+
+    // Then
+    expect(
+      within(archived).queryByRole('listitem', { name: DEDUCTION_REFORM.label! })
+    ).not.toBeInTheDocument();
+    expect(within(archived).getByText('Nothing archived matches.')).toBeInTheDocument();
   });
 });

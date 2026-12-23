@@ -12,7 +12,6 @@ import {
   createTestApiContext,
   fetchCall,
   itemResponse,
-  noContentResponse,
   pageResponse,
   policyItem,
 } from '@/tests/fixtures/api/v2UserMocks';
@@ -271,7 +270,7 @@ describe('ApiReformStore', () => {
       (store: ApiReformStore, id: string) =>
         store.update(id, { parameters: mockReformInput.parameters }),
     ],
-    ['deleted', (store: ApiReformStore, id: string) => store.delete(id)],
+    ['archived', (store: ApiReformStore, id: string) => store.update(id, { archived: true })],
   ])(
     'given a reform saved only in this browser, when %s through the API, then it is refused',
     async (_, operate) => {
@@ -390,16 +389,62 @@ describe('ApiReformStore', () => {
     expect(fetchCall(fetchMock).body.country_id).toBe('uk');
   });
 
-  it('given a reform, when deleted, then its row is deleted', async () => {
+  it('given a reform, when archived, then only archived is patched and the reform reads as archived', async () => {
     // Given
-    const { store, fetchMock } = apiReformStore();
-    fetchMock.mockResolvedValue(noContentResponse());
+    const { store, fetchMock, materializePolicy } = apiReformStore();
+    fetchMock.mockResolvedValue(itemResponse({ ...reformRow, archived: true }));
 
     // When
-    await store.delete(ASSOCIATION_IDS.REFORM);
+    const archived = await store.update(ASSOCIATION_IDS.REFORM, { archived: true });
 
     // Then
-    expect(fetchCall(fetchMock).method).toBe('DELETE');
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.path).toBe(`/v2/user-policies/${ASSOCIATION_IDS.REFORM}`);
+    expect(call.body).toEqual({ archived: true });
+    expect(materializePolicy).not.toHaveBeenCalled();
+    expect(archived.archived).toBe(true);
+  });
+
+  it('given an archived reform, when brought back, then archived false is patched and the reform reads as not archived', async () => {
+    // Given
+    const { store, fetchMock } = apiReformStore();
+    fetchMock.mockResolvedValue(itemResponse({ ...reformRow, archived: false }));
+
+    // When
+    const restored = await store.update(ASSOCIATION_IDS.REFORM, { archived: false });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ archived: false });
+    expect(restored.archived).toBeFalsy();
+  });
+
+  it('given archived and not archived rows, when listed, then only the archived one reads as archived', async () => {
+    // Given
+    const { store, fetchMock } = apiReformStore();
+    const archivedRow = policyItem({
+      ...reformRow,
+      id: '88888888-8888-4888-8888-888888888888',
+      archived: true,
+    });
+    fetchMock.mockResolvedValue(pageResponse([{ ...reformRow, archived: false }, archivedRow]));
+
+    // When
+    const reforms = await store.findMine('us');
+
+    // Then
+    const archivedById = Object.fromEntries(
+      reforms.map((reform) => [reform.id, reform.archived === true])
+    );
+    expect(archivedById).toEqual({ [ASSOCIATION_IDS.REFORM]: false, [archivedRow.id]: true });
+  });
+
+  it('given the store, then it offers no way to delete a reform', () => {
+    // Given
+    const { store } = apiReformStore();
+
+    // Then
+    expect('delete' in store).toBe(false);
   });
 });
 
@@ -611,11 +656,26 @@ describe('LocalStorageReformStore', () => {
     expect(materializePolicy).not.toHaveBeenCalled();
   });
 
-  it('given an existing reform, when deleted, then it is no longer retrievable', async () => {
+  it('given an existing reform, when archived and brought back, then it keeps archived each time and its v1 policy stays', async () => {
+    // Given
     const created = await store.create(mockReformInput);
+    materializePolicy.mockClear();
 
-    await store.delete(created.id!);
+    // When
+    await store.update(created.id!, { archived: true });
+    const whileArchived = await store.findById(created.id!);
+    await store.update(created.id!, { archived: false });
+    const broughtBack = await store.findById(created.id!);
 
-    expect(await store.findById(created.id!)).toBeNull();
+    // Then
+    expect(whileArchived?.archived).toBe(true);
+    expect(broughtBack?.archived).toBe(false);
+    expect(broughtBack?.policyId).toBe(String(MATERIALIZED_POLICY_ID));
+    expect(materializePolicy).not.toHaveBeenCalled();
+  });
+
+  it('given the store, then it offers no way to delete a reform', () => {
+    // Then
+    expect('delete' in store).toBe(false);
   });
 });

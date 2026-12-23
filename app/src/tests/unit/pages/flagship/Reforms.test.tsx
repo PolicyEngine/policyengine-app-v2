@@ -41,7 +41,6 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 }));
 
 const mockFindMine = vi.fn();
-const mockDelete = vi.fn();
 const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
 
@@ -51,7 +50,6 @@ vi.mock('@/api/reformStore', async (importOriginal) => {
     ...actual,
     getReformStore: () => ({
       findMine: mockFindMine,
-      delete: mockDelete,
       create: mockCreate,
       update: mockUpdate,
     }),
@@ -951,7 +949,7 @@ describe('ReformsPage', () => {
     ).toBeInTheDocument();
   });
 
-  describe("the saved reform's run box and Delete (audit 43)", () => {
+  describe("the saved reform's run box and Archive (audit 43)", () => {
     test("given a reform with no reports then a box offers its run in the reform's year, nationwide", async () => {
       // Given
       mockFindMine.mockResolvedValue([LATER_REFORM]);
@@ -1007,7 +1005,7 @@ describe('ReformsPage', () => {
       expect(settings).toEqual({ region: 'state/ca', windowYears: 3 });
     });
 
-    test('given a reform\'s page then "Delete this reform" comes last, under the reports, at the left', async () => {
+    test('given a reform\'s page then "Archive this reform" comes last, under the reports, at the left, and nothing offers to delete it', async () => {
       // Given
       mockFindMine.mockResolvedValue([CHAT_REFORM]);
       const user = userEvent.setup();
@@ -1015,133 +1013,64 @@ describe('ReformsPage', () => {
       await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
       // Then
-      const remove = screen.getByRole('button', { name: 'Delete this reform' });
+      const archive = screen.getByRole('button', { name: 'Archive this reform' });
       const reports = screen.getByRole('region', { name: 'Reports that include this reform' });
       expect(
-        reports.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING
+        reports.compareDocumentPosition(archive) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      expect(remove.parentElement).toHaveStyle({ justifyContent: 'flex-start' });
+      expect(archive.parentElement).toHaveStyle({ justifyContent: 'flex-start' });
+      expect(screen.getByText('Its reports move with it. Their links still open.')).toBeVisible();
+      expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
     });
   });
 
-  test('given delete in the reform detail then it asks first and deletes nothing yet', async () => {
-    // Given
-    mockFindMine.mockResolvedValue([CHAT_REFORM]);
-    mockDelete.mockResolvedValue(undefined);
-    const user = userEvent.setup();
-    renderReforms('/us/reforms?filter=yours');
-    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-
-    // When
-    await user.click(screen.getByRole('button', { name: /delete/i }));
-
-    // Then
-    const dialog = screen.getByRole('alertdialog', {
-      name: 'Delete “CTC to $3,600 for children under 6”?',
-    });
-    expect(dialog).toBeInTheDocument();
-    expect(mockDelete).not.toHaveBeenCalled();
-  });
-
-  test('given the delete is confirmed then the store delete is called', async () => {
-    // Given
-    mockFindMine.mockResolvedValue([CHAT_REFORM]);
-    mockDelete.mockResolvedValue(undefined);
-    const user = userEvent.setup();
-    renderReforms('/us/reforms?filter=yours');
-    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await user.click(screen.getByRole('button', { name: /delete/i }));
-
-    // When
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete reform' })
-    );
-
-    // Then
-    expect(mockDelete).toHaveBeenCalledWith('rf-1');
-  });
-
-  test('given the delete is cancelled then the reform stays', async () => {
-    // Given
-    mockFindMine.mockResolvedValue([CHAT_REFORM]);
-    const user = userEvent.setup();
-    renderReforms('/us/reforms?filter=yours');
-    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await user.click(screen.getByRole('button', { name: /delete/i }));
-
-    // When
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' })
-    );
-
-    // Then
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(mockDelete).not.toHaveBeenCalled();
-    expect(
-      screen.getByRole('heading', { name: 'CTC to $3,600 for children under 6' })
-    ).toBeInTheDocument();
-  });
-
-  test('given a reform with reports then the delete prompt says they stay reachable by link', async () => {
-    // Given
-    mockFindMine.mockResolvedValue([CHAT_REFORM]);
-    mockFindReports.mockResolvedValue([
-      {
-        id: 'r-a',
-        countryId: 'us',
-        apiReportId: '901',
-        title: 'CTC',
-        sourceNote: null,
-        provisions: [],
-        year: '2026',
-        createdAt: '2026-10-13T15:00:00Z',
-        reformId: 'rf-1',
-      },
-    ]);
-    const user = userEvent.setup();
-    renderReforms('/us/reforms?filter=yours');
-    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await screen.findByText('2026 report');
-
-    // When
-    await user.click(screen.getByRole('button', { name: /delete/i }));
-
-    // Then
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      'Its 1 report leaves this list; it still opens from its link.'
-    );
-  });
-
-  test('given the delete fails then the detail says so', async () => {
-    // Given
-    mockFindMine.mockResolvedValue([CHAT_REFORM]);
-    mockDelete.mockRejectedValue(new Error('503'));
-    const user = userEvent.setup();
-    renderReforms('/us/reforms?filter=yours');
-    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await user.click(screen.getByRole('button', { name: /delete/i }));
-
-    // When
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete reform' })
-    );
-
-    // Then
-    expect(await screen.findByText(/could not delete/i)).toBeInTheDocument();
-  });
-
-  test('given a failed delete then another reform opens with no error', async () => {
+  test('given Archive in the reform detail then it is archived at once and the grid returns without it', async () => {
     // Given
     mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
-    mockDelete.mockRejectedValue(new Error('503'));
+    mockUpdate.mockResolvedValue({ ...CHAT_REFORM, archived: true });
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await user.click(screen.getByRole('button', { name: /delete/i }));
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete reform' })
+
+    // When
+    mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }, LATER_REFORM]);
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+
+    // Then: nothing asks first, because it can be undone
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(mockUpdate).toHaveBeenCalledWith('rf-1', { archived: true });
+    expect(await screen.findByText('CTC to $1,000 from 2028')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: /CTC to \$3,600 for children under 6/ })
+      ).not.toBeInTheDocument()
     );
-    await screen.findByText(/could not delete/i);
+  });
+
+  test('given the archive fails then the detail says so', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM]);
+    mockUpdate.mockRejectedValue(new Error('503'));
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+
+    // Then
+    expect(await screen.findByText('Could not archive the reform. Try again.')).toBeInTheDocument();
+  });
+
+  test('given a failed archive then another reform opens with no error', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    mockUpdate.mockRejectedValue(new Error('503'));
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await screen.findByText('Could not archive the reform. Try again.');
 
     // When
     await user.click(screen.getByRole('button', { name: /all reforms/i }));
@@ -1149,7 +1078,19 @@ describe('ReformsPage', () => {
 
     // Then
     expect(screen.getByRole('heading', { name: 'CTC to $1,000 from 2028' })).toBeInTheDocument();
-    expect(screen.queryByText(/could not delete/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/could not archive/i)).not.toBeInTheDocument();
+  });
+
+  test('given only archived reforms then the grid says none are saved yet, not that none match', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }]);
+
+    // When
+    renderReforms('/us/reforms?filter=yours');
+
+    // Then
+    expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(screen.queryByText('No reforms match.')).not.toBeInTheDocument();
   });
 
   test('given the back link in a detail then the grid returns', async () => {
