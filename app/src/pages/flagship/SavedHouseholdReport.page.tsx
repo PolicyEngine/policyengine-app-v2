@@ -184,6 +184,12 @@ function succeededHouseholdRead(
  * again. The owner's saved report with no current run starts its first
  * run when opened, and a run that failed is run again by the owner's Try
  * again.
+ * The report's owner can also go on from it: "Edit in Build" beside the
+ * title loads its reform, dynamic, year and household into Build's draft,
+ * and, for a report saved in their account, the "Society-wide report"
+ * section (SocietyWideReportSection) runs a society-wide report with the
+ * same policies, dynamic and year, with this household on its Household
+ * tab. Neither is offered when the two sides use different dynamics.
  * API v2's report link page (`V2ReportLinkPage`) renders it for a link
  * whose report is a household report: see
  * `pages/flagship/householdEntryPoints.ts`.
