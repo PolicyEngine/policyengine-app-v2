@@ -1438,7 +1438,7 @@ describe("POST /api/economy/compare", () => {
         ),
         baseline: Object.fromEntries(
           Array.from({ length: 201 }, (_unused, index) => [
-            `gov.parameter_${299 + index}`,
+            `gov.parameter_${300 + index}`,
             { "2027-01-01.2100-12-31": 2 },
           ]),
         ),
@@ -1729,12 +1729,13 @@ describe("POST /api/economy/compare", () => {
     const response = await responsePromise;
 
     // Then: the catalog and the parameters answered at 39 s and 78 s; the
-    // policy's creation had the 22 s that were left.
+    // policy's creation had the 22 s that were left, and fetchFromServer
+    // answers its timeout.
     expect(answeredWithinTheLimit).toBe(true);
     expect(response.status).toBe(504);
     expect(await response.json()).toEqual({
       status: "error",
-      message: "API v2 did not answer in time.",
+      message: "The Public API did not answer in time.",
       result: null,
     });
     expect(response.headers.get("access-control-allow-origin")).toBe(

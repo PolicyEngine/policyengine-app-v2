@@ -38,7 +38,9 @@ import { websitePublicApi } from "@/lib/publicApi/forwarder";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// A start makes four or more requests to API v2, each of up to 40 s.
+// A start makes four or more requests to API v2, each of up to 40 s, and
+// all of them within ECONOMY_COMPARISON_TIME_LIMIT_MILLISECONDS (100 s), so
+// the route answers before Vercel stops it.
 export const maxDuration = 120;
 
 export function OPTIONS(request: Request): Response {

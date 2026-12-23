@@ -61,7 +61,7 @@ const { parameters } = await policyengine.getParameters("us", [
 const metadata = await policyengine.getMetadata("uk");
 ```
 
-A comparison's `reform`, and its optional `baseline`, map each parameter to its values, each keyed by a start and an end date joined by a dot, as `calculateHousehold`'s `policy` does. Leave `baseline` out to compare with current law. `reform` must change at least one parameter. A value may be any JSON value; an infinite one is the text `"Infinity"` or `"-Infinity"`, since JSON has no infinite number. A parameter that only a dynamic sets, such as a labour supply elasticity, is refused. `region` is API v2's code for the region: `"us"` or `"uk"` for the whole country, or a part of it such as `"state/mo"`. `year` is a four-digit year.
+A comparison's `reform`, and its optional `baseline`, map each parameter to its values, each keyed by a start and an end date joined by a dot, as `calculateHousehold`'s `policy` does. Leave `baseline` out to compare with current law. `reform` must change at least one parameter. A value may be any JSON value; an infinite one is the text `"Infinity"` or `"-Infinity"`, since JSON has no infinite number. A parameter that only a dynamic sets, such as a labour supply elasticity, is refused. A comparison may name up to 500 parameters, in its reform and baseline together, and each name up to 512 characters. `region` is API v2's code for the region: `"us"` or `"uk"` for the whole country, or a part of it such as `"state/mo"`. `year` is a four-digit year.
 
 ## Operations
 
@@ -108,7 +108,7 @@ Every method takes a `signal` to cancel the request (or the polling).
 
 `compareEconomy` starts the comparison with one `POST /api/economy/compare`, whose answer, HTTP 201, names the comparison's report and run: `{report, run}`. It then reads `GET /api/economy/compare?country=&report=&run=` every 5 seconds by default, and gives up 30 minutes after the call with `EconomyComparisonTimeoutError`. No wait runs past that deadline: the last one is shortened so that polling reads once more at the deadline.
 
-The start is sent once and never again, because it can create records. Any answer to it but 201 with both IDs throws at once, a 429 or a gateway failure included. Asking again for the same comparison calculates nothing new: it gives the same report and run, unless that run failed.
+The start is sent once and never again, because it can create records. Any answer to it but 201 with both IDs throws at once, a 429 or a gateway failure included. The dashboard API answers a start within about 110 seconds, or with 504. Asking again for the same comparison gives the same report. API v2 names the run: an existing run of the same comparison where its simulation service finds one, and otherwise a new run, as after a run that failed.
 
 While reading:
 

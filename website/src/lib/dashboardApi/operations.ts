@@ -198,8 +198,16 @@ export interface EconomyComparisonRead {
   readonly run: string;
 }
 
-const UUID_PATTERN =
+/** An ID of API v2's, such as a report's or a run's. */
+export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The longest parameter name API v2's catalog looks up. */
+const MAXIMUM_PARAMETER_NAME_LENGTH = 512;
+/**
+ * The most parameters a comparison's reform and baseline name together:
+ * five reads of API v2's catalog, so that a start fits in its time.
+ */
+export const MAXIMUM_PARAMETERS_PER_COMPARISON = 500;
 const PERIOD_PATTERN =
   /^([0-9]{4}-[0-9]{2}-[0-9]{2})\.([0-9]{4}-[0-9]{2}-[0-9]{2})$/;
 
@@ -246,6 +254,12 @@ function parameterValuesProblem(
     return `${fieldName} must be a JSON object mapping each parameter to its values.`;
   }
   for (const [parameterName, valuesByPeriod] of Object.entries(value)) {
+    if (parameterName.length === 0) {
+      return `${fieldName} names a parameter with no name.`;
+    }
+    if (parameterName.length > MAXIMUM_PARAMETER_NAME_LENGTH) {
+      return `${fieldName} names a parameter whose name is longer than ${MAXIMUM_PARAMETER_NAME_LENGTH} characters: "${parameterName.slice(0, 60)}…".`;
+    }
     if (
       !isJsonObject(valuesByPeriod) ||
       Object.keys(valuesByPeriod).length === 0
@@ -314,6 +328,15 @@ export function comparisonStart(
   const baselineProblem = parameterValuesProblem("baseline", baseline);
   if (baselineProblem !== null) {
     return refused(baselineProblem);
+  }
+  const parameterCount = new Set([
+    ...Object.keys(body.reform as object),
+    ...Object.keys(baseline as object),
+  ]).size;
+  if (parameterCount > MAXIMUM_PARAMETERS_PER_COMPARISON) {
+    return refused(
+      `A comparison can name at most ${MAXIMUM_PARAMETERS_PER_COMPARISON} parameters, in its reform and baseline together; this one names ${parameterCount}.`,
+    );
   }
   return {
     ok: true,

@@ -23,27 +23,42 @@ import {
   type PublicApiRequest,
 } from "@policyengine/public-api-forwarding";
 
-import type {
-  EconomyComparisonRead,
-  EconomyComparisonStart,
-  PolicyParameterValues,
+import {
+  UUID_PATTERN,
+  type EconomyComparisonRead,
+  type EconomyComparisonStart,
+  type PolicyParameterValues,
 } from "@/lib/dashboardApi/operations";
-import { refusedApiV2Answer } from "@/lib/dashboardApi/refusedApiV2Answer";
+import {
+  refusedApiV2Answer,
+  unmarkedJsonAnswer,
+} from "@/lib/dashboardApi/refusedApiV2Answer";
 
 import { answerIdsOf } from "./apiV2AnswerIds";
 
 /** How long each request to API v2 may take, all of it. */
 export const ECONOMY_COMPARISON_REQUEST_TIMEOUT_MILLISECONDS = 40_000;
+/**
+ * How long all of a start's or a read's requests to API v2 may take
+ * together. A request's own limit ends no later, and fetchFromServer may
+ * first wait up to 10 s for the server credential, so the route answers
+ * within 110 s, inside its 120 s.
+ */
+export const ECONOMY_COMPARISON_TIME_LIMIT_MILLISECONDS = 100_000;
+/** A request to API v2 is sent only when at least this much time is left. */
+export const SHORTEST_REQUEST_MILLISECONDS = 10_000;
 /** The most parameters that one read of /v2/model-catalog/parameters names. */
 export const PARAMETER_NAMES_PER_CATALOG_READ = 100;
-
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface EconomyComparisonOptions {
   /** The website's connection to API v1, whose /v2/ routes are API v2. */
   readonly forwarder: Pick<PublicApiForwarder, "fetchFromServer">;
-  /** The browser's request: the comparison's requests stop when it aborts. */
+  /**
+   * The browser's request. When its signal aborts, no further request is
+   * sent. On Vercel it aborts only in functions with supportsCancellation,
+   * which website/vercel.json sets for the household routes alone, so
+   * there a start runs to its end after the browser has gone.
+   */
   readonly incomingRequest: Request;
   /** The dashboard the request came from, which every request names. */
   readonly dashboardName?: string;
@@ -135,27 +150,44 @@ function jsonAnswer(
   body: unknown,
   responseHeaders: HeadersInit | undefined,
 ): Response {
-  const headers = new Headers(responseHeaders);
-  headers.set("Content-Type", "application/json");
-  headers.set("Cache-Control", "no-store");
-  return new Response(JSON.stringify(body), { status: statusCode, headers });
+  return unmarkedJsonAnswer(
+    statusCode,
+    JSON.stringify(body),
+    new Headers(responseHeaders),
+  );
 }
 
 /**
- * The requests of one start or read of a comparison, which all stop when
- * the browser's request aborts, and the answers the route gives for them.
+ * The requests of one start or read of a comparison, which share
+ * ECONOMY_COMPARISON_TIME_LIMIT_MILLISECONDS from when this is called, and
+ * the answers the route gives for them. `outOfTimeMessage` is the answer's
+ * message when too little of that time is left to send a request.
  */
 function comparisonRequests(
   options: EconomyComparisonOptions,
   requestDescription: string,
+  outOfTimeMessage: string,
 ) {
   const logger = options.logger ?? console;
   const signal = options.incomingRequest.signal;
+  const deadline = Date.now() + ECONOMY_COMPARISON_TIME_LIMIT_MILLISECONDS;
 
   async function send(request: PublicApiRequest): Promise<ApiV2Answer> {
+    signal.throwIfAborted();
+    const requestName = `${request.method} ${request.path}`;
+    const millisecondsLeft = deadline - Date.now();
+    if (millisecondsLeft < SHORTEST_REQUEST_MILLISECONDS) {
+      logger.error(
+        `${requestName} for ${requestDescription} was not sent: ${millisecondsLeft} ms of its time were left.`,
+      );
+      throw new PublicApiUnavailableError(outOfTimeMessage, 504, "timed_out");
+    }
     const response = await options.forwarder.fetchFromServer(request, {
       signal,
-      timeoutMilliseconds: ECONOMY_COMPARISON_REQUEST_TIMEOUT_MILLISECONDS,
+      timeoutMilliseconds: Math.min(
+        ECONOMY_COMPARISON_REQUEST_TIMEOUT_MILLISECONDS,
+        millisecondsLeft,
+      ),
       dashboardName: options.dashboardName,
     });
     let text: string;
@@ -165,19 +197,26 @@ function comparisonRequests(
       if (signal.aborted) {
         throw signal.reason;
       }
-      // The request's time ran out while its answer arrived, or the answer
-      // was lost after the request arrived.
-      throw error instanceof DOMException && error.name === "TimeoutError"
-        ? new PublicApiUnavailableError(
-            "API v2 did not answer in time.",
-            504,
-            "timed_out",
-          )
-        : new PublicApiUnavailableError(
-            "API v2's answer was lost before it could be read.",
-            502,
-            "answer_lost",
-          );
+      // fetchFromServer has already given the answer's headers, so it logs
+      // neither of these.
+      if (error instanceof DOMException && error.name === "TimeoutError") {
+        logger.error(
+          `API v2's answer to ${requestName} for ${requestDescription} did not arrive in time.`,
+        );
+        throw new PublicApiUnavailableError(
+          "API v2 did not answer in time.",
+          504,
+          "timed_out",
+        );
+      }
+      logger.error(
+        `API v2's answer to ${requestName} for ${requestDescription} was lost before it could be read.`,
+      );
+      throw new PublicApiUnavailableError(
+        "API v2's answer was lost before it could be read.",
+        502,
+        "answer_lost",
+      );
     }
     let body: unknown = null;
     try {
@@ -273,12 +312,7 @@ function comparisonRequests(
       );
     }
     if (error instanceof PublicApiUnavailableError) {
-      // fetchFromServer logs every other reason itself.
-      if (error.reason === "answer_lost") {
-        logger.error(
-          `API v2's answer for ${requestDescription} was lost: ${error.message}`,
-        );
-      }
+      // Already logged: by fetchFromServer, or by send for those it throws.
       return errorResponse(
         error.statusCode,
         error.message,
@@ -320,6 +354,7 @@ export async function startEconomyComparison(
   const requests = comparisonRequests(
     options,
     "the start of an economy comparison",
+    "The economy comparison could not be started in time.",
   );
   const country = comparison.country;
   try {
@@ -501,6 +536,7 @@ export async function readEconomyComparison(
   const requests = comparisonRequests(
     options,
     "a read of an economy comparison",
+    "The economy comparison could not be read in time.",
   );
   try {
     const read = await requests.sendForItem({
