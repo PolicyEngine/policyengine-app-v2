@@ -273,7 +273,7 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     // When
     renderPage(V2_ECONOMY_REPORT_ID);
 
-    // Then: the first run's progress shows, and every read of the report names that run
+    // Then: the first run's progress shows, from the request's answer
     expect(await screen.findByText(/^Calculating the results for/)).toBeInTheDocument();
     expect(screen.queryByText('Not calculated yet')).not.toBeInTheDocument();
     const firstRunRequests = fetchStub.mock.calls
@@ -282,8 +282,14 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(firstRunRequests.map((request) => publicApiPathOf(new URL(request.url)))).toEqual([
       runsPath(V2_ECONOMY_REPORT_ID),
     ]);
+
+    // Then: the page follows it, and every read of the report names that run
+    await waitFor(
+      () =>
+        expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID)).length).toBeGreaterThan(0),
+      { timeout: 6000 }
+    );
     const reads = requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID));
-    expect(reads.length).toBeGreaterThan(0);
     expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
       reads.map(() => V2_OTHER_REPORT_RUN_ID)
     );

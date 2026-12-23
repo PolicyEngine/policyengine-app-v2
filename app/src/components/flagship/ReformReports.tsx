@@ -159,7 +159,9 @@ export function LatestReportBadge({
 }) {
   const standing = useReportStanding(countryId, report);
   // A v2 report with no run (one migrated from v1) has no result to report.
-  // Opening it starts no run either.
+  // Opening it starts its first run, but the card shows no badge until the
+  // owner's page saves a run as the saved report's current one, whatever
+  // runs other readers have started.
   if (!standing.known || standing.status === 'not_run') {
     return null;
   }

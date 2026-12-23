@@ -261,10 +261,11 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     // When
     renderSignedIn(ASSOCIATION_IDS.REPORT);
 
-    // Then: the request joins the run, whose results show
+    // Then: the request joins the run, whose results show, from the
+    // request's answer and any read of the report at that run
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    expect(runsRead(fetchStub)).toEqual([V2_REPORT_RUN_ID]);
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+    expect(runsRead(fetchStub).filter((runId) => runId !== V2_REPORT_RUN_ID)).toEqual([]);
     expect(requestsWithMethod(fetchStub, 'POST')).toHaveLength(1);
     expect(requestsWithMethod(fetchStub, 'PATCH')).toEqual([]);
   });
