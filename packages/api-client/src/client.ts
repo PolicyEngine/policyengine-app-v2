@@ -7,11 +7,16 @@ import {
   PolicyEngineApiError,
 } from "./errors.js";
 import type {
+  CatalogDynamicParameters,
+  CatalogParameterChild,
+  CatalogParameters,
+  CatalogVariables,
   Country,
   DashboardApiAnswer,
   EconomyComparisonPollOptions,
   EconomyComparisonRequest,
   HouseholdCalculationRequest,
+  ParameterSearchFile,
   PolicyCreationRequest,
   RequestOptions,
 } from "./types.js";
@@ -39,6 +44,11 @@ const SHORTEST_RATE_LIMIT_WAIT_MILLISECONDS = 1_000;
 const GATEWAY_FAILURE_STATUSES = new Set([502, 503, 504]);
 /** How many gateway failures polling retries after the last answer. */
 const MAXIMUM_GATEWAY_RETRIES_SINCE_LAST_ANSWER = 3;
+
+/** The most children that API v2 gives in one answer. */
+const PARAMETER_CHILDREN_PAGE_SIZE = 500;
+/** The format of the parameter search file that ParameterSearchFile describes. */
+const SUPPORTED_SEARCH_FILE_FORMAT = 2;
 
 export interface PolicyEngineApiClientOptions {
   /**
@@ -81,6 +91,49 @@ export interface PolicyEngineApiClient {
     country: Country,
     options?: RequestOptions,
   ): Promise<Result>;
+  /** Reads every variable of a country's model. */
+  getVariables(
+    country: Country,
+    options?: RequestOptions,
+  ): Promise<CatalogVariables>;
+  /**
+   * Reads what is directly in one folder of policy parameters, such as
+   * "gov.irs.credits": its folders and its parameters, without values. ""
+   * is the top level. A folder of more than 500 takes several requests. It
+   * throws when they answer for two versions of the model, which happens
+   * only within an hour of an update, while older answers are still kept.
+   */
+  getParameterChildren(
+    country: Country,
+    parentPath: string,
+    options?: RequestOptions,
+  ): Promise<CatalogParameterChild[]>;
+  /**
+   * Reads the named policy parameters, 1 to 100 of them, with their values
+   * under current law.
+   */
+  getParameters(
+    country: Country,
+    names: readonly string[],
+    options?: RequestOptions,
+  ): Promise<CatalogParameters>;
+  /**
+   * Reads every dynamic parameter, such as a labour supply elasticity, with
+   * its values. The other parameter reads leave these out.
+   */
+  getDynamicParameters(
+    country: Country,
+    options?: RequestOptions,
+  ): Promise<CatalogDynamicParameters>;
+  /**
+   * Reads the list of the parameters under "gov", for a search: each one's
+   * name and label, and the unit and description of those that app v3 lets a
+   * reform change. It is large: about 24 MB for the US, 1 MB compressed.
+   */
+  getParameterSearchFile(
+    country: Country,
+    options?: RequestOptions,
+  ): Promise<ParameterSearchFile>;
 }
 
 function retryAfterSeconds(response: Response): number | null {
@@ -215,6 +268,87 @@ export function createPolicyEngineApiClient(
       throw refusal(answer.response, answer.body);
     }
     return (answer.body as DashboardApiAnswer<Result>).result as Result;
+  }
+
+  /** The address of one of API v2's catalog reads, on the dashboard API. */
+  function catalogPath(
+    read: string,
+    queryParameters: readonly (readonly [name: string, value: string])[],
+  ): string {
+    const query = new URLSearchParams(
+      queryParameters.map(([name, value]) => [name, value]),
+    );
+    return `/api/metadata/v2/${read}?${query.toString()}`;
+  }
+
+  async function getParameterChildren(
+    country: Country,
+    parentPath: string,
+    options: RequestOptions = {},
+  ): Promise<CatalogParameterChild[]> {
+    const children: CatalogParameterChild[] = [];
+    let firstPageVersion: string | null = null;
+    for (;;) {
+      const page = await okResult<{
+        readonly policyengine_version: string;
+        readonly items: readonly CatalogParameterChild[];
+        readonly has_more: boolean;
+      } | null>(
+        "GET",
+        catalogPath("parameters/children", [
+          ["country_id", country],
+          ["parent_path", parentPath],
+          ["offset", String(children.length)],
+          ["limit", String(PARAMETER_CHILDREN_PAGE_SIZE)],
+        ]),
+        undefined,
+        options.signal,
+      );
+      if (!page || !Array.isArray(page.items)) {
+        throw new PolicyEngineApiError(
+          "The dashboard API sent a page of this folder without its children.",
+          200,
+        );
+      }
+      // Each page is kept for an hour by itself, so after an update one can
+      // be older than another. Joined, they could lose or repeat a child.
+      firstPageVersion ??= page.policyengine_version;
+      if (page.policyengine_version !== firstPageVersion) {
+        throw new PolicyEngineApiError(
+          `The dashboard API sent parts of this folder from two versions of PolicyEngine, ${firstPageVersion} and ${page.policyengine_version}. Try again in an hour.`,
+          200,
+        );
+      }
+      children.push(...page.items);
+      // An empty page would ask for the same offset again, without end.
+      if (!page.has_more || page.items.length === 0) {
+        return children;
+      }
+    }
+  }
+
+  async function getParameterSearchFile(
+    country: Country,
+    options: RequestOptions = {},
+  ): Promise<ParameterSearchFile> {
+    const answer = await send(
+      "GET",
+      catalogPath("parameters/search-file", [["country_id", country]]),
+      undefined,
+      options.signal,
+    );
+    // The answer is the file itself, with no status or result around it.
+    const format = (answer.body as { format?: unknown } | null)?.format;
+    if (!answer.response.ok || typeof format !== "number") {
+      throw refusal(answer.response, answer.body);
+    }
+    if (format !== SUPPORTED_SEARCH_FILE_FORMAT) {
+      throw new PolicyEngineApiError(
+        `The dashboard API sent search file format ${format}; this client reads format ${SUPPORTED_SEARCH_FILE_FORMAT}.`,
+        answer.response.status,
+      );
+    }
+    return answer.body as ParameterSearchFile;
   }
 
   function economyComparisonPath(request: EconomyComparisonRequest): string {
@@ -428,5 +562,38 @@ export function createPolicyEngineApiClient(
         undefined,
         options.signal,
       ),
+
+    getVariables: (country, options = {}) =>
+      okResult<CatalogVariables>(
+        "GET",
+        catalogPath("model-catalog/variables", [["country_id", country]]),
+        undefined,
+        options.signal,
+      ),
+
+    getParameterChildren,
+
+    getParameters: (country, names, options = {}) =>
+      okResult<CatalogParameters>(
+        "GET",
+        catalogPath("model-catalog/parameters", [
+          ["country_id", country],
+          ...names.map((name) => ["name", name] as const),
+        ]),
+        undefined,
+        options.signal,
+      ),
+
+    getDynamicParameters: (country, options = {}) =>
+      okResult<CatalogDynamicParameters>(
+        "GET",
+        catalogPath("model-catalog/dynamic-parameters", [
+          ["country_id", country],
+        ]),
+        undefined,
+        options.signal,
+      ),
+
+    getParameterSearchFile,
   };
 }

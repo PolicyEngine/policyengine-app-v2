@@ -47,7 +47,16 @@ const impact = await policyengine.compareEconomy(
   { onProgress: (answer) => console.log(answer.status) },
 );
 
-// A country's variables and parameters.
+// What is in one folder of parameters, then one parameter's values.
+const credits = await policyengine.getParameterChildren(
+  "us",
+  "gov.irs.credits",
+);
+const { parameters } = await policyengine.getParameters("us", [
+  "gov.irs.credits.ctc.amount.base[0].amount",
+]);
+
+// All of a country's variables and parameters, in one large answer.
 const metadata = await policyengine.getMetadata("uk");
 ```
 
@@ -62,10 +71,29 @@ const metadata = await policyengine.getMetadata("uk");
 | `getEconomyComparison({country, policy, baseline, region, year})` | `GET /api/economy/compare` | One answer: `{status: "computing" \| "ok" \| "error", result, …}` |
 | `compareEconomy(request, {intervalMilliseconds?, timeoutMilliseconds?, onProgress?, signal?})` | the same, polled | The comparison's `result` |
 | `getMetadata(country)` | `GET /api/metadata/{country}` | The country's metadata (`result`) |
+| `getVariables(country)` | `GET /api/metadata/v2/model-catalog/variables` | Every variable (`result`, a `CatalogVariables`) |
+| `getParameterChildren(country, parentPath)` | `GET /api/metadata/v2/parameters/children`, once for each 500 children | What is directly in one folder: a list of `CatalogParameterChild` |
+| `getParameters(country, names)` | `GET /api/metadata/v2/model-catalog/parameters` | The named parameters with their values, and the names it has no parameter for (`result`, a `CatalogParameters`) |
+| `getDynamicParameters(country)` | `GET /api/metadata/v2/model-catalog/dynamic-parameters` | Every dynamic parameter with its values (`result`, a `CatalogDynamicParameters`) |
+| `getParameterSearchFile(country)` | `GET /api/metadata/v2/parameters/search-file` | The file itself, a `ParameterSearchFile` |
 
-`country` is `"us"` or `"uk"`.
+`country` is `"us"` or `"uk"`. Every method's last argument is its options, such as `{signal}`.
 
-Each method that resolves with a result takes the result's type, for example `calculateHousehold<MyHousehold>(…)` or `compareEconomy<MyImpact>(…)`. The type is not checked at run time. Without one, the result is `unknown`.
+`calculateHousehold`, `getEconomyComparison`, `compareEconomy` and `getMetadata` take the result's type, for example `calculateHousehold<MyHousehold>(…)` or `compareEconomy<MyImpact>(…)`. The type is not checked at run time. Without one, the result is `unknown`. The last five methods have types of their own, which this package exports.
+
+## Variables and parameters
+
+The last five methods each read one part of a country's model. The dashboard API passes API v2's answer on as it is, for the version of PolicyEngine that API v1 runs, and browsers keep each answer for an hour. Load a part only when the page shows it:
+
+- **Parameters: one folder at a time.** `getParameterChildren(country, "gov")` gives the folders and parameters directly in `gov`, without values. Read the next folder when a visitor opens it. A child's `type` is `"node"` for a folder and `"parameter"` for a parameter. A bracket schedule is a folder whose children are its brackets. A folder's `child_count` is how many items are directly in it, and its `logical_parameter_count` how many logical parameters it holds, as the model explorer's folder cards count them. A bracket schedule, or a parameter broken down by household size or by region, is one logical parameter. A folder counts those whose path is the folder itself or below it, and a folder that holds only parts of one logical parameter above it, such as one region of a breakdown, counts 1.
+- **Values: only for the parameters shown.** `getParameters(country, names)` takes 1 to 100 names, such as `gov.irs.credits.ctc.amount.base[0].amount`. With none or more than 100 it throws, so split a longer list. A name that the model no longer has comes back in `missing_names`.
+- **Search: only once a visitor searches.** `getParameterSearchFile(country)` lists the parameters under `gov`, without values. `parameters` holds the name, label, unit and description of each parameter that app v3 lets a reform change (one whose `economy` or `household` is true, apart from those under `gov.abolitions` and those whose name contains `taxsim` or `pycache`), `other_parameters` the name and label of the rest, and `nodes` the path and label of each folder that has a label. Most folders have none, so `nodes` isn't a list of every folder: take a folder's path from its parameters' names. For the US it is about 1 MB compressed and 24 MB unpacked, so don't load it with the page.
+- **Dynamic parameters** are settings of the simulation itself, such as labour supply elasticities, rather than of a policy. `getDynamicParameters(country)` gives them all. The other parameter reads leave them out, so `getParameters` gives a dynamic parameter's name back in `missing_names`.
+- **Variables:** `getVariables(country)` gives them all. For the US that is about 0.6 MB compressed.
+
+For up to an hour after API v1 moves to a newer version of PolicyEngine, some answers can still be of the older one. Every result has its `policyengine_version`, except the list from `getParameterChildren`, which is always of one version: if a large folder's requests answer for two, it throws, and works again within the hour.
+
+Don't use `getMetadata` for these: it loads every variable and parameter with every value, about 10 MB compressed for the US.
 
 ## Options
 
@@ -109,7 +137,9 @@ www.policyengine.org's firewall limits the requests from each IP address, counte
 | --- | --- |
 | `calculateHousehold` | 30 |
 | `getEconomyComparison`, and each read `compareEconomy` makes | 120 |
-| `createPolicy` and `getMetadata`, together | 300 |
+| `createPolicy`, `getMetadata` and the five catalog functions, together | 300 |
+
+The five catalog functions are `getVariables`, `getParameterChildren`, `getParameters`, `getDynamicParameters` and `getParameterSearchFile`. `getParameterChildren` makes one request for each 500 children of the folder.
 
 Everyone behind one address, such as an office network, shares these limits. Each Vercel region counts separately.
 

@@ -79,6 +79,20 @@ describe('formatValue', () => {
   ])('given %s with unit %s then renders %s', (value, unit, expected) => {
     expect(formatValue(value, unit as string | null)).toBe(expected);
   });
+
+  it.each([
+    [20210401, 'uk', '1 April 2021'],
+    [20210401, 'us', 'April 1, 2021'],
+    ['20210401', 'uk', '1 April 2021'],
+    [20210401, undefined, '2021-04-01'],
+  ])('given the date %s in country %s then renders %s', (value, countryId, expected) => {
+    expect(formatValue(value, 'date', countryId)).toBe(expected);
+  });
+
+  it('given a date unit with a value that is no date then renders the value as it is', () => {
+    expect(formatValue(20211399, 'date', 'uk')).toBe('20211399');
+    expect(formatValue(2021, 'date', 'uk')).toBe('2021');
+  });
 });
 
 describe('currencySymbolForUnit', () => {

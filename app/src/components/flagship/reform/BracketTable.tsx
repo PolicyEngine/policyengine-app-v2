@@ -1,4 +1,5 @@
 import { colors, spacing, typography } from '@/designTokens';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
 import { BracketLayout, ParameterGroupMember } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -46,7 +47,12 @@ const sameValue = (a: any, b: any) =>
     ? Math.abs(a - b) < 1e-9
     : sameParameterValue(a, b);
 
-function columnHeading(field: string, unit: string | null | undefined, path?: string): string {
+/** A field's name, as the schedule's column heading says it: "Threshold (age)", "Amount", "Rate". */
+export function bracketColumnHeading(
+  field: string,
+  unit: string | null | undefined,
+  path?: string
+): string {
   if (field === 'threshold') {
     const counts = thresholdUnit(unit, path);
     return counts ? `Threshold (${counts})` : 'Threshold';
@@ -55,6 +61,20 @@ function columnHeading(field: string, unit: string | null | undefined, path?: st
     return 'Rate';
   }
   return field.charAt(0).toUpperCase() + field.slice(1).replace(/_/g, ' ');
+}
+
+/**
+ * A bracket's name: its own, where the model gives one ("Basic rate"),
+ * else its number. Given the schedule's name, a name that only repeats
+ * it ("Child Tax Credit amount (tier 1 amount)") reads as the number too.
+ * Not its range: whether a bracket starts at its threshold or just above
+ * it depends on how each formula reads the schedule, which the parameter
+ * doesn't say.
+ */
+export function bracketRowName(row: BracketLayout['rows'][number], scheduleName?: string): string {
+  const ownName =
+    row.name && !(scheduleName && row.name.startsWith(scheduleName)) ? row.name : null;
+  return ownName ?? `Bracket ${row.index + 1}`;
 }
 
 /**
@@ -75,6 +95,8 @@ export default function BracketTable({
 }: BracketTableProps) {
   // The reform's words, or the model assumptions': the editor around it says which.
   const words = useDraftListWords();
+  // Dates in current law's text, as the page's country writes them.
+  const countryId = useCurrentCountry();
   const pathOf = (field: string) => brackets.rows.find((row) => row.cells[field])?.cells[field];
   const unitOf = (field: string) => {
     const path = pathOf(field);
@@ -109,7 +131,7 @@ export default function BracketTable({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {columnHeading(field, unitOf(field), pathOf(field))}
+                {bracketColumnHeading(field, unitOf(field), pathOf(field))}
               </th>
             ))}
           </tr>
@@ -128,7 +150,7 @@ export default function BracketTable({
                   whiteSpace: 'nowrap',
                 }}
               >
-                {row.name ?? `Bracket ${row.index + 1}`}
+                {bracketRowName(row)}
               </th>
               {brackets.fields.map((field) => {
                 const path = row.cells[field];
@@ -143,7 +165,7 @@ export default function BracketTable({
                 const value = valueAt(path);
                 const baseline = baselineAt(path);
                 const changed = !sameValue(value, baseline);
-                const baselineText = formatCurrentLaw(baseline, param.unit ?? null);
+                const baselineText = formatCurrentLaw(baseline, param.unit ?? null, countryId);
                 return (
                   <td
                     key={field}
