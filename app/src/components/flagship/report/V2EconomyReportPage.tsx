@@ -533,15 +533,18 @@ export default function V2EconomyReportPage({
     readYears,
     setShownRuns,
     canRerun: mayRerun,
-    // The owner's saved report; for anyone else, the link of a report with
-    // no run, whose first run the page keeps under it.
+    // The owner's saved report; otherwise (anyone else's page, or the
+    // owner's before their record is read), the link of a report with no
+    // run, whose first run the page keeps under it.
     sessionKey: ownRecord?.id ?? (runId ? undefined : link),
     // A report with no current run starts its first run on any reader's
     // page, or joins one under way, shown as soon as API v2 names it while
-    // the page shows no other. It waits until the page knows whether the
-    // reader owns the saved report, as only the owner's page saves that
-    // run as the saved report's current one (onSwitched).
-    startFirstRun: !runId && !shownRuns[reportId] && !recordQuery.isLoading && !ownerUnknown,
+    // the page shows no other. It waits until the look-up of the reader's
+    // own saved report has answered (`isPending`, which a look-up whose
+    // retry waits for the tab's focus or the network still is), as only
+    // the owner's page saves that run as the saved report's current one
+    // (onSwitched).
+    startFirstRun: !runId && !shownRuns[reportId] && !recordQuery.isPending && !ownerUnknown,
     // Out of date, it runs again by itself once API v2 has checked that
     // its policies run on the current model (Anthony's decisions of
     // 2026-12-03); while that can't be known, its owner can still re-run it.
@@ -729,7 +732,8 @@ export default function V2EconomyReportPage({
           <ReportLoadError notFound={false} onRetry={() => void recordQuery.refetch()} />
         );
       }
-      if (recordQuery.isLoading) {
+      // Until the look-up has answered, as the first run waits for it.
+      if (recordQuery.isPending) {
         return layout(
           <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
             <RunLoading label="Loading report" />

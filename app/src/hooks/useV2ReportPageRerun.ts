@@ -70,9 +70,10 @@ export interface UseV2ReportPageRerunInput {
   /**
    * The owner's saved report (its record's ID), which this session keeps
    * the page's re-run under: two saved reports of one report each have
-   * their own. For a reader who isn't the owner, the page's link while
-   * the report has no run, so the first run their page starts is kept
-   * under it; otherwise none, and their page keeps and takes up no re-run.
+   * their own. Otherwise (a reader who isn't the owner, or the owner's
+   * page before their saved report is read), the page's link while the
+   * report has no run, so the first run the page starts is kept under it;
+   * else none, and the page keeps and takes up no re-run.
    */
   sessionKey: string | undefined;
   /**
