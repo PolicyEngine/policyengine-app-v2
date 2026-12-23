@@ -71,7 +71,7 @@ describe('FlagshipTopBar with another Tools menu', () => {
       // And a phone's menu likewise
       unmount();
       renderTopBar(countryId);
-      expect(linkRows(await openPhoneMenu(), 3)).toEqual(moreRows);
+      expect(linkRows(await openPhoneMenu(), 4)).toEqual(moreRows);
     }
   );
 
@@ -93,6 +93,7 @@ describe('FlagshipTopBar with another Tools menu', () => {
       expect(menuRows(await openPhoneMenu())).toEqual([
         'Build',
         'Reforms',
+        'Households',
         '—',
         'Research',
         ...OTHER_LINK_ROWS,

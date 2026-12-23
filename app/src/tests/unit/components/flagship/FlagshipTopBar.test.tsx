@@ -100,6 +100,23 @@ describe('FlagshipTopBar', () => {
     expect(screen.getByRole('button', { name: 'Reforms' })).toHaveAttribute('aria-current', 'page');
   });
 
+  test('given Households is clicked then it opens the saved households page, marked current at once', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderTopBar();
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+
+    // When
+    await user.click(within(primary).getByRole('button', { name: 'Households' }));
+
+    // Then
+    expect(mockNavigate).toHaveBeenCalledWith('/us/households');
+    expect(within(primary).getByRole('button', { name: 'Households' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+
   test('given the brand is clicked then it navigates to the Build landing', async () => {
     const user = userEvent.setup();
     renderTopBar();
@@ -347,8 +364,8 @@ describe('FlagshipTopBar', () => {
         const phoneMenu = await openPhoneMenu();
 
         // Then
-        expect(menuRows(phoneMenu).slice(0, 3)).toEqual(['Build', 'Reforms', '—']);
-        expect(linkRows(phoneMenu, 3)).toEqual(moreRows);
+        expect(menuRows(phoneMenu).slice(0, 4)).toEqual(['Build', 'Reforms', 'Households', '—']);
+        expect(linkRows(phoneMenu, 4)).toEqual(moreRows);
       }
     );
 

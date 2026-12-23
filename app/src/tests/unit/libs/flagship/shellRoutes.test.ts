@@ -14,6 +14,8 @@ describe('isFlagshipPagePath', () => {
     '/us/ask',
     '/us/report/abc123',
     '/us/report/bill/hr-1',
+    '/us/households',
+    '/uk/households/',
   ])('given the v3 page %s then it is a flagship page', (path) => {
     expect(isFlagshipPagePath(path)).toBe(true);
   });

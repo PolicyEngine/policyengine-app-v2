@@ -1,9 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import SavedHouseholdsPage from '@/pages/flagship/SavedHouseholds.page';
 import {
+  clearV2CatalogVariables,
+  seedV2CatalogVariables,
+} from '@/tests/fixtures/api/publicApi/catalogVariablesStore';
+import {
   FAMILY_HOUSEHOLD,
+  FAMILY_HOUSEHOLD_AS_STORED,
   FAMILY_LABEL,
   RETIRED_LABEL,
   routeRequests,
@@ -20,10 +26,20 @@ import {
   noContentResponse,
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
+import {
+  DELETE_HOUSEHOLD_QUESTION,
+  US_BUILD_PATH,
+} from '@/tests/fixtures/components/flagship/household/savedHouseholdsListMocks';
 
 const mockSavedWork = vi.fn();
 vi.mock('@/hooks/useFlagshipStores', () => ({
   useV3SavedWork: () => mockSavedWork(),
+}));
+
+const mockNavigate = vi.fn();
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useNavigate: () => mockNavigate,
 }));
 
 const SAVED_WORK_UNAVAILABLE = 'Saved work is temporarily unavailable.';
@@ -100,8 +116,17 @@ async function renameTo(row: HTMLElement, label: string) {
 }
 
 describe('SavedHouseholdsPage', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    localStorage.clear();
+    clearDraftReform();
+    // The page waits for the model catalog, as every app v3 page does, and
+    // the list describes each household with the model's variables.
+    await seedV2CatalogVariables();
+  });
+
+  afterEach(() => {
+    clearV2CatalogVariables();
   });
 
   test('given saved households then each is listed with who it describes', async () => {
@@ -153,6 +178,47 @@ describe('SavedHouseholdsPage', () => {
       expect(screen.queryByRole('listitem', { name: FAMILY_LABEL })).not.toBeInTheDocument()
     );
     expect(screen.getByText('No saved households yet.')).toBeInTheDocument();
+  });
+
+  test("given Delete then the question says the household also leaves society-wide reports' Household tab, and household reports keep it", async () => {
+    // Given
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()]);
+    renderPage();
+    const row = await screen.findByRole('listitem', { name: FAMILY_LABEL });
+
+    // When
+    await user.click(within(row).getByRole('button', { name: 'Delete' }));
+
+    // Then
+    expect(await screen.findByRole('alertdialog')).toHaveAccessibleDescription(
+      DELETE_HOUSEHOLD_QUESTION
+    );
+  });
+
+  test('given Open then Build opens with that household in its draft, and a household that cannot open offers no Open', async () => {
+    // Given
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem(), v1OnlyRow]);
+    renderPage();
+    const row = await screen.findByRole('listitem', { name: FAMILY_LABEL });
+    const unavailableRow = await screen.findByRole('listitem', { name: V1_ONLY_LABEL });
+    expect(within(unavailableRow).queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+
+    // When
+    await user.click(within(row).getByRole('button', { name: 'Open' }));
+
+    // Then
+    expect(getDraftReform()).toMatchObject({
+      countryId: 'us',
+      population: {
+        scope: 'household',
+        household: FAMILY_HOUSEHOLD_AS_STORED.toJSON(),
+        householdName: FAMILY_LABEL,
+        savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+      },
+    });
+    expect(mockNavigate).toHaveBeenCalledWith(US_BUILD_PATH);
   });
 
   test('given Delete, then Cancel, then nothing is deleted', async () => {

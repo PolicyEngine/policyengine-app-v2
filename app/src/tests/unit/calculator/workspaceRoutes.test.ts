@@ -55,6 +55,14 @@ describe('workspace navigation boundary', () => {
   test('given a trailing slash and hash then identifies the matching screen', () => {
     expect(workspaceRoute('/uk/build/#parameters')).toEqual({ country: 'uk', screen: 'build' });
   });
+
+  test.each(['us', 'uk'])(
+    'given /%s/households then it is the saved households screen, reached from Build without a page load',
+    (country) => {
+      expect(workspaceRoute(`/${country}/households`)).toEqual({ country, screen: 'households' });
+      expect(isWorkspaceTransition(`/${country}/build`, `/${country}/households/`)).toBe(true);
+    }
+  );
 });
 
 describe('same-screen navigation', () => {
