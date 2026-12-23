@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IconPencil } from '@tabler/icons-react';
+import { IconAdjustments, IconPencil } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import type { ListedSavedHousehold } from '@/api/savedHouseholdStore';
 import { RenameIngredientModal } from '@/components/common/RenameIngredientModal';
@@ -10,21 +10,36 @@ import {
   savedHouseholdsNotice,
 } from '@/components/flagship/household/savedHouseholdDisplay';
 import { Button, Text } from '@/components/ui';
+import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import {
   useDeleteSavedHousehold,
   useRenameSavedHousehold,
   useSavedHouseholds,
 } from '@/hooks/useSavedHouseholds';
+import { setDraftHousehold } from '@/libs/draftReform';
 import type { RootState } from '@/store';
 
 /**
- * The session's saved households, each with who it describes, to rename
- * or delete. A saved household that cannot open is listed, and can still
- * be renamed or deleted. A failed rename keeps its dialog open with the
- * reason; a failed delete names the household and the reason above the list.
+ * What deleting a saved household does. Only the user's saved row goes: the
+ * stored household stays, so a household report run with it keeps its
+ * household and results, but the row's links to society-wide reports go
+ * with it, taking the household off their Household tab.
+ */
+const DELETE_QUESTION =
+  "This removes it from your households, and from the Household tab of any society-wide report it's on. Household reports already run with it stay as they are.";
+
+/**
+ * The session's saved households, each with who it describes, to open in
+ * Build, rename or delete. A saved household that cannot open is listed,
+ * without "Open", and can still be renamed or deleted. A failed rename keeps
+ * its dialog open with the reason; a failed delete names the household and
+ * the reason above the list.
  */
 export default function SavedHouseholdsList() {
+  const nav = useAppNavigate();
+  const countryId = useCurrentCountry();
   const variables = useSelector((state: RootState) => state.metadata?.variables);
   const { available, savedHouseholds, isLoading, error } = useSavedHouseholds();
   const renameHousehold = useRenameSavedHousehold();
@@ -46,6 +61,20 @@ export default function SavedHouseholdsList() {
     // An earlier rename's failure belongs to the household it was tried on.
     renameHousehold.reset();
     setRenaming(saved);
+  };
+
+  // Build's draft takes the household, keeping its reform, comparison and
+  // dynamic, and replacing any household already there.
+  const open = (saved: ListedSavedHousehold) => {
+    if (saved.unavailable) {
+      return;
+    }
+    setDraftHousehold(countryId, {
+      household: saved.household.toJSON(),
+      name: saved.label ?? '',
+      savedHouseholdId: saved.id,
+    });
+    nav.push(`/${countryId}/build`);
   };
 
   const remove = (saved: ListedSavedHousehold) => {
@@ -106,6 +135,13 @@ export default function SavedHouseholdsList() {
                 </span>
               </span>
               <span style={{ display: 'flex', gap: spacing.xs }}>
+                {!saved.unavailable && (
+                  <Button size="sm" variant="ghost" onClick={() => open(saved)}>
+                    {/* Build's icon: Open goes there. */}
+                    <IconAdjustments size={14} aria-hidden />
+                    Open
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" onClick={() => openRename(saved)}>
                   <IconPencil size={14} aria-hidden />
                   Rename
@@ -113,9 +149,7 @@ export default function SavedHouseholdsList() {
                 <DeleteConfirmationDialog
                   compact
                   name={name}
-                  // Only the saved row goes: the stored household stays, as
-                  // reports and other users may use it.
-                  description="This removes it from your households for good. Reports already run with it are not changed."
+                  description={DELETE_QUESTION}
                   confirmLabel="Delete household"
                   disabled={deleteHousehold.isPending}
                   onConfirm={() => remove(saved)}
