@@ -19,3 +19,15 @@ const SETTINGS_PAGE_PATH = /^\/[^/]+\/(?:account|admin)(?:[/?#]|$)/;
 export function isSettingsPagePath(pathname: string): boolean {
   return SETTINGS_PAGE_PATH.test(pathname);
 }
+
+/**
+ * The page where an author publishes a report (`/us/report/abc123/publish`),
+ * which fills the content area to its edges. A bill report's address
+ * (`/us/report/bill/...`) is never that page, whatever the bill's ID.
+ */
+const PUBLISH_PAGE_PATH = /^\/[^/]+\/report\/(?!bill\/)[^/]+\/publish(?:[/?#]|$)/;
+
+/** Whether `pathname` is the publish page, which has no side margin around it. */
+export function isPublishPagePath(pathname: string): boolean {
+  return PUBLISH_PAGE_PATH.test(pathname);
+}
