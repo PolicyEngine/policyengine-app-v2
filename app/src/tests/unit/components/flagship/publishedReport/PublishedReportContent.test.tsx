@@ -29,6 +29,7 @@ import {
   publishedReportWithPastVersion,
   type PublishedReportItem,
 } from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
+import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** Stands for a card: its properties, and what the page gives the views inside one. */
@@ -65,6 +66,12 @@ function renderItem(shown: PublishedReportItem) {
   );
   return { ...view, queryClient };
 }
+
+/** The published report as it reads once its author archived the saved report. */
+const archivedPublishedReport = (shown: PublishedReportItem): PublishedReportItem => ({
+  ...shown,
+  saved_report: { ...shown.saved_report, archived: true },
+});
 
 /** Whether `later` comes after `earlier` on the page. */
 const follows = (earlier: Node, later: Node) =>
@@ -439,6 +446,28 @@ describe('PublishedReportContent', () => {
     );
     expect(follows(screen.getByText(PUBLISHED_REPORT_SUMMARY), notice)).toBe(true);
     expect(follows(notice, screen.getAllByRole('figure')[0])).toBe(true);
+  });
+
+  test('given a report its author archived then the page says so above the text', () => {
+    renderItem(archivedPublishedReport(publishedReportItem()));
+
+    const notice = screen.getByText(ARCHIVE_TEXT.PUBLIC_NOTICE);
+    expect(follows(screen.getByText(PUBLISHED_REPORT_SUMMARY), notice)).toBe(true);
+    expect(follows(notice, screen.getAllByRole('figure')[0])).toBe(true);
+  });
+
+  test('given an older version of a report its author archived then the archived notice comes first, then the older-version notice', () => {
+    renderItem(archivedPublishedReport(publishedReportWithPastVersion({ version: OLDER_VERSION })));
+
+    const archivedNotice = screen.getByText(ARCHIVE_TEXT.PUBLIC_NOTICE);
+    const olderNotice = screen.getByText(/You’re viewing a previous version of this report/);
+    expect(follows(archivedNotice, olderNotice)).toBe(true);
+  });
+
+  test('given a report that is not archived then the page says nothing about archiving', () => {
+    renderItem(publishedReportWithPastVersion({ version: OLDER_VERSION }));
+
+    expect(screen.queryByText(ARCHIVE_TEXT.PUBLIC_NOTICE)).not.toBeInTheDocument();
   });
 
   test('given the newest version then its heading has no such note', () => {

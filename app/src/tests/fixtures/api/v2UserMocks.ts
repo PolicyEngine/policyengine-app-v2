@@ -67,6 +67,7 @@ const base = {
   user_id: PE_USER_ID,
   name: null,
   description: null,
+  archived: false,
   created_at: TIMESTAMPS.CREATED,
   updated_at: TIMESTAMPS.UPDATED,
 };
@@ -121,6 +122,7 @@ export function sharedReportItem(overrides: Partial<SharedReportItem> = {}): Sha
     budget_window_years: null,
     baseline_reform: null,
     last_run_at: null,
+    archived: false,
     created_at: TIMESTAMPS.CREATED,
     updated_at: TIMESTAMPS.UPDATED,
     ...overrides,

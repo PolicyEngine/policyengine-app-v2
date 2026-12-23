@@ -22,6 +22,12 @@ import {
   v2ItemsEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
+import {
+  ARCHIVE_TEST_TITLES,
+  ARCHIVE_TEXT,
+  ARCHIVED_REPORT_RECORD,
+  LISTED_REPORT_RECORD,
+} from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   REMOVED_US_PARAMETER,
@@ -57,9 +63,10 @@ vi.mock('@/hooks/useRunFlagshipReport', () => ({
 }));
 
 const mockFindReports = vi.fn();
+const mockUpdateReport = vi.fn();
 vi.mock('@/api/flagshipReportStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/flagshipReportStore')>()),
-  getFlagshipReportStore: () => ({ findMine: mockFindReports }),
+  getFlagshipReportStore: () => ({ findMine: mockFindReports, update: mockUpdateReport }),
 }));
 
 /** The changes of the reform policy (89) a saved report's v1 reform simulation ran. */
@@ -562,5 +569,171 @@ describe('ReformsPage with app v3 on the v2 routes, an API v2 report that uses r
     expect(notice).toHaveTextContent(REMOVED_US_PARAMETER);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockRun).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReformsPage with v3 on the v2 routes, archived reports', () => {
+  /** A report of the deduction reform that isn't archived, and one that is. */
+  const listedReport = { ...LISTED_REPORT_RECORD, reformId: DEDUCTION_REFORM.id };
+  const archivedReport = { ...ARCHIVED_REPORT_RECORD, reformId: DEDUCTION_REFORM.id };
+
+  beforeEach(async () => {
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      [`/v2/reports/${V2_ECONOMY_REPORT_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope({ ...v2EconomyReport({ year: 2026 }), result: undefined })),
+    });
+    await seedV2ModelCatalog();
+    mockFindMine.mockResolvedValue([DEDUCTION_REFORM]);
+    mockFindReports.mockReset();
+    mockUpdateReport.mockReset();
+    mockRun.mockReset();
+    mockFetchTrackerBills.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test("given a reform's only report is archived then its card and its list say it has no reports", async () => {
+    // Given
+    mockFindReports.mockResolvedValue([archivedReport]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+
+    // Then: the card's "Last run" doesn't count it
+    expect(await screen.findByText('No reports yet')).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByText(DEDUCTION_REFORM.label!));
+
+    // Then: nor does the reform's list
+    const reports = await screen.findByRole('region', {
+      name: 'Reports that include this reform',
+    });
+    expect(within(reports).getByText(/^No reports yet/)).toBeInTheDocument();
+  });
+
+  test('given an archived report then Archived at the bottom of Your library lists it under Reports, with Bring back', async () => {
+    // Given
+    mockFindReports.mockResolvedValue([listedReport, archivedReport]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Archived' }));
+
+    // Then
+    const archived = screen.getByRole('region', { name: 'Reports' });
+    expect(within(archived).getByText(ARCHIVE_TEST_TITLES.ARCHIVED)).toBeInTheDocument();
+    expect(within(archived).queryByText(ARCHIVE_TEST_TITLES.LISTED)).not.toBeInTheDocument();
+    expect(within(archived).getByRole('button', { name: 'Bring back' })).toBeInTheDocument();
+  });
+
+  test("given the page's search text then the Archived section keeps only reports whose titles match", async () => {
+    // Given
+    mockFindReports.mockResolvedValue([archivedReport]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByRole('button', { name: 'Archived' }));
+
+    // When
+    await user.type(screen.getByRole('textbox', { name: 'Search reforms' }), 'smaller standard');
+
+    // Then
+    expect(screen.getByText(ARCHIVE_TEST_TITLES.ARCHIVED)).toBeInTheDocument();
+
+    // When
+    await user.clear(screen.getByRole('textbox', { name: 'Search reforms' }));
+    await user.type(screen.getByRole('textbox', { name: 'Search reforms' }), 'pension');
+
+    // Then
+    expect(screen.queryByText(ARCHIVE_TEST_TITLES.ARCHIVED)).not.toBeInTheDocument();
+    expect(screen.getByText('No archived reports match.')).toBeInTheDocument();
+  });
+
+  test('given nothing archived then Your library has no Archived section', async () => {
+    // Given
+    mockFindReports.mockResolvedValue([listedReport]);
+
+    // When
+    renderReforms('/us/reforms?filter=yours');
+
+    // Then
+    expect(await screen.findByText(DEDUCTION_REFORM.label!)).toBeInTheDocument();
+    await waitFor(() => expect(mockFindReports).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Archived' })).not.toBeInTheDocument();
+  });
+
+  test("given Archive on a report's row in its reform's list then the store archives it", async () => {
+    // Given
+    mockFindReports.mockResolvedValue([listedReport]);
+    mockUpdateReport.mockResolvedValue({ ...listedReport, archived: true });
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText(DEDUCTION_REFORM.label!));
+    const reports = await screen.findByRole('region', {
+      name: 'Reports that include this reform',
+    });
+
+    // When
+    await user.click(await within(reports).findByRole('button', { name: 'Archive' }));
+
+    // Then
+    await waitFor(() =>
+      expect(mockUpdateReport).toHaveBeenCalledWith(listedReport.id, { archived: true })
+    );
+  });
+
+  test('given Bring back in the Archived section then the store brings the report back', async () => {
+    // Given
+    mockFindReports.mockResolvedValue([archivedReport]);
+    mockUpdateReport.mockResolvedValue({ ...archivedReport, archived: false });
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByRole('button', { name: 'Archived' }));
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Bring back' }));
+
+    // Then
+    await waitFor(() =>
+      expect(mockUpdateReport).toHaveBeenCalledWith(archivedReport.id, { archived: false })
+    );
+  });
+
+  test('given an archived report whose reform was deleted then it is listed under Archived, without Bring back', async () => {
+    // Given
+    mockFindReports.mockResolvedValue([{ ...archivedReport, reformId: 'rf-deleted' }]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Archived' }));
+
+    // Then
+    expect(screen.getByText(ARCHIVE_TEST_TITLES.ARCHIVED)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
+  });
+
+  test('given a bring-back that failed then the Archived section says so', async () => {
+    // Given
+    mockFindReports.mockResolvedValue([archivedReport]);
+    mockUpdateReport.mockRejectedValue(new Error('Unavailable'));
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByRole('button', { name: 'Archived' }));
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Bring back' }));
+
+    // Then
+    expect(await screen.findByText(ARCHIVE_TEXT.BRING_BACK_FAILED)).toBeInTheDocument();
   });
 });

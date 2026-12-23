@@ -14,6 +14,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { meItemOfType } from '@/tests/fixtures/api/v2UserMocks';
 import { outputBlock } from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
+import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
   AUTHOR_LABELS,
@@ -783,6 +784,25 @@ describe('PublishReportPage', () => {
         )
       );
       expect(await previewedCard('budgetary_impact')).toHaveAttribute('data-description', '');
+    });
+
+    test('given a report its author archived then the preview says so, as the public page will', async () => {
+      await openForm({ shared: { archived: true } });
+      await write('Title', 'A larger credit');
+      await writeWhatIsNeeded();
+
+      expect(await preview().findByText(ARCHIVE_TEXT.PUBLIC_NOTICE)).toBeInTheDocument();
+    });
+
+    test('given a report that is not archived then the preview says nothing about archiving', async () => {
+      await openForm();
+      await write('Title', 'A larger credit');
+      await writeWhatIsNeeded();
+
+      expect(
+        await preview().findByRole('heading', { level: 1, name: 'A larger credit' })
+      ).toBeInTheDocument();
+      expect(preview().queryByText(ARCHIVE_TEXT.PUBLIC_NOTICE)).not.toBeInTheDocument();
     });
 
     test('given the preview narrower than the window, as beside the settings, then it draws the page as a window that narrow would', async () => {

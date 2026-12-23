@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -15,7 +15,9 @@ import {
   V2_OTHER_REPORT_RUN_ID,
   V2_REPORT_RUN_ID,
   v2EconomyReport,
+  v2EconomyRun,
   v2ItemEnvelope,
+  v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { reportHouseholdRoutes } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import {
@@ -26,6 +28,7 @@ import {
   reportItem,
   sharedReportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
+import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
@@ -242,6 +245,156 @@ describe('FlagshipReportPage on the v2 routes, signed in', () => {
     expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
   });
 });
+
+describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    forgetComparisonReports();
+    stubPublicApiFetch();
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given its owner archives their report from its results then the row is archived, and the page says so, with Bring back, which brings it back', async () => {
+    // Given: the reader's own row, with results
+    const { archivePatches } = stubOwnSavedReport({ archived: false });
+    const user = userEvent.setup();
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument();
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Archive' }));
+
+    // Then
+    expect(await screen.findByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
+    expect(archivePatches).toEqual([{ archived: true }]);
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Bring back' }));
+
+    // Then
+    await waitFor(() =>
+      expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument()
+    );
+    expect(archivePatches).toEqual([{ archived: true }, { archived: false }]);
+    expect(await screen.findByRole('button', { name: 'Archive' })).toBeInTheDocument();
+  });
+
+  test('given its owner opens their archived report while it calculates then the notice shows under its title', async () => {
+    // Given: the reader's own archived row, whose current run is still running
+    stubOwnSavedReport({
+      archived: true,
+      report: v2RunningEconomyReport({
+        run: v2EconomyRun({ status: 'running', completed_at: null }),
+      }),
+    });
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(await screen.findByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bring back' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
+  });
+
+  test("given a reader opens someone else's archived report then it says its owner archived it, with no button", async () => {
+    // Given: another user's archived row, with results
+    stubPublicApiFetch({
+      ...stubbedSavedReportRoutes(V2_REPORT_RUN_ID),
+      [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            sharedReportItem({
+              report_id: V2_ECONOMY_REPORT_ID,
+              current_run_id: V2_REPORT_RUN_ID,
+              legacy_report_id: null,
+              archived: true,
+            })
+          )
+        ),
+    });
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(await screen.findByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
+    expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
+  });
+
+  test("given a reader opens someone else's archived report that has not been calculated then the notice shows under its title", async () => {
+    // Given: another user's archived row, with no current run
+    stubPublicApiFetch({
+      ...stubbedSavedReportRoutes(null),
+      [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            sharedReportItem({
+              report_id: V2_ECONOMY_REPORT_ID,
+              current_run_id: null,
+              legacy_report_id: null,
+              archived: true,
+            })
+          )
+        ),
+    });
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
+  });
+});
+
+/**
+ * The reader's own saved report of the economy report, at its current run,
+ * which `report` is read as (a succeeded run unless given). Its row's GET
+ * answers what its PATCHes set; `archivePatches` collects each PATCH body
+ * that names `archived`.
+ */
+function stubOwnSavedReport({
+  archived,
+  report = v2EconomyReport(),
+}: {
+  archived: boolean;
+  report?: object;
+}) {
+  let ownRow = reportItem({
+    report_id: V2_ECONOMY_REPORT_ID,
+    current_run_id: V2_REPORT_RUN_ID,
+    legacy_report_id: null,
+    archived,
+  });
+  const archivePatches: unknown[] = [];
+  const fetchStub = stubPublicApiFetch({
+    ...stubbedSavedReportRoutes(V2_REPORT_RUN_ID),
+    [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(report)),
+    [`${SAVED_REPORTS_PATH}/${ASSOCIATION_IDS.REPORT}`]: async (_url, request) => {
+      if (request.method === 'PATCH') {
+        const body = await request.clone().json();
+        if ('archived' in body) {
+          archivePatches.push(body);
+        }
+        ownRow = { ...ownRow, ...body };
+      }
+      return itemResponse(ownRow);
+    },
+    ...reportHouseholdRoutes({ userReportId: ASSOCIATION_IDS.REPORT }),
+  });
+  return { fetchStub, archivePatches };
+}
 
 /**
  * The account's saved report of the economy report, with `currentRunId` as

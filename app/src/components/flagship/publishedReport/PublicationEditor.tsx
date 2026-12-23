@@ -490,6 +490,8 @@ export default function PublicationEditor({
           : null,
         budget_window_years: shared.record.budgetWindowYears ?? null,
         baseline_reform: shared.baselineReform,
+        // As the public page reads it, so the preview says so too.
+        archived: shared.record.archived ?? false,
       },
       version: versions[0],
       // Readers may open the older versions only when the author lets them.

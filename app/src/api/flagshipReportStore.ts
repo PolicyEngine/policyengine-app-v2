@@ -100,17 +100,25 @@ export interface FlagshipReportRecord {
    * other row and for a record kept in this browser.
    */
   ownerChoosesRun?: boolean;
+  /**
+   * Its owner took it off their lists (F3 · 1's `archived`): it is listed
+   * only under Archived in Your library, and its link still opens, saying
+   * so. Only true is kept; absent means not archived, as for a row from an
+   * API v2 without the field and a browser record stored before it.
+   */
+  archived?: boolean;
 }
 
 /**
- * A new record. API v2 decides `ownerChoosesRun`; a reader's copy of a
+ * A new record. API v2 decides `ownerChoosesRun`; a new record is never
+ * archived. A reader's copy of a
  * shared report names the user-report association it is made from
  * (`copiedFrom`, the shared link's ID), which an account row sends as
  * `copied_from_user_report_id` and a browser record does not keep.
  */
 export type NewFlagshipReport = Omit<
   FlagshipReportRecord,
-  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun'
+  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun' | 'archived'
 > & { copiedFrom?: string | null };
 
 /**
@@ -124,7 +132,8 @@ export type NewFlagshipReport = Omit<
  * given alone, another run of the same report (a re-run the saved report
  * now shows), which an account row is dated by when API v2 records the
  * re-run's request. Only a browser record keeps `year`; an account row
- * reads it from its report.
+ * reads it from its report. `archived` archives the record or brings it
+ * back, and changes nothing else.
  */
 export type FlagshipReportUpdates = Partial<
   Pick<
@@ -136,6 +145,7 @@ export type FlagshipReportUpdates = Partial<
     | 'title'
     | 'budgetWindowYears'
     | 'growthSettings'
+    | 'archived'
   >
 >;
 

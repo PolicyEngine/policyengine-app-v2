@@ -84,6 +84,7 @@ export function userDynamicItem(overrides: Partial<UserDynamicItem> = {}): UserD
     dynamic_id: V2_DYNAMIC_ID,
     name: 'Short-run elasticities',
     description: null,
+    archived: false,
     created_at: TIMESTAMPS.CREATED,
     updated_at: TIMESTAMPS.UPDATED,
     ...overrides,

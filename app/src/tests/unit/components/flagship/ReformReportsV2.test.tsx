@@ -3,6 +3,7 @@ import { render, screen, userEvent } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import ReformReports, { LatestReportBadge } from '@/components/flagship/ReformReports';
+import type { ArchiveReport } from '@/hooks/useArchiveReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { TEST_POLICYENGINE_VERSION } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
@@ -24,6 +25,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { householdReportItem } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import { ARCHIVE_TEXT, archiveReportMock } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -70,11 +72,15 @@ function stubSummary(summary: object) {
   });
 }
 
-function renderReports(reports: FlagshipReportRecord[], onRerun = vi.fn()) {
+function renderReports(
+  reports: FlagshipReportRecord[],
+  onRerun = vi.fn(),
+  archive?: ArchiveReport
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <ReformReports countryId="us" reports={reports} onRerun={onRerun} />
+      <ReformReports countryId="us" reports={reports} onRerun={onRerun} archive={archive} />
     </QueryClientProvider>
   );
 }
@@ -212,6 +218,79 @@ describe('ReformReports with reports on the v2 routes', () => {
 
     // Then
     expect(await screen.findByText('Up to date')).toBeInTheDocument();
+  });
+
+  test('given the archive action then each row offers Archive, which archives that report', async () => {
+    // Given
+    const user = userEvent.setup();
+    const archive = archiveReportMock();
+    stubSummary({ ...v2EconomyReport({ year: 2028 }), result: undefined });
+    renderReports([v2Record()], vi.fn(), archive);
+    await screen.findByText('2028 report');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Archive' }));
+
+    // Then
+    expect(archive.setArchived).toHaveBeenCalledWith(v2Record(), true);
+  });
+
+  test('given the archive action then a row saved before the switch, naming only an API v1 report, offers Archive too', async () => {
+    // Given: a row naming API v1 report 902, which opens on the older report page
+    stubPublicApiFetch();
+
+    // When
+    renderReports(
+      [v2Record({ reportId: null, reportRunId: null, apiReportId: '902' })],
+      vi.fn(),
+      archiveReportMock()
+    );
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+  });
+
+  test('given an archive still saving then its row waits', async () => {
+    // Given
+    stubSummary({ ...v2EconomyReport(), result: undefined });
+
+    // When
+    renderReports([v2Record()], vi.fn(), archiveReportMock({ pendingRecordId: v2Record().id }));
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled();
+  });
+
+  test('given an archive that failed then the list says so', async () => {
+    // Given
+    stubSummary({ ...v2EconomyReport(), result: undefined });
+
+    // When
+    renderReports(
+      [v2Record()],
+      vi.fn(),
+      archiveReportMock({ failed: { recordId: v2Record().id, archived: true } })
+    );
+
+    // Then
+    expect(screen.getByRole('alert')).toHaveTextContent(ARCHIVE_TEXT.ARCHIVE_FAILED);
+  });
+
+  test("given no archive action, as in the admin's view, then no row offers Archive, and an archived report is marked Archived", async () => {
+    // Given
+    stubSummary({ ...v2EconomyReport({ year: 2028 }), result: undefined });
+
+    // When
+    renderReports([
+      v2Record({ archived: true }),
+      v2Record({ id: '45454545-4545-4545-8545-454545454545', createdAt: '2026-09-01T00:00:00Z' }),
+    ]);
+
+    // Then
+    expect(await screen.findAllByText('2028 report')).toHaveLength(2);
+    expect(screen.getAllByText('Archived')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
   });
 });
 

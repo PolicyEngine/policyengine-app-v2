@@ -19,6 +19,7 @@ import {
 import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
+import type { ArchiveReport } from '@/hooks/useArchiveReport';
 import { useV2ReportAtRun, useV2ReportSummary } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { reportYearLabel } from '@/libs/flagship/draftLabels';
@@ -408,6 +409,8 @@ export default function ReformReports({
   cannotOpenReason?: string;
   /** What the list says when no report was run from the reform. */
   emptyNote?: string;
+  /** Archives a row's report, or brings an archived one back; none shows no button. */
+  archive?: ArchiveReport;
 }) {
   const nav = useAppNavigate();
   const headingId = useId();
