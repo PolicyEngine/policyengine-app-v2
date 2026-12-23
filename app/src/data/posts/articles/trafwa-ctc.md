@@ -10,7 +10,7 @@ From 2023 to 2025 — in our static model assuming full take-up — we project t
 
 - Lower the Gini index of income inequality by 0.1% in 2023, rising to 0.3% in 2025
 
-This report describes these results in more detail, both for individual households and society at large. We’ll show the [custom mini-app](https://legacy.policyengine.org/us/trafwa-ctc-calculator) we built to capture the multi-year effects of the bill on your own family. This is also the first analysis we’ve published using our Enhanced Current Population Survey, we’ve built to give everyone access to the most accurate tax-benefit microsimulation modeling available — learn more about our launch of this cutting-edge dataset [here](enhanced-cps-beta). We close with a comparison to the Joint Committee on Taxation’s results.
+This report describes these results in more detail, both for individual households and society at large. We’ll show the custom mini-app we built to capture the multi-year effects of the bill on your own family. This is also the first analysis we’ve published using our Enhanced Current Population Survey, we’ve built to give everyone access to the most accurate tax-benefit microsimulation modeling available — learn more about our launch of this cutting-edge dataset [here](enhanced-cps-beta). We close with a comparison to the Joint Committee on Taxation’s results.
 
 [**Click here**](../trafwa-ctc-calculator) to see how the Tax Relief for American Families and Workers Act would affect your own household’s Child Tax Credit.
 
@@ -32,7 +32,7 @@ The TRAFWA makes four changes to the CTC:
 
 In our [previous report](https://policyengine.org/us/research/wyden-smith-ctc), we showed how the TRAFWA would affect a single parent of two in 2023. That analysis still holds, so here we’ll show a more complex example: a married family with three children, in 2025, with $10,000 of earnings in 2024. This household would be affected by all TRAWFA CTC reforms: the refundability rise, phase-in rate, inflation adjustment, and lookback provision.
 
-Before getting into the analytics, let’s plug this household into our [new TRAFWA calculator](https://legacy.policyengine.org/us/trafwa-ctc-calculator). This tool lets you plug in a few pieces of information to see how the bill would affect you (we don’t collect any personally identifiable information). Let’s suppose they earned $30,000 in 2023, $10,000 in 2024, and $0 in 2025.
+Before getting into the analytics, let’s plug this household into our new TRAFWA calculator. This tool lets you plug in a few pieces of information to see how the bill would affect you (we don’t collect any personally identifiable information). Let’s suppose they earned $30,000 in 2023, $10,000 in 2024, and $0 in 2025.
 
 ![](https://cdn-images-1.medium.com/max/3200/0*-TiVkn4xxhEmM812)
 
