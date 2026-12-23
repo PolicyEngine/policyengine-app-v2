@@ -33,6 +33,7 @@ import {
 } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
+import { requestsWithMethod } from '@/tests/fixtures/pages/flagship/reportAutomaticRerunMocks';
 import {
   reportPath,
   sharedReportPath,
@@ -323,16 +324,6 @@ function firstRunRoute(firstRunReport: () => V2EconomyReportItem): RouteHandler 
           },
         });
   };
-}
-
-/** The requests the stub received with this method, in order. */
-function requestsWithMethod(
-  fetchStub: ReturnType<typeof stubPublicApiFetch>,
-  method: string
-): Request[] {
-  return fetchStub.mock.calls
-    .map(([input]) => input)
-    .filter((input): input is Request => input instanceof Request && input.method === method);
 }
 
 /** The runs the report was read at, each once. */

@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
@@ -9,7 +9,6 @@ import { NavigationProvider } from '@/contexts/NavigationContext';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
-import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import { PUBLIC_API_ROUTE_PREFIX } from '@/libs/publicApiRoute/allowList';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
@@ -2218,12 +2217,6 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
   });
 
   describe('a reader of a shared link', () => {
-    // A reader's page keeps a first run under the link, as the owner's page
-    // keeps its re-run under the same ID: nothing an earlier test kept carries over.
-    beforeEach(() => {
-      forgetReportPageSessions();
-    });
-
     test("given someone else's saved report on an older version then it shows marked out of date, with no re-run", async () => {
       // Given
       const fetchStub = stubPublicApiFetch({
@@ -2332,6 +2325,73 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
 
       // Then
       expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+    });
+
+    test("given the look-up of the reader's own saved report fails once and its retry waits for the tab to be focused then the reader's page asks for no run until the look-up has answered", async () => {
+      // Given: a tab in the background, where the look-up's first attempt
+      // fails, so its one retry waits until the tab is focused
+      focusManager.setFocused(false);
+      try {
+        let lookupAnswers = 0;
+        const fetchStub = stubPublicApiFetch({
+          ...baseRoutes,
+          ...reportRoutes({
+            currentRunId: null,
+            owner: false,
+            readByRun: { [NEW_RUN_ID]: pendingNewReport },
+            rerun: pendingNewReport,
+          }),
+          [savedReportPath(ROW_ID)]: () => {
+            lookupAnswers += 1;
+            return lookupAnswers === 1
+              ? errorResponse(503, 'The database is unavailable.')
+              : errorResponse(404, 'Not found');
+          },
+        });
+        renderPage();
+        await waitFor(() => expect(lookupAnswers).toBe(1));
+        // Longer than the retry's one-second delay, after which it waits for focus
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        expect(lookupAnswers).toBe(1);
+        expect(screen.getByRole('status', { name: 'Loading report' })).toBeInTheDocument();
+        expect(posts(fetchStub)).toEqual([]);
+
+        // When
+        act(() => focusManager.setFocused(true));
+
+        // Then
+        expect(
+          await screen.findByText('Calculating the results for California')
+        ).toBeInTheDocument();
+        expect(lookupAnswers).toBe(2);
+        expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+      } finally {
+        focusManager.setFocused(undefined);
+      }
+    });
+
+    test("given someone else's saved report with no current run whose first run fails then the reader sees the run's error, with a Try again that reloads the page", async () => {
+      // Given: the first run starts, then fails
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: null,
+          owner: false,
+          readByRun: { [NEW_RUN_ID]: failedNewReport },
+          rerun: pendingNewReport,
+        }),
+      });
+
+      // When
+      renderPage();
+
+      // Then: the error has no retry of its own, so its Try again reloads
+      // the page, which asks for the first run again
+      expect(
+        await screen.findByRole('button', { name: 'Try again' }, FOLLOW_TIMEOUT)
+      ).toBeInTheDocument();
+      expect(vi.mocked(ReportCalculationError).mock.lastCall?.[0].onRetry).toBeUndefined();
       expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
     });
 
