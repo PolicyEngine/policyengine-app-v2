@@ -354,9 +354,12 @@ function inPersonOrder(
 /**
  * The household's situation for the year, its people in the order its
  * calculation took them in, with the earning variation's axis when there
- * is one. The axis varies "you", else the first person, as the page's
- * variation does, and names them by their place among the people when
- * they aren't first (.py varies the first person of an axis without one).
+ * is one. The axis varies "you", else the first person, and names them by
+ * their place among the people when they aren't first (.py varies the
+ * first person of an axis without one). The page's earnings chart varies
+ * the head of household (`getHeadOfHouseholdPersonName`), which is "you"
+ * in a household the app builds; for a household without "you" the two
+ * can vary different people.
  */
 function buildHouseholdSituation(
   household: Household,
