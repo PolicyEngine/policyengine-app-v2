@@ -1,0 +1,1 @@
+`createPolicy`, `getEconomyComparison` and the `PolicyCreationRequest` type: `compareEconomy` now takes the reform itself, and a script reads one comparison with `GET /api/economy/compare?country=&report=&run=`.
