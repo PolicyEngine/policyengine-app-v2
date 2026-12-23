@@ -57,8 +57,9 @@ const { parameters } = await policyengine.getParameters("us", [
   "gov.irs.credits.ctc.amount.base[0].amount",
 ]);
 
-// All of a country's variables and parameters, in one large answer.
-const metadata = await policyengine.getMetadata("uk");
+// The versions PolicyEngine runs for the UK now:
+// {version, policyengine_version}.
+const versions = await policyengine.getMetadata("uk");
 ```
 
 A comparison's `reform`, and its optional `baseline`, map each parameter to its values, each keyed by a start and an end date joined by a dot, as `calculateHousehold`'s `policy` does. Leave `baseline` out to compare with current law. `reform` must change at least one parameter. A value may be any JSON value; an infinite one is the text `"Infinity"` or `"-Infinity"`, since JSON has no infinite number. A parameter that only a dynamic sets, such as a labour supply elasticity, is refused. A comparison may name up to 500 parameters, in its reform and baseline together, and each name up to 512 characters. `region` is API v2's code for the region: `"us"` or `"uk"` for the whole country, or a part of it such as `"state/mo"`. `year` is a four-digit year.
@@ -69,7 +70,7 @@ A comparison's `reform`, and its optional `baseline`, map each parameter to its 
 | --- | --- | --- |
 | `calculateHousehold({country, household, policy?})` | `POST /api/household/calculate` | The calculated household (`result`) |
 | `compareEconomy({country, region, year, reform, baseline?}, {intervalMilliseconds?, timeoutMilliseconds?, onProgress?, signal?})` | `POST /api/economy/compare` once, then `GET /api/economy/compare?country=&report=&run=` until the comparison is ready | The comparison's `result`, API v2's economy result |
-| `getMetadata(country)` | `GET /api/metadata/{country}` | The country's metadata (`result`) |
+| `getMetadata(country)` | `GET /api/metadata/{country}` | The versions PolicyEngine runs for the country now (`result`): `{version, policyengine_version}`, the country package's version, such as policyengine-us's, and the `policyengine` Python package's |
 | `getVariables(country)` | `GET /api/metadata/v2/model-catalog/variables` | Every variable (`result`, a `CatalogVariables`) |
 | `getParameterChildren(country, parentPath)` | `GET /api/metadata/v2/parameters/children`, once for each 500 children | What is directly in one folder: a list of `CatalogParameterChild` |
 | `getParameters(country, names)` | `GET /api/metadata/v2/model-catalog/parameters` | The named parameters with their values, and the names it has no parameter for (`result`, a `CatalogParameters`) |
@@ -92,7 +93,7 @@ The last five methods each read one part of a country's model. The dashboard API
 
 For up to an hour after API v1 moves to a newer version of PolicyEngine, some answers can still be of the older one. Every result has its `policyengine_version`, except the list from `getParameterChildren`, which is always of one version: if a large folder's requests answer for two, it throws, and works again within the hour.
 
-Don't use `getMetadata` for these: it loads every variable and parameter with every value, about 10 MB compressed for the US.
+`getMetadata` gives none of these: it gives only the versions, `{version, policyengine_version}`.
 
 ## Options
 

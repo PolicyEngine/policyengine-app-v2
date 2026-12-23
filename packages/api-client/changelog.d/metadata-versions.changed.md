@@ -1,0 +1,1 @@
+`getMetadata` resolves with only the versions PolicyEngine runs for the country, `{version, policyengine_version}`: the website's `GET /api/metadata/{country}` now reads them from API v2 and no longer gives variables or parameters. Read those with `getVariables`, `getParameterChildren`, `getParameters`, `getDynamicParameters` and `getParameterSearchFile`.

@@ -6,13 +6,15 @@ import {
   HOUSEHOLD_CALCULATION_TIME_LIMIT_MILLISECONDS,
   TOKEN_REQUEST_TIMEOUT_MILLISECONDS,
 } from "@policyengine/public-api-forwarding";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import * as economyCompareRoute from "@/app/api/economy/compare/route";
 import * as householdCalculateRoute from "@/app/api/household/calculate/route";
 import * as metadataRoute from "@/app/api/metadata/[country]/route";
 import * as catalogRoute from "@/app/api/metadata/v2/[...path]/route";
-import * as policiesRoute from "@/app/api/policies/route";
 import {
   DASHBOARD_VERCEL_HOSTS,
   isAllowedDashboardOrigin,
@@ -70,9 +72,23 @@ const CALCULATION_ANSWER = {
 // What the fake back end answers on any route but API v2's household
 // calculation routes.
 const OTHER_ROUTE_ANSWER = { status: "ok", message: null, result: {} };
-const COMPUTING_ANSWER = { status: "computing", message: null, result: null };
-const STORED_POLICY_ID = 98765;
 const CALCULATION_ID = "8a1f6b0e-3c2d-4e5f-9a7b-1c2d3e4f5a6b";
+const COUNTRIES_URL = `${STAGING_PUBLIC_API_URL}/v2/countries`;
+// The versions API v1 runs for each country, as API v2's GET /v2/countries
+// gives them.
+const UK_VERSIONS = {
+  country_package_version: "2.80.0",
+  policyengine_version: "3.4.0",
+};
+const US_VERSIONS = {
+  country_package_version: "1.500.0",
+  policyengine_version: "3.4.0",
+};
+// The website's own path to the route file that served the older POST
+// /api/policies.
+const OLDER_POLICIES_ROUTE_FILE = fileURLToPath(
+  new URL("../../app/api/policies/route.ts", import.meta.url),
+);
 const SUBMISSION_URL = `${STAGING_PUBLIC_API_URL}/v2/household-calculations`;
 const CALCULATION_URL = `${SUBMISSION_URL}/${CALCULATION_ID}`;
 // A submission that waits minutes for an instance of the back end to start:
@@ -260,6 +276,21 @@ function jsonAnswer(body: unknown, statusCode = 200): Response {
     status: statusCode,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+/** One item of API v2's list of countries, with the versions given. */
+function countryItem(countryId: string, currentVersions: unknown) {
+  return {
+    id: countryId,
+    household_enabled: true,
+    society_wide_enabled: true,
+    current_versions: currentVersions,
+  };
+}
+
+/** API v2's answer to GET /v2/countries, listing `items`. */
+function countriesListAnswer(items: readonly unknown[]): Response {
+  return jsonAnswer({ status: "ok", message: null, result: { items } });
 }
 
 function dashboardRequest(
@@ -779,139 +810,11 @@ describe("POST /api/household/calculate", () => {
   });
 });
 
-describe("POST /api/policies", () => {
-  test("given parameters then it stores them as a Public API policy and answers with its ID", async () => {
-    // Given
-    fetchMock.mockResolvedValue(
-      jsonAnswer(
-        {
-          status: "ok",
-          message: null,
-          result: { policy_id: STORED_POLICY_ID },
-        },
-        201,
-      ),
-    );
-
-    // When
-    const response = await policiesRoute.POST(
-      dashboardRequest("/api/policies", {
-        method: "POST",
-        body: { country: "us", parameters: REFORM_PARAMETERS },
-      }),
-    );
-
+describe("the older dashboard API requests", () => {
+  test("given POST /api/policies, which stored an API v1 policy, then the website has no route for it", () => {
     // Then
-    expect(response.status).toBe(201);
-    expect(await response.json()).toEqual({ id: STORED_POLICY_ID });
-    expect(publicApiCall()).toMatchObject({
-      url: `${STAGING_PUBLIC_API_URL}/us/policy`,
-      method: "POST",
-      body: { data: REFORM_PARAMETERS },
-    });
+    expect(existsSync(OLDER_POLICIES_ROUTE_FILE)).toBe(false);
   });
-
-  test("given the Public API refuses the parameters then its error reaches the caller", async () => {
-    // Given
-    const refusal = {
-      status: "error",
-      message: "Unknown parameter",
-      result: null,
-    };
-    fetchMock.mockResolvedValue(jsonAnswer(refusal, 400));
-
-    // When
-    const response = await policiesRoute.POST(
-      dashboardRequest("/api/policies", {
-        method: "POST",
-        body: { country: "us", parameters: REFORM_PARAMETERS },
-      }),
-    );
-
-    // Then
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual(refusal);
-  });
-
-  test("given parameters that are not an object then it answers 400 without calling the Public API", async () => {
-    // When
-    const response = await policiesRoute.POST(
-      dashboardRequest("/api/policies", {
-        method: "POST",
-        body: { country: "us", parameters: "ctc" },
-      }),
-    );
-
-    // Then
-    expect(response.status).toBe(400);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-});
-
-describe("GET /api/economy/compare", () => {
-  test("given a comparison then it reads the Public API's economy route and passes its status through, uncached", async () => {
-    // Given
-    fetchMock.mockResolvedValue(jsonAnswer(COMPUTING_ANSWER));
-
-    // When
-    const response = await economyCompareRoute.GET(
-      dashboardRequest(
-        "/api/economy/compare?country=us&policy=12&baseline=2&region=state%2Fca&year=2026",
-      ),
-    );
-
-    // Then
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(COMPUTING_ANSWER);
-    expect(response.headers.get("cache-control")).toBe("no-store");
-    expect(publicApiCall()).toMatchObject({
-      url: `${STAGING_PUBLIC_API_URL}/us/economy/12/over/2?region=state%2Fca&time_period=2026`,
-      method: "GET",
-    });
-  });
-
-  test("given another site's page loading it as an image or script, which sends no Origin, then it answers 403 without calling the Public API", async () => {
-    // When
-    const response = await economyCompareRoute.GET(
-      dashboardRequest(
-        "/api/economy/compare?country=us&policy=12&baseline=2&region=us&year=2026",
-        { fetchSite: "cross-site" },
-      ),
-    );
-
-    // Then
-    expect(response.status).toBe(403);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  test.each([
-    [
-      "a policy that is not an ID",
-      "country=us&policy=..%2F1&baseline=2&region=us&year=2026",
-    ],
-    ["a missing year", "country=us&policy=12&baseline=2&region=us"],
-    [
-      "a repeated region",
-      "country=us&policy=12&baseline=2&region=us&region=uk&year=2026",
-    ],
-    [
-      "an unknown parameter",
-      "country=us&policy=12&baseline=2&region=us&year=2026&dataset=enhanced",
-    ],
-    ["a two-digit year", "country=us&policy=12&baseline=2&region=us&year=26"],
-  ])(
-    "given %s then it answers 400 without calling the Public API",
-    async (_label, query) => {
-      // When
-      const response = await economyCompareRoute.GET(
-        dashboardRequest(`/api/economy/compare?${query}`),
-      );
-
-      // Then
-      expect(response.status).toBe(400);
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-  );
 });
 
 // The comparisons that POST /api/economy/compare starts on API v2, and the
@@ -2031,8 +1934,6 @@ describe("GET /api/economy/compare with a report and run", () => {
     );
   });
 
-  const ONE_OF_REPORT_OR_POLICY =
-    "Give either report and run, to read a comparison that POST /api/economy/compare started, or policy and baseline, but not both.";
   test.each([
     [
       "a report that isn't an ID",
@@ -2060,14 +1961,14 @@ describe("GET /api/economy/compare with a report and run", () => {
       "Unknown query parameters: year.",
     ],
     [
-      "both a report and a policy",
-      `country=us&report=${REPORT_ID}&run=${RUN_ID}&policy=12&baseline=2&region=us&year=2026`,
-      ONE_OF_REPORT_OR_POLICY,
+      "an older comparison of two API v1 policies",
+      "country=us&policy=12&baseline=2&region=us&year=2026",
+      "Unknown query parameters: policy, baseline, region, year.",
     ],
     [
-      "neither a report nor a policy",
-      "country=us&region=us&year=2026",
-      ONE_OF_REPORT_OR_POLICY,
+      "a run's read that also names a policy",
+      `country=us&report=${REPORT_ID}&run=${RUN_ID}&policy=12`,
+      "Unknown query parameters: policy.",
     ],
   ])(
     "given %s then it answers 400 without calling API v2",
@@ -2083,26 +1984,283 @@ describe("GET /api/economy/compare with a report and run", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
-});
 
-describe("GET /api/metadata/{country}", () => {
-  test("given a country then it streams the Public API's metadata with an hour of browser caching", async () => {
+  test("given another site's page loading it as an image or script, which sends no Origin, then it answers 403 without calling API v2", async () => {
     // When
-    const response = await metadataRoute.GET(
-      dashboardRequest("/api/metadata/uk"),
-      metadataContext("uk"),
+    const response = await economyCompareRoute.GET(
+      dashboardRequest(COMPARISON_READ_PATH, { fetchSite: "cross-site" }),
     );
 
     // Then
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("max-age=3600");
-    expect(publicApiCall()).toMatchObject({
-      url: `${STAGING_PUBLIC_API_URL}/uk/metadata`,
-      method: "GET",
+    expect(response.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/metadata/{country}", () => {
+  test.each([
+    ["uk", UK_VERSIONS],
+    ["us", US_VERSIONS],
+  ])(
+    "given %s then it answers with the versions API v2's list of countries gives it, which browsers keep for an hour",
+    async (country, currentVersions) => {
+      // Given
+      fetchMock.mockResolvedValue(
+        withIds(
+          countriesListAnswer([
+            countryItem("uk", UK_VERSIONS),
+            countryItem("us", US_VERSIONS),
+          ]),
+          "countries-read",
+        ),
+      );
+
+      // When
+      const response = await metadataRoute.GET(
+        dashboardRequest(`/api/metadata/${country}`),
+        metadataContext(country),
+      );
+
+      // Then
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("max-age=3600");
+      expect(response.headers.get("x-policyengine-request-id")).toBe(
+        "countries-read",
+      );
+      const answerText = await response.text();
+      expect(JSON.parse(answerText)).toEqual({
+        status: "ok",
+        message: null,
+        result: {
+          version: currentVersions.country_package_version,
+          policyengine_version: currentVersions.policyengine_version,
+        },
+      });
+      expect(answerText.length).toBeLessThan(1024);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(publicApiCall()).toMatchObject({
+        url: COUNTRIES_URL,
+        method: "GET",
+      });
+    },
+  );
+
+  test.each<[string, () => Response]>([
+    [
+      "a list without the country",
+      () => countriesListAnswer([countryItem("uk", UK_VERSIONS)]),
+    ],
+    [
+      "the country without its country package version",
+      () =>
+        countriesListAnswer([
+          countryItem("us", { policyengine_version: "3.4.0" }),
+        ]),
+    ],
+    [
+      "the country without its .py version",
+      () =>
+        countriesListAnswer([
+          countryItem("us", { country_package_version: "1.500.0" }),
+        ]),
+    ],
+    [
+      "an answer that isn't JSON",
+      () =>
+        new Response("<html>Service</html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+    ],
+    [
+      "JSON that isn't a list of countries",
+      () => jsonAnswer({ status: "ok", message: null, result: {} }),
+    ],
+  ])(
+    "given API v2 answers 200 with %s then it answers 502 that API v2's answer could not be read",
+    async (_label, answer) => {
+      // Given
+      fetchMock.mockResolvedValue(answer());
+
+      // When
+      const response = await metadataRoute.GET(
+        dashboardRequest("/api/metadata/us"),
+        metadataContext("us"),
+      );
+
+      // Then
+      expect(response.status).toBe(502);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({
+        status: "error",
+        message: "API v2's answer could not be read.",
+        result: null,
+      });
+    },
+  );
+
+  test("given API v2 refuses the list of countries then its status, body and Retry-After reach the caller, uncached", async () => {
+    // Given
+    const refusal = {
+      status: "error",
+      message: "The v2 database is not configured or cannot be reached.",
+      result: null,
+    };
+    const refusalAnswer = jsonAnswer(refusal, 503);
+    refusalAnswer.headers.set("Retry-After", "30");
+    fetchMock.mockResolvedValue(refusalAnswer);
+
+    // When
+    const response = await metadataRoute.GET(
+      dashboardRequest("/api/metadata/us"),
+      metadataContext("us"),
+    );
+
+    // Then
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("30");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual(refusal);
+  });
+
+  test("given a refusal that isn't API v2's JSON, such as a load balancer's 429, then its status and Retry-After reach the caller with the website's message", async () => {
+    // Given
+    fetchMock.mockResolvedValue(
+      new Response("Too Many Requests", {
+        status: 429,
+        headers: { "Content-Type": "text/plain", "Retry-After": "60" },
+      }),
+    );
+
+    // When
+    const response = await metadataRoute.GET(
+      dashboardRequest("/api/metadata/us"),
+      metadataContext("us"),
+    );
+
+    // Then
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("60");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      status: "error",
+      message: "API v2 answered HTTP 429.",
+      result: null,
     });
   });
 
-  test("given an unknown country then it answers 404 without calling the Public API", async () => {
+  test("given API v2 can't be reached then it answers 502", async () => {
+    // Given
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+
+    // When
+    const response = await metadataRoute.GET(
+      dashboardRequest("/api/metadata/us"),
+      metadataContext("us"),
+    );
+
+    // Then
+    expect(response.status).toBe(502);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  test("given API v2 answers after 45 s, longer than the server's usual 30 s, then the versions still arrive", async () => {
+    // Given
+    const answerAfterMilliseconds = 45_000;
+    vi.useFakeTimers();
+    timeOutRequestsOnTheFakeClock();
+    fetchMock.mockImplementation(
+      (_input, init) =>
+        new Promise<Response>((resolve, reject) => {
+          const answerTimer = setTimeout(
+            () =>
+              resolve(countriesListAnswer([countryItem("us", US_VERSIONS)])),
+            answerAfterMilliseconds,
+          );
+          init?.signal?.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(answerTimer);
+              reject(init.signal?.reason);
+            },
+            { once: true },
+          );
+        }),
+    );
+
+    // When
+    const responsePromise = metadataRoute.GET(
+      dashboardRequest("/api/metadata/us"),
+      metadataContext("us"),
+    );
+    await vi.advanceTimersByTimeAsync(answerAfterMilliseconds);
+    const response = await responsePromise;
+
+    // Then
+    expect(response.status).toBe(200);
+    expect((await response.json()).result).toEqual({
+      version: US_VERSIONS.country_package_version,
+      policyengine_version: US_VERSIONS.policyengine_version,
+    });
+  });
+
+  test("given API v2's answer hasn't fully arrived after 60 s then it answers 504", async () => {
+    // Given
+    vi.useFakeTimers();
+    timeOutRequestsOnTheFakeClock();
+    fetchMock.mockImplementation((_input, init) => {
+      // The headers arrive at once; the body never finishes, until the
+      // request's time limit stops it.
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"status": "ok"'));
+          init?.signal?.addEventListener(
+            "abort",
+            () => controller.error(init.signal?.reason),
+            { once: true },
+          );
+        },
+      });
+      return Promise.resolve(
+        new Response(body, {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    });
+    let hasAnswered = false;
+
+    // When
+    const responsePromise = metadataRoute
+      .GET(dashboardRequest("/api/metadata/us"), metadataContext("us"))
+      .finally(() => {
+        hasAnswered = true;
+      });
+    await vi.advanceTimersByTimeAsync(59_000);
+    const answeredBeforeTheLimit = hasAnswered;
+    await vi.advanceTimersByTimeAsync(1_000);
+    const response = await responsePromise;
+
+    // Then
+    expect(answeredBeforeTheLimit).toBe(false);
+    expect(response.status).toBe(504);
+  });
+
+  test("given a HEAD request, which the rate limit doesn't count, then it answers 405 without calling API v2", () => {
+    // Given
+    const routeModule: { HEAD?: () => Response } = metadataRoute;
+
+    // When
+    const response = routeModule.HEAD?.();
+
+    // Then
+    expect(response?.status).toBe(405);
+    expect(response?.headers.get("allow")).toBe("GET, OPTIONS");
+    expect(response?.headers.get("cache-control")).toBe("no-store");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test("given an unknown country then it answers 404 without calling API v2", async () => {
     // When
     const response = await metadataRoute.GET(
       dashboardRequest("/api/metadata/xx"),
@@ -2376,27 +2534,6 @@ describe("the dashboard's name", () => {
         ),
     ],
     [
-      "/api/policies",
-      () =>
-        policiesRoute.POST(
-          dashboardRequest("/api/policies", {
-            method: "POST",
-            referer: DASHBOARD_PAGE,
-            body: { country: "us", parameters: REFORM_PARAMETERS },
-          }),
-        ),
-    ],
-    [
-      "/api/economy/compare",
-      () =>
-        economyCompareRoute.GET(
-          dashboardRequest(
-            "/api/economy/compare?country=us&policy=12&baseline=2&region=us&year=2026",
-            { referer: DASHBOARD_PAGE },
-          ),
-        ),
-    ],
-    [
       "POST /api/economy/compare",
       () => {
         fetchMock.mockImplementation(apiV2Comparing());
@@ -2569,7 +2706,6 @@ describe("dashboard API origins", () => {
 
   test.each([
     "/api/household/calculate",
-    "/api/policies",
     "/api/economy/compare",
     "/api/metadata/us",
     "/api/metadata/v2/parameters/children",
@@ -2586,7 +2722,6 @@ describe("dashboard API origins", () => {
 
   test.each([
     "/api/household/calculate",
-    "/api/policies",
     "/api/economy/compare",
     "/api/metadata/us",
     "/api/metadata/v2/parameters/children",

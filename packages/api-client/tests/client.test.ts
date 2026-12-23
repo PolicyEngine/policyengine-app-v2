@@ -926,17 +926,17 @@ describe("compareEconomy", () => {
 });
 
 describe("getMetadata", () => {
-  test("given a country then it reads the country's metadata", async () => {
+  test("given a country then it reads the versions PolicyEngine runs for it", async () => {
     // Given
-    const metadata = { variables: {}, parameters: {} };
-    fetchMock.mockResolvedValue(okAnswer(metadata));
+    const versions = { version: "2.80.0", policyengine_version: "3.4.0" };
+    fetchMock.mockResolvedValue(okAnswer(versions));
     const client = createPolicyEngineApiClient({ fetch: fetchMock });
 
     // When
     const result = await client.getMetadata("uk");
 
     // Then
-    expect(result).toEqual(metadata);
+    expect(result).toEqual(versions);
     expect(sentRequest()).toMatchObject({
       url: `${DEFAULT_BASE_URL}/api/metadata/uk`,
       method: "GET",

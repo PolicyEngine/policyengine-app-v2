@@ -8,12 +8,8 @@
 // -> API v2's GET /v2/reports/{report}?run_id={run}. The answer is 200
 // {status, message, result}: "computing" until the run ends, so callers
 // poll; then "ok" with the economy result, or "error" with the run's error
-// message. A read never starts a run.
-//
-// GET /api/economy/compare?country=&policy=&baseline=&region=&year=
-// -> API v1's GET /{country}/economy/{policy}/over/{baseline}
-// ?region=&time_period=, for version 0.1 of @policyengine/api-client. The
-// answer is API v1's {status, result}.
+// message. A read never starts a run. Any other query parameter, such as the
+// older `policy`, is refused with 400.
 //
 // None is ever cached.
 
@@ -25,11 +21,7 @@ import {
   handleDashboardApiRequest,
   readJsonBody,
 } from "@/lib/dashboardApi/handler";
-import {
-  comparisonRead,
-  comparisonStart,
-  economyComparison,
-} from "@/lib/dashboardApi/operations";
+import { comparisonRead, comparisonStart } from "@/lib/dashboardApi/operations";
 import {
   readEconomyComparison,
   startEconomyComparison,
@@ -68,36 +60,15 @@ export async function POST(request: Request): Promise<Response> {
 
 export async function GET(request: Request): Promise<Response> {
   return handleDashboardApiRequest(request, async (corsHeaders) => {
-    const query = new URL(request.url).searchParams;
-    const readsReport = query.has("report");
-    if (readsReport === query.has("policy")) {
-      return errorResponse(
-        400,
-        "Give either report and run, to read a comparison that POST /api/economy/compare started, or policy and baseline, but not both.",
-        corsHeaders,
-      );
-    }
-    if (readsReport) {
-      const operation = comparisonRead(query);
-      if (!operation.ok) {
-        return errorResponse(400, operation.message, corsHeaders);
-      }
-      return readEconomyComparison(operation.request, {
-        forwarder: websitePublicApi,
-        incomingRequest: request,
-        dashboardName: dashboardNameOf(request),
-        responseHeaders: corsHeaders,
-      });
-    }
-    const operation = economyComparison(query);
+    const operation = comparisonRead(new URL(request.url).searchParams);
     if (!operation.ok) {
       return errorResponse(400, operation.message, corsHeaders);
     }
-    return websitePublicApi.forward(operation.request, {
+    return readEconomyComparison(operation.request, {
+      forwarder: websitePublicApi,
       incomingRequest: request,
       dashboardName: dashboardNameOf(request),
       responseHeaders: corsHeaders,
-      responseHeadersTimeoutMilliseconds: 40_000,
     });
   });
 }
