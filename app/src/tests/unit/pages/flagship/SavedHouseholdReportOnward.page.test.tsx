@@ -196,7 +196,7 @@ function renderPage(link = SAVED_REPORT_ID) {
     },
   });
   const navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
-  render(
+  const { unmount } = render(
     <Provider store={store}>
       <QueryClientProvider client={testQueryClient()}>
         <NavigationProvider value={navigation}>
@@ -207,7 +207,7 @@ function renderPage(link = SAVED_REPORT_ID) {
       </QueryClientProvider>
     </Provider>
   );
-  return { navigation };
+  return { navigation, unmount };
 }
 
 const EDIT_IN_BUILD = { name: 'Edit in Build' };
@@ -390,6 +390,81 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
       household: householdFromV2Item(STORED_HOUSEHOLD).toJSON(),
       householdName: HOUSEHOLD_REPORT_TITLE,
     });
+  });
+
+  test('given the page is left while the owner’s saved household is read again then Build does not open, and the draft stays as it was', async () => {
+    // Given
+    let answerSecondRead: () => void = () => {};
+    mockFindByHousehold.mockRejectedValueOnce(new Error('Saved households are unavailable.'));
+    mockFindByHousehold.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerSecondRead = () =>
+          resolve({
+            id: FOUND_SAVED_HOUSEHOLD_ID,
+            countryId: 'us',
+            label: FOUND_SAVED_HOUSEHOLD_NAME,
+            householdId: STORED_HOUSEHOLD.id,
+            createdAt: '2026-12-20T10:00:00Z',
+            updatedAt: '2026-12-20T10:00:00Z',
+          });
+      })
+    );
+    window.history.replaceState({}, '', `/us/report/${SAVED_REPORT_ID}`);
+    const user = userEvent.setup();
+    const { navigation, unmount } = renderPage();
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(edit).toBeEnabled());
+    await user.click(edit);
+    await waitFor(() => expect(mockFindByHousehold).toHaveBeenCalledTimes(2));
+
+    // When
+    unmount();
+    window.history.pushState({}, '', '/us/reports');
+    answerSecondRead();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // Then
+    expect(navigation.push).not.toHaveBeenCalled();
+    expect(getDraftReform()).toBeNull();
+  });
+
+  test('given the dynamic could not be read then a press reads it again, and the next opens Build with it', async () => {
+    // Given
+    mockWaitForReport.mockResolvedValue(
+      reportWithSides({
+        baseline_simulation: {
+          ...householdReportItem().baseline_simulation!,
+          dynamic_id: V2_DYNAMIC_ID,
+        },
+        reform_simulation: {
+          ...householdReportItem().reform_simulation!,
+          dynamic_id: V2_DYNAMIC_ID,
+        },
+      })
+    );
+    mockFetchDynamic.mockRejectedValueOnce(new Error('Dynamics are unavailable.'));
+    const user = userEvent.setup();
+    const { navigation } = renderPage();
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(mockFetchDynamic).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(edit).toBeEnabled());
+    expect(edit).toHaveAttribute('title', expect.stringMatching(/dynamic could not be read/));
+
+    // When
+    await user.click(edit);
+
+    // Then
+    await waitFor(() => expect(mockFetchDynamic).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(edit).not.toHaveAttribute('title'));
+
+    // When
+    await user.click(edit);
+
+    // Then
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/us/build'));
+    expect(getDraftReform()?.dynamics?.map((dynamic) => dynamic.path)).toEqual([
+      US_INCOME_ELASTICITY,
+    ]);
   });
 
   test('given two sides with different dynamics then Edit in Build is not offered', async () => {

@@ -50,7 +50,7 @@ const UNROUTED_MODULES = [
  * household modules: API v2's economy report page, opened only by API v2's
  * report link page, which gives the Household tab "View impacts on a saved household";
  * and the saved household report page, which that link page alone opens, with
- * its "Society-wide report" section, which find the saved household a
+ * its "Society-wide report" section, both of which find the saved household a
  * household report ran on.
  */
 const API_V2_ONLY_IMPORTERS = [

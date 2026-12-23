@@ -45,6 +45,8 @@ vi.mock('@/hooks/useRunFlagshipReport', () => ({
 }));
 
 const RUN_BUTTON = { name: 'Run a society-wide report' };
+/** The household report's page, where the section is. */
+const HOUSEHOLD_REPORT_PATH = '/us/report/abababab-abab-4bab-8bab-abababababab';
 
 /** The links the section asked API v2 to add to a society-wide report's Household tab. */
 const householdLinks = (requests: RoutedRequest[], link: string) =>
@@ -75,12 +77,26 @@ function renderSection(
     variables: HOUSEHOLD_TAB_VARIABLES,
     ...overrides,
   };
-  const { unmount } = render(
+  const section = (key: string) => (
     <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
-      <SocietyWideReportSection {...props} />
+      <SocietyWideReportSection key={key} {...props} />
     </NavigationProvider>
   );
-  return { requests, push, unmount };
+  const { unmount, rerender } = render(section('first'));
+  /** Mounts the section again in place, as the page does when its tabs appear. */
+  const remount = () => rerender(section('second'));
+  return { requests, push, unmount, remount };
+}
+
+/** A run that answers `link` only once `finish` is called. */
+function runAnsweringLater(link: string) {
+  let finish: () => void = () => {};
+  mockRun.mockReturnValue(
+    new Promise<string>((resolve) => {
+      finish = () => resolve(link);
+    })
+  );
+  return { finish: () => finish() };
 }
 
 /** The owner's saved household naming the household report's household, and the link it gets. */
@@ -109,6 +125,7 @@ describe('SocietyWideReportSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRun.mockResolvedValue(SOCIETY_WIDE_LINKS.NEW);
+    window.history.replaceState({}, '', HOUSEHOLD_REPORT_PATH);
   });
 
   test('given the button then the society-wide report runs with the household report’s policies, dynamic and year, for the whole country, without opening', async () => {
@@ -296,12 +313,7 @@ describe('SocietyWideReportSection', () => {
 
   test('given the page is left while the report runs then the report does not open', async () => {
     // Given
-    let finishRun: (link: string) => void = () => {};
-    mockRun.mockReturnValue(
-      new Promise<string>((resolve) => {
-        finishRun = resolve;
-      })
-    );
+    const run = runAnsweringLater(SOCIETY_WIDE_LINKS.NEW);
     const user = userEvent.setup();
     const { push, requests, unmount } = renderSection(
       {},
@@ -312,13 +324,30 @@ describe('SocietyWideReportSection', () => {
 
     // When
     unmount();
-    finishRun(SOCIETY_WIDE_LINKS.NEW);
+    window.history.pushState({}, '', '/us/reports');
+    run.finish();
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     // Then
     expect(push).not.toHaveBeenCalled();
     // The report was made, so its household still goes on its Household tab.
     await waitFor(() => expect(householdLinks(requests, SOCIETY_WIDE_LINKS.NEW)).toHaveLength(1));
+  });
+
+  test('given the section is mounted again on the same page while the report runs then the report still opens', async () => {
+    // Given
+    const run = runAnsweringLater(SOCIETY_WIDE_LINKS.NEW);
+    const user = userEvent.setup();
+    const { push, remount } = renderSection({}, foundHouseholdRoutes(SOCIETY_WIDE_LINKS.NEW));
+    await user.click(await screen.findByRole('button', RUN_BUTTON));
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+
+    // When
+    remount();
+    run.finish();
+
+    // Then
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/us/report/${SOCIETY_WIDE_LINKS.NEW}`));
   });
 
   test('given a compared saved reform then the run compares with its policy, under its name', async () => {
