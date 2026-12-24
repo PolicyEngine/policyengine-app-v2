@@ -29,6 +29,15 @@ const VARIABLES: Record<string, VariableInfo> = {
   employment_income: variable('employment_income', 'employment income', {
     unit: 'currency-USD',
   }),
+  tax_unit_childcare_expenses: variable('tax_unit_childcare_expenses', 'tax unit childcare', {
+    entity: 'tax_unit',
+    unit: 'currency-USD',
+  }),
+  spm_unit_pre_subsidy_childcare_expenses: variable(
+    'spm_unit_pre_subsidy_childcare_expenses',
+    'SPM unit pre-subsidy childcare',
+    { entity: 'spm_unit', unit: 'currency-USD' }
+  ),
   state_name: variable('state_name', 'State', {
     valueType: 'Enum',
     possibleValues: [{ value: 'CA', label: 'California' }],
@@ -56,6 +65,40 @@ describe('householdInputRows', () => {
     );
     expect(rows).toContainEqual(
       expect.objectContaining({ label: 'Age', whose: 'Your partner', value: '30' })
+    );
+  });
+
+  test("given inputs set on the household's groups then each group's are listed under its name", () => {
+    // The builder names the SPM unit "your household", as it names the household.
+    const withGroupInputs = COUPLE.setGroupVariableAtYear(
+      'taxUnits',
+      'your tax unit',
+      'tax_unit_childcare_expenses',
+      YEAR,
+      1000
+    ).setGroupVariableAtYear(
+      'spmUnits',
+      'your household',
+      'spm_unit_pre_subsidy_childcare_expenses',
+      YEAR,
+      2000
+    );
+
+    const rows = householdInputRows(withGroupInputs, VARIABLES);
+
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        label: 'Tax unit childcare',
+        whose: 'Your tax unit',
+        value: '$1,000',
+      })
+    );
+    expect(rows).toContainEqual(
+      expect.objectContaining({
+        label: 'SPM unit pre-subsidy childcare',
+        whose: 'Your household (SPM unit)',
+        value: '$2,000',
+      })
     );
   });
 });

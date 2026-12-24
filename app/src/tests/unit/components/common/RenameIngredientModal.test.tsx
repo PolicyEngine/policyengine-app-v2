@@ -251,6 +251,28 @@ describe('RenameIngredientModal', () => {
       expect(props.onRename).not.toHaveBeenCalled();
     });
 
+    test('given a longer limit then a name within it is renamed, and one past it is refused', async () => {
+      // Given
+      const user = userEvent.setup();
+      const props = { ...createDefaultModalProps(), maxLength: 255 };
+      render(<RenameIngredientModal {...props} />);
+      const input = screen.getByRole('textbox', { name: /report name/i });
+
+      // When
+      await user.clear(input);
+      await user.click(input);
+      await user.paste('n'.repeat(256));
+      await user.click(screen.getByRole('button', { name: /^rename$/i }));
+      expect(screen.getByText(/must be 255 characters or less/i)).toBeInTheDocument();
+      await user.clear(input);
+      await user.click(input);
+      await user.paste('n'.repeat(150));
+      await user.click(screen.getByRole('button', { name: /^rename$/i }));
+
+      // Then
+      expect(props.onRename).toHaveBeenCalledWith('n'.repeat(150));
+    });
+
     test('given whitespace-only label then rename button is disabled', async () => {
       // Given
       const user = userEvent.setup();

@@ -177,6 +177,26 @@ describe('SavedDynamicsSection', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  test('given a name past 100 characters, as the saved dynamics store keeps up to 255, then it is renamed', async () => {
+    // Given
+    const user = userEvent.setup();
+    const longName = 'Elasticities '.repeat(12).trim();
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    mockUpdate.mockResolvedValue(savedDynamic({ label: longName }));
+    renderSection();
+    const entry = await entryNamed('Short-run elasticities');
+
+    // When
+    const { dialog, nameField } = await openRename(user, entry);
+    await user.clear(nameField);
+    await user.click(nameField);
+    await user.paste(longName);
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, { label: longName });
+  });
+
   test('given an emptied name in the rename dialog then it cannot be renamed', async () => {
     // Given
     const user = userEvent.setup();
