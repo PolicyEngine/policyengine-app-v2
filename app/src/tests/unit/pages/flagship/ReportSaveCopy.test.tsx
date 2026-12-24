@@ -229,8 +229,9 @@ describe('FlagshipReportPage: Save to my reports', () => {
   }
 
   /**
-   * The cover is a grid of two rows: its title and details clustered 8px
-   * apart in a column in the first, and the cover action alone in the
+   * The cover is a grid of two rows: its title and details in a column in
+   * the first, the details 16px under the title and 8px apart from each
+   * other, and the cover action alone in the
    * second, as tall as the action and never less than a small button. The
    * gap between the rows and
    * the cover's padding are the same, so the action sits as far from the
@@ -251,6 +252,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
       alignContent: 'space-around',
     });
     expect(titleAndDetails.style.gap).toBe('8px');
+    expect(title.style.marginBottom).toBe('8px');
     expect(coverAction).toContainElement(button);
   }
 
@@ -278,7 +280,7 @@ describe('FlagshipReportPage: Save to my reports', () => {
     expect(await screen.findByRole('button', SAVE_BUTTON)).toBeEnabled();
   });
 
-  test("given a reader of someone else's report then Save to my reports sits alone in the cover's bottom row, in its bottom left corner, as far from the details as from the bottom and left edges, with the title and details 8px apart", async () => {
+  test("given a reader of someone else's report then Save to my reports sits alone in the cover's bottom row, in its bottom left corner, as far from the details as from the bottom and left edges, with the details 16px under the title", async () => {
     // Given
     stubSharedReportRoutes();
 

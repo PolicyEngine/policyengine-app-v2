@@ -328,11 +328,11 @@ export default function ReportView({
   const shownV2Report = useV2ShownReport()?.report;
   const shownRunOutOfDate =
     !!shownV2Report && isRunOutOfDate(shownV2Report.run, shownV2Report.current_versions);
-  // A UK report on one constituency or local authority has no maps of
-  // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
   /** Whether any detail shows under the cover's title. */
   const coverHasDetails = Boolean(customBaselineLabel || populationLabel || isUK);
+  // A UK report on one constituency or local authority has no maps of
+  // them, as in v2: no tab, no overview card.
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
   // A view in place of the sections shows as the Overview, which is
   // then the only section beside the Python code and the run history.
