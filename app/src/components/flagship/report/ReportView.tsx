@@ -190,10 +190,16 @@ export interface ReportViewProps {
   /**
    * The reader's own record of the report (their user-report association,
    * or this browser's record), which the adjust panel's Save renames when
-   * only the name changed. None for someone else's link, a team report or
-   * a tracked bill: a new name is then saved with a recompute.
+   * only the name changed. None for someone else's link, a team report, a
+   * tracked bill or the report page that opens API v1 reports: a new name
+   * is then saved with a recompute.
    */
   ownRecord?: FlagshipReportRecord | null;
+  /**
+   * The read of the reader's own record hasn't answered, or failed: the
+   * adjust panel's Save waits for it before a new name alone is saved.
+   */
+  ownRecordUnknown?: boolean;
   year: string;
   region?: string;
   reformPolicyId?: string;
@@ -294,6 +300,7 @@ export default function ReportView({
   baseline,
   runsBlocked = false,
   ownRecord = null,
+  ownRecordUnknown = false,
   year,
   region,
   reformPolicyId,
@@ -826,6 +833,7 @@ export default function ReportView({
           runsBlocked={runsBlocked}
           budgetWindow={budgetWindow}
           ownRecord={ownRecord}
+          ownRecordUnknown={ownRecordUnknown}
         />
       </div>
     </div>

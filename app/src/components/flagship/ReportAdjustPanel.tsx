@@ -134,16 +134,28 @@ interface ReportAdjustPanelProps {
 /** No baseline changes: current law. */
 const NO_PROVISIONS: RunReportProvision[] = [];
 
+/** What the panel says when the dynamics could not be saved: nothing more is saved or run. */
+const DYNAMICS_SAVE_FAILED = 'Could not save the model assumptions. Try again.';
+
+/** What the panel says when a name is typed for dynamics that all hold their defaults. */
+const NOTHING_TO_SAVE_UNDER_NAME =
+  'These are all the default assumptions, so there is nothing to save under this name.';
+
+/** "2026 only", or "2026–2035 · 10 years". */
+function yearsText(start: number, size: number): string {
+  return size > 1 ? `${start}–${start + size - 1} · ${size} years` : `${start} only`;
+}
+
 /**
  * The report's companion panel: every provision stays editable (or
  * removable) beside the results. Its one button says what it will do.
  * "Save and recompute", once anything that runs has changed, first
- * reconciles with the reforms this browser saved — an exact match is
- * reused, anything new is saved as its own reform — then runs the
- * pipeline and lands on the new report, linked to that reform. "Save",
- * while only names have changed, saves them and runs nothing: the
- * report's name to the reader's own record of it, and the model
- * assumptions' name to a saved dynamic (Anthony's finding 74,
+ * reconciles with the reader's saved reforms (their account's, or this
+ * browser's) — an exact match is reused, anything new is saved as its own
+ * reform — then runs the pipeline and lands on the new report, linked to
+ * that reform. "Save", while only names have changed, saves them and runs
+ * nothing: the report's name to the reader's own record of it, and the
+ * model assumptions' name to a saved dynamic (Anthony's finding 74,
  * 2026-12-24). Collapses to a slim edge tab.
  *
  * It starts over from the reform whenever the reform changes: a shared
@@ -152,11 +164,6 @@ const NO_PROVISIONS: RunReportProvision[] = [];
  * report name only starts its name field over, so the panel stays open
  * after a Save renames the report.
  */
-/** "2026 only", or "2026–2035 · 10 years". */
-function yearsText(start: number, size: number): string {
-  return size > 1 ? `${start}–${start + size - 1} · ${size} years` : `${start} only`;
-}
-
 export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
   // On the API v2 routes a report run before dynamics had their own control
   // can set dynamic parameters in its reform: they move into the panel's
@@ -210,6 +217,7 @@ function AdjustPanel({
   dynamicsUnknown = false,
   budgetWindow,
   ownRecord = null,
+  ownRecordUnknown = false,
 }: ReportAdjustPanelProps & { reportDynamics: DraftProvision[] }) {
   const runReport = useRunFlagshipReport();
   const saveDynamics = useSaveDynamics();
@@ -231,13 +239,17 @@ function AdjustPanel({
     ? { label: assumptionsName }
     : undefined;
   // The name Save last saved them under: the field keeps it, and only
-  // another name is a change to save.
+  // another name is a change to save. With the report's dynamics unread,
+  // the values here aren't all of them, so none is saved under a name.
   const [savedAssumptionsName, setSavedAssumptionsName] = useState('');
   const assumptionsRenamed =
-    assumptionsName.trim() !== '' && assumptionsName.trim() !== savedAssumptionsName;
+    !dynamicsUnknown &&
+    assumptionsName.trim() !== '' &&
+    assumptionsName.trim() !== savedAssumptionsName;
   const dynamicValuesChanged =
     dynamicRows.removed.size > 0 || reportDynamics.some(dynamicRows.valueChanged);
-  const [reconcileError, setReconcileError] = useState<string | null>(null);
+  // Why the last Save or Save and recompute did not finish.
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
   const [isSavingNames, setIsSavingNames] = useState(false);
   // Who the recompute runs on: the report's population to start, any other on choice.
@@ -311,9 +323,10 @@ function AdjustPanel({
     provisions.some(provisionRows.edited);
   // The button recomputes once anything that runs has changed, or for a new
   // name with no record of the reader's to save it to: then a report of
-  // their own holds it. Otherwise it saves the names alone.
-  const recomputes = calculationChanged || (renamed && !ownRecord);
-  const namesChanged = renamed || assumptionsRenamed;
+  // their own holds it. Otherwise it saves the names alone. Until the read
+  // of the reader's record answers, a new name alone waits for it.
+  const recomputes = calculationChanged || (renamed && !ownRecord && !ownRecordUnknown);
+  const namesChanged = (renamed && !!ownRecord) || assumptionsRenamed;
   const isRecomputing = isReconciling || runReport.isRunning;
   const busy = isRecomputing || isSavingNames;
   // While its baseline policy loads, a report whose record names no
@@ -332,6 +345,11 @@ function AdjustPanel({
   // The reform's changes and model assumptions as the panel has them (see useAdjustRows).
   const adjustedProvisions = () => provisionRows.adjusted(runYear, countryId);
   const dynamics = dynamicRows.adjusted(runYear, countryId);
+  // The dynamics saved as both buttons save them: a saved dynamic with the
+  // same values, or a new one, under the name typed; null when none of
+  // the values differs from the defaults, so there is nothing to save.
+  const saveReportDynamics = () =>
+    saveDynamics({ countryId, year: runYear ?? Number(CURRENT_YEAR), dynamics, savedDynamic });
 
   // Current law for a provision: the parameter's own history, or, before
   // the metadata has it, the current law the report recorded, for every year.
@@ -385,17 +403,12 @@ function AdjustPanel({
       provisionsRemoved: removed.size,
       renamed,
     });
-    setReconcileError(null);
+    setActionError(null);
     setIsReconciling(true);
     try {
       // The dynamics first, as Build's "Save and run" saves them: a saved
       // dynamic with the same values, or a new one. Nothing runs if that fails.
-      const dynamicSave = await saveDynamics({
-        countryId,
-        year: runYear ?? Number(CURRENT_YEAR),
-        dynamics,
-        savedDynamic,
-      });
+      const dynamicSave = await saveReportDynamics();
       const adjusted = adjustedProvisions();
       // The reform as it runs: every provision with the dated values the
       // run sends (see provisionPeriods), so what is saved is what ran.
@@ -446,9 +459,9 @@ function AdjustPanel({
         dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
       });
     } catch (error) {
-      setReconcileError(
+      setActionError(
         error instanceof DynamicSaveError
-          ? 'Could not save the model assumptions. Try again.'
+          ? DYNAMICS_SAVE_FAILED
           : 'Could not start the recompute. Try again.'
       );
     } finally {
@@ -458,31 +471,32 @@ function AdjustPanel({
 
   // Only names changed: they are saved as they are, and nothing runs, so
   // nothing that stops a recompute stops this. The model assumptions first,
-  // as a recompute saves them; nothing more is saved if that fails.
+  // as a recompute saves them; nothing more is saved if that fails. With
+  // nothing to save (every value its default), the name isn't kept as saved.
   const saveNames = async () => {
-    setReconcileError(null);
+    setActionError(null);
     setIsSavingNames(true);
     try {
       if (assumptionsRenamed) {
+        let dynamicSave: Awaited<ReturnType<typeof saveReportDynamics>>;
         try {
-          await saveDynamics({
-            countryId,
-            year: runYear ?? Number(CURRENT_YEAR),
-            dynamics,
-            savedDynamic,
-          });
+          dynamicSave = await saveReportDynamics();
         } catch {
-          setReconcileError('Could not save the model assumptions. Try again.');
+          setActionError(DYNAMICS_SAVE_FAILED);
           return;
         }
-        setSavedAssumptionsName(assumptionsName.trim());
+        if (dynamicSave) {
+          setSavedAssumptionsName(assumptionsName.trim());
+        } else {
+          setActionError(NOTHING_TO_SAVE_UNDER_NAME);
+        }
       }
       if (renamed && ownRecord) {
         try {
           // The report's page shows the new name at once, which starts the field over.
           await renameReport(ownRecord.id, name.trim());
         } catch {
-          setReconcileError('Could not save the name. Try again.');
+          setActionError('Could not save the name. Try again.');
         }
       }
     } finally {
@@ -627,9 +641,9 @@ function AdjustPanel({
       )}
 
       <Stack style={{ gap: spacing.sm, padding: spacing.lg }}>
-        {(reconcileError || runReport.error) && (
+        {(actionError || runReport.error) && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.error }}>
-            {reconcileError || runReport.error}
+            {actionError || runReport.error}
           </Text>
         )}
         {runsBlocked && (
