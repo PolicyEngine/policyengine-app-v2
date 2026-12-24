@@ -18,7 +18,14 @@ interface RenameIngredientModalProps {
   currentLabel: string;
   onRename: (newLabel: string) => void;
   isLoading?: boolean;
-  ingredientType: 'report' | 'simulation' | 'policy' | 'household' | 'geography';
+  ingredientType:
+    | 'report'
+    | 'simulation'
+    | 'policy'
+    | 'household'
+    | 'geography'
+    | 'reform'
+    | 'dynamic';
   /** Error message from a failed rename attempt (e.g., API error) */
   submissionError?: string | null;
 }

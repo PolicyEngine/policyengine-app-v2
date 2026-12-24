@@ -10,4 +10,9 @@ export const FAMILY_SUMMARY = 'Married · 2 children · saved Oct 12, 2026';
 export const HOUSEHOLD_INPUTS_TABLE = 'Household inputs';
 
 /** Whose inputs the table lists for the family: each of its people, as the builder names them. */
-export const FAMILY_PEOPLE = ['You', 'Your partner', 'Your first dependent', 'Your second dependent'];
+export const FAMILY_PEOPLE = [
+  'You',
+  'Your partner',
+  'Your first dependent',
+  'Your second dependent',
+];

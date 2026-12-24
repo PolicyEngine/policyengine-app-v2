@@ -1,20 +1,15 @@
-import { useState, type FormEvent } from 'react';
-import { IconPencil } from '@tabler/icons-react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { SavedDynamicStore } from '@/api/savedDynamicStore';
-import DeleteConfirmationDialog from '@/components/flagship/DeleteConfirmationDialog';
+import { RenameIngredientModal } from '@/components/common/RenameIngredientModal';
+import SavedItemRow, { SavedItemList } from '@/components/flagship/SavedItemRow';
 import { ErrorState } from '@/components/flagship/states';
-import { Button, Input, Text, Title } from '@/components/ui';
+import { Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { savedDynamicQueryKeys, useSavedDynamicStore } from '@/hooks/useSavedDynamicStore';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
-import {
-  SAVED_DYNAMIC_NAME_MAX_LENGTH,
-  savedDynamicName,
-  UNTITLED_DYNAMIC,
-} from '@/libs/flagship/draftLabels';
+import { savedDynamicName } from '@/libs/flagship/draftLabels';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 
 const secondaryText = {
@@ -24,7 +19,8 @@ const secondaryText = {
 
 /**
  * The library's saved dynamics: each one's name and the dynamic
- * parameters it sets, with rename and delete. Build's model assumptions
+ * parameters it sets, in the row every saved item has, renamed in the
+ * dialog every saved item uses, and deleted after asking. Build's model assumptions
  * panel loads one ("Load saved"), not here. `query` is the page's search, which
  * matches names and parameter labels.
  *
@@ -49,6 +45,31 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
     queryFn: () => store.findMine(countryId),
   });
   const refresh = () => queryClient.invalidateQueries({ queryKey: savedDynamicQueryKeys.all });
+
+  const [renaming, setRenaming] = useState<SavedDynamic | null>(null);
+  // The dynamic the last delete was tried on, which its failure names.
+  const [deleting, setDeleting] = useState<SavedDynamic | null>(null);
+  const renameMutation = useMutation({
+    mutationFn: ({ savedDynamicId, label }: { savedDynamicId: string; label: string }) =>
+      store.update(savedDynamicId, { label }),
+    onSuccess: () => {
+      setRenaming(null);
+      refresh();
+    },
+  });
+  const deleteMutation = useMutation({
+    mutationFn: (savedDynamicId: string) => store.delete(savedDynamicId),
+    onSuccess: () => refresh(),
+  });
+  const openRename = (savedDynamic: SavedDynamic) => {
+    // An earlier rename's failure belongs to the dynamic it was tried on.
+    renameMutation.reset();
+    setRenaming(savedDynamic);
+  };
+  const remove = (savedDynamic: SavedDynamic) => {
+    setDeleting(savedDynamic);
+    deleteMutation.mutate(savedDynamic.id!);
+  };
 
   // A label waits for the dynamic-parameter category; until then, the path.
   const parameterLabel = (path: string) => catalog.parameters[path]?.label || path;
@@ -86,176 +107,48 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
         <Text style={secondaryText}>No dynamics match.</Text>
       )}
       {visible.length > 0 && (
-        <ul
-          style={{
-            listStyle: 'none',
-            margin: 0,
-            padding: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: spacing.sm,
-          }}
+        <SavedItemList
+          deleteFailure={
+            deleteMutation.isError && deleting
+              ? { name: savedDynamicName(deleting), reason: deleteMutation.error.message }
+              : null
+          }
         >
           {visible.map((savedDynamic) => (
-            <SavedDynamicEntry
+            <SavedItemRow
               key={savedDynamic.id}
-              savedDynamic={savedDynamic}
-              parameterLabels={savedDynamic.parameters.map((parameter) =>
-                parameterLabel(parameter.name)
-              )}
-              store={store}
-              onChanged={refresh}
+              name={savedDynamicName(savedDynamic)}
+              description={
+                savedDynamic.parametersUnavailable
+                  ? 'Values could not be loaded'
+                  : savedDynamic.parameters.map((parameter, index) => (
+                      <span key={parameter.name}>
+                        {index > 0 && ', '}
+                        <span>{parameterLabel(parameter.name)}</span>
+                      </span>
+                    ))
+              }
+              onRename={() => openRename(savedDynamic)}
+              deleteLabel="Delete dynamic"
+              busy={deleteMutation.isPending}
+              onDelete={() => remove(savedDynamic)}
             />
           ))}
-        </ul>
+        </SavedItemList>
       )}
-    </section>
-  );
-}
-
-/** One saved dynamic: its name and parameters, renamed in place or deleted after asking. */
-function SavedDynamicEntry({
-  savedDynamic,
-  parameterLabels,
-  store,
-  onChanged,
-}: {
-  savedDynamic: SavedDynamic;
-  parameterLabels: string[];
-  store: SavedDynamicStore;
-  /** Called once a rename or delete succeeded, to read the list again. */
-  onChanged: () => unknown;
-}) {
-  const name = savedDynamicName(savedDynamic);
-  const savedDynamicId = savedDynamic.id!;
-  const [renaming, setRenaming] = useState(false);
-  const [nameDraft, setNameDraft] = useState('');
-
-  const renameMutation = useMutation({
-    mutationFn: (label: string | null) => store.update(savedDynamicId, { label }),
-    onSuccess: () => {
-      setRenaming(false);
-      onChanged();
-    },
-  });
-  const deleteMutation = useMutation({
-    mutationFn: () => store.delete(savedDynamicId),
-    onSuccess: () => onChanged(),
-  });
-
-  const startRenaming = () => {
-    setNameDraft(savedDynamic.label ?? '');
-    renameMutation.reset();
-    setRenaming(true);
-  };
-  const saveName = (event: FormEvent) => {
-    event.preventDefault();
-    const label = nameDraft.trim() || null;
-    if (label === (savedDynamic.label?.trim() || null)) {
-      setRenaming(false);
-      return;
-    }
-    renameMutation.mutate(label);
-  };
-
-  return (
-    <li
-      aria-label={name}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: spacing.xs,
-        padding: spacing.md,
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.feature,
-        background: colors.background.primary,
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
+      <RenameIngredientModal
+        opened={!!renaming}
+        onClose={() => setRenaming(null)}
+        currentLabel={renaming?.label ?? ''}
+        ingredientType="dynamic"
+        isLoading={renameMutation.isPending}
+        submissionError={renameMutation.error?.message ?? null}
+        onRename={(label) => {
+          if (renaming?.id) {
+            renameMutation.mutate({ savedDynamicId: renaming.id, label });
+          }
         }}
-      >
-        {renaming ? (
-          <form
-            onSubmit={saveName}
-            style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}
-          >
-            <Input
-              aria-label="Name"
-              value={nameDraft}
-              maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
-              placeholder={UNTITLED_DYNAMIC}
-              onChange={(event) => setNameDraft(event.target.value)}
-              style={{ width: 280, maxWidth: '100%' }}
-              autoFocus
-            />
-            <Button type="submit" size="sm" disabled={renameMutation.isPending}>
-              Save
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={renameMutation.isPending}
-              onClick={() => setRenaming(false)}
-            >
-              Cancel
-            </Button>
-          </form>
-        ) : (
-          <Text style={{ fontWeight: typography.fontWeight.semibold, margin: 0 }}>{name}</Text>
-        )}
-        {!renaming && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={deleteMutation.isPending}
-              onClick={startRenaming}
-            >
-              <IconPencil size={14} aria-hidden />
-              Rename
-            </Button>
-            <DeleteConfirmationDialog
-              compact
-              name={name}
-              description="This removes the saved dynamic for good. Reports already run with its values keep them."
-              confirmLabel="Delete dynamic"
-              disabled={deleteMutation.isPending}
-              onConfirm={() => deleteMutation.mutate()}
-            />
-          </div>
-        )}
-      </div>
-      {savedDynamic.parametersUnavailable ? (
-        <Text style={secondaryText}>Values could not be loaded</Text>
-      ) : (
-        parameterLabels.length > 0 && (
-          <Text style={secondaryText}>
-            {parameterLabels.map((label, index) => (
-              <span key={savedDynamic.parameters[index].name}>
-                {index > 0 && ', '}
-                <span>{label}</span>
-              </span>
-            ))}
-          </Text>
-        )
-      )}
-      {renameMutation.isError && (
-        <Text role="alert" style={{ ...secondaryText, color: colors.error }}>
-          Could not rename the dynamic. Try again.
-        </Text>
-      )}
-      {deleteMutation.isError && (
-        <Text role="alert" style={{ ...secondaryText, color: colors.error }}>
-          Could not delete the dynamic. Try again.
-        </Text>
-      )}
-    </li>
+      />
+    </section>
   );
 }
