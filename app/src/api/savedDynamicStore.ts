@@ -35,16 +35,17 @@ type UserDynamicPatchRequest = components['schemas']['UserDynamicPatchRequest'];
  * dynamic.
  */
 export type NewSavedDynamic = Omit<SavedDynamic, 'id' | 'createdAt' | 'updatedAt' | 'archived'>;
+/** What an update changes. `archived` only ever archives: app v3 brings no saved dynamic back. */
 export type SavedDynamicUpdates = Partial<
-  Omit<SavedDynamic, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>
->;
+  Omit<SavedDynamic, 'id' | 'countryId' | 'createdAt' | 'updatedAt' | 'archived'>
+> & { archived?: true };
 
 export interface SavedDynamicStore {
   create: (savedDynamic: NewSavedDynamic) => Promise<SavedDynamic>;
   /** This session's saved dynamics in the country, most recently updated first. */
   findMine: (countryId?: string) => Promise<SavedDynamic[]>;
   findById: (savedDynamicId: string) => Promise<SavedDynamic | null>;
-  /** Changes a saved dynamic; `archived: true` archives it. App v3 deletes none, and brings none back. */
+  /** Changes a saved dynamic, or archives it. App v3 deletes none. */
   update: (savedDynamicId: string, updates: SavedDynamicUpdates) => Promise<SavedDynamic>;
 }
 

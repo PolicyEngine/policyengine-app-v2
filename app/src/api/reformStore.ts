@@ -53,14 +53,17 @@ type UserPolicyPatchRequest = components['schemas']['UserPolicyPatchRequest'];
  * (ApiV2ReformStore) at 'v2'. Both APIs deduplicate identical policies.
  */
 export type NewReform = Omit<Reform, 'id' | 'createdAt' | 'updatedAt' | 'archived'>;
-export type ReformUpdates = Partial<Omit<Reform, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>>;
+/** What an update changes. `archived` only ever archives: app v3 brings no reform back. */
+export type ReformUpdates = Partial<
+  Omit<Reform, 'id' | 'countryId' | 'createdAt' | 'updatedAt' | 'archived'>
+> & { archived?: true };
 
 export interface ReformStore {
   create: (reform: NewReform) => Promise<Reform>;
   /** This session's reforms, most recently updated first. */
   findMine: (countryId?: string) => Promise<Reform[]>;
   findById: (reformId: string) => Promise<Reform | null>;
-  /** Changes a reform; `archived: true` archives it. App v3 deletes none, and brings none back. */
+  /** Changes a reform, or archives it. App v3 deletes none. */
   update: (reformId: string, updates: ReformUpdates) => Promise<Reform>;
 }
 

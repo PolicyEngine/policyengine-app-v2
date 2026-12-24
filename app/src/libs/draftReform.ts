@@ -535,7 +535,8 @@ export function clearDraftAfterRun(userReportId: string): void {
 /**
  * A report's reform back in the draft, to edit and run again — or a
  * bill's, with the bill as its source. With the saved reform the report
- * was run from, saving changes that reform.
+ * was run from, saving changes that reform, or saves a new one if it was
+ * archived.
  */
 export function loadProvisionsIntoDraft(
   countryId: CountryId,

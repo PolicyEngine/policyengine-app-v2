@@ -307,7 +307,7 @@ interface DraftRunRequest {
   runParameters: RootState['metadata']['parameters'];
 }
 
-/** What Save saves for, fixed when the button is pressed. */
+/** The draft a save or a run saves for, fixed when the button is pressed. */
 interface SaveRequest {
   /** The saved assumptions the draft came from. */
   startedWith: DraftReform['savedDynamic'];
@@ -374,7 +374,9 @@ export function DraftRunBar({
   // When that reform is no longer in this store (deleted, or another
   // user's), or was archived since the draft loaded it, the draft is saved
   // as a new reform instead, and an archived one stays as it is. The saved
-  // reforms are read again first, as the list shown may predate the archive.
+  // reforms are read again first, as the list shown may predate the archive;
+  // one archived after that read still takes the changes, which are then
+  // saved as a new reform too, so they stay listed.
   const saveReform = async (draftToSave: DraftReform): Promise<Reform> => {
     const payload = draftToReform(draftToSave, currentLawValues);
     const edited = draftToSave.editingReformId
@@ -384,11 +386,14 @@ export function DraftRunBar({
       : undefined;
     if (draftToSave.editingReformId && !edited?.archived) {
       try {
-        return await reformStore.update(draftToSave.editingReformId, {
+        const updated = await reformStore.update(draftToSave.editingReformId, {
           label: payload.label,
           parameters: payload.parameters,
           provenance: payload.provenance,
         });
+        if (!updated.archived) {
+          return updated;
+        }
       } catch (error) {
         if (!isMissingFromStore(error)) {
           throw error;
@@ -412,6 +417,14 @@ export function DraftRunBar({
       dynamics: runDraft.dynamics ?? [],
       savedDynamic: runDraft.savedDynamic,
     });
+    // Recorded at once, as Save does: should the reform's save or the run
+    // fail, trying again uses these rather than saving them again.
+    if (dynamicSave?.saved) {
+      recordSavedAssumptions(dynamicSave.savedDynamic, {
+        startedWith: runDraft.savedDynamic,
+        startedAt: runDraft.startedAt,
+      });
+    }
     if (!runDraft.editingReformId) {
       const payload = draftToReform(runDraft, currentLawValues);
       const match = findMatchingReform(
@@ -438,13 +451,6 @@ export function DraftRunBar({
       queryClient.invalidateQueries({ queryKey: ['reforms'] });
       if (!reused) {
         setDraftEditingReform(saved.id!);
-      }
-      // Likewise a saved dynamic the run saved: trying again changes it.
-      if (dynamicSave?.saved && dynamicSave.savedDynamic.id) {
-        setDraftSavedDynamic({
-          id: dynamicSave.savedDynamic.id,
-          label: dynamicSave.savedDynamic.label ?? '',
-        });
       }
       const runYear = draftYear(runDraft);
       // The window as the bar showed it: ending by the last year the model covers.
@@ -496,7 +502,7 @@ export function DraftRunBar({
   const nothingToSave = !reformToSave && !assumptionsToSave;
 
   /**
-   * The draft Save saved records the saved assumptions it just saved,
+   * The draft a save or a run saved records the saved assumptions it just saved,
    * unless others were chosen while it saved. A draft started since (its
    * own `startedAt`) keeps its own.
    */

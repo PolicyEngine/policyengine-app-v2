@@ -567,7 +567,7 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
                       year: Number(report.year) || undefined,
                       // Back in Build on the population it ran on.
                       region: region && region !== report.countryId ? region : undefined,
-                      // Saving the edit changes the reform it was run from.
+                      // Saving the edit changes the reform it was run from, unless it was archived.
                       reformId: reportRecord?.reformId,
                       baselineReformId: meta?.baseline?.reformId,
                       isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
