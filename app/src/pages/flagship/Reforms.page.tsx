@@ -452,7 +452,7 @@ export default function ReformsPage() {
     return () => observer.disconnect();
   }, [hasMoreBills, billsShown]);
 
-  // An archived reform is listed nowhere.
+  // An archived reform is listed nowhere, and its address opens nothing.
   const listedReforms = (reforms ?? []).filter((reform) => !reform.archived);
   const visibleReforms = listedReforms.filter((reform) =>
     matches(reform.label || 'Untitled reform')
@@ -460,7 +460,7 @@ export default function ReformsPage() {
 
   const selectedBill = selectedId ? bills.find((bill) => bill.id === selectedId) : null;
   const selectedReform = selectedId
-    ? (reforms ?? []).find((reform) => reform.id === selectedId)
+    ? listedReforms.find((reform) => reform.id === selectedId)
     : null;
   // The detail's names and current law: on the v2 routes the store holds
   // only what has been loaded, so the reform's (or bill's) parameters load

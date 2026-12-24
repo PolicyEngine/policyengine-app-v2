@@ -203,8 +203,8 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Shared reports, read by anyone with the link (api/sharedReport.ts).
   operation('shared report', ['GET'], `/v2/shared-reports/${UUID}`),
 
-  // Saved records (api/v2Associations.ts). A saved policy is archived and
-  // brought back with PATCH; app v3 deletes none.
+  // Saved records (api/v2Associations.ts). A saved policy is archived with
+  // PATCH; app v3 deletes none.
   operation('saved policies', ['GET', 'POST'], '/v2/user-policies'),
   operation('saved policy', ['GET', 'PATCH'], `/v2/user-policies/${UUID}`),
   operation('saved reports', ['GET', 'POST'], '/v2/user-reports'),

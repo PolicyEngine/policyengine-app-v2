@@ -70,7 +70,7 @@ export interface Reform {
   provenance: ReformProvenance;
   /**
    * Set when its owner archived it: app v3 lists it nowhere, and Build
-   * doesn't pick it by itself. Absent means not archived.
+   * neither changes it nor compares with it. Absent means not archived.
    */
   archived?: boolean;
   createdAt?: string;

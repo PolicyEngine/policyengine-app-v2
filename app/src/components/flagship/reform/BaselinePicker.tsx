@@ -53,8 +53,7 @@ function reformPolicyOnly(reform: Reform, isDynamic: (path: string) => boolean):
  * The draft's comparison: the saved reforms it can be compared with (the
  * list Your reforms shows, less the one the draft edits, any that set
  * nothing and any archived), the chosen one once they load, and what the
- * run takes of it. A reform archived after the draft chose it stays its
- * comparison, and is offered while it is.
+ * run takes of it.
  */
 export function useDraftBaseline(draft: DraftReform) {
   const currentLaw = useSelector((state: RootState) => state.metadata.parameters);
@@ -80,11 +79,11 @@ export function useDraftBaseline(draft: DraftReform) {
             !!reform.id &&
             reform.id !== draft.editingReformId &&
             reform.parameters.length > 0 &&
-            (!reform.archived || reform.id === draft.baselineReformId)
+            !reform.archived
         ),
-    [saved, catalog, draft.editingReformId, draft.baselineReformId]
+    [saved, catalog, draft.editingReformId]
   );
-  // A comparison no longer saved reads, and runs, as current law.
+  // A comparison no longer saved, or archived, reads, and runs, as current law.
   const reform = draft.baselineReformId
     ? options.find((option) => option.id === draft.baselineReformId)
     : undefined;

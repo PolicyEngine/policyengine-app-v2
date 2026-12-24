@@ -44,7 +44,7 @@ export interface SavedDynamicStore {
   /** This session's saved dynamics in the country, most recently updated first. */
   findMine: (countryId?: string) => Promise<SavedDynamic[]>;
   findById: (savedDynamicId: string) => Promise<SavedDynamic | null>;
-  /** Changes a saved dynamic; `archived` archives it or brings it back. Nothing deletes one. */
+  /** Changes a saved dynamic; `archived: true` archives it. App v3 deletes none, and brings none back. */
   update: (savedDynamicId: string, updates: SavedDynamicUpdates) => Promise<SavedDynamic>;
 }
 

@@ -53,13 +53,13 @@ export interface DynamicSaveRequest {
  * - With the saved dynamic the values came from (`savedDynamic.id`), that
  *   saved dynamic, changed if its values or name differ (or saved anew if
  *   it is no longer in this store). Build's Save does this for model
- *   assumptions loaded from saved ones. An archived one is used as it is
- *   when nothing differs, and changing it brings it back.
- * - Otherwise a saved dynamic with the same values, used as it is, never an
- *   archived one. With a name typed, only one saved under that name is used
- *   as it is; one saved unnamed takes the name, so the name is never
- *   dropped.
- * - Otherwise a new saved dynamic, under the name typed or none.
+ *   assumptions loaded from saved ones.
+ * - Otherwise a saved dynamic with the same values, used as it is. With a
+ *   name typed, only one saved under that name is used as it is; one saved
+ *   unnamed takes the name, so the name is never dropped.
+ * - Otherwise a new saved dynamic, under the name typed or none. An
+ *   archived one is neither used nor changed, even when the values came
+ *   from it.
  *
  * With `asNew`, always a new saved dynamic: Build's Save for model
  * assumptions not loaded from saved ones, as for a reform. Values equal to
@@ -88,20 +88,23 @@ export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<Dyna
         return written(await store.create({ countryId, label, parameters: values }));
       }
       const mine = await store.findMine(countryId);
+      const chosen = savedDynamic?.id
+        ? mine.find((saved) => saved.id === savedDynamic.id)
+        : undefined;
+      if (chosen?.archived) {
+        return written(await store.create({ countryId, label, parameters: values }));
+      }
       if (savedDynamic?.id) {
-        const chosen = mine.find((saved) => saved.id === savedDynamic.id);
         const sameValues = !!chosen && holdsDynamicValues(chosen, values, currentLaw);
         if (chosen && sameValues && (chosen.label?.trim() || null) === label) {
           return { savedDynamic: chosen, saved: false };
         }
         try {
           // New values are a new dynamic; a rename alone keeps the dynamic.
-          // Saving changes to an archived one brings it back, as for a reform.
           return written(
             await store.update(savedDynamic.id, {
               label,
               ...(sameValues ? {} : { parameters: values }),
-              ...(chosen?.archived ? { archived: false } : {}),
             })
           );
         } catch (error) {
@@ -110,7 +113,6 @@ export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<Dyna
           }
         }
       } else {
-        // An archived one is never reused: the values save as a new one.
         const sameValues = mine.filter(
           (saved) => !saved.archived && holdsDynamicValues(saved, values, currentLaw)
         );
