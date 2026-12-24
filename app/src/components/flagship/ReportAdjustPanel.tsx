@@ -123,6 +123,12 @@ interface ReportAdjustPanelProps {
    * with a recompute, as a report of the reader's own.
    */
   ownRecord?: FlagshipReportRecord | null;
+  /**
+   * The read of the reader's own record hasn't answered, or failed, so
+   * whose report this is isn't known: a new name alone waits for it,
+   * neither saved to a record nor saved with a recompute.
+   */
+  ownRecordUnknown?: boolean;
 }
 
 /** No baseline changes: current law. */

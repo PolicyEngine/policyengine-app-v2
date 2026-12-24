@@ -269,6 +269,27 @@ describe('FlagshipReportPage on the v2 routes, a name-only Save (finding 74)', (
     expect(navigation.replace).not.toHaveBeenCalled();
   });
 
+  test("given its owner's own record could not be read and only the name changed then the button reads Save, disabled, and nothing runs", async () => {
+    // Given: the owner's row answers with a server error, so whose report this is isn't known
+    const fetchStub = stubPublicApiFetch({
+      ...ownSavedReportRoutes([]),
+      [OWN_ROW_PATH]: () => errorResponse(500, 'Server error'),
+    });
+    const user = userEvent.setup();
+    const { navigation } = renderPage(ASSOCIATION_IDS.REPORT, { auth: signedInAuthValue() });
+    await screen.findByRole('heading', { level: 1, name: SAVED_REPORT_NAME });
+    const sentBefore = fetchStub.mock.calls.length;
+
+    // When
+    await renameInAdjustPanel(user);
+
+    // Then: neither a rename nor a new report under the new name
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+    expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
+    expect(writesAfter(fetchStub, sentBefore)).toEqual([]);
+    expect(navigation.push).not.toHaveBeenCalled();
+  });
+
   test("given a reader of someone else's link changes only the name then the button reads Save and recompute", async () => {
     // Given: the link's row is another user's, which the reader can't read as theirs
     stubPublicApiFetch({

@@ -83,7 +83,11 @@ const CTC_PROVISION: RunReportProvision = {
   value: 2500,
 };
 
-async function renderPanel(provisions: RunReportProvision[], dynamics?: RunReportProvision[]) {
+async function renderPanel(
+  provisions: RunReportProvision[],
+  dynamics?: RunReportProvision[],
+  { dynamicsUnknown }: { dynamicsUnknown?: boolean } = {}
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -92,6 +96,7 @@ async function renderPanel(provisions: RunReportProvision[], dynamics?: RunRepor
         sourceNote="Hand-built"
         provisions={provisions}
         dynamics={dynamics}
+        dynamicsUnknown={dynamicsUnknown}
         year="2026"
       />
     </QueryClientProvider>
@@ -448,6 +453,41 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     ).toHaveValue('Labour supply');
     expect(mockCreateDynamic).toHaveBeenCalledTimes(1);
     expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test('given a name typed for model assumptions whose values are all the defaults then Save says there is nothing to save, and the name is not kept as saved', async () => {
+    // Given: the report's elasticity is the model's own default
+    const user = await renderPanel([CTC_PROVISION], [{ ...US_INCOME_ELASTICITY_SET, value: 0 }]);
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    expect(
+      await screen.findByText(
+        'These are all the default assumptions, so there is nothing to save under this name.'
+      )
+    ).toBeInTheDocument();
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockUpdateDynamic).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test("given the report's dynamics could not be read and a name typed for the model assumptions then Save stays disabled and saves nothing", async () => {
+    // Given: the reform's policy sets an elasticity, but the report's own dynamic could not be read
+    const user = await renderPanel([CTC_PROVISION, US_INCOME_ELASTICITY_SET], undefined, {
+      dynamicsUnknown: true,
+    });
+
+    // When
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // Then: the elasticity alone is not the report's dynamics
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(mockFindMineDynamics).not.toHaveBeenCalled();
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
   });
 
   test("given an assumption's value changed and a name typed then Save and recompute saves them under the name and runs with them", async () => {

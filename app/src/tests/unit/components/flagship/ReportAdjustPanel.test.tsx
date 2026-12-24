@@ -125,6 +125,7 @@ async function renderPanel({
   dynamicsUnknown,
   runsBlocked,
   ownRecord,
+  ownRecordUnknown,
 }: {
   region?: string;
   year?: string;
@@ -135,6 +136,8 @@ async function renderPanel({
   runsBlocked?: boolean;
   /** The reader's own record of the report; none for someone else's link. */
   ownRecord?: FlagshipReportRecord | null;
+  /** The read of the reader's own record hasn't answered, or failed. */
+  ownRecordUnknown?: boolean;
 } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = render(
@@ -151,6 +154,7 @@ async function renderPanel({
         dynamicsUnknown={dynamicsUnknown}
         runsBlocked={runsBlocked}
         ownRecord={ownRecord}
+        ownRecordUnknown={ownRecordUnknown}
       />
     </QueryClientProvider>
   );
@@ -507,6 +511,19 @@ describe('ReportAdjustPanel', () => {
       // Then: there is no saved report of the reader's to rename
       expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeEnabled();
       expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    });
+
+    test("given the read of the reader's own record not answered or failed and only the reform name changed then Save waits for it, and nothing runs", async () => {
+      // Given: whose report this is isn't known yet
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: null, ownRecordUnknown: true });
+
+      // When
+      await renameReport(user);
+
+      // Then: neither a rename nor a recompute under the new name
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
     });
 
     test('given a name-only Save that fails then the panel says Could not save the name and nothing runs', async () => {
