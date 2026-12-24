@@ -583,6 +583,52 @@ describe('DraftTable', () => {
     const scheduleRow = () => tableRow(screen.getByRole('button', { name: `Open ${SCHEDULE}` }));
     const fieldRow = (path: string) => tableRow(rowValue(path));
 
+    /** The schedule with a change to each value given, all from another year than the report's. */
+    const addLaterChanges = (values: [path: string, value: number][]) =>
+      values.forEach(([path, value]) =>
+        addDraftProvision('us', {
+          ...PHASE_IN,
+          path,
+          intervals: [{ startDate: '2028-01-01', endDate: FOREVER, value }],
+        })
+      );
+
+    test('then, closed, each change its boxes cannot edit stands whole on a row of its own', () => {
+      // Given
+      addLaterChanges([
+        ['gov.irs.credits.eitc.phase_in_rate[0].amount', 0.1],
+        [PHASE_IN_RATE_PATH, 0.4],
+      ]);
+
+      // When
+      render(<TableHarness />);
+
+      // Then
+      const rate = within(scheduleRow()).getByText('Bracket 2 rate 40%');
+      expect(rate.style.display).toBe('block');
+      expect(within(scheduleRow()).getByText('Bracket 1 rate 10%')).toBeInTheDocument();
+      // No amount is lost to an ellipsis.
+      expect(rate.closest('button')!.style.textOverflow).toBe('');
+    });
+
+    test('then, closed, more than three changes its boxes cannot edit read as how many', () => {
+      // Given
+      addLaterChanges([
+        ['gov.irs.credits.eitc.phase_in_rate[0].amount', 0.1],
+        [PHASE_IN_RATE_PATH, 0.4],
+        [SECOND_THRESHOLD_PATH, 2],
+        ['gov.irs.credits.eitc.phase_in_rate[0].threshold', 1],
+      ]);
+
+      // When
+      render(<TableHarness />);
+
+      // Then
+      expect(
+        within(scheduleRow()).getByRole('button', { name: '4 values changed' })
+      ).toBeInTheDocument();
+    });
+
     test('then, closed, a change its boxes cannot edit reads as its bracket, its field and its value', () => {
       // Given: a change that starts in another year than the report's
       addDraftProvision('us', {
