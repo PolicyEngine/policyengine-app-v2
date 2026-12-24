@@ -202,6 +202,25 @@ describe('AssumptionsPanel', () => {
     expect(within(panel).queryByRole('alert')).toBeNull();
   });
 
+  test('given values set that only an archived saved dynamic holds then loading saved assumptions asks first', async () => {
+    // Given: only the archived "Short-run elasticities" holds the income elasticity at -0.05
+    mockFindMine.mockResolvedValue([{ ...SHORT_RUN, archived: true }, UNNAMED_SAVED_DYNAMIC]);
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.05);
+    const panel = renderPanel();
+    const { user, list } = await openSavedList(panel);
+
+    // When
+    await user.click(within(list).getByRole('button', { name: 'Untitled assumptions' }));
+
+    // Then
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(
+      'The values set here are not saved.'
+    );
+    expect(getDraftReform()?.dynamics).toEqual([
+      expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.05 }),
+    ]);
+  });
+
   test('given values set that are not saved then replacing them with saved assumptions puts theirs in', async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);

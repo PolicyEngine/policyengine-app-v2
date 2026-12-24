@@ -130,4 +130,59 @@ describe('useSaveDynamics', () => {
     expect(mockCreate).not.toHaveBeenCalled();
     expect(result).toMatchObject({ saved: false, savedDynamic: { id: SAVED_DYNAMIC_ROW_ID } });
   });
+
+  test('given the draft names an archived saved dynamic and its values changed then saving brings it back', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic({ archived: true })]);
+    const save = renderSave();
+
+    // When
+    await save(
+      saveRequest({
+        dynamics: [{ ...saveRequest().dynamics[0], value: -0.1 }],
+        savedDynamic: { id: SAVED_DYNAMIC_ROW_ID, label: 'Short-run elasticities' },
+      })
+    );
+
+    // Then
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith(
+      SAVED_DYNAMIC_ROW_ID,
+      expect.objectContaining({ label: 'Short-run elasticities', archived: false })
+    );
+  });
+
+  test('given the draft names an archived saved dynamic and only its name changed then saving brings it back', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic({ archived: true })]);
+    const save = renderSave();
+
+    // When
+    await save(saveRequest({ savedDynamic: { id: SAVED_DYNAMIC_ROW_ID, label: 'Long-run' } }));
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
+      label: 'Long-run',
+      archived: false,
+    });
+  });
+
+  test('given the draft names a listed saved dynamic and its values changed then saving sends no archived', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    const save = renderSave();
+
+    // When
+    await save(
+      saveRequest({
+        dynamics: [{ ...saveRequest().dynamics[0], value: -0.1 }],
+        savedDynamic: { id: SAVED_DYNAMIC_ROW_ID, label: 'Short-run elasticities' },
+      })
+    );
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty('archived');
+  });
 });

@@ -1032,8 +1032,9 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
-    // When
-    mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }, LATER_REFORM]);
+    // When: the list's read after the archive never answers, so only the
+    // archive's own answer can take the card away
+    mockFindMine.mockReturnValue(new Promise(() => {}));
     await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
 
     // Then: nothing asks first
@@ -1079,6 +1080,32 @@ describe('ReformsPage', () => {
     // Then
     expect(screen.getByRole('heading', { name: 'CTC to $1,000 from 2028' })).toBeInTheDocument();
     expect(screen.queryByText(/could not archive/i)).not.toBeInTheDocument();
+  });
+
+  test('given an archive that answers after another reform was opened then that reform stays open', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    let answerArchive: (reform: Reform) => void = () => {};
+    mockUpdate.mockReturnValue(
+      new Promise<Reform>((resolve) => {
+        answerArchive = resolve;
+      })
+    );
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await user.click(screen.getByRole('button', { name: /all reforms/i }));
+    await user.click(await screen.findByText('CTC to $1,000 from 2028'));
+
+    // When
+    answerArchive({ ...CHAT_REFORM, archived: true });
+
+    // Then
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /CTC to \$3,600/ })).not.toBeInTheDocument()
+    );
+    expect(screen.getByRole('heading', { name: 'CTC to $1,000 from 2028' })).toBeInTheDocument();
   });
 
   test('given only archived reforms then the grid says none are saved yet, as if there were none', async () => {

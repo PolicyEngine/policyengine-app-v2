@@ -217,7 +217,8 @@ describe('SavedDynamicsSection', () => {
     // When
     await user.click(within(entry).getByRole('button', { name: 'Archive' }));
 
-    // Then: nothing asks first, because it can be undone
+    // Then: nothing asks first
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(mockUpdate).toHaveBeenCalledWith(OTHER_SAVED_DYNAMIC_ROW_ID, { archived: true });
     await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
   });
