@@ -95,6 +95,8 @@ export interface DraftReform {
   /**
    * When this draft began. Per-draft UI state (the panel's fold) keys on
    * it, so a new draft never inherits how the last one was left.
+   * A save or a run also tells by it whether the draft it started from is
+   * still the one open.
    */
   startedAt?: number;
   /** The year the report simulates; the current year when unset. */
