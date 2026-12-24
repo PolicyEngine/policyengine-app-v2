@@ -443,7 +443,8 @@ function AdjustRow({
 }
 
 /**
- * Build's columns in the Adjust panel: the name, current law, the new value,
+ * Build's columns in the Adjust panel: the name, current law (or a model
+ * assumption's default value), the new value,
  * when it takes effect, and ×. Below 640px a row has two parts, the name and
  * × on top and the other three under them, and the headings drop the name's.
  */
@@ -486,7 +487,8 @@ function ColumnHeadings({ noun }: { noun: 'provision' | 'assumption' }) {
 
 /**
  * A single value in Build's columns: its name in the text's own weight,
- * current law, its box, the year it takes effect from, and ×.
+ * current law (or a model assumption's default value), its box, the year it
+ * takes effect from, and ×.
  */
 function AdjustColumnsRow({
   provision,

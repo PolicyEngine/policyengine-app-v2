@@ -727,8 +727,10 @@ function AdjustPanel({
  * The rows of a fixed subsection, drawn one way for the reform's parameters
  * ("Adjust parameters" in Modify reform) and for the model assumptions
  * ("Adjust assumptions" in Model assumptions): a border inset as far as the
- * fields above are from the panel's sides, then Build's column headings and
- * one row each. Only their words differ, which the noun gives. Nothing
+ * fields above are from the panel's sides, then the rows, a single value in
+ * Build's columns under its headings and any other value in a row of its
+ * own. The noun gives the headings' words and the restore button's; the
+ * caller gives the title and what is said once every row is removed. Nothing
  * closes it, and the headings take its title's place, so the title names it
  * for screen readers only. A row draws its own bottom border, so the
  * subsection draws one only when it doesn't end in a row (while loading, or
@@ -800,7 +802,7 @@ function AdjustRowsSubsection({
  * and drawn by the same rows: Build's columns, one row each, edited and
  * removed the same way, in a fixed subsection, Adjust assumptions, under the
  * name they are saved under. Its header collapses it and counts those that
- * differ from current law. New ones are added in Build.
+ * differ from their default values. New ones are added in Build.
  */
 function AssumptionsSection({
   rows,
@@ -816,14 +818,14 @@ function AssumptionsSection({
   loading: boolean;
   name: string;
   onNameChange: (name: string) => void;
-  /** How many differ from current law. */
+  /** How many differ from their default values. */
   changed: number;
   /** The year a recompute simulates, as for the reform's changes. */
   runYear?: number;
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
-  // Open, its rows' subsection draws the border under it, as the reform's does.
+  // Open, its last row or its rows' subsection draws the border under it, as the reform's do.
   return (
     <section
       aria-labelledby={titleId}
