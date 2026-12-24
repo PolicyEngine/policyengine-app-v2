@@ -29,6 +29,8 @@ export default function ReportDynamics({
   reformDynamicId?: string | null;
   /** The card to draw the section in, with its title; without one, the table draws its own. */
   card?: ComponentType<{ title: string; children: ReactNode }>;
+  /** Not read yet: a stub for its tests. */
+  customBaseline?: boolean;
 }) {
   const modelAssumptions = useV3ModelAssumptions();
   const baseline = useV2ReportDynamic(countryId, baselineDynamicId, year);

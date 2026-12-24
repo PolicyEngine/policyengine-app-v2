@@ -1582,8 +1582,8 @@ describe('SavedHouseholdReportPage', () => {
   });
 
   describe('dynamics', () => {
-    /** The report with a dynamic on each side. */
-    function reportWithDynamics(baselineDynamicId: string, reformDynamicId: string) {
+    /** The report with these dynamics, null for none, on its sides. */
+    function reportWithDynamics(baselineDynamicId: string | null, reformDynamicId: string) {
       const report = householdReportItem();
       return {
         ...report,
@@ -1638,7 +1638,61 @@ describe('SavedHouseholdReportPage', () => {
       ).not.toBeInTheDocument();
     });
 
-    test("given a different dynamic on each side then Default value sits in the column of Policy's Current law, and Reform in Reform's", async () => {
+    /** The header row's cells as text, blank ones included: where each column sits. */
+    const headerRowCells = (table: HTMLElement) =>
+      [...table.querySelectorAll('thead tr > *')].map((cell) => cell.textContent ?? '');
+    /** The first body row's cells as text. */
+    const firstRowCells = (table: HTMLElement) =>
+      [...table.querySelectorAll('tbody tr:first-child > *')].map((cell) => cell.textContent ?? '');
+
+    /** The Policy and Model assumptions tables, once each has drawn its values. */
+    async function reportTables() {
+      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
+      const dynamicsTable = await within(dynamics).findByRole('table', {
+        name: 'Model assumptions',
+      });
+      const policy = screen.getByRole('region', { name: 'Policy' });
+      await within(policy).findByText(CTC_AMOUNT);
+      return { policyTable: within(policy).getByRole('table'), dynamicsTable };
+    }
+
+    test('given the same dynamic on both sides then both tables show Baseline and Reform, each in its own column, as the baseline has a dynamic', async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockWaitForReport.mockResolvedValue(reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const { policyTable, dynamicsTable } = await reportTables();
+      expect(headerRowCells(policyTable)).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
+      expect(headerRowCells(dynamicsTable)).toEqual([
+        'Change',
+        'Default value',
+        'Baseline',
+        'Reform',
+      ]);
+      // The baseline's policy is current law: its column holds current law's value.
+      const [, currentLaw, baselineValue] = firstRowCells(policyTable);
+      expect(baselineValue).toBe(currentLaw);
+    });
+
+    test('given a dynamic on the reform alone and a current-law baseline then neither table shows Baseline', async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockWaitForReport.mockResolvedValue(reportWithDynamics(null, V2_DYNAMIC_ID));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const { policyTable, dynamicsTable } = await reportTables();
+      expect(headerRowCells(policyTable)).toEqual(['Change', 'Current law', 'Reform']);
+      expect(headerRowCells(dynamicsTable)).toEqual(['Change', 'Default value', 'Reform']);
+    });
+
+    test("given a different dynamic on each side then both tables show Baseline, and each column sits under the other table's", async () => {
       // Given
       mockModelAssumptionsLoaded = true;
       mockFetchDynamic.mockImplementation(async (_countryId: string, dynamicId: string) =>
@@ -1660,18 +1714,10 @@ describe('SavedHouseholdReportPage', () => {
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
-      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
-      const dynamicsTable = await within(dynamics).findByRole('table', {
-        name: 'Model assumptions',
-      });
-      const policy = screen.getByRole('region', { name: 'Policy' });
-      await within(policy).findByText(CTC_AMOUNT);
-      const policyTable = within(policy).getByRole('table');
-      const headerRowCells = (table: HTMLElement) =>
-        [...table.querySelectorAll('thead tr > *')].map((cell) => cell.textContent ?? '');
+      const { policyTable, dynamicsTable } = await reportTables();
       const columnWidths = (table: HTMLElement) =>
         [...table.querySelectorAll('col')].map((column) => column.style.width);
-      expect(headerRowCells(policyTable)).toEqual(['Change', 'Current law', '', 'Reform']);
+      expect(headerRowCells(policyTable)).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
       expect(headerRowCells(dynamicsTable)).toEqual([
         'Change',
         'Default value',

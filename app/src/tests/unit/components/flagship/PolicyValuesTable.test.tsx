@@ -776,6 +776,27 @@ describe('PolicyValuesTable', () => {
       expect(onePolicy).toHaveStyle({ tableLayout: 'fixed' });
     });
 
+    test('given two columns with the same values in a column grid then each keeps its own heading and column', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            columns={[
+              { heading: 'Baseline', parameters: [EITC_REFORM] },
+              { heading: 'Reform', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table');
+      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
+      expect(cellRows(table)).toEqual([['$632', '$2,000', '$2,000']]);
+    });
+
     test('given a table outside a column grid then its columns take the widths their contents need', () => {
       // When
       render(

@@ -51,7 +51,7 @@ function stubDynamics(handlers: Record<string, RouteHandler> = {}) {
 function renderDynamics(
   dynamics: Pick<
     React.ComponentProps<typeof ReportDynamics>,
-    'baselineDynamicId' | 'reformDynamicId'
+    'baselineDynamicId' | 'reformDynamicId' | 'customBaseline'
   >
 ) {
   const Wrapper = v3Wrapper();
@@ -120,6 +120,18 @@ describe('ReportDynamics', () => {
     );
     expect(table).toHaveTextContent('-5%');
     expect(table).toHaveTextContent('-10%');
+  });
+
+  test('given a report whose baseline is not custom then there is no Baseline column, only the default and Reform', async () => {
+    renderDynamics({
+      baselineDynamicId: null,
+      reformDynamicId: V2_DYNAMIC_ID,
+      customBaseline: false,
+    });
+
+    const table = await screen.findByRole('table', { name: 'Model assumptions' });
+    expect(headingsOf(table)).toEqual(['Change', 'Default value', 'Reform']);
+    expect(table).toHaveTextContent('-5%');
   });
 
   test('given a report that runs no reform then there is no reform column', async () => {
