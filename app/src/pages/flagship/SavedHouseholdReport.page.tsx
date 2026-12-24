@@ -251,7 +251,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   // Whether its owner archived it: their own record says, and for anyone
   // else the shared read, once the record is known not to be theirs (so
   // the owner isn't shown another reader's notice first). Only its owner
-  // archives it or brings it back.
+  // archives it, and nothing brings it back.
   const archive = useArchiveReport();
   const archived = ownRecord
     ? !!ownRecord.archived

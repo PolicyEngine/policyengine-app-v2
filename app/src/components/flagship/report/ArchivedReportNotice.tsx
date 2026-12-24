@@ -1,6 +1,6 @@
-import { IconArchive } from '@tabler/icons-react';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
-import { Button, Text } from '@/components/ui';
+import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
+import { Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { ARCHIVE_FAILURE_MESSAGE, type ArchiveReport } from '@/hooks/useArchiveReport';
 
@@ -12,8 +12,8 @@ const noticeText = {
 
 /**
  * "Archive", with the report's other actions, for its owner only
- * (`ownRecord`), while it isn't archived. Nothing brings an archived
- * report back.
+ * (`ownRecord`), while it isn't archived. It asks first, as for a reform,
+ * since nothing brings an archived report back.
  */
 export function ArchiveReportButton({
   ownRecord,
@@ -27,15 +27,12 @@ export function ArchiveReportButton({
     return null;
   }
   return (
-    <Button
-      size="sm"
-      variant="secondary"
-      onClick={() => archive.archiveReport(ownRecord)}
+    <ArchiveConfirmationDialog
+      ingredient="report"
+      actionRow
+      onConfirm={() => archive.archiveReport(ownRecord)}
       disabled={archive.pendingRecordIds.includes(ownRecord.id)}
-    >
-      <IconArchive size={14} aria-hidden />
-      Archive
-    </Button>
+    />
   );
 }
 

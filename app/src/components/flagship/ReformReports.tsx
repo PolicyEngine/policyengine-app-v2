@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { IconArchive, IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
+import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
@@ -16,6 +16,7 @@ import {
   v2ReportYear,
   type V2ReportSummary,
 } from '@/api/v2Reports';
+import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
 import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
@@ -308,7 +309,7 @@ function ReportRow({
   onRerun?: () => void;
   rerunning: boolean;
   reformName?: (reformId: string) => string | null | undefined;
-  /** Archives the report: "Archive" on the row. */
+  /** Archives the report: "Archive" on the row, which asks first. */
   onArchive?: () => void;
   /** The row's archive is being saved: its button waits. */
   archivePending?: boolean;
@@ -406,10 +407,12 @@ function ReportRow({
           style={{ display: 'flex', justifyContent: 'flex-end' }}
         >
           {onArchive && (
-            <Button size="sm" variant="ghost" onClick={onArchive} disabled={archivePending}>
-              <IconArchive size={14} aria-hidden />
-              Archive
-            </Button>
+            <ArchiveConfirmationDialog
+              ingredient="report"
+              compact
+              onConfirm={onArchive}
+              disabled={archivePending}
+            />
           )}
         </span>
       )}
