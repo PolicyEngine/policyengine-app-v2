@@ -217,6 +217,43 @@ describe('ParameterValueRows', () => {
       ]);
     });
 
+    test("given what sets a value's start then a narrow card places it right under its own heading, before the others", () => {
+      // When
+      render(
+        <ParameterValueRows
+          label="Values"
+          firstHeading="Applies from"
+          blocks={[
+            {
+              key: VALUE_PATH,
+              rows: [
+                moneyRow({
+                  key: 'start',
+                  name: undefined,
+                  control: <button type="button">2026</button>,
+                }),
+                moneyRow({ key: '2027', name: '2027' }),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then: the headings and the first row share the table's one grid there
+      const [start, laterYear] = screen.getAllByRole('rowheader');
+      expect(screen.getByRole('table').className).toContain('tw:@max-[480px]:grid');
+      expect(rowOf(start).className).toContain('tw:@max-[480px]:contents');
+      expect(rowOf(laterYear).className).not.toContain('tw:@max-[480px]:contents');
+      // First its heading, then it, then the other headings and their boxes
+      expect(screen.getByRole('columnheader', { name: 'Applies from' }).className).toContain(
+        'tw:@max-[480px]:-order-2'
+      );
+      expect(start.className).toContain('tw:@max-[480px]:-order-1');
+      expect(screen.getByRole('columnheader', { name: 'New value' }).className).not.toContain(
+        'order'
+      );
+    });
+
     test('given any width then every heading and cell shows: the rows only arrange them anew', () => {
       // When
       const { container } = render(
