@@ -386,11 +386,19 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
 
     await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
-    expect(
-      screen.getByRole('columnheader', { name: 'Jan 1, 2026 – Dec 31, 2026' })
-    ).toBeInTheDocument();
-    fireEvent.change(cell('Single, 2026'), { target: { value: '18000' } });
-    fireEvent.change(cell('Joint, 2026'), { target: { value: '36000' } });
+    // The dates stand once, above a row for each member.
+    const table = valueEditor().getByRole('table', { name: 'Standard deduction amount' });
+    for (const date of ['From: Jan 1, 2026', 'To: Dec 31, 2026']) {
+      expect(table).not.toContainElement(screen.getByRole('button', { name: date }));
+    }
+    const range2026 = 'Jan 1, 2026 – Dec 31, 2026';
+    fireEvent.change(cell(`Single, ${range2026}`), { target: { value: '18000' } });
+    fireEvent.change(cell(`Joint, ${range2026}`), { target: { value: '36000' } });
+    // A value typed for the dates says when it would apply; one left alone says nothing.
+    const effectiveOf = (member: string) =>
+      within(tableRow(cell(`${member}, ${range2026}`))).queryByText('2026 only');
+    expect(effectiveOf('Single')).toBeInTheDocument();
+    expect(effectiveOf('Head of household')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Add change to 2 values' }));
 
     const range = { startDate: '2026-01-01', endDate: '2026-12-31' };
@@ -410,15 +418,24 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('button', { name: 'Jul 1, 2026' }));
     await user.click(screen.getByRole('button', { name: 'To: Dec 31, 2026' }));
     await user.click(screen.getByRole('button', { name: 'No end date' }));
-    expect(screen.getByRole('columnheader', { name: 'Jul 1, 2026 onward' })).toBeInTheDocument();
-    fireEvent.change(cell('Child tax credit base amount, 2026'), { target: { value: '2500' } });
+    // The dates stand in the value's own row, in its first column.
+    const box = cell('Child tax credit base amount, Jul 1, 2026 onward');
+    for (const date of ['From: Jul 1, 2026', 'To: No end date']) {
+      expect(tableRow(box)).toContainElement(screen.getByRole('button', { name: date }));
+    }
+    expect(textsOf(valueEditor().getAllByRole('columnheader'))).toEqual([
+      'From',
+      'Current law',
+      'New value',
+    ]);
+    fireEvent.change(box, { target: { value: '2500' } });
     await user.click(screen.getByRole('button', { name: 'Add change' }));
 
     expect(provision(CTC_PATH)?.intervals).toEqual([
       { startDate: '2026-07-01', endDate: FOREVER, value: 2500 },
     ]);
-    // The open row's Effective, the heading over the box, and the editor's list of changes.
-    expect(screen.getAllByText('Jul 1, 2026 onward')).toHaveLength(3);
+    // The open row's Effective, and the editor's list of changes.
+    expect(screen.getAllByText('Jul 1, 2026 onward')).toHaveLength(2);
   });
 
   test('given a click anywhere on a row then it opens and closes, but not from its value box', async () => {
@@ -1661,11 +1678,13 @@ describe('DraftTable with a list that current law changes', () => {
     expect(parseFloat(currentLaw.style.width)).toBeGreaterThan(320);
     expect(checklist.style.width).toBe(currentLaw.style.width);
     // The dates stand where "Applies from" does, before current law, in one row.
-    const dates = screen.getByRole('button', { name: /^From: / }).closest('[data-lead-stack]');
+    const dates = screen
+      .getByRole('button', { name: /^From: / })
+      .closest<HTMLElement>('[role="rowheader"]')!;
     expect(dates).toContainElement(screen.getByRole('button', { name: /^To: / }));
-    expect(dates?.parentElement).toContainElement(currentLaw);
+    expect(tableRow(dates)).toContainElement(currentLaw);
     expect(
-      dates!.compareDocumentPosition(currentLaw) & Node.DOCUMENT_POSITION_FOLLOWING
+      dates.compareDocumentPosition(currentLaw) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
 
@@ -1835,24 +1854,27 @@ describe('DraftTable with a group of lists changed from different years', () => 
     );
   });
 
-  test('given the group in Custom dates then From and To stand once on the left, and each list has its two boxes under its name', async () => {
+  test('given the group in Custom dates then From and To stand once, above the lists, and each list has its two boxes under its name', async () => {
     const user = userEvent.setup();
     render(<TableHarness />);
 
     await user.click(screen.getAllByRole('button', { name: /^Open / })[0]);
 
-    const dates = screen.getByRole('button', { name: /^From: / }).closest('[data-lead-stack]')!;
-    expect(dates).toContainElement(screen.getByRole('button', { name: /^To: / }));
+    const table = valueEditor().getByRole('table');
+    for (const picker of [/^From: /, /^To: /]) {
+      const date = screen.getByRole('button', { name: picker });
+      expect(table).not.toContainElement(date);
+      expect(date.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
     for (const [name, options] of [
       ['North', ['n1', 'n2', 'n3']],
       ['South', ['s1', 's2', 's3']],
     ] as const) {
-      const list = screen.getByRole('group', { name });
+      const list = tableRow(valueEditor().getByRole('rowheader', { name }));
       expect(shownText(within(list).getByRole('list', { name: 'Current law' }))).toBe(
         bullets(...options)
       );
       expect(within(list).getAllByRole('checkbox')).toHaveLength(3);
-      expect(dates.parentElement).toContainElement(list);
     }
   });
 
