@@ -182,47 +182,69 @@ describe('DraftTable', () => {
     expect(within(tableRow(joint)).getByText('2026 onward')).toBeInTheDocument();
   });
 
-  test('given a breakdown of more than 12 members then, closed, its one row names what changed', () => {
-    // Given: a size for each of 13 households
+  describe('given a breakdown of more than 12 members', () => {
+    // A size for each of 13 households
     const sizePath = (size: number) => `gov.usda.snap.max_allotment.main.${size}`;
-    const sizes = Array.from({ length: 13 }, (_, index) => index + 1);
-    seedMetadata({
-      countryId: 'us',
-      parameters: Object.fromEntries(
-        sizes.map((size) => [
-          sizePath(size),
-          {
-            parameter: sizePath(size),
-            label: String(size),
-            type: 'parameter',
-            unit: 'currency-USD',
-            economy: true,
-            household: true,
-            values: { '2025-01-01': size * 100 },
-          },
-        ])
-      ),
-      regions: [],
-      firstYear: 2025,
-      lastYear: 2027,
-    });
-    clearDraftReform();
-    startDraftReform('us', 'manual');
-    addDraftProvision('us', {
-      path: sizePath(2),
-      breadcrumb: 'SNAP → Maximum allotment → Main → 2',
-      unit: 'currency-USD',
-      baselineValue: 200,
-      value: 250,
+    beforeEach(() => {
+      const sizes = Array.from({ length: 13 }, (_, index) => index + 1);
+      seedMetadata({
+        countryId: 'us',
+        parameters: Object.fromEntries(
+          sizes.map((size) => [
+            sizePath(size),
+            {
+              parameter: sizePath(size),
+              label: String(size),
+              type: 'parameter',
+              unit: 'currency-USD',
+              economy: true,
+              household: true,
+              values: { '2025-01-01': size * 100 },
+            },
+          ])
+        ),
+        regions: [],
+        firstYear: 2025,
+        lastYear: 2027,
+      });
+      clearDraftReform();
+      startDraftReform('us', 'manual');
+      addDraftProvision('us', {
+        path: sizePath(2),
+        breadcrumb: 'SNAP → Maximum allotment → Main → 2',
+        unit: 'currency-USD',
+        baselineValue: 200,
+        value: 250,
+      });
     });
 
-    // When
-    render(<TableHarness />);
+    test('then, closed, its one row names what changed', () => {
+      // When
+      render(<TableHarness />);
 
-    // Then
-    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '2 $250' })).toBeInTheDocument();
-    expect(screen.getByText('2026 onward')).toBeInTheDocument();
+      // Then
+      expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '2 $250' })).toBeInTheDocument();
+      expect(screen.getByText('2026 onward')).toBeInTheDocument();
+    });
+
+    test('then, opened, a filter stands over its rows, in New value and in the year chosen by year', async () => {
+      // Given
+      const user = userEvent.setup();
+      render(<TableHarness />);
+      await user.click(screen.getByRole('button', { name: /^Open / }));
+      expect(valueEditor().getAllByRole('spinbutton')).toHaveLength(13);
+
+      // When
+      await user.click(screen.getByRole('tab', { name: 'By year' }));
+      await user.click(screen.getByRole('tab', { name: '2027' }));
+      expect(valueEditor().getAllByRole('spinbutton')).toHaveLength(13);
+      await user.type(screen.getByLabelText('Filter the values'), '12');
+
+      // Then
+      expect(textsOf(valueEditor().getAllByRole('rowheader'))).toEqual(['12']);
+      expect(cell('12, 2027')).toHaveValue(1200);
+    });
   });
 
   test('given any width then current law, the new value and when it applies all show, under their headings', () => {
@@ -282,8 +304,20 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
 
     await user.click(screen.getByRole('tab', { name: 'By year' }));
+    // The years stand once, above a row for each member in the chosen one.
+    await user.click(
+      within(screen.getByRole('group', { name: 'Years shown' })).getByRole('tab', { name: '2027' })
+    );
+    expect(textsOf(valueEditor().getAllByRole('rowheader'))).toEqual([
+      'Single',
+      'Joint',
+      'Head of household',
+    ]);
     expect(cell('Single, 2027').value).toBe('16500');
     fireEvent.change(cell('Single, 2027'), { target: { value: '17000' } });
+    const single = within(tableRow(cell('Single, 2027')));
+    expect(single.getByText('$16,500')).toBeInTheDocument();
+    expect(single.getByText('2027 only')).toBeInTheDocument();
 
     expect(provision(SINGLE_PATH)?.intervals).toEqual([
       { startDate: '2027-01-01', endDate: '2027-12-31', value: 17000 },
@@ -293,21 +327,33 @@ describe('DraftTable', () => {
     expect(screen.getByText('2027 only')).toBeInTheDocument();
   });
 
-  test("given the by-year grid then more years can be added, up to the model's last", async () => {
+  test("given a lone parameter by year then each year has its row, the last running on, and more can be added, up to the model's last", async () => {
     seedDeductionMetadata({ lastYear: 2035 });
     const user = userEvent.setup();
     render(<TableHarness />);
-    await user.click(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
+    await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
     await user.click(screen.getByRole('tab', { name: 'By year' }));
 
+    // The year's own name says when its value applies: no Effective beside it.
+    expect(textsOf(valueEditor().getAllByRole('columnheader'))).toEqual([
+      'Year',
+      'Current law',
+      'New value',
+    ]);
     // Five years to start; the next ones come with a click on a secondary button.
-    expect(screen.queryByLabelText('Single, 2031')).not.toBeInTheDocument();
+    expect(textsOf(valueEditor().getAllByRole('rowheader'))).toEqual([
+      '2026',
+      '2027',
+      '2028',
+      '2029',
+      '2030+',
+    ]);
     const addYears = screen.getByRole('button', { name: /^Add \d+ years$/ });
     expect(addYears).toHaveAttribute('data-variant', 'secondary');
     await user.click(addYears);
-    fireEvent.change(cell('Single, 2031'), { target: { value: '18000' } });
+    fireEvent.change(cell('Child tax credit base amount, 2031'), { target: { value: '18000' } });
 
-    expect(provision(SINGLE_PATH)?.intervals).toContainEqual(
+    expect(provision(CTC_PATH)?.intervals).toContainEqual(
       expect.objectContaining({ startDate: '2031-01-01', value: 18000 })
     );
     // 2026 to 2035 is the whole model: nothing further to add.
