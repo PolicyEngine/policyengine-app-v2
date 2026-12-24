@@ -241,14 +241,14 @@ describe('ParameterValueRows', () => {
 
       // Then: the headings and the first row share the table's one grid there
       const [start, laterYear] = screen.getAllByRole('rowheader');
-      expect(screen.getByRole('table').className).toContain('tw:@max-[480px]:grid');
-      expect(rowOf(start).className).toContain('tw:@max-[480px]:contents');
-      expect(rowOf(laterYear).className).not.toContain('tw:@max-[480px]:contents');
+      expect(screen.getByRole('table').className).toContain('tw:@max-[600px]:grid');
+      expect(rowOf(start).className).toContain('tw:@max-[600px]:contents');
+      expect(rowOf(laterYear).className).not.toContain('tw:@max-[600px]:contents');
       // First its heading, then it, then the other headings and their boxes
       expect(screen.getByRole('columnheader', { name: 'Applies from' }).className).toContain(
-        'tw:@max-[480px]:-order-2'
+        'tw:@max-[600px]:-order-2'
       );
-      expect(start.className).toContain('tw:@max-[480px]:-order-1');
+      expect(start.className).toContain('tw:@max-[600px]:-order-1');
       expect(screen.getByRole('columnheader', { name: 'New value' }).className).not.toContain(
         'order'
       );
@@ -277,10 +277,11 @@ describe('ParameterValueRows', () => {
       expect(container.querySelector('[class~="tw:@container"]')).not.toBeNull();
       const headingRow = rowOf(screen.getByRole('columnheader', { name: 'Parameter' }));
       const valueRow = rowOf(screen.getByRole('rowheader', { name: /Maximum credit/ }));
+      // The report's panel is 520px wide: too narrow for a name beside its values.
       for (const row of [headingRow, valueRow]) {
         expect(row.className).toContain('tw:[grid-template-columns:var(--rows-narrow)]');
         expect(row.className).toContain(
-          'tw:@min-[480px]:[grid-template-columns:var(--rows-medium)]'
+          'tw:@min-[600px]:[grid-template-columns:var(--rows-medium)]'
         );
       }
       for (const template of ['--rows-narrow', '--rows-medium', '--rows-wide']) {
