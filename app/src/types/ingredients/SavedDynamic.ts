@@ -25,9 +25,8 @@ export interface SavedDynamic {
    */
   parametersUnavailable?: boolean;
   /**
-   * Set when its owner archived it: it leaves the library's "Dynamics" list
-   * for the "Archived" section, and Build neither offers nor reuses it by
-   * itself. Absent means not archived.
+   * Set when its owner archived it: app v3 lists it nowhere, and Build
+   * doesn't reuse it by itself. Absent means not archived.
    */
   archived?: boolean;
   createdAt?: string;

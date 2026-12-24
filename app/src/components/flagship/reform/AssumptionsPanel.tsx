@@ -262,11 +262,12 @@ function useSavedAssumptionsChoice(draft: DraftReform) {
       dynamicsFromPolicy(saved.parameters, catalog, String(year), draft.countryId)
     );
   };
-  // Values no saved assumptions hold would be lost: replacing them asks first.
+  // Values no listed saved assumptions hold would be lost: replacing them
+  // asks first. An archived one is listed nowhere, so it doesn't count.
   const choose = (saved: SavedDynamic) => {
     const values = dynamicValues(draft.dynamics ?? [], currentLaw, year);
-    const unsaved =
-      values.length > 0 && !findMatchingSavedDynamic(list.data ?? [], values, currentLaw);
+    const listed = (list.data ?? []).filter((listedDynamic) => !listedDynamic.archived);
+    const unsaved = values.length > 0 && !findMatchingSavedDynamic(listed, values, currentLaw);
     if (unsaved) {
       setPendingChoice(saved);
     } else {

@@ -69,9 +69,8 @@ export interface Reform {
   baseline: ReformBaseline;
   provenance: ReformProvenance;
   /**
-   * Set when its owner archived it: it leaves the library's grid, with its
-   * reports, for the "Archived" section, and Build doesn't pick it by
-   * itself. Absent means not archived.
+   * Set when its owner archived it: app v3 lists it nowhere, and Build
+   * doesn't pick it by itself. Absent means not archived.
    */
   archived?: boolean;
   createdAt?: string;

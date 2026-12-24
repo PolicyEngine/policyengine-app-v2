@@ -369,7 +369,8 @@ export default function ReformsPage() {
       queryClient.setQueryData<Reform[]>(['reforms', scope, countryId], (cached) =>
         cached?.map((reform) => (reform.id === reformId ? { ...reform, archived: true } : reform))
       );
-      setSelectedId(null);
+      // Close its page, but not another reform's opened since.
+      setSelectedId((current) => (current === reformId ? null : current));
       invalidate();
     },
   });

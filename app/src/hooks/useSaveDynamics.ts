@@ -94,10 +94,12 @@ export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<Dyna
         }
         try {
           // New values are a new dynamic; a rename alone keeps the dynamic.
+          // Saving changes to an archived one brings it back, as for a reform.
           return written(
             await store.update(savedDynamic.id, {
               label,
               ...(sameValues ? {} : { parameters: values }),
+              ...(chosen?.archived ? { archived: false } : {}),
             })
           );
         } catch (error) {
