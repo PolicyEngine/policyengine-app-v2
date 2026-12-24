@@ -57,8 +57,7 @@ import {
 import { getDateRange, getTaxYears } from '@/libs/metadataUtils';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { formatValue, getCurrentValue, isNameList } from '@/utils/parameterValues';
-import BracketTable from './BracketTable';
-import CustomDatesEditor from './CustomDatesEditor';
+import CustomDatesEditor, { type EditedMember } from './CustomDatesEditor';
 import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
 import { groupBlocks } from './groupBlocks';
 import GrowthControl from './GrowthControl';
@@ -67,7 +66,6 @@ import ParameterValueRows, {
   type ParameterValueRow,
 } from './ParameterValueRows';
 import PastValuesChart from './PastValuesChart';
-import ValueGrid, { type ValueGridMember } from './ValueGrid';
 
 interface ProvisionDetailsProps {
   draft: DraftReform;
@@ -131,7 +129,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     draftListOf(draft, editor.list).find((provision) => provision.path === memberPath);
   // Each member carries the lists it came into the draft with, which its
   // checklists give back (see DraftProvision.listOrigin).
-  const members: ValueGridMember[] = (
+  const members: EditedMember[] = (
     group?.members ?? [
       {
         path,
@@ -236,8 +234,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       money ? parameters?.[money.path] : undefined
     );
   });
-  // The year whose rows show, where several values choose one.
-  const [chosenYear, setChosenYear] = useState(year);
+  // The year whose rows show, where several values choose one; the first until then.
+  const [chosenYear, setChosenYear] = useState<number | null>(null);
   // Its year control, which scrolls sideways where it is wider than its place.
   const yearControlScroller = useRef<HTMLDivElement>(null);
   // How many years the by-year grid shows: at least the default, and
@@ -354,7 +352,6 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   };
   const years =
     mode === 'byYear' ? Array.from({ length: shownYears }, (_, i) => year + i) : [fromYear];
-  const shownYear = years.includes(chosenYear) ? chosenYear : years[0];
   // A member grows only if it is money, and as current law only if current law does.
   const memberGrowth = (memberPath: string, choice: Growth): Growth => {
     const param = parameters[memberPath];
@@ -623,6 +620,11 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
         ]
       : [];
 
+  // Several values show one of these years at a time.
+  const yearChoices = [...years, ...previewYears];
+  const shownYear =
+    chosenYear !== null && yearChoices.includes(chosenYear) ? chosenYear : yearChoices[0];
+
   const onCellChange = (memberPath: string, at: number, value: any) => {
     if (isNameList(value) && (mode === 'one' || mode === 'indexed')) {
       // A checklist's change runs from its year on, as listsFromYear writes it.
@@ -694,13 +696,17 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     ...row,
   });
   /** Every value of the group in a year, each with when its change applies. */
-  const groupRows = (at: number): ParameterValueBlock[] =>
+  const groupRows = (
+    at: number,
+    { readOnly = false }: { readOnly?: boolean } = {}
+  ): ParameterValueBlock[] =>
     group
       ? groupBlocks(group, parameters, ({ path: memberPath, name }) => ({
           ...valueRow(members.find((member) => member.path === memberPath)!, at, {
             // Another year's rows are its own, so a box never keeps what was typed for this one.
             key: `${memberPath} ${at}`,
             name,
+            readOnly,
           }),
           ...effectiveOn(memberPath, yearReadDate(at, draft.countryId)),
         }))
@@ -726,8 +732,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             animated
             value={String(shownYear)}
             onValueChange={(value) => setChosenYear(Number(value))}
-            options={years.map((at, index) => ({
-              label: yearName(at, index, years),
+            options={yearChoices.map((at, index) => ({
+              label: yearName(at, index, yearChoices),
               value: String(at),
             }))}
             size="xs"
@@ -846,7 +852,11 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             <SegmentedControl
               animated
               value={mode}
-              onValueChange={(value) => changeMode(value as EditMode)}
+              onValueChange={(value) => {
+                changeMode(value as EditMode);
+                // Each way of setting the values starts at its own first year.
+                setChosenYear(null);
+              }}
               options={EDIT_MODES.filter(
                 (option) =>
                   (option.value !== 'indexed' || canIndex) &&
@@ -859,19 +869,6 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             />
           </div>
         </div>
-
-        {/* One value's start leads its grid; above a schedule or a grown series, it stands apart. */}
-        {group?.brackets && mode === 'indexed' && (
-          // Not a label: a label spans the row, so a click anywhere on it
-          // would open the year list. The list names itself.
-          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-              Applies from
-            </span>
-            {appliesFrom}
-            {growthButton}
-          </div>
-        )}
 
         {/* A new mode fades in rather than snapping. */}
         <div key={mode} className="tw:motion-safe:fade-in-soft">
@@ -901,25 +898,6 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               focusedPath={focused}
               onFocus={setFocusedPath}
               group={group}
-            />
-          ) : mode === 'one' ? (
-            <ParameterValueRows
-              label={group?.label ?? members[0].label}
-              firstHeading={group ? words.item : 'Applies from'}
-              above={group && startAbove}
-              filterable
-              blocks={
-                group
-                  ? groupRows(fromYear)
-                  : [
-                      {
-                        key: path,
-                        rows: [valueRow(members[0], fromYear, { control: startControls })],
-                      },
-                    ]
-              }
-              focusedPath={focused}
-              onFocus={setFocusedPath}
             />
           ) : mode === 'byYear' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
@@ -953,34 +931,40 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                 </div>
               )}
             </div>
-          ) : group?.brackets ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
-              <BracketTable
-                brackets={group.brackets}
-                members={members}
-                period={String(shownYear)}
-                parameters={parameters}
-                valueAt={(memberPath) => valueAt(memberPath, shownYear)}
-                baselineAt={(memberPath) => baselineAt(memberPath, shownYear)}
-                onChange={(memberPath, value) => onCellChange(memberPath, shownYear, value)}
-                onFocus={setFocusedPath}
-              />
-            </div>
           ) : (
-            <ValueGrid
-              members={members}
-              years={years}
-              openEnded
-              parameters={parameters}
-              valueAt={valueAt}
-              baselineAt={baselineAt}
-              onChange={onCellChange}
+            <ParameterValueRows
+              label={group?.label ?? members[0].label}
+              firstHeading={group ? words.item : 'Applies from'}
+              above={
+                group && (
+                  <>
+                    {startAbove}
+                    {previewYears.length > 0 && yearControl}
+                  </>
+                )
+              }
+              filterable
+              blocks={
+                group
+                  ? groupRows(shownYear, { readOnly: shownYear !== fromYear })
+                  : [
+                      {
+                        key: path,
+                        rows: [
+                          valueRow(members[0], fromYear, { control: startControls }),
+                          ...previewYears.map((at, index) =>
+                            valueRow(members[0], at, {
+                              key: String(at),
+                              name: yearName(at, index, previewYears),
+                              readOnly: true,
+                            })
+                          ),
+                        ],
+                      },
+                    ]
+              }
               focusedPath={focused}
               onFocus={setFocusedPath}
-              previewYears={previewYears}
-              lead={
-                mode === 'indexed' ? { label: 'Applies from', content: startControls } : undefined
-              }
             />
           )}
         </div>

@@ -8,7 +8,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useNameLabels } from '@/hooks/useNameLabels';
 import { dayLabel, periodLabel } from '@/libs/flagship/draftLabels';
 import { nameListChange, nameListChangeLock } from '@/libs/flagship/nameList';
-import type { ParameterGroup } from '@/libs/flagship/parameterGroups';
+import type { ParameterGroup, ParameterGroupMember } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { isNameList } from '@/utils/parameterValues';
 import { useDraftListWords } from './draftListEditor';
@@ -16,10 +16,26 @@ import { groupBlocks } from './groupBlocks';
 import { lockReason } from './ListValueInput';
 import ParameterValueRows, { type ParameterValueRow } from './ParameterValueRows';
 import PolicyDatePicker, { DatePreset, formatPolicyDate } from './PolicyDatePicker';
-import type { ValueGridMember } from './ValueGrid';
+
+/** A value the row's details edit, with the lists it came into the draft with. */
+export interface EditedMember extends ParameterGroupMember {
+  /**
+   * For a list the reform changed when it came into the draft (see
+   * DraftProvision.listOrigin): each year's list, which that year's
+   * checklist gives back.
+   */
+  listOrigin?: {
+    /** Every name any of its lists held, for the checklist to offer. */
+    names: readonly string[];
+    /** The list for a year. */
+    at: (year: number) => unknown;
+    /** The list on a date. */
+    on: (date: string) => unknown;
+  };
+}
 
 interface CustomDatesEditorProps {
-  members: ValueGridMember[];
+  members: EditedMember[];
   parameters: ParameterMetadataCollection;
   /** The first day the report year covers, where the range starts out. */
   defaultStart: string;
@@ -170,7 +186,7 @@ export default function CustomDatesEditor({
     />
   );
   /** A value on the range's first day, beside current law then, or what was typed for the range. */
-  const valueRow = (member: ValueGridMember): ParameterValueRow => ({
+  const valueRow = (member: EditedMember): ParameterValueRow => ({
     path: member.path,
     label: `${member.label}, ${rangeLabel}`,
     param: parameters[member.path],
