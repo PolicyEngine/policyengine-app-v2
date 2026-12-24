@@ -79,6 +79,10 @@ export default function WorkspaceNavigation({
       content = <BillReportPage key={route.id} billId={route.id} />;
     } else if (route.screen === "report") {
       content = <ReportPage key={route.id} userReportId={route.id} />;
+    } else if (route.screen === "household") {
+      content = (
+        <SavedHouseholdsPage key={route.id} savedHouseholdId={route.id} />
+      );
     } else {
       const Screen = screens[route.screen];
       content = <Screen />;

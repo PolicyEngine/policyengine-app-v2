@@ -21,8 +21,9 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
 };
 
 /** A person as the household builder names them, capitalized: "you" is "You". */
-function personLabel(personName: string): string {
-  return personName.charAt(0).toUpperCase() + personName.slice(1);
+/** Text that starts with a capital: "your partner" as "Your partner", "age" as "Age". */
+function startWithCapital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** An input's value as a reader reads it: "$50,000", "30", "Yes", "California". */
@@ -62,7 +63,8 @@ export function householdInputRows(
       : [
           {
             key,
-            label: variables?.[name]?.label || name,
+            // The model names most inputs in lower case; a reform's changes start with a capital.
+            label: startWithCapital(variables?.[name]?.label || name),
             whose,
             value: householdInputValue(value, variables?.[name]),
           },
@@ -74,7 +76,7 @@ export function householdInputRows(
         .getPersonVariableEntries(personName)
         .flatMap(({ name }) =>
           row(
-            personLabel(personName),
+            startWithCapital(personName),
             `people:${personName}:${name}`,
             name,
             household.getPersonVariableAtYear(personName, name, year)
@@ -136,7 +138,7 @@ export default function HouseholdInputsTable({
       }}
     >
       <thead>
-        <tr>
+        <tr style={{ backgroundColor: 'transparent' }}>
           <th scope="col" style={{ ...headerCell, textAlign: 'left' }}>
             Input
           </th>
