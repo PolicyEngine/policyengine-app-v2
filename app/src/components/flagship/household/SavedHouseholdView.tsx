@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import { SavedHouseholdUnavailableError, type SavedHousehold } from '@/api/savedHouseholdStore';
+import { isAccountId } from '@/api/v2Associations';
 import BackToListLink from '@/components/flagship/BackToListLink';
 import DeleteConfirmationDialog from '@/components/flagship/DeleteConfirmationDialog';
 import HouseholdInputsTable from '@/components/flagship/household/HouseholdInputsTable';
@@ -46,7 +47,9 @@ export default function SavedHouseholdView({
   onDeleted: () => void;
 }) {
   const { store } = useSavedHouseholdStore();
-  const query = useSavedHousehold(savedHouseholdId);
+  // Only a user-household association's ID (a UUID) can name a saved household.
+  const savedHouseholdIdOrNone = isAccountId(savedHouseholdId) ? savedHouseholdId : undefined;
+  const query = useSavedHousehold(savedHouseholdIdOrNone);
   const deleteHousehold = useDeleteSavedHousehold();
   // A delete reads the household again, and finds none, before the list
   // takes this page's place: the household stays on screen until then.
@@ -75,6 +78,8 @@ export default function SavedHouseholdView({
   let notice: ReactNode;
   if (!store) {
     notice = <Text style={quietText}>{SAVED_HOUSEHOLDS_UNAVAILABLE}</Text>;
+  } else if (!savedHouseholdIdOrNone) {
+    notice = <Text style={quietText}>This household is not among your saved households.</Text>;
   } else if (query.isPending) {
     notice = (
       <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>

@@ -386,8 +386,9 @@ export default function ReformsPage() {
   const renameMutation = useMutation({
     mutationFn: ({ reformId, label }: { reformId: string; label: string }) =>
       reformStore.update(reformId, { label }),
-    onSuccess: () => {
-      setRenamingReform(null);
+    onSuccess: (_result, { reformId }) => {
+      // Another reform's rename may have opened since: it stays open.
+      setRenamingReform((current) => (current?.id === reformId ? null : current));
       invalidate();
     },
   });

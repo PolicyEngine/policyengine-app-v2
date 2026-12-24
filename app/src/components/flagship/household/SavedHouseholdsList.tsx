@@ -92,9 +92,11 @@ export default function SavedHouseholdsList({
           if (!renaming) {
             return;
           }
+          const renamedId = renaming.id;
           try {
-            await renameHousehold.mutateAsync({ savedHouseholdId: renaming.id, label });
-            setRenaming(null);
+            await renameHousehold.mutateAsync({ savedHouseholdId: renamedId, label });
+            // Another household's rename may have opened since: it stays open.
+            setRenaming((current) => (current?.id === renamedId ? null : current));
           } catch {
             // The dialog shows the reason and stays open.
           }

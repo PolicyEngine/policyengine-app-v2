@@ -53,8 +53,9 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
   const renameMutation = useMutation({
     mutationFn: ({ savedDynamicId, label }: { savedDynamicId: string; label: string }) =>
       store.update(savedDynamicId, { label }),
-    onSuccess: () => {
-      setRenaming(null);
+    onSuccess: (_result, { savedDynamicId }) => {
+      // Another dynamic's rename may have opened since: it stays open.
+      setRenaming((current) => (current?.id === savedDynamicId ? null : current));
       refresh();
     },
   });
