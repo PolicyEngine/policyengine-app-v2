@@ -111,6 +111,9 @@ export default function BuildPage() {
   if (showAssumptions && !assumptionsShown) {
     setAssumptionsShown(true);
   }
+  // How many times a household was chosen in the run bar's Population
+  // menu, which the household section starts afresh for.
+  const [householdChoices, setHouseholdChoices] = useState(0);
   const loadParameters = useLoadV3Parameters();
   const [pickError, setPickError] = useState<string | null>(null);
   // How many picks are waiting for their parameters to load. A load that
@@ -183,11 +186,12 @@ export default function BuildPage() {
             )}
             {/* A household report (API v2 routes): the household it runs on. */}
             {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
-              <HouseholdPanel draft={current} />
+              <HouseholdPanel draft={current} choices={householdChoices} />
             )}
             <DraftRunBar
               draft={current}
               onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}
+              onHouseholdChosen={() => setHouseholdChoices((count) => count + 1)}
               // On the v1 routes the values come with the whole metadata, as before.
               currentLawUnavailable={
                 draftParameters.waiting ||

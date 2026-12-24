@@ -329,6 +329,9 @@ interface DraftRunRequest {
   runOnHousehold: boolean;
 }
 
+/** A household chosen in the Population menu: one of the saved ones, or a new one. */
+type HouseholdChoice = SavedHousehold | 'new';
+
 /** What Save saves for, fixed when the button is pressed. */
 interface SaveRequest {
   /** The saved assumptions the draft came from. */
@@ -341,6 +344,7 @@ export function DraftRunBar({
   draft,
   currentLawUnavailable = false,
   onAddAssumptions,
+  onHouseholdChosen,
 }: {
   draft: DraftReform;
   /**
@@ -349,6 +353,8 @@ export function DraftRunBar({
    * API v2 routes, which keep them apart from the reform).
    */
   onAddAssumptions?: () => void;
+  /** Told each time a household is chosen in the Population menu and put in the draft. */
+  onHouseholdChosen?: () => void;
   /**
    * The draft's current-law values are still loading, or failed to (on the
    * v2 routes). Saving keeps only the values that differ from current law,
@@ -426,40 +432,47 @@ export function DraftRunBar({
     !!household &&
     householdMatchesReportYear(household, String(year)) &&
     variables.status === 'ready';
-  // The household chosen in place of one whose values nothing saved
-  // holds, waiting for the reader to say whether it replaces them.
-  const [waitingHousehold, setWaitingHousehold] = useState<{
-    /** What the question calls it. */
-    called: string;
-    household: Parameters<typeof setDraftHousehold>[1];
+  // Put in the draft only once chosen for good, so a new one is of the
+  // report's year (and in a UK nation's place when one is chosen) then.
+  const putHouseholdInDraft = (choice: HouseholdChoice) => {
+    setDraftHousehold(
+      draft.countryId,
+      choice === 'new'
+        ? { household: newV3Household(draft.countryId, String(year), region).toJSON(), name: '' }
+        : {
+            household: choice.household.toJSON(),
+            name: choice.label ?? '',
+            savedHouseholdId: choice.id,
+          }
+    );
+    onHouseholdChosen?.();
+  };
+  const runOnDraftHousehold = () => {
+    setDraftPopulation({ scope: 'household' });
+    onHouseholdChosen?.();
+  };
+  // A household chosen in place of one changed in the builder waits for the
+  // reader to say whether it replaces it. The question goes with what it is
+  // about: once that household is saved, or the draft is another one.
+  const [waitingChoice, setWaitingChoice] = useState<{
+    choice: HouseholdChoice;
+    startedAt: DraftReform['startedAt'];
   } | null>(null);
-  const putInDraft = (called: string, next: Parameters<typeof setDraftHousehold>[1]) => {
-    if (draft.population?.householdEdited) {
-      setWaitingHousehold({ called, household: next });
+  const householdEdited = !!draft.population?.householdEdited;
+  if (waitingChoice && (!householdEdited || waitingChoice.startedAt !== draft.startedAt)) {
+    setWaitingChoice(null);
+  }
+  const chooseHousehold = (choice: HouseholdChoice) => {
+    if (choice === 'new' && draft.population?.household && !draft.population.savedHouseholdId) {
+      // "A new household" goes back to the one already described in the draft.
+      setWaitingChoice(null);
+      runOnDraftHousehold();
+    } else if (householdEdited) {
+      setWaitingChoice({ choice, startedAt: draft.startedAt });
     } else {
-      setWaitingHousehold(null);
-      setDraftHousehold(draft.countryId, next);
+      putHouseholdInDraft(choice);
     }
   };
-  // "A new household": the one described in the draft, or else one adult,
-  // in the report's year (in a UK nation's place when one is chosen).
-  const chooseNewHousehold = () => {
-    if (draft.population?.household && !draft.population.savedHouseholdId) {
-      setWaitingHousehold(null);
-      setDraftPopulation({ scope: 'household' });
-    } else {
-      putInDraft(NEW_HOUSEHOLD_LABEL.toLowerCase(), {
-        household: newV3Household(draft.countryId, String(year), region).toJSON(),
-        name: '',
-      });
-    }
-  };
-  const chooseSavedHousehold = (saved: SavedHousehold) =>
-    putInDraft(savedHouseholdName(saved), {
-      household: saved.household.toJSON(),
-      name: saved.label ?? '',
-      savedHouseholdId: saved.id,
-    });
   // What the population reads as while the run is on a household: its name,
   // or which of the two choices it is.
   const householdName = draft.population?.householdName?.trim();
@@ -764,7 +777,7 @@ export function DraftRunBar({
           <PopulationPicker
             value={forHousehold ? '' : (region ?? '')}
             onChange={(next) => {
-              setWaitingHousehold(null);
+              setWaitingChoice(null);
               setDraftPopulation({ scope: 'national', region: next });
             }}
             regions={regions}
@@ -773,14 +786,14 @@ export function DraftRunBar({
               householdOffered
                 ? {
                     chosen: chosenHousehold,
-                    onChooseNew: chooseNewHousehold,
+                    onChooseNew: () => chooseHousehold('new'),
                     savedHouseholds: (close) => (
                       <SavedHouseholdOptions
                         countryId={draft.countryId as AssociationCountryId}
                         year={String(year)}
                         selectedId={forHousehold ? draft.population.savedHouseholdId : undefined}
                         onSelect={(saved) => {
-                          chooseSavedHousehold(saved);
+                          chooseHousehold(saved);
                           close();
                         }}
                       />
@@ -857,7 +870,7 @@ export function DraftRunBar({
                 baseline: baseline.forRun ? 'saved_reform' : 'current_law',
               });
               setLastRunOnHousehold(forHousehold);
-              setWaitingHousehold(null);
+              setWaitingChoice(null);
               saveAndRunMutation.mutate({
                 runDraft: structuredClone(draft),
                 runBaseline: baseline.forRun,
@@ -893,18 +906,25 @@ export function DraftRunBar({
         </div>
       </div>
 
-      {waitingHousehold && draft.population?.householdEdited && (
+      {waitingChoice && (
         <ReplaceUnsavedQuestion
           replaceLabel="Replace household"
           keepLabel="Keep this household"
           onReplace={() => {
-            setWaitingHousehold(null);
-            setDraftHousehold(draft.countryId, waitingHousehold.household);
+            setWaitingChoice(null);
+            putHouseholdInDraft(waitingChoice.choice);
           }}
-          onKeep={() => setWaitingHousehold(null)}
+          // Kept, it is what the run is on, also when a place was chosen before.
+          onKeep={() => {
+            setWaitingChoice(null);
+            setDraftPopulation({ scope: 'household' });
+          }}
         >
           The household described in this draft is not saved. Replace it with{' '}
-          {waitingHousehold.called}?
+          {waitingChoice.choice === 'new'
+            ? NEW_HOUSEHOLD_LABEL.toLowerCase()
+            : savedHouseholdName(waitingChoice.choice)}
+          ?
         </ReplaceUnsavedQuestion>
       )}
 

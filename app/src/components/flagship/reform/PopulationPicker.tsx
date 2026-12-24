@@ -461,6 +461,9 @@ export default function PopulationPicker({
               onKeyDown={(event) => {
                 if (event.key === 'ArrowLeft' && !(event.target instanceof HTMLInputElement)) {
                   setSavedOpen(false);
+                } else if (event.key === 'Tab') {
+                  // As in the list it opened from, Tab doesn't leave the menu.
+                  event.preventDefault();
                 }
               }}
               onCloseAutoFocus={(event) => {

@@ -57,13 +57,9 @@ export default function SavedHouseholdOptions({
     return <div style={{ padding: `${spacing.sm} ${spacing.md}` }}>{notice}</div>;
   }
   return (
-    <Command
-      ref={listRef}
-      label="My saved households"
-      className="tw:focus:outline-none"
-      style={{ fontFamily: typography.fontFamily.primary }}
-    >
-      <CommandList>
+    <Command label="My saved households" style={{ fontFamily: typography.fontFamily.primary }}>
+      {/* The list itself takes the focus: it says which household the keys are on. */}
+      <CommandList ref={listRef} label="My saved households" className="tw:focus:outline-none">
         <CommandGroup>
           {households.map((saved) => {
             const refusal = saved.unavailable ? null : householdCopyRefusal(saved.household, year);

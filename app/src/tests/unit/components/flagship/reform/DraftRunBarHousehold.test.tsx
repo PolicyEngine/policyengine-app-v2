@@ -362,9 +362,12 @@ describe('DraftRunBar with a household', () => {
     // Then
     const list = await screen.findByRole('listbox', { name: 'My saved households' });
     expect(list).toHaveFocus();
-    expect(list).toHaveAttribute(
-      'aria-activedescendant',
-      screen.getByRole('option', { name: new RegExp(FAMILY_LABEL) }).id
+    // The list names the household the keys are on just after it is drawn.
+    await waitFor(() =>
+      expect(list).toHaveAttribute(
+        'aria-activedescendant',
+        screen.getByRole('option', { name: new RegExp(FAMILY_LABEL) }).id
+      )
     );
 
     // When

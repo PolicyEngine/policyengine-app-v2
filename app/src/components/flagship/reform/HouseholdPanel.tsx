@@ -49,11 +49,23 @@ const HOUSEHOLD_NAME_MAX_LENGTH = 60;
  * says so, with "Ask again". A household that cannot be copied says why.
  * All of this shows whether the section is open or closed.
  */
-export default function HouseholdPanel({ draft }: { draft: DraftReform }) {
+export default function HouseholdPanel({
+  draft,
+  choices = 0,
+}: {
+  draft: DraftReform;
+  /**
+   * How many times a household has been chosen in the Population menu:
+   * each choice opens or closes the section, and asks about the year,
+   * afresh, even one of the household already in the draft.
+   */
+  choices?: number;
+}) {
   const titleId = useId();
-  // Closed by the reader or opened by them, until the draft's household is another one.
+  // Open or closed as the reader leaves it, until a household is chosen or
+  // the draft is another one. A run that saves the household leaves it too.
   const { startedAt, population } = draft;
-  const householdKey = [startedAt, population.savedHouseholdId ?? ''].join('|');
+  const householdKey = [startedAt, choices].join('|');
   const [open, setOpen] = useState(!population.savedHouseholdId);
   const [openedFor, setOpenedFor] = useState(householdKey);
   if (openedFor !== householdKey) {
@@ -75,7 +87,7 @@ export default function HouseholdPanel({ draft }: { draft: DraftReform }) {
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
     >
       <V3VariablesGate label="Loading the household builder" heading={title}>
-        <HouseholdSection draft={draft} title={title} open={open} />
+        <HouseholdSection draft={draft} choices={choices} title={title} open={open} />
       </V3VariablesGate>
     </section>
   );
@@ -83,10 +95,12 @@ export default function HouseholdPanel({ draft }: { draft: DraftReform }) {
 
 function HouseholdSection({
   draft,
+  choices,
   title,
   open,
 }: {
   draft: DraftReform;
+  choices: number;
   title: ReactNode;
   open: boolean;
 }) {
@@ -99,8 +113,8 @@ function HouseholdSection({
   // the household editor refused a copy. Both hold for one household in
   // one report year: the section asks again whenever the draft, its saved
   // household or the report's year changes, even back to a year asked
-  // about before, and from "Ask again".
-  const askKey = [draft.startedAt, population.savedHouseholdId ?? '', year].join('|');
+  // about before, when a household is chosen, and from "Ask again".
+  const askKey = [draft.startedAt, population.savedHouseholdId ?? '', year, choices].join('|');
   const [declined, setDeclined] = useState(false);
   const [copyFailure, setCopyFailure] = useState<string | null>(null);
   const [askedFor, setAskedFor] = useState(askKey);
