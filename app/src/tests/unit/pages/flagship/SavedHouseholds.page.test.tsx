@@ -26,9 +26,14 @@ import {
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
 import {
+  CANNOT_OPEN_NOTICE,
+  FAMILY_PAGE_PATH,
   FAMILY_PEOPLE,
   FAMILY_SUMMARY,
   HOUSEHOLD_INPUTS_TABLE,
+  NOT_SAVED_NOTICE,
+  UNKNOWN_SAVED_HOUSEHOLD_ID,
+  US_HOUSEHOLDS_PATH,
 } from '@/tests/fixtures/components/flagship/household/savedHouseholdsListMocks';
 
 const mockSavedWork = vi.fn();
@@ -66,6 +71,13 @@ function signedInWith(
   const rowRoutes = Object.fromEntries(
     initialRows.flatMap((row) => [
       [
+        `GET /v2/user-households/${row.id}`,
+        () => {
+          const current = rows.find((other) => other.id === row.id);
+          return current ? itemResponse(current) : errorResponse(404, 'Not found');
+        },
+      ],
+      [
         `PATCH /v2/user-households/${row.id}`,
         (request: { body: { name: string } }) => {
           if (failing.rename) {
@@ -91,17 +103,20 @@ function signedInWith(
   );
   return routeRequests(fetchMock, {
     'GET /v2/user-households': () => pageResponse(rows),
+    [`GET /v2/user-households/${UNKNOWN_SAVED_HOUSEHOLD_ID}`]: () =>
+      errorResponse(404, 'Not found'),
     [`GET /v2/households/${V2_HOUSEHOLD_IDS.FAMILY}`]: () =>
       itemResponse(v2HouseholdItem(FAMILY_HOUSEHOLD, V2_HOUSEHOLD_IDS.FAMILY)),
     ...rowRoutes,
   });
 }
 
-function renderPage() {
+/** The list, or with `savedHouseholdId` the page at that saved household's address. */
+function renderPage(savedHouseholdId?: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <SavedHouseholdsPage />
+      <SavedHouseholdsPage savedHouseholdId={savedHouseholdId} />
     </QueryClientProvider>
   );
 }
@@ -206,7 +221,7 @@ describe('SavedHouseholdsPage', () => {
     ).not.toHaveAccessibleDescription();
   });
 
-  test("given a household pressed in the list then its own page shows its name, who it describes, when it was saved and its people's inputs, and Build is not opened", async () => {
+  test("given a household pressed in the list then its own page's address opens, and Build is not opened", async () => {
     // Given
     const user = userEvent.setup();
     signedInWith([userHouseholdItem()]);
@@ -216,7 +231,21 @@ describe('SavedHouseholdsPage', () => {
     await openFamilyPage(user);
 
     // Then
-    expect(screen.getByRole('heading', { level: 1, name: FAMILY_LABEL })).toBeInTheDocument();
+    expect(mockNavigate).toHaveBeenCalledWith(FAMILY_PAGE_PATH);
+    expect(getDraftReform()).toBeNull();
+  });
+
+  test("given a saved household's address then its own page shows its name, who it describes, when it was saved and its people's inputs", async () => {
+    // Given
+    signedInWith([userHouseholdItem()]);
+
+    // When
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+
+    // Then
+    expect(
+      await screen.findByRole('heading', { level: 1, name: FAMILY_LABEL })
+    ).toBeInTheDocument();
     expect(screen.getByText(FAMILY_SUMMARY)).toBeInTheDocument();
     const inputs = screen.getByRole('table', { name: HOUSEHOLD_INPUTS_TABLE });
     for (const person of FAMILY_PEOPLE) {
@@ -225,41 +254,37 @@ describe('SavedHouseholdsPage', () => {
     expect(screen.getByRole('button', { name: 'Delete this household' })).toBeEnabled();
     expect(screen.queryByRole('heading', { name: 'Your households' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
-    expect(getDraftReform()).toBeNull();
-    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
-  test('given "All households" on a household\'s page then the list shows again', async () => {
+  test('given "All households" on a household\'s page then the list\'s address opens', async () => {
     // Given
     const user = userEvent.setup();
     signedInWith([userHouseholdItem()]);
-    renderPage();
-    await openFamilyPage(user);
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
 
     // When
-    await user.click(screen.getByRole('button', { name: 'All households' }));
+    await user.click(await screen.findByRole('button', { name: 'All households' }));
 
     // Then
-    expect(screen.getByRole('heading', { name: 'Your households' })).toBeInTheDocument();
-    expect(screen.getByRole('listitem', { name: FAMILY_LABEL })).toBeInTheDocument();
+    expect(mockNavigate).toHaveBeenCalledWith(US_HOUSEHOLDS_PATH);
   });
 
-  test('given "Delete this household" on its page, once confirmed, then it is deleted and the list shows without it', async () => {
+  test('given "Delete this household" on its page, once confirmed, then it is deleted and the list\'s address takes the page\'s place', async () => {
     // Given
     const user = userEvent.setup();
     const requests = signedInWith([userHouseholdItem()]);
-    renderPage();
-    await openFamilyPage(user);
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Delete this household' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete this household' }));
     const question = await screen.findByRole('alertdialog', { name: `Delete “${FAMILY_LABEL}”?` });
     expect(question).not.toHaveAccessibleDescription();
     await user.click(within(question).getByRole('button', { name: 'Delete household' }));
 
     // Then
-    expect(await screen.findByText('No saved households yet.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Your households' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(US_HOUSEHOLDS_PATH, { replace: true })
+    );
     expect(requests.filter((request) => request.method === 'DELETE')).toHaveLength(1);
   });
 
@@ -267,11 +292,10 @@ describe('SavedHouseholdsPage', () => {
     // Given
     const user = userEvent.setup();
     signedInWith([userHouseholdItem()], { remove: true });
-    renderPage();
-    await openFamilyPage(user);
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Delete this household' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete this household' }));
     await user.click(await screen.findByRole('button', { name: 'Delete household' }));
 
     // Then
@@ -279,6 +303,30 @@ describe('SavedHouseholdsPage', () => {
       `“${FAMILY_LABEL}” could not be deleted. ${SAVED_WORK_UNAVAILABLE}`
     );
     expect(screen.getByRole('heading', { level: 1, name: FAMILY_LABEL })).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  test('given the address of a household that is not saved then the page says so, with the way back to the list', async () => {
+    // Given
+    signedInWith([userHouseholdItem()]);
+
+    // When
+    renderPage(UNKNOWN_SAVED_HOUSEHOLD_ID);
+
+    // Then
+    expect(await screen.findByText(NOT_SAVED_NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'All households' })).toBeInTheDocument();
+  });
+
+  test('given the address of a household that cannot open here then the page says so', async () => {
+    // Given
+    signedInWith([userHouseholdItem(), v1OnlyRow]);
+
+    // When
+    renderPage(SAVED_HOUSEHOLD_IDS.V1_ONLY);
+
+    // Then
+    expect(await screen.findByText(CANNOT_OPEN_NOTICE)).toBeInTheDocument();
   });
 
   test('given Delete, then Cancel, then nothing is deleted', async () => {

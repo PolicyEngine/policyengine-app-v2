@@ -1,3 +1,5 @@
+import { SAVED_HOUSEHOLD_IDS } from '@/tests/fixtures/api/savedHouseholdMocks';
+
 /**
  * What a saved household's own page shows for the saved family
  * (FAMILY_HOUSEHOLD, saved at TIMESTAMPS.CREATED): who it describes and
@@ -16,3 +18,18 @@ export const FAMILY_PEOPLE = [
   'Your first dependent',
   'Your second dependent',
 ];
+
+/** The list of saved households' address, in the US. */
+export const US_HOUSEHOLDS_PATH = '/us/households';
+
+/** The saved family's own page: its user-household association's ID under the list's address. */
+export const FAMILY_PAGE_PATH = `${US_HOUSEHOLDS_PATH}/${SAVED_HOUSEHOLD_IDS.FAMILY}`;
+
+/** A user-household association's ID that the account does not hold. */
+export const UNKNOWN_SAVED_HOUSEHOLD_ID = '9d3c7f0a-0000-4000-8000-000000000000';
+
+/** What a household's page says at an address no saved household has. */
+export const NOT_SAVED_NOTICE = 'This household is not among your saved households.';
+
+/** What a household's page says for one saved before households moved to API v2. */
+export const CANNOT_OPEN_NOTICE = 'This household cannot be opened here.';

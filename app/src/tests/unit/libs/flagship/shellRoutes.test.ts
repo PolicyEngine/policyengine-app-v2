@@ -16,6 +16,7 @@ describe('isFlagshipPagePath', () => {
     '/us/report/bill/hr-1',
     '/us/households',
     '/uk/households/',
+    '/us/households/0b9f6f0e-7c1f-4a43-9bd6-0d4d8c6f1e2a',
   ])('given the v3 page %s then it is a flagship page', (path) => {
     expect(isFlagshipPagePath(path)).toBe(true);
   });

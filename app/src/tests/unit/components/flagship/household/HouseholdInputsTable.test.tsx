@@ -1,0 +1,87 @@
+import { render, screen, within } from '@test-utils';
+import { describe, expect, test } from 'vitest';
+import HouseholdInputsTable, {
+  householdInputRows,
+  householdInputValue,
+} from '@/components/flagship/household/HouseholdInputsTable';
+import { Household } from '@/models/Household';
+import type { VariableInfo } from '@/utils/VariableResolver';
+
+const YEAR = '2026';
+
+/** The model's variables as the catalog names them: in lower case. */
+function variable(name: string, label: string, extra: Partial<VariableInfo> = {}): VariableInfo {
+  return {
+    name,
+    label,
+    entity: 'person',
+    valueType: 'float',
+    defaultValue: 0,
+    isInputVariable: true,
+    hiddenInput: false,
+    moduleName: '',
+    ...extra,
+  };
+}
+
+const VARIABLES: Record<string, VariableInfo> = {
+  age: variable('age', 'age', { unit: 'year' }),
+  employment_income: variable('employment_income', 'employment income', {
+    unit: 'currency-USD',
+  }),
+  state_name: variable('state_name', 'State', {
+    valueType: 'Enum',
+    possibleValues: [{ value: 'CA', label: 'California' }],
+  }),
+};
+
+const COUPLE = Household.starter('us', YEAR)
+  .withBuilderMaritalStatus(YEAR, 'married')
+  .setPersonVariableAtYear('you', 'employment_income', YEAR, 50000);
+
+describe('householdInputRows', () => {
+  test("given the model's lower-case labels then each input's name starts with a capital, as a saved reform's changes do", () => {
+    const rows = householdInputRows(COUPLE, VARIABLES);
+
+    expect(rows.map((row) => row.label)).toContain('Employment income');
+    expect(rows.map((row) => row.label)).toContain('Age');
+    expect(rows.map((row) => row.label)).not.toContain('age');
+  });
+
+  test('given a couple then each input says whose it is and its value in the year', () => {
+    const rows = householdInputRows(COUPLE, VARIABLES);
+
+    expect(rows).toContainEqual(
+      expect.objectContaining({ label: 'Employment income', whose: 'You', value: '$50,000' })
+    );
+    expect(rows).toContainEqual(
+      expect.objectContaining({ label: 'Age', whose: 'Your partner', value: '30' })
+    );
+  });
+});
+
+describe('householdInputValue', () => {
+  test('given a loss then the amount keeps its minus sign', () => {
+    expect(householdInputValue(-1200, VARIABLES.employment_income)).toBe('−$1,200');
+  });
+
+  test('given a choice then it reads as the option the model names', () => {
+    expect(householdInputValue('CA', VARIABLES.state_name)).toBe('California');
+  });
+
+  test('given a switch then it reads Yes or No', () => {
+    expect(householdInputValue(true)).toBe('Yes');
+    expect(householdInputValue(false)).toBe('No');
+  });
+});
+
+describe('HouseholdInputsTable', () => {
+  test("given a household then its table's rows, the heading row included, show the page behind them", () => {
+    render(<HouseholdInputsTable household={COUPLE} variables={VARIABLES} />);
+
+    const table = screen.getByRole('table', { name: 'Household inputs' });
+    for (const row of within(table).getAllByRole('row')) {
+      expect(row.style.backgroundColor).toBe('transparent');
+    }
+  });
+});
