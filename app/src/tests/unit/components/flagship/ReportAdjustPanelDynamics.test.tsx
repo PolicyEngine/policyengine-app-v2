@@ -269,9 +269,9 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const heading = within(adjustAssumptions).getByText('Adjust assumptions');
     expect(heading.closest('button')).toBeNull();
     expect(heading).toHaveClass('tw:sr-only');
-    const reformHeading = within(screen.getByRole('region', { name: 'Adjust parameters' })).getByText(
-      'Adjust parameters'
-    );
+    const reformHeading = within(
+      screen.getByRole('region', { name: 'Adjust parameters' })
+    ).getByText('Adjust parameters');
     expect(heading.className).toBe(reformHeading.className);
     expect(heading.getAttribute('style')).toBe(reformHeading.getAttribute('style'));
 

@@ -413,7 +413,9 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     expect(within(panel).getAllByText('Default value')).toHaveLength(2);
     expect(within(panel).queryByText(/current law/i)).not.toBeInTheDocument();
     expect(within(panel).queryByText(/default assumption/i)).not.toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: /Reset to default value/ })).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: /Reset to default value/ })
+    ).toBeInTheDocument();
   });
 
   test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default value", async () => {
