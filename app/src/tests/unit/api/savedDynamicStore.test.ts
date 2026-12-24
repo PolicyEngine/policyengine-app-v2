@@ -306,6 +306,25 @@ describe('ApiV2SavedDynamicStore', () => {
     expect(archived).toMatchObject({ archived: true, dynamicId: V2_DYNAMIC_ID });
   });
 
+  it('given a saved row whose dynamic cannot be read when archived then the archive succeeds and it reads without its values', async () => {
+    // Given
+    const { store, fetchMock, fetchV2Dynamic } = accountStore();
+    fetchMock.mockResolvedValue(itemResponse(userDynamicItem({ archived: true })));
+    fetchV2Dynamic.mockRejectedValue(new Error('Dynamic not found'));
+
+    // When
+    const archived = await store.update(SAVED_DYNAMIC_ROW_ID, { archived: true });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ archived: true });
+    expect(archived).toMatchObject({
+      id: SAVED_DYNAMIC_ROW_ID,
+      archived: true,
+      parameters: [],
+      parametersUnavailable: true,
+    });
+  });
+
   it('given an archived row when brought back then archived false is patched and it reads as not archived', async () => {
     // Given
     const { store, fetchMock } = accountStore();

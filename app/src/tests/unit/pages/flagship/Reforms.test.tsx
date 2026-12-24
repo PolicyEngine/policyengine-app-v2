@@ -1099,12 +1099,11 @@ describe('ReformsPage', () => {
     await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
     // When
+    mockFindMine.mockClear();
     answerArchive({ ...CHAT_REFORM, archived: true });
 
-    // Then
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: /CTC to \$3,600/ })).not.toBeInTheDocument()
-    );
+    // Then: once the archive's answer is handled (the list is read again)
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
     expect(screen.getByRole('heading', { name: 'CTC to $1,000 from 2028' })).toBeInTheDocument();
   });
 

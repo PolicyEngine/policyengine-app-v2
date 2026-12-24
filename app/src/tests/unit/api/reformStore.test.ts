@@ -406,6 +406,25 @@ describe('ApiReformStore', () => {
     expect(archived.archived).toBe(true);
   });
 
+  it('given a reform whose policy cannot be read, when archived, then the archive succeeds and the reform reads without its changes', async () => {
+    // Given
+    const { store, fetchMock, fetchPolicy } = apiReformStore();
+    fetchMock.mockResolvedValue(itemResponse({ ...reformRow, archived: true }));
+    fetchPolicy.mockRejectedValue(new Error('Failed to fetch policy'));
+
+    // When
+    const archived = await store.update(ASSOCIATION_IDS.REFORM, { archived: true });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ archived: true });
+    expect(archived).toMatchObject({
+      id: ASSOCIATION_IDS.REFORM,
+      archived: true,
+      parameters: [],
+      parametersUnavailable: true,
+    });
+  });
+
   it('given an archived reform, when brought back, then archived false is patched and the reform reads as not archived', async () => {
     // Given
     const { store, fetchMock } = apiReformStore();

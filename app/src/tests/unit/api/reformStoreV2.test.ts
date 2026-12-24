@@ -507,6 +507,25 @@ describe('ApiV2ReformStore', () => {
     expect(archived).toMatchObject({ archived: true, v2PolicyId: V2_POLICY_ID });
   });
 
+  it('given a reform whose policy cannot be read when archived then the archive succeeds and the reform reads without its changes', async () => {
+    // Given
+    const { store, fetchMock, fetchV2Policy } = v2Store();
+    fetchMock.mockResolvedValue(itemResponse({ ...V2_REFORM_ROW, archived: true }));
+    fetchV2Policy.mockRejectedValue(new Error('Policy not found'));
+
+    // When
+    const archived = await store.update(ASSOCIATION_IDS.REFORM, { archived: true });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ archived: true });
+    expect(archived).toMatchObject({
+      id: ASSOCIATION_IDS.REFORM,
+      archived: true,
+      parameters: [],
+      parametersUnavailable: true,
+    });
+  });
+
   it('given an archived reform when brought back then archived false is patched and it reads as not archived', async () => {
     // Given
     const { store, fetchMock } = v2Store();
