@@ -232,7 +232,7 @@ describe('ReformReports with reports on the v2 routes', () => {
     await user.click(screen.getByRole('button', { name: 'Archive' }));
 
     // Then
-    expect(archive.setArchived).toHaveBeenCalledWith(v2Record(), true);
+    expect(archive.archiveReport).toHaveBeenCalledWith(v2Record());
   });
 
   test('given the archive action then a row saved before the switch, naming only an API v1 report, offers Archive too', async () => {
@@ -248,6 +248,19 @@ describe('ReformReports with reports on the v2 routes', () => {
 
     // Then
     expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+  });
+
+  test('given the archive action then an archived report’s row offers neither Archive nor Bring back', async () => {
+    // Given
+    stubSummary({ ...v2EconomyReport({ year: 2028 }), result: undefined });
+
+    // When
+    renderReports([v2Record({ archived: true })], vi.fn(), archiveReportMock());
+
+    // Then
+    expect(await screen.findByText('2028 report')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
   });
 
   test('given an archive still saving then its row waits', async () => {
@@ -266,11 +279,7 @@ describe('ReformReports with reports on the v2 routes', () => {
     stubSummary({ ...v2EconomyReport(), result: undefined });
 
     // When
-    renderReports(
-      [v2Record()],
-      vi.fn(),
-      archiveReportMock({ failed: { recordId: v2Record().id, archived: true } })
-    );
+    renderReports([v2Record()], vi.fn(), archiveReportMock({ failedRecordId: v2Record().id }));
 
     // Then
     expect(screen.getByRole('alert')).toHaveTextContent(ARCHIVE_TEXT.ARCHIVE_FAILED);

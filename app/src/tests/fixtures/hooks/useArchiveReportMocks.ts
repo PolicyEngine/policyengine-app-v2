@@ -6,32 +6,31 @@ import {
   V2_REPORT_RUN_ID,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 
-/** The account rows of the reports archived or brought back here. */
+/** The account rows of the reports archived here. */
 export const ARCHIVE_TEST_IDS = {
   /** A saved report that isn't archived. */
   LISTED_REPORT: '51515151-5151-4515-8515-515151515151',
   /** A saved report its owner archived. */
   ARCHIVED_REPORT: '52525252-5252-4525-8525-525252525252',
+  /** Another saved report that isn't archived. */
+  OTHER_LISTED_REPORT: '53535353-5353-4535-8535-535353535353',
   /** The saved reform both were run from. */
   REFORM: 'rf-archive-reform',
 } as const;
 
-/** The titles of the saved reports archived or brought back here. */
+/** The titles of the saved reports archived here. */
 export const ARCHIVE_TEST_TITLES = {
   LISTED: 'A larger child tax credit',
   ARCHIVED: 'A smaller standard deduction',
-  /** A report whose reform was deleted. */
-  ORPHANED: 'An expired energy credit',
+  OTHER_LISTED: 'A refundable earned income credit',
 } as const;
 
 /** What the pages say about an archived report, and when archiving fails. */
 export const ARCHIVE_TEXT = {
-  OWNER_NOTICE:
-    'You archived this report. It’s under Archived in Your library, and anyone with its link can still open it.',
+  OWNER_NOTICE: 'You archived this report.',
   READER_NOTICE: 'Its owner archived this report.',
-  PUBLIC_NOTICE: 'Its author archived this report. The results below are as they were published.',
+  PUBLIC_NOTICE: 'Its author archived this report.',
   ARCHIVE_FAILED: 'Could not archive the report. Try again.',
-  BRING_BACK_FAILED: 'Could not bring the report back. Try again.',
 } as const;
 
 /** A saved report of an API v2 economy report, run from the saved reform, that isn't archived. */
@@ -56,12 +55,20 @@ export const ARCHIVED_REPORT_RECORD: FlagshipReportRecord = {
   archived: true,
 };
 
+/** Another report of the same kind that isn't archived, archived alongside the first. */
+export const OTHER_LISTED_REPORT_RECORD: FlagshipReportRecord = {
+  ...LISTED_REPORT_RECORD,
+  id: ARCHIVE_TEST_IDS.OTHER_LISTED_REPORT,
+  title: ARCHIVE_TEST_TITLES.OTHER_LISTED,
+  createdAt: '2026-12-21T10:00:00Z',
+};
+
 /** The archive hook's result as a page holds it, with its action as a mock. */
 export function archiveReportMock(overrides: Partial<ArchiveReport> = {}) {
   return {
-    setArchived: vi.fn<ArchiveReport['setArchived']>(),
+    archiveReport: vi.fn<ArchiveReport['archiveReport']>(),
     pendingRecordIds: [],
-    failed: null,
+    failedRecordId: null,
     ...overrides,
   };
 }

@@ -11,27 +11,29 @@ import {
 } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 
 describe('ArchivedReportNotice', () => {
-  test('given its owner reads an archived report then it says they archived it, with a way to bring it back', async () => {
-    // Given
-    const user = userEvent.setup();
-    const archive = archiveReportMock();
-    render(<ArchivedReportNotice archived ownRecord={ARCHIVED_REPORT_RECORD} archive={archive} />);
-
+  test('given its owner reads an archived report then it says only that they archived it, with no button', () => {
     // When
-    await user.click(screen.getByRole('button', { name: 'Bring back' }));
+    render(
+      <ArchivedReportNotice
+        archived
+        ownRecord={ARCHIVED_REPORT_RECORD}
+        archive={archiveReportMock()}
+      />
+    );
 
     // Then
+    expect(screen.getByRole('status')).toHaveTextContent(/^You archived this report\.$/);
     expect(screen.getByRole('status')).toHaveTextContent(ARCHIVE_TEXT.OWNER_NOTICE);
-    expect(archive.setArchived).toHaveBeenCalledWith(ARCHIVED_REPORT_RECORD, false);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  test('given another reader of an archived report then it says its owner archived it, with no button', () => {
+  test('given another reader of an archived report then it says only that its owner archived it, with no button', () => {
     // When
     render(<ArchivedReportNotice archived ownRecord={null} archive={archiveReportMock()} />);
 
     // Then
+    expect(screen.getByRole('status')).toHaveTextContent(/^Its owner archived this report\.$/);
     expect(screen.getByRole('status')).toHaveTextContent(ARCHIVE_TEXT.READER_NOTICE);
-    expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
@@ -48,46 +50,13 @@ describe('ArchivedReportNotice', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  test('given a bring-back still saving then its button waits', () => {
-    // When
-    render(
-      <ArchivedReportNotice
-        archived
-        ownRecord={ARCHIVED_REPORT_RECORD}
-        archive={archiveReportMock({ pendingRecordIds: [ARCHIVED_REPORT_RECORD.id] })}
-      />
-    );
-
-    // Then
-    expect(screen.getByRole('button', { name: 'Bring back' })).toBeDisabled();
-  });
-
-  test('given a bring-back that failed then it says so, and the report still reads as archived', () => {
-    // When
-    render(
-      <ArchivedReportNotice
-        archived
-        ownRecord={ARCHIVED_REPORT_RECORD}
-        archive={archiveReportMock({
-          failed: { recordId: ARCHIVED_REPORT_RECORD.id, archived: false },
-        })}
-      />
-    );
-
-    // Then
-    expect(screen.getByRole('alert')).toHaveTextContent(ARCHIVE_TEXT.BRING_BACK_FAILED);
-    expect(screen.getByRole('status')).toHaveTextContent(ARCHIVE_TEXT.OWNER_NOTICE);
-  });
-
   test('given an archive that failed then it says so where the notice would be', () => {
     // When
     render(
       <ArchivedReportNotice
         archived={false}
         ownRecord={LISTED_REPORT_RECORD}
-        archive={archiveReportMock({
-          failed: { recordId: LISTED_REPORT_RECORD.id, archived: true },
-        })}
+        archive={archiveReportMock({ failedRecordId: LISTED_REPORT_RECORD.id })}
       />
     );
 
@@ -102,9 +71,7 @@ describe('ArchivedReportNotice', () => {
       <ArchivedReportNotice
         archived={false}
         ownRecord={LISTED_REPORT_RECORD}
-        archive={archiveReportMock({
-          failed: { recordId: ARCHIVED_REPORT_RECORD.id, archived: true },
-        })}
+        archive={archiveReportMock({ failedRecordId: ARCHIVED_REPORT_RECORD.id })}
       />
     );
 
@@ -124,7 +91,7 @@ describe('ArchiveReportButton', () => {
     await user.click(screen.getByRole('button', { name: 'Archive' }));
 
     // Then
-    expect(archive.setArchived).toHaveBeenCalledWith(LISTED_REPORT_RECORD, true);
+    expect(archive.archiveReport).toHaveBeenCalledWith(LISTED_REPORT_RECORD);
   });
 
   test('given an archive still saving then the button waits', () => {

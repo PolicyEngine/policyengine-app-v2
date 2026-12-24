@@ -3,13 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
-import { archiveFailureMessage, useArchiveReport } from '@/hooks/useArchiveReport';
+import { useArchiveReport } from '@/hooks/useArchiveReport';
 import { savedReportQueryKeys, type SharedReport } from '@/hooks/useFlagshipStores';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import {
-  ARCHIVE_TEXT,
-  ARCHIVED_REPORT_RECORD,
   LISTED_REPORT_RECORD,
+  OTHER_LISTED_REPORT_RECORD,
 } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 
 /** The store's update of a saved report. */
@@ -71,7 +70,7 @@ describe('useArchiveReport', () => {
     const { result } = renderArchiveHook();
 
     // When
-    act(() => result.current.setArchived(LISTED_REPORT_RECORD, true));
+    act(() => result.current.archiveReport(LISTED_REPORT_RECORD));
 
     // Then
     await waitFor(() =>
@@ -85,7 +84,7 @@ describe('useArchiveReport', () => {
     const { result, invalidated } = renderArchiveHook();
 
     // When
-    act(() => result.current.setArchived(LISTED_REPORT_RECORD, true));
+    act(() => result.current.archiveReport(LISTED_REPORT_RECORD));
 
     // Then
     await waitFor(() =>
@@ -106,7 +105,7 @@ describe('useArchiveReport', () => {
     invalidated.mockImplementation(async () => undefined);
 
     // When
-    act(() => result.current.setArchived(LISTED_REPORT_RECORD, true));
+    act(() => result.current.archiveReport(LISTED_REPORT_RECORD));
 
     // Then
     await waitFor(() =>
@@ -115,34 +114,16 @@ describe('useArchiveReport', () => {
     expect(queryClient.getQueryData<SharedReport>(SHARED_KEY)?.record.archived).toBe(true);
   });
 
-  test('given an archived report brought back then the store says it is not archived', async () => {
-    // Given
-    updateSavedReport.mockResolvedValue({ ...ARCHIVED_REPORT_RECORD, archived: false });
-    const { result } = renderArchiveHook();
-
-    // When
-    act(() => result.current.setArchived(ARCHIVED_REPORT_RECORD, false));
-
-    // Then
-    await waitFor(() =>
-      expect(updateSavedReport).toHaveBeenCalledWith(ARCHIVED_REPORT_RECORD.id, {
-        archived: false,
-      })
-    );
-  });
-
-  test('given the store refuses then nothing moves: nothing is read again, the cached record stays, and the failure names the report and the way', async () => {
+  test('given the store refuses then nothing moves: nothing is read again, the cached record stays, and the failure names the report', async () => {
     // Given
     updateSavedReport.mockRejectedValue(new Error('Unavailable'));
     const { result, queryClient, invalidated } = renderArchiveHook();
 
     // When
-    act(() => result.current.setArchived(LISTED_REPORT_RECORD, true));
+    act(() => result.current.archiveReport(LISTED_REPORT_RECORD));
 
     // Then
-    await waitFor(() =>
-      expect(result.current.failed).toEqual({ recordId: LISTED_REPORT_RECORD.id, archived: true })
-    );
+    await waitFor(() => expect(result.current.failedRecordId).toBe(LISTED_REPORT_RECORD.id));
     expect(invalidated).not.toHaveBeenCalled();
     expect(queryClient.getQueryData<FlagshipReportRecord>(RECORD_KEY)?.archived).toBeUndefined();
     expect(result.current.pendingRecordIds).toEqual([]);
@@ -154,13 +135,13 @@ describe('useArchiveReport', () => {
     const { result } = renderArchiveHook();
 
     // When
-    act(() => result.current.setArchived(LISTED_REPORT_RECORD, true));
+    act(() => result.current.archiveReport(LISTED_REPORT_RECORD));
 
     // Then
     await waitFor(() => expect(result.current.pendingRecordIds).toEqual([LISTED_REPORT_RECORD.id]));
   });
 
-  test('given a second report changed while the first is saving then each is pending until its own save is answered', async () => {
+  test('given a second report archived while the first is saving then each is pending until its own save is answered', async () => {
     // Given
     const firstSave = heldSave();
     const secondSave = heldSave();
@@ -170,23 +151,23 @@ describe('useArchiveReport', () => {
     const { result } = renderArchiveHook();
 
     // When
-    act(() => result.current.setArchived(LISTED_REPORT_RECORD, true));
-    act(() => result.current.setArchived(ARCHIVED_REPORT_RECORD, false));
+    act(() => result.current.archiveReport(LISTED_REPORT_RECORD));
+    act(() => result.current.archiveReport(OTHER_LISTED_REPORT_RECORD));
 
     // Then
     await waitFor(() =>
       expect(result.current.pendingRecordIds).toEqual([
         LISTED_REPORT_RECORD.id,
-        ARCHIVED_REPORT_RECORD.id,
+        OTHER_LISTED_REPORT_RECORD.id,
       ])
     );
     await act(async () => firstSave.answer({ ...LISTED_REPORT_RECORD, archived: true }));
     await waitFor(() =>
-      expect(result.current.pendingRecordIds).toEqual([ARCHIVED_REPORT_RECORD.id])
+      expect(result.current.pendingRecordIds).toEqual([OTHER_LISTED_REPORT_RECORD.id])
     );
   });
 
-  test('given the first of two changes refused after the second started then the failure names the first', async () => {
+  test('given the first of two archives refused after the second started then the failure names the first', async () => {
     // Given
     const firstSave = heldSave();
     const secondSave = heldSave();
@@ -194,39 +175,30 @@ describe('useArchiveReport', () => {
       .mockReturnValueOnce(firstSave.promise)
       .mockReturnValueOnce(secondSave.promise);
     const { result } = renderArchiveHook();
-    act(() => result.current.setArchived(LISTED_REPORT_RECORD, true));
-    act(() => result.current.setArchived(ARCHIVED_REPORT_RECORD, false));
+    act(() => result.current.archiveReport(LISTED_REPORT_RECORD));
+    act(() => result.current.archiveReport(OTHER_LISTED_REPORT_RECORD));
 
     // When
     await act(async () => firstSave.refuse(new Error('Unavailable')));
 
     // Then
-    await waitFor(() =>
-      expect(result.current.failed).toEqual({ recordId: LISTED_REPORT_RECORD.id, archived: true })
-    );
-    expect(result.current.pendingRecordIds).toEqual([ARCHIVED_REPORT_RECORD.id]);
+    await waitFor(() => expect(result.current.failedRecordId).toBe(LISTED_REPORT_RECORD.id));
+    expect(result.current.pendingRecordIds).toEqual([OTHER_LISTED_REPORT_RECORD.id]);
   });
 
-  test('given a refused change tried again then the failure is gone while it saves', async () => {
+  test('given a refused archive tried again then the failure is gone while it saves', async () => {
     // Given
     updateSavedReport.mockRejectedValueOnce(new Error('Unavailable'));
     const { result } = renderArchiveHook();
-    act(() => result.current.setArchived(LISTED_REPORT_RECORD, true));
-    await waitFor(() => expect(result.current.failed).not.toBeNull());
+    act(() => result.current.archiveReport(LISTED_REPORT_RECORD));
+    await waitFor(() => expect(result.current.failedRecordId).not.toBeNull());
     updateSavedReport.mockImplementation(() => new Promise(() => undefined));
 
     // When
-    act(() => result.current.setArchived(LISTED_REPORT_RECORD, true));
+    act(() => result.current.archiveReport(LISTED_REPORT_RECORD));
 
     // Then
     await waitFor(() => expect(result.current.pendingRecordIds).toEqual([LISTED_REPORT_RECORD.id]));
-    expect(result.current.failed).toBeNull();
-  });
-
-  test('given each way then the failure says what could not be done', () => {
-    expect([archiveFailureMessage(true), archiveFailureMessage(false)]).toEqual([
-      ARCHIVE_TEXT.ARCHIVE_FAILED,
-      ARCHIVE_TEXT.BRING_BACK_FAILED,
-    ]);
+    expect(result.current.failedRecordId).toBeNull();
   });
 });

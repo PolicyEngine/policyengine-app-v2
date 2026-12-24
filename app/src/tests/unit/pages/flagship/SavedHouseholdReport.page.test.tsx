@@ -1355,23 +1355,19 @@ describe('SavedHouseholdReportPage', () => {
       );
     });
 
-    test('given its owner opens an archived report then it says they archived it, and Bring back brings it back', async () => {
+    test('given its owner opens an archived report then it says only that they archived it, with no way to bring it back', async () => {
       // Given
       mockOwnRecord = { ...savedReportRecord(), archived: true };
       mockSharedReport.mockReturnValue(archivedSharedReport());
-      const user = userEvent.setup();
-      renderSavedReport({ link: SAVED_REPORT_ID });
-      expect(await screen.findByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
-      expect(screen.queryByText(ARCHIVE_TEXT.READER_NOTICE)).not.toBeInTheDocument();
 
       // When
-      await user.click(screen.getByRole('button', { name: 'Bring back' }));
+      renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
-      await waitFor(() =>
-        expect(mockUpdateRecord).toHaveBeenCalledWith(SAVED_REPORT_ID, { archived: false })
-      );
+      expect(await screen.findByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
+      expect(screen.queryByText(ARCHIVE_TEXT.READER_NOTICE)).not.toBeInTheDocument();
     });
 
     test('given another reader opens an archived report then it says its owner archived it, with no button', async () => {

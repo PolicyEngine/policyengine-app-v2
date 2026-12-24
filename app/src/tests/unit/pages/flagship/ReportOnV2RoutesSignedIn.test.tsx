@@ -259,7 +259,7 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
     vi.unstubAllGlobals();
   });
 
-  test('given its owner archives their report from its results then the row is archived, and the page says so, with Bring back, which brings it back', async () => {
+  test('given its owner archives their report from its results then the row is archived, and the page says only that, with no way to bring it back', async () => {
     // Given: the reader's own row, with results
     const { archivePatches } = stubOwnSavedReport({ archived: false });
     const user = userEvent.setup();
@@ -274,16 +274,7 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
     expect(await screen.findByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
     expect(archivePatches).toEqual([{ archived: true }]);
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
-
-    // When
-    await user.click(screen.getByRole('button', { name: 'Bring back' }));
-
-    // Then
-    await waitFor(() =>
-      expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument()
-    );
-    expect(archivePatches).toEqual([{ archived: true }, { archived: false }]);
-    expect(await screen.findByRole('button', { name: 'Archive' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
   });
 
   test('given its owner opens their archived report while it calculates then the notice shows under its title', async () => {
@@ -300,7 +291,6 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
 
     // Then
     expect(await screen.findByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bring back' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
   });
 
@@ -324,7 +314,6 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
     // Then
     expect(await screen.findByText(/The policy changes an unknown parameter/)).toBeInTheDocument();
     expect(screen.getByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bring back' })).toBeInTheDocument();
   });
 
   test("given a reader opens someone else's archived report then it says its owner archived it, with no button", async () => {
