@@ -450,7 +450,7 @@ export function DraftRunBar({
     ) => {
       queryClient.invalidateQueries({ queryKey: ['reforms'] });
       if (!reused) {
-        setDraftEditingReform(saved.id!);
+        setDraftEditingReform(saved.id!, runDraft.startedAt);
       }
       const runYear = draftYear(runDraft);
       // The window as the bar showed it: ending by the last year the model covers.
