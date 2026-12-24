@@ -583,6 +583,23 @@ describe('DraftTable', () => {
     const scheduleRow = () => tableRow(screen.getByRole('button', { name: `Open ${SCHEDULE}` }));
     const fieldRow = (path: string) => tableRow(rowValue(path));
 
+    test('then, closed, a change its boxes cannot edit reads as its bracket, its field and its value', () => {
+      // Given: a change that starts in another year than the report's
+      addDraftProvision('us', {
+        ...PHASE_IN,
+        intervals: [{ startDate: '2028-01-01', endDate: FOREVER, value: 0.4 }],
+      });
+
+      // When
+      render(<TableHarness />);
+
+      // Then: named as its row is, not by the schedule's own name again
+      expect(
+        within(scheduleRow()).getByRole('button', { name: 'Bracket 2 rate 40%' })
+      ).toBeInTheDocument();
+      expect(within(scheduleRow()).getByText('2028 onward')).toBeInTheDocument();
+    });
+
     test('then, closed, its row counts its changes and lists every bracket, threshold then rate, each with current law and a box', async () => {
       // Given: one rate in the reform, at current law
       addDraftProvision('us', PHASE_IN);
