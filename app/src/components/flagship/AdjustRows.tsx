@@ -5,7 +5,7 @@ import { Stack, Text } from '@/components/ui';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { provisionIntervals, sameParameterValue, yearReadDate } from '@/libs/draftReform';
-import { periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
+import { onwardLabel, periodLabel, reportProvisionName } from '@/libs/flagship/draftLabels';
 import {
   currentLawLists,
   listsFromYear,
@@ -513,7 +513,7 @@ function AdjustColumnsRow({
   const effective =
     sameParameterValue(value, provision.value) && provision.intervals?.length
       ? periodLabel(provision.intervals[0], countryId)
-      : `from ${fromYear}`;
+      : onwardLabel(`${fromYear}-01-01`);
   return (
     <div
       data-adjust-row

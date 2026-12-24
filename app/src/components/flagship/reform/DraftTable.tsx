@@ -25,7 +25,7 @@ import {
   yearReadDate,
 } from '@/libs/draftReform';
 import { clearProvisionFocus, useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
-import { provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
+import { onwardLabel, provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
 import { blocksText, NO_CHANGE } from '@/libs/flagship/nameLabels';
 import { nameListChangeStartYear } from '@/libs/flagship/nameList';
 import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
@@ -125,12 +125,12 @@ const summarize = (
   const intervals = provisionIntervals(provision);
   const growth = growthPhrase(provision.growth, countryId);
   if (growth && intervals.length > 0) {
-    const from = `from ${intervals[0].startDate.slice(0, 4)}`;
+    const start = onwardLabel(intervals[0].startDate, countryId);
     return {
       value: formatValue(intervals[0].value, provision.unit, countryId),
-      // The chip is narrow: "from 2026 · CPI-U", in full on hover.
-      when: `${from} · ${growthPhrase(provision.growth, countryId, true)}`,
-      whenFull: `${from}, ${growth}${timingNote(provision, Number(intervals[0].startDate.slice(0, 4)))}`,
+      // Its column is narrow: "2026 onward · CPI-U", in full on hover.
+      when: `${start} · ${growthPhrase(provision.growth, countryId, true)}`,
+      whenFull: `${start}, ${growth}${timingNote(provision, Number(intervals[0].startDate.slice(0, 4)))}`,
     };
   }
   return summarizeIntervals(
@@ -489,7 +489,9 @@ export default function DraftTable({
             provision,
             ...summary,
             value: listChangeHoverText([changedList(provision)]),
-            ...(startYear === null ? {} : { when: `from ${startYear}`, whenFull: undefined }),
+            ...(startYear === null
+              ? {}
+              : { when: onwardLabel(`${startYear}-01-01`), whenFull: undefined }),
           };
         });
         const list = lone ? isList(lone) : false;
@@ -529,7 +531,7 @@ export default function DraftTable({
           </span>
         );
         const whens = [...new Set(changed.map(({ when }) => when))];
-        const when = whens.length === 1 ? whens[0] : whens.length > 1 ? 'mixed dates' : '';
+        const when = whens.length === 1 ? whens[0] : whens.length > 1 ? 'Mixed dates' : '';
         const whenTitle =
           whens.length === 1 ? (changed.find((c) => c.when === when)?.whenFull ?? when) : when;
         const baselineText = lone

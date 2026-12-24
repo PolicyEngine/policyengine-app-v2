@@ -269,8 +269,8 @@ describe('DraftTable', () => {
     expect(provision(CTC_PATH)?.intervals).toEqual([
       { startDate: '2026-07-01', endDate: FOREVER, value: 2500 },
     ]);
-    // The open row's When column, and the editor's list of changes.
-    expect(screen.getAllByText('Jul 1, 2026 onward')).toHaveLength(2);
+    // The open row's Effective, the heading over the box, and the editor's list of changes.
+    expect(screen.getAllByText('Jul 1, 2026 onward')).toHaveLength(3);
   });
 
   test('given a click anywhere on a row then it opens and closes, but not from its value box', async () => {

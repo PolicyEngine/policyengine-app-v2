@@ -99,16 +99,19 @@ export function changeDateLabel(date: string, countryId: string = 'us'): string 
   return dayLabel(date, countryId);
 }
 
-const startLabel = (date: string, countryId: string) =>
-  isYearStart(date) ? date.slice(0, 4) : dayLabel(date, countryId);
+/** A change with no end: "2026 onward", or from another day, "Mar 1, 2026 onward". */
+export function onwardLabel(startDate: string, countryId: string = 'us'): string {
+  const start = isYearStart(startDate) ? startDate.slice(0, 4) : dayLabel(startDate, countryId);
+  return `${start} onward`;
+}
 
-/** When one change applies: "from 2027", "2027 only", "2027–2029", or its dates. */
+/** When one change applies: "2027 onward", "2027 only", "2027–2029", or its dates. */
 export function periodLabel(
   { startDate, endDate }: Pick<ValueInterval, 'startDate' | 'endDate'>,
   countryId: string = 'us'
 ) {
   if (endDate === FOREVER) {
-    return `from ${startLabel(startDate, countryId)}`;
+    return onwardLabel(startDate, countryId);
   }
   if (isYearStart(startDate) && isYearEnd(endDate)) {
     const [from, to] = [startDate.slice(0, 4), endDate.slice(0, 4)];
@@ -137,7 +140,7 @@ export function summarizeIntervals(
   const [from, to] = [formatScalar(first.value), formatScalar(last.value)];
   return {
     value: from === to ? from : `${from} → ${to}`,
-    when: `${intervals.length} periods from ${startLabel(first.startDate, countryId)}`,
+    when: `${intervals.length} periods, ${onwardLabel(first.startDate, countryId)}`,
   };
 }
 
