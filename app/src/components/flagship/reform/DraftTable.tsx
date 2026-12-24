@@ -35,7 +35,7 @@ import { nameListChangeStartYear } from '@/libs/flagship/nameList';
 import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
-import { formatCurrentLaw, formatValue, isNameList, nameListCount } from '@/utils/parameterValues';
+import { displayValue, formatCurrentLaw, isNameList, nameListCount } from '@/utils/parameterValues';
 import { useDraftListEditor, useDraftListWords } from './draftListEditor';
 import { groupBlocks } from './groupBlocks';
 import ParameterValueRows, {
@@ -69,11 +69,11 @@ const summarize = (
   const intervals = provisionIntervals(provision);
   const indexed = indexedPeriod(provision, intervals, countryId);
   if (indexed) {
-    return { value: formatValue(intervals[0].value, provision.unit, countryId), ...indexed };
+    return { value: displayValue(intervals[0].value, provision.unit, countryId), ...indexed };
   }
   return summarizeIntervals(
     intervals,
-    (value) => formatValue(value, provision.unit, countryId),
+    (value) => displayValue(value, provision.unit, countryId),
     countryId
   );
 };

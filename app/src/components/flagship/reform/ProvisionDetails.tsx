@@ -56,7 +56,7 @@ import {
 } from '@/libs/flagship/uprating';
 import { getDateRange, getTaxYears } from '@/libs/metadataUtils';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { formatValue, getCurrentValue, isNameList } from '@/utils/parameterValues';
+import { displayValue, formatValue, getCurrentValue, isNameList } from '@/utils/parameterValues';
 import CustomDatesEditor, { type EditedMember } from './CustomDatesEditor';
 import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
 import { groupBlocks } from './groupBlocks';
@@ -801,7 +801,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                 ]}
               />
             ) : (
-              formatValue(interval.value, memberUnit, draft.countryId)
+              displayValue(interval.value, memberUnit, draft.countryId)
             ),
           };
         }),
@@ -909,15 +909,17 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                 blocks={
                   group
                     ? groupRows(shownYear)
-                    : years.map((at, index) => ({
-                        key: String(at),
-                        rows: [
-                          valueRow(members[0], at, {
-                            key: String(at),
-                            name: yearName(at, index, years),
-                          }),
-                        ],
-                      }))
+                    : [
+                        {
+                          key: path,
+                          rows: years.map((at, index) =>
+                            valueRow(members[0], at, {
+                              key: String(at),
+                              name: yearName(at, index, years),
+                            })
+                          ),
+                        },
+                      ]
                 }
                 focusedPath={focused}
                 onFocus={setFocusedPath}

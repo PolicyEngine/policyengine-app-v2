@@ -233,5 +233,5 @@ export const SET_BY_FORMULA_SHORT = 'Set by formula';
 
 /** Current law as text: null is an amount current law leaves to a formula, not "—". */
 export function formatCurrentLaw(value: unknown, unit: string | null, countryId?: string): string {
-  return value === null ? SET_BY_FORMULA : formatValue(value, unit, countryId);
+  return value === null ? SET_BY_FORMULA : displayValue(value, unit, countryId);
 }
