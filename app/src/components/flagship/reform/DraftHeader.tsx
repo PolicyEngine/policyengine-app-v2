@@ -529,10 +529,9 @@ export function DraftRunBar({
           next,
           nowDynamics.map((dynamic) => {
             const savedValue = dated.find((value) => value.path === dynamic.path);
-            // The same values, dated: a list keeps the lists it came in with.
-            return savedValue
-              ? { ...savedValue, ...(dynamic.listOrigin ? { listOrigin: dynamic.listOrigin } : {}) }
-              : dynamic;
+            // The same values, dated: an indexed one keeps its index, and a
+            // list the lists it came in with.
+            return { ...dynamic, ...savedValue };
           })
         );
       } else {

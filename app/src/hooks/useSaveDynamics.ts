@@ -59,7 +59,8 @@ export interface DynamicSaveRequest {
  *   unnamed takes the name, so the name is never dropped.
  * - Otherwise a new saved dynamic, under the name typed or none. An
  *   archived one is neither used nor changed, even when the values came
- *   from it.
+ *   from it; one archived as the change arrives has the values saved anew
+ *   too.
  *
  * With `asNew`, always a new saved dynamic: Build's Save for model
  * assumptions not loaded from saved ones, as for a reform. Values equal to

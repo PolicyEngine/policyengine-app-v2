@@ -75,8 +75,8 @@ export interface DraftPopulation {
  * The saved dynamic a draft's dynamics came from, or were last saved as
  * (`id`), and the name typed for them in the model assumptions panel's
  * header (or the Adjust panel's name box). Saving the dynamics changes that
- * saved dynamic; with no `id` they are saved as a new one, under `label`
- * ("Untitled dynamic" when empty).
+ * saved dynamic; with no `id`, or one archived since, they are saved as a
+ * new one, under `label` ("Untitled dynamic" when empty).
  */
 export interface DraftSavedDynamic {
   id?: string;
@@ -90,7 +90,7 @@ export interface DraftReform {
   population: DraftPopulation;
   source: ReformSource;
   sourceRef?: string;
-  /** Set when editing an existing saved reform; save updates instead of creating */
+  /** Set when editing an existing saved reform; save updates it, unless it was archived since. */
   editingReformId?: string;
   /**
    * When this draft began. Per-draft UI state (the panel's fold) keys on
