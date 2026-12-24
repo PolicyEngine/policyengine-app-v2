@@ -11,6 +11,7 @@ import {
   setDraftYear,
   useDraftReform,
 } from '@/libs/draftReform';
+import { UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
 import type { Household } from '@/models/Household';
 import {
   FAMILY_LABEL,
@@ -87,7 +88,7 @@ describe('HouseholdPanel', () => {
     expect(screen.getByRole('button', { name: 'Expand household' })).toBeInTheDocument();
   });
 
-  test('given a saved household then the section names it and who it describes, its builder closed until the arrow opens it', async () => {
+  test('given a saved household then the section names it, its builder closed until the arrow opens it', async () => {
     // Given
     const user = userEvent.setup();
     setDraftHousehold('us', PICKED_FAMILY);
@@ -95,7 +96,7 @@ describe('HouseholdPanel', () => {
     expect(screen.getByRole('button', { name: 'Rename the household' })).toHaveTextContent(
       PICKED_FAMILY.name
     );
-    expect(screen.getByText('Married · 2 children')).toBeInTheDocument();
+    expect(screen.queryByText('Married · 2 children')).not.toBeInTheDocument();
     expect(
       screen.queryByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)
     ).not.toBeInTheDocument();
@@ -124,10 +125,15 @@ describe('HouseholdPanel', () => {
     const user = userEvent.setup();
     setDraftHousehold('us', { household: NEW_DRAFT_HOUSEHOLD.toJSON(), name: '' });
     renderPanel();
+    expect(screen.getByRole('button', { name: 'Rename the household' })).toHaveTextContent(
+      UNTITLED_HOUSEHOLD
+    );
 
     // When
     await user.click(screen.getByRole('button', { name: 'Rename the household' }));
-    await user.type(screen.getByRole('textbox', { name: 'Household name' }), 'Renters{Enter}');
+    const nameField = screen.getByRole('textbox', { name: 'Household name' });
+    expect(nameField).toHaveAttribute('placeholder', 'Name your household');
+    await user.type(nameField, 'Renters{Enter}');
 
     // Then
     expect(getDraftReform()?.population.householdName).toBe('Renters');

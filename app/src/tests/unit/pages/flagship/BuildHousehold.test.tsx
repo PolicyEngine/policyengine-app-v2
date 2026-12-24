@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent } from '@test-utils';
+import { act, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   addDraftProvision,
@@ -128,6 +128,74 @@ describe('BuildPage household section', () => {
     expect(
       screen.queryByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)
     ).not.toBeInTheDocument();
+  });
+
+  test('given a reform and an unnamed household then both headers read alike, each title before its name', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderPage();
+
+    // When
+    await chooseNewHousehold(user);
+
+    // Then
+    const reform = screen.getByRole('region', { name: 'Reform' });
+    const household = await screen.findByRole('region', { name: 'Household' });
+    expect(within(reform).getByRole('heading')).toHaveTextContent('Reform:');
+    expect(within(household).getByRole('heading')).toHaveTextContent('Household:');
+    const reformName = within(reform).getByRole('button', { name: 'Rename the reform' });
+    const householdName = within(household).getByRole('button', { name: 'Rename the household' });
+    expect(reformName).toHaveTextContent('Untitled reform');
+    expect(householdName).toHaveTextContent('Untitled household');
+    expect(householdName.getAttribute('style')).toBe(reformName.getAttribute('style'));
+    // The titles are the size of the names.
+    const { fontSize } = reformName.style;
+    expect(screen.getByRole('button', { name: 'Collapse reform' })).toHaveStyle({ fontSize });
+    expect(screen.getByRole('button', { name: 'Collapse household' })).toHaveStyle({ fontSize });
+    expect(screen.queryByText(/no children/)).not.toBeInTheDocument();
+  });
+
+  test("given the reform's arrow is clicked then its parameters and search hide, its name stays, and a click shows them again", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByRole('combobox', { name: 'Search parameters' })).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+
+    // Then
+    expect(screen.queryByRole('combobox', { name: 'Search parameters' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rename the reform' })).toBeInTheDocument();
+    expect(getDraftReform()?.provisions).toHaveLength(1);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Expand reform' }));
+
+    // Then
+    expect(screen.getByRole('combobox', { name: 'Search parameters' })).toBeInTheDocument();
+  });
+
+  test('given the reform is hidden and another draft arrives then the new reform shows', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderPage();
+    expect(await screen.findByRole('combobox', { name: 'Search parameters' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+    const { startedAt } = getDraftReform()!;
+
+    // When
+    act(() => {
+      vi.spyOn(Date, 'now').mockReturnValue(startedAt! + 1);
+      clearDraftReform();
+      startDraftReform('us', 'manual');
+      addDraftProvision('us', CTC_DRAFT_PROVISION);
+      vi.mocked(Date.now).mockRestore();
+    });
+
+    // Then
+    expect(getDraftReform()?.startedAt).toBe(startedAt! + 1);
+    expect(await screen.findByRole('combobox', { name: 'Search parameters' })).toBeInTheDocument();
   });
 
   test("given the copy into the report's year is cancelled then choosing the same saved household again asks again", async () => {
