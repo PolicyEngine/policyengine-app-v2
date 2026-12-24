@@ -94,7 +94,7 @@ describe('DraftTable', () => {
     expect(provision(CTC_PATH)?.intervals).toEqual([
       { startDate: '2026-01-01', endDate: FOREVER, value: 3000 },
     ]);
-    expect(screen.getByText('from 2026')).toBeInTheDocument();
+    expect(screen.getByText('2026 onward')).toBeInTheDocument();
   });
 
   test('given a search for the next parameter then it is its own block after the table, not a row of it', () => {
@@ -173,7 +173,7 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('button', { name: 'Close Standard deduction amount' }));
     // Closed, the row names what changed and when.
     expect(screen.getByRole('button', { name: 'Joint $35,000' })).toBeInTheDocument();
-    expect(screen.getByText('from 2026')).toBeInTheDocument();
+    expect(screen.getByText('2026 onward')).toBeInTheDocument();
   });
 
   test('given by year then one year changes alone and the row says so', async () => {
@@ -270,7 +270,7 @@ describe('DraftTable', () => {
       { startDate: '2026-07-01', endDate: FOREVER, value: 2500 },
     ]);
     // The open row's When column, and the editor's list of changes.
-    expect(screen.getAllByText('from Jul 1, 2026')).toHaveLength(2);
+    expect(screen.getAllByText('Jul 1, 2026 onward')).toHaveLength(2);
   });
 
   test('given a click anywhere on a row then it opens and closes, but not from its value box', async () => {
@@ -312,7 +312,7 @@ describe('DraftTable', () => {
     // Read-only here: the editor below is where it changes.
     expect(within(row).getByRole('button', { name: '$3,000' })).toBeInTheDocument();
     expect(within(row).queryByRole('textbox')).not.toBeInTheDocument();
-    expect(within(row).getByText('from 2026')).toBeInTheDocument();
+    expect(within(row).getByText('2026 onward')).toBeInTheDocument();
   });
 
   test('given the editor then its historic values come after it, without a description', async () => {
@@ -490,7 +490,7 @@ describe('DraftTable', () => {
       ]);
       expect(within(scheduleRow()).getByText('1 value changed')).toBeInTheDocument();
       expect(within(scheduleRow()).queryByText(/^from /)).not.toBeInTheDocument();
-      expect(within(fieldRow(SECOND_THRESHOLD_PATH)).getByText('from 2026')).toBeInTheDocument();
+      expect(within(fieldRow(SECOND_THRESHOLD_PATH)).getByText('2026 onward')).toBeInTheDocument();
       expect(rowValue(SECOND_THRESHOLD_PATH).closest('[data-path]')).toHaveStyle({
         background: colors.primary[50],
       });
@@ -679,9 +679,9 @@ describe('DraftTable', () => {
         { startDate: '2028-01-01', endDate: FOREVER, value: 3180 },
       ]);
       await user.click(screen.getByRole('button', { name: 'Close Base amount' }));
-      expect(screen.getByText('from 2026 · CPI-U')).toHaveAttribute(
+      expect(screen.getByText('2026 onward · CPI-U')).toHaveAttribute(
         'title',
-        'from 2026, indexed to CPI-U'
+        '2026 onward, indexed to CPI-U'
       );
     });
 
@@ -788,7 +788,7 @@ describe('DraftTable', () => {
       // Closed, the row reads the new value and its start, not a 2026 box at current law.
       await user.click(screen.getByRole('button', { name: 'Close Base amount' }));
       expect(screen.getByRole('button', { name: '$3,000' })).toBeInTheDocument();
-      expect(screen.getByText('from 2027')).toBeInTheDocument();
+      expect(screen.getByText('2027 onward')).toBeInTheDocument();
     });
 
     test('then a new value can start before the report year, read in that year', async () => {
@@ -811,7 +811,7 @@ describe('DraftTable', () => {
       // Closed, the row reads its summary, not a 2026 box that would split it.
       await user.click(screen.getByRole('button', { name: 'Close Base amount' }));
       expect(screen.getByRole('button', { name: '$3,000' })).toBeInTheDocument();
-      expect(screen.getByText('from 2025')).toBeInTheDocument();
+      expect(screen.getByText('2025 onward')).toBeInTheDocument();
     });
 
     test('then a value set before indexing existed opens as one value', async () => {

@@ -753,7 +753,7 @@ describe('ReportAdjustPanel', () => {
       expect(within(row).getByLabelText(/new value for maximum credit per child/i)).toHaveValue(
         2500
       );
-      expect(within(row).getByText('from 2026')).toBeInTheDocument();
+      expect(within(row).getByText('2026 onward')).toBeInTheDocument();
       expect(
         within(row).getByRole('button', { name: /remove maximum credit per child/i })
       ).toBeInTheDocument();
@@ -955,7 +955,7 @@ describe('ReportAdjustPanel', () => {
 
       // Then — one box per period, named by its dates
       expect(screen.getByLabelText(/maximum credit per child, 2026 only/i)).toBeInTheDocument();
-      const later = screen.getByLabelText(/maximum credit per child, from 2027/i);
+      const later = screen.getByLabelText(/maximum credit per child, 2027 onward/i);
 
       // When
       await user.clear(later);

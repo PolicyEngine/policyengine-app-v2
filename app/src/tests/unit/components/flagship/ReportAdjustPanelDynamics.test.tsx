@@ -141,13 +141,13 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(within(section).getByText('1 changed')).toBeInTheDocument();
   });
 
-  test("given an assumption whose value differs from the model's own then the section shows that as the default assumption, as the reform's rows show their current law", async () => {
+  test("given an assumption whose value differs from the model's own then the section shows that as the default value, as the reform's rows show their current law", async () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
     // Then
     const section = screen.getByRole('region', { name: 'Model assumptions' });
-    expect(within(section).getByText(/^Default assumption: 0/)).toBeInTheDocument();
+    expect(within(section).getByText(/^Default value: 0/)).toBeInTheDocument();
     expect(within(section).queryByText(/^Baseline:/)).not.toBeInTheDocument();
     expect(within(section).queryByText('Current law')).not.toBeInTheDocument();
     // The reform's rows give theirs in Build's Current law column.

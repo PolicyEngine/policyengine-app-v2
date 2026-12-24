@@ -451,8 +451,8 @@ describe("Adjust panel rows in Build's columns", () => {
     render(<ColumnsHarness provision={FROM_2028} />);
 
     // Then
-    expect(screen.getByText('from 2028')).toBeInTheDocument();
-    expect(screen.queryByText('from 2026')).not.toBeInTheDocument();
+    expect(screen.getByText('2028 onward')).toBeInTheDocument();
+    expect(screen.queryByText('2026 onward')).not.toBeInTheDocument();
 
     // When: edited here
     const box = screen.getByLabelText(/^New value for /);
@@ -461,8 +461,8 @@ describe("Adjust panel rows in Build's columns", () => {
     await user.tab();
 
     // Then
-    expect(screen.getByText('from 2026')).toBeInTheDocument();
-    expect(screen.queryByText('from 2028')).not.toBeInTheDocument();
+    expect(screen.getByText('2026 onward')).toBeInTheDocument();
+    expect(screen.queryByText('2028 onward')).not.toBeInTheDocument();
   });
 
   test('given a list then it keeps its own row, with no column headings or Effective chip', () => {
@@ -471,7 +471,7 @@ describe("Adjust panel rows in Build's columns", () => {
 
     // Then
     expect(screen.queryByText('Effective')).not.toBeInTheDocument();
-    expect(screen.queryByText('from 2026')).not.toBeInTheDocument();
+    expect(screen.queryByText('2026 onward')).not.toBeInTheDocument();
     expect(document.querySelector('[data-adjust-row]')).toBeNull();
   });
 });
