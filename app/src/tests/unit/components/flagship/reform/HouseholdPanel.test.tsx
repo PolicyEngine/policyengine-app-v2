@@ -7,6 +7,7 @@ import {
   getDraftReform,
   setDraftHousehold,
   setDraftPopulation,
+  setDraftSavedHousehold,
   setDraftYear,
   useDraftReform,
 } from '@/libs/draftReform';
@@ -103,6 +104,18 @@ describe('HouseholdPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Expand household' }));
 
     // Then
+    expect(screen.getByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)).toBeInTheDocument();
+  });
+
+  test('given a run saves the new household then its builder stays open', () => {
+    // Given
+    renderPanel();
+
+    // When
+    act(() => setDraftSavedHousehold(SAVED_FAMILY.id, getDraftReform()!));
+
+    // Then
+    expect(getDraftReform()?.population.savedHouseholdId).toBe(SAVED_FAMILY.id);
     expect(screen.getByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)).toBeInTheDocument();
   });
 

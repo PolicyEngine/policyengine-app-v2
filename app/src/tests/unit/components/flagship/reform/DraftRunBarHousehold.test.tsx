@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import {
@@ -7,6 +7,8 @@ import {
   clearDraftReform,
   getDraftReform,
   setDraftHousehold,
+  setDraftPopulation,
+  setDraftSavedHousehold,
   setDraftYear,
   startDraftReform,
   useDraftReform,
@@ -14,6 +16,7 @@ import {
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
+  EDITED_FAMILY_HOUSEHOLD,
   FAMILY_LABEL,
   LATER_REPORT_YEAR,
   SAVED_FAMILY,
@@ -269,6 +272,106 @@ describe('DraftRunBar with a household', () => {
     // Then
     expect(getDraftReform()?.population.savedHouseholdId).toBe(SAVED_FAMILY.id);
     expect(screen.queryByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).not.toBeInTheDocument();
+  });
+
+  test('given a new household described in the draft and a place chosen since then "A new household" finds it again', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', { household: EDITED_NEW_HOUSEHOLD.toJSON(), name: '', edited: true });
+    setDraftPopulation({ scope: 'national' });
+    renderRunBar();
+
+    // When
+    await openPopulationMenu(user);
+    await user.click(screen.getByRole('option', { name: 'A new household' }));
+
+    // Then
+    const population = getDraftReform()?.population;
+    expect(population?.scope).toBe('household');
+    expect(population?.household).toEqual(EDITED_NEW_HOUSEHOLD.toJSON());
+  });
+
+  test('given a changed saved household left for a place then keeping it runs the report on it again', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', {
+      ...PICKED_FAMILY,
+      household: EDITED_FAMILY_HOUSEHOLD.toJSON(),
+      edited: true,
+    });
+    setDraftPopulation({ scope: 'national' });
+    renderRunBar();
+
+    // When
+    await chooseSavedFamily(user);
+    await user.click(await screen.findByRole('button', { name: 'Keep this household' }));
+
+    // Then
+    const population = getDraftReform()?.population;
+    expect(population?.scope).toBe('household');
+    expect(population?.household).toEqual(EDITED_FAMILY_HOUSEHOLD.toJSON());
+  });
+
+  test("given the report's year changes while the question waits then the new household is of the year it is put in", async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', {
+      ...PICKED_FAMILY,
+      household: EDITED_FAMILY_HOUSEHOLD.toJSON(),
+      edited: true,
+    });
+    renderRunBar();
+    await openPopulationMenu(user);
+    await user.click(screen.getByRole('option', { name: 'A new household' }));
+
+    // When
+    act(() => setDraftYear(Number(LATER_REPORT_YEAR)));
+    await user.click(await screen.findByRole('button', { name: 'Replace household' }));
+
+    // Then
+    const population = getDraftReform()?.population;
+    expect(population?.savedHouseholdId).toBeUndefined();
+    expect(population?.household?.year).toBe(Number(LATER_REPORT_YEAR));
+  });
+
+  test('given a run saves the household while the question waits then a later change does not bring the question back', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', { household: EDITED_NEW_HOUSEHOLD.toJSON(), name: '', edited: true });
+    renderRunBar();
+    await chooseSavedFamily(user);
+    expect(await screen.findByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).toBeInTheDocument();
+
+    // When
+    act(() => setDraftSavedHousehold(SAVED_TWO_YEAR_FAMILY.id, getDraftReform()!));
+    act(() => setDraftPopulation({ ...getDraftReform()!.population, householdEdited: true }));
+
+    // Then
+    expect(screen.queryByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).not.toBeInTheDocument();
+  });
+
+  test('given the submenu opens then its list has the focus, so a screen reader hears the household the keys are on', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderRunBar();
+
+    // When
+    await openPopulationMenu(user);
+    await user.click(screen.getByRole('option', { name: 'My saved households' }));
+
+    // Then
+    const list = await screen.findByRole('listbox', { name: 'My saved households' });
+    expect(list).toHaveFocus();
+    expect(list).toHaveAttribute(
+      'aria-activedescendant',
+      screen.getByRole('option', { name: new RegExp(FAMILY_LABEL) }).id
+    );
+
+    // When
+    await user.tab();
+
+    // Then
+    expect(list).toHaveFocus();
   });
 
   test('given a household then the years offer one year, without a budget window', async () => {
