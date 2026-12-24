@@ -1429,8 +1429,9 @@ describe('SavedHouseholdReportPage', () => {
       await user.click(screen.getByRole('button', { name: 'Archive' }));
       await answerArchiveQuestion(user, 'Archive');
 
-      // Then
+      // Then: the question has closed, so this "Archive" is the page's own
       expect(await screen.findByText(ARCHIVE_TEXT.ARCHIVE_FAILED)).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Archive' })).toBeEnabled();
     });
   });

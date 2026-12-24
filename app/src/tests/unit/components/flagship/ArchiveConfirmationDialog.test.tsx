@@ -60,6 +60,20 @@ describe('ArchiveConfirmationDialog', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
+  test.each([
+    ['a page of its own', {}, 'outline', 'default'],
+    ["a list's row", { compact: true }, 'ghost', 'sm'],
+    ["a report's row of actions", { actionRow: true }, 'secondary', 'sm'],
+  ] as const)('given %s then Archive has that look', (_place, props, variant, size) => {
+    // When
+    renderDialog(props);
+
+    // Then
+    const trigger = screen.getByRole('button', { name: 'Archive' });
+    expect(trigger).toHaveAttribute('data-variant', variant);
+    expect(trigger).toHaveAttribute('data-size', size);
+  });
+
   test('given an archive already under way then Archive cannot be pressed', () => {
     renderDialog({ disabled: true });
 

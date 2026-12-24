@@ -76,6 +76,7 @@ function renderSignedIn(link: string, search = '') {
       </QueryClientProvider>
     </AuthTestProvider>
   );
+  return queryClient;
 }
 
 describe('FlagshipReportPage on the v2 routes, signed in', () => {
@@ -279,6 +280,30 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
     expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
   });
 
+  test('given its owner opens the question while the report calculates then it stays open when the results arrive', async () => {
+    // Given: the owner's row, whose current run is still running, and the
+    // question open
+    let reportNow: object = v2RunningEconomyReport({
+      run: v2EconomyRun({ status: 'running', completed_at: null }),
+    });
+    stubOwnSavedReport({ archived: false, report: () => reportNow });
+    const user = userEvent.setup();
+    const queryClient = renderSignedIn(ASSOCIATION_IDS.REPORT);
+    await user.click(await screen.findByRole('button', { name: 'Archive' }));
+    expect(screen.getByRole('alertdialog', { name: ARCHIVE_TEXT.QUESTION })).toBeInTheDocument();
+
+    // When: the run finishes, and the page reads it
+    reportNow = v2EconomyReport();
+    await queryClient.invalidateQueries();
+    // Hidden from the accessibility tree while the question is open
+    expect(
+      await screen.findByRole('tab', { name: 'Validation', hidden: true })
+    ).toBeInTheDocument();
+
+    // Then
+    expect(screen.getByRole('alertdialog', { name: ARCHIVE_TEXT.QUESTION })).toBeInTheDocument();
+  });
+
   test('given its owner opens their archived report while it calculates then the notice shows under its title', async () => {
     // Given: the reader's own archived row, whose current run is still running
     stubOwnSavedReport({
@@ -383,7 +408,8 @@ function stubOwnSavedReport({
   report = v2EconomyReport(),
 }: {
   archived: boolean;
-  report?: object;
+  /** The economy report, or what it is each time the page reads it. */
+  report?: object | (() => object);
 }) {
   let ownRow = reportItem({
     report_id: V2_ECONOMY_REPORT_ID,
@@ -394,7 +420,8 @@ function stubOwnSavedReport({
   const archivePatches: unknown[] = [];
   const fetchStub = stubPublicApiFetch({
     ...stubbedSavedReportRoutes(V2_REPORT_RUN_ID),
-    [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(report)),
+    [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+      jsonResponse(v2ItemEnvelope(typeof report === 'function' ? report() : report)),
     [`${SAVED_REPORTS_PATH}/${ASSOCIATION_IDS.REPORT}`]: async (_url, request) => {
       if (request.method === 'PATCH') {
         const body = await request.clone().json();
