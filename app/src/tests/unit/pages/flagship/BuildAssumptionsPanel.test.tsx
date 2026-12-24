@@ -382,7 +382,7 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     expect(within(panel).queryByText('Your reform')).not.toBeInTheDocument();
   });
 
-  test("given model assumptions then the panel's table calls the model's own values the default assumption", async () => {
+  test("given model assumptions then the panel's table calls the model's own values the default value", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
 
@@ -391,11 +391,12 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then
     const panel = await screen.findByRole('region', { name: 'Model assumptions' });
-    expect(await within(panel).findByText('Default assumption')).toBeInTheDocument();
+    expect(await within(panel).findByText('Default value')).toBeInTheDocument();
+    expect(within(panel).queryByText(/default assumption/i)).not.toBeInTheDocument();
     expect(within(panel).queryByText('Current law')).not.toBeInTheDocument();
   });
 
-  test("given an assumption's row opened then its details call the model's own value the default assumption, and reset to it", async () => {
+  test("given an assumption's row opened then its details call the model's own value the default value, and reset to it", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -409,14 +410,13 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then: the table's header and the details' box.
     expect(await within(panel).findByText('Your assumption')).toBeInTheDocument();
-    expect(within(panel).getAllByText('Default assumption')).toHaveLength(2);
+    expect(within(panel).getAllByText('Default value')).toHaveLength(2);
     expect(within(panel).queryByText(/current law/i)).not.toBeInTheDocument();
-    expect(
-      within(panel).getByRole('button', { name: /Reset to default assumption/ })
-    ).toBeInTheDocument();
+    expect(within(panel).queryByText(/default assumption/i)).not.toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: /Reset to default value/ })).toBeInTheDocument();
   });
 
-  test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default assumption", async () => {
+  test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default value", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -433,7 +433,7 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then
     const legend = within(panel).getByLabelText('Legend');
-    expect(within(legend).getByText('Default assumption')).toBeInTheDocument();
+    expect(within(legend).getByText('Default value')).toBeInTheDocument();
     expect(within(legend).queryByText('Current law')).not.toBeInTheDocument();
     expect(within(panel).queryByText(/historic values/i)).not.toBeInTheDocument();
   });
