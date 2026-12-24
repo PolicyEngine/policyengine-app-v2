@@ -1339,12 +1339,13 @@ export default function ReformsPage() {
 
         {/* What was archived: reforms with their reports, and on API v2 saved
             dynamics, which have their own read: they are listed while the
-            saved reforms load or fail to. */}
+            saved reforms load or fail to. The reforms are those last read,
+            as the grid's are. */}
         {tab === 'yours' && (
           <ArchivedSection
             countryId={countryId}
             query={query}
-            reforms={isPending || isError ? [] : archivedReforms}
+            reforms={archivedReforms}
             reportsFor={reportsFor}
             reformName={savedReformName}
             onOpenReform={openReform}

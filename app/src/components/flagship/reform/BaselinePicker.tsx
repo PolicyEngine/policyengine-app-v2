@@ -71,23 +71,22 @@ export function useDraftBaseline(draft: DraftReform) {
   const modelAssumptions = useV3ModelAssumptions();
   const { catalog } = modelAssumptions;
   // A reform that sets nothing runs as current law, so it is not offered.
-  const options = useMemo(
+  const offerable = useMemo(
     () =>
       (saved ?? [])
         .map((reform) => reformPolicyOnly(reform, (path) => isDynamicParameter(catalog, path)))
         .filter(
           (reform) =>
-            !!reform.id &&
-            reform.id !== draft.editingReformId &&
-            reform.parameters.length > 0 &&
-            (!reform.archived || reform.id === draft.baselineReformId)
+            !!reform.id && reform.id !== draft.editingReformId && reform.parameters.length > 0
         ),
-    [saved, catalog, draft.editingReformId, draft.baselineReformId]
+    [saved, catalog, draft.editingReformId]
   );
-  // Whether a saved reform it could offer is left out only for being archived.
-  const archivedLeftOut = (saved ?? []).some(
-    (reform) => reform.archived && !options.some((option) => option.id === reform.id)
+  const options = useMemo(
+    () => offerable.filter((reform) => !reform.archived || reform.id === draft.baselineReformId),
+    [offerable, draft.baselineReformId]
   );
+  // A saved reform it would offer is left out only for being archived.
+  const archivedLeftOut = options.length < offerable.length;
   // A comparison no longer saved reads, and runs, as current law.
   const reform = draft.baselineReformId
     ? options.find((option) => option.id === draft.baselineReformId)
