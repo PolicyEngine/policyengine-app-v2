@@ -144,7 +144,7 @@ describe('AssumptionsPanel', () => {
     ).not.toBeInTheDocument();
   });
 
-  test('given only archived saved assumptions then Load saved says they are archived, not that none are saved', async () => {
+  test('given only archived saved assumptions then Load saved says none are saved yet, as if there were none', async () => {
     // Given
     mockFindMine.mockResolvedValue([savedDynamic({ archived: true })]);
     const panel = renderPanel();
@@ -156,10 +156,10 @@ describe('AssumptionsPanel', () => {
     // Then
     expect(
       await screen.findByText(
-        'All your saved dynamics are archived. Bring one back under Archived in Your library.'
+        'No saved assumptions yet. Save saves the ones set here under their name.'
       )
     ).toBeInTheDocument();
-    expect(screen.queryByText(/No saved assumptions yet/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/archived/i)).not.toBeInTheDocument();
   });
 
   test('given no values set then loading saved assumptions puts their values and name in the draft', async () => {
