@@ -31,7 +31,7 @@ export function ArchiveReportButton({
       size="sm"
       variant="secondary"
       onClick={() => archive.setArchived(ownRecord, true)}
-      disabled={archive.pendingRecordId === ownRecord.id}
+      disabled={archive.pendingRecordIds.includes(ownRecord.id)}
     >
       <IconArchive size={14} aria-hidden />
       Archive
@@ -78,7 +78,7 @@ export default function ArchivedReportNotice({
               size="sm"
               variant="outline"
               onClick={() => archive.setArchived(ownRecord, false)}
-              disabled={archive.pendingRecordId === ownRecord.id}
+              disabled={archive.pendingRecordIds.includes(ownRecord.id)}
               style={{ flexShrink: 0 }}
             >
               <IconArchiveOff size={14} aria-hidden />

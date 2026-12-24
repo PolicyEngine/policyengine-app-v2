@@ -137,7 +137,7 @@ export default function ArchivedSection({
                     onBringBack={
                       savedReform(report) ? () => archive.setArchived(report, false) : undefined
                     }
-                    archivePending={archive.pendingRecordId === report.id}
+                    archivePending={archive.pendingRecordIds.includes(report.id)}
                     archiveColumn
                   />
                 ))}

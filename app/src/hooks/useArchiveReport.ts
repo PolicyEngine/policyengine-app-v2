@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import {
@@ -11,10 +12,16 @@ import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 export interface ArchiveReport {
   /** Archives the record (`archived` true) or brings it back (false). */
   setArchived: (record: FlagshipReportRecord, archived: boolean) => void;
-  /** The record whose change is being saved; none when nothing is. */
-  pendingRecordId: string | null;
+  /** The records whose changes are being saved, in the order they were made; empty when none is. */
+  pendingRecordIds: readonly string[];
   /** The last change that could not be saved, until another is tried; none otherwise. */
-  failed: { recordId: string; archived: boolean } | null;
+  failed: ArchiveFailure | null;
+}
+
+/** A change that could not be saved: which record, and which way. */
+export interface ArchiveFailure {
+  recordId: string;
+  archived: boolean;
 }
 
 /** What a page or list says when a change could not be saved. */
@@ -37,13 +44,32 @@ function withArchived(record: FlagshipReportRecord, archived: boolean): Flagship
  * shared read say so at once, and the lists, the record and the shared
  * read are read again. A change that fails moves nothing; `failed` names
  * it for the caller to say so.
+ *
+ * One hook serves every row of a list, so a change can start while
+ * another is saving. Each is followed on its own: the mutation's own
+ * callbacks run for every change, where its state follows only the last.
  */
 export function useArchiveReport(): ArchiveReport {
   const queryClient = useQueryClient();
   const { store } = useFlagshipReportStore();
+  const [pendingRecordIds, setPendingRecordIds] = useState<readonly string[]>([]);
+  const [failed, setFailed] = useState<ArchiveFailure | null>(null);
   const mutation = useMutation({
     mutationFn: ({ record, archived }: { record: FlagshipReportRecord; archived: boolean }) =>
       store.update(record.id, { archived }),
+    onMutate: ({ record }) => {
+      setPendingRecordIds((saving) => [...saving, record.id]);
+      setFailed(null);
+    },
+    onError: (_error, { record, archived }) => {
+      setFailed({ recordId: record.id, archived });
+    },
+    onSettled: (_saved, _error, { record }) => {
+      setPendingRecordIds((saving) => {
+        const index = saving.indexOf(record.id);
+        return index === -1 ? saving : [...saving.slice(0, index), ...saving.slice(index + 1)];
+      });
+    },
     onSuccess: async (_saved, { record, archived }) => {
       queryClient.setQueriesData<FlagshipReportRecord | null>(
         { queryKey: savedReportQueryKeys.record },
@@ -63,11 +89,9 @@ export function useArchiveReport(): ArchiveReport {
       ]);
     },
   });
-  const change = mutation.variables;
   return {
     setArchived: (record, archived) => mutation.mutate({ record, archived }),
-    pendingRecordId: mutation.isPending && change ? change.record.id : null,
-    failed:
-      mutation.isError && change ? { recordId: change.record.id, archived: change.archived } : null,
+    pendingRecordIds,
+    failed,
   };
 }

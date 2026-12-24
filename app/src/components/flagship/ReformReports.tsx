@@ -282,7 +282,7 @@ function OpenReport({ opening, done }: { opening: ReportOpening; done: boolean }
   return null;
 }
 
-/** Fixed columns, so every report's date, status and actions line up; one more for archiving. */
+/** Fixed columns, so every report's date, status and actions align; one more for archiving. */
 const ROW_COLUMNS =
   'tw:grid tw:grid-cols-[minmax(0,1fr)_72px_96px_132px] tw:max-sm:grid-cols-[minmax(0,1fr)_auto]';
 const ROW_COLUMNS_WITH_ARCHIVING =
@@ -328,7 +328,7 @@ export function ReportRow({
   /** The row's archive or bring-back is being saved: its button waits. */
   archivePending?: boolean;
   /**
-   * Whether the row keeps a column for archiving, so it lines up with rows
+   * Whether the row keeps a column for archiving, so it aligns with rows
    * that have a button there: by default, when it has one itself.
    */
   archiveColumn?: boolean;
@@ -427,7 +427,11 @@ export function ReportRow({
         <OpenReport opening={opening} done={done} />
       </span>
       {archiveColumn && (
-        <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        // On a narrow window, under the button that opens the report.
+        <span
+          className="tw:max-sm:col-start-2"
+          style={{ display: 'flex', justifyContent: 'flex-end' }}
+        >
           {onArchive && (
             <Button size="sm" variant="ghost" onClick={onArchive} disabled={archivePending}>
               <IconArchive size={14} aria-hidden />
@@ -557,7 +561,7 @@ export default function ReformReports({
                 onBringBack={
                   archive && report.archived ? () => archive.setArchived(report, false) : undefined
                 }
-                archivePending={archive?.pendingRecordId === report.id}
+                archivePending={!!archive?.pendingRecordIds.includes(report.id)}
                 archiveColumn={!!archive}
               />
             ))}
