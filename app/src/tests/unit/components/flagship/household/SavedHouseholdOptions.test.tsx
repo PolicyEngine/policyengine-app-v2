@@ -9,6 +9,7 @@ import {
   SAVED_HOUSEHOLD_IDS,
   SAVED_HOUSEHOLD_YEAR,
 } from '@/tests/fixtures/api/savedHouseholdMocks';
+import { SAVED_TWO_YEAR_FAMILY } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
 
 const SAVED_COUPLE: SavedHousehold = {
   ...SAVED_FAMILY,
@@ -17,13 +18,13 @@ const SAVED_COUPLE: SavedHousehold = {
 };
 
 /** The session's saved households, which a test changes as another tab would. */
-const mockSaved = vi.hoisted(() => ({ households: [] as unknown[] }));
+const mockSaved = vi.hoisted(() => ({ households: [] as unknown[], isLoading: false }));
 vi.mock('@/hooks/useSavedHouseholds', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSavedHouseholds')>()),
   useSavedHouseholds: () => ({
     available: true,
     savedHouseholds: mockSaved.households,
-    isLoading: false,
+    isLoading: mockSaved.isLoading,
     error: null,
     refetch: vi.fn(),
   }),
@@ -42,6 +43,7 @@ function namedOption() {
 describe('SavedHouseholdOptions', () => {
   beforeEach(() => {
     mockSaved.households = [SAVED_FAMILY, SAVED_COUPLE];
+    mockSaved.isLoading = false;
   });
 
   test('given the household the list names is deleted in another tab then the list names the next one', async () => {
@@ -55,5 +57,37 @@ describe('SavedHouseholdOptions', () => {
 
     // Then
     await waitFor(() => expect(namedOption()).toHaveTextContent(RETIRED_LABEL));
+  });
+
+  test('given no household is left that can be chosen then the list names none', async () => {
+    // Given
+    const { rerender } = render(options());
+    await waitFor(() => expect(namedOption()).toHaveTextContent(FAMILY_LABEL));
+
+    // When
+    mockSaved.households = [SAVED_TWO_YEAR_FAMILY];
+    rerender(options());
+
+    // Then
+    await waitFor(() =>
+      expect(screen.getByRole('listbox')).not.toHaveAttribute('aria-activedescendant')
+    );
+  });
+
+  test('given the households load after the submenu opens then the list takes the focus and names the first', async () => {
+    // Given
+    mockSaved.isLoading = true;
+    mockSaved.households = [];
+    const { rerender } = render(options());
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    // When
+    mockSaved.isLoading = false;
+    mockSaved.households = [SAVED_FAMILY, SAVED_COUPLE];
+    rerender(options());
+
+    // Then
+    expect(screen.getByRole('listbox')).toHaveFocus();
+    await waitFor(() => expect(namedOption()).toHaveTextContent(FAMILY_LABEL));
   });
 });

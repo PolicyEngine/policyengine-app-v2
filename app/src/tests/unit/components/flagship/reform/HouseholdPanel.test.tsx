@@ -233,6 +233,22 @@ describe('HouseholdPanel', () => {
     ).toBeInTheDocument();
   });
 
+  test('given the copy is cancelled during a run then the run saving the household does not ask again', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftYear(Number(LATER_REPORT_YEAR));
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    // When
+    act(() => setDraftSavedHousehold(SAVED_FAMILY.id, getDraftReform()!));
+
+    // Then
+    expect(getDraftReform()?.population.savedHouseholdId).toBe(SAVED_FAMILY.id);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ask again' })).toBeInTheDocument();
+  });
+
   test("given a household whose inputs are in the report's year but whose default year is not then the section asks too", async () => {
     // Given
     setDraftHousehold('us', {

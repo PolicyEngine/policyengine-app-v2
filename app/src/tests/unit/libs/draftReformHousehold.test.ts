@@ -11,7 +11,7 @@ import {
   setDraftSavedHousehold,
   startDraftReform,
 } from '@/libs/draftReform';
-import { FAMILY_HOUSEHOLD } from '@/tests/fixtures/api/savedHouseholdMocks';
+import { FAMILY_HOUSEHOLD, SAVED_HOUSEHOLD_IDS } from '@/tests/fixtures/api/savedHouseholdMocks';
 import {
   CTC_DRAFT_PROVISION,
   DRAFT_HOUSEHOLD_COUNTRY,
@@ -162,6 +162,22 @@ describe('the mark that a household has values nothing saved holds', () => {
     const population = getDraftReform()?.population;
     expect(population?.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
     expect(population?.householdEdited).toBeUndefined();
+  });
+
+  test('given another saved household with the same content chosen during the run then the draft keeps that one', () => {
+    // Given
+    setDraftHousehold(DRAFT_HOUSEHOLD_COUNTRY, PICKED_FAMILY);
+    const runDraft = getDraftReform()!;
+    setDraftHousehold(DRAFT_HOUSEHOLD_COUNTRY, {
+      ...PICKED_FAMILY,
+      savedHouseholdId: SAVED_HOUSEHOLD_IDS.RETIRED,
+    });
+
+    // When
+    setDraftSavedHousehold(PICKED_FAMILY.savedHouseholdId, runDraft);
+
+    // Then
+    expect(getDraftReform()?.population.savedHouseholdId).toBe(SAVED_HOUSEHOLD_IDS.RETIRED);
   });
 
   test('given an edited household then a saved one in its place has no mark', () => {
