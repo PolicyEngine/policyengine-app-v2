@@ -112,9 +112,19 @@ describe('householdInputValue', () => {
     expect(householdInputValue('CA', VARIABLES.state_name)).toBe('California');
   });
 
-  test('given a switch then it reads Yes or No', () => {
-    expect(householdInputValue(true)).toBe('Yes');
-    expect(householdInputValue(false)).toBe('No');
+  test("given a switch then it reads True or False, as Build and a saved reform's page do", () => {
+    expect(householdInputValue(true)).toBe('True');
+    expect(householdInputValue(false)).toBe('False');
+  });
+
+  test("given an amount with cents then it shows two decimals, as the app's other values do", () => {
+    expect(householdInputValue(1234.5, VARIABLES.employment_income)).toBe('$1,234.50');
+  });
+
+  test('given a share then it reads as a percentage', () => {
+    const share = variable('share', 'share', { unit: '/1' });
+
+    expect(householdInputValue(0.125, share)).toBe('12.5%');
   });
 });
 
