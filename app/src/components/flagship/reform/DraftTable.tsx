@@ -33,7 +33,8 @@ import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprati
 import { getDateRange } from '@/libs/metadataUtils';
 import { formatCurrentLaw, formatValue, isNameList, nameListCount } from '@/utils/parameterValues';
 import { bracketColumnHeading, bracketRowName } from './BracketTable';
-import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
+import { useDraftListEditor, useDraftListWords } from './draftListEditor';
+import { SECTION_BOX } from './DraftSection';
 import ProvisionDetails from './ProvisionDetails';
 import ValueInput, { NO_LIMIT } from './ValueInput';
 
@@ -104,6 +105,56 @@ export function Chip({ children, title }: { children: React.ReactNode; title?: s
     >
       {children}
     </span>
+  );
+}
+
+/**
+ * The table's white box and its column headings, in the words of the list
+ * it edits: the table itself, and the placeholder that loads in its place.
+ */
+export function DraftTableFrame({
+  grid,
+  ref,
+  children,
+}: {
+  /** The columns the headings share with the rows (ROW_GRID, or a list's). */
+  grid: string;
+  ref?: React.Ref<HTMLDivElement>;
+  children: React.ReactNode;
+}) {
+  const words = useDraftListWords();
+  const headerCell: React.CSSProperties = {
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.medium,
+    color: colors.text.secondary,
+  };
+  return (
+    <div
+      ref={ref}
+      className="tw:@container"
+      style={{ ...SECTION_BOX, fontFamily: typography.fontFamily.primary }}
+    >
+      <div
+        className={`${grid} tw:items-center`}
+        style={{
+          padding: `${spacing.sm} ${spacing.lg}`,
+          borderBottom: `1px solid ${colors.border.light}`,
+        }}
+      >
+        <span style={headerCell}>{words.item}</span>
+        <span className={WIDE_ONLY} style={headerCell}>
+          {words.baseline}
+        </span>
+        <span className="tw:@max-[480px]:hidden" style={headerCell}>
+          New value
+        </span>
+        <span className={WIDE_ONLY} style={headerCell}>
+          Effective
+        </span>
+        <span />
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -415,43 +466,8 @@ export default function DraftTable({
   const holdsLists = changes.some(isList);
   const rowGrid = !holdsLists ? ROW_GRID : changes.every(isList) ? LIST_ROW_GRID : MIXED_ROW_GRID;
 
-  const headerCell: React.CSSProperties = {
-    fontSize: typography.fontSize.xs,
-    fontWeight: typography.fontWeight.medium,
-    color: colors.text.secondary,
-  };
-
   const table = (
-    <div
-      ref={tableRef}
-      className="tw:@container"
-      style={{
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.feature,
-        background: colors.background.primary,
-        fontFamily: typography.fontFamily.primary,
-      }}
-    >
-      <div
-        className={`${rowGrid} tw:items-center`}
-        style={{
-          padding: `${spacing.sm} ${spacing.lg}`,
-          borderBottom: `1px solid ${colors.border.light}`,
-        }}
-      >
-        <span style={headerCell}>{DRAFT_LIST_WORDS[editor.noun].item}</span>
-        <span className={WIDE_ONLY} style={headerCell}>
-          {DRAFT_LIST_WORDS[editor.noun].baseline}
-        </span>
-        <span className="tw:@max-[480px]:hidden" style={headerCell}>
-          New value
-        </span>
-        <span className={WIDE_ONLY} style={headerCell}>
-          Effective
-        </span>
-        <span />
-      </div>
-
+    <DraftTableFrame ref={tableRef} grid={rowGrid}>
       {rows.length === 0 && (
         <p
           style={{
@@ -924,7 +940,7 @@ export default function DraftTable({
           </Fragment>
         );
       })}
-    </div>
+    </DraftTableFrame>
   );
 
   return addRow ? (

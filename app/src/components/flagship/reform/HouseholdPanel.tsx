@@ -19,7 +19,7 @@ import {
 } from '@/libs/flagship/copyHouseholdToYear';
 import { UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
 import type { Household } from '@/models/Household';
-import DraftSection from './DraftSection';
+import DraftSection, { SECTION_BOX } from './DraftSection';
 
 const SMALL_TEXT = {
   margin: 0,
@@ -32,9 +32,10 @@ const HOUSEHOLD_NAME_MAX_LENGTH = 60;
 /**
  * Build's household section, under the reform while the run is on one
  * household: the frame the reform's section has (DraftSection), which
- * names the household, over the household builder. It starts open for a new household, which is described here, and closed for a
- * saved one, which already is. Every change goes to the draft, which the
- * run bar runs as a household report.
+ * names the household, over the household builder. It starts open for a
+ * new household, which is described here, and closed for a saved one,
+ * which already is. Every change goes to the draft, which the run bar
+ * runs as a household report.
  *
  * API v2 calculates a household report in the household's own year, so a
  * household set up for another year than the report's is copied into it
@@ -106,6 +107,32 @@ function isAnotherHousehold(
   return (
     before.savedHouseholdId !== after.savedHouseholdId &&
     JSON.stringify(before.household) !== JSON.stringify(after.household)
+  );
+}
+
+/** Why the household isn't in the report's year yet, with the way back to the question. */
+function NotCopiedMessage({
+  message,
+  failed = false,
+  onAskAgain,
+}: {
+  message: string;
+  /** The copy was tried and refused, not turned down. */
+  failed?: boolean;
+  onAskAgain: () => void;
+}) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
+      <Text
+        role={failed ? 'alert' : undefined}
+        style={failed ? { ...SMALL_TEXT, color: colors.error } : SMALL_TEXT}
+      >
+        {message}
+      </Text>
+      <Button size="sm" variant="ghost" onClick={onAskAgain}>
+        Ask again
+      </Button>
+    </div>
   );
 }
 
@@ -182,34 +209,21 @@ function HouseholdSection({
       )}
       {/* A refused copy can be asked for again once the household is changed (an age set, say). */}
       {!inYear && !refusal && failure && (
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
-          <Text role="alert" style={{ ...SMALL_TEXT, color: colors.error }}>
-            {failure}
-          </Text>
-          <Button size="sm" variant="ghost" onClick={() => setCopyFailure(null)}>
-            Ask again
-          </Button>
-        </div>
+        <NotCopiedMessage failed message={failure} onAskAgain={() => setCopyFailure(null)} />
       )}
       {!inYear && !refusal && !failure && declined && (
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
-          <Text style={SMALL_TEXT}>
-            {`This household is set up for ${setUpYear ?? 'another year'}. Copy it into ${year} to run the report.`}
-          </Text>
-          <Button size="sm" variant="ghost" onClick={() => setDeclined(false)}>
-            Ask again
-          </Button>
-        </div>
+        <NotCopiedMessage
+          message={`This household is set up for ${setUpYear ?? 'another year'}. Copy it into ${year} to run the report.`}
+          onAskAgain={() => setDeclined(false)}
+        />
       )}
 
       {open && (
         // Boxed as the reform's table and the model assumptions' are.
         <div
           style={{
+            ...SECTION_BOX,
             padding: `${spacing.lg} ${spacing.lg} ${spacing.sm}`,
-            border: `1px solid ${colors.border.light}`,
-            borderRadius: spacing.radius.feature,
-            background: colors.background.primary,
           }}
         >
           <HouseholdBuilderPanel

@@ -22,6 +22,13 @@ const NAME_BOX: CSSProperties = {
   padding: `${spacing.xs} ${spacing.sm}`,
 };
 
+/** The white box a section's contents sit in: a list's table, or the household builder. */
+export const SECTION_BOX: CSSProperties = {
+  border: `1px solid ${colors.border.light}`,
+  borderRadius: spacing.radius.feature,
+  background: colors.background.primary,
+};
+
 /** What a section's name says, and what typing it changes. */
 export interface DraftSectionNaming {
   name: string;
@@ -64,15 +71,30 @@ export default function DraftSection({
       aria-labelledby={titleId}
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
     >
-      {/* A name too long for the row wraps beside the title. Only where a word
-          of about 120 px wouldn't fit there, on a phone, it goes under. */}
-      <header style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <SectionTitle id={titleId} title={title} open={open} onToggle={onToggle} />
-        <div style={{ display: 'flex', flex: '1 1 170px', minWidth: 0 }}>
-          <SectionName {...naming} />
+      {/* A name too long for the row wraps beside the title. Only where that
+          would leave no room for its longest word, "assumptions", it goes under. */}
+      <header
+        style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: spacing.sm }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            flexWrap: 'wrap',
+            // An action leaves the title and the name a phone's width, or takes the next row.
+            flex: '1 1 320px',
+            minWidth: 0,
+          }}
+        >
+          <SectionTitle id={titleId} title={title} open={open} onToggle={onToggle} />
+          <div style={{ display: 'flex', flex: '1 1 190px', minWidth: 0 }}>
+            <SectionName {...naming} />
+          </div>
         </div>
         {action && (
-          <div style={{ display: 'flex', alignItems: 'center', minHeight: 40 }}>{action}</div>
+          <div style={{ display: 'flex', alignItems: 'center', minHeight: 40, marginLeft: 'auto' }}>
+            {action}
+          </div>
         )}
       </header>
       {children}
