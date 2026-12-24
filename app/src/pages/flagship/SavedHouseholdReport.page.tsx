@@ -608,7 +608,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
             reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
           />
         </HouseholdReportSection>
-        {/* In the same card as Policy, and nothing for a report with no dynamic. */}
+        {/* A card drawn by the same component as Policy's; nothing for a report with no dynamic. */}
         <ReportDynamics
           countryId={countryId}
           year={year}

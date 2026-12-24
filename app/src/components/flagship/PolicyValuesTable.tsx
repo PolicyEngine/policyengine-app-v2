@@ -143,6 +143,8 @@ interface PolicyValuesTableProps {
   emptyText?: string;
   /** Draws the table in a card under this heading, as the economy report shows it. */
   title?: string;
+  /** The table's name for assistive technology when it has no `title`; "Parameters" without either. */
+  label?: string;
   /**
    * The country whose dates the values follow: a policy saved in another
    * country than the page's. The page's country when unset.
@@ -563,6 +565,7 @@ export default function PolicyValuesTable({
   onRetry,
   emptyText,
   title,
+  label,
   countryId: policyCountryId,
 }: PolicyValuesTableProps) {
   const pageCountryId = useCurrentCountry();
@@ -1109,7 +1112,7 @@ export default function PolicyValuesTable({
       )}
       <ReportTableScroll>
         <table
-          aria-label={title ?? 'Parameters'}
+          aria-label={title ?? label ?? 'Parameters'}
           style={tableStyles.table({
             width: '100%',
             borderCollapse: 'collapse',

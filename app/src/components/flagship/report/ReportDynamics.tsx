@@ -1,5 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
+import { LoadingStatus } from '@/components/flagship/report/household/householdResultParts';
+import { ErrorState } from '@/components/flagship/states';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 
@@ -8,7 +10,9 @@ const MODEL_ASSUMPTIONS_TITLE = 'Model assumptions';
 /**
  * The dynamics a report ran with: each value each side set, beside its
  * default. Nothing for a report that ran with none. Drawn in the given
- * card, which holds the title, or else in the table's own titled card.
+ * card, which holds the title and says while they load, when they can't
+ * be read and when they set no values; or else in the table's own titled
+ * card.
  */
 export default function ReportDynamics({
   countryId,
@@ -26,7 +30,7 @@ export default function ReportDynamics({
   /** The card to draw the section in, with its title; without one, the table draws its own. */
   card?: ComponentType<{ title: string; children: ReactNode }>;
 }) {
-  const { catalog } = useV3ModelAssumptions();
+  const modelAssumptions = useV3ModelAssumptions();
   const baseline = useV2ReportDynamic(countryId, baselineDynamicId, year);
   const reform = useV2ReportDynamic(countryId, reformDynamicId, year);
   const sides = [baseline, reform];
@@ -35,19 +39,42 @@ export default function ReportDynamics({
   }
   const failed = sides.filter((side) => side.status === 'error');
   const loading = sides.some((side) => side.status === 'loading');
-  const table = (
-    <PolicyValuesTable
-      title={Card ? undefined : MODEL_ASSUMPTIONS_TITLE}
-      parameters={catalog.parameters}
-      year={year}
-      currentLawHeading="Default value"
-      columns={[
-        provisionsColumn(baseline.dynamics, 'Baseline'),
-        ...(reformDynamicId === undefined ? [] : [provisionsColumn(reform.dynamics, 'Reform')]),
-      ]}
-      status={failed.length > 0 ? 'error' : loading ? 'loading' : 'ready'}
-      onRetry={() => Promise.all(failed.map((side) => side.retry()))}
-    />
+  const retry = () => Promise.all(failed.map((side) => side.retry()));
+  const columns = [
+    provisionsColumn(baseline.dynamics, 'Baseline'),
+    ...(reformDynamicId === undefined ? [] : [provisionsColumn(reform.dynamics, 'Reform')]),
+  ];
+  if (!Card) {
+    return (
+      <PolicyValuesTable
+        title={MODEL_ASSUMPTIONS_TITLE}
+        parameters={modelAssumptions.catalog.parameters}
+        year={year}
+        currentLawHeading="Default value"
+        columns={columns}
+        status={failed.length > 0 ? 'error' : loading ? 'loading' : 'ready'}
+        onRetry={retry}
+      />
+    );
+  }
+  // In a card, each state says what it is, as the household report's
+  // Policy card does: loading, a failed read, or no values.
+  return (
+    <Card title={MODEL_ASSUMPTIONS_TITLE}>
+      {failed.length > 0 ? (
+        <ErrorState compact title="The report's dynamics could not be loaded" onRetry={retry} />
+      ) : loading || modelAssumptions.status === 'loading' ? (
+        <LoadingStatus>Loading the report&apos;s dynamics</LoadingStatus>
+      ) : (
+        <PolicyValuesTable
+          label={MODEL_ASSUMPTIONS_TITLE}
+          parameters={modelAssumptions.catalog.parameters}
+          year={year}
+          currentLawHeading="Default value"
+          columns={columns}
+          emptyText="The report's dynamics set no values"
+        />
+      )}
+    </Card>
   );
-  return Card ? <Card title={MODEL_ASSUMPTIONS_TITLE}>{table}</Card> : table;
 }

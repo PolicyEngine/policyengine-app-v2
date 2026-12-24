@@ -165,7 +165,8 @@ describe('ReportDynamics', () => {
 
       // Then
       const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
-      expect(within(card).getByRole('status')).toHaveTextContent("Loading the report's dynamics");
+      const message = within(card).getByText("Loading the report's dynamics");
+      expect(message.closest('[role="status"]')).not.toBeNull();
       expect(within(card).queryByRole('table')).not.toBeInTheDocument();
     });
 
