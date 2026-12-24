@@ -133,7 +133,7 @@ const KINDS: ParameterKind[] = [
     name: 'schedule-of-amounts',
     parameters: {
       us: { path: 'gov.irs.credits.ctc.amount.base', tabs: ALL_TABS },
-      uk: { path: 'gov.hmrc.minimum_wage.non_apprentice', tabs: ALL_TABS },
+      uk: { path: 'gov.dfe.childcare_funding_rate', tabs: ALL_TABS },
     },
   },
   {

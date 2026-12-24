@@ -244,7 +244,7 @@ function columnTemplates({ layout, effective, buttons, lists }: Columns): React.
             '--rows-wide': row('minmax(0, 1fr)', '24%', '26%', effective && '136px', last),
           }
         : {
-            '--rows-medium': row('minmax(0, 1fr)', '96px', '136px', effective && '90px', last),
+            '--rows-medium': row('minmax(0, 1fr)', '108px', '136px', effective && '90px', last),
             '--rows-wide': row('minmax(0, 1fr)', '150px', '150px', effective && '150px', last),
           }),
   };
@@ -849,7 +849,12 @@ export default function ParameterValueRows({
         {summary && (
           <div
             role="cell"
-            className={`tw:min-w-0 ${effective ? 'tw:@max-[480px]:col-[1/-2]' : 'tw:@max-[480px]:col-span-full'}`}
+            // With no date after it, it has that column too.
+            className={`tw:min-w-0 ${
+              effective
+                ? 'tw:@max-[480px]:col-[1/-2]'
+                : `tw:@max-[480px]:col-span-full ${columns.effective ? 'tw:@min-[480px]:col-span-2' : ''}`
+            }`}
           >
             {summary}
           </div>
