@@ -88,6 +88,24 @@ describe('ParameterValueRows', () => {
       expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
     });
 
+    test('given a list whose metadata is not there then its row says so in place of a checklist', () => {
+      render(
+        <ParameterValueRows
+          label="Values"
+          firstHeading="Parameter"
+          blocks={[
+            {
+              key: VALUE_PATH,
+              rows: [moneyRow({ param: undefined, baseline: ['ssi'], value: ['ssi'] })],
+            },
+          ]}
+        />
+      );
+
+      expect(screen.getByText("Can't be changed here")).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    });
+
     test('given a later year of an indexed value then it is text beside current law, not a box', () => {
       render(
         <ParameterValueRows
