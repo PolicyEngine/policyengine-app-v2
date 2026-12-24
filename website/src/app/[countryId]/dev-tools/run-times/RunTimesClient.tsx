@@ -339,12 +339,26 @@ function RunTimesChart({
   );
 }
 
+// "policyengine-us 2.177.3", or nothing when the version isn't known.
+function CountryPackageVersion({
+  country,
+  version,
+}: {
+  country: RunTimeCountry;
+  version: string | null | undefined;
+}) {
+  if (!version) return null;
+  return <div style={mutedText}>{`policyengine-${country} ${version}`}</div>;
+}
+
 function RunTimesTable({
   series,
   view,
+  packageVersions,
 }: {
   series: RunTimeRowSeries;
   view: RunTimeView;
+  packageVersions: RunTimesSummary["package_versions"];
 }) {
   const head = "tw:px-3 tw:py-2 tw:text-left tw:font-medium";
   const cell = "tw:px-3 tw:py-2 tw:align-top tw:text-right";
@@ -405,12 +419,22 @@ function RunTimesTable({
                   {periodName(runTimePeriod, view)}
                 </div>
                 {view === "py_version" && (
-                  <div style={mutedText}>
-                    {formatDateRange(
-                      runTimePeriod.period_start,
-                      runTimePeriod.period_end,
-                    )}
-                  </div>
+                  <>
+                    <div style={mutedText}>
+                      {formatDateRange(
+                        runTimePeriod.period_start,
+                        runTimePeriod.period_end,
+                      )}
+                    </div>
+                    <CountryPackageVersion
+                      country={series.row.country}
+                      version={
+                        packageVersions?.[runTimePeriod.py_version ?? ""]?.[
+                          series.row.country
+                        ]
+                      }
+                    />
+                  </>
                 )}
               </th>
               <td className={cell}>{runTimePeriod.runs}</td>
@@ -438,9 +462,11 @@ function RunTimesTable({
 function RunTimesRowCard({
   series,
   view,
+  packageVersions,
 }: {
   series: RunTimeRowSeries;
   view: RunTimeView;
+  packageVersions: RunTimesSummary["package_versions"];
 }) {
   return (
     <div style={{ ...cardStyle, padding: spacing.xl }}>
@@ -459,7 +485,11 @@ function RunTimesRowCard({
       ) : (
         <>
           <RunTimesChart series={series} view={view} />
-          <RunTimesTable series={series} view={view} />
+          <RunTimesTable
+            series={series}
+            view={view}
+            packageVersions={packageVersions}
+          />
         </>
       )}
     </div>
@@ -499,6 +529,7 @@ function CountrySections({
               key={rowSeries.row.id}
               series={rowSeries}
               view={view}
+              packageVersions={summary.package_versions}
             />
           ))}
       </div>

@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { RUN_TIMES_SUMMARY_URL_ENV, loadRunTimesSummary } from "@/lib/runTimes";
+import {
+  RUN_TIMES_SUMMARY_URL_ENV,
+  loadCountryPackageVersions,
+  loadRunTimesSummary,
+} from "@/lib/runTimes";
 
 export const runtime = "nodejs";
 // Read the summary's address at request time, never at build time.
@@ -25,11 +29,16 @@ export async function GET() {
       fetch,
       REVALIDATE_SECONDS,
     );
-    return NextResponse.json(summary, {
-      headers: {
-        "Cache-Control": `s-maxage=${REVALIDATE_SECONDS}, stale-while-revalidate=60`,
+    // PyPI's failures leave versions blank; they never fail this answer.
+    const packageVersions = await loadCountryPackageVersions(summary, fetch);
+    return NextResponse.json(
+      { ...summary, package_versions: packageVersions },
+      {
+        headers: {
+          "Cache-Control": `s-maxage=${REVALIDATE_SECONDS}, stale-while-revalidate=60`,
+        },
       },
-    });
+    );
   } catch (error) {
     console.error("Run times error:", error);
     return NextResponse.json(
