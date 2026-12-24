@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { cleanup, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AssumptionsPanel from '@/components/flagship/reform/AssumptionsPanel';
 import {
@@ -239,6 +239,31 @@ describe('AssumptionsPanel', () => {
     expect(within(placeholder).queryByText('Current law')).not.toBeInTheDocument();
   });
 
+  test('given model assumptions that load then their placeholder has the frame and headings of their table, with the search under it', () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const frameOf = (panel: HTMLElement) => {
+      const headings = within(panel).getByText('Assumption').parentElement!;
+      const frame = headings.parentElement!;
+      return {
+        headings: headings.outerHTML,
+        frame: [frame.className, frame.getAttribute('style')],
+        searchUnderIt: frame.nextElementSibling !== null,
+      };
+    };
+
+    // When
+    mockModelAssumptions.loading = true;
+    const placeholder = frameOf(renderPanel());
+    cleanup();
+    mockModelAssumptions.loading = false;
+    const table = frameOf(renderPanel());
+
+    // Then
+    expect(placeholder).toEqual(table);
+    expect(table.searchUnderIt).toBe(true);
+  });
+
   test("given the panel collapsed while the category loads then it says so, as the reform's does", async () => {
     // Given
     mockModelAssumptions.loading = true;
@@ -259,6 +284,20 @@ describe('AssumptionsPanel', () => {
 
     // When
     const panel = renderPanel();
+
+    // Then
+    expect(within(panel).getByText('Could not load the model assumptions')).toBeInTheDocument();
+  });
+
+  test('given the category failed to load and the panel collapsed then it still says so', async () => {
+    // Given
+    mockModelAssumptions.failed = true;
+    const panel = renderPanel();
+
+    // When
+    await userEvent
+      .setup()
+      .click(within(panel).getByRole('button', { name: 'Collapse model assumptions' }));
 
     // Then
     expect(within(panel).getByText('Could not load the model assumptions')).toBeInTheDocument();

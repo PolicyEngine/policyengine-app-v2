@@ -243,7 +243,11 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
         within(heading).getByRole('button'),
         within(section).getByRole('button', { name: rename }),
       ];
-      return parts.map((part) => [part.tagName, part.className, part.getAttribute('style')]);
+      const arrow = within(heading).getByRole('button').querySelector('svg')!;
+      return [
+        arrow.outerHTML,
+        ...parts.map((part) => [part.tagName, part.className, part.getAttribute('style')]),
+      ];
     };
     expect(partsOf(assumptions, 'Rename the assumptions')).toEqual(
       partsOf(reform, 'Rename the reform')
@@ -254,6 +258,30 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     ).toHaveTextContent(/^Untitled assumptions$/);
     // As in the reform's header, nothing else describes what the section holds.
     expect(within(assumptions).queryByText(/changed/)).not.toBeInTheDocument();
+    // "Load saved" comes last, after the title and the name.
+    expect(
+      within(assumptions)
+        .getAllByRole('button')
+        .slice(0, 3)
+        .map((button) => button.getAttribute('aria-label'))
+    ).toEqual(['Collapse model assumptions', 'Rename the assumptions', 'Load saved assumptions']);
+  });
+
+  test('given the reform and the assumptions hidden then a parameter that joins the reform shows only the reform', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('combobox', { name: 'Search parameters' });
+    await user.click(await screen.findByRole('button', { name: 'Collapse model assumptions' }));
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+
+    // When: as a pick does, once its parameter has loaded.
+    act(() => focusProvision(STANDARD_DEDUCTION_SINGLE));
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Collapse reform' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand model assumptions' })).toBeInTheDocument();
   });
 
   test('given the assumptions hidden and another draft holding some arrives then they show', async () => {
