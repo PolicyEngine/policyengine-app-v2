@@ -106,10 +106,6 @@ const KINDS: ParameterKind[] = [
     name: 'formula',
     notInSearch: true,
     parameters: {
-      us: {
-        path: 'gov.contrib.ssa.pia.full_price_indexing.real_wage_scale',
-        tabs: THREE_TABS,
-      },
       uk: { path: 'gov.dwp.state_pension.triple_lock.outturn', tabs: THREE_TABS },
     },
   },
@@ -356,7 +352,7 @@ const formulaDraft = (countryId: Country, parameterPath: string) => ({
   provisions: [
     {
       path: parameterPath,
-      breadcrumb: parameterPath,
+      breadcrumb: 'DWP → State Pension → Triple lock → Outturn',
       unit: '/1',
       baselineValue: null,
       value: null,

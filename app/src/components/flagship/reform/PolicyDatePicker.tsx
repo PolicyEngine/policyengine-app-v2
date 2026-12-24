@@ -31,6 +31,8 @@ interface PolicyDatePickerProps {
   rangeEnd: string;
   /** The dates policies most often turn on, a click away. */
   presets: DatePreset[];
+  /** What the box reads in place of `value`: what is set is no date. */
+  text?: string;
 }
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -125,8 +127,10 @@ export default function PolicyDatePicker({
   rangeStart,
   rangeEnd,
   presets,
+  text,
 }: PolicyDatePickerProps) {
   const countryId = useCurrentCountry();
+  const shownText = text ?? formatPolicyDate(value, countryId);
   const [open, setOpen] = useState(false);
   const anchor = value === FOREVER ? rangeStart : value;
   const [view, setView] = useState<Dayjs>(dayjs(anchor).startOf('month'));
@@ -165,7 +169,7 @@ export default function PolicyDatePicker({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${label}: ${formatPolicyDate(value, countryId)}`}
+          aria-label={`${label}: ${shownText}`}
           // Its height a class, so a row of taller boxes can match it; its space inside
           // too, as a phone's box is only just as wide as a date.
           data-slot="date-picker"
@@ -186,7 +190,7 @@ export default function PolicyDatePicker({
           }}
         >
           <IconCalendarEvent size={16} color={colors.text.tertiary} aria-hidden />
-          <span style={{ flex: 1 }}>{formatPolicyDate(value, countryId)}</span>
+          <span style={{ flex: 1 }}>{shownText}</span>
           <IconChevronDown size={14} color={colors.text.tertiary} aria-hidden />
         </button>
       </PopoverTrigger>

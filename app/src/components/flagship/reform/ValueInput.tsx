@@ -154,9 +154,11 @@ const DATE_VALUE_LAST_DAY = '2100-12-31';
  * eight digits. A day picked is stored as eight digits again.
  */
 function DateValueInput({ param, value, onChange, ariaLabel }: ValueInputProps) {
-  // A value that is no date opens on current law's, or today.
+  const setDate = dateValueToIso(value);
+  // A value that is no date, such as a first bracket's 0, reads as it is and
+  // opens the calendar on current law's, or today.
   const isoDate =
-    dateValueToIso(value) ??
+    setDate ??
     dateValueToIso(getCurrentValue(param.values)) ??
     new Date().toISOString().slice(0, 10);
   return (
@@ -170,6 +172,7 @@ function DateValueInput({ param, value, onChange, ariaLabel }: ValueInputProps) 
         rangeStart={isoDate}
         rangeEnd={isoDate}
         presets={[]}
+        text={setDate ? undefined : formatValue(value, param.unit ?? null)}
       />
     </div>
   );

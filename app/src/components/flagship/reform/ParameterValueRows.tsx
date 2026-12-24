@@ -221,11 +221,12 @@ function columnTemplates({ layout, effective, buttons, lists }: Columns): React.
   const row = (...tracks: (string | false)[]) => tracks.filter(Boolean).join(' ');
   const last = buttons && '52px';
   const templates = {
+    // "2026 onward" takes two rows of text there, so an amount needn't.
     '--rows-narrow': !effective
       ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
       : lists
-        ? 'minmax(0, 1fr) minmax(0, 1.1fr) 86px'
-        : 'minmax(0, 1fr) minmax(0, 136px) minmax(82px, 1fr)',
+        ? 'minmax(0, 1fr) minmax(0, 1.1fr) 66px'
+        : 'minmax(0, 1fr) minmax(0, 1.4fr) 66px',
     ...(layout === 'card'
       ? {
           '--rows-medium': row('minmax(0, 1fr)', '120px', '150px', effective && '90px', last),
@@ -237,13 +238,13 @@ function columnTemplates({ layout, effective, buttons, lists }: Columns): React.
               'minmax(0, 1fr)',
               'minmax(0, 1.1fr)',
               'minmax(136px, 1.2fr)',
-              effective && '84px',
+              effective && '90px',
               last
             ),
             '--rows-wide': row('minmax(0, 1fr)', '24%', '26%', effective && '136px', last),
           }
         : {
-            '--rows-medium': row('minmax(0, 1fr)', '96px', '136px', effective && '84px', last),
+            '--rows-medium': row('minmax(0, 1fr)', '96px', '136px', effective && '90px', last),
             '--rows-wide': row('minmax(0, 1fr)', '150px', '150px', effective && '150px', last),
           }),
   };
@@ -280,7 +281,7 @@ const TALL_BOXES =
 /** In a page's row, a number's box and its current law keep one size in a wider, list's column. */
 const BOX_WIDTH = 'tw:w-full tw:@min-[480px]:max-w-[180px]';
 
-/** A block's rows sit in from the name above that they belong to. */
+/** A block's names sit in from the name above that they belong to; its boxes keep the columns. */
 const INDENT = 20;
 
 const headingText: React.CSSProperties = {
@@ -452,6 +453,8 @@ function Effective({ text, title }: { text?: string; title?: string }) {
     <span
       title={title}
       style={{
+        // A block, so two rows of text stand as close as a name's do.
+        display: 'block',
         fontSize: typography.fontSize.sm,
         lineHeight: typography.lineHeight.snug,
         color: colors.text.secondary,
@@ -755,11 +758,11 @@ export default function ParameterValueRows({
     Boolean(firstRow?.control) &&
     !hasChecklist(firstRow);
 
-  const rowPadding = (block: ParameterValueBlock, first: boolean): React.CSSProperties => ({
-    padding: `${first ? spacing.sm : spacing.xs} ${side} ${spacing.sm} ${
-      block.indented ? `calc(${side} + ${INDENT}px)` : side
-    }`,
+  const rowPadding = (first: boolean): React.CSSProperties => ({
+    padding: `${first ? spacing.sm : spacing.xs} ${side} ${spacing.sm}`,
   });
+  const nameIndent = (block: ParameterValueBlock): React.CSSProperties | undefined =>
+    block.indented ? { paddingLeft: `${INDENT}px` } : undefined;
 
   /**
    * A click anywhere on a block's first row opens or closes it — its name,
@@ -816,7 +819,7 @@ export default function ParameterValueRows({
           toggles ? `tw:cursor-pointer ${block.open ? 'tw:bg-gray-50' : 'tw:hover:bg-gray-50'}` : ''
         } ${placed}`}
         onClick={toggles ? toggleOnClick(block) : undefined}
-        style={{ ...columnTemplates(columns), ...rowPadding(block, first) }}
+        style={{ ...columnTemplates(columns), ...rowPadding(first) }}
       >
         {cells}
       </div>
@@ -839,6 +842,7 @@ export default function ParameterValueRows({
         <div
           role="rowheader"
           className={`${buttons ? FIRST_PART_BESIDE_BUTTONS : WHOLE_FIRST_PART} ${nameSpan}`}
+          style={nameIndent(block)}
         >
           <RowName name={name} title={title} over block={block} />
         </div>
@@ -891,13 +895,19 @@ export default function ParameterValueRows({
                       ? `${FIRST_PART_BESIDE_BUTTONS} tw:@min-[480px]:col-[1/-2]`
                       : `${WHOLE_FIRST_PART} tw:@min-[480px]:col-span-full`
                   }
+                  style={nameIndent(block)}
                 >
                   {name}
                 </div>
                 {buttons && <BlockButtons block={block} name={block.label ?? row.name!} />}
               </>
             )}
-          <div style={rowPadding(block, false)}>
+          <div
+            style={{
+              ...rowPadding(false),
+              ...(block.indented && { paddingLeft: `calc(${side} + ${INDENT}px)` }),
+            }}
+          >
             <ChecklistRow
               row={row}
               first={firstHeading}
@@ -915,7 +925,10 @@ export default function ParameterValueRows({
       {
         first,
         key,
-        topAligned: Boolean(row.control) || isNameList(row.value) || isNameList(row.baseline),
+        // Beside a list's options a row reads from the top; open and unchanged, it only counts them.
+        topAligned:
+          Boolean(row.control) ||
+          ((isNameList(row.value) || isNameList(row.baseline)) && (!block.open || isChanged(row))),
         placed: !controlFirst ? '' : row === firstRow ? CONTROL_FIRST.part : CONTROL_FIRST.laterRow,
       },
       <>
@@ -924,6 +937,7 @@ export default function ParameterValueRows({
           className={`tw:font-normal ${buttons ? FIRST_PART_BESIDE_BUTTONS : WHOLE_FIRST_PART} ${
             controlFirst && row === firstRow ? CONTROL_FIRST.control : ''
           }`}
+          style={nameIndent(block)}
         >
           {row.control ?? name}
         </div>
