@@ -21,6 +21,7 @@ import PublishReportButton from '@/components/flagship/publishedReport/PublishRe
 import { householdReportDetails } from '@/components/flagship/report/household/householdReportDetails';
 import HouseholdReportPolicies from '@/components/flagship/report/household/HouseholdReportPolicies';
 import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
+import HouseholdReportSection from '@/components/flagship/report/household/HouseholdReportSection';
 import HouseholdReproducibility from '@/components/flagship/report/household/HouseholdReproducibility';
 import {
   householdResultCardStyle,
@@ -599,20 +600,21 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
         <ReportSection label="Household inputs">
           <HouseholdSubPage baselineHousehold={household} />
         </ReportSection>
-        <ReportSection label="Policy">
+        <HouseholdReportSection title="Policy">
           <HouseholdReportPolicies
             countryId={countryId}
             year={year}
             baselinePolicyId={baseline?.policy_id ?? null}
             reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
           />
-        </ReportSection>
-        {/* Draws its own section, and nothing for a report with no dynamic. */}
+        </HouseholdReportSection>
+        {/* In the same card as Policy, and nothing for a report with no dynamic. */}
         <ReportDynamics
           countryId={countryId}
           year={year}
           baselineDynamicId={baseline?.dynamic_id ?? null}
           reformDynamicId={reform ? (reform.dynamic_id ?? null) : undefined}
+          card={HouseholdReportSection}
         />
       </V3VariablesGate>
     );

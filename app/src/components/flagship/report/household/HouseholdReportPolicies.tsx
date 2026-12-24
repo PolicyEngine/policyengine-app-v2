@@ -1,16 +1,16 @@
-import { useContext, useMemo } from 'react';
+import { useMemo } from 'react';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import PolicyValuesTable, { reportPolicyColumns } from '@/components/flagship/PolicyValuesTable';
 import { LoadingStatus } from '@/components/flagship/report/household/householdResultParts';
 import { ErrorState } from '@/components/flagship/states';
-import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 
 /**
  * The policies a household report ran, in its "Policy" section: the
  * baseline unless it is current law, then the reform when the report runs
- * one, read from API v2 with the parameters they set.
+ * one, read from API v2 with the parameters they set. The section's card
+ * (`HouseholdReportSection`, or a published report's figure) holds its title.
  */
 export default function HouseholdReportPolicies({
   countryId,
@@ -26,7 +26,6 @@ export default function HouseholdReportPolicies({
   /** The reform's policy, null for current law; left out when the report runs no reform. */
   reformPolicyId?: string | null;
 }) {
-  const { look } = useContext(ReportLookContext);
   const reportPolicies = useV2ReportPolicies(
     countryId,
     [baselinePolicyId ?? undefined, reformPolicyId ?? undefined],
@@ -45,8 +44,6 @@ export default function HouseholdReportPolicies({
   const parameters = useEnsureV3Parameters(parameterNames);
   return (
     <>
-      {/* A published report's figure has the title. */}
-      {look === 'app' && <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900">Policy</h2>}
       {reportPolicies.failedPolicyIds.length > 0 || parameters.status === 'error' ? (
         <ErrorState
           compact
