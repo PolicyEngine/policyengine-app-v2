@@ -17,8 +17,16 @@ import { NavigationProvider } from '@/contexts/NavigationContext';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
+import {
+  US_INCOME_ELASTICITY,
+  US_INCOME_ELASTICITY_ID,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
-import { V2_DYNAMIC_ID, v2DynamicItem } from '@/tests/fixtures/api/savedDynamicMocks';
+import {
+  REPLACEMENT_V2_DYNAMIC_ID,
+  V2_DYNAMIC_ID,
+  v2DynamicItem,
+} from '@/tests/fixtures/api/savedDynamicMocks';
 import {
   V2_CALCULATION_COUNTRY_PACKAGE_VERSION,
   V2_CALCULATION_POLICYENGINE_VERSION,
@@ -1628,6 +1636,50 @@ describe('SavedHouseholdReportPage', () => {
       expect(
         within(dynamics).queryByRole('columnheader', { name: 'Current law' })
       ).not.toBeInTheDocument();
+    });
+
+    test("given a different dynamic on each side then Default value sits in the column of Policy's Current law, and Reform in Reform's", async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockFetchDynamic.mockImplementation(async (_countryId: string, dynamicId: string) =>
+        dynamicId === V2_DYNAMIC_ID
+          ? v2DynamicItem()
+          : v2DynamicItem(REPLACEMENT_V2_DYNAMIC_ID, [
+              {
+                parameterId: US_INCOME_ELASTICITY_ID,
+                parameterName: US_INCOME_ELASTICITY,
+                value: -0.1,
+              },
+            ])
+      );
+      mockWaitForReport.mockResolvedValue(
+        reportWithDynamics(V2_DYNAMIC_ID, REPLACEMENT_V2_DYNAMIC_ID)
+      );
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
+      const dynamicsTable = await within(dynamics).findByRole('table', {
+        name: 'Model assumptions',
+      });
+      const policy = screen.getByRole('region', { name: 'Policy' });
+      await within(policy).findByText(CTC_AMOUNT);
+      const policyTable = within(policy).getByRole('table');
+      const headerRowCells = (table: HTMLElement) =>
+        [...table.querySelectorAll('thead tr > *')].map((cell) => cell.textContent ?? '');
+      const columnWidths = (table: HTMLElement) =>
+        [...table.querySelectorAll('col')].map((column) => column.style.width);
+      expect(headerRowCells(policyTable)).toEqual(['Change', 'Current law', '', 'Reform']);
+      expect(headerRowCells(dynamicsTable)).toEqual([
+        'Change',
+        'Default value',
+        'Baseline',
+        'Reform',
+      ]);
+      expect(columnWidths(policyTable)).toHaveLength(4);
+      expect(columnWidths(policyTable)).toEqual(columnWidths(dynamicsTable));
     });
 
     test('given a report with no dynamic then it has no Model assumptions section', async () => {

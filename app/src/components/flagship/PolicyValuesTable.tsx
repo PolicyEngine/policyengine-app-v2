@@ -553,6 +553,11 @@ function combinedSpan(spans: Span[]): Span | null {
  * The Reforms page, the admin pages, the paused Ask page, and economy and
  * household reports all draw it.
  */
+/** Lays the tables inside it on one column grid. (Not drawn yet: a stub for its tests.) */
+export function PolicyValuesGrid({ children }: { children: ReactNode }) {
+  return <>{children}</>;
+}
+
 export default function PolicyValuesTable({
   columns,
   parameters,
