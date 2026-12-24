@@ -1,9 +1,9 @@
 import SavedHouseholdsList from '@/components/flagship/household/SavedHouseholdsList';
 import SavedHouseholdView from '@/components/flagship/household/SavedHouseholdView';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
-import { Stack, Text, Title } from '@/components/ui';
+import { Stack, Title } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
-import { colors, spacing, typography } from '@/designTokens';
+import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 
 /**
@@ -42,16 +42,10 @@ export default function SavedHouseholdsPage({
   return (
     <WorkspaceLayout>
       <Stack style={{ gap: spacing.xl }}>
-        <Stack style={{ gap: spacing.xs }}>
-          <Title order={1} style={{ margin: 0 }}>
-            Your households
-          </Title>
-          <Text
-            style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
-          >
-            Households you have saved. Choose one when you run a household report.
-          </Text>
-        </Stack>
+        {/* No sentence under the heading, as Reforms has none. */}
+        <Title order={1} style={{ margin: 0 }}>
+          Your households
+        </Title>
         <SavedHouseholdsList
           onOpen={(saved) => navigation.push(`${listPath}/${encodeURIComponent(saved.id)}`)}
         />
