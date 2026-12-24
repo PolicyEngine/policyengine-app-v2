@@ -175,6 +175,7 @@ describe("state map views", () => {
       { ...VIEWS_SPEC, views: [] },
       { ...VIEWS_SPEC, views: [renter, { ...owner, key: "renter" }] },
       { ...VIEWS_SPEC, views: [renter, { key: "owner" }] },
+      { ...VIEWS_SPEC, views: [renter, { ...owner, name: " " }] },
       { ...VIEWS_SPEC, views: [renter, { key: "missing", name: "Missing" }] },
       { ...VIEWS_SPEC, select: undefined },
       { ...VIEWS_SPEC, select: { label: " " } },

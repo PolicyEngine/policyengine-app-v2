@@ -328,7 +328,7 @@ describe("state charitable giving post figures", () => {
     );
     for (const view of views) {
       expect(view.data.map((r) => r.wages)).toEqual(
-        Array.from({ length: 21 }, (_, i) => 50_000 + 5_000 * i),
+        Array.from({ length: 41 }, (_, i) => 50_000 + 2_500 * i),
       );
       const at100k = view.data.find((r) => r.wages === 100_000);
       for (const filer of FILERS) {

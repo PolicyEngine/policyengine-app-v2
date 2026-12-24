@@ -172,7 +172,10 @@ function valueKeys(s: Record<string, unknown>): string[] | null {
   if (
     !views.every(
       (v) =>
-        isRecord(v) && typeof v.key === "string" && typeof v.name === "string",
+        isRecord(v) &&
+        typeof v.key === "string" &&
+        typeof v.name === "string" &&
+        v.name.trim() !== "",
     )
   ) {
     return null;
