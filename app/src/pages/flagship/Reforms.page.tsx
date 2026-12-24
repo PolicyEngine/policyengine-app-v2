@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  IconArchive,
   IconArrowLeft,
   IconChartBar,
   IconExternalLink,
@@ -13,6 +12,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
 import { readsV2Report, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
@@ -917,14 +917,12 @@ export default function ReformsPage() {
           footer={
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
               <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-                <Button
-                  variant="outline"
+                <ArchiveConfirmationDialog
+                  ingredient="reform"
+                  triggerLabel="Archive this reform"
                   disabled={archiveMutation.isPending}
-                  onClick={() => archiveMutation.mutate(selectedReform.id!)}
-                >
-                  <IconArchive size={16} aria-hidden />
-                  Archive this reform
-                </Button>
+                  onConfirm={() => archiveMutation.mutate(selectedReform.id!)}
+                />
               </div>
               {archiveMutation.isError && (
                 <Text

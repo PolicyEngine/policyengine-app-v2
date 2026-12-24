@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { IconArchive, IconPencil } from '@tabler/icons-react';
+import { IconPencil } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SavedDynamicStore } from '@/api/savedDynamicStore';
+import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
 import { ErrorState } from '@/components/flagship/states';
 import { Button, Input, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
@@ -113,7 +114,7 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
   );
 }
 
-/** One saved dynamic: its name and parameters, renamed in place or archived. */
+/** One saved dynamic: its name and parameters, renamed in place or archived after asking. */
 function SavedDynamicEntry({
   savedDynamic,
   parameterLabels,
@@ -221,15 +222,12 @@ function SavedDynamicEntry({
               <IconPencil size={14} aria-hidden />
               Rename
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
+            <ArchiveConfirmationDialog
+              compact
+              ingredient="dynamic"
               disabled={archiveMutation.isPending}
-              onClick={() => archiveMutation.mutate()}
-            >
-              <IconArchive size={14} aria-hidden />
-              Archive
-            </Button>
+              onConfirm={() => archiveMutation.mutate()}
+            />
           </div>
         )}
       </div>
