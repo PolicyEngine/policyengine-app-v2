@@ -25,6 +25,28 @@ describe('RenameIngredientModal', () => {
       expect(screen.getByText(/rename report/i)).toBeInTheDocument();
     });
 
+    test("given modal is opened then its title is drawn as every other dialog's title, not in bold", () => {
+      // Given & When
+      render(<RenameIngredientModal {...createDefaultModalProps()} />);
+
+      // Then — DialogTitle's own type (large, semibold), with no bold element inside it
+      const title = screen.getByRole('heading', { name: /rename report/i });
+      expect(title.querySelector('strong, b')).toBeNull();
+      expect(title).toHaveClass('tw:font-semibold');
+    });
+
+    test('given modal is opened then the name field sits 8px below its label, as in the save form', () => {
+      // Given & When
+      render(<RenameIngredientModal {...createDefaultModalProps()} />);
+
+      // Then — the label and the field share a column with Stack's "sm" gap (8px)
+      const field = screen.getByRole('textbox', { name: /report name/i });
+      const label = screen.getByText(/report name/i, { selector: 'label' });
+      const column = label.parentElement;
+      expect(column).toContainElement(field);
+      expect(column).toHaveClass('tw:flex-col', 'tw:gap-2');
+    });
+
     test('given modal is closed then modal does not display', () => {
       // Given & When
       render(<RenameIngredientModal {...createClosedModalProps()} />);
