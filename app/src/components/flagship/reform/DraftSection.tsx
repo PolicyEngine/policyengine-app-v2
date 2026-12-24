@@ -72,7 +72,8 @@ export default function DraftSection({
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
     >
       {/* A name too long for the row wraps beside the title. Only where that
-          would leave no room for its longest word, "assumptions", it goes under. */}
+          would leave no room for the longest word of any section's empty name,
+          "assumptions", it goes under. */}
       <header
         style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: spacing.sm }}
       >

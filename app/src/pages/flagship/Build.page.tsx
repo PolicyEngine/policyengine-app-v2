@@ -32,8 +32,8 @@ import { RootState } from '@/store';
  *
  * Its name sits at the top; the reform itself is a table, each
  * parameter's new value typed in place and opened up for year-by-year
- * and breakdown values. The table's last row adds another parameter
- * (search, or browse the policy tree); an empty draft asks for the first
+ * and breakdown values. The search under the table adds another parameter
+ * (or browse the policy tree); an empty draft asks for the first
  * in the middle of the page. Picking a parameter lands on its value, so
  * finding and setting it are one motion. The year, who the report runs
  * on and the run come last, in a bar that stays in view under the reform.

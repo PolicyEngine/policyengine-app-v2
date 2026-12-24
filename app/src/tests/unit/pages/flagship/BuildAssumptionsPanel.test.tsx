@@ -238,6 +238,7 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       const heading = within(section).getByRole('heading');
       const parts = [
         section,
+        heading.closest('header')!,
         heading.parentElement!,
         heading,
         within(heading).getByRole('button'),
@@ -265,6 +266,13 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
         .slice(0, 3)
         .map((button) => button.getAttribute('aria-label'))
     ).toEqual(['Collapse model assumptions', 'Rename the assumptions', 'Load saved assumptions']);
+    // It stays at the right, clear of the name's field, on a row of its own too.
+    const header = within(assumptions).getByRole('heading').closest('header')!;
+    expect(header).toHaveStyle({ gap: '8px' });
+    expect(header.lastElementChild).toContainElement(
+      within(assumptions).getByRole('button', { name: 'Load saved assumptions' })
+    );
+    expect(header.lastElementChild).toHaveStyle({ marginLeft: 'auto' });
   });
 
   test('given the reform and the assumptions hidden then a parameter that joins the reform shows only the reform', async () => {
