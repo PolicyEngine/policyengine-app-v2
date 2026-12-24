@@ -259,9 +259,15 @@ export class ApiV2SavedDynamicStore implements SavedDynamicStore {
       body.archived = updates.archived;
     }
     const item = await this.routes.patch(savedDynamicId, body);
-    return updates.parameters !== undefined
-      ? this.fromItem(item, updates.parameters)
-      : this.withValues(item);
+    if (updates.parameters !== undefined) {
+      return this.fromItem(item, updates.parameters);
+    }
+    // The change is saved: a dynamic that can't be read comes back without
+    // its values (flagged), as the list shows it.
+    return this.withValues(item).catch(() => ({
+      ...this.fromItem(item, []),
+      parametersUnavailable: true,
+    }));
   }
 
   private async withValues(item: UserDynamicItem): Promise<SavedDynamic> {

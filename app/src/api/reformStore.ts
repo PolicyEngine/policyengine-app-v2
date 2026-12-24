@@ -474,7 +474,12 @@ export class ApiReformStore implements ReformStore {
       body.archived = updates.archived;
     }
     const item = await this.routes.patch(reformId, body);
-    return this.toReform(item, updates.parameters);
+    // The change is saved: a reform whose policy can't be read comes back
+    // without its changes (flagged), as the list shows it.
+    return this.toReform(item, updates.parameters).catch(() => ({
+      ...this.reformFromItem(item, []),
+      parametersUnavailable: true,
+    }));
   }
 
   private async toReform(item: UserPolicyItem, knownParameters?: Parameter[]): Promise<Reform> {
@@ -847,9 +852,15 @@ export class ApiV2ReformStore implements ReformStore {
       body.archived = updates.archived;
     }
     const item = await this.routes.patch(reformId, body);
-    return updates.parameters !== undefined
-      ? this.reformFromItem(item, updates.parameters)
-      : this.toReform(item);
+    if (updates.parameters !== undefined) {
+      return this.reformFromItem(item, updates.parameters);
+    }
+    // The change is saved: a reform whose policy can't be read comes back
+    // without its changes (flagged), as the list shows it.
+    return this.toReform(item).catch(() => ({
+      ...this.reformFromItem(item, []),
+      parametersUnavailable: true,
+    }));
   }
 
   private async toReform(item: UserPolicyItem): Promise<Reform> {

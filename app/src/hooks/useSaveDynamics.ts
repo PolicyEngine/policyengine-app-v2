@@ -53,10 +53,12 @@ export interface DynamicSaveRequest {
  * - With the saved dynamic the values came from (`savedDynamic.id`), that
  *   saved dynamic, changed if its values or name differ (or saved anew if
  *   it is no longer in this store). Build's Save does this for model
- *   assumptions loaded from saved ones.
- * - Otherwise a saved dynamic with the same values, used as it is. With a
- *   name typed, only one saved under that name is used as it is; one
- *   saved unnamed takes the name, so the name is never dropped.
+ *   assumptions loaded from saved ones. An archived one is used as it is
+ *   when nothing differs, and changing it brings it back.
+ * - Otherwise a saved dynamic with the same values, used as it is, never an
+ *   archived one. With a name typed, only one saved under that name is used
+ *   as it is; one saved unnamed takes the name, so the name is never
+ *   dropped.
  * - Otherwise a new saved dynamic, under the name typed or none.
  *
  * With `asNew`, always a new saved dynamic: Build's Save for model
