@@ -3,8 +3,8 @@ import { AlertDialog } from 'radix-ui';
 import { Button } from '@/components/ui';
 
 /**
- * An Archive button that asks first, for v3's saved work: app v3 lists an
- * archived item nowhere.
+ * An Archive button that asks first, for app v3's saved work: an archived
+ * item is listed nowhere.
  */
 export default function ArchiveConfirmationDialog({
   ingredient,

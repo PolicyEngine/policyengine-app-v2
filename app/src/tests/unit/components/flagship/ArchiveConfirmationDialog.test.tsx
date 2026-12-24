@@ -48,6 +48,17 @@ describe('ArchiveConfirmationDialog', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
+  test('given Escape then nothing is archived', async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog();
+
+    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await user.keyboard('{Escape}');
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
   test('given an archive already under way then Archive cannot be pressed', () => {
     renderDialog({ disabled: true });
 
