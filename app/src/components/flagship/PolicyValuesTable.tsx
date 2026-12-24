@@ -111,7 +111,8 @@ export function reportPolicyColumns({
 interface PolicyValuesTableProps {
   /**
    * The policies, one column each, after current law. Columns that hold the
-   * same values share one column, under their headings joined with " / ".
+   * same values share one column, under their headings joined with " / ",
+   * except in a column grid (`PolicyValuesGrid`), where each keeps its own.
    */
   columns: PolicyValuesColumn[];
   /**
@@ -556,7 +557,7 @@ interface ColumnGrid {
 
 const ColumnGridContext = createContext<ColumnGrid | null>(null);
 
-/** A value column's width in a column grid, which holds "Baseline / Reform" and a value. */
+/** A value column's width in a column grid, which holds a heading such as "Default value" and a value. */
 const GRID_VALUE_COLUMN_WIDTH = '9rem';
 
 /** A column of a column grid: wide screens only, as its cells are. */
@@ -569,9 +570,10 @@ const GRID_COLUMN = 'tw:hidden tw:sm:table-column tw:@max-[48rem]/article:hidden
  * columns after its first. The first value column (current law, or a
  * dynamic's default) and the last (the reform) are then aligned in every
  * table. Columns with the same values keep their own headings and columns,
- * not one joined heading ("Baseline / Reform"). Each table records its count while it is drawn, even in its
- * loading or empty state. A heading must fit the grid's column width, as
- * the page's do: "Baseline / Reform" takes about 103 of its 144 pixels.
+ * not one joined heading ("Baseline / Reform"). Each table records its
+ * count while it is drawn, even in its loading or empty state. A heading
+ * must fit the grid's column width, as the household report's ("Default
+ * value", "Baseline", "Reform") do.
  */
 export function PolicyValuesGrid({ children }: { children: ReactNode }) {
   const [countsByTable, setCountsByTable] = useState<Record<string, number>>({});

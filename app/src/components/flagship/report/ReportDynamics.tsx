@@ -49,7 +49,10 @@ export default function ReportDynamics({
   const retry = () => Promise.all(failed.map((side) => side.retry()));
   const baselineColumn = customBaseline !== false || Boolean(baselineDynamicId);
   const columns = [
-    ...(baselineColumn ? [provisionsColumn(baseline.dynamics, 'Baseline')] : []),
+    // A baseline with no dynamic sets nothing: its column shows the default values plain.
+    ...(baselineColumn
+      ? [{ ...provisionsColumn(baseline.dynamics, 'Baseline'), comparedWith: !baselineDynamicId }]
+      : []),
     ...(reformDynamicId === undefined ? [] : [provisionsColumn(reform.dynamics, 'Reform')]),
   ];
   if (!Card) {

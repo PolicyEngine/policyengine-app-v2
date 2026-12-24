@@ -173,6 +173,17 @@ function HouseholdReportYear({
   return children(String(stored.data.default_year));
 }
 
+/**
+ * Whether the report's baseline has a policy or a dynamic of its own: its
+ * Policy and Model assumptions cards then both show a Baseline column.
+ */
+function hasCustomBaseline(report: HouseholdCardProperties['report']): boolean {
+  return (
+    Boolean(report.baseline_simulation?.policy_id) ||
+    Boolean(report.baseline_simulation?.dynamic_id)
+  );
+}
+
 function HouseholdPolicyCard({ countryId, report }: HouseholdCardProperties) {
   return (
     <ReportFigure title="Policy">
@@ -186,6 +197,7 @@ function HouseholdPolicyCard({ countryId, report }: HouseholdCardProperties) {
               reformPolicyId={
                 report.reform_simulation ? (report.reform_simulation.policy_id ?? null) : undefined
               }
+              customBaseline={hasCustomBaseline(report)}
             />
           )}
         </HouseholdReportYear>
@@ -205,6 +217,7 @@ function HouseholdDynamicsCard({ countryId, report }: HouseholdCardProperties) {
           reformDynamicId={
             report.reform_simulation ? (report.reform_simulation.dynamic_id ?? null) : undefined
           }
+          customBaseline={hasCustomBaseline(report)}
         />
       )}
     </HouseholdReportYear>

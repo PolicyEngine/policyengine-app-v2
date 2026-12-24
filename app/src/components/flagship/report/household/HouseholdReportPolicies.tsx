@@ -1,32 +1,16 @@
 import { useMemo } from 'react';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
-import PolicyValuesTable, {
-  reportPolicyColumns,
-  type PolicyValuesColumn,
-} from '@/components/flagship/PolicyValuesTable';
+import PolicyValuesTable, { reportPolicyColumns } from '@/components/flagship/PolicyValuesTable';
 import { LoadingStatus } from '@/components/flagship/report/household/householdResultParts';
 import { ErrorState } from '@/components/flagship/states';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 
 /**
- * The columns, with a "Baseline" column first when the report's baseline is
- * custom and its policy, current law, has none: it sets no values, so it
- * shows current law's.
- */
-function withBaselineColumn(
-  columns: PolicyValuesColumn[],
-  customBaseline: boolean
-): PolicyValuesColumn[] {
-  return customBaseline && !columns.some((column) => column.heading === 'Baseline')
-    ? [{ heading: 'Baseline', parameters: [], comparedWith: true }, ...columns]
-    : columns;
-}
-
-/**
  * The policies a household report ran, in its "Policy" section: the
- * baseline unless it is current law, then the reform when the report runs
- * one, read from API v2 with the parameters they set. The section's card
+ * baseline unless it is current law (or, with `customBaseline`, unless the
+ * baseline has neither a policy nor a dynamic), then the reform when the
+ * report runs one, read from API v2 with the parameters they set. The section's card
  * (`HouseholdReportSection`, or a published report's figure) holds its title.
  */
 export default function HouseholdReportPolicies({
@@ -66,6 +50,20 @@ export default function HouseholdReportPolicies({
     [reportPolicies.policies]
   );
   const parameters = useEnsureV3Parameters(parameterNames);
+  const baselinePolicy = baselinePolicyId ?? V2_CURRENT_LAW_POLICY_ID;
+  const policyColumns = reportPolicyColumns({
+    baselinePolicyId: baselinePolicy,
+    reformPolicyId:
+      reformPolicyId === undefined ? null : (reformPolicyId ?? V2_CURRENT_LAW_POLICY_ID),
+    currentLawPolicyId: V2_CURRENT_LAW_POLICY_ID,
+    policies: reportPolicies.policies,
+  });
+  // A custom baseline whose policy is current law (it has only a dynamic) still gets a
+  // Baseline column: it sets no values, so it shows current law's, plain.
+  const columns =
+    customBaseline && baselinePolicy === V2_CURRENT_LAW_POLICY_ID
+      ? [{ heading: 'Baseline', parameters: [], comparedWith: true }, ...policyColumns]
+      : policyColumns;
   return (
     <>
       {reportPolicies.failedPolicyIds.length > 0 || parameters.status === 'error' ? (
@@ -86,16 +84,7 @@ export default function HouseholdReportPolicies({
         <LoadingStatus>Loading the report&apos;s policies</LoadingStatus>
       ) : (
         <PolicyValuesTable
-          columns={withBaselineColumn(
-            reportPolicyColumns({
-              baselinePolicyId: baselinePolicyId ?? V2_CURRENT_LAW_POLICY_ID,
-              reformPolicyId:
-                reformPolicyId === undefined ? null : (reformPolicyId ?? V2_CURRENT_LAW_POLICY_ID),
-              currentLawPolicyId: V2_CURRENT_LAW_POLICY_ID,
-              policies: reportPolicies.policies,
-            }),
-            customBaseline
-          )}
+          columns={columns}
           year={year}
           emptyText="No policy changes for this report"
         />
