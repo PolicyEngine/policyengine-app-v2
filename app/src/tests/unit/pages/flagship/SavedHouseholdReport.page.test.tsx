@@ -1593,11 +1593,41 @@ describe('SavedHouseholdReportPage', () => {
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
-      const table = await screen.findByRole('table', { name: 'Model assumptions' });
-      expect(table).toHaveTextContent('-5%');
+      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
+      expect((await within(dynamics).findAllByText('-5%')).length).toBeGreaterThan(0);
       const policy = screen.getByRole('region', { name: 'Policy' });
-      expect(policy.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        policy.compareDocumentPosition(dynamics) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
       expect(mockFetchDynamic).toHaveBeenCalledWith('us', V2_DYNAMIC_ID);
+    });
+
+    test('given a report whose sides have a dynamic then Model assumptions is drawn in the same card as Policy, with "Default value" in place of "Current law"', async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockWaitForReport.mockResolvedValue(reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
+      await within(dynamics).findAllByText('-5%');
+      const policy = screen.getByRole('region', { name: 'Policy' });
+      const policyHeading = within(policy).getByRole('heading', { level: 2, name: 'Policy' });
+      const dynamicsHeading = within(dynamics).getByRole('heading', {
+        level: 2,
+        name: 'Model assumptions',
+      });
+      expect(dynamics.tagName).toBe(policy.tagName);
+      expect(dynamics.getAttribute('style')).toBe(policy.getAttribute('style'));
+      expect(dynamicsHeading.className).toBe(policyHeading.className);
+      expect(dynamicsHeading.getAttribute('style')).toBe(policyHeading.getAttribute('style'));
+      expect(dynamicsHeading.innerHTML).toBe('Model assumptions');
+      expect(within(dynamics).getByRole('columnheader', { name: 'Default value' })).toBeVisible();
+      expect(
+        within(dynamics).queryByRole('columnheader', { name: 'Current law' })
+      ).not.toBeInTheDocument();
     });
 
     test('given a report with no dynamic then it has no Model assumptions section', async () => {

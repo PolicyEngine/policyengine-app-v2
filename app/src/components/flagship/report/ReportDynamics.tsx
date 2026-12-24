@@ -1,3 +1,4 @@
+import type { ComponentType, ReactNode } from 'react';
 import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
@@ -18,6 +19,8 @@ export default function ReportDynamics({
   baselineDynamicId?: string | null;
   /** Left out for a report that runs no reform, which has no "Reform" column. */
   reformDynamicId?: string | null;
+  /** The card to draw the section in, with its title; without one, the table draws its own. */
+  card?: ComponentType<{ title: string; children: ReactNode }>;
 }) {
   const { catalog } = useV3ModelAssumptions();
   const baseline = useV2ReportDynamic(countryId, baselineDynamicId, year);

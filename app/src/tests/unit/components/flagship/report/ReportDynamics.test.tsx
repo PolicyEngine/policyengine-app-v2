@@ -111,6 +111,58 @@ describe('ReportDynamics', () => {
     expect(headingsOf(table).join(' ')).not.toContain('Reform');
   });
 
+  test('given a card then the values are drawn in that card, which holds the title', async () => {
+    // Given
+    const titledCard = ({ title, children }: { title: string; children: React.ReactNode }) => (
+      <section aria-label={`Card: ${title}`}>{children}</section>
+    );
+    const Wrapper = v3Wrapper();
+
+    // When
+    render(
+      <Wrapper>
+        <ReportDynamics
+          countryId="us"
+          year="2026"
+          baselineDynamicId={V2_DYNAMIC_ID}
+          card={titledCard}
+        />
+      </Wrapper>
+    );
+
+    // Then
+    const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
+    expect((await within(card).findAllByText('-5%')).length).toBeGreaterThan(0);
+    expect(headingsOf(within(card).getByRole('table'))).toContain('Default value');
+    expect(
+      within(card).queryByRole('heading', { name: 'Model assumptions' })
+    ).not.toBeInTheDocument();
+  });
+
+  test('given a card and no dynamic on either side then nothing shows', () => {
+    // Given
+    const titledCard = ({ title, children }: { title: string; children: React.ReactNode }) => (
+      <section aria-label={`Card: ${title}`}>{children}</section>
+    );
+    const Wrapper = v3Wrapper();
+
+    // When
+    const { container } = render(
+      <Wrapper>
+        <ReportDynamics
+          countryId="us"
+          year="2026"
+          baselineDynamicId={null}
+          reformDynamicId={null}
+          card={titledCard}
+        />
+      </Wrapper>
+    );
+
+    // Then
+    expect(within(container).queryByRole('region')).not.toBeInTheDocument();
+  });
+
   test('given no dynamic on either side then nothing shows', () => {
     const { container } = renderDynamics({ baselineDynamicId: null, reformDynamicId: null });
 
