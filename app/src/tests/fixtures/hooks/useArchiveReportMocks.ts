@@ -34,7 +34,7 @@ export const ARCHIVE_TEXT = {
   BRING_BACK_FAILED: 'Could not bring the report back. Try again.',
 } as const;
 
-/** A saved report of the v2 economy report, run from the saved reform, that isn't archived. */
+/** A saved report of an API v2 economy report, run from the saved reform, that isn't archived. */
 export const LISTED_REPORT_RECORD: FlagshipReportRecord = {
   id: ARCHIVE_TEST_IDS.LISTED_REPORT,
   countryId: 'us',
