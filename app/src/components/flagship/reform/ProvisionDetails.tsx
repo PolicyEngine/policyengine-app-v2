@@ -847,7 +847,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
           }}
         >
           <span style={sectionLabel}>Value</span>
-          {/* Wider than a phone's card: there, the ways scroll sideways. */}
+          {/* All four just fit a phone's card; on a narrower one they scroll sideways. */}
           <div className="tw:max-w-full tw:overflow-x-auto">
             <SegmentedControl
               animated
@@ -865,7 +865,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               size="xs"
               // Unstyled buttons default to white here, so the idle options
               // read as chosen too.
-              className="tw:[&>button]:bg-transparent"
+              className="tw:[&>button]:bg-transparent tw:max-sm:gap-0.5 tw:max-sm:[&>button]:px-1.5"
             />
           </div>
         </div>

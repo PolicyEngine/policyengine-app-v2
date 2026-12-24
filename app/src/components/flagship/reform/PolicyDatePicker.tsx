@@ -166,16 +166,15 @@ export default function PolicyDatePicker({
         <button
           type="button"
           aria-label={`${label}: ${formatPolicyDate(value, countryId)}`}
-          // Its height a class, so a row of taller boxes can match it.
+          // Its height a class, so a row of taller boxes can match it; its space inside
+          // too, as a phone's box is only just as wide as a date.
           data-slot="date-picker"
           // Resting colours are classes, as inline ones would override the hover class.
-          className={`tw:h-9 tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 ${open ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
+          className={`tw:h-9 tw:gap-2 tw:px-3 tw:@max-[480px]:gap-1.5 tw:@max-[480px]:px-2 tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 ${open ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: spacing.sm,
             width: '100%',
-            padding: `0 ${spacing.md}`,
             borderWidth: 1,
             borderStyle: 'solid',
             borderRadius: spacing.radius.container,

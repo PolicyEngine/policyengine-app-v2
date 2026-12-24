@@ -257,6 +257,20 @@ const WHOLE_FIRST_PART = 'tw:min-w-0 tw:@max-[480px]:col-span-full';
 const FIRST_PART_BESIDE_BUTTONS = 'tw:min-w-0 tw:@max-[480px]:col-[1/-2]';
 const BUTTONS_CELL =
   'tw:flex tw:items-center tw:justify-end tw:gap-0.5 tw:col-[-2/-1] tw:row-start-1';
+/**
+ * A card whose first row holds what sets its start or dates: on a narrow card
+ * that stands right under its own heading, and the other headings over their
+ * boxes. The table is then one grid, in which the headings and the first row
+ * place their cells themselves.
+ */
+const CONTROL_FIRST = {
+  table:
+    'tw:@max-[480px]:grid tw:@max-[480px]:items-center tw:@max-[480px]:gap-x-2 tw:@max-[480px]:gap-y-1.5 tw:@max-[480px]:[grid-template-columns:var(--rows-narrow)]',
+  part: 'tw:@max-[480px]:contents',
+  heading: 'tw:@max-[480px]:-order-2',
+  control: 'tw:@max-[480px]:-order-1 tw:@max-[480px]:mb-1.5',
+  laterRow: 'tw:@max-[480px]:col-span-full',
+};
 /** A fingertip each on a narrow row, which a phone's is. */
 const ROW_BUTTON =
   'tw:inline-flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:bg-transparent tw:p-xs tw:hover:bg-gray-100 tw:@max-[480px]:size-10';
@@ -282,6 +296,7 @@ function Headings({
   baseline,
   values = true,
   ruled,
+  controlFirst = false,
 }: {
   columns: Columns;
   first: string;
@@ -289,18 +304,24 @@ function Headings({
   /** Off where every row is a checklist's, whose boxes carry their own headings. */
   values?: boolean;
   ruled: boolean;
+  /** The first row's control stands between the first heading and the rest (see CONTROL_FIRST). */
+  controlFirst?: boolean;
 }) {
   return (
     <div
       role="row"
-      className={`${ROW_GRID} tw:items-end`}
+      className={`${ROW_GRID} tw:items-end ${controlFirst ? CONTROL_FIRST.part : ''}`}
       style={{
         ...columnTemplates(columns),
         padding: columns.layout === 'page' ? `${spacing.sm} ${spacing.lg}` : `0 0 ${spacing.xs}`,
         borderBottom: ruled ? `1px solid ${colors.border.light}` : undefined,
       }}
     >
-      <span role="columnheader" className={WHOLE_FIRST_PART} style={headingText}>
+      <span
+        role="columnheader"
+        className={`${WHOLE_FIRST_PART} ${controlFirst ? CONTROL_FIRST.heading : ''}`}
+        style={headingText}
+      >
         {first}
       </span>
       {values && (
@@ -727,6 +748,12 @@ export default function ParameterValueRows({
   const onlyChecklists = everyRow.length > 0 && checklists.length === everyRow.length;
   const headed = !onlyChecklists || layout === 'page';
   const side = layout === 'page' ? spacing.lg : '0px';
+  const [firstRow] = blocks[0]?.rows ?? [];
+  const controlFirst =
+    layout === 'card' &&
+    !blocks[0]?.heading &&
+    Boolean(firstRow?.control) &&
+    !hasChecklist(firstRow);
 
   const rowPadding = (block: ParameterValueBlock, first: boolean): React.CSSProperties => ({
     padding: `${first ? spacing.sm : spacing.xs} ${side} ${spacing.sm} ${
@@ -764,7 +791,18 @@ export default function ParameterValueRows({
   /** The row's grid, which a block's first row also opens and closes from. */
   const gridRow = (
     block: ParameterValueBlock,
-    { first, key, topAligned = false }: { first: boolean; key?: string; topAligned?: boolean },
+    {
+      first,
+      key,
+      topAligned = false,
+      placed = '',
+    }: {
+      first: boolean;
+      key?: string;
+      topAligned?: boolean;
+      /** Its place in a narrow card's one grid (see CONTROL_FIRST). */
+      placed?: string;
+    },
     cells: React.ReactNode
   ) => {
     const toggles = first && Boolean(block.onToggle);
@@ -776,7 +814,7 @@ export default function ParameterValueRows({
         role="row"
         className={`${ROW_GRID} ${topAligned ? 'tw:items-start' : 'tw:items-center'} ${
           toggles ? `tw:cursor-pointer ${block.open ? 'tw:bg-gray-50' : 'tw:hover:bg-gray-50'}` : ''
-        }`}
+        } ${placed}`}
         onClick={toggles ? toggleOnClick(block) : undefined}
         style={{ ...columnTemplates(columns), ...rowPadding(block, first) }}
       >
@@ -878,11 +916,14 @@ export default function ParameterValueRows({
         first,
         key,
         topAligned: Boolean(row.control) || isNameList(row.value) || isNameList(row.baseline),
+        placed: !controlFirst ? '' : row === firstRow ? CONTROL_FIRST.part : CONTROL_FIRST.laterRow,
       },
       <>
         <div
           role="rowheader"
-          className={`tw:font-normal ${buttons ? FIRST_PART_BESIDE_BUTTONS : WHOLE_FIRST_PART}`}
+          className={`tw:font-normal ${buttons ? FIRST_PART_BESIDE_BUTTONS : WHOLE_FIRST_PART} ${
+            controlFirst && row === firstRow ? CONTROL_FIRST.control : ''
+          }`}
         >
           {row.control ?? name}
         </div>
@@ -918,7 +959,12 @@ export default function ParameterValueRows({
           {filtered.emptyText}
         </span>
       ) : (
-        <div role="table" aria-label={label}>
+        <div
+          role="table"
+          aria-label={label}
+          className={controlFirst ? CONTROL_FIRST.table : undefined}
+          style={controlFirst ? columnTemplates(columns) : undefined}
+        >
           {headed && (
             <Headings
               columns={columns}
@@ -926,6 +972,7 @@ export default function ParameterValueRows({
               baseline={baseline}
               values={!onlyChecklists}
               ruled={ruledHeadings}
+              controlFirst={controlFirst}
             />
           )}
           {blocks.map((block, index) => {
@@ -937,6 +984,7 @@ export default function ParameterValueRows({
               <div
                 key={block.key}
                 role="rowgroup"
+                className={controlFirst ? CONTROL_FIRST.part : undefined}
                 aria-label={block.heading?.name ?? (rows.length === 1 ? rows[0].name : undefined)}
                 style={{
                   borderTop:
