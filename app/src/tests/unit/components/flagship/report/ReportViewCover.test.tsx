@@ -69,6 +69,19 @@ describe('ReportView cover', () => {
     expect(lines.map(textBoxOf)).toEqual(lines.map(() => TRIMMED_TO_LETTERS));
   });
 
+  test('given a title and details then the details sit 16px under the title, and 8px apart from each other', () => {
+    // When
+    renderCover({ withDetails: true });
+
+    // Then
+    const title = screen.getByRole('heading', { level: 1, name: 'Bigger CTC' });
+    const titleAndDetails = title.closest('header')?.firstElementChild as HTMLElement;
+    const gapBetweenLines = parseFloat(titleAndDetails.style.gap);
+    const spaceUnderTitle = gapBetweenLines + parseFloat(title.style.marginBottom || '0');
+    expect(spaceUnderTitle).toBe(16);
+    expect(gapBetweenLines).toBe(8);
+  });
+
   test("given no actions then the cover keeps their row, at a small button's height, so it is as tall as a cover with them", () => {
     // Given
     const { unmount } = renderCover({
