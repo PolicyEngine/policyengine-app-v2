@@ -41,7 +41,7 @@ export const DraftListEditorProvider = DraftListEditorContext.Provider;
 export interface DraftListWords {
   /** The table's first column: what a row is. */
   item: string;
-  /** The values before any change: current law, or the model's default assumption. */
+  /** The values before any change: current law, or the model's default value. */
   baseline: string;
   /** The same, beside a changed value ("Baseline: 2,200"). */
   baselineBeside: string;
@@ -51,6 +51,8 @@ export interface DraftListWords {
   changedValue: string;
   /** The details' chart of a value's past and planned values. */
   history: string;
+  /** Said in the table's place when its parameters fail to load. */
+  loadFailed: string;
 }
 
 export const DRAFT_LIST_WORDS: Record<DraftListEditor['noun'], DraftListWords> = {
@@ -61,14 +63,16 @@ export const DRAFT_LIST_WORDS: Record<DraftListEditor['noun'], DraftListWords> =
     reset: 'Reset to current law',
     changedValue: 'Your reform',
     history: 'historic values',
+    loadFailed: 'Could not load the parameters',
   },
   assumption: {
     item: 'Assumption',
-    baseline: 'Default assumption',
-    baselineBeside: 'Default assumption',
-    reset: 'Reset to default assumption',
+    baseline: 'Default value',
+    baselineBeside: 'Default value',
+    reset: 'Reset to default value',
     changedValue: 'Your assumption',
     history: 'assumptions over time',
+    loadFailed: 'Could not load the model assumptions',
   },
 };
 

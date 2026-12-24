@@ -137,13 +137,14 @@ export default function ParametersStatus({
   loader?: ParametersLoader;
 }) {
   const metadata = useFlagshipMetadataStatus();
+  const words = useDraftListWords();
   const awaited = loader ?? metadata;
   const rows = new Set(paths.map(groupKeyFromPath)).size;
 
   if (awaited.status === 'error') {
     return (
       <div style={{ display: 'flex', justifyContent: 'center' }}>
-        <ErrorState title="Could not load the parameters" onRetry={awaited.retry} />
+        <ErrorState title={words.loadFailed} onRetry={awaited.retry} />
       </div>
     );
   }

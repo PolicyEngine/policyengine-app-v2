@@ -1,11 +1,10 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'react-redux';
 import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
 import AssumptionsPanel from '@/components/flagship/reform/AssumptionsPanel';
-import DraftHeader, { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
-import DraftTable from '@/components/flagship/reform/DraftTable';
+import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import HouseholdPanel from '@/components/flagship/reform/HouseholdPanel';
-import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
+import ReformPanel from '@/components/flagship/reform/ReformPanel';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
 import { Title } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
@@ -90,11 +89,8 @@ export default function BuildPage() {
   // Asked for (by the bar or the report page), its search takes the cursor.
   const [assumptionsAsked, setAssumptionsAsked] = useState(takeAssumptionsPanelRequest);
   const [assumptionsShown, setAssumptionsShown] = useState(false);
-  // The reform's parameters and search, which its title's arrow hides.
-  const reformTitleId = useId();
-  const [reformOpen, setReformOpen] = useState(true);
-  // All of these belong to the draft they were set for: a new draft (another
-  // startedAt) starts with its reform open and the assumptions panel closed.
+  // Both belong to the draft they were set for: a new draft (another
+  // startedAt) starts with no panel, unless it holds model assumptions.
   // A draft that only arrives after the first render (read from storage)
   // is the same draft, not a new one. The oldest stored drafts don't say
   // when they were started, and any draft after one is a new one.
@@ -105,7 +101,6 @@ export default function BuildPage() {
     if (panelDraftKey !== undefined) {
       setAssumptionsAsked(false);
       setAssumptionsShown(false);
-      setReformOpen(true);
     }
   }
   const showAssumptions =
@@ -142,8 +137,6 @@ export default function BuildPage() {
         provisionFromSearchEntry(entry, store.getState().metadata.parameters?.[entry.path]?.values),
         'manual'
       );
-      // Shown, if it was hidden while the parameter loaded.
-      setReformOpen(true);
       focusProvision(entry.path);
     };
     const pending = loadParameters(groupMemberPaths(entry.path, catalog.addablePaths));
@@ -175,32 +168,7 @@ export default function BuildPage() {
           <>
             {/* The sections stand well apart, each with its own title. */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}>
-              <section
-                aria-labelledby={reformTitleId}
-                style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
-              >
-                <DraftHeader
-                  draft={current}
-                  titleId={reformTitleId}
-                  open={reformOpen}
-                  onToggle={() => setReformOpen((open) => !open)}
-                />
-                {loader ? (
-                  <ParametersStatus
-                    paths={current.provisions.map((provision) => provision.path)}
-                    loader={loader}
-                  />
-                ) : (
-                  // The next parameter is added under the reform, in its own
-                  // block: a reform takes as many as it needs.
-                  reformOpen && (
-                    <DraftTable
-                      draft={current}
-                      addRow={<AddParameterBar onPick={pick} inTable />}
-                    />
-                  )
-                )}
-              </section>
+              <ReformPanel draft={current} loader={loader} onPick={pick} />
               {showAssumptions && (
                 <AssumptionsPanel
                   draft={current}

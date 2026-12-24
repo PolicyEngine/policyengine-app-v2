@@ -44,7 +44,6 @@ import {
   setDraftBaseline,
   setDraftEditingReform,
   setDraftHousehold,
-  setDraftLabel,
   setDraftPopulation,
   setDraftSavedDynamic,
   setDraftWindowYears,
@@ -72,7 +71,7 @@ import type { AssociationCountryId } from '@/types/v2User';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import { HouseholdValidation } from '@/utils/HouseholdValidation';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
-import { DraftNamedHeader, ReplaceUnsavedQuestion } from './DraftSectionHeader';
+import { ReplaceUnsavedQuestion } from './DraftSection';
 import PopulationPicker, { NEW_HOUSEHOLD_LABEL } from './PopulationPicker';
 
 /** The reform the draft edits is not in this session's store. */
@@ -228,42 +227,6 @@ export function YearsPicker({
         </div>
       </PopoverContent>
     </Popover>
-  );
-}
-
-/**
- * The header of the reform's section: its title, with the arrow that hides
- * and shows its parameters, and its name. The run's settings and what to do
- * with the draft — the year, who the report runs on, discard, save, run —
- * come last, in the bar under the reform (DraftRunBar).
- */
-export default function DraftHeader({
-  draft,
-  titleId,
-  open,
-  onToggle,
-}: {
-  draft: DraftReform;
-  /** The title text's ID, for the section's `aria-labelledby`. */
-  titleId: string;
-  /** Whether the reform's parameters show. */
-  open: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <DraftNamedHeader
-      titleId={titleId}
-      title="Reform"
-      open={open}
-      onToggle={onToggle}
-      name={draft.label}
-      onRename={setDraftLabel}
-      // Unnamed, it reads as the report will be called.
-      prompt={UNTITLED_REFORM}
-      placeholder="Name your reform"
-      inputLabel="Reform name"
-      renameLabel="Rename the reform"
-    />
   );
 }
 

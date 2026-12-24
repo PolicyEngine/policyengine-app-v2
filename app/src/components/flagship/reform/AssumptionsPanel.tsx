@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { IconChevronDown } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { ErrorState } from '@/components/flagship/states';
@@ -11,7 +11,6 @@ import {
   addDraftProvision,
   DraftReform,
   draftYear,
-  provisionAdjusts,
   provisionFromSearchEntry,
   setDraftSavedDynamic,
 } from '@/libs/draftReform';
@@ -25,11 +24,9 @@ import { dynamicValues, findMatchingSavedDynamic } from '@/libs/flagship/dynamic
 import { dynamicsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { ParameterSearchEntry } from '@/libs/parameterSearch';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
-import AddParameterBar from './AddParameterBar';
-import { DraftListEditorProvider, useAssumptionsEditor } from './draftListEditor';
-import { DraftSectionName, DraftSectionTitle, ReplaceUnsavedQuestion } from './DraftSectionHeader';
-import DraftTable from './DraftTable';
-import ParametersStatus from './ParametersStatus';
+import { useAssumptionsEditor } from './draftListEditor';
+import DraftListSection from './DraftListSection';
+import { ReplaceUnsavedQuestion } from './DraftSection';
 
 interface AssumptionsPanelProps {
   draft: DraftReform;
@@ -40,23 +37,15 @@ interface AssumptionsPanelProps {
 const SMALL_TEXT = { fontSize: typography.fontSize.sm, color: colors.text.secondary } as const;
 
 /**
- * The run's model assumptions in Build: under the reform, the reform's
- * own table and search row editing the draft's model assumptions instead
- * of its changes (see DraftListEditor), so a row, its value and its
- * details work as the reform's do. Its header collapses it, names the
- * assumptions and loads saved ones; the run bar's Save saves them with
- * the reform.
+ * The run's model assumptions in Build, under the reform: the reform's
+ * own section (DraftListSection) editing the draft's model assumptions
+ * instead of its changes. "Load saved" in its header puts saved ones in;
+ * the run bar's Save saves them with the reform.
  */
 export default function AssumptionsPanel({ draft, autoFocus = false }: AssumptionsPanelProps) {
   const editor = useAssumptionsEditor();
   const { catalog: modelAssumptions } = useV3ModelAssumptions();
-  const [open, setOpen] = useState(true);
-  const titleId = useId();
-  const dynamics = draft.dynamics ?? [];
   const choice = useSavedAssumptionsChoice(draft);
-  const changed = dynamics.filter((dynamic) =>
-    provisionAdjusts(dynamic, editor.parameters?.[dynamic.path]?.values)
-  ).length;
 
   // An assumption joins the run at current law, its values already in with the category.
   const pick = (entry: ParameterSearchEntry) => {
@@ -70,81 +59,42 @@ export default function AssumptionsPanel({ draft, autoFocus = false }: Assumptio
     focusProvision(entry.path);
   };
 
-  // The placeholders as well as the table speak of assumptions.
-  const body = (
-    <DraftListEditorProvider value={editor}>
-      {editor.catalog.status === 'error' ? (
-        <ErrorState title="Could not load the model assumptions" onRetry={editor.catalog.retry} />
-      ) : editor.catalog.status !== 'ready' ? (
-        <ParametersStatus paths={dynamics.map((dynamic) => dynamic.path)} loader={editor.catalog} />
-      ) : (
-        <DraftTable
-          draft={draft}
-          addRow={<AddParameterBar onPick={pick} inTable autoFocus={autoFocus} />}
-        />
-      )}
-    </DraftListEditorProvider>
-  );
-
   return (
-    <section
-      aria-labelledby={titleId}
-      style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
-    >
-      <header
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: spacing.sm,
-        }}
-      >
-        <DraftSectionTitle
-          id={titleId}
-          title="Model assumptions"
-          open={open}
-          onToggle={() => setOpen((current) => !current)}
-        />
-        <AssumptionsName draft={draft} />
-        {changed > 0 && <span style={SMALL_TEXT}>{changed} changed</span>}
-        <div style={{ marginLeft: 'auto' }}>
-          <SavedAssumptionsPicker choice={choice} />
-        </div>
-      </header>
-
-      {/* Asked open or collapsed: "Load saved" is in the header either way. */}
-      {choice.pendingChoice && (
-        <ReplaceUnsavedQuestion
-          replaceLabel="Replace values"
-          keepLabel="Keep these values"
-          onReplace={() => choice.apply(choice.pendingChoice!)}
-          onKeep={choice.keepValues}
-        >
-          The values set here are not saved. Replace them with{' '}
-          {savedAssumptionsName(choice.pendingChoice)}?
-        </ReplaceUnsavedQuestion>
-      )}
-      {open && body}
-    </section>
-  );
-}
-
-/** The assumptions' name: the one the bar's Save saves them under. */
-function AssumptionsName({ draft }: { draft: DraftReform }) {
-  return (
-    <DraftSectionName
-      name={draft.savedDynamic?.label ?? ''}
-      onRename={(label) =>
-        setDraftSavedDynamic({
-          ...(draft.savedDynamic?.id ? { id: draft.savedDynamic.id } : {}),
-          label,
-        })
+    <DraftListSection
+      draft={draft}
+      title="Model assumptions"
+      naming={{
+        name: draft.savedDynamic?.label ?? '',
+        // The name the bar's Save saves them under.
+        onRename: (label) =>
+          setDraftSavedDynamic({
+            ...(draft.savedDynamic?.id ? { id: draft.savedDynamic.id } : {}),
+            label,
+          }),
+        prompt: UNTITLED_ASSUMPTIONS,
+        placeholder: 'Name your assumptions',
+        inputLabel: 'Assumptions name',
+        renameLabel: 'Rename the assumptions',
+        maxLength: SAVED_DYNAMIC_NAME_MAX_LENGTH,
+      }}
+      editor={editor}
+      loader={editor.catalog.status === 'ready' ? null : editor.catalog}
+      onPick={pick}
+      autoFocusSearch={autoFocus}
+      action={<SavedAssumptionsPicker choice={choice} />}
+      notice={
+        choice.pendingChoice && (
+          <ReplaceUnsavedQuestion
+            replaceLabel="Replace values"
+            keepLabel="Keep these values"
+            onReplace={() => choice.apply(choice.pendingChoice!)}
+            onKeep={choice.keepValues}
+          >
+            The values set here are not saved. Replace them with{' '}
+            {savedAssumptionsName(choice.pendingChoice)}?
+          </ReplaceUnsavedQuestion>
+        )
       }
-      prompt="Name these assumptions"
-      placeholder={UNTITLED_ASSUMPTIONS}
-      inputLabel="Assumptions name"
-      renameLabel="Rename the assumptions"
-      maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
     />
   );
 }

@@ -266,7 +266,7 @@ function AdjustRow({
   const inputParam =
     paramMetadata ?? ({ parameter: provision.path, unit: provision.unit } as ParameterMetadata);
   const name = reportProvisionName(provision);
-  // What the value was before any change: the reform's baseline, or the model's default assumption.
+  // What the value was before any change: the reform's baseline, or the model's default value.
   const baselineBeside =
     DRAFT_LIST_WORDS[noun === 'assumption' ? 'assumption' : 'parameter'].baselineBeside;
   const periods = periodsOf(provision);

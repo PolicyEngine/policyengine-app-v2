@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import CopyHouseholdIntoYearDialog from '@/components/flagship/household/CopyHouseholdIntoYearDialog';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
@@ -19,7 +19,7 @@ import {
 } from '@/libs/flagship/copyHouseholdToYear';
 import { UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
 import type { Household } from '@/models/Household';
-import { DraftNamedHeader } from './DraftSectionHeader';
+import DraftSection from './DraftSection';
 
 const SMALL_TEXT = {
   margin: 0,
@@ -31,9 +31,8 @@ const HOUSEHOLD_NAME_MAX_LENGTH = 60;
 
 /**
  * Build's household section, under the reform while the run is on one
- * household: a header like the reform's, which opens and closes the
- * section and names the household, over the household builder. It starts
- * open for a new household, which is described here, and closed for a
+ * household: the frame the reform's section has (DraftSection), which
+ * names the household, over the household builder. It starts open for a new household, which is described here, and closed for a
  * saved one, which already is. Every change goes to the draft, which the
  * run bar runs as a household report.
  *
@@ -58,7 +57,6 @@ export default function HouseholdPanel({
    */
   choices?: number;
 }) {
-  const titleId = useId();
   // Open or closed as the reader leaves it, until a household is chosen or
   // the draft is another one. A run that saves the household leaves it too.
   const { startedAt, population } = draft;
@@ -74,29 +72,25 @@ export default function HouseholdPanel({
   }
 
   return (
-    <section
-      aria-labelledby={titleId}
-      style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
+    <DraftSection
+      title="Household"
+      open={open}
+      onToggle={() => setOpen((current) => !current)}
+      naming={{
+        name: population.householdName ?? '',
+        onRename: (householdName) =>
+          setDraftPopulation({ ...population, scope: 'household', householdName }),
+        prompt: UNTITLED_HOUSEHOLD,
+        placeholder: 'Name your household',
+        inputLabel: 'Household name',
+        renameLabel: 'Rename the household',
+        maxLength: HOUSEHOLD_NAME_MAX_LENGTH,
+      }}
     >
-      <DraftNamedHeader
-        titleId={titleId}
-        title="Household"
-        open={open}
-        onToggle={() => setOpen((current) => !current)}
-        name={population.householdName ?? ''}
-        onRename={(householdName) =>
-          setDraftPopulation({ ...population, scope: 'household', householdName })
-        }
-        prompt={UNTITLED_HOUSEHOLD}
-        placeholder="Name your household"
-        inputLabel="Household name"
-        renameLabel="Rename the household"
-        maxLength={HOUSEHOLD_NAME_MAX_LENGTH}
-      />
       <V3VariablesGate label="Loading the household builder">
         <HouseholdSection draft={draft} choices={choices} open={open} />
       </V3VariablesGate>
-    </section>
+    </DraftSection>
   );
 }
 

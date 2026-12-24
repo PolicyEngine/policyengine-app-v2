@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ReformNotFoundError } from '@/api/reformStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { V2ApiError } from '@/api/v2UserClient';
-import DraftHeader, { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
+import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
+import ReformPanel from '@/components/flagship/reform/ReformPanel';
 import {
   addDraftProvision,
   clearDraftReform,
@@ -68,7 +69,8 @@ function HeaderHarness() {
   const draft = useDraftReform();
   return draft ? (
     <>
-      <DraftHeader draft={draft} titleId="reform-title" open onToggle={vi.fn()} />
+      {/* Its table, tested on its own, still loads: here only its header matters. */}
+      <ReformPanel draft={draft} loader={{ status: 'loading', retry: vi.fn() }} onPick={vi.fn()} />
       <DraftRunBar draft={draft} />
     </>
   ) : null;
@@ -121,7 +123,7 @@ describe('DraftHeader', () => {
   test('given a draft then its name leads, and the bar under it holds the year, the population and the verbs', () => {
     renderHeader();
 
-    const header = screen.getByRole('banner');
+    const header = screen.getByRole('region', { name: 'Reform' });
     // The name reads as a title until clicked: empty, it reads as the report would be called.
     expect(within(header).getByRole('button', { name: 'Rename the reform' })).toHaveTextContent(
       'Untitled reform'
