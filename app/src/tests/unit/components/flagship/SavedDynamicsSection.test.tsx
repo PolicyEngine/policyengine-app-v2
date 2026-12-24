@@ -197,6 +197,41 @@ describe('SavedDynamicsSection', () => {
     expect(mockUpdate).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, { label: longName });
   });
 
+  test("given a rename that finishes after another dynamic's rename opened then that dialog stays open", async () => {
+    // Given
+    const user = userEvent.setup();
+    let answerRename: () => void = () => {};
+    mockFindMine.mockResolvedValue([
+      savedDynamic(),
+      savedDynamic({ id: OTHER_SAVED_DYNAMIC_ROW_ID, label: 'Long-run elasticities' }),
+    ]);
+    mockUpdate.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerRename = () => resolve(savedDynamic({ label: 'Medium-run elasticities' }));
+        })
+    );
+    renderSection();
+    const { dialog, nameField } = await openRename(
+      user,
+      await entryNamed('Short-run elasticities')
+    );
+    await user.clear(nameField);
+    await user.type(nameField, 'Medium-run elasticities');
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    // Cancel waits for the rename; Escape closes the dialog meanwhile.
+    await user.keyboard('{Escape}');
+
+    // When
+    const other = await openRename(user, await entryNamed('Long-run elasticities'));
+    answerRename();
+
+    // Then
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    expect(other.dialog).toBeInTheDocument();
+    expect(other.nameField).toHaveValue('Long-run elasticities');
+  });
+
   test('given an emptied name in the rename dialog then it cannot be renamed', async () => {
     // Given
     const user = userEvent.setup();

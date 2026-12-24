@@ -1136,6 +1136,44 @@ describe('ReformsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  test("given a rename that finishes after another reform's rename opened then that dialog stays open", async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    let answerRename: () => void = () => {};
+    mockUpdate.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerRename = () => resolve({ ...CHAT_REFORM, label: 'Larger CTC' });
+        })
+    );
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+    await user.click(within(row).getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename reform' });
+    const nameField = within(dialog).getByRole('textbox', { name: 'Reform name' });
+    await user.clear(nameField);
+    await user.type(nameField, 'Larger CTC');
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    // Cancel waits for the rename; Escape closes the dialog meanwhile.
+    await user.keyboard('{Escape}');
+
+    // When
+    const otherRow = screen.getByRole('listitem', { name: 'CTC to $1,000 from 2028' });
+    await user.click(within(otherRow).getByRole('button', { name: 'Rename' }));
+    const otherDialog = await screen.findByRole('dialog', { name: 'Rename reform' });
+    answerRename();
+
+    // Then
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    expect(otherDialog).toBeInTheDocument();
+    expect(within(otherDialog).getByRole('textbox', { name: 'Reform name' })).toHaveValue(
+      'CTC to $1,000 from 2028'
+    );
+  });
+
   test('given Delete on a saved reform in the library then, once confirmed, the reform is deleted', async () => {
     // Given
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
