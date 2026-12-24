@@ -1,6 +1,7 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportDynamics from '@/components/flagship/report/ReportDynamics';
+import { typography } from '@/designTokens';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
@@ -132,6 +133,22 @@ describe('ReportDynamics', () => {
     const table = await screen.findByRole('table', { name: 'Model assumptions' });
     expect(headingsOf(table)).toEqual(['Change', 'Default value', 'Reform']);
     expect(table).toHaveTextContent('-5%');
+  });
+
+  test('given a custom baseline with no dynamic then its Baseline column shows the default values plain, and Reform its own teal', async () => {
+    renderDynamics({
+      baselineDynamicId: null,
+      reformDynamicId: V2_DYNAMIC_ID,
+      customBaseline: true,
+    });
+
+    const table = await screen.findByRole('table', { name: 'Model assumptions' });
+    expect(headingsOf(table)).toEqual(['Change', 'Default value', 'Baseline', 'Reform']);
+    const [, , baselineCell, reformCell] = within(table).getAllByRole('row')[1].children;
+    expect(baselineCell).toHaveTextContent('0%');
+    expect(baselineCell).not.toHaveStyle({ fontWeight: typography.fontWeight.semibold });
+    expect(reformCell).toHaveTextContent('-5%');
+    expect(reformCell).toHaveStyle({ fontWeight: typography.fontWeight.semibold });
   });
 
   test('given a report that runs no reform then there is no reform column', async () => {
