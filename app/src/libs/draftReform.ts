@@ -403,7 +403,11 @@ export function clearDraftReform(): void {
   writeDraft(null);
 }
 
-/** Clears the draft that began at `startedAt`, once it is saved or run. One started since stays. */
+/**
+ * Clears the open draft if it is the one that began at `startedAt`, once
+ * that one is saved or run. One started since stays, and so does one set
+ * aside for another country.
+ */
 export function clearDraftStartedAt(startedAt: DraftReform['startedAt']): void {
   if (getSnapshot()?.startedAt === startedAt) {
     clearDraftReform();
