@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { colors, spacing, typography } from '@/designTokens';
 import type { Household } from '@/models/Household';
 import type { HouseholdScalar } from '@/models/household/appTypes';
+import { displayValue } from '@/utils/parameterValues';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 /** One input of a saved household: what it is, whose it is, and its value in the household's year. */
@@ -14,34 +15,23 @@ export interface HouseholdInputRow {
   value: string;
 }
 
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  'currency-USD': '$',
-  'currency-GBP': '£',
-  'currency-EUR': '€',
-};
-
-/** A person as the household builder names them, capitalized: "you" is "You". */
 /** Text that starts with a capital: "your partner" as "Your partner", "age" as "Age". */
 function startWithCapital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** An input's value as a reader reads it: "$50,000", "30", "Yes", "California". */
-export function householdInputValue(value: HouseholdScalar, variable?: VariableInfo): string {
-  if (typeof value === 'boolean') {
-    return value ? 'Yes' : 'No';
-  }
-  if (typeof value === 'number') {
-    const symbol = variable?.unit ? CURRENCY_SYMBOLS[variable.unit] : undefined;
-    if (variable?.unit === '/1') {
-      return `${(value * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
-    }
-    const amount = Math.abs(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
-    const sign = value < 0 ? '−' : '';
-    return symbol ? `${sign}${symbol}${amount}` : `${sign}${amount}`;
-  }
+/**
+ * An input's value as a reader reads it: a choice as its option's label
+ * ("California"), and anything else as the app writes every value, in
+ * Build and on a saved reform's page ("$50,000", "30", "12.5%", "True").
+ */
+export function householdInputValue(
+  value: HouseholdScalar,
+  variable?: VariableInfo,
+  countryId?: string
+): string {
   const option = variable?.possibleValues?.find((possible) => possible.value === value);
-  return option?.label ?? String(value);
+  return option?.label ?? displayValue(value, variable?.unit ?? null, countryId);
 }
 
 /**
@@ -67,7 +57,7 @@ export function householdInputRows(
             // The model names most inputs in lower case; a reform's changes start with a capital.
             label: startWithCapital(variables?.[name]?.label || name),
             whose,
-            value: householdInputValue(value, variables?.[name]),
+            value: householdInputValue(value, variables?.[name], household.countryId),
           },
         ];
   const people = household
