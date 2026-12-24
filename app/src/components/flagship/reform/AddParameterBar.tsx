@@ -7,10 +7,8 @@ import V3PolicyBrowser from '@/components/flagship/policyBrowser/V3PolicyBrowser
 import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { draftListOf, useDraftReform } from '@/libs/draftReform';
-import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getStateLabels } from '@/libs/metadataUtils';
 import { ParameterSearchEntry, properNodeLabel } from '@/libs/parameterSearch';
 import { trackParameterSearchSelected } from '@/utils/analytics';
@@ -28,10 +26,6 @@ const ANOTHER_PLACEHOLDERS: Record<string, string> = {
   uk: 'Add another parameter — search by name, e.g. child benefit',
 };
 
-/** A phone's bar has no room for the example, so it only asks. */
-const PHONE_PLACEHOLDER = 'Add a parameter';
-const PHONE_ANOTHER_PLACEHOLDER = 'Add another parameter';
-
 /** The model assumptions panel's bar: what a run assumes, not what a reform changes. */
 const ASSUMPTION_PLACEHOLDERS: Record<string, string> = {
   us: 'Add a model assumption — search by name, e.g. income elasticity',
@@ -41,8 +35,6 @@ const ANOTHER_ASSUMPTION_PLACEHOLDERS: Record<string, string> = {
   us: 'Add another model assumption — search by name, e.g. substitution elasticity',
   uk: 'Add another model assumption — search by name, e.g. substitution elasticity',
 };
-const PHONE_ASSUMPTION_PLACEHOLDER = 'Add a model assumption';
-const PHONE_ANOTHER_ASSUMPTION_PLACEHOLDER = 'Add another model assumption';
 
 /** No parameters to load values for: one array, so the loader sees no change. */
 const NO_PATHS: readonly string[] = [];
@@ -104,20 +96,17 @@ export default function AddParameterBar({
     draft?.countryId === countryId ? draftListOf(draft, editor.list).map((p) => p.path) : []
   );
 
-  const phone = useMediaQuery(PHONE_QUERY);
   // The assumptions panel's table can be empty: its bar asks for another once it has one.
   const another = assumptions ? inTable && draftPaths.size > 0 : inTable;
-  const placeholder = assumptions
-    ? phone
+  const placeholder = (
+    assumptions
       ? another
-        ? PHONE_ANOTHER_ASSUMPTION_PLACEHOLDER
-        : PHONE_ASSUMPTION_PLACEHOLDER
-      : (another ? ANOTHER_ASSUMPTION_PLACEHOLDERS : ASSUMPTION_PLACEHOLDERS)[countryId]
-    : phone
-      ? inTable
-        ? PHONE_ANOTHER_PLACEHOLDER
-        : PHONE_PLACEHOLDER
-      : (inTable ? ANOTHER_PLACEHOLDERS : SEARCH_PLACEHOLDERS)[countryId];
+        ? ANOTHER_ASSUMPTION_PLACEHOLDERS
+        : ASSUMPTION_PLACEHOLDERS
+      : another
+        ? ANOTHER_PLACEHOLDERS
+        : SEARCH_PLACEHOLDERS
+  )[countryId];
   const treeName = assumptions ? 'the model assumptions tree' : 'the policy tree';
 
   const containerRef = useRef<HTMLDivElement>(null);

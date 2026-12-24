@@ -57,6 +57,8 @@ describe('AddParameterBar placeholder', () => {
       'placeholder',
       'Add a parameter — search by name, e.g. child tax credit'
     );
+    // Where they don't fit, they end with "…".
+    expect(search()).toHaveClass('tw:text-ellipsis');
   });
 
   test('given a phone and the bar at the foot of the reform then it asks for another with the same words', () => {

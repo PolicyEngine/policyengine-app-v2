@@ -1,24 +1,8 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import {
-  IconChartBar,
-  IconChevronDown,
-  IconChevronRight,
-  IconPencil,
-  IconPlus,
-} from '@tabler/icons-react';
+import { IconChartBar, IconChevronDown, IconChevronRight, IconPencil } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
-import {
-  Button,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Stack,
-  Text,
-} from '@/components/ui';
+import { Button, Input, Stack, Text } from '@/components/ui';
 import { CURRENT_YEAR } from '@/constants';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
@@ -58,11 +42,10 @@ import {
   useAdjustRows,
   type AdjustRowsState,
 } from './AdjustRows';
+import AddAssumptionsButton from './reform/AddAssumptionsButton';
+import { WINDOW_YEARS, YearsPicker } from './reform/DraftHeader';
 import PopulationPicker from './reform/PopulationPicker';
 import SidePanel from './SidePanel';
-
-/** Years a recompute can score: the report's year alone, or a common scoring window. */
-const WINDOW_CHOICES = [1, 3, 5, 10];
 
 /** The panel's width open: Build's columns fit in one row each (SidePanel's own is 340px). */
 const ADJUST_PANEL_WIDTH = 520;
@@ -127,11 +110,6 @@ const NO_PROVISIONS: RunReportProvision[] = [];
  * link's provisions can arrive after the results, and the values and
  * name it edits must be theirs, not those of the empty reform before.
  */
-/** "2026 only", or "2026–2035 · 10 years". */
-function yearsText(start: number, size: number): string {
-  return size > 1 ? `${start}–${start + size - 1} · ${size} years` : `${start} only`;
-}
-
 export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
   // On the API v2 routes a report run before dynamics had their own control
   // can set dynamic parameters in its reform: they move into the panel's
@@ -243,7 +221,7 @@ function AdjustPanel({
   const [chosenWindow, setChosenWindow] = useState(budgetWindow?.windowSize ?? 1);
   const windowYears = windowSizeWithin(chosenWindow, windowStart, lastSupportedYear);
   const windowChoices = windowSizeChoices(
-    [...WINDOW_CHOICES, reportWindow],
+    [...WINDOW_YEARS, reportWindow],
     windowStart,
     lastSupportedYear
   );
@@ -451,30 +429,12 @@ function AdjustPanel({
           regions={regions}
           countryId={countryId}
         />
-        <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-            Years
-          </span>
-          <Select
-            value={String(windowYears)}
-            onValueChange={(next) => setChosenWindow(Number(next))}
-          >
-            <SelectTrigger
-              aria-label="Years"
-              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:data-[size=default]:h-11"
-              style={{ fontFamily: typography.fontFamily.primary }}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="start">
-              {windowChoices.map((size) => (
-                <SelectItem key={size} value={String(size)} className="tw:cursor-pointer">
-                  {yearsText(windowStart, size)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
+        <YearsPicker
+          year={windowStart}
+          windowYears={windowYears}
+          windowOptions={windowChoices}
+          onWindowChange={setChosenWindow}
+        />
       </div>
       {/* The fields end at a border inset as far as they are from the panel's sides. */}
       <div
@@ -505,17 +465,11 @@ function AdjustPanel({
           }}
         >
           {/* Secondary: Recompute, below, is the panel's main action. */}
-          <Button
-            type="button"
-            variant="secondary"
+          <AddAssumptionsButton
             onClick={addAssumptionsInBuild}
             disabled={buildUnavailable || busy}
-            // As tall as the panel's boxes, the panel's width.
-            className="tw:h-11 tw:w-full"
-          >
-            Add model assumptions
-            <IconPlus size={16} aria-hidden />
-          </Button>
+            fillsRow
+          />
         </div>
       )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
