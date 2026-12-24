@@ -31,9 +31,11 @@ import {
   PICKED_FAMILY,
 } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
 
+/** The model's variables: loaded unless a test says otherwise. */
+const mockVariables = vi.hoisted(() => ({ status: 'ready' as 'ready' | 'loading' }));
 vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
-  useV3Variables: () => ({ status: 'ready', message: null, retry: vi.fn() }),
+  useV3Variables: () => ({ status: mockVariables.status, message: null, retry: vi.fn() }),
 }));
 
 /** The builder, tested on its own: a stand-in says which year it edits at, and sets earnings. */
@@ -64,6 +66,7 @@ function renderPanel() {
 
 describe('HouseholdPanel', () => {
   beforeEach(() => {
+    mockVariables.status = 'ready';
     localStorage.clear();
     clearDraftReform();
     setDraftHousehold('us', {
@@ -140,6 +143,24 @@ describe('HouseholdPanel', () => {
     expect(screen.getByRole('button', { name: 'Rename the household' })).toHaveTextContent(
       'Renters'
     );
+  });
+
+  test('given the variables are still loading then the household can already be named', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockVariables.status = 'loading';
+    setDraftHousehold('us', { household: NEW_DRAFT_HOUSEHOLD.toJSON(), name: '' });
+    renderPanel();
+    expect(
+      screen.getByRole('status', { name: 'Loading the household builder' })
+    ).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Rename the household' }));
+    await user.type(screen.getByRole('textbox', { name: 'Household name' }), 'Renters{Enter}');
+
+    // Then
+    expect(getDraftReform()?.population.householdName).toBe('Renters');
   });
 
   test('given a value set in the builder then the draft holds it, marked as not saved', async () => {
@@ -253,6 +274,38 @@ describe('HouseholdPanel', () => {
     expect(getDraftReform()?.population.savedHouseholdId).toBe(SAVED_FAMILY.id);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ask again' })).toBeInTheDocument();
+  });
+
+  test('given the copy is cancelled and another tab chooses another household then the section asks about that one', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftYear(Number(LATER_REPORT_YEAR));
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    // When: the draft changes with no choice made in this page.
+    act(() => setDraftHousehold('us', PICKED_FAMILY));
+
+    // Then
+    expect(
+      await screen.findByRole('dialog', { name: COPY_DIALOG_TEXT.TITLE(LATER_REPORT_YEAR) })
+    ).toBeInTheDocument();
+  });
+
+  test('given the copy is cancelled and the household changed then a run saving it does not ask again', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftYear(Number(LATER_REPORT_YEAR));
+    renderPanel();
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Set earnings' }));
+
+    // When
+    act(() => setDraftSavedHousehold(SAVED_FAMILY.id, getDraftReform()!));
+
+    // Then
+    expect(getDraftReform()?.population.savedHouseholdId).toBe(SAVED_FAMILY.id);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   test("given a household whose inputs are in the report's year but whose default year is not then the section asks too", async () => {

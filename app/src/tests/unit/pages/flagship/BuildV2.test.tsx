@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   addDraftProvision,
@@ -206,6 +206,94 @@ describe('BuildPage with v3 on the v2 routes', () => {
     releasePick();
     await waitFor(() => expect(getDraftReform()?.provisions).toHaveLength(1));
     expect(screen.queryByRole('status', { name: 'Loading the parameter' })).not.toBeInTheDocument();
+  });
+
+  test('given the reform is hidden while a picked parameter loads then it shows again once the parameter joins it', async () => {
+    // Given: only the picked parameter's values wait to be released.
+    const user = userEvent.setup();
+    let releasePick: () => void = () => {};
+    const pickAnswered = new Promise<void>((resolve) => {
+      releasePick = resolve;
+    });
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: async (url) => {
+        const names = url.searchParams.getAll('name');
+        if (names.some((name) => name.startsWith('gov.irs.credits.ctc'))) {
+          await pickAnswered;
+        }
+        return jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(names),
+        });
+      },
+    });
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    renderPage();
+    await user.type(
+      await screen.findByRole('combobox', { name: 'Search parameters' }),
+      'phase-out threshold'
+    );
+    await user.click((await screen.findAllByRole('option'))[0]);
+    await screen.findByRole('status', { name: 'Loading the parameter' });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+    expect(screen.queryByRole('combobox', { name: 'Search parameters' })).not.toBeInTheDocument();
+    releasePick();
+
+    // Then
+    await waitFor(() => expect(getDraftReform()?.provisions).toHaveLength(2));
+    expect(screen.getByRole('combobox', { name: 'Search parameters' })).toBeInTheDocument();
+  });
+
+  test("given the draft's parameters still loading then hiding the reform keeps saying so", async () => {
+    // Given
+    const user = userEvent.setup();
+    stubPublicApiFetch({
+      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
+      [PARAMETERS_PATH]: () => new Promise<Response>(() => {}),
+    });
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    renderPage();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Expand reform' })).toBeInTheDocument();
+    expect(screen.getAllByRole('status', { name: 'Loading parameters' })).toHaveLength(1);
+  });
+
+  test('given a hidden reform with no start time is discarded then the next reform shows', async () => {
+    // Given: a draft stored before drafts kept when they were started.
+    const user = userEvent.setup();
+    stubCatalog();
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    const { startedAt: _startedAt, ...olderDraft } = getDraftReform()!;
+    localStorage.setItem('pe-draft-reform', JSON.stringify(olderDraft));
+    renderPage();
+    await screen.findByRole('combobox', { name: 'Search parameters' });
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    await screen.findByRole('heading', { name: 'Build a reform' });
+    act(() => {
+      startDraftReform('us', 'manual');
+      addDraftProvision('us', SINGLE_DEDUCTION);
+    });
+
+    // Then
+    expect(await screen.findByRole('button', { name: 'Collapse reform' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Search parameters' })).toBeInTheDocument();
   });
 
   test('given a pick failed then picking again clears the failure while the parameter loads', async () => {
