@@ -504,7 +504,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     // Then
     expect(
       await screen.findByText(
-        'These are all the default assumptions, so there is nothing to save under this name.'
+        'These are all the default values, so there is nothing to save under this name.'
       )
     ).toBeInTheDocument();
     expect(mockCreateDynamic).not.toHaveBeenCalled();
