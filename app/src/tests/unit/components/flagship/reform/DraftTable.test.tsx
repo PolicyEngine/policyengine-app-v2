@@ -68,12 +68,7 @@ function TableHarness() {
 
 const provision = (path: string) => getDraftReform()!.provisions.find((p) => p.path === path);
 /** A value's number box, by its accessible name. */
-const cell = (label: string) => {
-  const named = screen.getByLabelText(label);
-  return (
-    named instanceof HTMLInputElement ? named : within(named).getByRole('spinbutton')
-  ) as HTMLInputElement;
-};
+const cell = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 /** The opened row's editor. */
 const valueEditor = () => within(screen.getByRole('region', { name: 'New value' }));
 const textsOf = (elements: HTMLElement[]) => elements.map((element) => element.textContent);
@@ -1012,14 +1007,55 @@ describe('DraftTable', () => {
       fireEvent.change(cell('Child tax credit base amount, 2026'), { target: { value: '3000' } });
 
       // CPI-U goes 100 → 103 from 2026 to 2027, the model's last year here.
-      expect(screen.getByLabelText('Child tax credit base amount, 2027')).toHaveTextContent(
-        '$3,090'
-      );
+      const laterYear = screen.getByLabelText('Child tax credit base amount, 2027');
+      expect(laterYear).toHaveTextContent('$3,090');
+      // It reads as the row under the box: its year, current law then and the value, as text.
+      expect(textsOf(within(tableRow(laterYear)).getAllByRole('cell'))).toEqual([
+        '$2,200',
+        '$3,090',
+      ]);
+      expect(within(tableRow(laterYear)).getByRole('rowheader')).toHaveTextContent('2027+');
+      expect(textsOf(valueEditor().getAllByRole('columnheader'))).toEqual([
+        'Applies from',
+        'Current law',
+        'New value',
+      ]);
       // The formula reads in the pop-up, beside the start's button.
       await user.click(screen.getByRole('button', { name: 'Edit indexing' }));
       expect(
         screen.getByText('From 2027: $3,000 × CPI-U that year ÷ CPI-U in 2026.')
       ).toBeInTheDocument();
+    });
+
+    test('then an indexed breakdown shows the year chosen above its rows, with boxes in its start year only', async () => {
+      // Given
+      const user = userEvent.setup();
+      render(<TableHarness />);
+      await user.click(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
+      await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+      fireEvent.change(cell('Single, 2026'), { target: { value: '20000' } });
+      const table = valueEditor().getByRole('table', { name: 'Standard deduction amount' });
+      const years = within(screen.getByRole('group', { name: 'Years shown' }));
+      expect(textsOf(years.getAllByRole('tab'))).toEqual(['2026', '2027+']);
+      expect(table).not.toContainElement(screen.getByRole('button', { name: 'Edit indexing' }));
+      expect(within(table).getAllByRole('spinbutton')).toHaveLength(3);
+
+      // When
+      await user.click(years.getByRole('tab', { name: '2027+' }));
+
+      // Then
+      expect(valueEditor().queryByRole('spinbutton')).not.toBeInTheDocument();
+      const single = screen.getByLabelText('Single, 2027');
+      expect(single).toHaveTextContent('$20,600');
+      expect(within(tableRow(single)).getByText('2026 onward · CPI-U')).toBeInTheDocument();
+      // No year is added here: the model's last one ends them.
+      expect(screen.queryByRole('button', { name: /^Add \d+ years$/ })).not.toBeInTheDocument();
+
+      // When: another tab, whose first year shows again
+      await user.click(screen.getByRole('tab', { name: 'By year' }));
+
+      // Then
+      expect(cell('Single, 2026')).toBeInTheDocument();
     });
 
     test('then the pop-up shows the start and base years', async () => {
