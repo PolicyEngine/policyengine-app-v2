@@ -21,15 +21,19 @@ function startWithCapital(text: string): string {
 }
 
 /**
- * An input's value as a reader reads it: a choice as its option's label
- * ("California"), and anything else as the app writes every value, in
- * Build and on a saved reform's page ("$50,000", "30", "12.5%", "True").
+ * An input's value as a reader reads it: a yes/no input as "Yes" or "No"
+ * (Anthony, 2026-12-25), a choice as its option's label ("California"),
+ * and anything else as the app writes every value, as on a saved
+ * reform's page ("$50,000", "30", "12.5%").
  */
 export function householdInputValue(
   value: HouseholdScalar,
   variable?: VariableInfo,
   countryId?: string
 ): string {
+  if (typeof value === 'boolean') {
+    return value ? 'Yes' : 'No';
+  }
   const option = variable?.possibleValues?.find((possible) => possible.value === value);
   return option?.label ?? displayValue(value, variable?.unit ?? null, countryId);
 }
