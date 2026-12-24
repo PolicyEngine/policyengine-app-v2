@@ -235,6 +235,22 @@ describe('SavedHouseholdsPage', () => {
     ).toHaveAccessibleDescription(`Delete “${FAMILY_LABEL}”?`);
   });
 
+  test('given the households page then its heading has no sentence under it', async () => {
+    // Given
+    signedInWith([userHouseholdItem()]);
+
+    // When
+    renderPage();
+
+    // Then — the list follows the heading, as Reforms' tabs follow its heading
+    const heading = screen.getByRole('heading', { level: 1, name: 'Your households' });
+    const firstRow = await screen.findByRole('listitem', { name: FAMILY_LABEL });
+    expect(heading.nextElementSibling).toContainElement(firstRow);
+    expect(
+      screen.queryByText(/Choose one when you run a household report/)
+    ).not.toBeInTheDocument();
+  });
+
   test("given a household pressed in the list then its own page's address opens, and Build is not opened", async () => {
     // Given
     const user = userEvent.setup();
