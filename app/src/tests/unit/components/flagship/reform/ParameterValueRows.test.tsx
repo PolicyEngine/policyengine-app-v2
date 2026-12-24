@@ -254,6 +254,38 @@ describe('ParameterValueRows', () => {
       );
     });
 
+    test.each(['page', 'card'] as const)(
+      'given a date in a %s then New value keeps room for a whole date on a phone, on a tablet and in the panel',
+      (layout) => {
+        // When
+        render(
+          <ParameterValueRows
+            label="Values"
+            firstHeading="Parameter"
+            layout={layout}
+            blocks={[
+              {
+                key: VALUE_PATH,
+                rows: [
+                  moneyRow({
+                    param: parameterWithUnit(VALUE_PATH, 'date'),
+                    baseline: 19541006,
+                    value: 19541106,
+                    effective: '2026 onward',
+                  }),
+                ],
+              },
+            ]}
+          />
+        );
+
+        // Then
+        const { style } = rowOf(screen.getByRole('rowheader', { name: 'Maximum credit' }));
+        expect(style.getPropertyValue('--rows-narrow')).toContain('minmax(136px');
+        expect(style.getPropertyValue('--rows-medium')).toContain('140px 150px');
+      }
+    );
+
     test('given any width then every heading and cell shows: the rows only arrange them anew', () => {
       // When
       const { container } = render(
