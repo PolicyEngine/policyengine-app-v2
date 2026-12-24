@@ -304,6 +304,29 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
     expect(screen.queryByRole('tab', { name: 'Validation' })).not.toBeInTheDocument();
   });
 
+  test('given its owner opens their archived report whose run failed then the notice shows with the run’s error', async () => {
+    // Given: the reader's own archived row, whose current run failed
+    stubOwnSavedReport({
+      archived: true,
+      report: v2EconomyReport({
+        status: 'failed',
+        result: null,
+        run: v2EconomyRun({
+          status: 'failed',
+          error_message: 'The policy changes an unknown parameter',
+        }),
+      }),
+    });
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(await screen.findByText(/The policy changes an unknown parameter/)).toBeInTheDocument();
+    expect(screen.getByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bring back' })).toBeInTheDocument();
+  });
+
   test("given a reader opens someone else's archived report then it says its owner archived it, with no button", async () => {
     // Given: another user's archived row, with results
     stubPublicApiFetch({
