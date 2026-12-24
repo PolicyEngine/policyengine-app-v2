@@ -88,6 +88,19 @@ describe('SavedDynamicsSection', () => {
     expect(mockFindMine).toHaveBeenCalledWith('us');
   });
 
+  test('given saved dynamics then nothing sends the reader to Build to choose one, which it no longer offers', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+
+    // When
+    renderSection();
+
+    // Then: the list follows its heading, with no text between them.
+    const heading = await screen.findByRole('heading', { name: 'Dynamics' });
+    expect(screen.getByRole('region', { name: 'Dynamics' })).not.toHaveTextContent(/Build/);
+    expect(heading.nextElementSibling?.tagName).toBe('UL');
+  });
+
   test('given a saved dynamic whose values could not be read then it says so', async () => {
     // Given
     mockFindMine.mockResolvedValue([savedDynamic({ parameters: [], parametersUnavailable: true })]);
