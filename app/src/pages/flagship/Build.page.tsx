@@ -96,8 +96,9 @@ export default function BuildPage() {
   // All of these belong to the draft they were set for: a new draft (another
   // startedAt) starts with its reform open and the assumptions panel closed.
   // A draft that only arrives after the first render (read from storage)
-  // is the same draft, not a new one.
-  const draftKey = current?.startedAt;
+  // is the same draft, not a new one. The oldest stored drafts don't say
+  // when they were started, and any draft after one is a new one.
+  const draftKey = current ? (current.startedAt ?? 'not recorded') : undefined;
   const [panelDraftKey, setPanelDraftKey] = useState(draftKey);
   if (draftKey !== undefined && draftKey !== panelDraftKey) {
     setPanelDraftKey(draftKey);
@@ -106,10 +107,6 @@ export default function BuildPage() {
       setAssumptionsShown(false);
       setReformOpen(true);
     }
-  }
-  // Nor does a reform started after a discarded one start hidden.
-  if (!current && !reformOpen) {
-    setReformOpen(true);
   }
   const showAssumptions =
     V3_API_ROUTES === 'v2' &&
