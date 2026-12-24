@@ -53,12 +53,11 @@ import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
 import {
-  adjustListEndsInRow,
   AdjustRowList,
+  AdjustRowsSkeleton,
   useAdjustRows,
   type AdjustRowsState,
 } from './AdjustRows';
-import ProvisionSkeleton from './ProvisionSkeleton';
 import PopulationPicker from './reform/PopulationPicker';
 import SidePanel from './SidePanel';
 
@@ -484,15 +483,9 @@ function AdjustPanel({
       />
       {/* The reform's changes, a subsection of Modify reform under its fields.
           Build's column headings head them, so its title only names the section. */}
-      <AdjustSubsection
-        title="Adjust parameters"
-        titleHidden
-        borderBelow={loading || !adjustListEndsInRow(provisionRows)}
-      >
+      <AdjustSubsection title="Adjust parameters" titleHidden borderBelow>
         {loading ? (
-          <div style={{ padding: `0 ${spacing.lg}` }}>
-            <ProvisionSkeleton count={active.length} />
-          </div>
+          <AdjustRowsSkeleton noun="provision" rows={active.length} />
         ) : (
           <AdjustRowList
             rows={provisionRows}
@@ -500,7 +493,6 @@ function AdjustPanel({
             noun="provision"
             allRemoved="All provisions removed — restore some to recompute."
             runYear={runYear}
-            columns
           />
         )}
       </AdjustSubsection>
@@ -620,9 +612,7 @@ function AdjustPanel({
  * reform, "Adjust assumptions" in Model assumptions. Nothing closes it. Its
  * heading is a small uppercase label, as SidePanel draws a kicker, so it
  * reads as part of the panel or section above it rather than as a header of
- * its own. A row draws its own bottom border, so the subsection draws one
- * only when asked: when it doesn't end in a row (while loading, or ending in
- * the restore button or the "All … removed" text).
+ * its own.
  */
 function AdjustSubsection({
   title,
@@ -695,13 +685,8 @@ function AssumptionsSection({
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
-  // Open and ending in a row, the section leaves the border under it to that row.
-  const endsInRow = open && !loading && adjustListEndsInRow(rows);
   return (
-    <section
-      aria-labelledby={titleId}
-      style={{ borderBottom: endsInRow ? undefined : `1px solid ${colors.border.light}` }}
-    >
+    <section aria-labelledby={titleId} style={{ borderBottom: `1px solid ${colors.border.light}` }}>
       <div
         style={{
           display: 'flex',
@@ -765,12 +750,10 @@ function AssumptionsSection({
               onChange={(event) => onNameChange(event.target.value)}
             />
           </label>
-          {/* The last row or the section around it draws the border under it. */}
+          {/* The section around it draws the border under it. */}
           <AdjustSubsection title="Adjust assumptions" borderAbove>
             {loading ? (
-              <div style={{ padding: `0 ${spacing.lg}` }}>
-                <ProvisionSkeleton count={rows.active.length} />
-              </div>
+              <AdjustRowsSkeleton noun="assumption" rows={rows.active.length} />
             ) : (
               <AdjustRowList
                 rows={rows}

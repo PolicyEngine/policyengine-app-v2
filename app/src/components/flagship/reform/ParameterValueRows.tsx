@@ -39,6 +39,8 @@ export interface ParameterValueRow {
   value: unknown;
   /** Current law, or the model's default value, on the row's date. */
   baseline: unknown;
+  /** Whether an input can set it; by default, whether one can set what current law is. */
+  editable?: boolean;
   /** Whether the value is a change; by default, whether it differs from `baseline`. */
   changed?: boolean;
   /** When the change applies, for a row whose name doesn't say it. */
@@ -390,7 +392,7 @@ function InputBox({
 
 /** A row's new value: its input, or what stands in for one. */
 function NewValue({ row, onFocus }: { row: ParameterValueRow; onFocus?: (path: string) => void }) {
-  const { param, value, baseline, readOnly, summary } = row;
+  const { param, value, baseline, editable, readOnly, summary } = row;
   if (summary) {
     return summary;
   }
@@ -409,7 +411,7 @@ function NewValue({ row, onFocus }: { row: ParameterValueRow; onFocus?: (path: s
       />
     );
   }
-  if (!param || !isEditableCurrentLaw(baseline)) {
+  if (!param || !(editable ?? isEditableCurrentLaw(baseline))) {
     // Numbers, switches, dates and lists of names are what an input sets;
     // any other value came from an older saved reform.
     return (

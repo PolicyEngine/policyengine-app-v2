@@ -61,29 +61,6 @@ const truncate: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
-/** When a change takes effect, as a small pill: Build's Effective column, and the Adjust panel's. */
-export function Chip({ children, title }: { children: React.ReactNode; title?: string }) {
-  return (
-    <span
-      title={title}
-      style={{
-        ...truncate,
-        display: 'inline-block',
-        maxWidth: '100%',
-        verticalAlign: 'middle',
-        padding: `1px ${spacing.sm}`,
-        borderRadius: 999,
-        background: colors.primary[50],
-        fontSize: typography.fontSize.xs,
-        color: colors.primary[700],
-        whiteSpace: 'nowrap',
-      }}
-    >
-      {children}
-    </span>
-  );
-}
-
 /** A provision's change in brief: its new value and when it applies — and how it grows. */
 const summarize = (
   provision: DraftProvision,
