@@ -69,6 +69,8 @@ function TableHarness() {
 const provision = (path: string) => getDraftReform()!.provisions.find((p) => p.path === path);
 const cell = (label: string) =>
   within(screen.getByLabelText(label)).getByRole('spinbutton') as HTMLInputElement;
+/** The table's row that holds an element. */
+const tableRow = (element: HTMLElement) => element.closest('[role="row"]') as HTMLElement;
 const rowValue = (path: string) =>
   document.querySelector(`[data-path="${path}"] input`) as HTMLInputElement;
 
@@ -118,8 +120,8 @@ describe('DraftTable', () => {
     render(<TableHarness />);
 
     expect(rowValue(EXEMPTION_PATH).value).toBe('5100');
-    expect(screen.getByTitle('$5,100')).toHaveTextContent('$5,100');
-    expect(screen.queryByTitle('$5,000')).not.toBeInTheDocument();
+    expect(within(tableRow(rowValue(EXEMPTION_PATH))).getByText('$5,100')).toBeInTheDocument();
+    expect(screen.queryByText('$5,000')).not.toBeInTheDocument();
 
     // Raising it by $200 raises it against 2027 current law.
     fireEvent.change(rowValue(EXEMPTION_PATH), { target: { value: '5300' } });
@@ -144,7 +146,89 @@ describe('DraftTable', () => {
 
     const open = screen.getByRole('button', { name: 'Open Standard deduction amount' });
     expect(open).toHaveTextContent(/^Standard deduction amount$/);
-    expect(screen.getByRole('button', { name: 'No values changed yet' })).toBeInTheDocument();
+    expect(within(tableRow(open)).getByText('No values changed yet')).toBeInTheDocument();
+  });
+
+  test('given a breakdown of a few members then, closed, it lists each with its current law and a box, and typing in one adds it', () => {
+    // Given
+    render(<TableHarness />);
+    expect(screen.getAllByRole('rowheader').map((name) => name.textContent)).toEqual([
+      'Base amount',
+      'Standard deduction amount',
+      'Single',
+      'Joint',
+      'Head of household',
+    ]);
+    const joint = screen.getByLabelText('New value for Standard deduction amount, Joint');
+    expect(within(tableRow(joint)).getByText('$32,200')).toBeInTheDocument();
+
+    // When
+    fireEvent.change(joint, { target: { value: '35000' } });
+
+    // Then
+    expect(provision(JOINT_PATH)?.intervals).toEqual([
+      { startDate: '2026-01-01', endDate: FOREVER, value: 35000 },
+    ]);
+    const heading = screen.getByRole('button', { name: 'Open Standard deduction amount' });
+    expect(within(tableRow(heading)).getByText('1 value changed')).toBeInTheDocument();
+    expect(within(tableRow(joint)).getByText('2026 onward')).toBeInTheDocument();
+  });
+
+  test('given a breakdown of more than 12 members then, closed, its one row names what changed', () => {
+    // Given: a size for each of 13 households
+    const sizePath = (size: number) => `gov.usda.snap.max_allotment.main.${size}`;
+    const sizes = Array.from({ length: 13 }, (_, index) => index + 1);
+    seedMetadata({
+      countryId: 'us',
+      parameters: Object.fromEntries(
+        sizes.map((size) => [
+          sizePath(size),
+          {
+            parameter: sizePath(size),
+            label: String(size),
+            type: 'parameter',
+            unit: 'currency-USD',
+            economy: true,
+            household: true,
+            values: { '2025-01-01': size * 100 },
+          },
+        ])
+      ),
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', {
+      path: sizePath(2),
+      breadcrumb: 'SNAP → Maximum allotment → Main → 2',
+      unit: 'currency-USD',
+      baselineValue: 200,
+      value: 250,
+    });
+
+    // When
+    render(<TableHarness />);
+
+    // Then
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 $250' })).toBeInTheDocument();
+    expect(screen.getByText('2026 onward')).toBeInTheDocument();
+  });
+
+  test('given any width then current law, the new value and when it applies all show, under their headings', () => {
+    // When
+    render(<TableHarness />);
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Parameters' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Parameter', 'Current law', 'New value', 'Effective']);
+    expect(table.querySelector('[class*="hidden"]')).toBeNull();
   });
 
   test('given a breakdown is opened then every member is in its grid and editing one adds it', async () => {
@@ -160,7 +244,8 @@ describe('DraftTable', () => {
     fireEvent.change(cell('Joint, 2026'), { target: { value: '35000' } });
 
     // The start leads the grid; no year heads its one column.
-    expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual([
+    const details = within(screen.getByRole('region', { name: 'New value' }));
+    expect(details.getAllByRole('rowheader').map((row) => row.textContent)).toEqual([
       'Applies from',
       'Single',
       'Joint',
@@ -171,9 +256,10 @@ describe('DraftTable', () => {
     ]);
     expect(screen.getByText('Baseline: $32,200')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Close Standard deduction amount' }));
-    // Closed, the row names what changed and when.
-    expect(screen.getByRole('button', { name: 'Joint $35,000' })).toBeInTheDocument();
-    expect(screen.getByText('2026 onward')).toBeInTheDocument();
+    // Closed, the row counts what changed, and the member says its value and when.
+    expect(screen.getByText('1 value changed')).toBeInTheDocument();
+    expect(rowValue(JOINT_PATH)).toHaveValue(35000);
+    expect(within(tableRow(rowValue(JOINT_PATH))).getByText('2026 onward')).toBeInTheDocument();
   });
 
   test('given by year then one year changes alone and the row says so', async () => {
@@ -277,7 +363,7 @@ describe('DraftTable', () => {
     const user = userEvent.setup();
     render(<TableHarness />);
     const name = screen.getByRole('button', { name: 'Open Base amount' });
-    const row = name.parentElement!;
+    const row = tableRow(name);
 
     // Its current law, not a control: the row opens.
     await user.click(within(row).getByText('$2,200'));
@@ -307,7 +393,7 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
     fireEvent.change(cell('Child tax credit base amount, 2026'), { target: { value: '3000' } });
 
-    const row = screen.getByRole('button', { name: 'Close Base amount' }).parentElement!;
+    const row = tableRow(screen.getByRole('button', { name: 'Close Base amount' }));
     expect(within(row).getByText('$2,200')).toBeInTheDocument();
     // Read-only here: the editor below is where it changes.
     expect(within(row).getByRole('button', { name: '$3,000' })).toBeInTheDocument();
@@ -418,10 +504,9 @@ describe('DraftTable', () => {
         .queryAllByLabelText(new RegExp(`^New value for ${SCHEDULE}, `))
         .map((box) => box.getAttribute('aria-label'));
     /** The schedule's own row, which its name button leads. */
-    const scheduleRow = () =>
-      screen.getByRole('button', { name: `Open ${SCHEDULE}` }).parentElement as HTMLElement;
-    const fieldRow = (path: string) =>
-      rowValue(path).closest('[data-bracket-field]') as HTMLElement;
+    const scheduleRow = () => tableRow(screen.getByRole('button', { name: `Open ${SCHEDULE}` }));
+    const fieldRow = (path: string) => tableRow(rowValue(path));
+    const details = () => within(screen.getByRole('region', { name: 'New value' }));
 
     test('then, closed, its row counts its changes and lists every bracket, threshold then rate, each with current law and a box', async () => {
       // Given: one rate in the reform, at current law
@@ -431,7 +516,7 @@ describe('DraftTable', () => {
 
       // Then: the schedule's row has a count, not a value or a date
       expect(within(scheduleRow()).getByText('No values changed yet')).toBeInTheDocument();
-      expect(within(scheduleRow()).queryByText(/^from /)).not.toBeInTheDocument();
+      expect(within(scheduleRow()).queryByText(/onward/)).not.toBeInTheDocument();
       // Every bracket, in the reform or not, its threshold first
       expect(listedLabels()).toEqual([
         `New value for ${SCHEDULE}, Bracket 1, threshold (children)`,
@@ -450,29 +535,29 @@ describe('DraftTable', () => {
 
       // Then
       expect(listedLabels()).toEqual([]);
-      expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual([
-        'Bracket 1',
-        'Bracket 2',
-      ]);
+      expect(
+        details()
+          .getAllByRole('rowheader')
+          .map((row) => row.textContent)
+      ).toEqual(['Bracket 1', 'Bracket 2']);
     });
 
-    test("then a bracket's name heads its fields until the table is 800px wide, and leads its first field only from there, where the name column holds it (review round 4)", () => {
+    test("then a bracket's name stands over a row for its threshold and one for its rate, at every width", () => {
       // Given
       addDraftProvision('us', PHASE_IN);
 
       // When
       render(<TableHarness />);
 
-      // Then: the heading above the fields, then the name in each field's row
-      const [heading, ...inRows] = screen.getAllByText('Bracket 2');
-      expect(heading).toHaveClass('tw:@min-[800px]:hidden');
-      expect(heading.className).not.toContain('640px');
-      expect(inRows.length).toBeGreaterThan(0);
-      for (const name of inRows) {
-        expect(name).toHaveClass('tw:hidden', 'tw:@min-[800px]:block');
-      }
-      expect(fieldRow(SECOND_THRESHOLD_PATH)).toHaveClass('tw:@min-[800px]:border-t');
-      expect(fieldRow(SECOND_THRESHOLD_PATH).className).not.toContain('640px]:border-t');
+      // Then: the name once, and each field in a row of its own
+      expect(screen.getAllByText('Bracket 2')).toHaveLength(1);
+      const bracket = within(screen.getByRole('rowgroup', { name: 'Bracket 2' }));
+      expect(bracket.getAllByRole('rowheader').map((name) => name.textContent)).toEqual([
+        'Bracket 2',
+        'Threshold (children)',
+        'Rate',
+      ]);
+      expect(fieldRow(SECOND_THRESHOLD_PATH)).not.toBe(fieldRow(PHASE_IN_RATE_PATH));
     });
 
     test('then a value typed into a bracket field the reform leaves out adds it from the report year, tinted and dated, and the count follows', () => {
@@ -489,13 +574,13 @@ describe('DraftTable', () => {
         { startDate: '2026-01-01', endDate: FOREVER, value: 2 },
       ]);
       expect(within(scheduleRow()).getByText('1 value changed')).toBeInTheDocument();
-      expect(within(scheduleRow()).queryByText(/^from /)).not.toBeInTheDocument();
+      expect(within(scheduleRow()).queryByText(/onward/)).not.toBeInTheDocument();
       expect(within(fieldRow(SECOND_THRESHOLD_PATH)).getByText('2026 onward')).toBeInTheDocument();
       expect(rowValue(SECOND_THRESHOLD_PATH).closest('[data-path]')).toHaveStyle({
         background: colors.primary[50],
       });
       // An untouched field stays plain
-      expect(within(fieldRow(PHASE_IN_RATE_PATH)).queryByText(/^from /)).not.toBeInTheDocument();
+      expect(within(fieldRow(PHASE_IN_RATE_PATH)).queryByText(/onward/)).not.toBeInTheDocument();
     });
 
     test("then a bracket whose amount's label only repeats the schedule's name lists by its number", () => {
@@ -555,15 +640,16 @@ describe('DraftTable', () => {
       const user = userEvent.setup();
       await openSchedule(user);
 
-      expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual([
-        'Bracket 1',
-        'Bracket 2',
-      ]);
-      expect(screen.getAllByRole('columnheader').map((col) => col.textContent)).toEqual([
-        '',
-        'Threshold (children)',
-        'Rate',
-      ]);
+      expect(
+        details()
+          .getAllByRole('rowheader')
+          .map((row) => row.textContent)
+      ).toEqual(['Bracket 1', 'Bracket 2']);
+      expect(
+        details()
+          .getAllByRole('columnheader')
+          .map((column) => column.textContent)
+      ).toEqual(['', 'Threshold (children)', 'Rate']);
       fireEvent.change(cell('Bracket 2 · rate, 2026'), { target: { value: '36' } });
 
       expect(provision(PHASE_IN_RATE_PATH)?.intervals).toEqual([
@@ -1702,17 +1788,8 @@ describe('DraftTable with a group of lists changed from different years', () => 
     }
   });
 
-  test('given a number beside the lists then "Effective" keeps the room its dates need', () => {
-    // The width of "Effective" in a table from 640 px wide, from its header's columns.
-    const effectiveWidth = () =>
-      screen
-        .getByText('Effective')
-        .parentElement!.className.match(/@min-\[640px\]:grid-cols-\[\S*_(\d+)px_64px\]/)?.[1];
-    const { unmount } = render(<TableHarness />);
-    // A list's change says when it applies, so "Effective" gives the lists room.
-    expect(effectiveWidth()).toBe('88');
-    unmount();
-
+  test('given a number beside the lists then its row says when it applies under the same heading', () => {
+    // Given
     addDraftProvision('us', {
       path: 'gov.test.amount',
       breadcrumb: 'Amount',
@@ -1720,9 +1797,15 @@ describe('DraftTable with a group of lists changed from different years', () => 
       baselineValue: 100,
       value: 200,
     });
+
+    // When
     render(<TableHarness />);
 
-    expect(effectiveWidth()).toBe('136');
+    // Then
+    expect(screen.getAllByText('Effective')).toHaveLength(1);
+    const amount = tableRow(screen.getByRole('button', { name: 'Open Amount' }));
+    expect(within(amount).getByText('2026 onward')).toBeInTheDocument();
+    expect(screen.getByText('Mixed dates')).toBeInTheDocument();
   });
 
   test("given a list's changes in Custom dates then the table of changes says what each removes, as the row does", async () => {
