@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconCheck } from '@tabler/icons-react';
-import { ValueInputBox } from '@/components/flagship/reform/ValueInputBox';
-import { Input } from '@/components/ui';
-import { colors } from '@/designTokens';
+import { Input, Switch } from '@/components/ui';
+import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { cn } from '@/lib/utils';
 import { isUnlimitedValue } from '@/libs/draftReform';
@@ -18,6 +17,7 @@ import {
   isPercentageUnit,
   moneyDigits,
   SET_BY_FORMULA_SHORT,
+  yesNoText,
 } from '@/utils/parameterValues';
 import { coerceByUnit } from '@/utils/valueCoercion';
 import ListValueInput, { type BesideLayout } from './ListValueInput';
@@ -62,8 +62,8 @@ function displayText(value: unknown, percentage: boolean, money: boolean): strin
  * box, but the field can be emptied while typing — the editor's box
  * refuses an empty field, so the last digit can't be deleted — and an
  * empty field left behind means 0. Finishing an edit (leaving the box,
- * or Enter) shows a check that the new value is kept. Yes/no values keep
- * the editor's switch, and a list of names gets a checklist.
+ * or Enter) shows a check that the new value is kept. A yes/no value gets
+ * a switch, and a list of names a checklist.
  */
 export default function ValueInput({
   param,
@@ -91,13 +91,57 @@ export default function ValueInput({
       />
     );
   }
-  if (param.unit === 'bool') {
-    return <ValueInputBox param={param} value={value} onChange={onChange} />;
+  if (isYesNoValue(param, value) || isYesNoValue(param, baseline)) {
+    return <YesNoInput value={value} onChange={onChange} ariaLabel={ariaLabel} />;
   }
   if (param.unit === 'date') {
     return <DateValueInput param={param} value={value} onChange={onChange} ariaLabel={ariaLabel} />;
   }
   return <NumberInput param={param} value={value} onChange={onChange} ariaLabel={ariaLabel} />;
+}
+
+/**
+ * Whether a value is set as yes or no: its unit says so, or it is true or
+ * false under another unit (a few of Massachusetts' are, as money).
+ */
+export function isYesNoValue(
+  param: Pick<ParameterMetadata, 'unit'> | undefined,
+  value: unknown
+): boolean {
+  return param?.unit === 'bool' || typeof value === 'boolean';
+}
+
+/** Some models store yes and no as 1 and 0. */
+export const asYes = (value: unknown): boolean => value === true || value === 1;
+
+/** A yes/no value: a switch between its two words, in a box like the others. */
+function YesNoInput({
+  value,
+  onChange,
+  ariaLabel,
+}: Pick<ValueInputProps, 'value' | 'onChange' | 'ariaLabel'>) {
+  const checked = asYes(value);
+  const word = (stands: boolean) => (
+    <span
+      className={`tw:text-sm ${checked === stands ? 'tw:font-semibold tw:text-gray-900' : 'tw:text-gray-400'}`}
+    >
+      {yesNoText(stands)}
+    </span>
+  );
+  return (
+    <div
+      data-slot="yes-no"
+      className="tw:flex tw:h-9 tw:w-full tw:items-center tw:justify-between tw:gap-1 tw:bg-white tw:px-2 tw:max-sm:min-h-10 tw:@min-[480px]:px-3"
+      style={{
+        border: `1px solid ${colors.border.light}`,
+        borderRadius: spacing.radius.element,
+      }}
+    >
+      {word(false)}
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={ariaLabel} />
+      {word(true)}
+    </div>
+  );
 }
 
 /** The first and last days a date value's calendar offers. */

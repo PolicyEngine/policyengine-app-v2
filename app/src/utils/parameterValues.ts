@@ -133,6 +133,11 @@ export function isEditableValue(value: unknown): boolean {
   );
 }
 
+/** What a yes/no value reads as, on its switch and as text. */
+export function yesNoText(value: boolean): string {
+  return value ? 'True' : 'False';
+}
+
 /**
  * How many options a list of names holds, for one row of text, which has
  * no room for the options: "7 options". Where they are written out, they
@@ -213,11 +218,7 @@ export function formatValue(value: any, unit: string | null, countryId?: string)
 
 /** A value as the row reads it: True/False, as Build's switch says. */
 export function displayValue(value: unknown, unit: string | null, countryId?: string): string {
-  return typeof value === 'boolean'
-    ? value
-      ? 'True'
-      : 'False'
-    : formatValue(value, unit, countryId);
+  return typeof value === 'boolean' ? yesNoText(value) : formatValue(value, unit, countryId);
 }
 
 /**
