@@ -1260,15 +1260,23 @@ export default function ReformsPage() {
             )}
           </>
         )}
-        {/* Saved reforms a search hides are a different empty from none at all. */}
+        {/* Saved reforms a search hides are a different empty from none at all,
+            and from saved reforms that are all archived. */}
         {tab === 'yours' &&
           !isPending &&
           !isError &&
           visibleReforms.length === 0 &&
-          (listedReforms.length === 0 ? (
+          (listedReforms.length + archivedReforms.length === 0 ? (
             <EmptyState
               icon={<IconScale size={22} />}
               title="No saved reforms yet."
+              action={buildAction}
+            />
+          ) : listedReforms.length === 0 && !query.trim() ? (
+            <EmptyState
+              icon={<IconArchive size={22} />}
+              title="All your saved reforms are archived."
+              description="They are under Archived, below."
               action={buildAction}
             />
           ) : (
@@ -1329,12 +1337,14 @@ export default function ReformsPage() {
         {/* Dynamics exist only on API v2, so only there does the library list saved ones. */}
         {tab === 'yours' && V3_API_ROUTES === 'v2' && <SavedDynamicsSection query={query} />}
 
-        {/* What was archived: reforms with their reports, and on API v2 saved dynamics. */}
-        {tab === 'yours' && !isPending && !isError && (
+        {/* What was archived: reforms with their reports, and on API v2 saved
+            dynamics, which have their own read: they are listed while the
+            saved reforms load or fail to. */}
+        {tab === 'yours' && (
           <ArchivedSection
             countryId={countryId}
             query={query}
-            reforms={archivedReforms}
+            reforms={isPending || isError ? [] : archivedReforms}
             reportsFor={reportsFor}
             reformName={savedReformName}
             onOpenReform={openReform}

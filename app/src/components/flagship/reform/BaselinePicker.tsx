@@ -84,6 +84,10 @@ export function useDraftBaseline(draft: DraftReform) {
         ),
     [saved, catalog, draft.editingReformId, draft.baselineReformId]
   );
+  // Whether a saved reform it could offer is left out only for being archived.
+  const archivedLeftOut = (saved ?? []).some(
+    (reform) => reform.archived && !options.some((option) => option.id === reform.id)
+  );
   // A comparison no longer saved reads, and runs, as current law.
   const reform = draft.baselineReformId
     ? options.find((option) => option.id === draft.baselineReformId)
@@ -110,6 +114,8 @@ export function useDraftBaseline(draft: DraftReform) {
   );
   return {
     options,
+    /** A saved reform is not offered because it is archived. */
+    archivedLeftOut,
     reform,
     forRun,
     /**
@@ -158,6 +164,8 @@ interface BaselinePickerProps {
   onChange: (reformId: string | undefined) => void;
   /** The saved reforms on offer. */
   reforms: Reform[];
+  /** A saved reform is not on offer because it is archived. */
+  archivedLeftOut?: boolean;
 }
 
 /**
@@ -165,7 +173,12 @@ interface BaselinePickerProps {
  * reforms saved in Your reforms. It sits beside the year and population
  * pickers and reads the same way: "Compared with Current law".
  */
-export default function BaselinePicker({ value, onChange, reforms }: BaselinePickerProps) {
+export default function BaselinePicker({
+  value,
+  onChange,
+  reforms,
+  archivedLeftOut = false,
+}: BaselinePickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const selected = value ? reforms.find((reform) => reform.id === value) : undefined;
@@ -274,7 +287,9 @@ export default function BaselinePicker({ value, onChange, reforms }: BaselinePic
             <CommandGroup heading="Your reforms">
               {reforms.length === 0 ? (
                 <CommandItem value="no-saved-reforms" disabled>
-                  <span style={{ color: colors.text.tertiary }}>No saved reforms yet</span>
+                  <span style={{ color: colors.text.tertiary }}>
+                    {archivedLeftOut ? 'Archived reforms are not listed' : 'No saved reforms yet'}
+                  </span>
                 </CommandItem>
               ) : (
                 reforms.map((reform) => {
