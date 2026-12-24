@@ -738,7 +738,7 @@ export const HOUSEHOLD_WITH_REMOVED_INPUT = Household.fromV1CreationPayload(
   { id: 'household-with-removed-input' }
 );
 
-/** The complex household with a marital unit and a household no one belongs to. */
+/** The complex household with a marital unit and a household no one belongs to, which .py refuses. */
 export const HOUSEHOLD_WITH_EMPTY_GROUPS = Household.fromV1CreationPayload(
   {
     country_id: TEST_COUNTRIES.US,

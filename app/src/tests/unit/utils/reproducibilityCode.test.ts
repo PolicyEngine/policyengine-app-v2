@@ -582,7 +582,7 @@ describe("householdCalculationArguments (.py's calculate_household)", () => {
     expect(calculation.arguments?.people[2]).toEqual({ name: 'child_1', inputs: { age: 8 } });
   });
 
-  test('given a marital unit and a household no one belongs to then they are left out, as the service calculates without them', () => {
+  test('given a marital unit and a household no one belongs to then they are left out, as .py refuses a group with no members', () => {
     expect(argumentsOf(TEST_COUNTRIES.US, HOUSEHOLD_WITH_EMPTY_GROUPS)).toEqual(
       argumentsOf(TEST_COUNTRIES.US, COMPLEX_HOUSEHOLD)
     );
