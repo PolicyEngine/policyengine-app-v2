@@ -57,6 +57,14 @@ describe('ValueInput', () => {
     expect(screen.getByRole('button', { name: 'Date: 6 Apr 2022' })).toBeInTheDocument();
   });
 
+  test("given a first bracket's threshold of 0 where thresholds are dates then the box reads 0, not today's date", () => {
+    // When: before every date, as metadata sends the first bracket's start
+    render(<Harness unit="date" initial={0} onCommit={vi.fn()} />, 'uk');
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Date: 0' })).toHaveTextContent('0');
+  });
+
   test('given the last digit is deleted then the field empties instead of keeping it', async () => {
     const user = userEvent.setup();
     const onCommit = vi.fn();

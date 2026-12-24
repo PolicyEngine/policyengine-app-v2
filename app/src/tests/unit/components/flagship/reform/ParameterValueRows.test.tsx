@@ -396,6 +396,12 @@ describe('ParameterValueRows', () => {
       const thresholdRow = rowOf(within(bracket).getByRole('rowheader', { name: /Threshold/ }));
       const amountRow = rowOf(within(bracket).getByRole('rowheader', { name: 'Amount' }));
       expect(thresholdRow).not.toBe(amountRow);
+      // Its names sit in from the schedule's; its boxes keep the table's columns.
+      const scheduleRow = rowOf(screen.getByRole('rowheader', { name: 'Child Tax Credit amount' }));
+      expect(thresholdRow.style.paddingLeft).toBe(scheduleRow.style.paddingLeft);
+      expect(within(bracket).getByRole('rowheader', { name: 'Amount' }).style.paddingLeft).toBe(
+        '20px'
+      );
       expect(within(thresholdRow).getByText('0')).toBeInTheDocument();
       expect(within(thresholdRow).getByRole('spinbutton')).toHaveValue(0);
       expect(within(amountRow).getByText('$2,200')).toBeInTheDocument();
