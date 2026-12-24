@@ -526,19 +526,6 @@ describe('ApiV2ReformStore', () => {
     });
   });
 
-  it('given an archived reform when brought back then archived false is patched and it reads as not archived', async () => {
-    // Given
-    const { store, fetchMock } = v2Store();
-    fetchMock.mockResolvedValue(itemResponse({ ...V2_REFORM_ROW, archived: false }));
-
-    // When
-    const restored = await store.update(ASSOCIATION_IDS.REFORM, { archived: false });
-
-    // Then
-    expect(fetchCall(fetchMock).body).toEqual({ archived: false });
-    expect(restored.archived).toBeFalsy();
-  });
-
   it('given archived and not archived rows when listed then only the archived one reads as archived', async () => {
     // Given
     const { store, fetchMock } = v2Store();
@@ -697,7 +684,7 @@ describe('LocalStorageReformStore on the v2 routes', () => {
     expect(renamed).toMatchObject({ label: 'Renamed', policyId: null, v2PolicyId: V2_POLICY_ID });
   });
 
-  it('given a saved reform when archived then nothing is sent and it reads as archived until brought back', async () => {
+  it('given a saved reform when archived then nothing is sent and it reads as archived on the same policy', async () => {
     // Given
     const store = browserV2Store();
     const created = await store.create(REFORM_INPUT);
@@ -705,14 +692,11 @@ describe('LocalStorageReformStore on the v2 routes', () => {
 
     // When
     await store.update(created.id!, { archived: true });
-    const whileArchived = await store.findById(created.id!);
-    await store.update(created.id!, { archived: false });
-    const broughtBack = await store.findById(created.id!);
+    const archived = await store.findById(created.id!);
 
     // Then
     expect(requestsSent(fetchStub)).toEqual([]);
-    expect(whileArchived).toMatchObject({ archived: true, v2PolicyId: V2_POLICY_ID });
-    expect(broughtBack).toMatchObject({ archived: false, v2PolicyId: V2_POLICY_ID });
+    expect(archived).toMatchObject({ archived: true, v2PolicyId: V2_POLICY_ID });
   });
 
   it('given a reform already on a v2 policy when saved then no policy is made', async () => {

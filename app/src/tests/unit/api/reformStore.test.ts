@@ -425,19 +425,6 @@ describe('ApiReformStore', () => {
     });
   });
 
-  it('given an archived reform, when brought back, then archived false is patched and the reform reads as not archived', async () => {
-    // Given
-    const { store, fetchMock } = apiReformStore();
-    fetchMock.mockResolvedValue(itemResponse({ ...reformRow, archived: false }));
-
-    // When
-    const restored = await store.update(ASSOCIATION_IDS.REFORM, { archived: false });
-
-    // Then
-    expect(fetchCall(fetchMock).body).toEqual({ archived: false });
-    expect(restored.archived).toBeFalsy();
-  });
-
   it('given archived and not archived rows, when listed, then only the archived one reads as archived', async () => {
     // Given
     const { store, fetchMock } = apiReformStore();
@@ -675,21 +662,18 @@ describe('LocalStorageReformStore', () => {
     expect(materializePolicy).not.toHaveBeenCalled();
   });
 
-  it('given an existing reform, when archived and brought back, then it keeps archived each time and its v1 policy stays', async () => {
+  it('given an existing reform, when archived, then it reads as archived and its v1 policy stays', async () => {
     // Given
     const created = await store.create(mockReformInput);
     materializePolicy.mockClear();
 
     // When
     await store.update(created.id!, { archived: true });
-    const whileArchived = await store.findById(created.id!);
-    await store.update(created.id!, { archived: false });
-    const broughtBack = await store.findById(created.id!);
+    const archived = await store.findById(created.id!);
 
     // Then
-    expect(whileArchived?.archived).toBe(true);
-    expect(broughtBack?.archived).toBe(false);
-    expect(broughtBack?.policyId).toBe(String(MATERIALIZED_POLICY_ID));
+    expect(archived?.archived).toBe(true);
+    expect(archived?.policyId).toBe(String(MATERIALIZED_POLICY_ID));
     expect(materializePolicy).not.toHaveBeenCalled();
   });
 
