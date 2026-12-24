@@ -1,5 +1,5 @@
 import { render, screen, userEvent } from '@test-utils';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import BaselinePicker, { useDraftBaseline } from '@/components/flagship/reform/BaselinePicker';
 import type { DraftReform } from '@/libs/draftReform';
@@ -34,6 +34,14 @@ function draftComparedWith(baselineReformId?: string): DraftReform {
     startedAt: 1,
     ...(baselineReformId ? { baselineReformId } : {}),
   };
+}
+
+/** Waits until the saved reforms' read has answered and the hook has drawn with it. */
+async function readSavedReforms() {
+  await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
+  await act(async () => {
+    await mockFindMine.mock.results[0].value;
+  });
 }
 
 describe('useDraftBaseline', () => {
@@ -95,9 +103,25 @@ describe('useDraftBaseline', () => {
     const { result } = renderHook(() => useDraftBaseline(draftComparedWith()), {
       wrapper: v3Wrapper(),
     });
+    await readSavedReforms();
 
     // Then
-    await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
+    expect(result.current.archivedLeftOut).toBe(false);
+  });
+
+  test('given the only archived saved reform is the one the draft edits then it says no archived one was left out', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([
+      savedCtcReform({ id: ARCHIVED_REFORM_ID, label: 'Archived plan', archived: true }),
+    ]);
+    const draft: DraftReform = { ...draftComparedWith(), editingReformId: ARCHIVED_REFORM_ID };
+
+    // When
+    const { result } = renderHook(() => useDraftBaseline(draft), { wrapper: v3Wrapper() });
+    await readSavedReforms();
+
+    // Then
+    expect(result.current.options).toEqual([]);
     expect(result.current.archivedLeftOut).toBe(false);
   });
 });
