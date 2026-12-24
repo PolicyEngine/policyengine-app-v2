@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from 'vitest';
 import DeleteConfirmationDialog from '@/components/flagship/DeleteConfirmationDialog';
 
 const ITEM_NAME = 'Our family';
-const DESCRIPTION = 'This removes it from your households for good.';
 const CONFIRM_LABEL = 'Delete household';
 
 function renderDialog(props: Partial<React.ComponentProps<typeof DeleteConfirmationDialog>> = {}) {
@@ -11,7 +10,6 @@ function renderDialog(props: Partial<React.ComponentProps<typeof DeleteConfirmat
   render(
     <DeleteConfirmationDialog
       name={ITEM_NAME}
-      description={DESCRIPTION}
       confirmLabel={CONFIRM_LABEL}
       onConfirm={onConfirm}
       {...props}
@@ -21,15 +19,15 @@ function renderDialog(props: Partial<React.ComponentProps<typeof DeleteConfirmat
 }
 
 describe('DeleteConfirmationDialog', () => {
-  test('given Delete then it asks first, naming what is deleted and what the delete does', async () => {
+  test('given Delete then it asks first, naming what is deleted and saying nothing more', async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderDialog();
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
-    expect(screen.getByRole('alertdialog', { name: `Delete “${ITEM_NAME}”?` })).toHaveTextContent(
-      DESCRIPTION
-    );
+    expect(
+      screen.getByRole('alertdialog', { name: `Delete “${ITEM_NAME}”?` })
+    ).not.toHaveAccessibleDescription();
     expect(onConfirm).not.toHaveBeenCalled();
   });
 

@@ -53,6 +53,13 @@ function renderSection(query = '') {
 /** The list entry for a saved dynamic, by the name it shows. */
 const entryNamed = (name: string) => screen.findByRole('listitem', { name });
 
+/** Opens the entry's rename dialog, as the saved households' list opens its own. */
+async function openRename(user: ReturnType<typeof userEvent.setup>, entry: HTMLElement) {
+  await user.click(within(entry).getByRole('button', { name: 'Rename' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Rename dynamic' });
+  return { dialog, nameField: within(dialog).getByRole('textbox', { name: 'Dynamic name' }) };
+}
+
 describe('SavedDynamicsSection', () => {
   beforeEach(async () => {
     stubPublicApiFetch({
@@ -148,7 +155,7 @@ describe('SavedDynamicsSection', () => {
     expect(await entryNamed('Short-run elasticities')).toBeInTheDocument();
   });
 
-  test('given a new name then the saved dynamic is renamed and the list read again', async () => {
+  test('given a new name in the rename dialog then the saved dynamic is renamed and the list read again', async () => {
     // Given
     const user = userEvent.setup();
     mockFindMine.mockResolvedValue([savedDynamic()]);
@@ -157,37 +164,36 @@ describe('SavedDynamicsSection', () => {
     const entry = await entryNamed('Short-run elasticities');
 
     // When
-    await user.click(within(entry).getByRole('button', { name: 'Rename' }));
-    const nameField = within(entry).getByRole('textbox', { name: 'Name' });
+    const { dialog, nameField } = await openRename(user, entry);
     await user.clear(nameField);
     await user.type(nameField, 'Long-run elasticities');
-    await user.click(within(entry).getByRole('button', { name: 'Save' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
 
     // Then
     expect(mockUpdate).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
       label: 'Long-run elasticities',
     });
     await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  test('given an emptied name then the saved dynamic is saved without one', async () => {
+  test('given an emptied name in the rename dialog then it cannot be renamed', async () => {
     // Given
     const user = userEvent.setup();
     mockFindMine.mockResolvedValue([savedDynamic()]);
-    mockUpdate.mockResolvedValue(savedDynamic({ label: null }));
     renderSection();
     const entry = await entryNamed('Short-run elasticities');
 
     // When
-    await user.click(within(entry).getByRole('button', { name: 'Rename' }));
-    await user.clear(within(entry).getByRole('textbox', { name: 'Name' }));
-    await user.click(within(entry).getByRole('button', { name: 'Save' }));
+    const { dialog, nameField } = await openRename(user, entry);
+    await user.clear(nameField);
 
     // Then
-    expect(mockUpdate).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, { label: null });
+    expect(within(dialog).getByRole('button', { name: 'Rename' })).toBeDisabled();
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  test('given a rename that fails then the entry says so and keeps its name', async () => {
+  test('given a rename that fails then the dialog stays open and says why', async () => {
     // Given
     const user = userEvent.setup();
     mockFindMine.mockResolvedValue([savedDynamic()]);
@@ -196,17 +202,32 @@ describe('SavedDynamicsSection', () => {
     const entry = await entryNamed('Short-run elasticities');
 
     // When
-    await user.click(within(entry).getByRole('button', { name: 'Rename' }));
-    await user.type(within(entry).getByRole('textbox', { name: 'Name' }), ' (old)');
-    await user.click(within(entry).getByRole('button', { name: 'Save' }));
+    const { dialog, nameField } = await openRename(user, entry);
+    await user.type(nameField, ' (old)');
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
 
     // Then
-    expect(
-      await within(entry).findByText('Could not rename the dynamic. Try again.')
-    ).toBeInTheDocument();
-    expect(within(entry).getByRole('textbox', { name: 'Name' })).toHaveValue(
-      'Short-run elasticities (old)'
+    expect(await within(dialog).findByText('Service unavailable')).toBeInTheDocument();
+    expect(nameField).toHaveValue('Short-run elasticities (old)');
+  });
+
+  test('given a delete that fails then it says which dynamic and why, and keeps it', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    mockDelete.mockRejectedValue(new Error('Service unavailable'));
+    renderSection();
+    const entry = await entryNamed('Short-run elasticities');
+
+    // When
+    await user.click(within(entry).getByRole('button', { name: 'Delete' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete dynamic' }));
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '“Short-run elasticities” could not be deleted. Service unavailable'
     );
+    expect(screen.getByRole('listitem', { name: 'Short-run elasticities' })).toBeInTheDocument();
   });
 
   test('given a confirmed delete then the saved dynamic is deleted and the list read again', async () => {
@@ -219,7 +240,11 @@ describe('SavedDynamicsSection', () => {
 
     // When
     await user.click(within(entry).getByRole('button', { name: 'Delete' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete dynamic' }));
+    // The question names the dynamic and says nothing more.
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Delete “Untitled dynamic”?' })
+    ).not.toHaveAccessibleDescription();
+    await user.click(screen.getByRole('button', { name: 'Delete dynamic' }));
 
     // Then
     expect(mockDelete).toHaveBeenCalledWith(OTHER_SAVED_DYNAMIC_ROW_ID);

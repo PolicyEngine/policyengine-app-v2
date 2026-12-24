@@ -1,11 +1,13 @@
 /**
- * What the question before deleting a saved household says. Deleting the
- * saved row also takes the household off every society-wide report's
- * Household tab (those links go with the row), while a household report
- * keeps its own copy of the household and its results.
+ * What a saved household's own page shows for the saved family
+ * (FAMILY_HOUSEHOLD, saved at TIMESTAMPS.CREATED): who it describes and
+ * when it was saved, under its name, as a saved reform's page says how
+ * many provisions it has and when it was saved.
  */
-export const DELETE_HOUSEHOLD_QUESTION =
-  "This removes it from your households, and from the Household tab of any society-wide report it's on. Household reports already run with it stay as they are.";
+export const FAMILY_SUMMARY = 'Married · 2 children · saved Oct 12, 2026';
 
-/** Where "Open" takes a US household: Build, with the household in its draft. */
-export const US_BUILD_PATH = '/us/build';
+/** The table of the family's inputs, by its accessible name. */
+export const HOUSEHOLD_INPUTS_TABLE = 'Household inputs';
+
+/** Whose inputs the table lists for the family: each of its people, as the builder names them. */
+export const FAMILY_PEOPLE = ['You', 'Your partner', 'Your first dependent', 'Your second dependent'];
