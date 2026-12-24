@@ -17,6 +17,7 @@ import { fetchV2Household } from '@/api/v2Households';
 import { fetchNewestV2ReportRun, type V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
+import { PolicyValuesGrid } from '@/components/flagship/PolicyValuesTable';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
 import { householdReportDetails } from '@/components/flagship/report/household/householdReportDetails';
 import HouseholdReportPolicies from '@/components/flagship/report/household/HouseholdReportPolicies';
@@ -600,22 +601,25 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
         <ReportSection label="Household inputs">
           <HouseholdSubPage baselineHousehold={household} />
         </ReportSection>
-        <HouseholdReportSection title="Policy">
-          <HouseholdReportPolicies
+        {/* One column grid: Default value sits under Current law, Reform under Reform. */}
+        <PolicyValuesGrid>
+          <HouseholdReportSection title="Policy">
+            <HouseholdReportPolicies
+              countryId={countryId}
+              year={year}
+              baselinePolicyId={baseline?.policy_id ?? null}
+              reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
+            />
+          </HouseholdReportSection>
+          {/* A card drawn by the same component as Policy's; nothing for a report with no dynamic. */}
+          <ReportDynamics
             countryId={countryId}
             year={year}
-            baselinePolicyId={baseline?.policy_id ?? null}
-            reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
+            baselineDynamicId={baseline?.dynamic_id ?? null}
+            reformDynamicId={reform ? (reform.dynamic_id ?? null) : undefined}
+            card={HouseholdReportSection}
           />
-        </HouseholdReportSection>
-        {/* A card drawn by the same component as Policy's; nothing for a report with no dynamic. */}
-        <ReportDynamics
-          countryId={countryId}
-          year={year}
-          baselineDynamicId={baseline?.dynamic_id ?? null}
-          reformDynamicId={reform ? (reform.dynamic_id ?? null) : undefined}
-          card={HouseholdReportSection}
-        />
+        </PolicyValuesGrid>
       </V3VariablesGate>
     );
   }

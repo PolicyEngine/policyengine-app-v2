@@ -1,4 +1,14 @@
-import { Fragment, useId, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { intervalValueAt, type BillChange } from '@/api/billFeed';
@@ -553,9 +563,45 @@ function combinedSpan(spans: Span[]): Span | null {
  * The Reforms page, the admin pages, the paused Ask page, and economy and
  * household reports all draw it.
  */
-/** Lays the tables inside it on one column grid. (Not drawn yet: a stub for its tests.) */
+/** The tables of one column grid: how many value columns the widest shows. */
+interface ColumnGrid {
+  /** The most value columns a table in the grid shows, the first (current law's) included. */
+  valueColumns: number;
+  /** Records how many value columns a table shows; the function it returns takes that away. */
+  register: (tableId: string, valueColumns: number) => () => void;
+}
+
+const ColumnGridContext = createContext<ColumnGrid | null>(null);
+
+/** A value column's width in a column grid, which holds "Baseline / Reform" and a value. */
+const GRID_VALUE_COLUMN_WIDTH = '9rem';
+
+/** A column of a column grid: wide screens only, as its cells are. */
+const GRID_COLUMN = 'tw:hidden tw:sm:table-column tw:@max-[48rem]/article:hidden';
+
+/**
+ * Lays the tables inside it, each with a year, on one column grid, so that
+ * each value column sits under the one above: every value column has one
+ * width, and a table with fewer value columns than the widest leaves blank
+ * columns after its first. The first value column (current law, or a
+ * dynamic's default) and the last (the reform) then line up in every table.
+ */
 export function PolicyValuesGrid({ children }: { children: ReactNode }) {
-  return <>{children}</>;
+  const [countsByTable, setCountsByTable] = useState<Record<string, number>>({});
+  const register = useCallback((tableId: string, valueColumns: number) => {
+    setCountsByTable((counts) =>
+      counts[tableId] === valueColumns ? counts : { ...counts, [tableId]: valueColumns }
+    );
+    return () =>
+      setCountsByTable((counts) => {
+        const remaining = { ...counts };
+        delete remaining[tableId];
+        return remaining;
+      });
+  }, []);
+  const valueColumns = Math.max(0, ...Object.values(countsByTable));
+  const grid = useMemo(() => ({ valueColumns, register }), [valueColumns, register]);
+  return <ColumnGridContext.Provider value={grid}>{children}</ColumnGridContext.Provider>;
 }
 
 export default function PolicyValuesTable({
@@ -609,6 +655,24 @@ export default function PolicyValuesTable({
     ])
   );
   const dated = year === undefined;
+
+  // In a column grid (`PolicyValuesGrid`), a table with a year gives its
+  // value columns the grid's width, and leaves blank columns after its first
+  // when another table in the grid shows more.
+  const grid = useContext(ColumnGridContext);
+  const inGrid = grid !== null && !dated;
+  const gridTableId = useId();
+  const ownValueColumns = 1 + shownColumns.length;
+  const registerInGrid = inGrid ? grid.register : undefined;
+  useEffect(
+    () => registerInGrid?.(gridTableId, ownValueColumns),
+    [registerInGrid, gridTableId, ownValueColumns]
+  );
+  const blankColumnCount = inGrid ? Math.max(0, grid.valueColumns - ownValueColumns) : 0;
+  const blankCells = (rowKey: string) =>
+    Array.from({ length: blankColumnCount }, (_unused, index) => (
+      <td key={`${rowKey}-blank-${index}`} aria-hidden className={WIDE_ONLY} />
+    ));
 
   /** The law a recorded provision reads against on `date`: by date where the tracker kept it. */
   const recordedLawOn = (provision: RunReportProvision, date: string): unknown => {
@@ -1123,8 +1187,21 @@ export default function PolicyValuesTable({
             borderCollapse: 'collapse',
             fontSize: typography.fontSize.sm,
             fontFamily: typography.fontFamily.primary,
+            ...(inGrid ? { tableLayout: 'fixed' } : undefined),
           })}
         >
+          {inGrid && (
+            <colgroup>
+              <col />
+              {Array.from({ length: ownValueColumns + blankColumnCount }, (_unused, index) => (
+                <col
+                  key={index}
+                  className={GRID_COLUMN}
+                  style={{ width: GRID_VALUE_COLUMN_WIDTH }}
+                />
+              ))}
+            </colgroup>
+          )}
           <thead>
             <tr style={transparentRow}>
               <th
@@ -1136,6 +1213,7 @@ export default function PolicyValuesTable({
               <th scope="col" className={WIDE_ONLY} style={tableStyles.head(valueHeaderCell)}>
                 {currentLawHeading}
               </th>
+              {blankCells('heading')}
               {valueHeadings.map((heading, index) => (
                 <th
                   key={index}
@@ -1186,6 +1264,7 @@ export default function PolicyValuesTable({
                   >
                     {group.written.before}
                   </td>
+                  {blankCells(group.key)}
                   {valueHeadings.map((_heading, index) => (
                     <td
                       key={index}
@@ -1229,6 +1308,7 @@ export default function PolicyValuesTable({
                     >
                       {currentLawCell(group, row)}
                     </td>
+                    {blankCells(`${group.key}-${rowIndex}`)}
                     {row.values.map((cell, index) => (
                       <td
                         key={index}
