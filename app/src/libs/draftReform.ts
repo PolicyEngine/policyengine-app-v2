@@ -1009,7 +1009,8 @@ export function setDraftHousehold(
  * uses it rather than save another, and Build no longer calls it unsaved.
  * Only in the draft the run started from (its `startedAt`), and only while
  * that draft holds the household the run saved: a household changed or
- * replaced meanwhile keeps what it has.
+ * replaced meanwhile, even by a saved one with the same content, keeps
+ * what it has.
  */
 export function setDraftSavedHousehold(
   savedHouseholdId: string,
@@ -1019,6 +1020,7 @@ export function setDraftSavedHousehold(
   if (
     !draft ||
     draft.startedAt !== runDraft.startedAt ||
+    draft.population?.savedHouseholdId !== runDraft.population?.savedHouseholdId ||
     JSON.stringify(draft.population?.household) !== JSON.stringify(runDraft.population?.household)
   ) {
     return;

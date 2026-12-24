@@ -58,11 +58,12 @@ export default function SavedHouseholdOptions({
     // are on after the list changes. So the list is kept naming it here.
     const nameHighlighted = () => {
       const highlighted = list.querySelector('[role="option"][aria-selected="true"]');
-      if (highlighted && list.getAttribute('aria-activedescendant') !== highlighted.id) {
+      if (!highlighted) {
+        list.removeAttribute('aria-activedescendant');
+      } else if (list.getAttribute('aria-activedescendant') !== highlighted.id) {
         list.setAttribute('aria-activedescendant', highlighted.id);
       }
     };
-    nameHighlighted();
     const changes = new MutationObserver(nameHighlighted);
     changes.observe(list, {
       subtree: true,

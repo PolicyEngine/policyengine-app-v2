@@ -111,10 +111,11 @@ function HouseholdSection({
   const variables = useSelector((state: RootState) => state.metadata?.variables);
   // Whether the reader declined to copy the household (Cancel), and why
   // the household editor refused a copy. Both hold for one household in
-  // one report year: the section asks again whenever the draft, its saved
-  // household or the report's year changes, even back to a year asked
-  // about before, when a household is chosen, and from "Ask again".
-  const askKey = [draft.startedAt, population.savedHouseholdId ?? '', year, choices].join('|');
+  // one report year: the section asks again whenever the draft or the
+  // report's year changes, even back to a year asked about before, when a
+  // household is chosen, and from "Ask again". A run that saves the
+  // household leaves it the same one, so it doesn't ask.
+  const askKey = [draft.startedAt, year, choices].join('|');
   const [declined, setDeclined] = useState(false);
   const [copyFailure, setCopyFailure] = useState<string | null>(null);
   const [askedFor, setAskedFor] = useState(askKey);
