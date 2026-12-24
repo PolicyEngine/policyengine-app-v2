@@ -107,6 +107,10 @@ export default function BuildPage() {
       setReformOpen(true);
     }
   }
+  // Nor does a reform started after a discarded one start hidden.
+  if (!current && !reformOpen) {
+    setReformOpen(true);
+  }
   const showAssumptions =
     V3_API_ROUTES === 'v2' &&
     (assumptionsAsked || assumptionsShown || (current?.dynamics?.length ?? 0) > 0);
@@ -141,6 +145,8 @@ export default function BuildPage() {
         provisionFromSearchEntry(entry, store.getState().metadata.parameters?.[entry.path]?.values),
         'manual'
       );
+      // Shown, if it was hidden while the parameter loaded.
+      setReformOpen(true);
       focusProvision(entry.path);
     };
     const pending = loadParameters(groupMemberPaths(entry.path, catalog.addablePaths));

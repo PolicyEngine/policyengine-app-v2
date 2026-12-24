@@ -100,6 +100,21 @@ export default function HouseholdPanel({
   );
 }
 
+/**
+ * Whether the draft's household was replaced by another one. A change in the
+ * builder keeps its saved household's ID, and a run that saves it changes
+ * only the ID: either way it is still the same household.
+ */
+function isAnotherHousehold(
+  before: DraftReform['population'],
+  after: DraftReform['population']
+): boolean {
+  return (
+    before.savedHouseholdId !== after.savedHouseholdId &&
+    JSON.stringify(before.household) !== JSON.stringify(after.household)
+  );
+}
+
 /** What the section holds under its header: the year's messages and the builder. */
 function HouseholdSection({
   draft,
@@ -118,16 +133,17 @@ function HouseholdSection({
   // the household editor refused a copy. Both hold for one household in
   // one report year: the section asks again whenever the draft or the
   // report's year changes, even back to a year asked about before, when a
-  // household is chosen, and from "Ask again". A run that saves the
-  // household leaves it the same one, so it doesn't ask.
+  // household is chosen, here or in another tab, and from "Ask again".
   const askKey = [draft.startedAt, year, choices].join('|');
   const [declined, setDeclined] = useState(false);
   const [copyFailure, setCopyFailure] = useState<string | null>(null);
-  const [askedFor, setAskedFor] = useState(askKey);
-  if (askedFor !== askKey) {
-    setAskedFor(askKey);
-    setDeclined(false);
-    setCopyFailure(null);
+  const [asked, setAsked] = useState({ askKey, population });
+  if (asked.askKey !== askKey || asked.population !== population) {
+    setAsked({ askKey, population });
+    if (asked.askKey !== askKey || isAnotherHousehold(asked.population, population)) {
+      setDeclined(false);
+      setCopyFailure(null);
+    }
   }
 
   if (!household) {

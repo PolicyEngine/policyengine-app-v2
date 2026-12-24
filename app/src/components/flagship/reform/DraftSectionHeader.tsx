@@ -45,10 +45,13 @@ export function DraftNamedHeader({
   onToggle: () => void;
 } & Omit<DraftSectionNameProps, 'large'>) {
   return (
-    // A name too long for the row wraps beside the title, not under it.
-    <header style={{ display: 'flex', alignItems: 'flex-start' }}>
+    // A name too long for the row wraps beside the title. Only where that
+    // would leave it no room for a word, on the narrowest phones, it goes under.
+    <header style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap' }}>
       <DraftSectionTitle id={titleId} title={title} open={open} onToggle={onToggle} large />
-      <DraftSectionName {...name} large />
+      <div style={{ display: 'flex', flex: '1 1 170px', minWidth: 0 }}>
+        <DraftSectionName {...name} large />
+      </div>
     </header>
   );
 }
