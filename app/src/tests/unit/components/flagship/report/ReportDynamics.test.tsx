@@ -62,6 +62,25 @@ function renderDynamics(
   );
 }
 
+/** A card that names itself after its title, standing in for a page's card. */
+function TitledCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return <section aria-label={`Card: ${title}`}>{children}</section>;
+}
+
+function renderDynamicsInCard(
+  dynamics: Pick<
+    React.ComponentProps<typeof ReportDynamics>,
+    'baselineDynamicId' | 'reformDynamicId'
+  >
+) {
+  const Wrapper = v3Wrapper();
+  return render(
+    <Wrapper>
+      <ReportDynamics countryId="us" year="2026" {...dynamics} card={TitledCard} />
+    </Wrapper>
+  );
+}
+
 const headingsOf = (table: HTMLElement) =>
   within(table)
     .getAllByRole('columnheader')
@@ -111,56 +130,87 @@ describe('ReportDynamics', () => {
     expect(headingsOf(table).join(' ')).not.toContain('Reform');
   });
 
-  test('given a card then the values are drawn in that card, which holds the title', async () => {
-    // Given
-    const titledCard = ({ title, children }: { title: string; children: React.ReactNode }) => (
-      <section aria-label={`Card: ${title}`}>{children}</section>
-    );
-    const Wrapper = v3Wrapper();
+  describe('in a card', () => {
+    test('given a card then the values are drawn in that card, which holds the title', async () => {
+      // When
+      renderDynamicsInCard({ baselineDynamicId: V2_DYNAMIC_ID });
 
-    // When
-    render(
-      <Wrapper>
-        <ReportDynamics
-          countryId="us"
-          year="2026"
-          baselineDynamicId={V2_DYNAMIC_ID}
-          card={titledCard}
-        />
-      </Wrapper>
-    );
+      // Then
+      const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
+      const table = await within(card).findByRole('table', { name: 'Model assumptions' });
+      expect(table).toHaveTextContent('-5%');
+      expect(headingsOf(table)).toContain('Default value');
+      expect(
+        within(card).queryByRole('heading', { name: 'Model assumptions' })
+      ).not.toBeInTheDocument();
+    });
 
-    // Then
-    const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
-    expect((await within(card).findAllByText('-5%')).length).toBeGreaterThan(0);
-    expect(headingsOf(within(card).getByRole('table'))).toContain('Default value');
-    expect(
-      within(card).queryByRole('heading', { name: 'Model assumptions' })
-    ).not.toBeInTheDocument();
-  });
+    test('given a card and no dynamic on either side then nothing shows', () => {
+      // When
+      const { container } = renderDynamicsInCard({
+        baselineDynamicId: null,
+        reformDynamicId: null,
+      });
 
-  test('given a card and no dynamic on either side then nothing shows', () => {
-    // Given
-    const titledCard = ({ title, children }: { title: string; children: React.ReactNode }) => (
-      <section aria-label={`Card: ${title}`}>{children}</section>
-    );
-    const Wrapper = v3Wrapper();
+      // Then
+      expect(within(container).queryByRole('region')).not.toBeInTheDocument();
+    });
 
-    // When
-    const { container } = render(
-      <Wrapper>
-        <ReportDynamics
-          countryId="us"
-          year="2026"
-          baselineDynamicId={null}
-          reformDynamicId={null}
-          card={titledCard}
-        />
-      </Wrapper>
-    );
+    test('given a card while the dynamics load then the card says they are loading', async () => {
+      // Given
+      stubDynamics({ [BASELINE_PATH]: () => new Promise<Response>(() => {}) });
 
-    // Then
-    expect(within(container).queryByRole('region')).not.toBeInTheDocument();
+      // When
+      renderDynamicsInCard({ baselineDynamicId: V2_DYNAMIC_ID });
+
+      // Then
+      const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
+      expect(within(card).getByRole('status')).toHaveTextContent("Loading the report's dynamics");
+      expect(within(card).queryByRole('table')).not.toBeInTheDocument();
+    });
+
+    test('given a card and a dynamic that could not be read then the card says so, and "Try again" reads it again', async () => {
+      // Given
+      let answered = false;
+      const fetchStub = stubDynamics({
+        [BASELINE_PATH]: () =>
+          answered
+            ? jsonResponse(v2ItemEnvelope(incomeElasticityOf(V2_DYNAMIC_ID, -0.05)))
+            : jsonResponse(v2ErrorBody('Service unavailable'), 503),
+      });
+      renderDynamicsInCard({ baselineDynamicId: V2_DYNAMIC_ID });
+      const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
+      expect(
+        await within(card).findByText("The report's dynamics could not be loaded")
+      ).toBeInTheDocument();
+      const failedReads = requestsTo(fetchStub, BASELINE_PATH).length;
+
+      // When
+      answered = true;
+      await userEvent.click(within(card).getByRole('button', { name: 'Try again' }));
+
+      // Then
+      expect(
+        await within(card).findByRole('table', { name: 'Model assumptions' })
+      ).toHaveTextContent('-5%');
+      expect(requestsTo(fetchStub, BASELINE_PATH)).toHaveLength(failedReads + 1);
+    });
+
+    test('given a card and a dynamic that sets no values then the card says so', async () => {
+      // Given
+      stubDynamics({
+        [BASELINE_PATH]: () => jsonResponse(v2ItemEnvelope(v2DynamicItem(V2_DYNAMIC_ID, []))),
+      });
+
+      // When
+      renderDynamicsInCard({ baselineDynamicId: V2_DYNAMIC_ID });
+
+      // Then
+      const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
+      expect(
+        await within(card).findByText("The report's dynamics set no values")
+      ).toBeInTheDocument();
+    });
   });
 
   test('given no dynamic on either side then nothing shows', () => {

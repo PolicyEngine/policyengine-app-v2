@@ -1602,7 +1602,7 @@ describe('SavedHouseholdReportPage', () => {
       expect(mockFetchDynamic).toHaveBeenCalledWith('us', V2_DYNAMIC_ID);
     });
 
-    test('given a report whose sides have a dynamic then Model assumptions is drawn in the same card as Policy, with "Default value" in place of "Current law"', async () => {
+    test('given a report whose sides have a dynamic then Model assumptions is drawn by the same card component as Policy, with "Default value" in place of "Current law"', async () => {
       // Given
       mockModelAssumptionsLoaded = true;
       mockWaitForReport.mockResolvedValue(reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID));
