@@ -1,5 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
-import { useSelector } from 'react-redux';
+import { useId, useMemo, useState } from 'react';
 import CopyHouseholdIntoYearDialog from '@/components/flagship/household/CopyHouseholdIntoYearDialog';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
@@ -19,10 +18,8 @@ import {
   householdSetUpYear,
 } from '@/libs/flagship/copyHouseholdToYear';
 import { UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
-import { describeHousehold } from '@/libs/flagship/householdDescription';
 import type { Household } from '@/models/Household';
-import type { RootState } from '@/store';
-import { DraftSectionName, DraftSectionTitle } from './DraftSectionHeader';
+import { DraftNamedHeader } from './DraftSectionHeader';
 
 const SMALL_TEXT = {
   margin: 0,
@@ -34,11 +31,11 @@ const HOUSEHOLD_NAME_MAX_LENGTH = 60;
 
 /**
  * Build's household section, under the reform while the run is on one
- * household, laid out as the model assumptions are: a header that opens
- * and closes it, names the household and says who it describes, over the
- * household builder. It starts open for a new household, which is
- * described here, and closed for a saved one, which already is. Every
- * change goes to the draft, which the run bar runs as a household report.
+ * household: a header like the reform's, which opens and closes the
+ * section and names the household, over the household builder. It starts
+ * open for a new household, which is described here, and closed for a
+ * saved one, which already is. Every change goes to the draft, which the
+ * run bar runs as a household report.
  *
  * API v2 calculates a household report in the household's own year, so a
  * household set up for another year than the report's is copied into it
@@ -72,43 +69,51 @@ export default function HouseholdPanel({
     setOpenedFor(householdKey);
     setOpen(!population.savedHouseholdId);
   }
-  const title = (
-    <DraftSectionTitle
-      id={titleId}
-      title="Household"
-      open={open}
-      onToggle={() => setOpen((current) => !current)}
-    />
-  );
+  if (!population.household) {
+    return null;
+  }
 
   return (
     <section
       aria-labelledby={titleId}
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
     >
-      <V3VariablesGate label="Loading the household builder" heading={title}>
-        <HouseholdSection draft={draft} choices={choices} title={title} open={open} />
+      <DraftNamedHeader
+        titleId={titleId}
+        title="Household"
+        open={open}
+        onToggle={() => setOpen((current) => !current)}
+        name={population.householdName ?? ''}
+        onRename={(householdName) =>
+          setDraftPopulation({ ...population, scope: 'household', householdName })
+        }
+        prompt={UNTITLED_HOUSEHOLD}
+        placeholder="Name your household"
+        inputLabel="Household name"
+        renameLabel="Rename the household"
+        maxLength={HOUSEHOLD_NAME_MAX_LENGTH}
+      />
+      <V3VariablesGate label="Loading the household builder">
+        <HouseholdSection draft={draft} choices={choices} open={open} />
       </V3VariablesGate>
     </section>
   );
 }
 
+/** What the section holds under its header: the year's messages and the builder. */
 function HouseholdSection({
   draft,
   choices,
-  title,
   open,
 }: {
   draft: DraftReform;
   choices: number;
-  title: ReactNode;
   open: boolean;
 }) {
   const countryId = draft.countryId;
   const year = String(draftYear(draft));
   const population = draft.population;
   const household = useMemo(() => draftHousehold(draft), [draft]);
-  const variables = useSelector((state: RootState) => state.metadata?.variables);
   // Whether the reader declined to copy the household (Cancel), and why
   // the household editor refused a copy. Both hold for one household in
   // one report year: the section asks again whenever the draft or the
@@ -145,8 +150,6 @@ function HouseholdSection({
       household: next.toJSON(),
       householdEdited: true,
     });
-  const rename = (householdName: string) =>
-    setDraftPopulation({ ...population, scope: 'household', householdName });
   const copy = () => {
     try {
       setDraftHousehold(countryId, {
@@ -162,22 +165,6 @@ function HouseholdSection({
 
   return (
     <>
-      <header style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
-        {title}
-        <DraftSectionName
-          name={name}
-          onRename={rename}
-          prompt="Name this household"
-          placeholder={UNTITLED_HOUSEHOLD}
-          inputLabel="Household name"
-          renameLabel="Rename the household"
-          maxLength={HOUSEHOLD_NAME_MAX_LENGTH}
-        />
-        <span style={SMALL_TEXT}>
-          {describeHousehold(household, builderYear, countryId, variables)}
-        </span>
-      </header>
-
       {!inYear && refusal && (
         <Text role="alert" style={{ ...SMALL_TEXT, color: colors.error }}>
           {refusal}

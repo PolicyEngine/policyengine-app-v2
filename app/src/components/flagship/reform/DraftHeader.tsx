@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { IconCalendarEvent, IconChartBar, IconChevronDown, IconPencil } from '@tabler/icons-react';
+import { IconCalendarEvent, IconChartBar, IconChevronDown } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { shallowEqual, useSelector } from 'react-redux';
 import { ReformNotFoundError } from '@/api/reformStore';
@@ -72,7 +72,7 @@ import type { AssociationCountryId } from '@/types/v2User';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import { HouseholdValidation } from '@/utils/HouseholdValidation';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
-import { ReplaceUnsavedQuestion } from './DraftSectionHeader';
+import { DraftNamedHeader, ReplaceUnsavedQuestion } from './DraftSectionHeader';
 import PopulationPicker, { NEW_HOUSEHOLD_LABEL } from './PopulationPicker';
 
 /** The reform the draft edits is not in this session's store. */
@@ -232,80 +232,38 @@ export function YearsPicker({
 }
 
 /**
- * The reform's title: its name. The run's settings and what to do with
- * the draft — the year, who the report runs on, discard, save, run —
+ * The header of the reform's section: its title, with the arrow that hides
+ * and shows its parameters, and its name. The run's settings and what to do
+ * with the draft — the year, who the report runs on, discard, save, run —
  * come last, in the bar under the reform (DraftRunBar).
  */
-export default function DraftHeader({ draft }: { draft: DraftReform }) {
-  const [editing, setEditing] = useState(false);
-  const named = draft.label.trim().length > 0;
-  const titleText: React.CSSProperties = {
-    fontSize: typography.fontSize['2xl'],
-    fontWeight: typography.fontWeight.semibold,
-    fontFamily: typography.fontFamily.primary,
-    lineHeight: typography.lineHeight.tight,
-  };
-
+export default function DraftHeader({
+  draft,
+  titleId,
+  open,
+  onToggle,
+}: {
+  draft: DraftReform;
+  /** The title text's ID, for the section's `aria-labelledby`. */
+  titleId: string;
+  /** Whether the reform's parameters show. */
+  open: boolean;
+  onToggle: () => void;
+}) {
   return (
-    <header style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-      {/* The name reads as a title with a pencil after it; a click opens it
-          to typing, and Enter, Escape or a click away closes it again. */}
-      {editing ? (
-        <input
-          // Opened by the reader's click: the cursor goes straight to the name.
-          autoFocus
-          value={draft.label}
-          onChange={(event) => setDraftLabel(event.target.value)}
-          onFocus={(event) => event.target.select()}
-          onBlur={() => setEditing(false)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === 'Escape') {
-              event.currentTarget.blur();
-            }
-          }}
-          placeholder="Name your reform"
-          aria-label="Reform name"
-          className="tw:w-full tw:rounded-md tw:border tw:border-primary-500 tw:bg-white tw:focus:outline-none"
-          style={{
-            ...titleText,
-            marginLeft: `-${spacing.sm}`,
-            padding: `2px ${spacing.sm}`,
-            color: colors.text.primary,
-          }}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          aria-label="Rename the reform"
-          title="Rename the reform"
-          className="tw:group tw:cursor-pointer tw:rounded-md tw:border tw:border-transparent tw:hover:border-border-light tw:max-sm:min-h-10"
-          style={{
-            ...titleText,
-            display: 'inline-flex',
-            alignItems: 'center',
-            alignSelf: 'flex-start',
-            gap: spacing.sm,
-            maxWidth: '100%',
-            marginLeft: `-${spacing.sm}`,
-            padding: `2px ${spacing.sm}`,
-            background: 'transparent',
-            textAlign: 'left',
-            color: named ? colors.text.primary : colors.text.tertiary,
-          }}
-        >
-          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-            {/* Unnamed, it reads as the report will be called. */}
-            {named ? draft.label : UNTITLED_REFORM}
-          </span>
-          <IconPencil
-            size={18}
-            aria-hidden
-            className="tw:shrink-0 tw:text-gray-500 tw:group-hover:text-primary-700"
-          />
-        </button>
-      )}
-    </header>
+    <DraftNamedHeader
+      titleId={titleId}
+      title="Reform"
+      open={open}
+      onToggle={onToggle}
+      name={draft.label}
+      onRename={setDraftLabel}
+      // Unnamed, it reads as the report will be called.
+      prompt={UNTITLED_REFORM}
+      placeholder="Name your reform"
+      inputLabel="Reform name"
+      renameLabel="Rename the reform"
+    />
   );
 }
 

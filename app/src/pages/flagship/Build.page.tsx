@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useStore } from 'react-redux';
 import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
 import AssumptionsPanel from '@/components/flagship/reform/AssumptionsPanel';
@@ -90,8 +90,11 @@ export default function BuildPage() {
   // Asked for (by the bar or the report page), its search takes the cursor.
   const [assumptionsAsked, setAssumptionsAsked] = useState(takeAssumptionsPanelRequest);
   const [assumptionsShown, setAssumptionsShown] = useState(false);
-  // Both belong to the draft they were set for: a new draft (another
-  // startedAt) starts with the panel closed, as the last one was not left.
+  // The reform's parameters and search, which its title's arrow hides.
+  const reformTitleId = useId();
+  const [reformOpen, setReformOpen] = useState(true);
+  // All of these belong to the draft they were set for: a new draft (another
+  // startedAt) starts with its reform open and the assumptions panel closed.
   // A draft that only arrives after the first render (read from storage)
   // is the same draft, not a new one.
   const draftKey = current?.startedAt;
@@ -101,6 +104,7 @@ export default function BuildPage() {
     if (panelDraftKey !== undefined) {
       setAssumptionsAsked(false);
       setAssumptionsShown(false);
+      setReformOpen(true);
     }
   }
   const showAssumptions =
@@ -166,28 +170,46 @@ export default function BuildPage() {
       >
         {current ? (
           <>
-            <DraftHeader draft={current} />
-            {loader ? (
-              <ParametersStatus
-                paths={current.provisions.map((provision) => provision.path)}
-                loader={loader}
-              />
-            ) : (
-              // The next parameter is added under the reform, in its own
-              // block: a reform takes as many as it needs.
-              <DraftTable draft={current} addRow={<AddParameterBar onPick={pick} inTable />} />
-            )}
-            {showAssumptions && (
-              <AssumptionsPanel
-                draft={current}
-                // Asked for to add one: the cursor waits in its search.
-                autoFocus={assumptionsAsked}
-              />
-            )}
-            {/* A household report (API v2 routes): the household it runs on. */}
-            {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
-              <HouseholdPanel draft={current} choices={householdChoices} />
-            )}
+            {/* The sections stand well apart, each with its own title. */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}>
+              <section
+                aria-labelledby={reformTitleId}
+                style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
+              >
+                <DraftHeader
+                  draft={current}
+                  titleId={reformTitleId}
+                  open={reformOpen}
+                  onToggle={() => setReformOpen((open) => !open)}
+                />
+                {loader ? (
+                  <ParametersStatus
+                    paths={current.provisions.map((provision) => provision.path)}
+                    loader={loader}
+                  />
+                ) : (
+                  // The next parameter is added under the reform, in its own
+                  // block: a reform takes as many as it needs.
+                  reformOpen && (
+                    <DraftTable
+                      draft={current}
+                      addRow={<AddParameterBar onPick={pick} inTable />}
+                    />
+                  )
+                )}
+              </section>
+              {showAssumptions && (
+                <AssumptionsPanel
+                  draft={current}
+                  // Asked for to add one: the cursor waits in its search.
+                  autoFocus={assumptionsAsked}
+                />
+              )}
+              {/* A household report (API v2 routes): the household it runs on. */}
+              {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
+                <HouseholdPanel draft={current} choices={householdChoices} />
+              )}
+            </div>
             <DraftRunBar
               draft={current}
               onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}

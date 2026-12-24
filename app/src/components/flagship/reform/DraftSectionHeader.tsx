@@ -1,14 +1,57 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { IconChevronDown, IconChevronRight, IconPencil } from '@tabler/icons-react';
 import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 
 /**
- * The header parts Build's sections under the reform share ("Model
- * assumptions", "Household"): the title that opens and closes the section,
- * the name with a pencil, and the question asked before values nothing
- * saved holds are replaced.
+ * The header parts Build's sections share ("Reform", "Model assumptions",
+ * "Household"): the title that opens and closes the section, the name with
+ * a pencil, and the question asked before values nothing saved holds are
+ * replaced.
  */
+
+/** The text of a large header, title and name alike: "Reform: Untitled reform". */
+const LARGE_TEXT: CSSProperties = {
+  fontSize: typography.fontSize['2xl'],
+  fontWeight: typography.fontWeight.semibold,
+  lineHeight: typography.lineHeight.tight,
+};
+
+/**
+ * A large name's box: as high as the title's, so that their text lines up,
+ * and drawn in, so that it starts a space after the title's colon.
+ */
+const LARGE_NAME: CSSProperties = {
+  ...LARGE_TEXT,
+  minWidth: 0,
+  marginLeft: `-${spacing.xs}`,
+  padding: `${spacing.xs} ${spacing.sm}`,
+};
+
+/**
+ * The header of the reform's section and the household's: the title and
+ * the name as one large title, "Reform: Untitled reform".
+ */
+export function DraftNamedHeader({
+  titleId,
+  title,
+  open,
+  onToggle,
+  ...name
+}: {
+  titleId: string;
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+} & Omit<DraftSectionNameProps, 'large'>) {
+  return (
+    // A name too long for the row wraps beside the title, not under it.
+    <header style={{ display: 'flex', alignItems: 'flex-start' }}>
+      <DraftSectionTitle id={titleId} title={title} open={open} onToggle={onToggle} large />
+      <DraftSectionName {...name} large />
+    </header>
+  );
+}
 
 /** A section's title, with the arrow that opens and closes the section. */
 export function DraftSectionTitle({
@@ -16,16 +59,19 @@ export function DraftSectionTitle({
   title,
   open,
   onToggle,
+  large = false,
 }: {
   /** The title text's ID, for the section's `aria-labelledby`. */
   id: string;
   title: string;
   open: boolean;
   onToggle: () => void;
+  /** As large as the reform's name, with a colon before the name that follows. */
+  large?: boolean;
 }) {
   const Arrow = open ? IconChevronDown : IconChevronRight;
   return (
-    <h2 style={{ margin: 0 }}>
+    <h2 style={{ margin: 0, ...(large ? { display: 'flex', flexShrink: 0 } : {}) }}>
       <button
         type="button"
         onClick={onToggle}
@@ -43,18 +89,37 @@ export function DraftSectionTitle({
           fontWeight: typography.fontWeight.semibold,
           fontFamily: typography.fontFamily.primary,
           color: colors.text.primary,
+          ...(large ? { ...LARGE_TEXT, padding: spacing.xs, border: '1px solid transparent' } : {}),
         }}
       >
-        <Arrow size={18} aria-hidden style={{ color: colors.text.secondary }} />
-        <span id={id}>{title}</span>
+        <Arrow size={large ? 22 : 18} aria-hidden style={{ color: colors.text.secondary }} />
+        <span>
+          <span id={id}>{title}</span>
+          {large && ':'}
+        </span>
       </button>
     </h2>
   );
 }
 
+interface DraftSectionNameProps {
+  name: string;
+  /** Given the name as it is typed. */
+  onRename: (name: string) => void;
+  /** Shown in place of a name while there is none: "Untitled reform". */
+  prompt: string;
+  /** What an empty field shows: "Name your reform". */
+  placeholder: string;
+  inputLabel: string;
+  renameLabel: string;
+  maxLength?: number;
+  /** As large as the title before it. */
+  large?: boolean;
+}
+
 /**
- * A section's name, as the reform's title takes its own: the name with a
- * pencil after it, opened to typing by a click.
+ * A section's name: it reads as text with a pencil after it. A click opens
+ * it to typing, and Enter, Escape or a click away closes it again.
  */
 export function DraftSectionName({
   name,
@@ -64,18 +129,8 @@ export function DraftSectionName({
   inputLabel,
   renameLabel,
   maxLength,
-}: {
-  name: string;
-  /** Given the name as it is typed. */
-  onRename: (name: string) => void;
-  /** Shown in place of a name while there is none: "Name these assumptions". */
-  prompt: string;
-  /** What an empty field shows: the name it is saved under without one. */
-  placeholder: string;
-  inputLabel: string;
-  renameLabel: string;
-  maxLength: number;
-}) {
+  large = false,
+}: DraftSectionNameProps) {
   const [editing, setEditing] = useState(false);
   const named = name.trim().length > 0;
 
@@ -104,6 +159,8 @@ export function DraftSectionName({
           fontSize: typography.fontSize.sm,
           fontFamily: typography.fontFamily.primary,
           color: colors.text.primary,
+          // A long name has the rest of the row to be typed in.
+          ...(large ? { ...LARGE_NAME, flexGrow: 1 } : {}),
         }}
       />
     );
@@ -126,11 +183,12 @@ export function DraftSectionName({
         fontSize: typography.fontSize.sm,
         fontFamily: typography.fontFamily.primary,
         color: named ? colors.text.primary : colors.text.tertiary,
+        ...(large ? { ...LARGE_NAME, gap: spacing.sm } : {}),
       }}
     >
       <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{named ? name : prompt}</span>
       <IconPencil
-        size={14}
+        size={large ? 18 : 14}
         aria-hidden
         className="tw:shrink-0 tw:text-gray-500 tw:group-hover:text-primary-700"
       />

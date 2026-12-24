@@ -68,7 +68,7 @@ function HeaderHarness() {
   const draft = useDraftReform();
   return draft ? (
     <>
-      <DraftHeader draft={draft} />
+      <DraftHeader draft={draft} titleId="reform-title" open onToggle={vi.fn()} />
       <DraftRunBar draft={draft} />
     </>
   ) : null;
