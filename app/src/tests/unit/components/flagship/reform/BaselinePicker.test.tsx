@@ -1,6 +1,7 @@
+import { render, screen, userEvent } from '@test-utils';
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { useDraftBaseline } from '@/components/flagship/reform/BaselinePicker';
+import BaselinePicker, { useDraftBaseline } from '@/components/flagship/reform/BaselinePicker';
 import type { DraftReform } from '@/libs/draftReform';
 import { v3Wrapper } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -68,5 +69,50 @@ describe('useDraftBaseline', () => {
       ARCHIVED_REFORM_ID,
     ]);
     expect(result.current.forRun?.reformId).toBe(ARCHIVED_REFORM_ID);
+  });
+
+  test('given only archived saved reforms then none is offered, and it says archived ones were left out', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([
+      savedCtcReform({ id: ARCHIVED_REFORM_ID, label: 'Archived plan', archived: true }),
+    ]);
+
+    // When
+    const { result } = renderHook(() => useDraftBaseline(draftComparedWith()), {
+      wrapper: v3Wrapper(),
+    });
+
+    // Then
+    await waitFor(() => expect(result.current.archivedLeftOut).toBe(true));
+    expect(result.current.options).toEqual([]);
+  });
+
+  test('given no saved reform at all then it says no archived one was left out', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([]);
+
+    // When
+    const { result } = renderHook(() => useDraftBaseline(draftComparedWith()), {
+      wrapper: v3Wrapper(),
+    });
+
+    // Then
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
+    expect(result.current.archivedLeftOut).toBe(false);
+  });
+});
+
+describe('BaselinePicker', () => {
+  test('given no reform on offer because the saved ones are archived then it says archived reforms are not listed', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<BaselinePicker value={undefined} onChange={vi.fn()} reforms={[]} archivedLeftOut />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /Compared with/ }));
+
+    // Then
+    expect(await screen.findByText('Archived reforms are not listed')).toBeInTheDocument();
+    expect(screen.queryByText('No saved reforms yet')).not.toBeInTheDocument();
   });
 });

@@ -22,6 +22,7 @@ import {
   v2ItemEnvelope,
   v2ItemsEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { savedDynamic } from '@/tests/fixtures/api/savedDynamicMocks';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -31,6 +32,7 @@ import {
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 import { V2_REFORM_POLICY } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 import type { Reform } from '@/types/ingredients/Reform';
+import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -52,6 +54,22 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
 
 /** The saved reform page's run, in its box: "Run 2026 report", or "Run 2026–2028 report" with a window. */
 const RUN_REPORT_BUTTON = /^Run \d{4}(–\d{4})? report$/;
+
+/**
+ * The saved dynamic store a test sets in place of the account's; the
+ * account's own (on the stubbed fetch) when none is set.
+ */
+const savedDynamicStoreOverride = vi.hoisted(() => ({
+  store: null as null | { findMine: () => Promise<SavedDynamic[]>; update: () => Promise<never> },
+}));
+vi.mock('@/api/savedDynamicStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/savedDynamicStore')>();
+  return {
+    ...actual,
+    getSavedDynamicStore: (...args: Parameters<typeof actual.getSavedDynamicStore>) =>
+      savedDynamicStoreOverride.store ?? actual.getSavedDynamicStore(...args),
+  };
+});
 
 const mockRun = vi.fn();
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
@@ -627,6 +645,27 @@ describe('ReformsPage with app v3 on the v2 routes, archiving a reform', () => {
   afterEach(() => {
     store.dispatch(clearMetadata());
     vi.unstubAllGlobals();
+    savedDynamicStoreOverride.store = null;
+  });
+
+  test('given the saved reforms fail to load then Archived still lists the archived saved dynamics, to bring back', async () => {
+    // Given
+    mockFindMine.mockRejectedValue(new Error('Service unavailable'));
+    savedDynamicStoreOverride.store = {
+      findMine: async () => [savedDynamic({ archived: true })],
+      update: () => new Promise<never>(() => {}),
+    };
+    const user = userEvent.setup();
+
+    // When
+    renderReforms('/us/reforms?filter=yours');
+
+    // Then
+    expect(await screen.findByText('Could not load your reforms')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Archived' }));
+    const archived = screen.getByRole('region', { name: 'Archived' });
+    const entry = within(archived).getByRole('listitem', { name: 'Short-run elasticities' });
+    expect(within(entry).getByRole('button', { name: 'Bring back' })).toBeInTheDocument();
   });
 
   test("given Archive on a reform's page then its card leaves the grid, and Archived lists it with its reports, changing no report", async () => {
@@ -640,7 +679,7 @@ describe('ReformsPage with app v3 on the v2 routes, archiving a reform', () => {
     await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
 
     // Then
-    expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(await screen.findByText('All your saved reforms are archived.')).toBeInTheDocument();
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(mockUpdate).toHaveBeenCalledWith(DEDUCTION_REFORM.id, { archived: true });
     expect(mockUpdateReport).not.toHaveBeenCalled();

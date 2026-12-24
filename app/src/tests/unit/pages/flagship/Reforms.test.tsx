@@ -1081,7 +1081,7 @@ describe('ReformsPage', () => {
     expect(screen.queryByText(/could not archive/i)).not.toBeInTheDocument();
   });
 
-  test('given only archived reforms then the grid says none are saved yet, not that none match', async () => {
+  test('given only archived reforms then the grid says they are all archived, not that none are saved', async () => {
     // Given
     mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }]);
 
@@ -1089,8 +1089,25 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
 
     // Then
-    expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(await screen.findByText('All your saved reforms are archived.')).toBeInTheDocument();
+    expect(screen.getByText('They are under Archived, below.')).toBeInTheDocument();
+    expect(screen.queryByText('No saved reforms yet.')).not.toBeInTheDocument();
     expect(screen.queryByText('No reforms match.')).not.toBeInTheDocument();
+  });
+
+  test('given only archived reforms and a search then the grid says no reform matches', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await screen.findByText('All your saved reforms are archived.');
+
+    // When
+    await user.type(screen.getByRole('textbox', { name: 'Search reforms' }), 'housing');
+
+    // Then
+    expect(await screen.findByText('No reforms match.')).toBeInTheDocument();
+    expect(screen.queryByText('All your saved reforms are archived.')).not.toBeInTheDocument();
   });
 
   test('given the back link in a detail then the grid returns', async () => {
