@@ -22,6 +22,7 @@ import {
   v2ItemEnvelope,
   v2ItemsEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -622,7 +623,7 @@ describe('ReformsPage with app v3 on the v2 routes, archiving a reform', () => {
     vi.unstubAllGlobals();
   });
 
-  test("given Archive on a reform's page then the reform is gone from Your library, and no report changes", async () => {
+  test("given Archive confirmed on a reform's page then the reform is gone from Your library, and no report changes", async () => {
     // Given
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
@@ -631,6 +632,7 @@ describe('ReformsPage with app v3 on the v2 routes, archiving a reform', () => {
     // When
     mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
     await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
 
     // Then
     expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();

@@ -18,6 +18,7 @@ import {
   savedDynamic,
   UNNAMED_SAVED_DYNAMIC,
 } from '@/tests/fixtures/api/savedDynamicMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -206,7 +207,7 @@ describe('SavedDynamicsSection', () => {
     );
   });
 
-  test('given Archive then the saved dynamic is archived at once and the list read again', async () => {
+  test('given Archive confirmed then the saved dynamic is archived and the list read again', async () => {
     // Given
     const user = userEvent.setup();
     mockFindMine.mockResolvedValue([savedDynamic(), UNNAMED_SAVED_DYNAMIC]);
@@ -216,11 +217,30 @@ describe('SavedDynamicsSection', () => {
 
     // When
     await user.click(within(entry).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
 
-    // Then: nothing asks first
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    // Then
     expect(mockUpdate).toHaveBeenCalledWith(OTHER_SAVED_DYNAMIC_ROW_ID, { archived: true });
     await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+  });
+
+  test('given Archive then it asks first, and Cancel keeps the saved dynamic', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    renderSection();
+    const entry = await entryNamed('Short-run elasticities');
+
+    // When
+    await user.click(within(entry).getByRole('button', { name: 'Archive' }));
+
+    // Then
+    expect(
+      screen.getByRole('alertdialog', { name: 'Archive this dynamic?' })
+    ).toHaveAccessibleDescription('You will not be able to access this dynamic again.');
+    await answerArchiveQuestion(user, 'Cancel');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(await entryNamed('Short-run elasticities')).toBeInTheDocument();
   });
 
   test('given an archive that fails then the entry says so', async () => {
@@ -233,6 +253,7 @@ describe('SavedDynamicsSection', () => {
 
     // When
     await user.click(within(entry).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
 
     // Then
     expect(

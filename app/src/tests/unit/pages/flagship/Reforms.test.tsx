@@ -7,6 +7,7 @@ import { REPORT_META_KEY, saveReportMeta } from '@/libs/flagship/runReport';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import {
   seedDeductionMetadata,
   seedModelYears,
@@ -1024,7 +1025,7 @@ describe('ReformsPage', () => {
     });
   });
 
-  test('given Archive in the reform detail then it is archived at once and the grid returns without it', async () => {
+  test('given Archive confirmed in the reform detail then it is archived and the grid returns without it', async () => {
     // Given
     mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
     mockUpdate.mockResolvedValue({ ...CHAT_REFORM, archived: true });
@@ -1036,9 +1037,9 @@ describe('ReformsPage', () => {
     // archive's own answer can take the card away
     mockFindMine.mockReturnValue(new Promise(() => {}));
     await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
 
-    // Then: nothing asks first
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    // Then
     expect(mockUpdate).toHaveBeenCalledWith('rf-1', { archived: true });
     expect(await screen.findByText('CTC to $1,000 from 2028')).toBeInTheDocument();
     await waitFor(() =>
@@ -1046,6 +1047,27 @@ describe('ReformsPage', () => {
         screen.queryByRole('button', { name: /CTC to \$3,600 for children under 6/ })
       ).not.toBeInTheDocument()
     );
+  });
+
+  test('given Archive in the reform detail then it asks first, and Cancel keeps the reform open', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+
+    // Then
+    expect(
+      screen.getByRole('alertdialog', { name: 'Archive this reform?' })
+    ).toHaveAccessibleDescription('You will not be able to access this reform again.');
+    await answerArchiveQuestion(user, 'Cancel');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('heading', { name: 'CTC to $3,600 for children under 6' })
+    ).toBeInTheDocument();
   });
 
   test('given the archive fails then the detail says so', async () => {
@@ -1058,6 +1080,7 @@ describe('ReformsPage', () => {
 
     // When
     await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
 
     // Then
     expect(await screen.findByText('Could not archive the reform. Try again.')).toBeInTheDocument();
@@ -1071,6 +1094,7 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
     await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
     await screen.findByText('Could not archive the reform. Try again.');
 
     // When
@@ -1095,6 +1119,7 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
     await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
     await user.click(screen.getByRole('button', { name: /all reforms/i }));
     await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
