@@ -914,6 +914,7 @@ describe('DraftHeader', () => {
     await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
     expect(mockRun.mock.calls[0][5]).toEqual({
       fromDraft: true,
+      draftStartedAt: getDraftReform()?.startedAt,
       region: 'state/ca',
       // The reform the run saved, whose policy it reuses.
       reformPolicies: expect.objectContaining({ id: 'rf-new' }),
@@ -1178,6 +1179,39 @@ describe('DraftHeader', () => {
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
     expect(getDraftReform()?.startedAt).toBe(later);
     expect(getDraftReform()?.editingReformId).toBeUndefined();
+  });
+
+  test('given another draft started while Save saves the first then the new draft stays', async () => {
+    // Given: the first draft's save held open
+    const user = userEvent.setup();
+    let finishCreate: (saved: Pick<Reform, 'id'>) => void = () => {};
+    mockCreate.mockReturnValue(
+      new Promise((resolve) => {
+        finishCreate = resolve;
+      })
+    );
+    addDraftProvision('us', SEEDED_CHANGE);
+    renderHeader();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+
+    // When: the draft is discarded, another started a minute later, then the save ends
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => {
+      clearDraftReform();
+      startDraftReform('us', 'manual');
+      addDraftProvision('us', SEEDED_CHANGE);
+    });
+    clock.mockRestore();
+    await act(async () => {
+      finishCreate({ id: 'rf-first' });
+      await new Promise((done) => setTimeout(done, 0));
+    });
+
+    // Then
+    expect(getDraftReform()?.startedAt).toBe(later);
+    expect(getDraftReform()?.provisions).toHaveLength(1);
   });
 
   test('given the draft came from a saved reform then save and run changes that reform', async () => {
