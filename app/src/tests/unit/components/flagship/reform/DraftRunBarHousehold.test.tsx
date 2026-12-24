@@ -350,6 +350,35 @@ describe('DraftRunBar with a household', () => {
     expect(screen.queryByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).not.toBeInTheDocument();
   });
 
+  test('given another draft arrives while the question waits then the question goes with the draft it was about', async () => {
+    // Given
+    const user = userEvent.setup();
+    const editedHousehold = {
+      household: EDITED_NEW_HOUSEHOLD.toJSON(),
+      name: '',
+      edited: true,
+    };
+    setDraftHousehold('us', editedHousehold);
+    renderRunBar();
+    await chooseSavedFamily(user);
+    expect(await screen.findByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).toBeInTheDocument();
+    const { startedAt } = getDraftReform()!;
+
+    // When: a draft with a changed household of its own, all in one step.
+    act(() => {
+      vi.spyOn(Date, 'now').mockReturnValue(startedAt! + 1);
+      clearDraftReform();
+      startDraftReform('us', 'manual');
+      addDraftProvision('us', EXEMPTION_CHANGE);
+      setDraftHousehold('us', editedHousehold);
+      vi.mocked(Date.now).mockRestore();
+    });
+
+    // Then
+    expect(getDraftReform()?.startedAt).toBe(startedAt! + 1);
+    expect(screen.queryByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).not.toBeInTheDocument();
+  });
+
   test('given the submenu opens then its list has the focus, so a screen reader hears the household the keys are on', async () => {
     // Given
     const user = userEvent.setup();

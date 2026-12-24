@@ -222,6 +222,23 @@ describe('useRunHouseholdReport', () => {
     expect(getDraftReform()?.population.savedHouseholdId).toBe(NEW_SAVED_HOUSEHOLD_ID);
   });
 
+  test('given a saved household changed and changed back then the draft holds it as saved, also when the report could not be submitted', async () => {
+    // Given
+    setDraftHousehold('us', { ...PICKED_FAMILY, edited: true });
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    mockSubmit.mockRejectedValueOnce(new Error('API v2 is unavailable'));
+    const { result } = renderRun();
+
+    // When
+    await act(() => result.current.run(runRequest(runDraft())));
+
+    // Then
+    expect(mockHouseholdStore.save).not.toHaveBeenCalled();
+    const population = getDraftReform()?.population;
+    expect(population?.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
+    expect(population?.householdEdited).toBeUndefined();
+  });
+
   test('given the report could not be submitted then a second try uses the household the first saved', async () => {
     // Given
     setDraftHousehold('us', {

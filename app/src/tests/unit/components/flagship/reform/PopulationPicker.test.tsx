@@ -1,4 +1,4 @@
-import { render, screen, userEvent, within } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import PopulationPicker, {
   nationalPopulationLabel,
@@ -186,6 +186,44 @@ describe('PopulationPicker', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(onChooseNew).not.toHaveBeenCalled();
   });
+
+  test.each([
+    { keyName: 'Escape', key: '{Escape}' },
+    { keyName: 'the left arrow', key: '{ArrowLeft}' },
+  ])(
+    'given the submenu is open then $keyName closes only it, and the search has the focus again',
+    async ({ key }) => {
+      // Given
+      const user = userEvent.setup();
+      render(
+        <PopulationPicker
+          value=""
+          onChange={vi.fn()}
+          regions={REGIONS}
+          household={{
+            chosen: null,
+            onChooseNew: vi.fn(),
+            savedHouseholds: () => <button type="button">Our family</button>,
+          }}
+        />
+      );
+      await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
+      await user.keyboard('{ArrowDown}{ArrowRight}');
+      await screen.findByRole('dialog', { name: 'My saved households' });
+
+      // When
+      await user.keyboard(key);
+
+      // Then
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('dialog', { name: 'My saved households' })
+        ).not.toBeInTheDocument()
+      );
+      expect(screen.getByRole('option', { name: 'My saved households' })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Find a state or district…')).toHaveFocus();
+    }
+  );
 
   test('given a household is chosen then the trigger names it, and only its choice is marked', async () => {
     // Given
