@@ -22,7 +22,7 @@ import {
   archiveReportMock,
 } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 
-/** v3 after the switch: V3_API_ROUTES is 'v2'. */
+/** App v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
   V3_API_ROUTES: 'v2',

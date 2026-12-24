@@ -54,7 +54,7 @@ describe('ArchivedReportNotice', () => {
       <ArchivedReportNotice
         archived
         ownRecord={ARCHIVED_REPORT_RECORD}
-        archive={archiveReportMock({ pendingRecordId: ARCHIVED_REPORT_RECORD.id })}
+        archive={archiveReportMock({ pendingRecordIds: [ARCHIVED_REPORT_RECORD.id] })}
       />
     );
 
@@ -132,7 +132,7 @@ describe('ArchiveReportButton', () => {
     render(
       <ArchiveReportButton
         ownRecord={LISTED_REPORT_RECORD}
-        archive={archiveReportMock({ pendingRecordId: LISTED_REPORT_RECORD.id })}
+        archive={archiveReportMock({ pendingRecordIds: [LISTED_REPORT_RECORD.id] })}
       />
     );
 

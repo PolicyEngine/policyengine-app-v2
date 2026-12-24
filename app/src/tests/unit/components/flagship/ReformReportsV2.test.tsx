@@ -255,7 +255,7 @@ describe('ReformReports with reports on the v2 routes', () => {
     stubSummary({ ...v2EconomyReport(), result: undefined });
 
     // When
-    renderReports([v2Record()], vi.fn(), archiveReportMock({ pendingRecordId: v2Record().id }));
+    renderReports([v2Record()], vi.fn(), archiveReportMock({ pendingRecordIds: [v2Record().id] }));
 
     // Then
     expect(screen.getByRole('button', { name: 'Archive' })).toBeDisabled();

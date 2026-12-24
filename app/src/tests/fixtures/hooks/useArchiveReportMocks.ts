@@ -60,7 +60,7 @@ export const ARCHIVED_REPORT_RECORD: FlagshipReportRecord = {
 export function archiveReportMock(overrides: Partial<ArchiveReport> = {}) {
   return {
     setArchived: vi.fn<ArchiveReport['setArchived']>(),
-    pendingRecordId: null,
+    pendingRecordIds: [],
     failed: null,
     ...overrides,
   };

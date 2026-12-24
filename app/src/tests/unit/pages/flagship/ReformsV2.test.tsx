@@ -572,7 +572,7 @@ describe('ReformsPage with app v3 on the v2 routes, an API v2 report that uses r
   });
 });
 
-describe('ReformsPage with v3 on the v2 routes, archived reports', () => {
+describe('ReformsPage with app v3 on the v2 routes, archived reports', () => {
   /** A report of the deduction reform that isn't archived, and one that is. */
   const listedReport = { ...LISTED_REPORT_RECORD, reformId: DEDUCTION_REFORM.id };
   const archivedReport = { ...ARCHIVED_REPORT_RECORD, reformId: DEDUCTION_REFORM.id };
