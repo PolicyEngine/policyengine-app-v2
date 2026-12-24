@@ -1,5 +1,11 @@
 import { useId } from 'react';
-import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
+import {
+  IconArchive,
+  IconArchiveOff,
+  IconArrowRight,
+  IconExternalLink,
+  IconRefresh,
+} from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
@@ -19,7 +25,7 @@ import {
 import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
-import type { ArchiveReport } from '@/hooks/useArchiveReport';
+import { archiveFailureMessage, type ArchiveReport } from '@/hooks/useArchiveReport';
 import { useV2ReportAtRun, useV2ReportSummary } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { reportYearLabel } from '@/libs/flagship/draftLabels';
@@ -246,7 +252,7 @@ function ReportBaseline({
  * How a report row opens its report: in this tab, at its page in a new
  * tab, or not at all.
  */
-type ReportOpening =
+export type ReportOpening =
   | { kind: 'thisTab'; open: () => void }
   | { kind: 'newTab'; href: string }
   | { kind: 'nowhere' };
@@ -276,12 +282,20 @@ function OpenReport({ opening, done }: { opening: ReportOpening; done: boolean }
   return null;
 }
 
+/** Fixed columns, so every report's date, status and actions line up; one more for archiving. */
+const ROW_COLUMNS =
+  'tw:grid tw:grid-cols-[minmax(0,1fr)_72px_96px_132px] tw:max-sm:grid-cols-[minmax(0,1fr)_auto]';
+const ROW_COLUMNS_WITH_ARCHIVING =
+  'tw:grid tw:grid-cols-[minmax(0,1fr)_72px_96px_132px_120px] tw:max-sm:grid-cols-[minmax(0,1fr)_auto]';
+
 /**
  * One report: what it scored, when its results are from, and the two ways
  * on — its stored results as of that run, or a fresh run of the same
- * report on today's model.
+ * report on today's model. Archiving it, or bringing it back, is offered
+ * only when the row is given that action; an archived report is marked
+ * "Archived" unless the list holds only archived reports.
  */
-function ReportRow({
+export function ReportRow({
   countryId,
   report,
   first,
@@ -289,6 +303,12 @@ function ReportRow({
   onRerun,
   rerunning,
   reformName,
+  showTitle = false,
+  markArchived = true,
+  onArchive,
+  onBringBack,
+  archivePending = false,
+  archiveColumn = !!(onArchive || onBringBack),
 }: {
   countryId: CountryId;
   report: FlagshipReportRecord;
@@ -297,6 +317,21 @@ function ReportRow({
   onRerun?: () => void;
   rerunning: boolean;
   reformName?: (reformId: string) => string | null | undefined;
+  /** Shows the report's title above its year, for a list outside its reform's. */
+  showTitle?: boolean;
+  /** Marks an archived report "Archived"; off where every row is archived. */
+  markArchived?: boolean;
+  /** Archives the report: "Archive" on the row. */
+  onArchive?: () => void;
+  /** Brings the archived report back: "Bring back" on the row. */
+  onBringBack?: () => void;
+  /** The row's archive or bring-back is being saved: its button waits. */
+  archivePending?: boolean;
+  /**
+   * Whether the row keeps a column for archiving, so it lines up with rows
+   * that have a button there: by default, when it has one itself.
+   */
+  archiveColumn?: boolean;
 }) {
   const standing = useReportStanding(countryId, report);
   // A record saved through the API keeps no year (the report itself
@@ -317,8 +352,7 @@ function ReportRow({
   return (
     <div
       data-report-row=""
-      // Fixed columns, so every report's date, status and actions line up.
-      className="tw:grid tw:grid-cols-[minmax(0,1fr)_72px_96px_132px] tw:max-sm:grid-cols-[minmax(0,1fr)_auto]"
+      className={archiveColumn ? ROW_COLUMNS_WITH_ARCHIVING : ROW_COLUMNS}
       style={{
         alignItems: 'center',
         columnGap: spacing.md,
@@ -328,14 +362,31 @@ function ReportRow({
       }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+        {showTitle && (
+          <span
+            className="tw:truncate"
+            style={{
+              fontSize: typography.fontSize.sm,
+              fontWeight: typography.fontWeight.semibold,
+              color: colors.text.primary,
+            }}
+          >
+            {report.title || 'Untitled report'}
+          </span>
+        )}
         <span
           style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: spacing.xs,
             fontSize: typography.fontSize.sm,
             fontWeight: typography.fontWeight.medium,
             color: colors.text.primary,
           }}
         >
           {year ? `${reportYearLabel(year, countryId)} report` : 'Report'}
+          {markArchived && report.archived && <Badge variant="outline">Archived</Badge>}
         </span>
         <span
           className="tw:truncate"
@@ -375,6 +426,22 @@ function ReportRow({
       <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <OpenReport opening={opening} done={done} />
       </span>
+      {archiveColumn && (
+        <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          {onArchive && (
+            <Button size="sm" variant="ghost" onClick={onArchive} disabled={archivePending}>
+              <IconArchive size={14} aria-hidden />
+              Archive
+            </Button>
+          )}
+          {onBringBack && (
+            <Button size="sm" variant="ghost" onClick={onBringBack} disabled={archivePending}>
+              <IconArchiveOff size={14} aria-hidden />
+              Bring back
+            </Button>
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -383,7 +450,9 @@ function ReportRow({
  * The reports run from one saved reform, newest first: the year each
  * scored, what it compared the reform with when not current law, when
  * it ran, how it ended when the API knows, and a way back to it — the
- * reform is where its reports are found again.
+ * reform is where its reports are found again. Given `archive`, each row
+ * can be archived (or, if archived, brought back); the admin's views give
+ * none, so their rows only mark an archived report.
  */
 export default function ReformReports({
   countryId,
@@ -394,6 +463,7 @@ export default function ReformReports({
   openIn = 'thisTab',
   cannotOpenReason,
   emptyNote = 'No reports yet.',
+  archive,
 }: {
   countryId: CountryId;
   reports: FlagshipReportRecord[];
@@ -415,6 +485,11 @@ export default function ReformReports({
   const nav = useAppNavigate();
   const headingId = useId();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // A change to one of these reports that could not be saved.
+  const archiveFailed =
+    archive?.failed && sorted.some((report) => report.id === archive.failed?.recordId)
+      ? archive.failed
+      : null;
   // A report opens at its link: the account row's ID, which anyone can
   // open, or in this browser the v1 report's number, or the v2 report's
   // ID with the run it calculated (reportPath).
@@ -457,6 +532,14 @@ export default function ReformReports({
               {cannotOpenReason}
             </Text>
           )}
+          {archiveFailed && (
+            <Text
+              role="alert"
+              style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
+            >
+              {archiveFailureMessage(archiveFailed.archived)}
+            </Text>
+          )}
           <Stack style={{ gap: 0 }}>
             {sorted.map((report, index) => (
               <ReportRow
@@ -468,6 +551,14 @@ export default function ReformReports({
                 onRerun={onRerun && (() => onRerun(report))}
                 rerunning={rerunning}
                 reformName={reformName}
+                onArchive={
+                  archive && !report.archived ? () => archive.setArchived(report, true) : undefined
+                }
+                onBringBack={
+                  archive && report.archived ? () => archive.setArchived(report, false) : undefined
+                }
+                archivePending={archive?.pendingRecordId === report.id}
+                archiveColumn={!!archive}
               />
             ))}
           </Stack>

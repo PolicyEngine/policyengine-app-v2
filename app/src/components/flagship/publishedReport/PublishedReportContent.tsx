@@ -259,6 +259,18 @@ function OlderVersionNotice({ shown }: { shown: PublishedReportShown }) {
 }
 
 /**
+ * Says that the report's author archived the saved report it was published
+ * from (`saved_report.archived`): the page stays, as it was published.
+ */
+function ArchivedPublicNotice() {
+  return (
+    <p style={olderVersionStyle}>
+      Its author archived this report. The results below are as they were published.
+    </p>
+  );
+}
+
+/**
  * "Calculated with policyengine.py v. 6.25.2 and policyengine-us 1.653.0. ",
  * naming only the versions that the published version names; API v2 gives
  * null for one it didn't record. Empty when it names neither.
@@ -418,7 +430,14 @@ export function PublishedReportContent({
         // A page that hides its picture at the top, as a research post with
         // hideHeaderImage does, still has it on its card and as its og:image.
         image={picture && !shown.hide_header_image ? picture : undefined}
-        notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
+        notice={
+          shown.saved_report.archived || isOlderVersion ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
+              {shown.saved_report.archived && <ArchivedPublicNotice />}
+              {isOlderVersion && <OlderVersionNotice shown={shown} />}
+            </div>
+          ) : undefined
+        }
         date={fullDate(shown.updated_at, shown.country_id)}
         readingTime={readingTimeForWords(wordsOf(blocks))}
         authors={authors}

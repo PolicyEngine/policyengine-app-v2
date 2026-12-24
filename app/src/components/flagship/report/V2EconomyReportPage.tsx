@@ -12,6 +12,9 @@ import {
   populationLabel,
 } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import ArchivedReportNotice, {
+  ArchiveReportButton,
+} from '@/components/flagship/report/ArchivedReportNotice';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
@@ -36,6 +39,7 @@ import { ReportRerunContext } from '@/contexts/ReportRerunContext';
 import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
+import { useArchiveReport } from '@/hooks/useArchiveReport';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, useV3SavedWork, type SharedReport } from '@/hooks/useFlagshipStores';
 import { useReportCopy } from '@/hooks/useReportCopy';
@@ -162,6 +166,14 @@ export default function V2EconomyReportPage({
   // link doesn't (Anthony's decision of 2026-12-02).
   const ownRecord = reportRecord?.reportId === reportId ? reportRecord : null;
   const canRerun = !!ownRecord;
+  // Whether its owner archived it: their own record says, and for anyone
+  // else the shared read, once the record is known not to be theirs (so
+  // the owner isn't shown another reader's notice first). Only its owner
+  // archives it or brings it back.
+  const archive = useArchiveReport();
+  const archived = ownRecord
+    ? !!ownRecord.archived
+    : !recordQuery.isLoading && !!shared?.record.archived;
   // The reader's saved report could not be read, and never has been: the
   // page can't tell whether they own it. (A failed re-read keeps the record.)
   const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
@@ -689,6 +701,12 @@ export default function V2EconomyReportPage({
       ownRecord={recordQuery.data ?? null}
     />
   );
+  // "Archive" beside it, and the notice that the report is archived, in
+  // every state of the page too.
+  const archiveButton = <ArchiveReportButton ownRecord={ownRecord} archive={archive} />;
+  const archivedNotice = (
+    <ArchivedReportNotice archived={archived} ownRecord={ownRecord} archive={archive} />
+  );
   const withTitle = (content: React.ReactNode) =>
     layout(
       <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
@@ -704,8 +722,12 @@ export default function V2EconomyReportPage({
           <Title order={1} style={{ margin: 0 }}>
             {title}
           </Title>
-          {publishButton}
+          <Group gap="sm" wrap="wrap" className="tw:empty:hidden">
+            {publishButton}
+            {archiveButton}
+          </Group>
         </div>
+        {archivedNotice}
         {content}
       </Stack>
     );
@@ -826,7 +848,11 @@ export default function V2EconomyReportPage({
           alignItems: 'center',
         }}
       >
-        {publishButton}
+        <Group gap="sm" wrap="wrap" className="tw:empty:hidden">
+          {publishButton}
+          {archiveButton}
+        </Group>
+        {archivedNotice}
         {!firstYearUnread &&
         (state?.status === 'pending' || (rerunState.status === 'running' && !!report)) ? (
           <RunProgress
@@ -959,6 +985,7 @@ export default function V2EconomyReportPage({
                   <Group gap="sm" wrap="wrap">
                     {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}
                     {publishButton}
+                    {archiveButton}
                     <RecalculateButton
                       canRerun={mayRerun}
                       offer={offer}
@@ -1096,7 +1123,12 @@ export default function V2EconomyReportPage({
                 }
                 notice={
                   <ReportRunNotices
-                    leadingNotice={<ReportCopySavedNotice link={link} />}
+                    leadingNotice={
+                      <>
+                        <ReportCopySavedNotice link={link} />
+                        {archivedNotice}
+                      </>
+                    }
                     countryId={countryId}
                     // While the page asks about a re-run's new run, it also
                     // links back to the current results, and the question's
