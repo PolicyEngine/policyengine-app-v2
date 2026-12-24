@@ -402,10 +402,15 @@ describe('ParameterSearchBox', () => {
   });
 
   test('given a phone then "Include contributed" takes the whole row in a country with no list of states, and half of it beside one (second audit, card 5)', () => {
-    // Given: no states to choose, as in the UK
+    // Given: no state's parameters, as in the UK
     const contributedBox = () =>
       screen.getByLabelText('Include contributed parameters').closest('label')!.parentElement;
-    const { rerender } = render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);
+    const { rerender } = render(
+      <ParameterSearchBox
+        entries={ENTRIES.filter((entry) => !entry.stateCode)}
+        onSelect={vi.fn()}
+      />
+    );
 
     // Then
     expect(contributedBox()).toHaveClass('tw:max-sm:col-span-2');
