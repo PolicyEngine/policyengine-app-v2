@@ -719,7 +719,7 @@ describe('ReportAdjustPanel', () => {
     expect(screen.getByRole('button', { name: /recompute/i })).toBeInTheDocument();
   });
 
-  describe("given Modify reform laid out in Build's columns (audit 74, layout A)", () => {
+  describe("given Modify reform laid out as Build's table (audit 74, layout A)", () => {
     test('given the open panel then it is 520px wide', async () => {
       // When
       await renderPanel({ year: '2026' });
@@ -748,7 +748,7 @@ describe('ReportAdjustPanel', () => {
       const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
       const name = within(adjustParameters).getByText('Maximum credit per child');
       expect(name).toHaveStyle({ fontWeight: String(typography.fontWeight.normal) });
-      const row = name.closest('[data-adjust-row]') as HTMLElement;
+      const row = name.closest('[role="row"]') as HTMLElement;
       expect(within(row).getByText('$2,000')).toBeInTheDocument();
       expect(within(row).getByLabelText(/new value for maximum credit per child/i)).toHaveValue(
         2500
@@ -852,13 +852,13 @@ describe('ReportAdjustPanel', () => {
       expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
     });
 
-    test('given Adjust parameters ending in its restore button rather than a row then the subsection draws the border under it', async () => {
-      // Given: ending in a row, which draws the border itself.
+    test('given Adjust parameters ending in a row, its restore button or its text then the subsection draws the border under it', async () => {
+      // Given: ending in a row
       const user = userEvent.setup();
       await renderPanel();
       const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
       const border = { borderBottom: `1px solid ${colors.border.light}` };
-      expect(adjustParameters).not.toHaveStyle(border);
+      expect(adjustParameters).toHaveStyle(border);
 
       // When
       await user.click(screen.getByRole('button', { name: /remove maximum credit per child/i }));

@@ -147,8 +147,12 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
 
     // Then
     const section = screen.getByRole('region', { name: 'Model assumptions' });
-    expect(within(section).getByText(/^Default value: 0/)).toBeInTheDocument();
-    expect(within(section).queryByText(/^Baseline:/)).not.toBeInTheDocument();
+    expect(
+      within(section).getByRole('columnheader', { name: 'Default value' })
+    ).toBeInTheDocument();
+    const box = within(section).getByLabelText(`New value for ${INCOME_ELASTICITY_LABEL}`);
+    const row = box.closest('[role="row"]') as HTMLElement;
+    expect(within(row).getAllByRole('cell')[0]).toHaveTextContent(/^0/);
     expect(within(section).queryByText('Current law')).not.toBeInTheDocument();
     // The reform's rows give theirs in Build's Current law column.
     const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
@@ -246,13 +250,14 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     ).toBeInTheDocument();
   });
 
-  test('given Model assumptions ending in a row then only the row draws the border under them, and given them closed or ending in the restore button then the section does', async () => {
-    // Given: ending in a row, which draws the border itself.
+  test('given Model assumptions ending in a row, closed or ending in the restore button then the section draws the one border under them', async () => {
+    // Given: ending in a row
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
     const modelAssumptions = screen.getByRole('region', { name: 'Model assumptions' });
     const adjustAssumptions = screen.getByRole('region', { name: 'Adjust assumptions' });
     const border = `1px solid ${colors.border.light}`;
-    expect(modelAssumptions).not.toHaveStyle({ borderBottom: border });
+    expect(modelAssumptions).toHaveStyle({ borderBottom: border });
+    expect(adjustAssumptions).not.toHaveStyle({ borderBottom: border });
     // One border separates the assumptions' name from the subsection.
     expect(adjustAssumptions).toHaveStyle({ borderTop: border });
 
@@ -287,8 +292,15 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
-    // Then
+    // Then: the rows' own headings stand over them
     expect(screen.queryByLabelText(/^new value for/i)).not.toBeInTheDocument();
+    for (const [section, baseline] of [
+      ['Adjust parameters', 'Current law'],
+      ['Model assumptions', 'Default value'],
+    ]) {
+      const rows = within(screen.getByRole('region', { name: section }));
+      expect(rows.getByRole('columnheader', { name: baseline })).toBeInTheDocument();
+    }
     const border = { borderBottom: `1px solid ${colors.border.light}` };
     expect(screen.getByRole('region', { name: 'Adjust parameters' })).toHaveStyle(border);
     expect(screen.getByRole('region', { name: 'Model assumptions' })).toHaveStyle(border);
