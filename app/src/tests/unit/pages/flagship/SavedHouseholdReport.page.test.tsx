@@ -1417,7 +1417,7 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
     });
 
-    test('given its owner archives and the save fails then the page says so, and still offers Archive', async () => {
+    test('given its owner archives, answering the question, and the save fails then the page says so, and still offers Archive', async () => {
       // Given
       mockOwnRecord = savedReportRecord();
       mockUpdateRecord.mockRejectedValue(new Error('Unavailable'));
@@ -1427,6 +1427,7 @@ describe('SavedHouseholdReportPage', () => {
 
       // When
       await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await answerArchiveQuestion(user, 'Archive');
 
       // Then
       expect(await screen.findByText(ARCHIVE_TEXT.ARCHIVE_FAILED)).toBeInTheDocument();
