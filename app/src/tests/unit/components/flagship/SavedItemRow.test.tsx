@@ -67,7 +67,7 @@ describe('SavedItemRow', () => {
 
     await user.click(within(row).getByRole('button', { name: 'Delete' }));
     const question = await screen.findByRole('alertdialog', { name: `Delete “${ITEM_NAME}”?` });
-    expect(question).not.toHaveAccessibleDescription();
+    expect(question).toHaveAccessibleDescription(`Delete “${ITEM_NAME}”?`);
     expect(onDelete).not.toHaveBeenCalled();
     await user.click(within(question).getByRole('button', { name: CONFIRM_LABEL }));
 

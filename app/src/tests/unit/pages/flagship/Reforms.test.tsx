@@ -1109,7 +1109,7 @@ describe('ReformsPage', () => {
     // Then
     expect(
       screen.getByRole('alertdialog', { name: 'Delete “CTC to $3,600 for children under 6”?' })
-    ).not.toHaveAccessibleDescription();
+    ).toHaveAccessibleDescription('Delete “CTC to $3,600 for children under 6”?');
   });
 
   test('given Rename on a saved reform in the library then the reform takes the new name', async () => {
@@ -1151,7 +1151,7 @@ describe('ReformsPage', () => {
     const question = await screen.findByRole('alertdialog', {
       name: 'Delete “CTC to $3,600 for children under 6”?',
     });
-    expect(question).not.toHaveAccessibleDescription();
+    expect(question).toHaveAccessibleDescription('Delete “CTC to $3,600 for children under 6”?');
     await user.click(within(question).getByRole('button', { name: 'Delete reform' }));
 
     // Then

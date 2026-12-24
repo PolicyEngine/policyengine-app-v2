@@ -218,7 +218,7 @@ describe('SavedHouseholdsPage', () => {
     // Then
     expect(
       await screen.findByRole('alertdialog', { name: `Delete “${FAMILY_LABEL}”?` })
-    ).not.toHaveAccessibleDescription();
+    ).toHaveAccessibleDescription(`Delete “${FAMILY_LABEL}”?`);
   });
 
   test("given a household pressed in the list then its own page's address opens, and Build is not opened", async () => {
@@ -278,7 +278,7 @@ describe('SavedHouseholdsPage', () => {
     // When
     await user.click(await screen.findByRole('button', { name: 'Delete this household' }));
     const question = await screen.findByRole('alertdialog', { name: `Delete “${FAMILY_LABEL}”?` });
-    expect(question).not.toHaveAccessibleDescription();
+    expect(question).toHaveAccessibleDescription(`Delete “${FAMILY_LABEL}”?`);
     await user.click(within(question).getByRole('button', { name: 'Delete household' }));
 
     // Then

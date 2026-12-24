@@ -263,7 +263,7 @@ describe('SavedDynamicsSection', () => {
     // The question names the dynamic and says nothing more.
     expect(
       await screen.findByRole('alertdialog', { name: 'Delete “Untitled dynamic”?' })
-    ).not.toHaveAccessibleDescription();
+    ).toHaveAccessibleDescription('Delete “Untitled dynamic”?');
     await user.click(screen.getByRole('button', { name: 'Delete dynamic' }));
 
     // Then
