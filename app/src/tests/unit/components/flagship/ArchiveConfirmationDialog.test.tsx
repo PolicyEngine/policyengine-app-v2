@@ -27,7 +27,7 @@ describe('ArchiveConfirmationDialog', () => {
     }
   );
 
-  test('given Archive on a report then it asks first, saying it leaves the library and its link still opens', async () => {
+  test('given Archive on a report then it asks first, saying it is removed from the library and its link stays shareable', async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderDialog({ ingredient: 'report' });
 

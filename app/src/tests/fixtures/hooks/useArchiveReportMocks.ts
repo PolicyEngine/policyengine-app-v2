@@ -33,7 +33,8 @@ export const ARCHIVE_TEXT = {
   ARCHIVE_FAILED: 'Could not archive the report. Try again.',
   /** The question "Archive" asks first, and its second sentence. */
   QUESTION: 'Archive this report?',
-  QUESTION_DETAIL: 'It will leave your library. Its link will still open.',
+  QUESTION_DETAIL:
+    'It will be removed from your library. Its link will remain shareable and accessible.',
 } as const;
 
 /** A saved report of an API v2 economy report, run from the saved reform, that isn't archived. */
