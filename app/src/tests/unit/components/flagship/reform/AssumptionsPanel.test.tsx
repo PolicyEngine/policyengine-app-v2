@@ -235,8 +235,22 @@ describe('AssumptionsPanel', () => {
     // Then
     const placeholder = within(panel).getByRole('status', { name: 'Loading parameters' });
     expect(within(placeholder).getByText('Assumption')).toBeInTheDocument();
-    expect(within(placeholder).getByText('Default assumption')).toBeInTheDocument();
+    expect(within(placeholder).getByText('Default value')).toBeInTheDocument();
     expect(within(placeholder).queryByText('Current law')).not.toBeInTheDocument();
+  });
+
+  test("given the panel collapsed while the category loads then it says so, as the reform's does", async () => {
+    // Given
+    mockModelAssumptions.loading = true;
+    const panel = renderPanel();
+
+    // When
+    await userEvent
+      .setup()
+      .click(within(panel).getByRole('button', { name: 'Collapse model assumptions' }));
+
+    // Then
+    expect(within(panel).getByRole('status', { name: 'Loading parameters' })).toBeInTheDocument();
   });
 
   test('given the category failed to load then the panel says so', () => {

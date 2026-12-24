@@ -224,7 +224,61 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     expect(getDraftReform()?.provisions).toHaveLength(1);
   });
 
-  test('given the panel collapsed then its table hides and its header counts the assumptions', async () => {
+  test('given model assumptions then their section has the title, name and layout of the reform, in its own words', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+
+    // When
+    renderPage();
+
+    // Then
+    const assumptions = await screen.findByRole('region', { name: 'Model assumptions' });
+    const reform = screen.getByRole('region', { name: 'Reform' });
+    const partsOf = (section: HTMLElement, rename: string) => {
+      const heading = within(section).getByRole('heading');
+      const parts = [
+        section,
+        heading.parentElement!,
+        heading,
+        within(heading).getByRole('button'),
+        within(section).getByRole('button', { name: rename }),
+      ];
+      return parts.map((part) => [part.tagName, part.className, part.getAttribute('style')]);
+    };
+    expect(partsOf(assumptions, 'Rename the assumptions')).toEqual(
+      partsOf(reform, 'Rename the reform')
+    );
+    expect(within(assumptions).getByRole('heading')).toHaveTextContent(/^Model assumptions:$/);
+    expect(
+      within(assumptions).getByRole('button', { name: 'Rename the assumptions' })
+    ).toHaveTextContent(/^Untitled assumptions$/);
+    // As in the reform's header, nothing else describes what the section holds.
+    expect(within(assumptions).queryByText(/changed/)).not.toBeInTheDocument();
+  });
+
+  test('given the assumptions hidden and another draft holding some arrives then they show', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Collapse model assumptions' }));
+    expect(screen.queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
+
+    // When: another tab writes a draft, started a minute later.
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => {
+      loadProvisionsIntoDraft('us', [SINGLE_DEDUCTION], {
+        dynamics: [{ ...US_INCOME_ELASTICITY_SET, value: -0.2 }],
+      });
+    });
+    clock.mockRestore();
+
+    // Then
+    expect(await screen.findByText(INCOME_ELASTICITY_LABEL)).toBeInTheDocument();
+  });
+
+  test('given the panel collapsed then its table hides and its name stays', async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -237,7 +291,9 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then
     expect(within(panel).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
-    expect(within(panel).getByText('1 changed')).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: 'Rename the assumptions' })
+    ).toBeInTheDocument();
     expect(
       within(panel).getByRole('button', { name: /^Expand model assumptions/ })
     ).toHaveAttribute('aria-expanded', 'false');
@@ -382,7 +438,7 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     expect(within(panel).queryByText('Your reform')).not.toBeInTheDocument();
   });
 
-  test("given model assumptions then the panel's table calls the model's own values the default assumption", async () => {
+  test("given model assumptions then the panel's table calls the model's own values the default value", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
 
@@ -391,11 +447,11 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then
     const panel = await screen.findByRole('region', { name: 'Model assumptions' });
-    expect(await within(panel).findByText('Default assumption')).toBeInTheDocument();
+    expect(await within(panel).findByText('Default value')).toBeInTheDocument();
     expect(within(panel).queryByText('Current law')).not.toBeInTheDocument();
   });
 
-  test("given an assumption's row opened then its details call the model's own value the default assumption, and reset to it", async () => {
+  test("given an assumption's row opened then its details call the model's own value the default value, and reset to it", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -409,14 +465,14 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then: the table's header and the details' box.
     expect(await within(panel).findByText('Your assumption')).toBeInTheDocument();
-    expect(within(panel).getAllByText('Default assumption')).toHaveLength(2);
+    expect(within(panel).getAllByText('Default value')).toHaveLength(2);
     expect(within(panel).queryByText(/current law/i)).not.toBeInTheDocument();
     expect(
-      within(panel).getByRole('button', { name: /Reset to default assumption/ })
+      within(panel).getByRole('button', { name: /Reset to default value/ })
     ).toBeInTheDocument();
   });
 
-  test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default assumption", async () => {
+  test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default value", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -433,7 +489,7 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then
     const legend = within(panel).getByLabelText('Legend');
-    expect(within(legend).getByText('Default assumption')).toBeInTheDocument();
+    expect(within(legend).getByText('Default value')).toBeInTheDocument();
     expect(within(legend).queryByText('Current law')).not.toBeInTheDocument();
     expect(within(panel).queryByText(/historic values/i)).not.toBeInTheDocument();
   });
