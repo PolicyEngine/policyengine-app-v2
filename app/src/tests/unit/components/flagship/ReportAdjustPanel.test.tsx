@@ -572,11 +572,35 @@ describe('ReportAdjustPanel', () => {
       );
     });
 
+    test('given a run error a Save hid then a later Save and recompute shows it again only once its run starts', async () => {
+      // Given: the last run could not start, and a Save since hid its error
+      mockRunHook.error = 'Could not start the report. Try again.';
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+      await renameReport(user);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(screen.queryByText('Could not start the report. Try again.')).not.toBeInTheDocument()
+      );
+      // The saved reforms are still being read when the run would start.
+      mockFindMine.mockReturnValueOnce(new Promise(() => undefined));
+
+      // When
+      await changeCreditValue(user, '3600');
+      await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
+
+      // Then: still saving, so the old run's error isn't this press's
+      await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
+      expect(screen.getByRole('button', { name: 'Recomputing…' })).toBeDisabled();
+      expect(screen.queryByText('Could not start the report. Try again.')).not.toBeInTheDocument();
+      expect(mockRun).not.toHaveBeenCalled();
+    });
+
     test('given a recompute that lands on the report already open then the panel starts over, not left busy', async () => {
       // Given: the run answers the link already open, so nothing navigates
       // and the run hook stays running, as it does after a run it navigated for
       mockRunHook.keepsRunning = true;
-      mockRun.mockResolvedValue(OWN_REPORT_RECORD.reportId);
+      mockRun.mockResolvedValueOnce(OWN_REPORT_RECORD.reportId);
       mockCreate.mockResolvedValue({ id: 'rf-new', label: RENAMED_REPORT_TITLE });
       const user = userEvent.setup();
       await renderPanel();
