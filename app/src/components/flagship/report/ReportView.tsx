@@ -331,6 +331,8 @@ export default function ReportView({
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
+  /** Whether any detail shows under the cover's title. */
+  const coverHasDetails = Boolean(customBaselineLabel || populationLabel || isUK);
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
   // A view in place of the sections shows as the Overview, which is
   // then the only section beside the Python code and the run history.
@@ -443,8 +445,10 @@ export default function ReportView({
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
             {/*
-              The title and each detail clustered 8px apart in one column, each
-              trimmed to its letters so the 8px is the space between them, then
+              The title, then each detail 8px apart in one column, the first
+              16px under the title, each trimmed to its letters so the space
+              is between the letters (a large title's descenders reach about
+              8px into the space under it), then
               the actions' row in the bottom left corner: as tall as the
               actions, and never less than a small button, so the row keeps
               that height when it's empty. A detail that's missing leaves no
@@ -473,6 +477,9 @@ export default function ReportView({
                   style={{
                     ...TRIMMED_TO_LETTERS,
                     margin: 0,
+                    // With the column's 8px gap, the details sit 16px under
+                    // it; a title alone has nothing under it.
+                    marginBottom: coverHasDetails ? spacing.sm : 0,
                     maxWidth: '32ch',
                     color: colors.text.inverse,
                     fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,

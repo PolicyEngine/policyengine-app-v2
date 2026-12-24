@@ -55,6 +55,7 @@ describe('ReportView cover', () => {
     const titleAndDetails = title.closest('header')?.firstElementChild;
     expect(titleAndDetails?.children).toHaveLength(1);
     expect(titleAndDetails?.firstElementChild).toBe(title);
+    expect(parseFloat(title.style.marginBottom || '0')).toBe(0);
   });
 
   test('given a title and details then each is trimmed to its letters, so the gaps between them are the space between the letters', () => {
