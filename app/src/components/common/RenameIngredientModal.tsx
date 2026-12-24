@@ -92,12 +92,11 @@ export function RenameIngredientModal({
     <Dialog open={opened} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>
-            <strong>Rename {ingredientType}</strong>
-          </DialogTitle>
+          <DialogTitle>Rename {ingredientType}</DialogTitle>
         </DialogHeader>
         <Stack gap="md">
-          <div>
+          {/* 8px between the label and its field, as in the save form. */}
+          <Stack gap="sm">
             <Label htmlFor="rename-input">{capitalize(ingredientType)} name</Label>
             <Input
               id="rename-input"
@@ -111,8 +110,8 @@ export function RenameIngredientModal({
               disabled={isLoading}
               autoFocus
             />
-            {displayError && <p className="tw:text-sm tw:text-red-500 tw:mt-xs">{displayError}</p>}
-          </div>
+            {displayError && <p className="tw:text-sm tw:text-red-500">{displayError}</p>}
+          </Stack>
         </Stack>
         <DialogFooter>
           <div className="tw:grid tw:grid-cols-2 tw:gap-md tw:w-full">
