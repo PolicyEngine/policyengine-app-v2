@@ -47,9 +47,17 @@ export default function SavedHouseholdOptions({
   const listed = notice === null;
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (listed) {
+    const list = listRef.current;
+    if (listed && list) {
+      // cmdk names the household the keys are on only once a key moves it,
+      // so the one they start on, the first that can be chosen, is named
+      // here, for a screen reader to say.
+      const first = list.querySelector('[role="option"]:not([aria-disabled="true"])');
+      if (first && !list.hasAttribute('aria-activedescendant')) {
+        list.setAttribute('aria-activedescendant', first.id);
+      }
       // The menu is placed after this: scrolling to it now would move the page.
-      listRef.current?.focus({ preventScroll: true });
+      list.focus({ preventScroll: true });
     }
   }, [listed]);
 
