@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, userEvent } from '@test-utils';
+import { act, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   addDraftProvision,
@@ -153,8 +153,9 @@ describe('BuildPage', () => {
     }
     renderPage();
     const placeholder = screen.getByRole('status', { name: 'Loading parameters' });
-    // The header, a row per table row, and the add bar at the foot.
-    const placeholderRows = placeholder.firstElementChild!.children.length - 2;
+    // The table's box holds its headings, then a row per table row.
+    const headings = within(placeholder).getByText('Parameter').parentElement!;
+    const placeholderRows = headings.parentElement!.children.length - 1;
 
     // When
     act(() => seedDeductionMetadata());
