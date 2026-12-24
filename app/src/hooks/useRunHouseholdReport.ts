@@ -127,6 +127,8 @@ export function useRunHouseholdReport() {
     if (savedHouseholdId) {
       const saved = await savedHouseholdIfOpens(store, savedHouseholdId);
       if (saved && haveSameStoredContent(sent, saved.household)) {
+        // A household changed and changed back is the saved one again.
+        setDraftSavedHousehold(saved.id, draft);
         return saved.householdId;
       }
     }

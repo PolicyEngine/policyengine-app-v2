@@ -48,17 +48,29 @@ export default function SavedHouseholdOptions({
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const list = listRef.current;
-    if (listed && list) {
-      // cmdk names the household the keys are on only once a key moves it,
-      // so the one they start on, the first that can be chosen, is named
-      // here, for a screen reader to say.
-      const first = list.querySelector('[role="option"]:not([aria-disabled="true"])');
-      if (first && !list.hasAttribute('aria-activedescendant')) {
-        list.setAttribute('aria-activedescendant', first.id);
-      }
-      // The menu is placed after this: scrolling to it now would move the page.
-      list.focus({ preventScroll: true });
+    if (!listed || !list) {
+      return undefined;
     }
+    // The menu is placed after this: scrolling to it now would move the page.
+    list.focus({ preventScroll: true });
+    // cmdk names the household the keys are on, for a screen reader to say,
+    // only once a key moves it: not the one they start on, nor the one they
+    // are on after the list changes. So the list is kept naming it here.
+    const nameHighlighted = () => {
+      const highlighted = list.querySelector('[role="option"][aria-selected="true"]');
+      if (highlighted && list.getAttribute('aria-activedescendant') !== highlighted.id) {
+        list.setAttribute('aria-activedescendant', highlighted.id);
+      }
+    };
+    nameHighlighted();
+    const changes = new MutationObserver(nameHighlighted);
+    changes.observe(list, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['aria-selected', 'aria-activedescendant'],
+    });
+    return () => changes.disconnect();
   }, [listed]);
 
   if (notice) {

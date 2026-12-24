@@ -1004,8 +1004,9 @@ export function setDraftHousehold(
 }
 
 /**
- * Records the saved household a run saved the draft's household as, so
- * that trying again after a failed run uses it rather than save another.
+ * Records the saved household a run saved the draft's household as, or
+ * found it to be unchanged from, so that trying again after a failed run
+ * uses it rather than save another, and Build no longer calls it unsaved.
  * Only in the draft the run started from (its `startedAt`), and only while
  * that draft holds the household the run saved: a household changed or
  * replaced meanwhile keeps what it has.
