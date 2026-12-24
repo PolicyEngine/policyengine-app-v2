@@ -884,6 +884,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               maxDate={maxDate}
               valueOn={valueOn}
               baselineOn={baselineOn}
+              effectiveOn={effectiveOn}
               onAdd={(startDate, endDate, values) =>
                 Object.entries(values).forEach(([memberPath, value]) =>
                   isNameList(value)
@@ -899,7 +900,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               }
               focusedPath={focused}
               onFocus={setFocusedPath}
-              brackets={group?.brackets}
+              group={group}
             />
           ) : mode === 'one' ? (
             <ParameterValueRows

@@ -6,15 +6,17 @@ import { FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useNameLabels } from '@/hooks/useNameLabels';
-import { dayLabel } from '@/libs/flagship/draftLabels';
+import { dayLabel, periodLabel } from '@/libs/flagship/draftLabels';
 import { nameListChange, nameListChangeLock } from '@/libs/flagship/nameList';
-import { BracketLayout } from '@/libs/flagship/parameterGroups';
+import type { ParameterGroup } from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { isNameList } from '@/utils/parameterValues';
-import BracketTable from './BracketTable';
+import { useDraftListWords } from './draftListEditor';
+import { groupBlocks } from './groupBlocks';
 import { lockReason } from './ListValueInput';
+import ParameterValueRows, { type ParameterValueRow } from './ParameterValueRows';
 import PolicyDatePicker, { DatePreset, formatPolicyDate } from './PolicyDatePicker';
-import ValueGrid, { ValueGridMember } from './ValueGrid';
+import type { ValueGridMember } from './ValueGrid';
 
 interface CustomDatesEditorProps {
   members: ValueGridMember[];
@@ -26,12 +28,20 @@ interface CustomDatesEditorProps {
   /** What is in effect on a date: the reform's value, or current law. */
   valueOn: (path: string, date: string) => any;
   baselineOn: (path: string, date: string) => any;
+  /** When the change in effect on a date applies, as a row's "Effective" says it. */
+  effectiveOn: (
+    path: string,
+    date: string
+  ) => Pick<ParameterValueRow, 'effective' | 'effectiveTitle'>;
   onAdd: (startDate: string, endDate: string, values: Record<string, any>) => void;
   focusedPath: string;
   onFocus: (path: string) => void;
-  /** A schedule's brackets, shown as its table rather than a list. */
-  brackets?: BracketLayout;
+  /** The schedule or breakdown the members make up; none for one value. */
+  group: ParameterGroup | null;
 }
+
+/** One of the range's two dates, wide enough for "Sep 30, 2026" with its icons. */
+const dateField: React.CSSProperties = { width: 200, maxWidth: '100%' };
 
 const fieldLabel: React.CSSProperties = {
   display: 'block',
@@ -53,25 +63,20 @@ export default function CustomDatesEditor({
   maxDate,
   valueOn,
   baselineOn,
+  effectiveOn,
   onAdd,
   focusedPath,
   onFocus,
-  brackets,
+  group,
 }: CustomDatesEditorProps) {
   const countryId = useCurrentCountry();
+  // The reform's words, or the model assumptions': the editor around it says which.
+  const words = useDraftListWords();
   const [startDate, setStartDate] = useState(defaultStart);
   const [endDate, setEndDate] = useState(dayjs(defaultStart).endOf('year').format('YYYY-MM-DD'));
   const [typed, setTyped] = useState<Record<string, any>>({});
 
-  // A list's checklist gives back the list it came in with on the range's start.
-  const gridMembers = members.map((member) =>
-    member.listOrigin
-      ? {
-          ...member,
-          listOrigin: { ...member.listOrigin, at: () => member.listOrigin!.on(startDate) },
-        }
-      : member
-  );
+  const lone = members.length === 1;
   // Dated values span two days at least: a range of one day can't be held.
   const ordered = startDate < endDate;
   const count = Object.keys(typed).length;
@@ -164,68 +169,72 @@ export default function CustomDatesEditor({
       presets={toPresets}
     />
   );
-  // Lists read as New value shows them: the dates where "Applies from"
-  // stands, then current law's options beside each checklist. Anything else
-  // keeps the dates above its table.
-  const holdsLists =
-    !brackets &&
-    members.some(
-      ({ path }) =>
-        parameters[path] && [baselineOn, valueOn].some((read) => isNameList(read(path, startDate)))
-    );
-  const gridProps = {
-    members: gridMembers,
-    years: [Number(startDate.slice(0, 4))],
-    openEnded: false,
-    parameters,
-    valueAt: (path: string) => (path in typed ? typed[path] : valueOn(path, startDate)),
-    baselineAt: (path: string) => baselineOn(path, startDate),
-    onChange: (path: string, _year: number, value: any) =>
-      setTyped((current) => ({ ...current, [path]: value })),
-    focusedPath,
-    onFocus,
-    // A list's change runs over the range (see listsFromYear).
-    listDates: () => ({ from: startDate, to: endDate }),
-  };
+  /** A value on the range's first day, beside current law then, or what was typed for the range. */
+  const valueRow = (member: ValueGridMember): ParameterValueRow => ({
+    path: member.path,
+    label: `${member.label}, ${rangeLabel}`,
+    param: parameters[member.path],
+    value: member.path in typed ? typed[member.path] : valueOn(member.path, startDate),
+    baseline: baselineOn(member.path, startDate),
+    onChange: (value) => setTyped((current) => ({ ...current, [member.path]: value })),
+    list: {
+      // A list's checklist gives back the list it came in with on the range's start.
+      original: member.listOrigin?.on(startDate),
+      names: member.listOrigin?.names,
+      // A list's change runs over the range (see listsFromYear).
+      dates: { from: startDate, to: endDate },
+    },
+  });
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-      {!holdsLists && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
-          <div style={{ flex: '1 1 180px' }}>
-            <span style={fieldLabel}>From</span>
-            {fromPicker}
-          </div>
-          <div style={{ flex: '1 1 180px' }}>
-            <span style={fieldLabel}>To</span>
-            {toPicker}
-          </div>
-        </div>
-      )}
-
-      {holdsLists ? (
-        <ValueGrid
-          {...gridProps}
-          inline
-          leadStack={[
-            { label: 'From', content: fromPicker },
-            { label: 'To', content: toPicker },
-          ]}
-        />
-      ) : brackets ? (
-        <BracketTable
-          brackets={brackets}
-          members={members}
-          period={rangeLabel}
-          parameters={parameters}
-          valueAt={(path) => (path in typed ? typed[path] : valueOn(path, startDate))}
-          baselineAt={(path) => baselineOn(path, startDate)}
-          onChange={(path, value) => setTyped((current) => ({ ...current, [path]: value }))}
-          onFocus={onFocus}
-        />
-      ) : (
-        <ValueGrid {...gridProps} headers={[rangeLabel]} />
-      )}
+      <ParameterValueRows
+        label={group?.label ?? members[0]?.label ?? ''}
+        firstHeading={lone ? 'From' : words.item}
+        above={
+          !lone && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.md }}>
+              <div style={dateField}>
+                <span style={fieldLabel}>From</span>
+                {fromPicker}
+              </div>
+              <div style={dateField}>
+                <span style={fieldLabel}>To</span>
+                {toPicker}
+              </div>
+            </div>
+          )
+        }
+        filterable
+        blocks={
+          group
+            ? groupBlocks(group, parameters, ({ path, name }) => ({
+                ...valueRow(members.find((member) => member.path === path)!),
+                name,
+                ...(path in typed
+                  ? { effective: periodLabel({ startDate, endDate }, countryId) }
+                  : effectiveOn(path, startDate)),
+              }))
+            : members.map((member) => ({
+                key: member.path,
+                rows: [
+                  {
+                    ...valueRow(member),
+                    // One value: the dates stand where "Applies from" does, "From" under its heading.
+                    control: (
+                      <div style={dateField}>
+                        {fromPicker}
+                        <span style={{ ...fieldLabel, marginTop: spacing.sm }}>To</span>
+                        {toPicker}
+                      </div>
+                    ),
+                  },
+                ],
+              }))
+        }
+        focusedPath={focusedPath}
+        onFocus={onFocus}
+      />
 
       <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md }}>
         <Button
