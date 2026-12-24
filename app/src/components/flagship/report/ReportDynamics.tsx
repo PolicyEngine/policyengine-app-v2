@@ -9,10 +9,10 @@ const MODEL_ASSUMPTIONS_TITLE = 'Model assumptions';
 
 /**
  * The dynamics a report ran with: each value each side set, beside its
- * default. Nothing for a report that ran with none. Drawn in the given
- * card, which holds the title and says while they load, when they can't
- * be read and when they set no values; or else in the table's own titled
- * card.
+ * default. Nothing for a report that ran with none. With a card, the card
+ * holds the title, and this draws in it the table, or a message while the
+ * dynamics load, when they can't be read or when they set no values;
+ * without one, the table draws its own titled card.
  */
 export default function ReportDynamics({
   countryId,
