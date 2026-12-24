@@ -13,7 +13,7 @@ type ArchivedIngredient = 'reform' | 'dynamic' | 'report';
 const ARCHIVE_CONSEQUENCE: Record<ArchivedIngredient, string> = {
   reform: 'You will not be able to access this reform again.',
   dynamic: 'You will not be able to access this dynamic again.',
-  report: 'It will leave your library. Its link will still open.',
+  report: 'It will be removed from your library. Its link will remain shareable and accessible.',
 };
 
 /**
