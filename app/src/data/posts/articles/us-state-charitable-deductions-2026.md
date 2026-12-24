@@ -1,4 +1,4 @@
-A homeowner who earns $100,000 and gives $5,000 to charity in 2026 saves $423 in California income tax, or 8.5 cents per $1 given. The same person would save 5.0 cents in Massachusetts, 1.8 cents in North Dakota and nothing in 20 states. A renter who earns and gives the same saves nothing in California, and saves the most in Massachusetts and Vermont: 5.0 cents per $1.[^open]
+A homeowner who earns $100,000 and gives $5,000 to charity in 2026 saves $423 in California income tax, or 8.5 cents per $1 given. The same homeowner would save 5.0 cents in Massachusetts, 1.8 cents in North Dakota and nothing in Texas and 19 other states. A renter who earns and gives the same saves nothing in California, and saves the most in Massachusetts and Vermont: 5.0 cents per $1.[^open]
 
 ```chart
 {"type": "stateMap", "title": "State income tax saved per $1 given, 2026", "subtitle": "Single filer earning $100,000 who gives $5,000 in cash", "stateKey": "state", "select": {"label": "Filer", "default": "homeowner"}, "views": [{"key": "homeowner", "name": "Homeowner"},
@@ -55,64 +55,64 @@ A homeowner who earns $100,000 and gives $5,000 to charity in 2026 saves $423 in
 {"state": "WY", "homeowner": 0.0, "renter": 0.0}], "format": {"decimals": 1, "suffix": "¢"}, "source": "Source: PolicyEngine US 2.239.23"}
 ```
 
-Both filers are single, 45 and without dependents, and earn all their income from a job that provides their health insurance. The homeowner pays $15,000 of mortgage interest and $8,000 of property tax, and itemizes on the federal return with or without the gift. The renter pays neither and takes the federal standard deduction of $16,100.
+Both filers are single, 45 and without dependents, and earn all their income from a job that provides their health insurance. The homeowner pays $15,000 of mortgage interest and $8,000 of property tax, so they itemize on their federal return, listing those costs as deductions. The renter pays neither and takes the federal standard deduction instead, a flat $16,100.
 
-Each also saves federal income tax, the same amount in every state. Under the [federal rules for 2026](https://www.policyengine.org/us/research/us-givecalc-2026-rules), the homeowner deducts the part of the gift above 0.5% of income, or $4,500, and saves $990 at a 22% rate. The renter deducts $1,000, the most a single filer can deduct without itemizing, and saves $220. Counting both taxes, the homeowner saves [28.3 cents per $1 in California](https://www.policyengine.org/us/givecalc?amount=5000&income=100000&state=CA&year=2026&mortgage=15000&property_tax=8000) and 19.8 cents in Texas.
+Each also saves federal income tax, the same amount in every state: $990 for the homeowner and $220 for the renter. Under the [federal rules for 2026](https://www.policyengine.org/us/research/us-givecalc-2026-rules), the homeowner deducts the part of the gift above 0.5% of income, or $4,500, at a 22% rate. The renter deducts $1,000, the most a single filer can deduct without itemizing. On federal and state income tax together, the homeowner saves [28.3 cents per $1 in California](https://www.policyengine.org/us/givecalc?amount=5000&income=100000&state=CA&year=2026&mortgage=15000&property_tax=8000) and 19.8 cents in Texas.
 
 ## What the homeowner saves
 
-In most states, the homeowner's saving depends on the tax rate they pay on their last dollars of income and on how much of the gift they can deduct. California taxes this homeowner's last dollars at 8% and 9.3% and lets them deduct all $5,000. Most states that allow a deduction leave out the first $500, as the federal government does. For example, the homeowner in Virginia deducts $4,500 at a 5.75% rate and saves $259, or 5.2 cents per $1.
+In most states, the homeowner saves their top tax rate on each dollar of the gift they can deduct. California lets them deduct all $5,000 and taxes their last dollars of income at 8% and 9.3%. Most states that allow a deduction follow the federal rule and leave out the first 0.5% of income, which is $500 here. For example, the homeowner in Virginia deducts $4,500 at a 5.75% rate and saves $259, or 5.2 cents per $1.
 
-Of the 20 states where the homeowner saves nothing, nine, including Texas and Florida, don't tax wages. The other 11, including Illinois, Ohio and Pennsylvania, tax wages but offer no deduction or credit for a gift to an ordinary charity.
+The homeowner saves nothing in 20 states. Nine of those, including Texas and Florida, don't tax wages. The other 11, including Illinois, Ohio and Pennsylvania, tax wages but offer no general deduction or credit for charitable gifts.
 
 ## What the renter saves
 
-The renter saves something in 18 states. Massachusetts lets them deduct the whole gift at a 5% rate and Vermont credits 5% of it, so [the renter saves $250](https://www.policyengine.org/us/givecalc?amount=5000&income=100000&state=MA&year=2026) in either state. In seven states, including Alabama and Oregon, the renter can itemize on the state return after taking the federal standard deduction. Six more, including Idaho and Iowa, apply the federal $1,000 deduction to their own tax.
+The renter saves something in 18 states. Massachusetts lets them deduct the whole gift at a 5% rate and Vermont credits 5% of it, so the renter saves $250 in either state, or [$470 with federal tax](https://www.policyengine.org/us/givecalc?amount=5000&income=100000&state=MA&year=2026). In seven states, the renter saves by itemizing on the state return after taking the federal standard deduction, from 0.8 cents per $1 in Kentucky to 4.3 cents in Alabama. Five more, including Idaho and Iowa, apply the federal $1,000 deduction to their own tax, and the renter saves 0.4 to 1.5 cents. Arizona, Colorado, Minnesota and Wisconsin have their own deductions or credits for people who don't itemize.
 
-In DC and nine states, including Georgia and Virginia, only people who itemize on the federal return can claim a gift. California, New York and North Carolina let the renter itemize on the state return alone, but the $5,000 gift falls short of the standard deduction they would give up: $5,900 in California, $8,000 in New York and $12,750 in North Carolina.
+In DC and 12 states, the homeowner saves and the renter doesn't. In DC and nine of those states, including Georgia and Virginia, only people who itemize on the federal return can claim a gift. The other three let the renter itemize on the state return alone, but the renter would give up a state standard deduction that exceeds the $5,000 gift: $5,900 in California, $8,000 in New York and $12,750 in North Carolina.
 
-In Colorado and Alabama, the renter saves more than the homeowner. Colorado applies the federal $1,000 deduction and adds its own for people who don't itemize, so the renter deducts all $5,000 and the homeowner $4,500. Alabama lets both filers deduct their federal income tax. Because the gift cuts the homeowner's federal tax by $990 and the renter's by $220, the homeowner loses more of that deduction and saves 3.5 cents per $1 to the renter's 4.3.
+In Colorado and Alabama, the renter saves more than the homeowner. Colorado applies the federal $1,000 deduction and adds its own for people who don't itemize, so the renter deducts all $5,000 and saves 4.4 cents per $1, while the homeowner deducts $4,500 and saves 4.0 cents. Alabama lets residents deduct the federal income tax they owe. The gift lowers that tax by $990 for the homeowner and $220 for the renter, so the homeowner loses more of the Alabama deduction and saves 3.5 cents per $1, against the renter's 4.3 cents.
 
-| State | Homeowner | Renter | What the renter can use |
+| State | Homeowner saves | Renter saves | What the renter can claim |
 | --- | --- | --- | --- |
-| California | 8.5¢ | 0.0¢ | Nothing: the gift is below the $5,900 state standard deduction |
-| Oregon[^open] | 7.9¢ | 2.8¢ | Itemizes on the state return |
-| District of Columbia | 7.7¢ | 0.0¢ | Nothing: only federal itemizers can deduct |
-| Hawaii | 6.8¢ | 1.5¢ | Federal deduction, up to $1,000 |
-| Maine | 6.4¢ | 0.0¢ | Nothing: only federal itemizers can deduct |
-| Delaware[^open] | 5.9¢ | 1.7¢ | Itemizes on the state return |
-| Minnesota | 5.4¢ | 2.4¢ | State deduction for part of the gift |
-| Utah | 5.4¢ | 0.0¢ | Nothing: only federal itemizers get the credit |
-| Virginia | 5.2¢ | 0.0¢ | Nothing: only federal itemizers can deduct |
-| Montana | 5.1¢ | 1.1¢ | Federal deduction, up to $1,000 |
-| Kansas[^open] | 5.0¢ | 1.0¢ | Itemizes on the state return |
-| Massachusetts[^open] | 5.0¢ | 5.0¢ | State deduction for the whole gift |
-| Vermont[^open] | 5.0¢ | 5.0¢ | State credit, 5% of the gift |
-| Wisconsin | 5.0¢ | 0.7¢ | State credit, 5% of part of the gift |
-| New York | 4.9¢ | 0.0¢ | Nothing: the gift is below the $8,000 state standard deduction |
-| Idaho | 4.8¢ | 1.1¢ | Federal deduction, up to $1,000 |
-| Georgia | 4.5¢ | 0.0¢ | Nothing: only federal itemizers can deduct |
-| New Mexico | 4.4¢ | 0.0¢ | Nothing: only federal itemizers can deduct |
-| Maryland | 4.3¢ | 0.0¢ | Nothing: only federal itemizers can deduct |
-| Nebraska | 4.1¢ | 0.0¢ | Nothing: only federal itemizers can deduct |
-| Missouri | 4.1¢ | 0.0¢ | Nothing: only federal itemizers can deduct |
-| Oklahoma | 4.1¢ | 0.0¢ | Nothing: only federal itemizers can deduct |
-| Colorado | 4.0¢ | 4.4¢ | Federal deduction, up to $1,000, and a state deduction |
-| Arkansas[^open] | 3.6¢ | 1.8¢ | Itemizes on the state return |
-| Mississippi | 3.6¢ | 1.8¢ | Itemizes on the state return |
-| North Carolina | 3.6¢ | 0.0¢ | Nothing: the gift is below the $12,750 state standard deduction |
-| Alabama | 3.5¢ | 4.3¢ | Itemizes on the state return |
-| Iowa | 3.4¢ | 0.8¢ | Federal deduction, up to $1,000 |
-| Kentucky[^open] | 3.2¢ | 0.8¢ | Itemizes on the state return |
-| Arizona | 2.3¢ | 0.5¢ | State deduction, up to $1,000 |
-| North Dakota | 1.8¢ | 0.4¢ | Federal deduction, up to $1,000 |
-| Connecticut, Illinois, Indiana, Louisiana, Michigan, New Jersey, Ohio, Pennsylvania, Rhode Island, South Carolina, West Virginia | 0.0¢ | 0.0¢ | No deduction or credit for gifts |
+| California | 8.5¢ | 0.0¢ | None: $5,900 standard deduction is worth more |
+| Oregon[^open] | 7.9¢ | 2.8¢ | Itemized deduction |
+| District of Columbia | 7.7¢ | 0.0¢ | None: must itemize federally |
+| Hawaii | 6.8¢ | 1.5¢ | Deduction for up to $1,000 |
+| Maine | 6.4¢ | 0.0¢ | None: must itemize federally |
+| Delaware[^open] | 5.9¢ | 1.7¢ | Itemized deduction |
+| Minnesota | 5.4¢ | 2.4¢ | Deduction for part of the gift |
+| Utah | 5.4¢ | 0.0¢ | None: must itemize federally |
+| Virginia | 5.2¢ | 0.0¢ | None: must itemize federally |
+| Montana | 5.1¢ | 1.1¢ | Deduction for up to $1,000 |
+| Kansas[^open] | 5.0¢ | 1.0¢ | Itemized deduction |
+| Massachusetts[^open] | 5.0¢ | 5.0¢ | Deduction for the whole gift |
+| Vermont[^open] | 5.0¢ | 5.0¢ | 5% credit for the whole gift |
+| Wisconsin | 5.0¢ | 0.7¢ | 5% credit for part of the gift |
+| New York | 4.9¢ | 0.0¢ | None: $8,000 standard deduction is worth more |
+| Idaho | 4.8¢ | 1.1¢ | Deduction for up to $1,000 |
+| Georgia | 4.5¢ | 0.0¢ | None: must itemize federally |
+| New Mexico[^open] | 4.4¢ | 0.0¢ | None: must itemize federally |
+| Maryland | 4.3¢ | 0.0¢ | None: must itemize federally |
+| Nebraska | 4.1¢ | 0.0¢ | None: must itemize federally |
+| Missouri | 4.1¢ | 0.0¢ | None: must itemize federally |
+| Oklahoma | 4.1¢ | 0.0¢ | None: must itemize federally |
+| Colorado | 4.0¢ | 4.4¢ | Deduction for the whole gift |
+| Arkansas[^open] | 3.6¢ | 1.8¢ | Itemized deduction |
+| Mississippi[^open] | 3.6¢ | 1.8¢ | Itemized deduction |
+| North Carolina | 3.6¢ | 0.0¢ | None: $12,750 standard deduction is worth more |
+| Alabama | 3.5¢ | 4.3¢ | Itemized deduction |
+| Iowa | 3.4¢ | 0.8¢ | Deduction for up to $1,000 |
+| Kentucky[^open] | 3.2¢ | 0.8¢ | Itemized deduction |
+| Arizona | 2.3¢ | 0.5¢ | Deduction for up to $1,000 |
+| North Dakota | 1.8¢ | 0.4¢ | Deduction for up to $1,000 |
+| Connecticut, Illinois, Indiana, Louisiana, Michigan, New Jersey, Ohio, Pennsylvania, Rhode Island, South Carolina, West Virginia | 0.0¢ | 0.0¢ | No general deduction or credit for gifts |
 | Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Texas, Washington, Wyoming | 0.0¢ | 0.0¢ | No income tax on wages |
 
 ## How the savings change with earnings
 
 ```chart
-{"type": "line", "title": "State income tax saved per $1 given, by earnings, 2026", "subtitle": "Single filer who gives $5,000 in cash", "xKey": "wages", "xLabel": "Earnings", "select": {"label": "State", "default": "CA"}, "series": [{"key": "homeowner", "name": "Homeowner", "color": "primary"},
+{"type": "line", "title": "State income tax saved per $1 given, by earnings, 2026", "subtitle": "Single filer who gives $5,000 in cash. Neither filer saves anything in the 20 states not listed.", "xKey": "wages", "xLabel": "Earnings", "select": {"label": "State", "default": "CA"}, "series": [{"key": "homeowner", "name": "Homeowner", "color": "primary"},
 {"key": "renter", "name": "Renter", "color": "quinary"}], "views": [{"key": "AL", "name": "Alabama", "data": [{"wages": 50000, "homeowner": 4.2, "renter": 4.6}, {"wages": 55000, "homeowner": 4.2, "renter": 4.6}, {"wages": 60000, "homeowner": 4.1, "renter": 4.6}, {"wages": 65000, "homeowner": 4.1, "renter": 4.6}, {"wages": 70000, "homeowner": 4.1, "renter": 4.4}, {"wages": 75000, "homeowner": 4.1, "renter": 4.4}, {"wages": 80000, "homeowner": 3.8, "renter": 4.4}, {"wages": 85000, "homeowner": 3.6, "renter": 4.4}, {"wages": 90000, "homeowner": 3.5, "renter": 4.3}, {"wages": 95000, "homeowner": 3.5, "renter": 4.3}, {"wages": 100000, "homeowner": 3.5, "renter": 4.3}, {"wages": 105000, "homeowner": 3.5, "renter": 4.3}, {"wages": 110000, "homeowner": 3.5, "renter": 4.2}, {"wages": 115000, "homeowner": 3.5, "renter": 4.2}, {"wages": 120000, "homeowner": 3.4, "renter": 4.2}, {"wages": 125000, "homeowner": 3.4, "renter": 4.1}, {"wages": 130000, "homeowner": 3.4, "renter": 4.1}, {"wages": 135000, "homeowner": 3.4, "renter": 4.1}, {"wages": 140000, "homeowner": 3.3, "renter": 4.1}, {"wages": 145000, "homeowner": 3.2, "renter": 4.0}, {"wages": 150000, "homeowner": 3.2, "renter": 4.0}]},
 {"key": "AZ", "name": "Arizona", "data": [{"wages": 50000, "homeowner": 2.4, "renter": 0.5}, {"wages": 55000, "homeowner": 2.4, "renter": 0.5}, {"wages": 60000, "homeowner": 2.4, "renter": 0.5}, {"wages": 65000, "homeowner": 2.3, "renter": 0.5}, {"wages": 70000, "homeowner": 2.3, "renter": 0.5}, {"wages": 75000, "homeowner": 2.3, "renter": 0.5}, {"wages": 80000, "homeowner": 2.3, "renter": 0.5}, {"wages": 85000, "homeowner": 2.3, "renter": 0.5}, {"wages": 90000, "homeowner": 2.3, "renter": 0.5}, {"wages": 95000, "homeowner": 2.3, "renter": 0.5}, {"wages": 100000, "homeowner": 2.3, "renter": 0.5}, {"wages": 105000, "homeowner": 2.2, "renter": 0.5}, {"wages": 110000, "homeowner": 2.2, "renter": 0.5}, {"wages": 115000, "homeowner": 2.2, "renter": 0.5}, {"wages": 120000, "homeowner": 2.2, "renter": 0.5}, {"wages": 125000, "homeowner": 2.2, "renter": 0.5}, {"wages": 130000, "homeowner": 2.2, "renter": 0.5}, {"wages": 135000, "homeowner": 2.2, "renter": 0.5}, {"wages": 140000, "homeowner": 2.2, "renter": 0.5}, {"wages": 145000, "homeowner": 2.1, "renter": 0.5}, {"wages": 150000, "homeowner": 2.1, "renter": 0.5}]},
 {"key": "AR", "name": "Arkansas", "data": [{"wages": 50000, "homeowner": 3.9, "renter": 1.8}, {"wages": 55000, "homeowner": 4.4, "renter": 1.8}, {"wages": 60000, "homeowner": 3.7, "renter": 1.8}, {"wages": 65000, "homeowner": 3.7, "renter": 1.8}, {"wages": 70000, "homeowner": 3.7, "renter": 1.8}, {"wages": 75000, "homeowner": 3.7, "renter": 1.8}, {"wages": 80000, "homeowner": 3.7, "renter": 1.8}, {"wages": 85000, "homeowner": 3.7, "renter": 1.8}, {"wages": 90000, "homeowner": 3.7, "renter": 1.8}, {"wages": 95000, "homeowner": 3.7, "renter": 1.8}, {"wages": 100000, "homeowner": 3.6, "renter": 1.8}, {"wages": 105000, "homeowner": 3.7, "renter": 3.1}, {"wages": 110000, "homeowner": 3.7, "renter": 1.8}, {"wages": 115000, "homeowner": 3.7, "renter": 1.8}, {"wages": 120000, "homeowner": 3.7, "renter": 1.8}, {"wages": 125000, "homeowner": 9.7, "renter": 1.8}, {"wages": 130000, "homeowner": 3.7, "renter": 1.8}, {"wages": 135000, "homeowner": 3.7, "renter": 1.8}, {"wages": 140000, "homeowner": 3.7, "renter": 1.8}, {"wages": 145000, "homeowner": 3.7, "renter": 1.8}, {"wages": 150000, "homeowner": 3.7, "renter": 1.8}]},
@@ -146,16 +146,18 @@ In Colorado and Alabama, the renter saves more than the homeowner. Colorado appl
 {"key": "WI", "name": "Wisconsin", "data": [{"wages": 50000, "homeowner": 5.0, "renter": 0.0}, {"wages": 55000, "homeowner": 5.0, "renter": 0.0}, {"wages": 60000, "homeowner": 5.0, "renter": 0.0}, {"wages": 65000, "homeowner": 5.0, "renter": 0.0}, {"wages": 70000, "homeowner": 5.0, "renter": 0.0}, {"wages": 75000, "homeowner": 5.0, "renter": 0.0}, {"wages": 80000, "homeowner": 5.0, "renter": 0.0}, {"wages": 85000, "homeowner": 5.0, "renter": 0.0}, {"wages": 90000, "homeowner": 5.0, "renter": 0.0}, {"wages": 95000, "homeowner": 5.0, "renter": 0.1}, {"wages": 100000, "homeowner": 5.0, "renter": 0.7}, {"wages": 105000, "homeowner": 5.0, "renter": 1.3}, {"wages": 110000, "homeowner": 5.0, "renter": 1.9}, {"wages": 115000, "homeowner": 5.0, "renter": 2.5}, {"wages": 120000, "homeowner": 5.0, "renter": 3.1}, {"wages": 125000, "homeowner": 5.0, "renter": 3.7}, {"wages": 130000, "homeowner": 5.0, "renter": 4.3}, {"wages": 135000, "homeowner": 5.0, "renter": 4.9}, {"wages": 140000, "homeowner": 5.0, "renter": 5.0}, {"wages": 145000, "homeowner": 5.0, "renter": 5.0}, {"wages": 150000, "homeowner": 5.0, "renter": 5.0}]}], "yLabel": "Cents per $1 given", "format": {"decimals": 1, "suffix": "¢"}, "xFormat": {"prefix": "$", "decimals": 0, "separator": true}, "source": "Source: PolicyEngine US 2.239.23"}
 ```
 
-California taxes higher incomes at higher rates, so the homeowner there saves 2.0 cents per $1 at $50,000 of earnings, 6.0 cents at $75,000 and 9.3 cents from $105,000 up. Maine and Utah phase out their tax breaks instead. Maine reduces itemized deductions once income passes $102,250, and the homeowner's saving falls from 6.4 cents at $100,000 to 2.2 cents at $150,000. Utah reduces its credit as income rises, and the homeowner saves nothing from $145,000.
+California taxes higher incomes at higher rates, so the homeowner there saves 2.0 cents per $1 at $50,000 of earnings, 6.0 cents at $75,000 and 9.3 cents from $105,000 up. Maine reduces itemized deductions once income passes $102,250, and the homeowner there saves 6.4 cents at $100,000 but 2.2 cents at $150,000. Utah reduces its credit as income rises, and the homeowner saves 5.2 cents at $125,000 and nothing from $145,000 up.
 
-In Wisconsin, the renter saves more as earnings rise. They get a 5% credit for the part of the gift above the state's standard deduction, which Wisconsin shrinks at higher incomes. They save almost nothing up to $95,000, 0.7 cents per $1 at $100,000 and 5.0 cents from $140,000.
+In Wisconsin, the renter gets a 5% credit for the part of the gift above the state's standard deduction, which Wisconsin shrinks as income rises. They save nothing up to $90,000 of earnings, 0.7 cents per $1 at $100,000 and 5.0 cents from $140,000 up.
+
+A line jumps where the gift moves a filer past a tax bracket or an income limit. For example, Hawaii lets people deduct state income tax only if their income is below $100,000, so the renter there saves 3.1 cents per $1 at $95,000 of earnings and 1.5 cents at $100,000.
 
 ## How we calculated the savings
 
-We calculated each filer's 2026 state income tax with and without the gift and divided the difference by $5,000. We left out local income taxes and the credits some states give for gifts to particular organizations. The figures come from version 2.239.23 of PolicyEngine's US model, the version [GiveCalc](https://www.policyengine.org/us/givecalc) ran on December 23, 2026. We publish the [code and results](https://github.com/PolicyEngine/state-charitable-deductions-2026), with a page on [each state's law](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/main/law) and its sources.
+We calculated each filer's 2026 state income tax with and without the gift and divided the difference by $5,000. We left out local income taxes and the credits some states give for gifts to particular organizations. The figures come from version 2.239.23 of PolicyEngine's US model, the version our giving calculator, [GiveCalc](https://www.policyengine.org/us/givecalc), ran on December 23, 2026. We publish the [code and results](https://github.com/PolicyEngine/state-charitable-deductions-2026), with a page on [each state's law](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/main/law) and its sources.
 
-GiveCalc shows what a gift would save you, given your state, income and expenses. Gifts you make by December 31 count for 2026.
+GiveCalc shows what a gift you make by December 31 would save you on your 2026 taxes, given your state, income and expenses.
 
 <div style="text-align: center; margin: 24px 0;"><a class="cta-button" href="https://www.policyengine.org/us/givecalc">Try GiveCalc →</a></div>
 
-[^open]: Six states haven't settled part of how they'll treat 2026 gifts, and we use the reading we think each state's law best supports. Under other readings, at $100,000 of earnings, the renter would save 4.5 cents per $1 in Massachusetts and Oregon, 1.0 or 4.5 in Vermont, 2.3 in Delaware, 1.1 to 1.8 in Kentucky, and 1.6 or nothing in Kansas. The homeowner would save 5.6 cents in Kansas, 4.5 in Massachusetts and Vermont, and 3.5 in Kentucky. Arkansas hasn't published its 2026 tax table, so we estimate it; the table sets the incomes at which its rates change, which cause the spikes at $105,000 and $125,000 in its chart.
+[^open]: Some states haven't settled part of how they'll treat 2026 gifts, and we use the reading we think each state's law best supports. Other readings would change these savings per $1 at $100,000 of earnings. In Massachusetts, both filers would save 4.5 cents. In Vermont, the homeowner would save 4.5 cents and the renter 4.5 or 1.0. In Kansas, the homeowner would save 5.6 cents and the renter 1.6 or nothing. In Kentucky, the homeowner would save 3.5 cents and the renter 1.1 to 1.8. In Mississippi, the homeowner would save 4.0 cents and the renter 2.2. The renter would save 4.5 cents in Oregon, 2.3 in Delaware and 1.0 in New Mexico. Arkansas adjusts its tax table for inflation and hasn't published the final 2026 amounts, so we estimate them. They set the incomes at which Arkansas's lines spike, $105,000 for the renter and $125,000 for the homeowner.
