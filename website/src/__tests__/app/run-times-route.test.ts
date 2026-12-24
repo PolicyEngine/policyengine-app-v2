@@ -13,6 +13,20 @@ import {
   summaryFile,
 } from "../helpers/runTimesSummaryFixtures";
 
+// Next.js's cache needs its server. This one stores nothing; it records how
+// long the route asks for its reads to be kept.
+const cachedReads = vi.hoisted(() => [] as { revalidate?: number | false }[]);
+vi.mock("next/cache", () => ({
+  unstable_cache: <Read>(
+    read: Read,
+    _keyParts: string[],
+    options: { revalidate?: number | false },
+  ) => {
+    cachedReads.push(options);
+    return read;
+  },
+}));
+
 const fetchMock = vi.fn<typeof fetch>();
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -92,6 +106,10 @@ describe("GET /api/run-times", () => {
       ...runTimesSummary(),
       package_versions: PACKAGE_VERSIONS,
     });
+  });
+
+  test("given the route then it keeps what it reads of a .py release for a day", () => {
+    expect(cachedReads).toEqual([{ revalidate: 86400 }]);
   });
 
   test("given PyPI fails then it still answers 200 with the summary and no package version", async () => {

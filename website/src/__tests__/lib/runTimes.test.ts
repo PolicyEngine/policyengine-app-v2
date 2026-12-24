@@ -4,6 +4,7 @@ import {
   RUN_TIME_ROW_IDS,
   RunTimesSummaryError,
   loadCountryPackageVersions,
+  loadReleasePackageVersions,
   loadRunTimesSummary,
   parseRunTimesSummary,
   pinnedCountryPackageVersions,
@@ -362,83 +363,60 @@ describe("pinnedCountryPackageVersions", () => {
   });
 });
 
-describe("loadCountryPackageVersions", () => {
-  // PyPI answers for .py 6.20.0 alone.
-  function pypiFetch() {
-    return vi.fn<FetchLike>(async (url) =>
-      url === pypiReleaseUrl("6.20.0")
-        ? jsonResponse(PY_6_20_0_RELEASE)
-        : jsonResponse({ message: "Not Found" }, 404),
-    );
-  }
-
-  function quietErrors() {
-    return vi.spyOn(console, "error").mockImplementation(() => undefined);
-  }
-
+describe("loadReleasePackageVersions", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  test("given the summary then PyPI is asked once per .py version and each answer is kept for a day", async () => {
+  test("given a .py version then its release is read from PyPI within 5 seconds, outside Next.js's fetch cache", async () => {
     // Given
-    quietErrors();
-    const fetchImpl = pypiFetch();
-
-    // When
-    await loadCountryPackageVersions(runTimesSummary(), fetchImpl);
-
-    // Then
-    expect(fetchImpl.mock.calls.map(([url]) => url).sort()).toEqual([
-      pypiReleaseUrl("6.19.0"),
-      pypiReleaseUrl("6.20.0"),
-    ]);
-    for (const [, init] of fetchImpl.mock.calls) {
-      expect(init?.next).toEqual({ revalidate: 86400 });
-    }
-  });
-
-  test("given PyPI has no answer for a .py version then its entry is empty, the others are read and the failure is logged", async () => {
-    // Given
-    const logged = quietErrors();
-
-    // When
-    const packageVersions = await loadCountryPackageVersions(
-      runTimesSummary(),
-      pypiFetch(),
+    const timeLimit = new AbortController().signal;
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeLimit);
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      jsonResponse(PY_6_20_0_RELEASE),
     );
 
-    // Then
-    expect(packageVersions).toEqual(PACKAGE_VERSIONS);
-    expect(logged).toHaveBeenCalledTimes(1);
-    expect(String(logged.mock.calls[0])).toMatch(/6\.19\.0.*404/);
-  });
-
-  test("given an answer that is not a release's metadata then its entry is empty", async () => {
-    // Given
-    quietErrors();
-    const fetchImpl = vi.fn<FetchLike>(async () => jsonResponse("maintenance"));
-
     // When
-    const packageVersions = await loadCountryPackageVersions(
-      runTimesSummary(),
+    const packageVersions = await loadReleasePackageVersions(
+      "6.20.0",
       fetchImpl,
     );
 
-    // Then
-    expect(packageVersions).toEqual({
-      "6.19.0": { us: null, uk: null },
-      "6.20.0": { us: null, uk: null },
-    });
+    // Then: Next.js drops the signal of a fetch whose stored answer it
+    // refreshes, so the fetch has no `next` option.
+    expect(packageVersions).toEqual(PACKAGE_VERSIONS["6.20.0"]);
+    expect(timeout).toHaveBeenCalledWith(5000);
+    expect(fetchImpl.mock.calls).toEqual([
+      [pypiReleaseUrl("6.20.0"), { signal: timeLimit }],
+    ]);
   });
 
-  test("given PyPI never answers then every entry is empty once the time limit passes", async () => {
+  test("given PyPI has no such release then reading it fails with the status", async () => {
     // Given
-    quietErrors();
+    const fetchImpl = vi.fn<FetchLike>(async () =>
+      jsonResponse({ message: "Not Found" }, 404),
+    );
+
+    // Then
+    await expect(
+      loadReleasePackageVersions("6.19.0", fetchImpl),
+    ).rejects.toThrow(/404/);
+  });
+
+  test("given an answer that is not a release's metadata then reading it fails", async () => {
+    // Given
+    const fetchImpl = vi.fn<FetchLike>(async () => jsonResponse("maintenance"));
+
+    // Then
+    await expect(
+      loadReleasePackageVersions("6.20.0", fetchImpl),
+    ).rejects.toThrow(/not a release's metadata/);
+  });
+
+  test("given PyPI never answers then reading it fails once the time limit passes", async () => {
+    // Given
     const timeLimit = new AbortController();
-    const timeout = vi
-      .spyOn(AbortSignal, "timeout")
-      .mockReturnValue(timeLimit.signal);
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeLimit.signal);
     const fetchImpl = vi.fn<FetchLike>(
       (_, init) =>
         new Promise((_resolve, reject) => {
@@ -449,14 +427,56 @@ describe("loadCountryPackageVersions", () => {
     );
 
     // When
-    const loading = loadCountryPackageVersions(runTimesSummary(), fetchImpl);
+    const loading = loadReleasePackageVersions("6.20.0", fetchImpl);
     timeLimit.abort(new DOMException("Timed out", "TimeoutError"));
 
     // Then
-    expect(timeout).toHaveBeenCalledWith(5000);
-    expect(await loading).toEqual({
-      "6.19.0": { us: null, uk: null },
-      "6.20.0": { us: null, uk: null },
+    await expect(loading).rejects.toThrow("Timed out");
+  });
+});
+
+describe("loadCountryPackageVersions", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("given the summary then each .py version's release is read once", async () => {
+    // Given
+    const loadRelease = vi.fn(async () => ({ us: "2.2.2", uk: "2.174.1" }));
+
+    // When
+    const packageVersions = await loadCountryPackageVersions(
+      runTimesSummary(),
+      loadRelease,
+    );
+
+    // Then
+    expect(loadRelease.mock.calls).toEqual([["6.19.0"], ["6.20.0"]]);
+    expect(packageVersions).toEqual({
+      "6.19.0": { us: "2.2.2", uk: "2.174.1" },
+      "6.20.0": { us: "2.2.2", uk: "2.174.1" },
     });
+  });
+
+  test("given a release that can't be read then its entry is empty, the others are kept and the failure is logged", async () => {
+    // Given
+    const logged = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const loadRelease = async (pyVersion: string) => {
+      if (pyVersion === "6.19.0") throw new Error("PyPI answered 404");
+      return PACKAGE_VERSIONS[pyVersion];
+    };
+
+    // When
+    const packageVersions = await loadCountryPackageVersions(
+      runTimesSummary(),
+      loadRelease,
+    );
+
+    // Then
+    expect(packageVersions).toEqual(PACKAGE_VERSIONS);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(String(logged.mock.calls[0])).toMatch(/6\.19\.0.*404/);
   });
 });
