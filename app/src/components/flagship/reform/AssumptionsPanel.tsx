@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { IconChevronDown, IconChevronRight, IconPencil } from '@tabler/icons-react';
+import { IconChevronDown } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { ErrorState } from '@/components/flagship/states';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
@@ -27,6 +27,7 @@ import { ParameterSearchEntry } from '@/libs/parameterSearch';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import AddParameterBar from './AddParameterBar';
 import { DraftListEditorProvider, useAssumptionsEditor } from './draftListEditor';
+import { DraftSectionName, DraftSectionTitle, ReplaceUnsavedQuestion } from './DraftSectionHeader';
 import DraftTable from './DraftTable';
 import ParametersStatus from './ParametersStatus';
 
@@ -98,34 +99,12 @@ export default function AssumptionsPanel({ draft, autoFocus = false }: Assumptio
           gap: spacing.sm,
         }}
       >
-        <h2 style={{ margin: 0 }}>
-          <button
-            type="button"
-            onClick={() => setOpen((current) => !current)}
-            aria-expanded={open}
-            aria-label={`${open ? 'Collapse' : 'Expand'} model assumptions`}
-            className="tw:cursor-pointer tw:rounded-md tw:bg-transparent tw:hover:bg-gray-100 tw:max-sm:min-h-10"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: spacing.xs,
-              marginLeft: `-${spacing.xs}`,
-              padding: `2px ${spacing.xs}`,
-              border: 'none',
-              fontSize: typography.fontSize.lg,
-              fontWeight: typography.fontWeight.semibold,
-              fontFamily: typography.fontFamily.primary,
-              color: colors.text.primary,
-            }}
-          >
-            {open ? (
-              <IconChevronDown size={18} aria-hidden style={{ color: colors.text.secondary }} />
-            ) : (
-              <IconChevronRight size={18} aria-hidden style={{ color: colors.text.secondary }} />
-            )}
-            <span id={titleId}>Model assumptions</span>
-          </button>
-        </h2>
+        <DraftSectionTitle
+          id={titleId}
+          title="Model assumptions"
+          open={open}
+          onToggle={() => setOpen((current) => !current)}
+        />
         <AssumptionsName draft={draft} />
         {changed > 0 && <span style={SMALL_TEXT}>{changed} changed</span>}
         <div style={{ marginLeft: 'auto' }}>
@@ -135,107 +114,38 @@ export default function AssumptionsPanel({ draft, autoFocus = false }: Assumptio
 
       {/* Asked open or collapsed: "Load saved" is in the header either way. */}
       {choice.pendingChoice && (
-        <div
-          role="alert"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: spacing.sm,
-            fontSize: typography.fontSize.sm,
-            color: colors.text.primary,
-          }}
+        <ReplaceUnsavedQuestion
+          replaceLabel="Replace values"
+          keepLabel="Keep these values"
+          onReplace={() => choice.apply(choice.pendingChoice!)}
+          onKeep={choice.keepValues}
         >
-          <span>
-            The values set here are not saved. Replace them with{' '}
-            {savedAssumptionsName(choice.pendingChoice)}?
-          </span>
-          <Button size="sm" onClick={() => choice.apply(choice.pendingChoice!)}>
-            Replace values
-          </Button>
-          <Button size="sm" variant="outline" onClick={choice.keepValues}>
-            Keep these values
-          </Button>
-        </div>
+          The values set here are not saved. Replace them with{' '}
+          {savedAssumptionsName(choice.pendingChoice)}?
+        </ReplaceUnsavedQuestion>
       )}
       {open && body}
     </section>
   );
 }
 
-/**
- * The assumptions' name, as the reform's title takes its own: the name
- * with a pencil after it, opened to typing by a click. It is the name the
- * bar's Save saves them under.
- */
+/** The assumptions' name: the one the bar's Save saves them under. */
 function AssumptionsName({ draft }: { draft: DraftReform }) {
-  const [editing, setEditing] = useState(false);
-  const label = draft.savedDynamic?.label ?? '';
-  const named = label.trim().length > 0;
-  const rename = (next: string) =>
-    setDraftSavedDynamic({
-      ...(draft.savedDynamic?.id ? { id: draft.savedDynamic.id } : {}),
-      label: next,
-    });
-
-  if (editing) {
-    return (
-      <input
-        // Opened by the reader's click: the cursor goes straight to the name.
-        autoFocus
-        value={label}
-        maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
-        onChange={(event) => rename(event.target.value)}
-        onFocus={(event) => event.target.select()}
-        onBlur={() => setEditing(false)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === 'Escape') {
-            event.currentTarget.blur();
-          }
-        }}
-        placeholder={UNTITLED_ASSUMPTIONS}
-        aria-label="Assumptions name"
-        className="tw:rounded-md tw:border tw:border-primary-500 tw:bg-white tw:focus:outline-none"
-        style={{
-          width: 240,
-          maxWidth: '100%',
-          padding: `2px ${spacing.sm}`,
-          fontSize: typography.fontSize.sm,
-          fontFamily: typography.fontFamily.primary,
-          color: colors.text.primary,
-        }}
-      />
-    );
-  }
   return (
-    <button
-      type="button"
-      onClick={() => setEditing(true)}
-      aria-label="Rename the assumptions"
-      title="Rename the assumptions"
-      className="tw:group tw:cursor-pointer tw:rounded-md tw:border tw:border-transparent tw:hover:border-border-light tw:max-sm:min-h-10"
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: spacing.xs,
-        maxWidth: '100%',
-        padding: `2px ${spacing.sm}`,
-        background: 'transparent',
-        textAlign: 'left',
-        fontSize: typography.fontSize.sm,
-        fontFamily: typography.fontFamily.primary,
-        color: named ? colors.text.primary : colors.text.tertiary,
-      }}
-    >
-      <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-        {named ? label : 'Name these assumptions'}
-      </span>
-      <IconPencil
-        size={14}
-        aria-hidden
-        className="tw:shrink-0 tw:text-gray-500 tw:group-hover:text-primary-700"
-      />
-    </button>
+    <DraftSectionName
+      name={draft.savedDynamic?.label ?? ''}
+      onRename={(label) =>
+        setDraftSavedDynamic({
+          ...(draft.savedDynamic?.id ? { id: draft.savedDynamic.id } : {}),
+          label,
+        })
+      }
+      prompt="Name these assumptions"
+      placeholder={UNTITLED_ASSUMPTIONS}
+      inputLabel="Assumptions name"
+      renameLabel="Rename the assumptions"
+      maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
+    />
   );
 }
 

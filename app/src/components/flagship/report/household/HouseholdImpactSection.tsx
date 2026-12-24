@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { IconHome, IconPencil, IconPlus, IconTable, IconTrash } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -15,11 +23,6 @@ import { fetchV2Household } from '@/api/v2Households';
 import { rerunV2HouseholdReport } from '@/api/v2ReportRuns';
 import CopyHouseholdIntoYearDialog from '@/components/flagship/household/CopyHouseholdIntoYearDialog';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
-import HouseholdNameInput from '@/components/flagship/household/HouseholdNameInput';
-import SavedHouseholdChoice, {
-  type PickedSavedHousehold,
-  type SavedHouseholdPickerComponent,
-} from '@/components/flagship/household/SavedHouseholdChoice';
 import {
   HouseholdVariationKeeper,
   toAppCalculationData,
@@ -168,6 +171,38 @@ interface HouseholdImpactSectionProps {
   /** On API v2, the saved report the households are saved on and listed from; absent, nothing is saved. */
   savedHouseholds?: ReportHouseholdsSource;
 }
+
+/**
+ * A saved household picked to add: its user-household association's ID
+ * and name, and what the picker says adding it in the tab's year needs.
+ * The picker fills it, since the tab imports none of the saved household
+ * modules (`ReportHouseholdsSource.SavedHouseholdPicker`).
+ */
+export interface PickedSavedHousehold {
+  id: string;
+  label: string | null;
+  /** The name the picker showed for it: "Untitled household" without a label. */
+  displayName: string;
+  /**
+   * Calculating it in the tab's year needs a copy moved into that year
+   * (`householdMatchesReportYear`, the rule API v2 applies), which the
+   * owner confirms before it is added.
+   */
+  needsCopyIntoYear: boolean;
+  /** The year it is set up for; null when it names none. */
+  householdYear: string | null;
+}
+
+/** The saved household picker the tab shows to add one: `SavedHouseholdPicker`. */
+export type SavedHouseholdPickerComponent = ComponentType<{
+  countryId: AssociationCountryId;
+  /**
+   * The year the tab shows. Saved households of every year are offered;
+   * one API v2 can't copy into it is listed but cannot be chosen.
+   */
+  year: string;
+  onSelect: (saved: PickedSavedHousehold) => void;
+}>;
 
 /**
  * Where the Household tab's households are saved and listed, on API v2
@@ -828,8 +863,117 @@ function HouseholdTab({
   );
 }
 
-/** The name an emptied name field falls back to: "Household 2". */
+/**
+ * The owner's saved households, to add one to the report. One set up for
+ * another year is added as a copy moved into the tab's year, once the
+ * owner confirms it in `CopyHouseholdIntoYearDialog`.
+ */
+function SavedHouseholdChoice({
+  Picker,
+  countryId,
+  year,
+  onSelect,
+  onClose,
+}: {
+  Picker: SavedHouseholdPickerComponent;
+  countryId: AssociationCountryId;
+  /** The year the tab shows: the report's, or the year a budget window shows. */
+  year: string;
+  onSelect: (saved: PickedSavedHousehold) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: spacing.sm,
+        padding: spacing.md,
+        border: `1px solid ${colors.border.light}`,
+        borderRadius: spacing.radius.container,
+        background: colors.background.primary,
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        <Text
+          style={{
+            margin: 0,
+            fontSize: typography.fontSize.sm,
+            fontWeight: typography.fontWeight.medium,
+            color: colors.text.primary,
+          }}
+        >
+          Choose a saved household
+        </Text>
+        <Button size="sm" variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+      <Picker countryId={countryId} year={year} onSelect={onSelect} />
+    </div>
+  );
+}
+
+/** The name an emptied name field falls back to. */
 const defaultName = (householdKey: number) => `Household ${householdKey}`;
+
+/**
+ * The household's name, edited in place: a plain heading until hovered or
+ * focused. An emptied name goes back to "Household 2".
+ */
+function HouseholdNameInput({
+  name,
+  householdKey,
+  onRename,
+}: {
+  name: string;
+  householdKey: number;
+  onRename: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+  const commit = () => {
+    const next = draft.trim() || defaultName(householdKey);
+    setDraft(next);
+    if (next !== name) {
+      onRename(next);
+    }
+  };
+  return (
+    <input
+      aria-label="Household name"
+      value={draft}
+      maxLength={60}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.currentTarget.blur();
+        }
+      }}
+      className="tw:rounded-md tw:border tw:border-transparent tw:hover:border-gray-200 tw:focus:border-primary-500 tw:focus:outline-none"
+      style={{
+        minWidth: 0,
+        width: '100%',
+        maxWidth: 360,
+        padding: `2px ${spacing.xs}`,
+        marginLeft: `-${spacing.xs}`,
+        background: 'transparent',
+        fontFamily: typography.fontFamily.primary,
+        fontSize: typography.fontSize.lg,
+        fontWeight: typography.fontWeight.semibold,
+        color: colors.text.primary,
+      }}
+    />
+  );
+}
 
 /**
  * One household's panel: its name, then its results or its inputs. The
@@ -1260,11 +1404,7 @@ function HouseholdCard({
         }}
       >
         <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-          <HouseholdNameInput
-            name={label}
-            fallbackName={defaultName(householdKey)}
-            onRename={onRename}
-          />
+          <HouseholdNameInput name={label} householdKey={householdKey} onRename={onRename} />
         </div>
         <SegmentedControl
           value={view}

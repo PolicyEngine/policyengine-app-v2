@@ -3,8 +3,11 @@ import { IconCalendarEvent, IconChartBar, IconChevronDown, IconPencil } from '@t
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { shallowEqual, useSelector } from 'react-redux';
 import { ReformNotFoundError } from '@/api/reformStore';
+import type { SavedHousehold } from '@/api/savedHouseholdStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { isV2ApiError } from '@/api/v2UserClient';
+import { savedHouseholdName } from '@/components/flagship/household/savedHouseholdDisplay';
+import SavedHouseholdOptions from '@/components/flagship/household/SavedHouseholdOptions';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import { ErrorState } from '@/components/flagship/states';
@@ -48,7 +51,7 @@ import {
   setDraftYear,
 } from '@/libs/draftReform';
 import { householdMatchesReportYear } from '@/libs/flagship/copyHouseholdToYear';
-import { UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
+import { UNTITLED_HOUSEHOLD, UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
 import { dynamicValues, holdsDynamicValues } from '@/libs/flagship/dynamicMatch';
 import { newV3Household } from '@/libs/flagship/householdReport';
 import {
@@ -65,10 +68,12 @@ import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
+import type { AssociationCountryId } from '@/types/v2User';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import { HouseholdValidation } from '@/utils/HouseholdValidation';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
-import PopulationPicker from './PopulationPicker';
+import { ReplaceUnsavedQuestion } from './DraftSectionHeader';
+import PopulationPicker, { NEW_HOUSEHOLD_LABEL } from './PopulationPicker';
 
 /** The reform the draft edits is not in this session's store. */
 function isMissingFromStore(error: unknown): boolean {
@@ -397,7 +402,7 @@ export function DraftRunBar({
   const lastSupportedYear = useSelector(getLastSupportedYear);
   // A household report runs on API v2's routes, which app v3 offers in the
   // US and UK, the countries whose household reports it shows; on API v1's
-  // routes "A household" is not offered.
+  // routes the population picker offers none.
   const householdOffered = V3_API_ROUTES === 'v2';
   const forHousehold = householdOffered && draft.population?.scope === 'household';
   // A household report covers one year: the draft keeps its window for a place.
@@ -421,18 +426,48 @@ export function DraftRunBar({
     !!household &&
     householdMatchesReportYear(household, String(year)) &&
     variables.status === 'ready';
-  // "A household": the household kept in the draft, or a new one of one
-  // adult, in the report's year (in a UK nation's place when one is chosen).
-  const chooseHousehold = () => {
-    if (draft.population?.household) {
+  // The household chosen in place of one whose values nothing saved
+  // holds, waiting for the reader to say whether it replaces them.
+  const [waitingHousehold, setWaitingHousehold] = useState<{
+    /** What the question calls it. */
+    called: string;
+    household: Parameters<typeof setDraftHousehold>[1];
+  } | null>(null);
+  const putInDraft = (called: string, next: Parameters<typeof setDraftHousehold>[1]) => {
+    if (draft.population?.householdEdited) {
+      setWaitingHousehold({ called, household: next });
+    } else {
+      setWaitingHousehold(null);
+      setDraftHousehold(draft.countryId, next);
+    }
+  };
+  // "A new household": the one described in the draft, or else one adult,
+  // in the report's year (in a UK nation's place when one is chosen).
+  const chooseNewHousehold = () => {
+    if (draft.population?.household && !draft.population.savedHouseholdId) {
+      setWaitingHousehold(null);
       setDraftPopulation({ scope: 'household' });
     } else {
-      setDraftHousehold(draft.countryId, {
+      putInDraft(NEW_HOUSEHOLD_LABEL.toLowerCase(), {
         household: newV3Household(draft.countryId, String(year), region).toJSON(),
         name: '',
       });
     }
   };
+  const chooseSavedHousehold = (saved: SavedHousehold) =>
+    putInDraft(savedHouseholdName(saved), {
+      household: saved.household.toJSON(),
+      name: saved.label ?? '',
+      savedHouseholdId: saved.id,
+    });
+  // What the population reads as while the run is on a household: its name,
+  // or which of the two choices it is.
+  const householdName = draft.population?.householdName?.trim();
+  const chosenHousehold = !forHousehold
+    ? null
+    : draft.population.savedHouseholdId
+      ? { kind: 'saved' as const, label: householdName || UNTITLED_HOUSEHOLD }
+      : { kind: 'new' as const, label: householdName || NEW_HOUSEHOLD_LABEL };
 
   // What the report compares the reform with: current law, or a saved reform.
   const baseline = useDraftBaseline(draft);
@@ -728,11 +763,30 @@ export function DraftRunBar({
           />
           <PopulationPicker
             value={forHousehold ? '' : (region ?? '')}
-            onChange={(next) => setDraftPopulation({ scope: 'national', region: next })}
+            onChange={(next) => {
+              setWaitingHousehold(null);
+              setDraftPopulation({ scope: 'national', region: next });
+            }}
             regions={regions}
             countryId={draft.countryId}
             household={
-              householdOffered ? { chosen: forHousehold, onChoose: chooseHousehold } : undefined
+              householdOffered
+                ? {
+                    chosen: chosenHousehold,
+                    onChooseNew: chooseNewHousehold,
+                    savedHouseholds: (close) => (
+                      <SavedHouseholdOptions
+                        countryId={draft.countryId as AssociationCountryId}
+                        year={String(year)}
+                        selectedId={forHousehold ? draft.population.savedHouseholdId : undefined}
+                        onSelect={(saved) => {
+                          chooseSavedHousehold(saved);
+                          close();
+                        }}
+                      />
+                    ),
+                  }
+                : undefined
             }
           />
           <BaselinePicker
@@ -803,6 +857,7 @@ export function DraftRunBar({
                 baseline: baseline.forRun ? 'saved_reform' : 'current_law',
               });
               setLastRunOnHousehold(forHousehold);
+              setWaitingHousehold(null);
               saveAndRunMutation.mutate({
                 runDraft: structuredClone(draft),
                 runBaseline: baseline.forRun,
@@ -837,6 +892,21 @@ export function DraftRunBar({
           </Button>
         </div>
       </div>
+
+      {waitingHousehold && draft.population?.householdEdited && (
+        <ReplaceUnsavedQuestion
+          replaceLabel="Replace household"
+          keepLabel="Keep this household"
+          onReplace={() => {
+            setWaitingHousehold(null);
+            setDraftHousehold(draft.countryId, waitingHousehold.household);
+          }}
+          onKeep={() => setWaitingHousehold(null)}
+        >
+          The household described in this draft is not saved. Replace it with{' '}
+          {waitingHousehold.called}?
+        </ReplaceUnsavedQuestion>
+      )}
 
       {/* Unchanged parameters still leave the run quietly; only "nothing changed" is said. */}
       {!empty && adjusted.length === 0 && (
