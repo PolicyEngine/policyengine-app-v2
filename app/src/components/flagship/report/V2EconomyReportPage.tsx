@@ -957,8 +957,9 @@ export default function V2EconomyReportPage({
                 title={title}
                 // A new name alone renames the reader's own record of the report.
                 ownRecord={ownRecord}
-                // Until that read answers, whose report this is isn't known.
-                ownRecordUnknown={recordQuery.isLoading || ownerUnknown}
+                // Until that read answers (or while it waits for a
+                // connection), whose report this is isn't known.
+                ownRecordUnknown={recordQuery.isPending || ownerUnknown}
                 coverActions={
                   <Group gap="sm" wrap="wrap">
                     {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}

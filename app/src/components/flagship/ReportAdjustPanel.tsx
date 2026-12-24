@@ -191,13 +191,20 @@ export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
     ]),
     dynamics.map((dynamic) => dynamic.path),
   ]);
+  // A run started here that answered a report also starts the panel over.
+  // Mostly the page then goes, for the new report's; a run that lands on
+  // the report already open (the same request, so the same report and
+  // run, where accounts don't exist) leaves it, and the run hook would
+  // keep the panel busy.
+  const [runsLanded, setRunsLanded] = useState(0);
   return (
     <AdjustPanel
-      key={reform}
+      key={`${reform}#${runsLanded}`}
       {...props}
       loading={props.loading || status === 'loading'}
       provisions={policy}
       reportDynamics={dynamics}
+      onRunLanded={() => setRunsLanded((count) => count + 1)}
     />
   );
 }
@@ -218,7 +225,8 @@ function AdjustPanel({
   budgetWindow,
   ownRecord = null,
   ownRecordUnknown = false,
-}: ReportAdjustPanelProps & { reportDynamics: DraftProvision[] }) {
+  onRunLanded,
+}: ReportAdjustPanelProps & { reportDynamics: DraftProvision[]; onRunLanded: () => void }) {
   const runReport = useRunFlagshipReport();
   const saveDynamics = useSaveDynamics();
   const renameReport = useRenameReport();
@@ -248,8 +256,10 @@ function AdjustPanel({
     assumptionsName.trim() !== savedAssumptionsName;
   const dynamicValuesChanged =
     dynamicRows.removed.size > 0 || reportDynamics.some(dynamicRows.valueChanged);
-  // Why the last Save or Save and recompute did not finish.
+  // Why the last Save or Save and recompute did not finish. The run hook
+  // keeps its own error until its next run, so it shows only until a Save.
   const [actionError, setActionError] = useState<string | null>(null);
+  const [runErrorShown, setRunErrorShown] = useState(true);
   const [isReconciling, setIsReconciling] = useState(false);
   const [isSavingNames, setIsSavingNames] = useState(false);
   // Who the recompute runs on: the report's population to start, any other on choice.
@@ -327,6 +337,8 @@ function AdjustPanel({
   // of the reader's record answers, a new name alone waits for it.
   const recomputes = calculationChanged || (renamed && !ownRecord && !ownRecordUnknown);
   const namesChanged = (renamed && !!ownRecord) || assumptionsRenamed;
+  // Saving the dynamics' name alone would leave the report's unsaved.
+  const nameWaitsForRecord = renamed && !ownRecord && ownRecordUnknown;
   const isRecomputing = isReconciling || runReport.isRunning;
   const busy = isRecomputing || isSavingNames;
   // While its baseline policy loads, a report whose record names no
@@ -404,6 +416,7 @@ function AdjustPanel({
       renamed,
     });
     setActionError(null);
+    setRunErrorShown(true);
     setIsReconciling(true);
     try {
       // The dynamics first, as Build's "Save and run" saves them: a saved
@@ -449,7 +462,7 @@ function AdjustPanel({
         reformPolicies = created;
       }
 
-      await runReport.run(runTitle, sourceNote, adjusted, reformId, runYear, {
+      const answered = await runReport.run(runTitle, sourceNote, adjusted, reformId, runYear, {
         reformPolicies,
         region: population,
         baseline,
@@ -458,6 +471,9 @@ function AdjustPanel({
         dynamics: dynamics.length > 0 ? dynamics : undefined,
         dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
       });
+      if (answered) {
+        onRunLanded();
+      }
     } catch (error) {
       setActionError(
         error instanceof DynamicSaveError
@@ -475,6 +491,7 @@ function AdjustPanel({
   // nothing to save (every value its default), the name isn't kept as saved.
   const saveNames = async () => {
     setActionError(null);
+    setRunErrorShown(false);
     setIsSavingNames(true);
     try {
       if (assumptionsRenamed) {
@@ -503,6 +520,8 @@ function AdjustPanel({
       setIsSavingNames(false);
     }
   };
+
+  const shownError = actionError || (runErrorShown ? runReport.error : null);
 
   const recomputeUnavailable =
     loading ||
@@ -641,9 +660,9 @@ function AdjustPanel({
       )}
 
       <Stack style={{ gap: spacing.sm, padding: spacing.lg }}>
-        {(actionError || runReport.error) && (
+        {shownError && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.error }}>
-            {actionError || runReport.error}
+            {shownError}
           </Text>
         )}
         {runsBlocked && (
@@ -685,7 +704,11 @@ function AdjustPanel({
         <Button
           className="tw:h-11"
           onClick={recomputes ? recompute : saveNames}
-          disabled={recomputes ? recomputeUnavailable : loading || busy || !namesChanged}
+          disabled={
+            recomputes
+              ? recomputeUnavailable
+              : loading || busy || !namesChanged || nameWaitsForRecord
+          }
         >
           {recomputes ? (
             <>
