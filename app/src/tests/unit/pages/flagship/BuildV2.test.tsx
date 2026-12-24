@@ -296,6 +296,30 @@ describe('BuildPage with v3 on the v2 routes', () => {
     expect(screen.getByRole('combobox', { name: 'Search parameters' })).toBeInTheDocument();
   });
 
+  test('given another tab replaces a hidden reform with no start time then the new reform shows', async () => {
+    // Given: a draft stored before drafts kept when they were started.
+    const user = userEvent.setup();
+    stubCatalog();
+    await seedV2ModelCatalog();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION);
+    const newDraft = JSON.stringify(getDraftReform());
+    const { startedAt: _startedAt, ...olderDraft } = getDraftReform()!;
+    localStorage.setItem('pe-draft-reform', JSON.stringify(olderDraft));
+    renderPage();
+    await screen.findByRole('combobox', { name: 'Search parameters' });
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+
+    // When: the browser tells this tab of the other's change.
+    act(() => {
+      localStorage.setItem('pe-draft-reform', newDraft);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pe-draft-reform' }));
+    });
+
+    // Then
+    expect(await screen.findByRole('button', { name: 'Collapse reform' })).toBeInTheDocument();
+  });
+
   test('given a pick failed then picking again clears the failure while the parameter loads', async () => {
     // Given: requests for parameters fail until just before the second pick
     // (the search results' current-law values, the first pick's, and the
