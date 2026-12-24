@@ -83,7 +83,8 @@ interface ReportAdjustPanelProps {
   dynamics?: RunReportProvision[];
   /**
    * The report's dynamic could not be read. A recompute or Build would
-   * run without it, so both are off.
+   * run without it, so both are off, and a name typed for the model
+   * assumptions is no change to save: their values here aren't all of it.
    */
   dynamicsUnknown?: boolean;
   /**
@@ -416,7 +417,6 @@ function AdjustPanel({
       renamed,
     });
     setActionError(null);
-    setRunErrorShown(true);
     setIsReconciling(true);
     try {
       // The dynamics first, as Build's "Save and run" saves them: a saved
@@ -462,6 +462,9 @@ function AdjustPanel({
         reformPolicies = created;
       }
 
+      // The run clears the run hook's error as it starts: from here on, an
+      // error the hook shows is this run's.
+      setRunErrorShown(true);
       const answered = await runReport.run(runTitle, sourceNote, adjusted, reformId, runYear, {
         reformPolicies,
         region: population,
