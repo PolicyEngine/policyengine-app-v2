@@ -403,6 +403,13 @@ export function clearDraftReform(): void {
   writeDraft(null);
 }
 
+/** Clears the draft that began at `startedAt`, once it is saved or run. One started since stays. */
+export function clearDraftStartedAt(startedAt: DraftReform['startedAt']): void {
+  if (getSnapshot()?.startedAt === startedAt) {
+    clearDraftReform();
+  }
+}
+
 /**
  * Every draft this browser holds: the one in hand and any set aside for
  * another country. A signed-in session that ends takes them all, so the
@@ -516,21 +523,23 @@ export function dropHeldDraftReforms({
 }
 
 /**
- * The report a run from the draft started. Running hands the draft over
- * to its report: the report's page clears it on opening — not the run
- * itself, which would blank Build while the report loads — so going
- * back to Build starts fresh.
+ * The report a run from the draft started, and when that draft began.
+ * Running hands the draft over to its report: the report's page clears it
+ * on opening — not the run itself, which would blank Build while the
+ * report loads — so going back to Build starts fresh. A draft started
+ * since the run stays.
  */
-let runReportId: string | null = null;
+let draftRun: { userReportId: string; startedAt: DraftReform['startedAt'] } | null = null;
 
-export function markDraftRun(userReportId: string): void {
-  runReportId = userReportId;
+export function markDraftRun(userReportId: string, startedAt: DraftReform['startedAt']): void {
+  draftRun = { userReportId, startedAt };
 }
 
 export function clearDraftAfterRun(userReportId: string): void {
-  if (userReportId && runReportId === userReportId) {
-    runReportId = null;
-    clearDraftReform();
+  if (userReportId && draftRun?.userReportId === userReportId) {
+    const { startedAt } = draftRun;
+    draftRun = null;
+    clearDraftStartedAt(startedAt);
   }
 }
 

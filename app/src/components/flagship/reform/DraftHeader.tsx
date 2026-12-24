@@ -29,6 +29,7 @@ import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/use
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   clearDraftReform,
+  clearDraftStartedAt,
   DraftReform,
   draftToReform,
   draftYear,
@@ -468,6 +469,7 @@ export function DraftRunBar({
         runYear,
         {
           fromDraft: true,
+          draftStartedAt: runDraft.startedAt,
           // The run reuses the policy this save made, if it made one. A
           // reused reform's policy may predate typed saves, and parameters
           // that loaded during the save describe the reform differently
@@ -564,10 +566,10 @@ export function DraftRunBar({
       }
       return reformToSave ? await saveReform(draft) : null;
     },
-    onSuccess: (reform) => {
+    onSuccess: (reform, { startedAt }) => {
       if (reform) {
         queryClient.invalidateQueries({ queryKey: ['reforms'] });
-        clearDraftReform();
+        clearDraftStartedAt(startedAt);
         nav.push(`/${draft.countryId}/reforms?filter=yours`);
       }
     },

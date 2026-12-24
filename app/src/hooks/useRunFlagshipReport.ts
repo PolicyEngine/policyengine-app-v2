@@ -132,6 +132,7 @@ export function useRunFlagshipReport() {
     year?: number,
     {
       fromDraft = false,
+      draftStartedAt,
       reformPolicies,
       region,
       windowYears,
@@ -143,6 +144,8 @@ export function useRunFlagshipReport() {
     }: {
       /** A run from the draft hands the draft over: its report clears it. */
       fromDraft?: boolean;
+      /** With `fromDraft`: when that draft began, so its report clears no draft started since. */
+      draftStartedAt?: number;
       /**
        * The policies the caller's save of the reform (`reformId`) just
        * made, as the reform store answered them. The run reuses
@@ -230,7 +233,7 @@ export function useRunFlagshipReport() {
         },
       });
       if (fromDraft) {
-        markDraftRun(userReportId);
+        markDraftRun(userReportId, draftStartedAt);
       }
       // Your reforms lists the new report at once, not when its cache goes stale.
       void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
