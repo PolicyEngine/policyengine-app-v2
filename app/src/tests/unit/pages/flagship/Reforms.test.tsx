@@ -1232,7 +1232,7 @@ describe('ReformsPage', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(/changes could not be loaded/i);
     expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Archive this reform' })).toBeEnabled();
   });
 
   test('given a reform whose policy sets parameters the model no longer has then its card says so, and once its dialog is put off the detail names them and it cannot run', async () => {
@@ -1263,7 +1263,7 @@ describe('ReformsPage', () => {
     expect(notice).toHaveTextContent(/cannot be run/i);
     expect(within(notice).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Archive this reform' })).toBeEnabled();
   });
 
   describe('given a saved reform whose policy uses parameters the model no longer has', () => {
