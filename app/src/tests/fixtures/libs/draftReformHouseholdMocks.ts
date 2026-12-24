@@ -2,8 +2,10 @@ import type { DraftProvision } from '@/libs/draftReform';
 import { Household } from '@/models/Household';
 import {
   FAMILY_HOUSEHOLD,
+  SAVED_FAMILY,
   SAVED_HOUSEHOLD_IDS,
   SAVED_HOUSEHOLD_YEAR,
+  TWO_YEAR_FAMILY_HOUSEHOLD,
 } from '@/tests/fixtures/api/savedHouseholdMocks';
 
 /** Build's draft in a test: the US, with a reform and a dynamic already in it. */
@@ -80,3 +82,26 @@ export const PICKED_FAMILY = {
   name: 'Our family',
   savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
 };
+
+/** A saved household with inputs in two years: no report year can take a copy of it. */
+export const SAVED_TWO_YEAR_FAMILY = {
+  ...SAVED_FAMILY,
+  id: '99999999-9999-4999-8999-999999999999',
+  label: 'Two years of earnings',
+  household: TWO_YEAR_FAMILY_HOUSEHOLD,
+};
+
+/** What the list of saved households says of SAVED_TWO_YEAR_FAMILY, in SAVED_HOUSEHOLD_YEAR. */
+export const TWO_YEAR_COPY_REFUSAL = `Has inputs for more than one year, so it can't be copied into ${SAVED_HOUSEHOLD_YEAR}`;
+
+/** The new household after the reader sets earnings in the builder: nothing saved holds it. */
+export const EDITED_NEW_HOUSEHOLD = NEW_DRAFT_HOUSEHOLD.setPersonVariableAtYear(
+  'you',
+  'employment_income',
+  SAVED_HOUSEHOLD_YEAR,
+  30000
+);
+
+/** What Build asks before another household replaces one whose values are not saved. */
+export const REPLACE_HOUSEHOLD_QUESTION = (next: string) =>
+  `The household described in this draft is not saved. Replace it with ${next}?`;

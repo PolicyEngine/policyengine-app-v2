@@ -844,7 +844,7 @@ describe('DraftHeader', () => {
 
     // Then
     expect(await screen.findByRole('option', { name: 'Nationwide' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /a household/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /household/i })).not.toBeInTheDocument();
   });
 
   test('given the states are listed then each reads by its name alone, and its code still finds it', async () => {

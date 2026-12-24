@@ -10,7 +10,7 @@ import {
   setDraftYear,
   useDraftReform,
 } from '@/libs/draftReform';
-import { Household } from '@/models/Household';
+import type { Household } from '@/models/Household';
 import {
   FAMILY_LABEL,
   LATER_REPORT_YEAR,
@@ -20,11 +20,13 @@ import {
 import { COPY_DIALOG_TEXT } from '@/tests/fixtures/components/flagship/household/copyHouseholdIntoYearDialogMocks';
 import {
   DRAFT_HOUSEHOLD_NAME,
+  EDITED_NEW_HOUSEHOLD,
   FAMILY_WITH_EARLIER_DEFAULT_YEAR,
   HOUSEHOLD_WITH_THE_AGE_SET,
   HOUSEHOLD_WITHOUT_AN_AGE,
   NEW_DRAFT_HOUSEHOLD,
   NO_AGE_COPY_REFUSAL,
+  PICKED_FAMILY,
 } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
 
 vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
@@ -32,21 +34,16 @@ vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   useV3Variables: () => ({ status: 'ready', message: null, retry: vi.fn() }),
 }));
 
-/** The builder, tested on its own: a stand-in says which year it edits at. */
+/** The builder, tested on its own: a stand-in says which year it edits at, and sets earnings. */
 vi.mock('@/components/flagship/household/HouseholdBuilderPanel', () => ({
-  default: ({ year }: { year: string }) => <p>Household builder for {year}</p>,
-}));
-
-/** The session's saved households: the family, set up for SAVED_HOUSEHOLD_YEAR. */
-vi.mock('@/hooks/useSavedHouseholds', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/hooks/useSavedHouseholds')>()),
-  useSavedHouseholds: () => ({
-    available: true,
-    savedHouseholds: [SAVED_FAMILY],
-    isLoading: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
+  default: ({ year, onChange }: { year: string; onChange: (household: Household) => void }) => (
+    <div>
+      <p>Household builder for {year}</p>
+      <button type="button" onClick={() => onChange(EDITED_NEW_HOUSEHOLD)}>
+        Set earnings
+      </button>
+    </div>
+  ),
 }));
 
 function PanelHarness() {
@@ -73,20 +70,79 @@ describe('HouseholdPanel', () => {
     });
   });
 
-  test("given a saved household set up for another year is picked then the section asks before it copies it into the report's year", async () => {
+  test('given a new household then its builder is open, and the arrow closes it', async () => {
     // Given
     const user = userEvent.setup();
-    setDraftYear(Number(LATER_REPORT_YEAR));
-    // A new household in the report's year, which the section does not ask about.
-    setDraftHousehold('us', {
-      household: Household.starter('us', LATER_REPORT_YEAR).toJSON(),
-      name: DRAFT_HOUSEHOLD_NAME,
-    });
+    renderPanel();
+    expect(screen.getByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Collapse household' }));
+
+    // Then
+    expect(
+      screen.queryByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand household' })).toBeInTheDocument();
+  });
+
+  test('given a saved household then the section names it and who it describes, its builder closed until the arrow opens it', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', PICKED_FAMILY);
+    renderPanel();
+    expect(screen.getByRole('button', { name: 'Rename the household' })).toHaveTextContent(
+      PICKED_FAMILY.name
+    );
+    expect(screen.getByText('Married · 2 children')).toBeInTheDocument();
+    expect(
+      screen.queryByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)
+    ).not.toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Expand household' }));
+
+    // Then
+    expect(screen.getByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)).toBeInTheDocument();
+  });
+
+  test('given the pencil is clicked then the name typed is the one the household is saved under', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', { household: NEW_DRAFT_HOUSEHOLD.toJSON(), name: '' });
     renderPanel();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Add a saved household' }));
-    await user.click(screen.getByRole('button', { name: new RegExp(FAMILY_LABEL) }));
+    await user.click(screen.getByRole('button', { name: 'Rename the household' }));
+    await user.type(screen.getByRole('textbox', { name: 'Household name' }), 'Renters{Enter}');
+
+    // Then
+    expect(getDraftReform()?.population.householdName).toBe('Renters');
+    expect(screen.getByRole('button', { name: 'Rename the household' })).toHaveTextContent(
+      'Renters'
+    );
+  });
+
+  test('given a value set in the builder then the draft holds it, marked as not saved', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderPanel();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Set earnings' }));
+
+    // Then
+    const population = getDraftReform()?.population;
+    expect(population?.household).toEqual(EDITED_NEW_HOUSEHOLD.toJSON());
+    expect(population?.householdEdited).toBe(true);
+  });
+
+  test("given a saved household set up for another year then the section asks before it copies it into the report's year", async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftYear(Number(LATER_REPORT_YEAR));
+    setDraftHousehold('us', { ...PICKED_FAMILY, name: FAMILY_LABEL });
+    renderPanel();
 
     // Then
     expect(
@@ -130,6 +186,7 @@ describe('HouseholdPanel', () => {
         `This household is set up for ${SAVED_HOUSEHOLD_YEAR}. Copy it into ${LATER_REPORT_YEAR} to run the report.`
       )
     ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Expand household' }));
     expect(screen.getByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)).toBeInTheDocument();
 
     // When

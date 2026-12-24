@@ -8,6 +8,7 @@ import {
   setDraftDynamicValue,
   setDraftHousehold,
   setDraftPopulation,
+  setDraftSavedHousehold,
   startDraftReform,
 } from '@/libs/draftReform';
 import { FAMILY_HOUSEHOLD } from '@/tests/fixtures/api/savedHouseholdMocks';
@@ -15,6 +16,7 @@ import {
   CTC_DRAFT_PROVISION,
   DRAFT_HOUSEHOLD_COUNTRY,
   DRAFT_HOUSEHOLD_NAME,
+  EDITED_NEW_HOUSEHOLD,
   INCOME_ELASTICITY_DRAFT_DYNAMIC,
   NEW_DRAFT_HOUSEHOLD,
   PICKED_FAMILY,
@@ -126,6 +128,48 @@ describe('setDraftPopulation with a household in the draft', () => {
       householdName: PICKED_FAMILY.name,
       savedHouseholdId: PICKED_FAMILY.savedHouseholdId,
     });
+  });
+});
+
+describe('the mark that a household has values nothing saved holds', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    clearDraftReform();
+    setDraftHousehold(DRAFT_HOUSEHOLD_COUNTRY, {
+      household: EDITED_NEW_HOUSEHOLD.toJSON(),
+      name: '',
+      edited: true,
+    });
+  });
+
+  test('given an edited household then going to a place and back keeps the mark', () => {
+    // When
+    setDraftPopulation({ scope: 'national' });
+    setDraftPopulation({ scope: 'household' });
+
+    // Then
+    expect(getDraftReform()?.population.householdEdited).toBe(true);
+  });
+
+  test('given an edited household then a run that saves it takes the mark away', () => {
+    // Given
+    const runDraft = getDraftReform()!;
+
+    // When
+    setDraftSavedHousehold(PICKED_FAMILY.savedHouseholdId, runDraft);
+
+    // Then
+    const population = getDraftReform()?.population;
+    expect(population?.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
+    expect(population?.householdEdited).toBeUndefined();
+  });
+
+  test('given an edited household then a saved one in its place has no mark', () => {
+    // When
+    setDraftHousehold(DRAFT_HOUSEHOLD_COUNTRY, PICKED_FAMILY);
+
+    // Then
+    expect(getDraftReform()?.population.householdEdited).toBeUndefined();
   });
 });
 

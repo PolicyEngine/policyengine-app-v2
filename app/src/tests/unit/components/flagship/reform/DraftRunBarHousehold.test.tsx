@@ -13,10 +13,21 @@ import {
 } from '@/libs/draftReform';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { LATER_REPORT_YEAR, SAVED_HOUSEHOLD_YEAR } from '@/tests/fixtures/api/savedHouseholdMocks';
+import {
+  FAMILY_LABEL,
+  LATER_REPORT_YEAR,
+  SAVED_FAMILY,
+  SAVED_HOUSEHOLD_YEAR,
+} from '@/tests/fixtures/api/savedHouseholdMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
-import { PICKED_FAMILY } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
+import {
+  EDITED_NEW_HOUSEHOLD,
+  PICKED_FAMILY,
+  REPLACE_HOUSEHOLD_QUESTION,
+  SAVED_TWO_YEAR_FAMILY,
+  TWO_YEAR_COPY_REFUSAL,
+} from '@/tests/fixtures/libs/draftReformHouseholdMocks';
 import { CANONICAL_SPM_METADATA } from '@/tests/fixtures/spm/spmMocks';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -45,6 +56,18 @@ const mockVariables = vi.hoisted(() => ({ status: 'ready' as 'ready' | 'loading'
 vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
   useV3Variables: () => ({ status: mockVariables.status, message: null, retry: vi.fn() }),
+}));
+
+/** The session's saved households: the family, and one no report year can take. */
+vi.mock('@/hooks/useSavedHouseholds', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useSavedHouseholds')>()),
+  useSavedHouseholds: () => ({
+    available: true,
+    savedHouseholds: [SAVED_FAMILY, SAVED_TWO_YEAR_FAMILY],
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
 }));
 
 /** What each run's hook says went wrong: nothing unless a test says otherwise. */
@@ -114,6 +137,20 @@ function renderRunBar() {
   );
 }
 
+type TestUser = ReturnType<typeof userEvent.setup>;
+
+/** Opens the Population menu, whatever it reads now. */
+async function openPopulationMenu(user: TestUser) {
+  await user.click(screen.getByRole('button', { name: /^Population: / }));
+}
+
+/** Chooses the saved family from "My saved households". */
+async function chooseSavedFamily(user: TestUser) {
+  await openPopulationMenu(user);
+  await user.click(screen.getByRole('option', { name: 'My saved households' }));
+  await user.click(await screen.findByRole('option', { name: new RegExp(FAMILY_LABEL) }));
+}
+
 describe('DraftRunBar with a household', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -135,22 +172,103 @@ describe('DraftRunBar with a household', () => {
     store.dispatch(clearMetadata());
   });
 
-  test('given "A household" is chosen then the draft runs on a new household of one adult', async () => {
+  test('given "A new household" is chosen then the draft runs on a new household of one adult', async () => {
     // Given
     const user = userEvent.setup();
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
-    await user.click(screen.getByRole('option', { name: 'A household' }));
+    await openPopulationMenu(user);
+    await user.click(screen.getByRole('option', { name: 'A new household' }));
 
     // Then
     const population = getDraftReform()?.population;
     expect(population?.scope).toBe('household');
     expect(Object.keys(population?.household?.householdData.people ?? {})).toEqual(['you']);
     expect(
-      await screen.findByRole('button', { name: 'Population: A household' })
+      await screen.findByRole('button', { name: 'Population: A new household' })
     ).toBeInTheDocument();
+  });
+
+  test('given one of "My saved households" is chosen then the draft runs on it, and the population names it', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderRunBar();
+
+    // When
+    await chooseSavedFamily(user);
+
+    // Then
+    const population = getDraftReform()?.population;
+    expect(population?.scope).toBe('household');
+    expect(population?.savedHouseholdId).toBe(SAVED_FAMILY.id);
+    expect(population?.household).toEqual(SAVED_FAMILY.household.toJSON());
+    expect(
+      await screen.findByRole('button', { name: `Population: ${FAMILY_LABEL}` })
+    ).toBeInTheDocument();
+  });
+
+  test("given a saved household the report's year cannot take then it is listed with the reason, and cannot be chosen", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderRunBar();
+
+    // When
+    await openPopulationMenu(user);
+    await user.click(screen.getByRole('option', { name: 'My saved households' }));
+
+    // Then
+    const refused = await screen.findByRole('option', {
+      name: new RegExp(SAVED_TWO_YEAR_FAMILY.label),
+    });
+    expect(refused).toHaveTextContent(TWO_YEAR_COPY_REFUSAL);
+    expect(refused).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('given a saved household in the draft then "A new household" starts a new one', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', PICKED_FAMILY);
+    renderRunBar();
+
+    // When
+    await openPopulationMenu(user);
+    await user.click(screen.getByRole('option', { name: 'A new household' }));
+
+    // Then
+    const population = getDraftReform()?.population;
+    expect(population?.savedHouseholdId).toBeUndefined();
+    expect(population?.householdName).toBe('');
+    expect(Object.keys(population?.household?.householdData.people ?? {})).toEqual(['you']);
+  });
+
+  test('given a new household whose values are not saved then a saved one replaces it only once the reader says so', async () => {
+    // Given
+    const user = userEvent.setup();
+    setDraftHousehold('us', { household: EDITED_NEW_HOUSEHOLD.toJSON(), name: '', edited: true });
+    renderRunBar();
+
+    // When
+    await chooseSavedFamily(user);
+
+    // Then
+    expect(await screen.findByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).toBeInTheDocument();
+    expect(getDraftReform()?.population.household).toEqual(EDITED_NEW_HOUSEHOLD.toJSON());
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Keep this household' }));
+
+    // Then
+    expect(screen.queryByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).not.toBeInTheDocument();
+    expect(getDraftReform()?.population.household).toEqual(EDITED_NEW_HOUSEHOLD.toJSON());
+
+    // When
+    await chooseSavedFamily(user);
+    await user.click(await screen.findByRole('button', { name: 'Replace household' }));
+
+    // Then
+    expect(getDraftReform()?.population.savedHouseholdId).toBe(SAVED_FAMILY.id);
+    expect(screen.queryByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).not.toBeInTheDocument();
   });
 
   test('given a household then the years offer one year, without a budget window', async () => {
