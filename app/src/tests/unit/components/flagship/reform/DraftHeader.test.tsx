@@ -1146,6 +1146,40 @@ describe('DraftHeader', () => {
     expect(getDraftReform()?.editingReformId).toBe('rf-1');
   });
 
+  test('given another draft started while Save and run saves the first then it does not take the first reform', async () => {
+    // Given: the first draft's save held open, and its run to fail
+    const user = userEvent.setup();
+    let finishCreate: (saved: Pick<Reform, 'id'>) => void = () => {};
+    mockCreate.mockReturnValue(
+      new Promise((resolve) => {
+        finishCreate = resolve;
+      })
+    );
+    mockRun.mockResolvedValueOnce(null);
+    addDraftProvision('us', SEEDED_CHANGE);
+    renderHeader();
+    await user.click(screen.getByRole('button', { name: 'Save and run 2026 report' }));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+
+    // When: the draft is discarded, another started a minute later, then the save ends
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => {
+      clearDraftReform();
+      startDraftReform('us', 'manual');
+      addDraftProvision('us', SEEDED_CHANGE);
+    });
+    clock.mockRestore();
+    await act(async () => {
+      finishCreate({ id: 'rf-first' });
+    });
+
+    // Then: the new draft's next save makes a reform of its own
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(getDraftReform()?.startedAt).toBe(later);
+    expect(getDraftReform()?.editingReformId).toBeUndefined();
+  });
+
   test('given the draft came from a saved reform then save and run changes that reform', async () => {
     // Given
     const user = userEvent.setup();
@@ -1252,6 +1286,25 @@ describe('DraftHeader', () => {
       expect(mockUpdate).not.toHaveBeenCalled();
       expect(mockRun.mock.calls[0][3]).toBe('rf-new');
       expect(getDraftReform()?.editingReformId).toBe('rf-new');
+    });
+
+    test('then after a run that failed, save and run again changes the new reform', async () => {
+      // Given
+      const user = userEvent.setup();
+      mockRun.mockResolvedValueOnce(null);
+      renderHeader();
+      await user.click(screen.getByRole('button', { name: 'Save and run 2026 report' }));
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      mockFindMine.mockResolvedValue([{ ...ARCHIVED_REFORM, id: 'rf-new', archived: undefined }]);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save and run 2026 report' }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      expect(mockUpdate).toHaveBeenCalledWith('rf-new', expect.anything());
     });
   });
 
