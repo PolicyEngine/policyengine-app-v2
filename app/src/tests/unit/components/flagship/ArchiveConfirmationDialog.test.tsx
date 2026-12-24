@@ -60,6 +60,17 @@ describe('ArchiveConfirmationDialog', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
+  test('given Escape then nothing is archived', async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog();
+
+    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await user.keyboard('{Escape}');
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
   test.each([
     ['a page of its own', {}, 'outline', 'default'],
     ["a list's row", { compact: true }, 'ghost', 'sm'],
