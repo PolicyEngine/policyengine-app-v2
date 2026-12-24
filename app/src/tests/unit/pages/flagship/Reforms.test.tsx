@@ -1132,6 +1132,21 @@ describe('ReformsPage', () => {
     expect(screen.getByRole('heading', { name: 'CTC to $1,000 from 2028' })).toBeInTheDocument();
   });
 
+  test("given an archived reform's address then the grid opens without it, as for an unknown reform", async () => {
+    // Given
+    mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }, LATER_REFORM]);
+
+    // When
+    renderReforms('/us/reforms?filter=yours&bill=rf-1');
+
+    // Then
+    expect(
+      await screen.findByRole('button', { name: /CTC to \$1,000 from 2028/ })
+    ).toBeInTheDocument();
+    expect(screen.queryByText('CTC to $3,600 for children under 6')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archive this reform' })).not.toBeInTheDocument();
+  });
+
   test('given only archived reforms then the grid says none are saved yet, as if there were none', async () => {
     // Given
     mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }]);

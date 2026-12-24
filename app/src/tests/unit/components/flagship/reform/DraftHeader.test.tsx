@@ -1196,12 +1196,7 @@ describe('DraftHeader', () => {
 
     beforeEach(() => {
       mockFindMine.mockResolvedValue([ARCHIVED_REFORM]);
-      // The store answers the reform as updated, archived until archived false is sent.
-      mockUpdate.mockImplementation(async (reformId: string, changes: Partial<Reform>) => ({
-        ...ARCHIVED_REFORM,
-        ...changes,
-        id: reformId,
-      }));
+      mockCreate.mockResolvedValue({ id: 'rf-new' });
       loadReformIntoDraft(ARCHIVED_REFORM, () => ({
         breadcrumb: 'CTC',
         unit: 'currency-USD',
@@ -1209,7 +1204,7 @@ describe('DraftHeader', () => {
       }));
     });
 
-    test('then saving changes brings it back', async () => {
+    test('then saving changes saves a new reform and leaves the archived one as it is', async () => {
       // Given
       const user = userEvent.setup();
       renderHeader();
@@ -1218,16 +1213,17 @@ describe('DraftHeader', () => {
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
       // Then
-      await waitFor(() =>
-        expect(mockUpdate).toHaveBeenCalledWith(
-          'rf-archived',
-          expect.objectContaining({ archived: false })
-        )
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          label: 'Put away',
+          parameters: [expect.objectContaining({ name: 'gov.irs.credits.ctc.amount.base' })],
+        })
       );
-      expect(mockCreate).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
 
-    test('then save and run brings it back and runs from it', async () => {
+    test('then save and run saves a new reform and runs from it', async () => {
       // Given
       const user = userEvent.setup();
       renderHeader();
@@ -1237,12 +1233,10 @@ describe('DraftHeader', () => {
 
       // Then
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-      expect(mockUpdate).toHaveBeenCalledWith(
-        'rf-archived',
-        expect.objectContaining({ archived: false })
-      );
-      expect(mockCreate).not.toHaveBeenCalled();
-      expect(mockRun.mock.calls[0][3]).toBe('rf-archived');
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockRun.mock.calls[0][3]).toBe('rf-new');
+      expect(getDraftReform()?.editingReformId).toBe('rf-new');
     });
   });
 

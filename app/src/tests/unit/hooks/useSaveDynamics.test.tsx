@@ -114,7 +114,7 @@ describe('useSaveDynamics', () => {
     );
   });
 
-  test('given the draft names an archived saved dynamic then it is used as today', async () => {
+  test('given the draft names an archived saved dynamic then a new one is saved, and the archived one stays as it is', async () => {
     // Given
     mockFindMine.mockResolvedValue([savedDynamic({ archived: true })]);
     const save = renderSave();
@@ -127,11 +127,16 @@ describe('useSaveDynamics', () => {
     );
 
     // Then
-    expect(mockCreate).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ saved: false, savedDynamic: { id: SAVED_DYNAMIC_ROW_ID } });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockCreate).toHaveBeenCalledWith({
+      countryId: 'us',
+      label: 'Short-run elasticities',
+      parameters: [INCOME_ELASTICITY_CHANGE],
+    });
+    expect(result).toMatchObject({ saved: true, savedDynamic: { id: NEW_SAVED_DYNAMIC_ID } });
   });
 
-  test('given the draft names an archived saved dynamic and its values changed then saving brings it back', async () => {
+  test('given the draft names an archived saved dynamic and its values changed then a new one is saved', async () => {
     // Given
     mockFindMine.mockResolvedValue([savedDynamic({ archived: true })]);
     const save = renderSave();
@@ -145,15 +150,14 @@ describe('useSaveDynamics', () => {
     );
 
     // Then
-    expect(mockCreate).not.toHaveBeenCalled();
-    expect(mockUpdate).toHaveBeenCalledTimes(1);
-    expect(mockUpdate).toHaveBeenCalledWith(
-      SAVED_DYNAMIC_ROW_ID,
-      expect.objectContaining({ label: 'Short-run elasticities', archived: false })
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ label: 'Short-run elasticities' })
     );
   });
 
-  test('given the draft names an archived saved dynamic and only its name changed then saving brings it back', async () => {
+  test('given the draft names an archived saved dynamic and only its name changed then a new one takes the name', async () => {
     // Given
     mockFindMine.mockResolvedValue([savedDynamic({ archived: true })]);
     const save = renderSave();
@@ -162,10 +166,8 @@ describe('useSaveDynamics', () => {
     await save(saveRequest({ savedDynamic: { id: SAVED_DYNAMIC_ROW_ID, label: 'Long-run' } }));
 
     // Then
-    expect(mockUpdate).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
-      label: 'Long-run',
-      archived: false,
-    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ label: 'Long-run' }));
   });
 
   test('given the draft names a listed saved dynamic and its values changed then saving sends no archived', async () => {

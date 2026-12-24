@@ -63,19 +63,17 @@ describe('useDraftBaseline', () => {
     expect(result.current.options.map((option) => option.id)).toEqual([LISTED_REFORM_ID]);
   });
 
-  test('given a draft already compared with a reform archived since then it is still offered and chosen', async () => {
+  test('given a draft already compared with a reform archived since then it compares with current law', async () => {
     // When
     const { result } = renderHook(() => useDraftBaseline(draftComparedWith(ARCHIVED_REFORM_ID)), {
       wrapper: v3Wrapper(),
     });
 
     // Then
-    await waitFor(() => expect(result.current.reform?.id).toBe(ARCHIVED_REFORM_ID));
-    expect(result.current.options.map((option) => option.id)).toEqual([
-      LISTED_REFORM_ID,
-      ARCHIVED_REFORM_ID,
-    ]);
-    expect(result.current.forRun?.reformId).toBe(ARCHIVED_REFORM_ID);
+    await waitFor(() => expect(result.current.options).not.toHaveLength(0));
+    expect(result.current.options.map((option) => option.id)).toEqual([LISTED_REFORM_ID]);
+    expect(result.current.reform).toBeUndefined();
+    expect(result.current.forRun).toBeUndefined();
   });
 
   test('given only archived saved reforms then none is offered', async () => {
