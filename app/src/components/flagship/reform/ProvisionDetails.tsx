@@ -236,9 +236,9 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       money ? parameters?.[money.path] : undefined
     );
   });
-  // The year a schedule's brackets show by year; one value is the report year.
-  const [scheduleTab, setScheduleTab] = useState(year);
-  // A schedule's year control, which scrolls sideways where it is wider than its place.
+  // The year whose rows show, where several values choose one.
+  const [chosenYear, setChosenYear] = useState(year);
+  // Its year control, which scrolls sideways where it is wider than its place.
   const yearControlScroller = useRef<HTMLDivElement>(null);
   // How many years the by-year grid shows: at least the default, and
   // enough to reach the latest year the draft already sets.
@@ -354,12 +354,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   };
   const years =
     mode === 'byYear' ? Array.from({ length: shownYears }, (_, i) => year + i) : [fromYear];
-  const scheduleYear =
-    mode === 'byYear' && years.includes(scheduleTab)
-      ? scheduleTab
-      : mode === 'byYear'
-        ? year
-        : fromYear;
+  const shownYear = years.includes(chosenYear) ? chosenYear : years[0];
   // A member grows only if it is money, and as current law only if current law does.
   const memberGrowth = (memberPath: string, choice: Growth): Growth => {
     const param = parameters[memberPath];
@@ -711,6 +706,49 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
         }))
       : [];
 
+  /** A year as its row or its place in the year control says it: the last runs on. */
+  const yearName = (at: number, index: number, all: readonly number[]) =>
+    index === all.length - 1 ? `${at}+` : String(at);
+  // Several values show one year at a time: the years stand once, above
+  // their rows. More years are a button of their own, after the control:
+  // not one of its years, so moving along the years never adds any. The
+  // years it adds join the control. On a phone the shell makes the options
+  // 48px tall, and the button with them.
+  const yearControl = (
+    <div className="tw:flex tw:max-w-full tw:flex-wrap tw:items-center" style={{ gap: spacing.sm }}>
+      <div ref={yearControlScroller} className="tw:max-w-full tw:overflow-x-auto">
+        <div
+          role="group"
+          aria-label="Years shown"
+          className="tw:inline-flex tw:h-7 tw:items-center tw:rounded-lg tw:bg-muted tw:max-sm:h-12"
+        >
+          <SegmentedControl
+            animated
+            value={String(shownYear)}
+            onValueChange={(value) => setChosenYear(Number(value))}
+            options={years.map((at, index) => ({
+              label: yearName(at, index, years),
+              value: String(at),
+            }))}
+            size="xs"
+            className="tw:[&>button]:bg-transparent"
+          />
+        </div>
+      </div>
+      {moreYears && (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={addYears}
+          className="tw:h-7 tw:text-xs tw:max-sm:h-12"
+        >
+          <IconPlus size={12} aria-hidden />
+          {moreYearsLabel}
+        </Button>
+      )}
+    </div>
+  );
+
   const focused = parameters[focusedPath] ? focusedPath : path;
   const focusedParam = parameters[focused];
   const focusedProvision = provisionFor(focused);
@@ -882,59 +920,48 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               focusedPath={focused}
               onFocus={setFocusedPath}
             />
-          ) : group?.brackets ? (
-            // A schedule shows as its brackets, one year at a time: a
-            // table a bracket per row is too wide to repeat across years.
-            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
-              {mode === 'byYear' && (
-                // More years are a button of their own, after the control:
-                // not one of its years, so moving along the years never adds
-                // any. The years it adds join the control. On a phone the
-                // shell makes the options 48px tall, and the button with them.
-                <div
-                  className="tw:flex tw:max-w-full tw:flex-wrap tw:items-center"
-                  style={{ gap: spacing.sm }}
-                >
-                  <div ref={yearControlScroller} className="tw:max-w-full tw:overflow-x-auto">
-                    <div
-                      role="group"
-                      aria-label="Years shown"
-                      className="tw:inline-flex tw:h-7 tw:items-center tw:rounded-lg tw:bg-muted tw:max-sm:h-12"
-                    >
-                      <SegmentedControl
-                        animated
-                        value={String(scheduleYear)}
-                        onValueChange={(value) => setScheduleTab(Number(value))}
-                        options={years.map((at, index) => ({
-                          label: index === years.length - 1 ? `${at}+` : String(at),
-                          value: String(at),
-                        }))}
-                        size="xs"
-                        className="tw:[&>button]:bg-transparent"
-                      />
-                    </div>
-                  </div>
-                  {moreYears && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={addYears}
-                      className="tw:h-7 tw:text-xs tw:max-sm:h-12"
-                    >
-                      <IconPlus size={12} aria-hidden />
-                      {moreYearsLabel}
-                    </Button>
-                  )}
+          ) : mode === 'byYear' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
+              <ParameterValueRows
+                label={group?.label ?? members[0].label}
+                firstHeading={group ? words.item : 'Year'}
+                above={group && yearControl}
+                filterable
+                blocks={
+                  group
+                    ? groupRows(shownYear)
+                    : years.map((at, index) => ({
+                        key: String(at),
+                        rows: [
+                          valueRow(members[0], at, {
+                            key: String(at),
+                            name: yearName(at, index, years),
+                          }),
+                        ],
+                      }))
+                }
+                focusedPath={focused}
+                onFocus={setFocusedPath}
+              />
+              {moreYears && !group && (
+                <div>
+                  <Button variant="secondary" size="sm" onClick={addYears}>
+                    <IconPlus size={14} />
+                    {moreYearsLabel}
+                  </Button>
                 </div>
               )}
+            </div>
+          ) : group?.brackets ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
               <BracketTable
                 brackets={group.brackets}
                 members={members}
-                period={String(scheduleYear)}
+                period={String(shownYear)}
                 parameters={parameters}
-                valueAt={(memberPath) => valueAt(memberPath, scheduleYear)}
-                baselineAt={(memberPath) => baselineAt(memberPath, scheduleYear)}
-                onChange={(memberPath, value) => onCellChange(memberPath, scheduleYear, value)}
+                valueAt={(memberPath) => valueAt(memberPath, shownYear)}
+                baselineAt={(memberPath) => baselineAt(memberPath, shownYear)}
+                onChange={(memberPath, value) => onCellChange(memberPath, shownYear, value)}
                 onFocus={setFocusedPath}
               />
             </div>
@@ -954,15 +981,6 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                 mode === 'indexed' ? { label: 'Applies from', content: startControls } : undefined
               }
             />
-          )}
-          {/* A schedule offers more years beside its year control, above. */}
-          {moreYears && !group?.brackets && (
-            <div>
-              <Button variant="secondary" size="sm" onClick={addYears}>
-                <IconPlus size={14} />
-                {moreYearsLabel}
-              </Button>
-            </div>
           )}
         </div>
 
