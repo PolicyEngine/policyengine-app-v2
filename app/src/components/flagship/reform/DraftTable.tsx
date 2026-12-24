@@ -37,7 +37,7 @@ import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprati
 import { getDateRange } from '@/libs/metadataUtils';
 import { displayValue, formatCurrentLaw, isNameList, nameListCount } from '@/utils/parameterValues';
 import { useDraftListEditor, useDraftListWords } from './draftListEditor';
-import { groupBlocks } from './groupBlocks';
+import { groupBlocks, groupValueNames } from './groupBlocks';
 import ParameterValueRows, {
   MANY_MEMBERS,
   type ParameterValueBlock,
@@ -437,8 +437,8 @@ export default function DraftTable({
 
   /** A group's changes in its one row: each changed member, its new value and when they apply. */
   const groupSummary = (row: DraftRow, group: ParameterGroup, changed: RowChange[]) => {
-    const memberLabel = (path: string) =>
-      group.members.find((member) => member.path === path)?.label ?? path;
+    const names = groupValueNames(group, parameters ?? {});
+    const memberLabel = (path: string) => names.get(path) ?? path;
     // Its lists' changes go together, by date, each date's in the
     // group's order, as its details show them; a number has a row of its
     // own. A saved list the group no longer offers goes last.

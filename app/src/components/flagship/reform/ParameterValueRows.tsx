@@ -221,9 +221,11 @@ function columnTemplates({ layout, effective, buttons, lists }: Columns): React.
   const row = (...tracks: (string | false)[]) => tracks.filter(Boolean).join(' ');
   const last = buttons && '52px';
   const templates = {
-    '--rows-narrow': effective
-      ? 'minmax(0, 1fr) minmax(0, 136px) minmax(82px, 1fr)'
-      : 'minmax(0, 1fr) minmax(0, 1.2fr)',
+    '--rows-narrow': !effective
+      ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
+      : lists
+        ? 'minmax(0, 1fr) minmax(0, 1.1fr) 86px'
+        : 'minmax(0, 1fr) minmax(0, 136px) minmax(82px, 1fr)',
     ...(layout === 'card'
       ? {
           '--rows-medium': row('minmax(0, 1fr)', '120px', '150px', effective && '90px', last),
@@ -428,7 +430,12 @@ function Effective({ text, title }: { text?: string; title?: string }) {
   return (
     <span
       title={title}
-      style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary, minWidth: 0 }}
+      style={{
+        fontSize: typography.fontSize.sm,
+        lineHeight: typography.lineHeight.snug,
+        color: colors.text.secondary,
+        minWidth: 0,
+      }}
     >
       {text}
     </span>

@@ -205,6 +205,9 @@ export function formatValue(value: any, unit: string | null, countryId?: string)
   if (isNameList(value)) {
     return nameListCount(value);
   }
+  if (Array.isArray(value)) {
+    return value.map((item) => formatValue(item, unit, countryId)).join(', ');
+  }
   const currency = currencySymbolForUnit(unit);
   if (typeof value === 'number' && currency) {
     // The sign goes before the symbol: "−£500", not "£-500".

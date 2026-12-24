@@ -17,41 +17,61 @@ export interface GroupValue {
   bracketName?: string;
 }
 
+/** A group's values in the order its rows list them, each named as its row is. */
+function groupValues(
+  { label, members, brackets }: ParameterGroup,
+  parameters: ParameterMetadataCollection
+): GroupValue[] {
+  if (!brackets) {
+    return namedMembers(members).map((member) => ({ path: member.path, name: member.label }));
+  }
+  return brackets.rows.flatMap((bracket) =>
+    brackets.fields
+      .filter((field) => bracket.cells[field])
+      .map((field) => {
+        const path = bracket.cells[field];
+        return {
+          path,
+          name: bracketColumnHeading(field, parameters[path]?.unit, path),
+          bracketName: bracketRowName(bracket, label),
+        };
+      })
+  );
+}
+
+/** What each of a group's values is called in one row of text, by path: "Bracket 2 rate". */
+export function groupValueNames(
+  group: ParameterGroup,
+  parameters: ParameterMetadataCollection
+): Map<string, string> {
+  return new Map(
+    groupValues(group, parameters).map(({ path, name, bracketName }) => [
+      path,
+      bracketName ? `${bracketName} ${name.toLowerCase()}` : name,
+    ])
+  );
+}
+
 /**
  * A group's values as blocks of rows: a row for each member or, for a
  * schedule, each bracket's name over a row for its threshold and one for
  * its rate or amount.
  */
 export function groupBlocks(
-  { label, members, brackets }: ParameterGroup,
+  group: ParameterGroup,
   parameters: ParameterMetadataCollection,
   rowFor: (value: GroupValue) => ParameterValueRow
 ): ParameterValueBlock[] {
-  if (!brackets) {
-    return [
-      {
-        key: 'values',
-        rows: namedMembers(members).map((member) =>
-          rowFor({ path: member.path, name: member.label })
-        ),
-      },
-    ];
+  const values = groupValues(group, parameters);
+  if (!group.brackets) {
+    return [{ key: 'values', rows: values.map(rowFor) }];
   }
-  return brackets.rows.map((bracket) => {
-    const bracketName = bracketRowName(bracket, label);
+  return group.brackets.rows.map((bracket) => {
+    const paths = Object.values(bracket.cells);
     return {
       key: `bracket ${bracket.index}`,
-      heading: { name: bracketName },
-      rows: brackets.fields
-        .filter((field) => bracket.cells[field])
-        .map((field) => {
-          const path = bracket.cells[field];
-          return rowFor({
-            path,
-            name: bracketColumnHeading(field, parameters[path]?.unit, path),
-            bracketName,
-          });
-        }),
+      heading: { name: bracketRowName(bracket, group.label) },
+      rows: values.filter(({ path }) => paths.includes(path)).map(rowFor),
     };
   });
 }
