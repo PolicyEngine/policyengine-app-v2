@@ -46,8 +46,9 @@ export function householdInputValue(value: HouseholdScalar, variable?: VariableI
 
 /**
  * A saved household's own inputs in its year, as Build's household section
- * sets them: each person's, in the builder's order, then the household's,
- * such as its state. None when its inputs have no year.
+ * sets them: each person's, in the builder's order, then each group's
+ * that sets any, such as the household's state or the tax unit's
+ * childcare. None when its inputs have no year.
  */
 export function householdInputRows(
   household: Household,
@@ -83,21 +84,40 @@ export function householdInputRows(
           )
         )
     );
-  const householdGroups = household
-    .getEntityInstanceNames('households')
-    .flatMap((groupKey) =>
-      household
-        .getGroupVariableEntries('households', groupKey)
-        .flatMap(({ name }) =>
-          row(
-            'Household',
-            `households:${groupKey}:${name}`,
-            name,
-            household.getGroupVariableAtYear('households', groupKey, name, year)
-          )
+  const groups = household
+    .getConfiguredGroupsWithVariables()
+    .flatMap(({ entityName, groupName, variables: entries }) =>
+      entries.flatMap(({ name }) =>
+        row(
+          groupLabel(entityName, groupName),
+          `${entityName}:${groupName}:${name}`,
+          name,
+          household.getGroupVariableAtYear(entityName, groupName, name, year)
         )
+      )
     );
-  return [...people, ...householdGroups];
+  return [...people, ...groups];
+}
+
+/** Each kind of group, as a group's name says it. */
+const GROUP_KINDS: Record<string, string> = {
+  households: 'household',
+  taxUnits: 'tax unit',
+  spmUnits: 'SPM unit',
+  families: 'family',
+  maritalUnits: 'marital unit',
+  benunits: 'benefit unit',
+};
+
+/**
+ * Whose a group's input is: the group's own name ("Your tax unit"),
+ * followed by its kind when the name doesn't say it, since the builder
+ * names the household and the SPM unit both "your household".
+ */
+function groupLabel(entityName: string, groupName: string): string {
+  const name = startWithCapital(groupName.replace(/_/g, ' '));
+  const kind = GROUP_KINDS[entityName] ?? entityName;
+  return name.toLowerCase().includes(kind.toLowerCase()) ? name : `${name} (${kind})`;
 }
 
 const headerCell: CSSProperties = {

@@ -80,6 +80,7 @@ import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/report
 import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys, savedReportGrowthSettings } from '@/libs/flagship/runReport';
+import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
@@ -367,8 +368,9 @@ export default function ReformsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (reformId: string) => reformStore.delete(reformId),
-    onSuccess: () => {
-      setSelectedId(null);
+    onSuccess: (_result, reformId) => {
+      // Another reform opened while this one was being deleted stays open.
+      setSelectedId((current) => (current === reformId ? null : current));
       invalidate();
     },
   });
@@ -511,8 +513,11 @@ export default function ReformsPage() {
   } | null>(null);
 
   const openReform = (reform: Reform) => {
-    // A failed delete or re-run belongs to the reform it was tried on.
-    deleteMutation.reset();
+    // A failed delete or re-run belongs to the reform it was tried on. A
+    // delete still running is kept, so that its outcome is still said.
+    if (!deleteMutation.isPending) {
+      deleteMutation.reset();
+    }
     setRerunError(null);
     setRerunMissingParameters([]);
     // Opened again, a reform that cannot run offers its transfer again.
@@ -919,12 +924,13 @@ export default function ReformsPage() {
                   onConfirm={() => deleteReform(selectedReform)}
                 />
               </div>
-              {deleteMutation.isError && (
+              {deleteMutation.isError && deletingReform && (
                 <Text
                   role="alert"
                   style={{ fontSize: typography.fontSize.sm, color: colors.error }}
                 >
-                  Could not delete the reform. Try again.
+                  “{deletingReform.label || 'Untitled reform'}” could not be deleted.{' '}
+                  {deleteMutation.error.message}
                 </Text>
               )}
             </div>
@@ -1316,6 +1322,7 @@ export default function ReformsPage() {
           onClose={() => setRenamingReform(null)}
           currentLabel={renamingReform?.label ?? ''}
           ingredientType="reform"
+          maxLength={MAX_STORE_NAME_LENGTH}
           isLoading={renameMutation.isPending}
           submissionError={renameMutation.error?.message ?? null}
           onRename={(label) => {

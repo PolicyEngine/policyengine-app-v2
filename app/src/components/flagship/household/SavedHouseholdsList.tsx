@@ -13,6 +13,7 @@ import {
   useRenameSavedHousehold,
   useSavedHouseholds,
 } from '@/hooks/useSavedHouseholds';
+import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import type { RootState } from '@/store';
 
 /**
@@ -84,6 +85,7 @@ export default function SavedHouseholdsList({
         onClose={() => setRenaming(null)}
         currentLabel={renaming?.label ?? ''}
         ingredientType="household"
+        maxLength={MAX_STORE_NAME_LENGTH}
         isLoading={renameHousehold.isPending}
         submissionError={renameHousehold.error?.message ?? null}
         onRename={async (label) => {

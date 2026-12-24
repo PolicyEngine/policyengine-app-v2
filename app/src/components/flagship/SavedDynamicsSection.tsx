@@ -10,6 +10,7 @@ import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { savedDynamicQueryKeys, useSavedDynamicStore } from '@/hooks/useSavedDynamicStore';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { savedDynamicName } from '@/libs/flagship/draftLabels';
+import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 
 const secondaryText = {
@@ -141,6 +142,7 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
         onClose={() => setRenaming(null)}
         currentLabel={renaming?.label ?? ''}
         ingredientType="dynamic"
+        maxLength={MAX_STORE_NAME_LENGTH}
         isLoading={renameMutation.isPending}
         submissionError={renameMutation.error?.message ?? null}
         onRename={(label) => {

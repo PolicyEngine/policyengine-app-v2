@@ -28,6 +28,8 @@ interface RenameIngredientModalProps {
     | 'dynamic';
   /** Error message from a failed rename attempt (e.g., API error) */
   submissionError?: string | null;
+  /** The longest name the dialog takes, in characters: 100 unless the store keeps longer. */
+  maxLength?: number;
 }
 
 export function RenameIngredientModal({
@@ -38,6 +40,7 @@ export function RenameIngredientModal({
   isLoading = false,
   ingredientType,
   submissionError = null,
+  maxLength = 100,
 }: RenameIngredientModalProps) {
   const [localLabel, setLocalLabel] = useState(currentLabel);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -62,8 +65,10 @@ export function RenameIngredientModal({
       return;
     }
 
-    if (trimmed.length > 100) {
-      setValidationError(`${capitalize(ingredientType)} name must be 100 characters or less`);
+    if (trimmed.length > maxLength) {
+      setValidationError(
+        `${capitalize(ingredientType)} name must be ${maxLength} characters or less`
+      );
       return;
     }
 
