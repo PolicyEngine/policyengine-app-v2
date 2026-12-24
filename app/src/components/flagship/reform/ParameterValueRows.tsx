@@ -213,20 +213,22 @@ interface Columns {
 }
 
 /**
- * The columns at each width of the rows' own container: below 480px a row
- * has two parts, its first column and buttons over current law, the new
- * value and "Effective"; from 480px it is one row of columns.
+ * The columns at each width of the rows' own container: below 600px,
+ * as on a phone and in the report's panel, a row has two parts, its first
+ * column and buttons over current law, the new value and "Effective"; from
+ * 600px it is one row of columns.
  */
 function columnTemplates({ layout, effective, buttons, lists }: Columns): React.CSSProperties {
   const row = (...tracks: (string | false)[]) => tracks.filter(Boolean).join(' ');
   const last = buttons && '52px';
   const templates = {
-    // "2026 onward" takes two rows of text there, so an amount needn't.
+    // Current law shows an amount whole. In a card on a phone, which is
+    // narrower than a page, "2026 onward" takes two rows of text for that.
     '--rows-narrow': !effective
       ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
-      : lists
-        ? 'minmax(0, 1fr) minmax(0, 1.1fr) 66px'
-        : 'minmax(0, 1fr) minmax(0, 1.4fr) 66px',
+      : layout === 'card'
+        ? 'minmax(0, 1fr) minmax(0, 1.3fr) clamp(66px, 18cqw, 90px)'
+        : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) 86px`,
     ...(layout === 'card'
       ? {
           '--rows-medium': row('minmax(0, 1fr)', '120px', '150px', effective && '90px', last),
@@ -252,10 +254,10 @@ function columnTemplates({ layout, effective, buttons, lists }: Columns): React.
 }
 
 const ROW_GRID =
-  'tw:grid tw:gap-x-2 tw:gap-y-1.5 tw:@min-[480px]:gap-x-3 tw:[grid-template-columns:var(--rows-narrow)] tw:@min-[480px]:[grid-template-columns:var(--rows-medium)] tw:@min-[800px]:[grid-template-columns:var(--rows-wide)]';
+  'tw:grid tw:gap-x-2 tw:gap-y-1.5 tw:@min-[600px]:gap-x-3 tw:[grid-template-columns:var(--rows-narrow)] tw:@min-[600px]:[grid-template-columns:var(--rows-medium)] tw:@min-[800px]:[grid-template-columns:var(--rows-wide)]';
 /** The first column: a narrow row's first part, whole or beside its buttons. */
-const WHOLE_FIRST_PART = 'tw:min-w-0 tw:@max-[480px]:col-span-full';
-const FIRST_PART_BESIDE_BUTTONS = 'tw:min-w-0 tw:@max-[480px]:col-[1/-2]';
+const WHOLE_FIRST_PART = 'tw:min-w-0 tw:@max-[600px]:col-span-full';
+const FIRST_PART_BESIDE_BUTTONS = 'tw:min-w-0 tw:@max-[600px]:col-[1/-2]';
 const BUTTONS_CELL =
   'tw:flex tw:items-center tw:justify-end tw:gap-0.5 tw:col-[-2/-1] tw:row-start-1';
 /**
@@ -266,20 +268,20 @@ const BUTTONS_CELL =
  */
 const CONTROL_FIRST = {
   table:
-    'tw:@max-[480px]:grid tw:@max-[480px]:items-center tw:@max-[480px]:gap-x-2 tw:@max-[480px]:gap-y-1.5 tw:@max-[480px]:[grid-template-columns:var(--rows-narrow)]',
-  part: 'tw:@max-[480px]:contents',
-  heading: 'tw:@max-[480px]:-order-2',
-  control: 'tw:@max-[480px]:-order-1 tw:@max-[480px]:mb-1.5',
-  laterRow: 'tw:@max-[480px]:col-span-full',
+    'tw:@max-[600px]:grid tw:@max-[600px]:items-center tw:@max-[600px]:gap-x-2 tw:@max-[600px]:gap-y-1.5 tw:@max-[600px]:[grid-template-columns:var(--rows-narrow)]',
+  part: 'tw:@max-[600px]:contents',
+  heading: 'tw:@max-[600px]:-order-2',
+  control: 'tw:@max-[600px]:-order-1 tw:@max-[600px]:mb-1.5',
+  laterRow: 'tw:@max-[600px]:col-span-full',
 };
-/** A fingertip each on a narrow row, which a phone's is. */
+/** A fingertip each on a phone. */
 const ROW_BUTTON =
-  'tw:inline-flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:bg-transparent tw:p-xs tw:hover:bg-gray-100 tw:@max-[480px]:size-10';
+  'tw:inline-flex tw:cursor-pointer tw:items-center tw:justify-center tw:rounded-md tw:bg-transparent tw:p-xs tw:hover:bg-gray-100 tw:max-sm:@max-[600px]:size-10';
 /** Every box in a row is as tall as the rest: 36px, 40px on a phone, or `tallBoxes`' 44px. */
 const TALL_BOXES =
   'tw:[&_[data-slot=input]]:h-11 tw:[&_[data-slot=date-picker]]:h-11 tw:[&_[data-slot=yes-no]]:h-11 tw:[&_[data-slot=current-law]]:min-h-11';
 /** In a page's row, a number's box and its current law keep one size in a wider, list's column. */
-const BOX_WIDTH = 'tw:w-full tw:@min-[480px]:max-w-[180px]';
+const BOX_WIDTH = 'tw:w-full tw:@min-[600px]:max-w-[180px]';
 
 /** A block's names sit in from the name above that they belong to; its boxes keep the columns. */
 const INDENT = 20;
@@ -359,7 +361,7 @@ function CurrentLawBox({ row, open }: { row: ParameterValueRow; open: boolean })
   return (
     <div
       data-slot="current-law"
-      className={`tw:flex tw:min-h-9 tw:min-w-0 tw:items-center tw:rounded-md tw:bg-gray-100 tw:px-2 tw:py-1 tw:text-sm tw:text-text-secondary tw:tabular-nums tw:max-sm:min-h-10 tw:@min-[480px]:px-3 ${isNameList(baseline) ? '' : BOX_WIDTH}`}
+      className={`tw:flex tw:min-h-9 tw:min-w-0 tw:items-center tw:rounded-md tw:bg-gray-100 tw:px-2 tw:py-1 tw:text-sm tw:text-text-secondary tw:tabular-nums tw:max-sm:min-h-10 tw:@min-[600px]:px-3 ${isNameList(baseline) ? '' : BOX_WIDTH}`}
       style={{ overflowWrap: 'anywhere' }}
     >
       {!isNameList(baseline) ? (
@@ -831,10 +833,10 @@ export default function ParameterValueRows({
     const { name, title, summary, effective, effectiveTitle } = block.heading!;
     const buttons = hasButtons(block);
     const nameSpan = summary
-      ? 'tw:@min-[480px]:col-span-2'
+      ? 'tw:@min-[600px]:col-span-2'
       : buttons
-        ? 'tw:@min-[480px]:col-[1/-2]'
-        : 'tw:@min-[480px]:col-span-full';
+        ? 'tw:@min-[600px]:col-[1/-2]'
+        : 'tw:@min-[600px]:col-span-full';
     return gridRow(
       block,
       { first: true },
@@ -852,8 +854,8 @@ export default function ParameterValueRows({
             // With no date after it, it has that column too.
             className={`tw:min-w-0 ${
               effective
-                ? 'tw:@max-[480px]:col-[1/-2]'
-                : `tw:@max-[480px]:col-span-full ${columns.effective ? 'tw:@min-[480px]:col-span-2' : ''}`
+                ? 'tw:@max-[600px]:col-[1/-2]'
+                : `tw:@max-[600px]:col-span-full ${columns.effective ? 'tw:@min-[600px]:col-span-2' : ''}`
             }`}
           >
             {summary}
@@ -897,8 +899,8 @@ export default function ParameterValueRows({
                   role="rowheader"
                   className={
                     buttons
-                      ? `${FIRST_PART_BESIDE_BUTTONS} tw:@min-[480px]:col-[1/-2]`
-                      : `${WHOLE_FIRST_PART} tw:@min-[480px]:col-span-full`
+                      ? `${FIRST_PART_BESIDE_BUTTONS} tw:@min-[600px]:col-[1/-2]`
+                      : `${WHOLE_FIRST_PART} tw:@min-[600px]:col-span-full`
                   }
                   style={nameIndent(block)}
                 >

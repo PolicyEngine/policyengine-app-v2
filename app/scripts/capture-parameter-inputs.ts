@@ -429,6 +429,7 @@ async function photograph(part: Locator, fileAt: (width: number) => string, widt
       path: fileAt(width),
       animations: 'disabled',
       style: DEVELOPMENT_TOOLS_HIDDEN,
+      timeout: LOAD_TIMEOUT_MS,
     });
   }
 }
@@ -607,12 +608,27 @@ async function captureReport(
   try {
     const page = await context.newPage();
     await page.goto(reportAddress, { waitUntil: 'domcontentloaded', timeout: LOAD_TIMEOUT_MS });
-    await page
-      .getByRole('button', { name: /open modify reform/i })
-      .click({ timeout: LOAD_TIMEOUT_MS });
+    const openButton = page.getByRole('button', { name: /open modify reform/i });
+    await openButton.waitFor({ timeout: LOAD_TIMEOUT_MS });
+    // The panel starts over, folded, once the model's assumptions have loaded.
+    await settle(page);
+    await openButton.click();
     const panel = page.getByLabel('Modify reform', { exact: true });
     await panel.getByRole('table').first().waitFor({ timeout: LOAD_TIMEOUT_MS });
     await settle(page);
+    // The report beside the panel: its charts, drawn again at each size, would
+    // take most of the time.
+    await panel.evaluate((element) => {
+      let part: Element = element;
+      while (part.parentElement && part.parentElement !== document.body) {
+        for (const beside of part.parentElement.children) {
+          if (beside !== part) {
+            (beside as HTMLElement).style.display = 'none';
+          }
+        }
+        part = part.parentElement;
+      }
+    });
     await photograph(panel, (width) => path.join(folder, `${name}-${width}.png`), widths);
   } finally {
     await context.close();

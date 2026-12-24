@@ -47,7 +47,7 @@ import { WINDOW_YEARS, YearsPicker } from './reform/DraftHeader';
 import PopulationPicker from './reform/PopulationPicker';
 import SidePanel from './SidePanel';
 
-/** The panel's width open: Build's columns fit in one row each (SidePanel's own is 340px). */
+/** The panel's width open: a value's boxes fit whole beside each other (SidePanel's own is 340px). */
 const ADJUST_PANEL_WIDTH = 520;
 
 interface ReportAdjustPanelProps {
@@ -397,7 +397,6 @@ function AdjustPanel({
       title="Modify reform"
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
-      // Wide enough for Build's columns: the name, current law, the value, when and ×.
       width={ADJUST_PANEL_WIDTH}
     >
       {/* The name and population are adjustable too: the same reform, named or run anew. */}
