@@ -101,10 +101,10 @@ export interface FlagshipReportRecord {
    */
   ownerChoosesRun?: boolean;
   /**
-   * Its owner took it off their lists (F3 · 1's `archived`): it is listed
-   * only under Archived in Your library, and its link still opens, saying
-   * so. Only true is kept; absent means not archived, as for a row from an
-   * API v2 without the field and a browser record stored before it.
+   * Its owner took it off their lists (F3 · 1's `archived`): none of their
+   * lists in app v3 shows it, and its link still opens, saying so. Only
+   * true is kept; absent means not archived, as for a row from an API v2
+   * without the field and a browser record stored before it.
    */
   archived?: boolean;
 }
@@ -131,8 +131,8 @@ export type NewFlagshipReport = Omit<
  * given alone, another run of the same report (a re-run the saved report
  * now shows), which an account row is dated by when API v2 records the
  * re-run's request. Only a browser record keeps `year`; an account row
- * reads it from its report. `archived` archives the record or brings it
- * back, and changes nothing else.
+ * reads it from its report. `archived` sets whether the record is
+ * archived, and changes nothing else; app v3 only ever archives.
  */
 export type FlagshipReportUpdates = Partial<
   Pick<

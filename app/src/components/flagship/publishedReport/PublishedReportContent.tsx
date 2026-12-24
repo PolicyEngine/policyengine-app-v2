@@ -260,14 +260,10 @@ function OlderVersionNotice({ shown }: { shown: PublishedReportShown }) {
 
 /**
  * Says that the report's author archived the saved report it was published
- * from (`saved_report.archived`): the page stays, as it was published.
+ * from (`saved_report.archived`). The page stays as it was published.
  */
 function ArchivedPublicNotice() {
-  return (
-    <p style={olderVersionStyle}>
-      Its author archived this report. The results below are as they were published.
-    </p>
-  );
+  return <p style={olderVersionStyle}>Its author archived this report.</p>;
 }
 
 /**

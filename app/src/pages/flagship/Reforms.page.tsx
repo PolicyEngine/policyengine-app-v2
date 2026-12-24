@@ -12,7 +12,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
 import { readsV2Report, type FlagshipReportRecord } from '@/api/flagshipReportStore';
-import ArchivedSection from '@/components/flagship/ArchivedSection';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
 import DeleteReformDialog from '@/components/flagship/DeleteReformDialog';
@@ -344,14 +343,13 @@ export default function ReformsPage() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['reforms'] });
 
   // This session's reports, by the saved reform each came from: a reform
-  // is where its reports are found again. An archived report is listed
-  // only under Archived, and counts for nothing a reform's card says.
+  // is where its reports are found again. An archived report is in no
+  // list, and counts for nothing a reform's card says.
   const { data: reports } = useQuery({
     queryKey: flagshipReportQueryKeys.mine(scope, countryId),
     queryFn: () => reportStore.findMine(countryId),
   });
   const archive = useArchiveReport();
-  const archivedReports = (reports ?? []).filter((report) => report.archived);
   const reportsFor = (reformId: string | undefined) =>
     reformId
       ? (reports ?? []).filter((report) => report.reformId === reformId && !report.archived)
@@ -402,11 +400,6 @@ export default function ReformsPage() {
 
   /** A saved reform of this session's, by its ID. */
   const savedReform = (reformId: string) => reforms?.find((reform) => reform.id === reformId);
-  /** A saved reform's name, by its ID; none for a reform that isn't saved. */
-  const savedReformName = (reformId: string) => {
-    const reform = savedReform(reformId);
-    return reform ? reform.label || 'Untitled reform' : undefined;
-  };
 
   // As on the bill's report: stored parameters that contradict the bill's
   // write-up (UT SB60's reform and baseline are swapped) would score
@@ -943,7 +936,10 @@ export default function ReformsPage() {
             // Until the dynamics category loads, a report policy's dynamic
             // parameters would read as parameters the model lacks.
             rerunning: runReport.isRunning || rerunChecking || dynamicsLoading,
-            reformName: savedReformName,
+            reformName: (reformId) => {
+              const reform = savedReform(reformId);
+              return reform ? reform.label || 'Untitled reform' : undefined;
+            },
             archive,
             onRerun: async (report) => {
               setRerunError(null);
@@ -1296,16 +1292,6 @@ export default function ReformsPage() {
 
         {/* Dynamics exist only on API v2, so only there does the library list saved ones. */}
         {tab === 'yours' && V3_API_ROUTES === 'v2' && <SavedDynamicsSection query={query} />}
-
-        {tab === 'yours' && (
-          <ArchivedSection
-            countryId={countryId}
-            query={query}
-            reports={archivedReports}
-            reformName={savedReformName}
-            archive={archive}
-          />
-        )}
 
         {tab === 'bills' && hasMoreBills && (
           <div

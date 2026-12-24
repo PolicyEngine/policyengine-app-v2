@@ -1,11 +1,5 @@
 import { useId } from 'react';
-import {
-  IconArchive,
-  IconArchiveOff,
-  IconArrowRight,
-  IconExternalLink,
-  IconRefresh,
-} from '@tabler/icons-react';
+import { IconArchive, IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
@@ -25,7 +19,7 @@ import {
 import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
-import { archiveFailureMessage, type ArchiveReport } from '@/hooks/useArchiveReport';
+import { ARCHIVE_FAILURE_MESSAGE, type ArchiveReport } from '@/hooks/useArchiveReport';
 import { useV2ReportAtRun, useV2ReportSummary } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { reportYearLabel } from '@/libs/flagship/draftLabels';
@@ -252,7 +246,7 @@ function ReportBaseline({
  * How a report row opens its report: in this tab, at its page in a new
  * tab, or not at all.
  */
-export type ReportOpening =
+type ReportOpening =
   | { kind: 'thisTab'; open: () => void }
   | { kind: 'newTab'; href: string }
   | { kind: 'nowhere' };
@@ -291,11 +285,11 @@ const ROW_COLUMNS_WITH_ARCHIVING =
 /**
  * One report: what it scored, when its results are from, and the two ways
  * on — its stored results as of that run, or a fresh run of the same
- * report on today's model. Archiving it, or bringing it back, is offered
- * only when the row is given that action; an archived report is marked
- * "Archived" unless the list holds only archived reports.
+ * report on today's model. "Archive" is offered only when the row is given
+ * that action; an archived report, which only the admin's views list, is
+ * marked "Archived".
  */
-export function ReportRow({
+function ReportRow({
   countryId,
   report,
   first,
@@ -303,12 +297,9 @@ export function ReportRow({
   onRerun,
   rerunning,
   reformName,
-  showTitle = false,
-  markArchived = true,
   onArchive,
-  onBringBack,
   archivePending = false,
-  archiveColumn = !!(onArchive || onBringBack),
+  archiveColumn = !!onArchive,
 }: {
   countryId: CountryId;
   report: FlagshipReportRecord;
@@ -317,15 +308,9 @@ export function ReportRow({
   onRerun?: () => void;
   rerunning: boolean;
   reformName?: (reformId: string) => string | null | undefined;
-  /** Shows the report's title above its year, for a list outside its reform's. */
-  showTitle?: boolean;
-  /** Marks an archived report "Archived"; off where every row is archived. */
-  markArchived?: boolean;
   /** Archives the report: "Archive" on the row. */
   onArchive?: () => void;
-  /** Brings the archived report back: "Bring back" on the row. */
-  onBringBack?: () => void;
-  /** The row's archive or bring-back is being saved: its button waits. */
+  /** The row's archive is being saved: its button waits. */
   archivePending?: boolean;
   /**
    * Whether the row keeps a column for archiving, so it aligns with rows
@@ -362,18 +347,6 @@ export function ReportRow({
       }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-        {showTitle && (
-          <span
-            className="tw:truncate"
-            style={{
-              fontSize: typography.fontSize.sm,
-              fontWeight: typography.fontWeight.semibold,
-              color: colors.text.primary,
-            }}
-          >
-            {report.title || 'Untitled report'}
-          </span>
-        )}
         <span
           style={{
             display: 'flex',
@@ -386,7 +359,7 @@ export function ReportRow({
           }}
         >
           {year ? `${reportYearLabel(year, countryId)} report` : 'Report'}
-          {markArchived && report.archived && <Badge variant="outline">Archived</Badge>}
+          {report.archived && <Badge variant="outline">Archived</Badge>}
         </span>
         <span
           className="tw:truncate"
@@ -438,12 +411,6 @@ export function ReportRow({
               Archive
             </Button>
           )}
-          {onBringBack && (
-            <Button size="sm" variant="ghost" onClick={onBringBack} disabled={archivePending}>
-              <IconArchiveOff size={14} aria-hidden />
-              Bring back
-            </Button>
-          )}
         </span>
       )}
     </div>
@@ -455,8 +422,8 @@ export function ReportRow({
  * scored, what it compared the reform with when not current law, when
  * it ran, how it ended when the API knows, and a way back to it — the
  * reform is where its reports are found again. Given `archive`, each row
- * can be archived (or, if archived, brought back); the admin's views give
- * none, so their rows only mark an archived report.
+ * that isn't archived can be archived; the admin's views give none, so
+ * their rows only mark an archived report.
  */
 export default function ReformReports({
   countryId,
@@ -483,17 +450,15 @@ export default function ReformReports({
   cannotOpenReason?: string;
   /** What the list says when no report was run from the reform. */
   emptyNote?: string;
-  /** Archives a row's report, or brings an archived one back; none shows no button. */
+  /** Archives a row's report; none shows no button. */
   archive?: ArchiveReport;
 }) {
   const nav = useAppNavigate();
   const headingId = useId();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  // A change to one of these reports that could not be saved.
+  // Whether an archive of one of these reports could not be saved.
   const archiveFailed =
-    archive?.failed && sorted.some((report) => report.id === archive.failed?.recordId)
-      ? archive.failed
-      : null;
+    !!archive?.failedRecordId && sorted.some((report) => report.id === archive.failedRecordId);
   // A report opens at its link: the account row's ID, which anyone can
   // open, or in this browser the v1 report's number, or the v2 report's
   // ID with the run it calculated (reportPath).
@@ -541,7 +506,7 @@ export default function ReformReports({
               role="alert"
               style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
             >
-              {archiveFailureMessage(archiveFailed.archived)}
+              {ARCHIVE_FAILURE_MESSAGE}
             </Text>
           )}
           <Stack style={{ gap: 0 }}>
@@ -556,10 +521,7 @@ export default function ReformReports({
                 rerunning={rerunning}
                 reformName={reformName}
                 onArchive={
-                  archive && !report.archived ? () => archive.setArchived(report, true) : undefined
-                }
-                onBringBack={
-                  archive && report.archived ? () => archive.setArchived(report, false) : undefined
+                  archive && !report.archived ? () => archive.archiveReport(report) : undefined
                 }
                 archivePending={!!archive?.pendingRecordIds.includes(report.id)}
                 archiveColumn={!!archive}
