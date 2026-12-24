@@ -40,13 +40,14 @@ export default function DeleteConfirmationDialog({
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="tw:fixed tw:inset-0 tw:z-50 tw:bg-black/50" />
-        {/* A question with no sentence under its title: nothing describes it. */}
-        <AlertDialog.Content
-          aria-describedby={undefined}
-          className="tw:bg-background tw:fixed tw:top-[50%] tw:left-[50%] tw:z-50 tw:grid tw:w-full tw:max-w-[calc(100%-2rem)] tw:translate-x-[-50%] tw:translate-y-[-50%] tw:gap-4 tw:rounded-lg tw:border tw:p-6 tw:shadow-lg tw:outline-none tw:sm:max-w-[28rem]"
-        >
+        {/* A question with no sentence under its title. */}
+        <AlertDialog.Content className="tw:bg-background tw:fixed tw:top-[50%] tw:left-[50%] tw:z-50 tw:grid tw:w-full tw:max-w-[calc(100%-2rem)] tw:translate-x-[-50%] tw:translate-y-[-50%] tw:gap-4 tw:rounded-lg tw:border tw:p-6 tw:shadow-lg tw:outline-none tw:sm:max-w-[28rem]">
           <AlertDialog.Title className="tw:text-lg tw:leading-snug tw:font-semibold">
-            Delete “{name}”?
+            {/* The question is also its own description: the dialog library
+                warns, on every open, about an alert dialog with none. */}
+            <AlertDialog.Description asChild>
+              <span>Delete “{name}”?</span>
+            </AlertDialog.Description>
           </AlertDialog.Title>
           <div className="tw:flex tw:flex-col-reverse tw:gap-2 tw:sm:flex-row tw:sm:justify-end">
             <AlertDialog.Cancel asChild>
