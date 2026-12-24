@@ -28,6 +28,7 @@ import {
   reportItem,
   sharedReportItem,
 } from '@/tests/fixtures/api/v2UserMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
@@ -259,7 +260,7 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
     vi.unstubAllGlobals();
   });
 
-  test('given its owner archives their report from its results then the row is archived, and the page says only that, with no way to bring it back', async () => {
+  test('given its owner archives their report from its results, answering the question, then the row is archived, and the page says only that, with no way to bring it back', async () => {
     // Given: the reader's own row, with results
     const { archivePatches } = stubOwnSavedReport({ archived: false });
     const user = userEvent.setup();
@@ -269,6 +270,7 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
 
     // When
     await user.click(await screen.findByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
 
     // Then
     expect(await screen.findByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();

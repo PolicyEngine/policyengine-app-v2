@@ -29,6 +29,7 @@ import {
   V2_HOUSEHOLD_RERUN_ID,
   V2_OLDER_HOUSEHOLD_VERSIONS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -1338,7 +1339,7 @@ describe('SavedHouseholdReportPage', () => {
       };
     };
 
-    test('given its owner opens a report that is not archived then Archive archives it, and nothing says it is archived yet', async () => {
+    test('given its owner opens a report that is not archived then Archive asks first and archives it, and nothing says it is archived yet', async () => {
       // Given
       mockOwnRecord = savedReportRecord();
       const user = userEvent.setup();
@@ -1348,6 +1349,7 @@ describe('SavedHouseholdReportPage', () => {
 
       // When
       await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await answerArchiveQuestion(user, 'Archive');
 
       // Then
       await waitFor(() =>

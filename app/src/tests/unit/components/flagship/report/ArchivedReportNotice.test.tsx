@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import ArchivedReportNotice, {
   ArchiveReportButton,
 } from '@/components/flagship/report/ArchivedReportNotice';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import {
   ARCHIVE_TEXT,
   ARCHIVED_REPORT_RECORD,
@@ -81,7 +82,7 @@ describe('ArchivedReportNotice', () => {
 });
 
 describe('ArchiveReportButton', () => {
-  test('given its owner reads a report that is not archived then Archive archives it', async () => {
+  test('given its owner reads a report that is not archived then Archive asks first, and archives it once confirmed', async () => {
     // Given
     const user = userEvent.setup();
     const archive = archiveReportMock();
@@ -91,7 +92,28 @@ describe('ArchiveReportButton', () => {
     await user.click(screen.getByRole('button', { name: 'Archive' }));
 
     // Then
+    expect(screen.getByRole('alertdialog', { name: ARCHIVE_TEXT.QUESTION })).toBeInTheDocument();
+    expect(archive.archiveReport).not.toHaveBeenCalled();
+
+    // When
+    await answerArchiveQuestion(user, 'Archive');
+
+    // Then
     expect(archive.archiveReport).toHaveBeenCalledWith(LISTED_REPORT_RECORD);
+  });
+
+  test('given Cancel in the question Archive asks then nothing is archived', async () => {
+    // Given
+    const user = userEvent.setup();
+    const archive = archiveReportMock();
+    render(<ArchiveReportButton ownRecord={LISTED_REPORT_RECORD} archive={archive} />);
+    await user.click(screen.getByRole('button', { name: 'Archive' }));
+
+    // When
+    await answerArchiveQuestion(user, 'Cancel');
+
+    // Then
+    expect(archive.archiveReport).not.toHaveBeenCalled();
   });
 
   test('given an archive still saving then the button waits', () => {

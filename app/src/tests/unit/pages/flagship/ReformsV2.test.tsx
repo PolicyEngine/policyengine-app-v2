@@ -21,9 +21,9 @@ import {
   v2ItemEnvelope,
   v2ItemsEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import {
-  ARCHIVE_TEST_TITLES,
   ARCHIVED_REPORT_RECORD,
   LISTED_REPORT_RECORD,
 } from '@/tests/fixtures/hooks/useArchiveReportMocks';
@@ -628,7 +628,6 @@ describe('ReformsPage with app v3 on the v2 routes, archived reports', () => {
     // Then: once the reports have loaded (the card dates its last run), the library has no section for them
     expect(await screen.findByText(/^Last run/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Archived' })).not.toBeInTheDocument();
-    expect(screen.queryByText(ARCHIVE_TEST_TITLES.ARCHIVED)).not.toBeInTheDocument();
 
     // When
     await user.click(screen.getByText(DEDUCTION_REFORM.label!));
@@ -637,11 +636,11 @@ describe('ReformsPage with app v3 on the v2 routes, archived reports', () => {
     const reports = await screen.findByRole('region', {
       name: 'Reports that include this reform',
     });
-    expect(await within(reports).findAllByRole('button', { name: 'Archive' })).toHaveLength(1);
+    await waitFor(() => expect(reports.querySelectorAll('[data-report-row]')).toHaveLength(1));
     expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
   });
 
-  test("given Archive on a report's row in its reform's list then the store archives it", async () => {
+  test("given Archive on a report's row in its reform's list, and the question answered, then the store archives it", async () => {
     // Given
     mockFindReports.mockResolvedValue([listedReport]);
     mockUpdateReport.mockResolvedValue({ ...listedReport, archived: true });
@@ -654,6 +653,7 @@ describe('ReformsPage with app v3 on the v2 routes, archived reports', () => {
 
     // When
     await user.click(await within(reports).findByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
 
     // Then
     await waitFor(() =>

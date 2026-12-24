@@ -24,6 +24,7 @@ import {
   v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { householdReportItem } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { ARCHIVE_TEXT, archiveReportMock } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
@@ -220,7 +221,7 @@ describe('ReformReports with reports on the v2 routes', () => {
     expect(await screen.findByText('Up to date')).toBeInTheDocument();
   });
 
-  test('given the archive action then each row offers Archive, which archives that report', async () => {
+  test('given the archive action then each row offers Archive, which asks first and then archives that report', async () => {
     // Given
     const user = userEvent.setup();
     const archive = archiveReportMock();
@@ -230,6 +231,13 @@ describe('ReformReports with reports on the v2 routes', () => {
 
     // When
     await user.click(screen.getByRole('button', { name: 'Archive' }));
+
+    // Then
+    expect(screen.getByRole('alertdialog', { name: ARCHIVE_TEXT.QUESTION })).toBeInTheDocument();
+    expect(archive.archiveReport).not.toHaveBeenCalled();
+
+    // When
+    await answerArchiveQuestion(user, 'Archive');
 
     // Then
     expect(archive.archiveReport).toHaveBeenCalledWith(v2Record());
