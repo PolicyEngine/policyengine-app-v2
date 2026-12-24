@@ -1,32 +1,15 @@
-import { useState } from 'react';
-import { IconChevronDown } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
-import { ErrorState } from '@/components/flagship/states';
-import { Button, Popover, PopoverContent, PopoverTrigger } from '@/components/ui';
-import { colors, spacing, typography } from '@/designTokens';
-import { useV3SavedWork } from '@/hooks/useFlagshipStores';
-import { savedDynamicQueryKeys, useSavedDynamicStore } from '@/hooks/useSavedDynamicStore';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   addDraftProvision,
   DraftReform,
-  draftYear,
   provisionFromSearchEntry,
   setDraftSavedDynamic,
 } from '@/libs/draftReform';
 import { focusProvision } from '@/libs/flagship/draftEditorFocus';
-import {
-  SAVED_DYNAMIC_NAME_MAX_LENGTH,
-  savedAssumptionsName,
-  UNTITLED_ASSUMPTIONS,
-} from '@/libs/flagship/draftLabels';
-import { dynamicValues, findMatchingSavedDynamic } from '@/libs/flagship/dynamicMatch';
-import { dynamicsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { SAVED_DYNAMIC_NAME_MAX_LENGTH, UNTITLED_ASSUMPTIONS } from '@/libs/flagship/draftLabels';
 import { ParameterSearchEntry } from '@/libs/parameterSearch';
-import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import { useAssumptionsEditor } from './draftListEditor';
 import DraftListSection from './DraftListSection';
-import { ReplaceUnsavedQuestion } from './DraftSection';
 
 interface AssumptionsPanelProps {
   draft: DraftReform;
@@ -34,18 +17,14 @@ interface AssumptionsPanelProps {
   autoFocus?: boolean;
 }
 
-const SMALL_TEXT = { fontSize: typography.fontSize.sm, color: colors.text.secondary } as const;
-
 /**
  * The run's model assumptions in Build, under the reform: the reform's
  * own section (DraftListSection) editing the draft's model assumptions
- * instead of its changes. "Load saved" in its header puts saved ones in;
- * the run bar's Save saves them with the reform.
+ * instead of its changes. The run bar's Save saves them with the reform.
  */
 export default function AssumptionsPanel({ draft, autoFocus = false }: AssumptionsPanelProps) {
   const editor = useAssumptionsEditor();
   const { catalog: modelAssumptions } = useV3ModelAssumptions();
-  const choice = useSavedAssumptionsChoice(draft);
 
   // An assumption joins the run at current law, its values already in with the category.
   const pick = (entry: ParameterSearchEntry) => {
@@ -81,149 +60,6 @@ export default function AssumptionsPanel({ draft, autoFocus = false }: Assumptio
       loader={editor.catalog.status === 'ready' ? null : editor.catalog}
       onPick={pick}
       autoFocusSearch={autoFocus}
-      action={<SavedAssumptionsPicker choice={choice} />}
-      notice={
-        choice.pendingChoice && (
-          <ReplaceUnsavedQuestion
-            replaceLabel="Replace values"
-            keepLabel="Keep these values"
-            onReplace={() => choice.apply(choice.pendingChoice!)}
-            onKeep={choice.keepValues}
-          >
-            The values set here are not saved. Replace them with{' '}
-            {savedAssumptionsName(choice.pendingChoice)}?
-          </ReplaceUnsavedQuestion>
-        )
-      }
     />
-  );
-}
-
-/**
- * The saved model assumptions to load into the draft, and the question
- * asked before values no saved assumptions hold are replaced.
- */
-function useSavedAssumptionsChoice(draft: DraftReform) {
-  const { scope } = useV3SavedWork();
-  const store = useSavedDynamicStore();
-  const { catalog } = useV3ModelAssumptions();
-  const list = useQuery({
-    queryKey: savedDynamicQueryKeys.mine(scope, draft.countryId),
-    queryFn: () => store.findMine(draft.countryId),
-  });
-  const [pendingChoice, setPendingChoice] = useState<SavedDynamic | null>(null);
-  const year = draftYear(draft);
-  const currentLaw = (path: string) => catalog.parameters[path]?.values;
-
-  const apply = (saved: SavedDynamic) => {
-    setPendingChoice(null);
-    setDraftSavedDynamic(
-      { ...(saved.id ? { id: saved.id } : {}), label: saved.label ?? '' },
-      dynamicsFromPolicy(saved.parameters, catalog, String(year), draft.countryId)
-    );
-  };
-  // Values no saved assumptions hold would be lost: replacing them asks first.
-  const choose = (saved: SavedDynamic) => {
-    const values = dynamicValues(draft.dynamics ?? [], currentLaw, year);
-    const unsaved =
-      values.length > 0 && !findMatchingSavedDynamic(list.data ?? [], values, currentLaw);
-    if (unsaved) {
-      setPendingChoice(saved);
-    } else {
-      apply(saved);
-    }
-  };
-
-  return {
-    list,
-    chosenId: draft.savedDynamic?.id,
-    pendingChoice,
-    choose,
-    apply,
-    keepValues: () => setPendingChoice(null),
-  };
-}
-
-type SavedAssumptionsChoice = ReturnType<typeof useSavedAssumptionsChoice>;
-
-/** "Load saved": the reader's saved model assumptions, by name. */
-function SavedAssumptionsPicker({ choice }: { choice: SavedAssumptionsChoice }) {
-  const [open, setOpen] = useState(false);
-  const { list } = choice;
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="outline" aria-label="Load saved assumptions">
-          Load saved
-          <IconChevronDown size={14} aria-hidden />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="tw:w-72"
-        style={{ fontFamily: typography.fontFamily.primary }}
-      >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
-          <span
-            style={{
-              fontSize: typography.fontSize.sm,
-              fontWeight: typography.fontWeight.semibold,
-              color: colors.text.primary,
-            }}
-          >
-            Saved assumptions
-          </span>
-          {list.isPending && (
-            <span role="status" style={SMALL_TEXT}>
-              Loading your saved assumptions…
-            </span>
-          )}
-          {list.isError && (
-            <ErrorState
-              compact
-              title="Could not load your saved assumptions"
-              onRetry={() => list.refetch()}
-            />
-          )}
-          {list.data && list.data.length === 0 && (
-            <span style={SMALL_TEXT}>
-              No saved assumptions yet. Save saves the ones set here under their name.
-            </span>
-          )}
-          {list.data && list.data.length > 0 && (
-            <ul
-              aria-label="Saved assumptions"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: spacing.xs,
-                margin: 0,
-                padding: 0,
-                listStyle: 'none',
-              }}
-            >
-              {list.data.map((saved) => (
-                <li key={saved.id}>
-                  <Button
-                    size="sm"
-                    variant={saved.id === choice.chosenId ? 'default' : 'ghost'}
-                    aria-pressed={saved.id === choice.chosenId}
-                    // Saved assumptions whose values could not be read have none to put in.
-                    disabled={saved.parametersUnavailable}
-                    onClick={() => {
-                      setOpen(false);
-                      choice.choose(saved);
-                    }}
-                    style={{ width: '100%', justifyContent: 'flex-start' }}
-                  >
-                    {savedAssumptionsName(saved)}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
   );
 }

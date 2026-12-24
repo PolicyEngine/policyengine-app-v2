@@ -24,9 +24,8 @@ const secondaryText = {
 
 /**
  * The library's saved dynamics: each one's name and the dynamic
- * parameters it sets, with rename and delete. Build's model assumptions
- * panel loads one ("Load saved"), not here. `query` is the page's search, which
- * matches names and parameter labels.
+ * parameters it sets, with rename and delete. `query` is the page's
+ * search, which matches names and parameter labels.
  *
  * Drawn only once the list holds a saved dynamic: nothing while it loads
  * or when there are none. A list that could not be read still shows, with

@@ -243,6 +243,7 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       for (const element of [header, ...header.querySelectorAll('*')]) {
         element.removeAttribute('id');
         element.removeAttribute('aria-label');
+        element.removeAttribute('title');
         for (const node of [...element.childNodes]) {
           if (node.nodeType === Node.TEXT_NODE) {
             node.remove();

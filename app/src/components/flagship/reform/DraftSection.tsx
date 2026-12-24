@@ -1,6 +1,5 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { IconChevronDown, IconChevronRight, IconPencil } from '@tabler/icons-react';
-import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 
 /** The text of a section's header, title and name alike: "Reform: Untitled reform". */
@@ -54,15 +53,12 @@ export default function DraftSection({
   naming,
   open,
   onToggle,
-  action,
   children,
 }: {
   title: string;
   naming: DraftSectionNaming;
   open: boolean;
   onToggle: () => void;
-  /** At the right of the header, open or closed: "Load saved". */
-  action?: ReactNode;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -74,29 +70,11 @@ export default function DraftSection({
       {/* A name too long for the row wraps beside the title. Only where that
           would leave no room for the longest word of any section's empty name,
           "assumptions", it goes under. */}
-      <header
-        style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap', gap: spacing.sm }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            flexWrap: 'wrap',
-            // An action leaves the title and the name a phone's width, or takes the next row.
-            flex: '1 1 320px',
-            minWidth: 0,
-          }}
-        >
-          <SectionTitle id={titleId} title={title} open={open} onToggle={onToggle} />
-          <div style={{ display: 'flex', flex: '1 1 190px', minWidth: 0 }}>
-            <SectionName {...naming} />
-          </div>
+      <header style={{ display: 'flex', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <SectionTitle id={titleId} title={title} open={open} onToggle={onToggle} />
+        <div style={{ display: 'flex', flex: '1 1 190px', minWidth: 0 }}>
+          <SectionName {...naming} />
         </div>
-        {action && (
-          <div style={{ display: 'flex', alignItems: 'center', minHeight: 40, marginLeft: 'auto' }}>
-            {action}
-          </div>
-        )}
       </header>
       {children}
     </section>
@@ -209,43 +187,5 @@ function SectionName({
         className="tw:shrink-0 tw:text-gray-500 tw:group-hover:text-primary-700"
       />
     </button>
-  );
-}
-
-/** Asks before values nothing saved holds are replaced. */
-export function ReplaceUnsavedQuestion({
-  children,
-  replaceLabel,
-  keepLabel,
-  onReplace,
-  onKeep,
-}: {
-  /** What would be lost, and what would replace it. */
-  children: ReactNode;
-  replaceLabel: string;
-  keepLabel: string;
-  onReplace: () => void;
-  onKeep: () => void;
-}) {
-  return (
-    <div
-      role="alert"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: spacing.sm,
-        fontSize: typography.fontSize.sm,
-        color: colors.text.primary,
-      }}
-    >
-      <span>{children}</span>
-      <Button size="sm" onClick={onReplace}>
-        {replaceLabel}
-      </Button>
-      <Button size="sm" variant="outline" onClick={onKeep}>
-        {keepLabel}
-      </Button>
-    </div>
   );
 }

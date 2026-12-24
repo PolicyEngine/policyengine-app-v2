@@ -71,7 +71,6 @@ import type { AssociationCountryId } from '@/types/v2User';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import { HouseholdValidation } from '@/utils/HouseholdValidation';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
-import { ReplaceUnsavedQuestion } from './DraftSection';
 import PopulationPicker, { NEW_HOUSEHOLD_LABEL } from './PopulationPicker';
 
 /** The reform the draft edits is not in this session's store. */
@@ -828,25 +827,45 @@ export function DraftRunBar({
       </div>
 
       {waitingChoice && (
-        <ReplaceUnsavedQuestion
-          replaceLabel="Replace household"
-          keepLabel="Keep this household"
-          onReplace={() => {
-            setWaitingChoice(null);
-            putHouseholdInDraft(waitingChoice.choice);
-          }}
-          // Kept, it is what the run is on, also when a place was chosen before.
-          onKeep={() => {
-            setWaitingChoice(null);
-            setDraftPopulation({ scope: 'household' });
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: spacing.sm,
+            fontSize: typography.fontSize.sm,
+            color: colors.text.primary,
           }}
         >
-          The household described in this draft is not saved. Replace it with{' '}
-          {waitingChoice.choice === 'new'
-            ? NEW_HOUSEHOLD_LABEL.toLowerCase()
-            : savedHouseholdName(waitingChoice.choice)}
-          ?
-        </ReplaceUnsavedQuestion>
+          <span>
+            The household described in this draft is not saved. Replace it with{' '}
+            {waitingChoice.choice === 'new'
+              ? NEW_HOUSEHOLD_LABEL.toLowerCase()
+              : savedHouseholdName(waitingChoice.choice)}
+            ?
+          </span>
+          <Button
+            size="sm"
+            onClick={() => {
+              setWaitingChoice(null);
+              putHouseholdInDraft(waitingChoice.choice);
+            }}
+          >
+            Replace household
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            // Kept, it is what the run is on, also when a place was chosen before.
+            onClick={() => {
+              setWaitingChoice(null);
+              setDraftPopulation({ scope: 'household' });
+            }}
+          >
+            Keep this household
+          </Button>
+        </div>
       )}
 
       {/* Unchanged parameters still leave the run quietly; only "nothing changed" is said. */}

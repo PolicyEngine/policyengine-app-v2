@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { draftListOf, type DraftReform } from '@/libs/draftReform';
 import { useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
 import type { ParameterSearchEntry } from '@/libs/parameterSearch';
@@ -26,8 +26,6 @@ export default function DraftListSection({
   loader,
   onPick,
   autoFocusSearch = false,
-  action,
-  notice,
 }: {
   draft: DraftReform;
   title: string;
@@ -40,10 +38,6 @@ export default function DraftListSection({
   onPick: (entry: ParameterSearchEntry) => void;
   /** Puts the cursor in the search when it first shows. */
   autoFocusSearch?: boolean;
-  /** At the right of the header, open or closed. */
-  action?: ReactNode;
-  /** Under the header, open or closed: a question that waits for an answer. */
-  notice?: ReactNode;
 }) {
   const changes = draftListOf(draft, editor?.list ?? 'provisions');
   const [open, setOpen] = useState(true);
@@ -67,9 +61,7 @@ export default function DraftListSection({
       naming={naming}
       open={open}
       onToggle={() => setOpen((current) => !current)}
-      action={action}
     >
-      {notice}
       {/* The placeholders as well as the table use the list's own words. */}
       <DraftListEditorProvider value={editor}>
         {loader ? (
