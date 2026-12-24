@@ -187,7 +187,10 @@ const isChanged = (row: ParameterValueRow) => row.changed ?? differs(row);
 
 /** Its input is a checklist, which stands beside current law's options (see ChecklistRow). */
 const hasChecklist = (row: ParameterValueRow) =>
-  !row.summary && !row.readOnly && (isNameList(row.value) || isNameList(row.baseline));
+  Boolean(row.param) &&
+  !row.summary &&
+  !row.readOnly &&
+  (isNameList(row.value) || isNameList(row.baseline));
 
 /** The lists whose options a checklist row may show, which set how wide its two boxes are. */
 const shownLists = (row: ParameterValueRow): ShownLists => ({

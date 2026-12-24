@@ -24,19 +24,20 @@ import {
   yearReadDate,
 } from '@/libs/draftReform';
 import { clearProvisionFocus, useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
-import { onwardLabel, provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
+import {
+  indexedPeriod,
+  onwardLabel,
+  provisionName,
+  summarizeIntervals,
+} from '@/libs/flagship/draftLabels';
 import { blocksText, NO_CHANGE } from '@/libs/flagship/nameLabels';
 import { nameListChangeStartYear } from '@/libs/flagship/nameList';
-import {
-  bracketColumnHeading,
-  bracketRowName,
-  ParameterGroup,
-  parameterGroup,
-} from '@/libs/flagship/parameterGroups';
+import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
 import { formatCurrentLaw, formatValue, isNameList, nameListCount } from '@/utils/parameterValues';
 import { useDraftListEditor, useDraftListWords } from './draftListEditor';
+import { groupBlocks } from './groupBlocks';
 import ParameterValueRows, {
   MANY_MEMBERS,
   type ParameterValueBlock,
@@ -83,30 +84,15 @@ export function Chip({ children, title }: { children: React.ReactNode; title?: s
   );
 }
 
-/** ", from 2028 on a 2026 base" — only when growth doesn't start the year after, from that year. */
-function timingNote(provision: DraftProvision, startYear: number): string {
-  const { growthStart, growthBase } = provision;
-  if (!growthStart || (growthStart === startYear + 1 && growthBase === startYear)) {
-    return '';
-  }
-  return `, from ${growthStart} on a ${growthBase} base`;
-}
-
 /** A provision's change in brief: its new value and when it applies — and how it grows. */
 const summarize = (
   provision: DraftProvision,
   countryId: string
 ): { value: string; when: string; whenFull?: string } => {
   const intervals = provisionIntervals(provision);
-  const growth = growthPhrase(provision.growth, countryId);
-  if (growth && intervals.length > 0) {
-    const start = onwardLabel(intervals[0].startDate, countryId);
-    return {
-      value: formatValue(intervals[0].value, provision.unit, countryId),
-      // Its column is narrow: "2026 onward · CPI-U", in full on hover.
-      when: `${start} · ${growthPhrase(provision.growth, countryId, true)}`,
-      whenFull: `${start}, ${growth}${timingNote(provision, Number(intervals[0].startDate.slice(0, 4)))}`,
-    };
+  const indexed = indexedPeriod(provision, intervals, countryId);
+  if (indexed) {
+    return { value: formatValue(intervals[0].value, provision.unit, countryId), ...indexed };
   }
   return summarizeIntervals(
     intervals,
@@ -597,44 +583,17 @@ export default function DraftTable({
     if (open) {
       return [heading];
     }
-    if (!group.brackets) {
-      return [
-        heading,
-        {
-          key: `${row.key} values`,
-          indented: true,
-          rows: group.members.map((member) =>
-            memberRow(row, changed, {
-              path: member.path,
-              name: member.label,
-              label: `New value for ${name}, ${member.label}`,
-            })
-          ),
-        },
-      ];
-    }
-    const { fields } = group.brackets;
     return [
       heading,
-      ...group.brackets.rows.map((bracket) => {
-        const bracketName = bracketRowName(bracket, name);
-        return {
-          key: `${row.key} bracket ${bracket.index}`,
-          indented: true,
-          heading: { name: bracketName },
-          rows: fields
-            .filter((field) => bracket.cells[field])
-            .map((field) => {
-              const path = bracket.cells[field];
-              const fieldName = bracketColumnHeading(field, parameters?.[path]?.unit, path);
-              return memberRow(row, changed, {
-                path,
-                name: fieldName,
-                label: `New value for ${name}, ${bracketName}, ${fieldName.toLowerCase()}`,
-              });
-            }),
-        };
-      }),
+      ...groupBlocks(group, parameters ?? {}, ({ path, name: valueName, bracketName }) =>
+        memberRow(row, changed, {
+          path,
+          name: valueName,
+          label: bracketName
+            ? `New value for ${name}, ${bracketName}, ${valueName.toLowerCase()}`
+            : `New value for ${name}, ${valueName}`,
+        })
+      ).map((values) => ({ ...values, key: `${row.key} ${values.key}`, indented: true })),
     ];
   };
 

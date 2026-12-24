@@ -3,6 +3,7 @@ import { FOREVER } from '@/constants';
 import type { DraftProvision } from '@/libs/draftReform';
 import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { humanizeSegment } from './parameterGroups';
+import { growthPhrase } from './uprating';
 
 /** Breakdown members need their parent to make sense alone. */
 const MEMBER_SEGMENT = /^([A-Z][A-Z0-9 _]*|\d+)$/;
@@ -118,6 +119,38 @@ export function periodLabel(
     return from === to ? `${from} only` : `${from}–${to}`;
   }
   return `${dayLabel(startDate, countryId)} – ${dayLabel(endDate, countryId)}`;
+}
+
+/** ", from 2028 on a 2026 base" — only when growth doesn't start the year after, from that year. */
+function timingNote(
+  { growthStart, growthBase }: Pick<DraftProvision, 'growthStart' | 'growthBase'>,
+  startYear: number
+): string {
+  if (!growthStart || (growthStart === startYear + 1 && growthBase === startYear)) {
+    return '';
+  }
+  return `, from ${growthStart} on a ${growthBase} base`;
+}
+
+/**
+ * When a value that rises with an index applies, short for its column
+ * ("2026 onward · CPI-U") and in full for hover. Null for any other value.
+ */
+export function indexedPeriod(
+  provision: Pick<DraftProvision, 'growth' | 'growthStart' | 'growthBase'>,
+  intervals: readonly ValueInterval[],
+  countryId: string = 'us'
+): { when: string; whenFull: string } | null {
+  const growth = growthPhrase(provision.growth, countryId);
+  if (!growth || intervals.length === 0) {
+    return null;
+  }
+  const { startDate } = intervals[0];
+  const start = onwardLabel(startDate, countryId);
+  return {
+    when: `${start} · ${growthPhrase(provision.growth, countryId, true)}`,
+    whenFull: `${start}, ${growth}${timingNote(provision, Number(startDate.slice(0, 4)))}`,
+  };
 }
 
 /**

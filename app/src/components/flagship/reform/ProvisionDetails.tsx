@@ -29,7 +29,7 @@ import {
   setDraftProvisionIntervals,
   yearReadDate,
 } from '@/libs/draftReform';
-import { periodLabel } from '@/libs/flagship/draftLabels';
+import { indexedPeriod, onwardLabel, periodLabel } from '@/libs/flagship/draftLabels';
 import {
   applyNameListChange,
   listsFromYear,
@@ -60,9 +60,14 @@ import { formatValue, getCurrentValue, isNameList } from '@/utils/parameterValue
 import BracketTable from './BracketTable';
 import CustomDatesEditor from './CustomDatesEditor';
 import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
+import { groupBlocks } from './groupBlocks';
 import GrowthControl from './GrowthControl';
+import ParameterValueRows, {
+  type ParameterValueBlock,
+  type ParameterValueRow,
+} from './ParameterValueRows';
 import PastValuesChart from './PastValuesChart';
-import ValueGrid from './ValueGrid';
+import ValueGrid, { type ValueGridMember } from './ValueGrid';
 
 interface ProvisionDetailsProps {
   draft: DraftReform;
@@ -126,7 +131,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     draftListOf(draft, editor.list).find((provision) => provision.path === memberPath);
   // Each member carries the lists it came into the draft with, which its
   // checklists give back (see DraftProvision.listOrigin).
-  const members = (
+  const members: ValueGridMember[] = (
     group?.members ?? [
       {
         path,
@@ -601,6 +606,17 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       {growthButton}
     </div>
   );
+  // Over several values, the start stands once, above their rows.
+  const startAbove = (
+    // Not a label: a label spans the row, so a click anywhere on it
+    // would open the year list. The list names itself.
+    <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+      <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+        Applies from
+      </span>
+      {startControls}
+    </div>
+  );
   // What a growth makes of the value: the next years, and the last the model runs to.
   const previewYears =
     mode === 'indexed' && growthButton
@@ -629,6 +645,71 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       value,
     });
   };
+
+  /** When the change in effect on a date applies, as Build's table says it; empty without one. */
+  const effectiveOn = (
+    memberPath: string,
+    date: string
+  ): Pick<ParameterValueRow, 'effective' | 'effectiveTitle'> => {
+    const provision = provisionFor(memberPath);
+    const intervals = provision && provisionChanged(provision) ? provisionIntervals(provision) : [];
+    const interval = intervals.find(
+      ({ startDate, endDate }) => startDate <= date && date <= endDate
+    );
+    if (!provision || !interval) {
+      return { effective: '' };
+    }
+    const indexed = indexedPeriod(provision, intervals, draft.countryId);
+    if (indexed) {
+      return { effective: indexed.when, effectiveTitle: indexed.whenFull };
+    }
+    // A list changed from one year on holds a list for each one current law takes then.
+    const listStart = nameListChangeStartYear(
+      intervals,
+      parameters[memberPath]?.values,
+      (at) => yearReadDate(at, draft.countryId),
+      provision.baselineValue
+    );
+    return {
+      effective:
+        listStart === null
+          ? periodLabel(interval, draft.countryId)
+          : onwardLabel(`${listStart}-01-01`),
+    };
+  };
+
+  /** A value in a year, beside current law then. */
+  const valueRow = (
+    member: (typeof members)[number],
+    at: number,
+    row?: Partial<ParameterValueRow>
+  ): ParameterValueRow => ({
+    path: member.path,
+    label: `${member.label}, ${at}`,
+    param: parameters[member.path],
+    value: valueAt(member.path, at),
+    baseline: baselineAt(member.path, at),
+    onChange: (next) => onCellChange(member.path, at, next),
+    list: {
+      original: member.listOrigin?.at(at),
+      names: member.listOrigin?.names,
+      // A list's change runs from its year on (see listsFromYear).
+      dates: { from: `${at}-01-01`, to: FOREVER },
+    },
+    ...row,
+  });
+  /** Every value of the group in a year, each with when its change applies. */
+  const groupRows = (at: number): ParameterValueBlock[] =>
+    group
+      ? groupBlocks(group, parameters, ({ path: memberPath, name }) => ({
+          ...valueRow(members.find((member) => member.path === memberPath)!, at, {
+            // Another year's rows are its own, so a box never keeps what was typed for this one.
+            key: `${memberPath} ${at}`,
+            name,
+          }),
+          ...effectiveOn(memberPath, yearReadDate(at, draft.countryId)),
+        }))
+      : [];
 
   const focused = parameters[focusedPath] ? focusedPath : path;
   const focusedParam = parameters[focused];
@@ -742,7 +823,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
         </div>
 
         {/* One value's start leads its grid; above a schedule or a grown series, it stands apart. */}
-        {group?.brackets && (mode === 'one' || mode === 'indexed') && (
+        {group?.brackets && mode === 'indexed' && (
           // Not a label: a label spans the row, so a click anywhere on it
           // would open the year list. The list names itself.
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
@@ -781,6 +862,25 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               focusedPath={focused}
               onFocus={setFocusedPath}
               brackets={group?.brackets}
+            />
+          ) : mode === 'one' ? (
+            <ParameterValueRows
+              label={group?.label ?? members[0].label}
+              firstHeading={group ? words.item : 'Applies from'}
+              above={group && startAbove}
+              filterable
+              blocks={
+                group
+                  ? groupRows(fromYear)
+                  : [
+                      {
+                        key: path,
+                        rows: [valueRow(members[0], fromYear, { control: startControls })],
+                      },
+                    ]
+              }
+              focusedPath={focused}
+              onFocus={setFocusedPath}
             />
           ) : group?.brackets ? (
             // A schedule shows as its brackets, one year at a time: a
@@ -850,17 +950,9 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
               focusedPath={focused}
               onFocus={setFocusedPath}
               previewYears={previewYears}
-              // One value: its start is the grid's first row, so no year heads the column.
               lead={
-                mode === 'one' || mode === 'indexed'
-                  ? { label: 'Applies from', content: startControls }
-                  : undefined
+                mode === 'indexed' ? { label: 'Applies from', content: startControls } : undefined
               }
-              showYearHeadings={mode !== 'one'}
-              // A lone value reads on one line: when, current law, the new value.
-              inline={mode === 'one'}
-              // A list's change runs from its year on (see listsFromYear).
-              listDates={(at) => ({ from: `${at}-01-01`, to: FOREVER })}
             />
           )}
           {/* A schedule offers more years beside its year control, above. */}
