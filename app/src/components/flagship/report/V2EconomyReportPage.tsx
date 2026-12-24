@@ -171,6 +171,7 @@ export default function V2EconomyReportPage({
   // the owner isn't shown another reader's notice first). Only its owner
   // archives it, and nothing brings it back.
   const archive = useArchiveReport();
+  const [archiveQuestionOpen, setArchiveQuestionOpen] = useState(false);
   const archived = ownRecord
     ? !!ownRecord.archived
     : !recordQuery.isLoading && !!shared?.record.archived;
@@ -702,8 +703,17 @@ export default function V2EconomyReportPage({
     />
   );
   // "Archive" beside it, and the notice that the report is archived, in
-  // every state of the page too.
-  const archiveButton = <ArchiveReportButton ownRecord={ownRecord} archive={archive} />;
+  // every state of the page too. Each state draws the button in another
+  // place, so the page keeps whether its question is open: a question
+  // opened while the report calculates stays open when the results arrive.
+  const archiveButton = (
+    <ArchiveReportButton
+      ownRecord={ownRecord}
+      archive={archive}
+      questionOpen={archiveQuestionOpen}
+      onQuestionOpenChange={setArchiveQuestionOpen}
+    />
+  );
   const archivedNotice = (
     <ArchivedReportNotice archived={archived} ownRecord={ownRecord} archive={archive} />
   );

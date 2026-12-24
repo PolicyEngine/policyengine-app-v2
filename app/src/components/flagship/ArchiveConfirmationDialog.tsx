@@ -27,6 +27,8 @@ export default function ArchiveConfirmationDialog({
   compact = false,
   actionRow = false,
   triggerLabel = 'Archive',
+  open,
+  onOpenChange,
 }: {
   /** The kind of item, as the question names it. */
   ingredient: ArchivedIngredient;
@@ -38,10 +40,17 @@ export default function ArchiveConfirmationDialog({
   actionRow?: boolean;
   /** The button's own words: "Archive" unless it names what it archives. */
   triggerLabel?: string;
+  /**
+   * Whether the question is open, for a page that draws the button in
+   * another place when its layout changes, so the question stays open
+   * across the move. Left out, the question keeps its own state.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const small = compact || actionRow;
   return (
-    <AlertDialog.Root>
+    <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Trigger asChild>
         <Button
           size={small ? 'sm' : 'default'}

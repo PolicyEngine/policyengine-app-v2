@@ -18,10 +18,18 @@ const noticeText = {
 export function ArchiveReportButton({
   ownRecord,
   archive,
+  questionOpen,
+  onQuestionOpenChange,
 }: {
   /** The reader's own saved report the page shows; none for a reader who isn't its owner. */
   ownRecord: FlagshipReportRecord | null;
   archive: ArchiveReport;
+  /**
+   * Whether its question is open, kept by a page that draws the button in
+   * another place when its layout changes (ArchiveConfirmationDialog's `open`).
+   */
+  questionOpen?: boolean;
+  onQuestionOpenChange?: (open: boolean) => void;
 }) {
   if (!ownRecord || ownRecord.archived) {
     return null;
@@ -32,6 +40,8 @@ export function ArchiveReportButton({
       actionRow
       onConfirm={() => archive.archiveReport(ownRecord)}
       disabled={archive.pendingRecordIds.includes(ownRecord.id)}
+      open={questionOpen}
+      onOpenChange={onQuestionOpenChange}
     />
   );
 }
