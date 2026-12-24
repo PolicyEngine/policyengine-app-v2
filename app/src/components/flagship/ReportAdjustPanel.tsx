@@ -3,11 +3,13 @@ import {
   IconChartBar,
   IconChevronDown,
   IconChevronRight,
+  IconDeviceFloppy,
   IconPencil,
   IconPlus,
 } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import {
   Button,
   Input,
@@ -24,6 +26,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReformStore } from '@/hooks/useFlagshipStores';
+import { useRenameReport } from '@/hooks/useRenameReport';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
@@ -109,9 +112,17 @@ interface ReportAdjustPanelProps {
   baselineStatus?: ReportBaselineStatus;
   /**
    * The report's policies set parameters the model no longer has: it can be
-   * neither recomputed nor taken to Build.
+   * neither recomputed nor taken to Build. Its name can still be saved.
    */
   runsBlocked?: boolean;
+  /**
+   * The reader's own record of the report: their user-report association,
+   * or this browser's record. With it, a new name alone is saved to it
+   * ("Save"), and nothing runs. Without it (someone else's link, a team
+   * report, a tracked bill, the older report page), a new name is saved
+   * with a recompute, as a report of the reader's own.
+   */
+  ownRecord?: FlagshipReportRecord | null;
 }
 
 /** No baseline changes: current law. */
@@ -119,14 +130,21 @@ const NO_PROVISIONS: RunReportProvision[] = [];
 
 /**
  * The report's companion panel: every provision stays editable (or
- * removable) beside the results. Recompute first reconciles with the
- * reforms this browser saved — an exact match is reused, anything new
- * is saved as its own reform — then runs the pipeline and lands on the
- * new report, linked to that reform. Collapses to a slim edge tab.
+ * removable) beside the results. Its one button says what it will do.
+ * "Save and recompute", once anything that runs has changed, first
+ * reconciles with the reforms this browser saved — an exact match is
+ * reused, anything new is saved as its own reform — then runs the
+ * pipeline and lands on the new report, linked to that reform. "Save",
+ * while only names have changed, saves them and runs nothing: the
+ * report's name to the reader's own record of it, and the model
+ * assumptions' name to a saved dynamic (Anthony's finding 74,
+ * 2026-12-24). Collapses to a slim edge tab.
  *
  * It starts over from the reform whenever the reform changes: a shared
- * link's provisions can arrive after the results, and the values and
- * name it edits must be theirs, not those of the empty reform before.
+ * link's provisions can arrive after the results, and the values it
+ * edits must be theirs, not those of the empty reform before. A new
+ * report name only starts its name field over, so the panel stays open
+ * after a Save renames the report.
  */
 /** "2026 only", or "2026–2035 · 10 years". */
 function yearsText(start: number, size: number): string {
@@ -153,7 +171,6 @@ export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
     ),
   ];
   const reform = JSON.stringify([
-    props.title,
     [...policy, ...dynamics].map((provision) => [
       provision.path,
       provision.value,
@@ -186,9 +203,11 @@ function AdjustPanel({
   runsBlocked = false,
   dynamicsUnknown = false,
   budgetWindow,
+  ownRecord = null,
 }: ReportAdjustPanelProps & { reportDynamics: DraftProvision[] }) {
   const runReport = useRunFlagshipReport();
   const saveDynamics = useSaveDynamics();
+  const renameReport = useRenameReport();
   const { catalog: modelAssumptions } = useV3ModelAssumptions();
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
@@ -205,12 +224,16 @@ function AdjustPanel({
   const savedDynamic: DraftSavedDynamic | undefined = assumptionsName.trim()
     ? { label: assumptionsName }
     : undefined;
-  const dynamicsChanged =
-    dynamicRows.removed.size > 0 ||
-    reportDynamics.some(dynamicRows.valueChanged) ||
-    savedDynamic !== undefined;
+  // The name Save last saved them under: the field keeps it, and only
+  // another name is a change to save.
+  const [savedAssumptionsName, setSavedAssumptionsName] = useState('');
+  const assumptionsRenamed =
+    assumptionsName.trim() !== '' && assumptionsName.trim() !== savedAssumptionsName;
+  const dynamicValuesChanged =
+    dynamicRows.removed.size > 0 || reportDynamics.some(dynamicRows.valueChanged);
   const [reconcileError, setReconcileError] = useState<string | null>(null);
   const [isReconciling, setIsReconciling] = useState(false);
+  const [isSavingNames, setIsSavingNames] = useState(false);
   // Who the recompute runs on: the report's population to start, any other on choice.
   // The whole country is the API's region for it, not a part of it.
   const reportRegion = region && region !== countryId ? region : undefined;
@@ -224,8 +247,14 @@ function AdjustPanel({
     }
   }, [reportRegion, populationChosen]);
   // What the recomputed reform and its report are called: this report's
-  // name to start; left as is, the new one is "… (adjusted)".
+  // name to start; left as is, the new one is "… (adjusted)". A new name
+  // for the report (a Save renamed it) starts the field over from it.
   const [name, setName] = useState(title);
+  const [nameStartedFrom, setNameStartedFrom] = useState(title);
+  if (nameStartedFrom !== title) {
+    setNameStartedFrom(title);
+    setName(title);
+  }
   const renamed = name.trim() !== '' && name.trim() !== title.trim();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   // The year a recompute simulates: a budget window's first year, whichever of
@@ -267,14 +296,20 @@ function AdjustPanel({
     parameterMetadata,
     catalogMissingNames ?? []
   );
-  const isDirty =
-    dynamicsChanged ||
+  // Anything that runs differently: a recompute's change.
+  const calculationChanged =
+    dynamicValuesChanged ||
     removed.size > 0 ||
-    renamed ||
     population !== reportRegion ||
     windowYears !== reportWindow ||
     provisions.some(provisionRows.edited);
-  const busy = isReconciling || runReport.isRunning;
+  // The button recomputes once anything that runs has changed, or for a new
+  // name with no record of the reader's to save it to: then a report of
+  // their own holds it. Otherwise it saves the names alone.
+  const recomputes = calculationChanged || (renamed && !ownRecord);
+  const namesChanged = renamed || assumptionsRenamed;
+  const isRecomputing = isReconciling || runReport.isRunning;
+  const busy = isRecomputing || isSavingNames;
   // While its baseline policy loads, a report whose record names no
   // comparison has none to take to Build yet.
   const buildUnavailable =
@@ -415,6 +450,50 @@ function AdjustPanel({
     }
   };
 
+  // Only names changed: they are saved as they are, and nothing runs, so
+  // nothing that stops a recompute stops this. The model assumptions first,
+  // as a recompute saves them; nothing more is saved if that fails.
+  const saveNames = async () => {
+    setReconcileError(null);
+    setIsSavingNames(true);
+    try {
+      if (assumptionsRenamed) {
+        try {
+          await saveDynamics({
+            countryId,
+            year: runYear ?? Number(CURRENT_YEAR),
+            dynamics,
+            savedDynamic,
+          });
+        } catch {
+          setReconcileError('Could not save the model assumptions. Try again.');
+          return;
+        }
+        setSavedAssumptionsName(assumptionsName.trim());
+      }
+      if (renamed && ownRecord) {
+        try {
+          // The report's page shows the new name at once, which starts the field over.
+          await renameReport(ownRecord.id, name.trim());
+        } catch {
+          setReconcileError('Could not save the name. Try again.');
+        }
+      }
+    } finally {
+      setIsSavingNames(false);
+    }
+  };
+
+  const recomputeUnavailable =
+    loading ||
+    runsBlocked ||
+    baselineStatus !== 'ready' ||
+    dynamicsUnknown ||
+    missingFromModel.length > 0 ||
+    baselineMissingFromModel.length > 0 ||
+    busy ||
+    !changesLaw;
+
   return (
     <SidePanel
       title="Modify reform"
@@ -512,7 +591,7 @@ function AdjustPanel({
             borderBottom: `1px solid ${colors.border.light}`,
           }}
         >
-          {/* Secondary: Recompute, below, is the panel's main action. */}
+          {/* Secondary: Save, below, is the panel's main action. */}
           <Button
             type="button"
             variant="secondary"
@@ -577,28 +656,28 @@ function AdjustPanel({
             The baseline policy could not be loaded, so a recompute cannot compare with it.
           </Text>
         )}
-        {baselineStatus !== 'error' && isDirty && active.length > 0 && !changesLaw && (
+        {baselineStatus !== 'error' && recomputes && active.length > 0 && !changesLaw && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
             Nothing differs from current law. Change a value to recompute.
           </Text>
         )}
+        {/* One button, which says what it will do: save the names alone, or save and recompute. */}
         <Button
           className="tw:h-11"
-          onClick={recompute}
-          disabled={
-            loading ||
-            runsBlocked ||
-            baselineStatus !== 'ready' ||
-            dynamicsUnknown ||
-            missingFromModel.length > 0 ||
-            baselineMissingFromModel.length > 0 ||
-            !isDirty ||
-            busy ||
-            !changesLaw
-          }
+          onClick={recomputes ? recompute : saveNames}
+          disabled={recomputes ? recomputeUnavailable : loading || busy || !namesChanged}
         >
-          <IconChartBar size={16} />
-          {busy ? 'Recomputing…' : 'Recompute'}
+          {recomputes ? (
+            <>
+              <IconChartBar size={16} />
+              {isRecomputing ? 'Recomputing…' : 'Save and recompute'}
+            </>
+          ) : (
+            <>
+              <IconDeviceFloppy size={16} />
+              {isSavingNames ? 'Saving…' : 'Save'}
+            </>
+          )}
         </Button>
         <Button
           variant="outline"

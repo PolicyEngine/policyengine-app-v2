@@ -955,6 +955,8 @@ export default function V2EconomyReportPage({
             <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
               <ReportView
                 title={title}
+                // A new name alone renames the reader's own record of the report.
+                ownRecord={ownRecord}
                 coverActions={
                   <Group gap="sm" wrap="wrap">
                     {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}
