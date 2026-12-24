@@ -438,8 +438,11 @@ function columnKey(values: Map<string, ValueInterval[]>): string {
   );
 }
 
-/** The columns to show: those holding the same values share one, under each heading. */
-function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
+/**
+ * The columns to show: those holding the same values share one, under each
+ * heading, unless `join` is false, when each keeps its own.
+ */
+function joinEqualColumns(columns: PolicyValuesColumn[], join = true): ShownColumn[] {
   const shown: Array<{
     headings: string[];
     key: string;
@@ -454,7 +457,7 @@ function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
       ])
     );
     const key = columnKey(values);
-    const same = shown.find((candidate) => candidate.key === key);
+    const same = join ? shown.find((candidate) => candidate.key === key) : undefined;
     if (same) {
       same.headings.push(column.heading);
       // A column a policy shares with what it is compared with is that policy's.
@@ -565,7 +568,8 @@ const GRID_COLUMN = 'tw:hidden tw:sm:table-column tw:@max-[48rem]/article:hidden
  * width, and a table with fewer value columns than the widest leaves blank
  * columns after its first. The first value column (current law, or a
  * dynamic's default) and the last (the reform) are then aligned in every
- * table. Each table records its count while it is drawn, even in its
+ * table. Columns with the same values keep their own headings and columns,
+ * not one joined heading ("Baseline / Reform"). Each table records its count while it is drawn, even in its
  * loading or empty state. A heading must fit the grid's column width, as
  * the page's do: "Baseline / Reform" takes about 103 of its 144 pixels.
  */
@@ -646,7 +650,16 @@ export default function PolicyValuesTable({
   // The variables that name a list's entries are this country's: another's lists keep their codes.
   const inPageCountry = countryId === pageCountryId;
 
-  const shownColumns = joinEqualColumns(columns);
+  const dated = year === undefined;
+  // In a column grid (`PolicyValuesGrid`), a table with a year gives its
+  // value columns the grid's width, and leaves blank columns after its first
+  // when another table in the grid shows more. It records its count before
+  // the browser draws, so no table is drawn once without its blank columns.
+  // Its columns keep their own headings, so a heading sits in the same place
+  // in every table of the grid.
+  const grid = useContext(ColumnGridContext);
+  const inGrid = grid !== null && !dated;
+  const shownColumns = joinEqualColumns(columns, !inGrid);
   const recordedByPath = new Map(
     (recorded ?? []).map((provision) => [
       provision.path,
@@ -657,14 +670,7 @@ export default function PolicyValuesTable({
       },
     ])
   );
-  const dated = year === undefined;
 
-  // In a column grid (`PolicyValuesGrid`), a table with a year gives its
-  // value columns the grid's width, and leaves blank columns after its first
-  // when another table in the grid shows more. It records its count before
-  // the browser draws, so no table is drawn once without its blank columns.
-  const grid = useContext(ColumnGridContext);
-  const inGrid = grid !== null && !dated;
   const gridTableId = useId();
   const ownValueColumns = 1 + shownColumns.length;
   const registerInGrid = inGrid ? grid.register : undefined;

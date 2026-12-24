@@ -20,6 +20,7 @@ export default function ReportDynamics({
   baselineDynamicId,
   reformDynamicId,
   card: Card,
+  customBaseline,
 }: {
   countryId: string;
   /** The report's year: each value is the one in force in it. */
@@ -29,7 +30,11 @@ export default function ReportDynamics({
   reformDynamicId?: string | null;
   /** The card to draw the section in, with its title; without one, the table draws its own. */
   card?: ComponentType<{ title: string; children: ReactNode }>;
-  /** Not read yet: a stub for its tests. */
+  /**
+   * Whether the report's baseline has a policy or a dynamic of its own. When
+   * given, the table shows a "Baseline" column exactly when it has, as the
+   * report's "Policy" table does; without it, always.
+   */
   customBaseline?: boolean;
 }) {
   const modelAssumptions = useV3ModelAssumptions();
@@ -42,8 +47,9 @@ export default function ReportDynamics({
   const failed = sides.filter((side) => side.status === 'error');
   const loading = sides.some((side) => side.status === 'loading');
   const retry = () => Promise.all(failed.map((side) => side.retry()));
+  const baselineColumn = customBaseline !== false || Boolean(baselineDynamicId);
   const columns = [
-    provisionsColumn(baseline.dynamics, 'Baseline'),
+    ...(baselineColumn ? [provisionsColumn(baseline.dynamics, 'Baseline')] : []),
     ...(reformDynamicId === undefined ? [] : [provisionsColumn(reform.dynamics, 'Reform')]),
   ];
   if (!Card) {

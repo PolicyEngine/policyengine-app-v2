@@ -578,6 +578,8 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     const { run, household } = opened;
     const { year, runsReform, summary, breakdowns } = details;
     const { baseline_simulation: baseline, reform_simulation: reform } = report.data;
+    // A baseline with a policy or a dynamic of its own: both tables then show a Baseline column.
+    const customBaseline = Boolean(baseline?.policy_id) || Boolean(baseline?.dynamic_id);
     body = (
       <V3VariablesGate label="Loading the household report">
         {completion.data && completion.data.lacking.length > 0 && (
@@ -609,6 +611,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
               year={year}
               baselinePolicyId={baseline?.policy_id ?? null}
               reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
+              customBaseline={customBaseline}
             />
           </HouseholdReportSection>
           {/* A card drawn by the same component as Policy's; nothing for a report with no dynamic. */}
@@ -618,6 +621,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
             baselineDynamicId={baseline?.dynamic_id ?? null}
             reformDynamicId={reform ? (reform.dynamic_id ?? null) : undefined}
             card={HouseholdReportSection}
+            customBaseline={customBaseline}
           />
         </PolicyValuesGrid>
       </V3VariablesGate>
