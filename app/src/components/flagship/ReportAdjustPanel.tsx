@@ -140,7 +140,7 @@ const DYNAMICS_SAVE_FAILED = 'Could not save the model assumptions. Try again.';
 
 /** What the panel says when a name is typed for dynamics that all hold their defaults. */
 const NOTHING_TO_SAVE_UNDER_NAME =
-  'These are all the default assumptions, so there is nothing to save under this name.';
+  'These are all the default values, so there is nothing to save under this name.';
 
 /** "2026 only", or "2026–2035 · 10 years". */
 function yearsText(start: number, size: number): string {
