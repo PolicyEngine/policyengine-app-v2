@@ -1,7 +1,12 @@
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { isEditableCurrentLaw, sameParameterValue } from '@/libs/draftReform';
-import { BracketLayout, ParameterGroupMember } from '@/libs/flagship/parameterGroups';
+import {
+  bracketColumnHeading,
+  BracketLayout,
+  bracketRowName,
+  ParameterGroupMember,
+} from '@/libs/flagship/parameterGroups';
 import { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { formatCurrentLaw } from '@/utils/parameterValues';
 import { useDraftListWords } from './draftListEditor';
@@ -23,59 +28,10 @@ interface BracketTableProps {
   footer?: { label: string; content: React.ReactNode };
 }
 
-/** What a threshold counts, where the box alone can't say: $ and % show in it. */
-const THRESHOLD_UNITS: Record<string, string> = {
-  child: 'children',
-  person: 'people',
-  month: 'months',
-  hour: 'hours',
-};
-
-/**
- * A threshold's unit as the column says it. Thresholds in years are
- * nearly always ages; the few birth years say so in their path.
- */
-function thresholdUnit(unit: string | null | undefined, path: string | undefined): string | null {
-  if (unit === 'year') {
-    return path?.includes('birth_year') ? 'birth year' : 'age';
-  }
-  return THRESHOLD_UNITS[String(unit)] ?? null;
-}
-
 const sameValue = (a: any, b: any) =>
   typeof a === 'number' && typeof b === 'number'
     ? Math.abs(a - b) < 1e-9
     : sameParameterValue(a, b);
-
-/** A field's name, as the schedule's column heading says it: "Threshold (age)", "Amount", "Rate". */
-export function bracketColumnHeading(
-  field: string,
-  unit: string | null | undefined,
-  path?: string
-): string {
-  if (field === 'threshold') {
-    const counts = thresholdUnit(unit, path);
-    return counts ? `Threshold (${counts})` : 'Threshold';
-  }
-  if (field === 'rate' || (field === 'amount' && unit === '/1')) {
-    return 'Rate';
-  }
-  return field.charAt(0).toUpperCase() + field.slice(1).replace(/_/g, ' ');
-}
-
-/**
- * A bracket's name: its own, where the model gives one ("Basic rate"),
- * else its number. Given the schedule's name, a name that only repeats
- * it ("Child Tax Credit amount (tier 1 amount)") reads as the number too.
- * Not its range: whether a bracket starts at its threshold or just above
- * it depends on how each formula reads the schedule, which the parameter
- * doesn't say.
- */
-export function bracketRowName(row: BracketLayout['rows'][number], scheduleName?: string): string {
-  const ownName =
-    row.name && !(scheduleName && row.name.startsWith(scheduleName)) ? row.name : null;
-  return ownName ?? `Bracket ${row.index + 1}`;
-}
 
 /**
  * A schedule as its brackets: a row each, its threshold beside its

@@ -702,10 +702,13 @@ export default function ParameterValueRows({
   const checklists = everyRow.filter(hasChecklist);
   const columns: Columns = {
     layout,
-    effective: blocks.some(
-      ({ heading, rows }) => heading?.effective || rows.some((row) => row.effective !== undefined)
-    ),
-    buttons: blocks.some(hasButtons),
+    // A list of parameters keeps all its columns, whatever its rows say.
+    effective:
+      layout === 'page' ||
+      blocks.some(
+        ({ heading, rows }) => heading?.effective || rows.some((row) => row.effective !== undefined)
+      ),
+    buttons: layout === 'page' || blocks.some(hasButtons),
     lists: everyRow.some((row) => isNameList(row.baseline) && !hasChecklist(row)),
   };
   // A checklist's boxes carry their own headings; alone in a card, so does what sets its dates.
