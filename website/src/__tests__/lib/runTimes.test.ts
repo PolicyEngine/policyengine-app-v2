@@ -1,10 +1,12 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   RUN_TIME_ROW_IDS,
   RunTimesSummaryError,
+  loadCountryPackageVersions,
   loadRunTimesSummary,
   parseRunTimesSummary,
+  pinnedCountryPackageVersions,
   seriesForView,
   type FetchLike,
   type RunTimePeriod,
@@ -13,7 +15,11 @@ import {
 import {
   DATA_THROUGH,
   GENERATED_AT,
+  PACKAGE_VERSIONS,
+  PY_6_20_0_RELEASE,
+  PY_6_28_10_REQUIRES_DIST,
   SUMMARY_FILE_URL,
+  pypiReleaseUrl,
   runTimePeriods,
   runTimesSummary,
   summaryFile,
@@ -311,5 +317,146 @@ describe("loadRunTimesSummary", () => {
     await expect(
       loadRunTimesSummary(SUMMARY_FILE_URL, fetchImpl, REVALIDATE_SECONDS),
     ).rejects.toThrow(/404/);
+  });
+});
+
+describe("pinnedCountryPackageVersions", () => {
+  test("given 6.28.10's requirements then the us and uk extras' exact versions are read", () => {
+    expect(pinnedCountryPackageVersions(PY_6_28_10_REQUIRES_DIST)).toEqual({
+      us: "2.177.3",
+      uk: "3.12.3",
+    });
+  });
+
+  test.each([
+    ["a range", 'policyengine-us>=2.177.3; extra == "us"'],
+    [
+      "an exact version and a range",
+      'policyengine-us==2.177.3,<3; extra == "us"',
+    ],
+    ["any 2.x version", 'policyengine-us==2.*; extra == "us"'],
+  ])(
+    "given the us extra pins %s then only the uk version is known",
+    (_, usRequirement) => {
+      expect(
+        pinnedCountryPackageVersions([
+          usRequirement,
+          'policyengine-uk==3.12.3; extra == "uk"',
+        ]),
+      ).toEqual({ us: null, uk: "3.12.3" });
+    },
+  );
+
+  test("given pins only outside the us and uk extras then neither version is known", () => {
+    expect(
+      pinnedCountryPackageVersions([
+        "policyengine-us==2.177.3",
+        'policyengine-uk==3.12.3; extra == "models"',
+      ]),
+    ).toEqual({ us: null, uk: null });
+  });
+
+  test("given a release that lists no requirements then neither version is known", () => {
+    // PyPI answers null for a release without requirements.
+    expect(pinnedCountryPackageVersions(null)).toEqual({ us: null, uk: null });
+  });
+});
+
+describe("loadCountryPackageVersions", () => {
+  // PyPI answers for .py 6.20.0 alone.
+  function pypiFetch() {
+    return vi.fn<FetchLike>(async (url) =>
+      url === pypiReleaseUrl("6.20.0")
+        ? jsonResponse(PY_6_20_0_RELEASE)
+        : jsonResponse({ message: "Not Found" }, 404),
+    );
+  }
+
+  function quietErrors() {
+    return vi.spyOn(console, "error").mockImplementation(() => undefined);
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("given the summary then PyPI is asked once per .py version and each answer is kept for a day", async () => {
+    // Given
+    quietErrors();
+    const fetchImpl = pypiFetch();
+
+    // When
+    await loadCountryPackageVersions(runTimesSummary(), fetchImpl);
+
+    // Then
+    expect(fetchImpl.mock.calls.map(([url]) => url).sort()).toEqual([
+      pypiReleaseUrl("6.19.0"),
+      pypiReleaseUrl("6.20.0"),
+    ]);
+    for (const [, init] of fetchImpl.mock.calls) {
+      expect(init?.next).toEqual({ revalidate: 86400 });
+    }
+  });
+
+  test("given PyPI has no answer for a .py version then its entry is empty, the others are read and the failure is logged", async () => {
+    // Given
+    const logged = quietErrors();
+
+    // When
+    const packageVersions = await loadCountryPackageVersions(
+      runTimesSummary(),
+      pypiFetch(),
+    );
+
+    // Then
+    expect(packageVersions).toEqual(PACKAGE_VERSIONS);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(String(logged.mock.calls[0])).toMatch(/6\.19\.0.*404/);
+  });
+
+  test("given an answer that is not a release's metadata then its entry is empty", async () => {
+    // Given
+    quietErrors();
+    const fetchImpl = vi.fn<FetchLike>(async () => jsonResponse("maintenance"));
+
+    // When
+    const packageVersions = await loadCountryPackageVersions(
+      runTimesSummary(),
+      fetchImpl,
+    );
+
+    // Then
+    expect(packageVersions).toEqual({
+      "6.19.0": { us: null, uk: null },
+      "6.20.0": { us: null, uk: null },
+    });
+  });
+
+  test("given PyPI never answers then every entry is empty once the time limit passes", async () => {
+    // Given
+    quietErrors();
+    const timeLimit = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(timeLimit.signal);
+    const fetchImpl = vi.fn<FetchLike>(
+      (_, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () =>
+            reject(init.signal?.reason),
+          );
+        }),
+    );
+
+    // When
+    const loading = loadCountryPackageVersions(runTimesSummary(), fetchImpl);
+    timeLimit.abort(new DOMException("Timed out", "TimeoutError"));
+
+    // Then
+    expect(timeout).toHaveBeenCalledWith(5000);
+    expect(await loading).toEqual({
+      "6.19.0": { us: null, uk: null },
+      "6.20.0": { us: null, uk: null },
+    });
   });
 });

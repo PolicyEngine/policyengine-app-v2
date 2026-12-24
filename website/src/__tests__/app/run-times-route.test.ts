@@ -5,7 +5,10 @@ import * as runTimesRoute from "@/app/api/run-times/route";
 import { RUN_TIMES_SUMMARY_URL_ENV } from "@/lib/runTimes";
 
 import {
+  PACKAGE_VERSIONS,
+  PY_6_20_0_RELEASE,
   SUMMARY_FILE_URL,
+  pypiReleaseUrl,
   runTimesSummary,
   summaryFile,
 } from "../helpers/runTimesSummaryFixtures";
@@ -17,6 +20,16 @@ function jsonResponse(body: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+// The summary file answers, and PyPI answers as `answerFromPypi` does.
+function stubSummaryAndPypi(answerFromPypi: (url: string) => Response) {
+  vi.stubEnv(RUN_TIMES_SUMMARY_URL_ENV, SUMMARY_FILE_URL);
+  fetchMock.mockImplementation(async (input) =>
+    String(input) === SUMMARY_FILE_URL
+      ? jsonResponse(summaryFile())
+      : answerFromPypi(String(input)),
+  );
 }
 
 describe("GET /api/run-times", () => {
@@ -50,17 +63,52 @@ describe("GET /api/run-times", () => {
 
   test("given the summary address then it returns the summary read from it", async () => {
     // Given
-    vi.stubEnv(RUN_TIMES_SUMMARY_URL_ENV, SUMMARY_FILE_URL);
-    fetchMock.mockResolvedValue(jsonResponse(summaryFile()));
+    stubSummaryAndPypi(() => jsonResponse({ message: "Not Found" }, 404));
 
     // When
     const response = await runTimesRoute.GET();
 
     // Then
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(runTimesSummary());
+    expect(await response.json()).toMatchObject(runTimesSummary());
     expect(fetchMock).toHaveBeenCalledWith(SUMMARY_FILE_URL, {
       next: { revalidate: 3600 },
+    });
+  });
+
+  test("given PyPI's release metadata then the answer holds each .py version's package versions", async () => {
+    // Given
+    stubSummaryAndPypi((url) =>
+      url === pypiReleaseUrl("6.20.0")
+        ? jsonResponse(PY_6_20_0_RELEASE)
+        : jsonResponse({ message: "Not Found" }, 404),
+    );
+
+    // When
+    const response = await runTimesRoute.GET();
+
+    // Then
+    expect(await response.json()).toEqual({
+      ...runTimesSummary(),
+      package_versions: PACKAGE_VERSIONS,
+    });
+  });
+
+  test("given PyPI fails then it still answers 200 with the summary and no package version", async () => {
+    // Given
+    stubSummaryAndPypi(() => jsonResponse({ message: "Server error" }, 500));
+
+    // When
+    const response = await runTimesRoute.GET();
+
+    // Then
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      ...runTimesSummary(),
+      package_versions: {
+        "6.19.0": { us: null, uk: null },
+        "6.20.0": { us: null, uk: null },
+      },
     });
   });
 
