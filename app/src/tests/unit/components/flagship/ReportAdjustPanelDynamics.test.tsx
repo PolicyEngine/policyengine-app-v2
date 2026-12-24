@@ -86,7 +86,14 @@ const CTC_PROVISION: RunReportProvision = {
 async function renderPanel(
   provisions: RunReportProvision[],
   dynamics?: RunReportProvision[],
-  { dynamicsUnknown }: { dynamicsUnknown?: boolean } = {}
+  {
+    dynamicsUnknown,
+    ownRecordUnknown,
+  }: {
+    dynamicsUnknown?: boolean;
+    /** The read of the reader's own record of the report hasn't answered, or failed. */
+    ownRecordUnknown?: boolean;
+  } = {}
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -97,6 +104,7 @@ async function renderPanel(
         provisions={provisions}
         dynamics={dynamics}
         dynamicsUnknown={dynamicsUnknown}
+        ownRecordUnknown={ownRecordUnknown}
         year="2026"
       />
     </QueryClientProvider>
@@ -488,6 +496,24 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(mockFindMineDynamics).not.toHaveBeenCalled();
     expect(mockCreateDynamic).not.toHaveBeenCalled();
+  });
+
+  test("given the read of the reader's own record not answered and both names typed then Save waits for it and saves nothing", async () => {
+    // Given
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET], {
+      ownRecordUnknown: true,
+    });
+    const reformName = screen.getByRole('textbox', { name: 'Reform name' });
+    await user.clear(reformName);
+    await user.type(reformName, 'Bigger CTC');
+
+    // When
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // Then: the report's name would be left unsaved, so neither is saved yet
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockRun).not.toHaveBeenCalled();
   });
 
   test("given an assumption's value changed and a name typed then Save and recompute saves them under the name and runs with them", async () => {

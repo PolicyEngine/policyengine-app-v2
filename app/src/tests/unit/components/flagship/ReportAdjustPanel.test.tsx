@@ -64,9 +64,32 @@ const mockRun = vi.fn();
 const mockFindMine = vi.fn();
 const mockCreate = vi.fn();
 
-vi.mock('@/hooks/useRunFlagshipReport', () => ({
-  useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
-}));
+/**
+ * The run hook's state, as a test sets it: the error its last run left,
+ * and whether a run keeps it running, as the real hook does after a run
+ * it navigated for, expecting the page to go.
+ */
+const mockRunHook = vi.hoisted(() => ({ error: null as string | null, keepsRunning: false }));
+
+vi.mock('@/hooks/useRunFlagshipReport', async () => {
+  const { useState } = await import('react');
+  return {
+    // Its own state for each panel that uses it, as the real hook's.
+    useRunFlagshipReport: () => {
+      const [isRunning, setIsRunning] = useState(false);
+      return {
+        run: (...args: unknown[]) => {
+          if (mockRunHook.keepsRunning) {
+            setIsRunning(true);
+          }
+          return mockRun(...args);
+        },
+        isRunning,
+        error: mockRunHook.error,
+      };
+    },
+  };
+});
 
 vi.mock('@/api/reformStore', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/reformStore')>();
@@ -418,6 +441,11 @@ describe('ReportAdjustPanel', () => {
       await user.type(input, value);
     }
 
+    afterEach(() => {
+      mockRunHook.error = null;
+      mockRunHook.keepsRunning = false;
+    });
+
     beforeEach(() => {
       mockReportStore.update.mockReset();
       mockReportStore.update.mockImplementation(async (id: string, updates: { title: string }) => ({
@@ -524,6 +552,44 @@ describe('ReportAdjustPanel', () => {
       // Then: neither a rename nor a recompute under the new name
       expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
       expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
+    });
+
+    test('given a run error from an earlier press then a name-only Save that succeeds no longer shows it', async () => {
+      // Given: the last Save and recompute could not start its report
+      mockRunHook.error = 'Could not start the report. Try again.';
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+      expect(screen.getByText('Could not start the report. Try again.')).toBeInTheDocument();
+      await renameReport(user);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Then
+      await waitFor(() => expect(mockReportStore.update).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(screen.queryByText('Could not start the report. Try again.')).not.toBeInTheDocument()
+      );
+    });
+
+    test('given a recompute that lands on the report already open then the panel starts over, not left busy', async () => {
+      // Given: the run answers the link already open, so nothing navigates
+      // and the run hook stays running, as it does after a run it navigated for
+      mockRunHook.keepsRunning = true;
+      mockRun.mockResolvedValue(OWN_REPORT_RECORD.reportId);
+      mockCreate.mockResolvedValue({ id: 'rf-new', label: RENAMED_REPORT_TITLE });
+      const user = userEvent.setup();
+      await renderPanel();
+      await renameReport(user);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
+
+      // Then: folded to its edge tab, as a new report's panel starts
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      await user.click(await screen.findByRole('button', { name: /open modify reform/i }));
+      expect(screen.getByRole('button', { name: /edit in build/i })).toBeEnabled();
+      expect(screen.getByRole('textbox', { name: 'Reform name' })).toHaveValue(OWN_REPORT_TITLE);
     });
 
     test('given a name-only Save that fails then the panel says Could not save the name and nothing runs', async () => {

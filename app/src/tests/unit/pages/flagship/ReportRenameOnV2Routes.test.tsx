@@ -278,6 +278,14 @@ describe('FlagshipReportPage on the v2 routes, a name-only Save (finding 74)', (
     const user = userEvent.setup();
     const { navigation } = renderPage(ASSOCIATION_IDS.REPORT, { auth: signedInAuthValue() });
     await screen.findByRole('heading', { level: 1, name: SAVED_REPORT_NAME });
+    // After the read's one retry, the page says it could not check.
+    expect(
+      await screen.findByText(
+        'Could not check whether this saved report is yours',
+        {},
+        { timeout: 5000 }
+      )
+    ).toBeInTheDocument();
     const sentBefore = fetchStub.mock.calls.length;
 
     // When
