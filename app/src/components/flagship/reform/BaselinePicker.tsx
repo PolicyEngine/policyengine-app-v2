@@ -71,22 +71,19 @@ export function useDraftBaseline(draft: DraftReform) {
   const modelAssumptions = useV3ModelAssumptions();
   const { catalog } = modelAssumptions;
   // A reform that sets nothing runs as current law, so it is not offered.
-  const offerable = useMemo(
+  const options = useMemo(
     () =>
       (saved ?? [])
         .map((reform) => reformPolicyOnly(reform, (path) => isDynamicParameter(catalog, path)))
         .filter(
           (reform) =>
-            !!reform.id && reform.id !== draft.editingReformId && reform.parameters.length > 0
+            !!reform.id &&
+            reform.id !== draft.editingReformId &&
+            reform.parameters.length > 0 &&
+            (!reform.archived || reform.id === draft.baselineReformId)
         ),
-    [saved, catalog, draft.editingReformId]
+    [saved, catalog, draft.editingReformId, draft.baselineReformId]
   );
-  const options = useMemo(
-    () => offerable.filter((reform) => !reform.archived || reform.id === draft.baselineReformId),
-    [offerable, draft.baselineReformId]
-  );
-  // A saved reform it would offer is left out only for being archived.
-  const archivedLeftOut = options.length < offerable.length;
   // A comparison no longer saved reads, and runs, as current law.
   const reform = draft.baselineReformId
     ? options.find((option) => option.id === draft.baselineReformId)
@@ -113,8 +110,6 @@ export function useDraftBaseline(draft: DraftReform) {
   );
   return {
     options,
-    /** A saved reform is not offered because it is archived. */
-    archivedLeftOut,
     reform,
     forRun,
     /**
@@ -163,8 +158,6 @@ interface BaselinePickerProps {
   onChange: (reformId: string | undefined) => void;
   /** The saved reforms on offer. */
   reforms: Reform[];
-  /** A saved reform is not on offer because it is archived. */
-  archivedLeftOut?: boolean;
 }
 
 /**
@@ -172,12 +165,7 @@ interface BaselinePickerProps {
  * reforms saved in Your reforms. It sits beside the year and population
  * pickers and reads the same way: "Compared with Current law".
  */
-export default function BaselinePicker({
-  value,
-  onChange,
-  reforms,
-  archivedLeftOut = false,
-}: BaselinePickerProps) {
+export default function BaselinePicker({ value, onChange, reforms }: BaselinePickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const selected = value ? reforms.find((reform) => reform.id === value) : undefined;
@@ -286,9 +274,7 @@ export default function BaselinePicker({
             <CommandGroup heading="Your reforms">
               {reforms.length === 0 ? (
                 <CommandItem value="no-saved-reforms" disabled>
-                  <span style={{ color: colors.text.tertiary }}>
-                    {archivedLeftOut ? 'Archived reforms are not listed' : 'No saved reforms yet'}
-                  </span>
+                  <span style={{ color: colors.text.tertiary }}>No saved reforms yet</span>
                 </CommandItem>
               ) : (
                 reforms.map((reform) => {

@@ -328,9 +328,7 @@ function SavedAssumptionsPicker({ choice }: { choice: SavedAssumptionsChoice }) 
           )}
           {listed && listed.length === 0 && (
             <span style={SMALL_TEXT}>
-              {list.data && list.data.length > 0
-                ? 'All your saved dynamics are archived. Bring one back under Archived in Your library.'
-                : 'No saved assumptions yet. Save saves the ones set here under their name.'}
+              No saved assumptions yet. Save saves the ones set here under their name.
             </span>
           )}
           {listed && listed.length > 0 && (

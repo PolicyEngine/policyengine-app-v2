@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { IconArchive, IconArrowBackUp, IconPencil } from '@tabler/icons-react';
+import { IconArchive, IconPencil } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SavedDynamicStore } from '@/api/savedDynamicStore';
 import { ErrorState } from '@/components/flagship/states';
@@ -22,63 +22,45 @@ const secondaryText = {
 } as const;
 
 /**
- * This session's saved dynamics, archived ones included, as the library
- * lists them: read under the key Build's "Load saved" reads them under
- * (none while `enabled` is false), each parameter's label, the search the
- * lists share, and a way to read them again after a change.
+ * The library's saved dynamics: each one's name and the dynamic
+ * parameters it sets, with rename and archive. Build's model assumptions
+ * panel loads one ("Load saved"), not here. `query` is the page's search, which
+ * matches names and parameter labels.
+ *
+ * An archived one is listed nowhere. Drawn only once the list holds a saved
+ * dynamic that isn't archived: nothing while it loads or when there are
+ * none. A list that could not be read still shows, with its way to try again.
  */
-export function useSavedDynamicsList({ enabled = true }: { enabled?: boolean } = {}) {
+export default function SavedDynamicsSection({ query }: { query: string }) {
   const countryId = useCurrentCountry();
   const { scope } = useV3SavedWork();
   const store = useSavedDynamicStore();
   const { catalog } = useV3ModelAssumptions();
   const queryClient = useQueryClient();
 
-  const list = useQuery({
+  const {
+    data: savedDynamics,
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: savedDynamicQueryKeys.mine(scope, countryId),
     queryFn: () => store.findMine(countryId),
-    enabled,
   });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: savedDynamicQueryKeys.all });
 
   // A label waits for the dynamic-parameter category; until then, the path.
   const parameterLabel = (path: string) => catalog.parameters[path]?.label || path;
-  /** Whether the page's search (`query`) is in the saved dynamic's name or a parameter's label. */
-  const matches = (savedDynamic: SavedDynamic, query: string) => {
-    const searched = query.trim().toLowerCase();
-    return (
+  const searched = query.trim().toLowerCase();
+  const listed = (savedDynamics ?? []).filter((savedDynamic) => !savedDynamic.archived);
+  const visible = listed.filter(
+    (savedDynamic) =>
       !searched ||
       [
         savedDynamicName(savedDynamic),
         ...savedDynamic.parameters.map((parameter) => parameterLabel(parameter.name)),
       ].some((text) => text.toLowerCase().includes(searched))
-    );
-  };
-
-  return {
-    list,
-    store,
-    parameterLabel,
-    matches,
-    refresh: () => queryClient.invalidateQueries({ queryKey: savedDynamicQueryKeys.all }),
-  };
-}
-
-/**
- * The library's saved dynamics: each one's name and the dynamic
- * parameters it sets, with rename and archive. Build's model assumptions
- * panel loads one ("Load saved"), not here. `query` is the page's search, which
- * matches names and parameter labels. Archived ones are listed under
- * "Archived" instead (ArchivedSection).
- *
- * Drawn only once the list holds a saved dynamic that isn't archived:
- * nothing while it loads or when there are none. A list that could not be
- * read still shows, with its way to try again.
- */
-export default function SavedDynamicsSection({ query }: { query: string }) {
-  const { list, store, parameterLabel, matches, refresh } = useSavedDynamicsList();
-  const { data: savedDynamics, isPending, isError, refetch } = list;
-  const listed = (savedDynamics ?? []).filter((savedDynamic) => !savedDynamic.archived);
-  const visible = listed.filter((savedDynamic) => matches(savedDynamic, query));
+  );
 
   if (!isError && (isPending || listed.length === 0)) {
     return null;
@@ -131,11 +113,8 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
   );
 }
 
-/**
- * One saved dynamic: its name and parameters, renamed in place or archived
- * at once; an archived one (under "Archived") is only brought back.
- */
-export function SavedDynamicEntry({
+/** One saved dynamic: its name and parameters, renamed in place or archived. */
+function SavedDynamicEntry({
   savedDynamic,
   parameterLabels,
   store,
@@ -144,12 +123,11 @@ export function SavedDynamicEntry({
   savedDynamic: SavedDynamic;
   parameterLabels: string[];
   store: SavedDynamicStore;
-  /** Called once a rename, archive or bring back succeeded, to read the list again. */
+  /** Called once a rename or archive succeeded, to read the list again. */
   onChanged: () => unknown;
 }) {
   const name = savedDynamicName(savedDynamic);
   const savedDynamicId = savedDynamic.id!;
-  const archived = !!savedDynamic.archived;
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
 
@@ -160,9 +138,8 @@ export function SavedDynamicEntry({
       onChanged();
     },
   });
-  // Nothing asks first: "Bring back" undoes it.
   const archiveMutation = useMutation({
-    mutationFn: (archive: boolean) => store.update(savedDynamicId, { archived: archive }),
+    mutationFn: () => store.update(savedDynamicId, { archived: true }),
     onSuccess: () => onChanged(),
   });
 
@@ -233,18 +210,7 @@ export function SavedDynamicEntry({
         ) : (
           <Text style={{ fontWeight: typography.fontWeight.semibold, margin: 0 }}>{name}</Text>
         )}
-        {!renaming && archived && (
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={archiveMutation.isPending}
-            onClick={() => archiveMutation.mutate(false)}
-          >
-            <IconArrowBackUp size={14} aria-hidden />
-            Bring back
-          </Button>
-        )}
-        {!renaming && !archived && (
+        {!renaming && (
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
             <Button
               size="sm"
@@ -259,7 +225,7 @@ export function SavedDynamicEntry({
               size="sm"
               variant="ghost"
               disabled={archiveMutation.isPending}
-              onClick={() => archiveMutation.mutate(true)}
+              onClick={() => archiveMutation.mutate()}
             >
               <IconArchive size={14} aria-hidden />
               Archive
@@ -288,9 +254,7 @@ export function SavedDynamicEntry({
       )}
       {archiveMutation.isError && (
         <Text role="alert" style={{ ...secondaryText, color: colors.error }}>
-          {archiveMutation.variables
-            ? 'Could not archive the dynamic. Try again.'
-            : 'Could not bring the dynamic back. Try again.'}
+          Could not archive the dynamic. Try again.
         </Text>
       )}
     </li>

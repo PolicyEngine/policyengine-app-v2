@@ -626,7 +626,6 @@ export function DraftRunBar({
             value={baseline.reform?.id}
             onChange={setDraftBaseline}
             reforms={baseline.options}
-            archivedLeftOut={baseline.archivedLeftOut}
           />
           {/* On API v2 the run's model assumptions have their own panel, under the reform. */}
           {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
