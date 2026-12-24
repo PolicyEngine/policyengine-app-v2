@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/flagship/states';
 import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useParameterSearch } from '@/hooks/useParameterSearch';
+import { cn } from '@/lib/utils';
 import {
   createParameterSearchIndex,
   DEFAULT_SEARCH_FILTERS,
@@ -691,10 +692,14 @@ export default function ParameterSearchBox({
         {/* The whole height a tap on the label. On a phone its text wraps
             within its half of the row, as the run bar's buttons do, and the
             box keeps little padding on its right and around the icon, so
-            the words fit on one line from a 390px screen. */}
+            the words fit on one line from a 390px screen. With no list of
+            states beside it, as in the UK, it takes the whole row. */}
         {contributedFilter && (
           <div
-            className="tw:gap-xs tw:border-border-light tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs"
+            className={cn(
+              'tw:gap-xs tw:border-border-light tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs',
+              stateOptions.length === 0 && 'tw:max-sm:col-span-2'
+            )}
             style={{ ...controlShell, padding: undefined, gap: undefined, minWidth: 0 }}
           >
             <label
