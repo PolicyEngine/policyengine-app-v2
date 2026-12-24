@@ -763,6 +763,10 @@ describe('PolicyValuesTable', () => {
         'Reform',
       ]);
       expect(cellRows(onePolicy)).toEqual([['$632', '$2,000']]);
+      const [bodyRow] = onePolicy.querySelectorAll('tbody tr');
+      expect(bodyRow.children).toHaveLength(4);
+      expect(bodyRow.children[2]).toHaveAttribute('aria-hidden', 'true');
+      expect(bodyRow.children[2]).toBeEmptyDOMElement();
       expect(columnWidths(onePolicy)).toEqual(columnWidths(twoPolicies));
       const [nameWidth, ...valueWidths] = columnWidths(onePolicy);
       expect(nameWidth).toBe('');

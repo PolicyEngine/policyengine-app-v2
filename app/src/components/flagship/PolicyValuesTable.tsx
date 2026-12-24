@@ -3,8 +3,8 @@ import {
   Fragment,
   useCallback,
   useContext,
-  useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -543,26 +543,6 @@ function combinedSpan(spans: Span[]): Span | null {
   };
 }
 
-/**
- * A policy's values beside current law, read only, in the economy report's
- * form: each change's name with the parameter's description under it,
- * current law, a column for each policy, then when each value starts and
- * ends. A parameter has a row for each period between the dates its
- * values start and end in any column, read against current law in the
- * period's start year; with `year`, each column
- * shows its value in that year instead, with no dates. A column shows
- * current law where its policy sets nothing. On a narrow screen the values
- * and dates fold under the name.
- *
- * A list of names shows an option a row, by label: current law's list,
- * then what each policy takes out of it and puts in. On a narrow screen
- * each sits under its column's heading. A list kept past a date
- * on which current law's changes starts a new row there, and each row
- * reads current law on its first day.
- *
- * The Reforms page, the admin pages, the paused Ask page, and economy and
- * household reports all draw it.
- */
 /** The tables of one column grid: how many value columns the widest shows. */
 interface ColumnGrid {
   /** The most value columns a table in the grid shows, the first (current law's) included. */
@@ -584,7 +564,10 @@ const GRID_COLUMN = 'tw:hidden tw:sm:table-column tw:@max-[48rem]/article:hidden
  * each value column sits under the one above: every value column has one
  * width, and a table with fewer value columns than the widest leaves blank
  * columns after its first. The first value column (current law, or a
- * dynamic's default) and the last (the reform) then line up in every table.
+ * dynamic's default) and the last (the reform) are then aligned in every
+ * table. Each table records its count while it is drawn, even in its
+ * loading or empty state. A heading must fit the grid's column width, as
+ * the page's do: "Baseline / Reform" takes about 103 of its 144 pixels.
  */
 export function PolicyValuesGrid({ children }: { children: ReactNode }) {
   const [countsByTable, setCountsByTable] = useState<Record<string, number>>({});
@@ -604,6 +587,26 @@ export function PolicyValuesGrid({ children }: { children: ReactNode }) {
   return <ColumnGridContext.Provider value={grid}>{children}</ColumnGridContext.Provider>;
 }
 
+/**
+ * A policy's values beside current law, read only, in the economy report's
+ * form: each change's name with the parameter's description under it,
+ * current law, a column for each policy, then when each value starts and
+ * ends. A parameter has a row for each period between the dates its
+ * values start and end in any column, read against current law in the
+ * period's start year; with `year`, each column
+ * shows its value in that year instead, with no dates. A column shows
+ * current law where its policy sets nothing. On a narrow screen the values
+ * and dates fold under the name.
+ *
+ * A list of names shows an option a row, by label: current law's list,
+ * then what each policy takes out of it and puts in. On a narrow screen
+ * each sits under its column's heading. A list kept past a date
+ * on which current law's changes starts a new row there, and each row
+ * reads current law on its first day.
+ *
+ * The Reforms page, the admin pages, the paused Ask page, and economy and
+ * household reports all draw it.
+ */
 export default function PolicyValuesTable({
   columns,
   parameters,
@@ -658,13 +661,14 @@ export default function PolicyValuesTable({
 
   // In a column grid (`PolicyValuesGrid`), a table with a year gives its
   // value columns the grid's width, and leaves blank columns after its first
-  // when another table in the grid shows more.
+  // when another table in the grid shows more. It records its count before
+  // the browser draws, so no table is drawn once without its blank columns.
   const grid = useContext(ColumnGridContext);
   const inGrid = grid !== null && !dated;
   const gridTableId = useId();
   const ownValueColumns = 1 + shownColumns.length;
   const registerInGrid = inGrid ? grid.register : undefined;
-  useEffect(
+  useLayoutEffect(
     () => registerInGrid?.(gridTableId, ownValueColumns),
     [registerInGrid, gridTableId, ownValueColumns]
   );
