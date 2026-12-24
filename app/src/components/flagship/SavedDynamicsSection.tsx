@@ -73,11 +73,6 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
       <Title id="saved-dynamics-heading" order={2} style={{ margin: 0 }}>
         Dynamics
       </Title>
-      <Text style={secondaryText}>
-        Saved values for dynamic parameters, which set how the model simulates a policy. Choose one
-        under Model assumptions in Build.
-      </Text>
-
       {isError && (
         <ErrorState compact title="Could not load your dynamics" onRetry={() => refetch()} />
       )}

@@ -254,7 +254,7 @@ type HouseholdChoice = SavedHousehold | 'new';
 
 /** What Save saves for, fixed when the button is pressed. */
 interface SaveRequest {
-  /** The saved assumptions the draft came from. */
+  /** The saved assumptions the draft names. */
   startedWith: DraftReform['savedDynamic'];
   /** When the draft was started: which draft it is. */
   startedAt: DraftReform['startedAt'];
@@ -547,8 +547,8 @@ export function DraftRunBar({
 
   /**
    * The draft Save saved records the saved assumptions it just saved,
-   * unless others were chosen while it saved. A draft started since (its
-   * own `startedAt`) keeps its own.
+   * unless another tab named others while it saved. A draft started since
+   * (its own `startedAt`) keeps its own.
    */
   const recordSavedAssumptions = (saved: SavedDynamic, { startedWith, startedAt }: SaveRequest) => {
     const nowDraft = getDraftReform();
@@ -590,8 +590,8 @@ export function DraftRunBar({
   // as a new one (as a reform is). A saved reform leaves Build for the
   // reforms list; model assumptions saved alone stay, now saved.
   const saveMutation = useMutation({
-    // Given the draft's start and the saved assumptions it came from, so a
-    // draft started, or others chosen, while it saves keeps its own.
+    // Given the draft's start and the saved assumptions it names, so a draft
+    // started, or others named in another tab, while it saves keeps its own.
     mutationFn: async (request: SaveRequest) => {
       if (assumptionsToSave) {
         const dynamicSave = await saveDynamics({

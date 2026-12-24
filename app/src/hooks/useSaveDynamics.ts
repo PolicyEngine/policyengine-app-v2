@@ -53,16 +53,16 @@ export interface DynamicSaveRequest {
  * - With the saved dynamic the values came from (`savedDynamic.id`), that
  *   saved dynamic, changed if its values or name differ (or saved anew if
  *   it is no longer in this store). Build's Save does this for model
- *   assumptions loaded from saved ones.
+ *   assumptions the draft has saved before.
  * - Otherwise a saved dynamic with the same values, used as it is. With a
  *   name typed, only one saved under that name is used as it is; one
  *   saved unnamed takes the name, so the name is never dropped.
  * - Otherwise a new saved dynamic, under the name typed or none.
  *
  * With `asNew`, always a new saved dynamic: Build's Save for model
- * assumptions not loaded from saved ones, as for a reform. Values equal to
- * current law are left out, so with none that differ there is nothing to
- * save and it answers null: a run names no dynamic. Any failure is a
+ * assumptions the draft hasn't saved before, as for a reform. Values equal
+ * to current law are left out, so with none that differ there is nothing
+ * to save and it answers null: a run names no dynamic. Any failure is a
  * DynamicSaveError.
  */
 export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<DynamicSave | null> {
