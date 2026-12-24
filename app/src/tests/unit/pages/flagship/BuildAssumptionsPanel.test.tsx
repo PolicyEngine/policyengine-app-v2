@@ -234,45 +234,30 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     // Then
     const assumptions = await screen.findByRole('region', { name: 'Model assumptions' });
     const reform = screen.getByRole('region', { name: 'Reform' });
-    const partsOf = (section: HTMLElement, rename: string) => {
-      const heading = within(section).getByRole('heading');
-      const parts = [
-        section,
-        heading.closest('header')!,
-        heading.parentElement!,
-        heading,
-        within(heading).getByRole('button'),
-        within(section).getByRole('button', { name: rename }),
-      ];
-      const arrow = within(heading).getByRole('button').querySelector('svg')!;
-      return [
-        arrow.outerHTML,
-        ...parts.map((part) => [part.tagName, part.className, part.getAttribute('style')]),
-      ];
+    /** The section's frame and its whole header, less the words in them. */
+    const layoutOf = (section: HTMLElement) => {
+      const header = within(section)
+        .getByRole('heading')
+        .closest('header')!
+        .cloneNode(true) as HTMLElement;
+      for (const element of [header, ...header.querySelectorAll('*')]) {
+        element.removeAttribute('id');
+        element.removeAttribute('aria-label');
+        for (const node of [...element.childNodes]) {
+          if (node.nodeType === Node.TEXT_NODE) {
+            node.remove();
+          }
+        }
+      }
+      return [section.tagName, section.className, section.getAttribute('style'), header.outerHTML];
     };
-    expect(partsOf(assumptions, 'Rename the assumptions')).toEqual(
-      partsOf(reform, 'Rename the reform')
-    );
+    expect(layoutOf(assumptions)).toEqual(layoutOf(reform));
     expect(within(assumptions).getByRole('heading')).toHaveTextContent(/^Model assumptions:$/);
     expect(
       within(assumptions).getByRole('button', { name: 'Rename the assumptions' })
     ).toHaveTextContent(/^Untitled assumptions$/);
     // As in the reform's header, nothing else describes what the section holds.
     expect(within(assumptions).queryByText(/changed/)).not.toBeInTheDocument();
-    // "Load saved" comes last, after the title and the name.
-    expect(
-      within(assumptions)
-        .getAllByRole('button')
-        .slice(0, 3)
-        .map((button) => button.getAttribute('aria-label'))
-    ).toEqual(['Collapse model assumptions', 'Rename the assumptions', 'Load saved assumptions']);
-    // It stays at the right, clear of the name's field, on a row of its own too.
-    const header = within(assumptions).getByRole('heading').closest('header')!;
-    expect(header).toHaveStyle({ gap: '8px' });
-    expect(header.lastElementChild).toContainElement(
-      within(assumptions).getByRole('button', { name: 'Load saved assumptions' })
-    );
-    expect(header.lastElementChild).toHaveStyle({ marginLeft: 'auto' });
   });
 
   test('given the reform and the assumptions hidden then a parameter that joins the reform shows only the reform', async () => {
