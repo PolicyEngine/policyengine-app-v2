@@ -201,7 +201,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const recompute = screen.getByRole('button', { name: /recompute/i });
     const editInBuild = screen.getByRole('button', { name: /edit in build/i });
     expectEachAfterThePrevious([
-      screen.getByRole('combobox', { name: 'Years' }),
+      screen.getByRole('button', { name: /^Years?: / }),
       within(adjustParameters).getByText('Adjust parameters'),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       screen.getByRole('button', { name: 'Collapse model assumptions' }),
@@ -315,7 +315,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
     expect(adjustParameters).not.toContainElement(button);
     expectEachAfterThePrevious([
-      screen.getByRole('combobox', { name: 'Years' }),
+      screen.getByRole('button', { name: /^Years?: / }),
       within(adjustParameters).getByText('Adjust parameters'),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       button,
@@ -323,9 +323,10 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
       screen.getByRole('button', { name: /edit in build/i }),
     ]);
     // Its own part: the block holds the button alone, apart from the name, population and years.
-    expect(button.parentElement).toHaveTextContent(/^Add model assumptions$/);
-    expect(button).toHaveClass('tw:w-full', 'tw:h-11');
-    expect(button).toHaveAttribute('data-variant', 'secondary');
+    const box = button.parentElement!;
+    expect(box.parentElement).toHaveTextContent(/^Add model assumptions$/);
+    expect(box).toHaveClass('tw:w-full', 'tw:h-11');
+    expect(box).toHaveAttribute('data-variant', 'secondary');
   });
 
   test('given an assumption removed then a recompute runs without it, and it can be restored', async () => {

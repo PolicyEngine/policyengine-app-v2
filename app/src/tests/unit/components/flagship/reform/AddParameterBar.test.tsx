@@ -45,7 +45,7 @@ describe('AddParameterBar placeholder', () => {
     );
   });
 
-  test('given a phone then the bar only asks, without the example', () => {
+  test('given a phone then the bar asks with the same words', () => {
     // Given
     mockScreenWidth(SCREEN_WIDTHS.PHONE);
 
@@ -53,10 +53,13 @@ describe('AddParameterBar placeholder', () => {
     render(<AddParameterBar onPick={vi.fn()} />);
 
     // Then
-    expect(search()).toHaveAttribute('placeholder', 'Add a parameter');
+    expect(search()).toHaveAttribute(
+      'placeholder',
+      'Add a parameter — search by name, e.g. child tax credit'
+    );
   });
 
-  test('given a phone and the bar at the foot of the reform then it asks for another', () => {
+  test('given a phone and the bar at the foot of the reform then it asks for another with the same words', () => {
     // Given
     mockScreenWidth(SCREEN_WIDTHS.PHONE);
 
@@ -64,7 +67,10 @@ describe('AddParameterBar placeholder', () => {
     render(<AddParameterBar onPick={vi.fn()} inTable />);
 
     // Then
-    expect(search()).toHaveAttribute('placeholder', 'Add another parameter');
+    expect(search()).toHaveAttribute(
+      'placeholder',
+      'Add another parameter — search by name, e.g. earned income tax credit'
+    );
   });
 });
 
