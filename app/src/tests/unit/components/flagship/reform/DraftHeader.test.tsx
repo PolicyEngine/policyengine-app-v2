@@ -1223,6 +1223,21 @@ describe('DraftHeader', () => {
       expect(mockUpdate).not.toHaveBeenCalled();
     });
 
+    test('then changes saved as it is archived elsewhere are kept as a new reform', async () => {
+      // Given: listed when Save reads the saved reforms, archived by the time the change arrives
+      const user = userEvent.setup();
+      mockFindMine.mockResolvedValue([{ ...ARCHIVED_REFORM, archived: undefined }]);
+      mockUpdate.mockResolvedValue(ARCHIVED_REFORM);
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      // Then
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+      expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ label: 'Put away' }));
+    });
+
     test('then save and run saves a new reform and runs from it', async () => {
       // Given
       const user = userEvent.setup();

@@ -170,6 +170,41 @@ describe('useSaveDynamics', () => {
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ label: 'Long-run' }));
   });
 
+  test('given a saved dynamic archived elsewhere while its changes save then they are kept as a new one', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    mockUpdate.mockResolvedValue(savedDynamic({ archived: true }));
+    const save = renderSave();
+
+    // When
+    const result = await save(
+      saveRequest({
+        dynamics: [{ ...saveRequest().dynamics[0], value: -0.1 }],
+        savedDynamic: { id: SAVED_DYNAMIC_ROW_ID, label: 'Short-run elasticities' },
+      })
+    );
+
+    // Then
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ label: 'Short-run elasticities' })
+    );
+    expect(result).toMatchObject({ saved: true, savedDynamic: { id: NEW_SAVED_DYNAMIC_ID } });
+  });
+
+  test('given an unnamed saved dynamic archived elsewhere while it takes the name then a new one takes it', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic({ label: null })]);
+    mockUpdate.mockResolvedValue(savedDynamic({ label: 'Long-run', archived: true }));
+    const save = renderSave();
+
+    // When
+    const result = await save(saveRequest({ savedDynamic: { label: 'Long-run' } }));
+
+    // Then
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ label: 'Long-run' }));
+    expect(result).toMatchObject({ saved: true, savedDynamic: { id: NEW_SAVED_DYNAMIC_ID } });
+  });
+
   test('given the draft names a listed saved dynamic and its values changed then saving sends no archived', async () => {
     // Given
     mockFindMine.mockResolvedValue([savedDynamic()]);

@@ -408,6 +408,36 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(mockCreateDynamic).toHaveBeenCalledTimes(1);
   });
 
+  test('given the draft names an archived saved dynamic and the reform cannot be saved then Save and run again keeps the new one rather than saving a copy', async () => {
+    // Given: the first run saves the assumptions as a new saved dynamic, then fails on the reform.
+    const user = userEvent.setup();
+    mockCreate.mockRejectedValueOnce(new Error('Service unavailable'));
+    const archived = savedDynamic({
+      archived: true,
+      parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+    });
+    const savedAsNew = savedDynamic({
+      id: 'dy-new',
+      parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+    });
+    mockFindMineDynamics.mockResolvedValueOnce([archived]);
+    mockFindMineDynamics.mockResolvedValue([savedAsNew, archived]);
+    mockCreateDynamic.mockResolvedValue(savedAsNew);
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    setDraftSavedDynamic({ id: SAVED_DYNAMIC_ROW_ID, label: savedAsNew.label ?? '' });
+    renderRunBar();
+    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    expect(await screen.findByText('Could not save the reform. Try again.')).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockCreateDynamic).toHaveBeenCalledTimes(1);
+    expect(getDraftReform()?.savedDynamic?.id).toBe('dy-new');
+  });
+
   test('given the draft discarded and another started while Save stores the model assumptions then the new draft does not take the saved ones', async () => {
     // Given: a draft whose only change is its model assumptions, their save held open.
     const user = userEvent.setup();
