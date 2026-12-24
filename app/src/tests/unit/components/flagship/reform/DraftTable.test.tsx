@@ -343,6 +343,8 @@ describe('DraftTable', () => {
       '2029',
       '2030+',
     ]);
+    // One value's years are one run of rows, as they are once it is indexed.
+    expect(valueEditor().getAllByRole('rowgroup')).toHaveLength(1);
     const addYears = screen.getByRole('button', { name: /^Add \d+ years$/ });
     expect(addYears).toHaveAttribute('data-variant', 'secondary');
     await user.click(addYears);
@@ -1286,6 +1288,59 @@ describe('DraftTable', () => {
       { startDate: '2026-01-01', endDate: '2026-12-31', value: [...lawNames, extra] },
       { startDate: '2027-01-01', endDate: FOREVER, value: [...lawNames, extra, extra] },
     ]);
+  });
+
+  test('given a yes/no value then its row reads True or False once opened, and in its list of changes, as its switch does', async () => {
+    // Given
+    const REQUIREMENT_PATH = 'gov.irs.credits.ctc.adult_ssn_requirement_applies';
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        ...DEDUCTION_PARAMETERS,
+        [REQUIREMENT_PATH]: {
+          parameter: REQUIREMENT_PATH,
+          label: 'Identification requirement applies',
+          type: 'parameter',
+          unit: 'bool',
+          economy: true,
+          household: true,
+          values: { '2025-01-01': true },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    addDraftProvision('us', {
+      path: REQUIREMENT_PATH,
+      breadcrumb: 'IRS → Credits → Child tax credit → Identification requirement applies',
+      unit: 'bool',
+      baselineValue: true,
+      value: true,
+    });
+    const user = userEvent.setup();
+    render(<TableHarness />);
+    const openRow = () =>
+      tableRow(screen.getByRole('button', { name: 'Close Identification requirement applies' }));
+
+    // When
+    await user.click(
+      screen.getByRole('button', { name: 'Open Identification requirement applies' })
+    );
+
+    // Then: current law, then the value, the same
+    expect(within(openRow()).getAllByText('True')).toHaveLength(2);
+    expect(screen.queryByText('true')).not.toBeInTheDocument();
+
+    // When
+    await user.click(
+      valueEditor().getByRole('switch', { name: /Identification requirement applies/ })
+    );
+    await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
+
+    // Then
+    expect(within(openRow()).getByText('False')).toBeInTheDocument();
+    expect(screen.queryByText('false')).not.toBeInTheDocument();
   });
 
   test('given a pick lands on a list whose one name is locked then the pick is used up', () => {
