@@ -365,7 +365,7 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     );
   });
 
-  test("given an assumption's row opened then its details call the value the reader's assumption, not their reform", async () => {
+  test("given an assumption's row opened then its chart calls the value the reader's assumption, not their reform", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -377,8 +377,13 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       await within(panel).findByRole('button', { name: `Open ${INCOME_ELASTICITY_LABEL}` })
     );
 
+    await user.click(
+      await within(panel).findByRole('button', { name: 'Show assumptions over time' })
+    );
+
     // Then
-    expect(await within(panel).findByText('Your assumption')).toBeInTheDocument();
+    const legend = within(panel).getByLabelText('Legend');
+    expect(within(legend).getByText('Your assumption')).toBeInTheDocument();
     expect(within(panel).queryByText('Your reform')).not.toBeInTheDocument();
   });
 
@@ -407,13 +412,12 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       await within(panel).findByRole('button', { name: `Open ${INCOME_ELASTICITY_LABEL}` })
     );
 
-    // Then: the table's header and the details' box.
-    expect(await within(panel).findByText('Your assumption')).toBeInTheDocument();
-    expect(within(panel).getAllByText('Default value')).toHaveLength(2);
-    expect(within(panel).queryByText(/current law/i)).not.toBeInTheDocument();
+    // Then: the table's headings and the details' own.
     expect(
-      within(panel).getByRole('button', { name: /Reset to default value/ })
+      await within(panel).findByRole('button', { name: /Reset to default value/ })
     ).toBeInTheDocument();
+    expect(within(panel).getAllByRole('columnheader', { name: 'Default value' })).toHaveLength(2);
+    expect(within(panel).queryByText(/current law/i)).not.toBeInTheDocument();
   });
 
   test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default value", async () => {
