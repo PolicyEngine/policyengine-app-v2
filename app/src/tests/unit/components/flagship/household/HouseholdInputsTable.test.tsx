@@ -112,9 +112,10 @@ describe('householdInputValue', () => {
     expect(householdInputValue('CA', VARIABLES.state_name)).toBe('California');
   });
 
-  test("given a switch then it reads True or False, as Build and a saved reform's page do", () => {
-    expect(householdInputValue(true)).toBe('True');
-    expect(householdInputValue(false)).toBe('False');
+  test('given a switch then it reads Yes or No', () => {
+    // Anthony's visual review of 51c42afeb: "Put the Booleans back to yes/no."
+    expect(householdInputValue(true)).toBe('Yes');
+    expect(householdInputValue(false)).toBe('No');
   });
 
   test("given an amount with cents then it shows two decimals, as the app's other values do", () => {
