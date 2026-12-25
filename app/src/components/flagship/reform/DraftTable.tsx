@@ -556,12 +556,11 @@ export default function DraftTable({
             {/* A mouse shortcut: the name and the arrow are the row's keyboard controls. */}
             {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
             <div
-              className={`${rowGrid} ${bulleted ? 'tw:items-start' : 'tw:items-center'} tw:cursor-pointer ${open ? '' : 'tw:hover:bg-gray-50'}`}
+              className={`${rowGrid} ${bulleted ? 'tw:items-start' : 'tw:items-center'} tw:cursor-pointer ${open ? 'tw:bg-gray-50' : 'tw:hover:bg-gray-50'}`}
               onClick={onRowClick(row.key)}
               style={{
                 padding: `${spacing.sm} ${spacing.lg}`,
                 borderTop: index > 0 ? `1px solid ${colors.border.light}` : undefined,
-                background: open ? colors.gray[50] : undefined,
               }}
             >
               <button

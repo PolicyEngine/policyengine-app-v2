@@ -142,7 +142,9 @@ export default function FlagshipTopBar() {
               onClick={() => goTo(slug)}
               aria-current={active ? 'page' : undefined}
               className={
-                active ? undefined : 'tw:cursor-pointer tw:hover:bg-gray-100 tw:text-gray-700'
+                active
+                  ? 'tw:bg-primary-50 tw:text-primary-700'
+                  : 'tw:cursor-pointer tw:hover:bg-gray-100 tw:text-gray-700'
               }
               style={{
                 display: 'flex',
@@ -155,9 +157,6 @@ export default function FlagshipTopBar() {
                 fontSize: typography.fontSize.sm,
                 fontFamily: typography.fontFamily.primary,
                 fontWeight: active ? typography.fontWeight.semibold : typography.fontWeight.medium,
-                // Inactive items leave background and color to their classes,
-                // so the hover can show.
-                ...(active && { background: colors.primary[50], color: colors.primary[700] }),
               }}
             >
               <Icon size={16} style={{ flexShrink: 0 }} />
