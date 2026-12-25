@@ -553,7 +553,7 @@ function NameField({
       <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
         {label}
       </span>
-      {/* Every box, menu and button in the panel is 44px high, as in Build's run bar. */}
+      {/* 44px high, as the panel's other boxes and menus are, and Build's run bar. */}
       <Input
         className="tw:h-11"
         value={value}
