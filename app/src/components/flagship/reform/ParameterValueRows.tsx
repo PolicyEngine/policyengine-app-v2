@@ -232,13 +232,13 @@ function columnTemplates({
   const templates = {
     // Current law shows an amount whole. In a card on a phone, which is
     // narrower than a page, "2026 onward" takes two rows of text for that.
+    // On a page the columns have room for a date whatever they hold, so two
+    // lists, as in the report's panel, line up.
     '--rows-narrow': !effective
       ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
-      : dates
-        ? 'minmax(0, 1fr) minmax(136px, 1.3fr) clamp(56px, 18cqw, 90px)'
-        : layout === 'card'
-          ? 'minmax(0, 1fr) minmax(0, 1.3fr) clamp(66px, 18cqw, 90px)'
-          : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) 86px`,
+      : layout === 'page'
+        ? `minmax(0, 1fr) minmax(min(136px, 38cqw), ${lists ? '1.05fr' : '1.25fr'}) clamp(56px, 24cqw, 86px)`
+        : `minmax(0, 1fr) minmax(${dates ? '136px' : '0'}, 1.3fr) clamp(${dates ? '56px' : '66px'}, 18cqw, 90px)`,
     ...(layout === 'card'
       ? {
           '--rows-medium': row(

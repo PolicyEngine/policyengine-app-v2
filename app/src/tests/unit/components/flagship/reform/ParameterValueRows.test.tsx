@@ -295,6 +295,7 @@ describe('ParameterValueRows', () => {
               key={unit}
               label={unit}
               firstHeading="Parameter"
+              layout="page"
               blocks={[
                 {
                   key: VALUE_PATH,
