@@ -302,6 +302,31 @@ describe('findReportCopy', () => {
     expect(copy?.id).toBe(COPY_ASSOCIATION_IDS.EARLIER_COPY);
   });
 
+  test('given the reader archived their only copy of the report then the reader has no copy, so they can save it again', () => {
+    // Given: app v3 lists an archived report nowhere
+    const records = [readerReportRecord({ archived: true })];
+
+    // When
+    const copy = findReportCopy(records, v2CopySource().target);
+
+    // Then
+    expect(copy).toBeNull();
+  });
+
+  test('given an archived copy of the report and one that is not then the one that is not archived is their copy', () => {
+    // Given: the reader archived one copy, then saved the report again
+    const records = [
+      readerReportRecord({ id: COPY_ASSOCIATION_IDS.COPY, archived: true }),
+      readerReportRecord(),
+    ];
+
+    // When
+    const copy = findReportCopy(records, v2CopySource().target);
+
+    // Then
+    expect(copy?.id).toBe(COPY_ASSOCIATION_IDS.EARLIER_COPY);
+  });
+
   test('given only a user-report association naming another API v2 report then the reader has no copy', () => {
     // Given
     const records = [readerReportRecord({ reportId: ANOTHER_V2_REPORT_ID })];

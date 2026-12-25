@@ -5731,6 +5731,11 @@ export interface components {
       /** Budget Window Years */
       budget_window_years: number | null;
       baseline_reform: components['schemas']['SharedBaselineReformItem'] | null;
+      /**
+       * Archived
+       * @description Whether the saved report's owner archived it; the public page says so.
+       */
+      archived: boolean;
     };
     /**
      * RacePoverty
@@ -6614,6 +6619,11 @@ export interface components {
       updated_at: string;
       /** Households */
       households: components['schemas']['SharedReportHouseholdItem'][];
+      /**
+       * Archived
+       * @description Whether the owner archived the saved report; app v3 says so on its page.
+       */
+      archived: boolean;
     };
     /**
      * SimulationCreateRequest
@@ -6917,6 +6927,11 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /**
+       * Archived
+       * @description Whether the owner archived the saved dynamic: app v3 takes it out of the owner's lists. The row and its ID stay.
+       */
+      archived: boolean;
     };
     /**
      * UserDynamicPageResponse
@@ -6961,6 +6976,11 @@ export interface components {
       name?: string | null;
       /** Description */
       description?: string | null;
+      /**
+       * Archived
+       * @description True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserHouseholdCreateRequest
@@ -7046,6 +7066,11 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /**
+       * Archived
+       * @description Whether the owner archived the saved household: app v3 takes it out of the owner's lists. The row and its ID stay.
+       */
+      archived: boolean;
     };
     /**
      * UserHouseholdPageResponse
@@ -7092,6 +7117,11 @@ export interface components {
       name?: string | null;
       /** Description */
       description?: string | null;
+      /**
+       * Archived
+       * @description True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserPolicyCreateRequest
@@ -7182,6 +7212,11 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /**
+       * Archived
+       * @description Whether the owner archived the saved policy: app v3 takes it out of the owner's lists. The row and its ID stay.
+       */
+      archived: boolean;
     };
     /**
      * UserPolicyPageResponse
@@ -7231,6 +7266,11 @@ export interface components {
       /** Baseline */
       baseline?: ('current-law' | 'current-policy') | null;
       provenance?: components['schemas']['PolicyProvenance'] | null;
+      /**
+       * Archived
+       * @description True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserReportCreateRequest
@@ -7511,6 +7551,11 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /**
+       * Archived
+       * @description Whether the owner archived the saved report: app v3 takes it out of the owner's lists, and its page says so to every reader. The row, its ID and its link stay.
+       */
+      archived: boolean;
     };
     /**
      * UserReportPageResponse
@@ -7575,6 +7620,11 @@ export interface components {
       baseline_user_policy_id?: string | null;
       /** Current Run Id */
       current_run_id?: string | null;
+      /**
+       * Archived
+       * @description True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserSimulationCreateRequest

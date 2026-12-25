@@ -100,17 +100,24 @@ export interface FlagshipReportRecord {
    * other row and for a record kept in this browser.
    */
   ownerChoosesRun?: boolean;
+  /**
+   * Its owner took it off their lists (F3 · 1's `archived`): none of their
+   * lists in app v3 shows it, and its link still opens, saying so. Only
+   * true is kept; absent means not archived, as for a row from an API v2
+   * without the field and a browser record stored before it.
+   */
+  archived?: boolean;
 }
 
 /**
- * A new record. API v2 decides `ownerChoosesRun`; a reader's copy of a
- * shared report names the user-report association it is made from
- * (`copiedFrom`, the shared link's ID), which an account row sends as
- * `copied_from_user_report_id` and a browser record does not keep.
+ * A new record, never archived. API v2 decides `ownerChoosesRun`; a
+ * reader's copy of a shared report names the user-report association it
+ * is made from (`copiedFrom`, the shared link's ID), which an account row
+ * sends as `copied_from_user_report_id` and a browser record does not keep.
  */
 export type NewFlagshipReport = Omit<
   FlagshipReportRecord,
-  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun'
+  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun' | 'archived'
 > & { copiedFrom?: string | null };
 
 /**
@@ -124,7 +131,8 @@ export type NewFlagshipReport = Omit<
  * given alone, another run of the same report (a re-run the saved report
  * now shows), which an account row is dated by when API v2 records the
  * re-run's request. Only a browser record keeps `year`; an account row
- * reads it from its report.
+ * reads it from its report. `archived` sets whether the record is
+ * archived, and changes nothing else; app v3 only ever archives.
  */
 export type FlagshipReportUpdates = Partial<
   Pick<
@@ -136,6 +144,7 @@ export type FlagshipReportUpdates = Partial<
     | 'title'
     | 'budgetWindowYears'
     | 'growthSettings'
+    | 'archived'
   >
 >;
 
@@ -174,6 +183,13 @@ const legacyNumber = (legacyReportId: number | null | undefined) =>
   legacyReportId === null || legacyReportId === undefined ? null : String(legacyReportId);
 
 /**
+ * Whether a row says its owner archived it, as a record keeps it: true,
+ * or left out. A row without the field (from an API v1 release before
+ * F3 · 1) reads as not archived.
+ */
+const archivedFromWire = (archived: boolean | undefined) => (archived === true ? true : undefined);
+
+/**
  * An account row as a record, read through the report schema (see
  * reportSchema) like a browser record, so a damaged field is a typed
  * error instead of a crash in the UI.
@@ -195,6 +211,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       baselineReformId: item.baseline_user_policy_id ?? null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
       ownerChoosesRun: item.owner_chooses_run,
+      archived: archivedFromWire(item.archived),
     })
   );
 }
@@ -223,6 +240,7 @@ export function parseSharedReportItem(
       baselineReformId: null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
       ownerChoosesRun: item.owner_chooses_run,
+      archived: archivedFromWire(item.archived),
     })
   );
 }
@@ -442,6 +460,9 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
     if (updates.growthSettings !== undefined) {
       body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
     }
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     return recordFromItem(onlyV1Report(await this.routes.patch(id, body)));
   }
 }
@@ -569,6 +590,9 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     }
     if (updates.growthSettings !== undefined) {
       body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
+    }
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
     }
     return recordFromItem(await this.routes.patch(id, body));
   }

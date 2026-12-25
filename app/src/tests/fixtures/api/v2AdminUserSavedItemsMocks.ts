@@ -60,6 +60,7 @@ const savedRecordBase = {
   user_id: ADMIN_USER_IDS.GRACE,
   name: null,
   description: null,
+  archived: false,
   created_at: TIMESTAMPS.CREATED,
   updated_at: TIMESTAMPS.UPDATED,
 };

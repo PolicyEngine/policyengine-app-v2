@@ -76,6 +76,7 @@ export function sharedItemOf(
     budget_window_years: row.budget_window_years,
     baseline_reform: baselineReform,
     last_run_at: row.last_run_at,
+    archived: row.archived,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

@@ -251,6 +251,37 @@ describe('parseReportRecord and the account fields', () => {
     }
   );
 
+  test.each([true, false])(
+    'given a record whose owner archived it (%s) then it reads back unchanged',
+    (archived) => {
+      const withFlag = { ...currentRecord, archived };
+
+      expect(parseReportRecord(stampReportRecord(withFlag))).toEqual({
+        ok: true,
+        value: withFlag,
+      });
+    }
+  );
+
+  test('given a record stored before archiving existed then it reads as not archived, at the same version', () => {
+    const result = parseReportRecord(stampReportRecord(currentRecord));
+
+    expect(result.ok && result.value.archived).toBeFalsy();
+    expect(REPORT_SCHEMA_VERSION).toBe(2);
+  });
+
+  test.each(['yes', 1])(
+    'given a damaged archived (%s) then it reads as a typed error on that field',
+    (archived) => {
+      const result = parseReportRecord({ ...currentRecord, archived });
+
+      expect(result.ok ? null : [result.error.code, result.error.field]).toEqual([
+        'invalid-field',
+        'archived',
+      ]);
+    }
+  );
+
   test('given a record without a year then it reads, as account rows leave the year to the report', () => {
     const { year: _year, ...withoutYear } = currentRecord;
 

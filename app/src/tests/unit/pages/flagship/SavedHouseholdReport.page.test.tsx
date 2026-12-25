@@ -29,6 +29,8 @@ import {
   V2_HOUSEHOLD_RERUN_ID,
   V2_OLDER_HOUSEHOLD_VERSIONS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
+import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   storedV2Household,
@@ -1324,6 +1326,113 @@ describe('SavedHouseholdReportPage', () => {
         expect(await screen.findByRole('link', { name: CURRENT_RESULTS_LINK })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: SHOW_ON_LINK })).not.toBeInTheDocument();
       });
+    });
+  });
+
+  describe('archiving', () => {
+    /** The saved report as anyone holding its link reads it, archived by its owner. */
+    const archivedSharedReport = (reportRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN) => {
+      const shared = sharedReport(reportRunId);
+      return {
+        ...shared,
+        data: { ...shared.data, record: { ...shared.data.record, archived: true } },
+      };
+    };
+
+    test('given its owner opens a report that is not archived then Archive asks first and archives it, and nothing says it is archived yet', async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+      await screen.findByRole('region', { name: 'Household impact' });
+      expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await answerArchiveQuestion(user, 'Archive');
+
+      // Then
+      await waitFor(() =>
+        expect(mockUpdateRecord).toHaveBeenCalledWith(SAVED_REPORT_ID, { archived: true })
+      );
+    });
+
+    test('given its owner opens an archived report then it says only that they archived it, with no way to bring it back', async () => {
+      // Given
+      mockOwnRecord = { ...savedReportRecord(), archived: true };
+      mockSharedReport.mockReturnValue(archivedSharedReport());
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
+      expect(screen.queryByText(ARCHIVE_TEXT.READER_NOTICE)).not.toBeInTheDocument();
+    });
+
+    test('given another reader opens an archived report then it says its owner archived it, with no button', async () => {
+      // Given
+      mockSharedReport.mockReturnValue(archivedSharedReport());
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('region', { name: 'Household impact' });
+      expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
+    });
+
+    test('given an archived report that has not been calculated then the notice shows under its title', async () => {
+      // Given
+      mockSharedReport.mockReturnValue(archivedSharedReport(null));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(
+        await screen.findByText('This household report has not been calculated')
+      ).toBeInTheDocument();
+      expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
+    });
+
+    test('given an archived report whose run failed then the notice shows under its title', async () => {
+      // Given
+      mockSharedReport.mockReturnValue(archivedSharedReport());
+      mockWaitForReport.mockRejectedValue(
+        new V2HouseholdReportFailedError('The model has no input named eitc_bonus.')
+      );
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(
+        await screen.findByText("This household report's calculation failed")
+      ).toBeInTheDocument();
+      expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
+    });
+
+    test('given its owner archives, answering the question, and the save fails then the page says so, and still offers Archive', async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      mockUpdateRecord.mockRejectedValue(new Error('Unavailable'));
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+      await screen.findByRole('region', { name: 'Household impact' });
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await answerArchiveQuestion(user, 'Archive');
+
+      // Then: the question has closed, so this "Archive" is the page's own
+      expect(await screen.findByText(ARCHIVE_TEXT.ARCHIVE_FAILED)).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Archive' })).toBeEnabled();
     });
   });
 

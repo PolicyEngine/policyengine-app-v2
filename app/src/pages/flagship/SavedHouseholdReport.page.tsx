@@ -18,6 +18,9 @@ import { fetchNewestV2ReportRun, type V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
+import ArchivedReportNotice, {
+  ArchiveReportButton,
+} from '@/components/flagship/report/ArchivedReportNotice';
 import { householdReportDetails } from '@/components/flagship/report/household/householdReportDetails';
 import HouseholdReportPolicies from '@/components/flagship/report/household/HouseholdReportPolicies';
 import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
@@ -47,6 +50,7 @@ import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { useArchiveReport } from '@/hooks/useArchiveReport';
 import {
   useFlagshipReportStore,
   useReportRecordQuery,
@@ -244,6 +248,14 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   // shared link doesn't (Anthony's decision of 2026-12-02).
   const ownRecord = reportId && reportRecord?.reportId === reportId ? reportRecord : null;
   const canRerun = !!ownRecord;
+  // Whether its owner archived it: their own record says, and for anyone
+  // else the shared read, once the record is known not to be theirs (so
+  // the owner isn't shown another reader's notice first). Only its owner
+  // archives it, and nothing brings it back.
+  const archive = useArchiveReport();
+  const archived = ownRecord
+    ? !!ownRecord.archived
+    : !recordQuery.isLoading && !!sharedRecord?.archived;
   // The reader's saved report could not be read, and never has been: the
   // page can't tell whether they own it.
   const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
@@ -607,7 +619,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
         <Title order={1} style={{ margin: 0 }}>
           {name}
         </Title>
-        {/* Hidden while neither button shows, so that a title filling the
+        {/* Hidden while no button shows, so that a title filling the
             row leaves no empty item to wrap under it, with a gap above. */}
         <Group gap="sm" wrap="wrap" className="tw:empty:hidden">
           <PublishReportButton
@@ -615,6 +627,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
             userReportId={link}
             ownRecord={recordQuery.data ?? null}
           />
+          <ArchiveReportButton ownRecord={ownRecord} archive={archive} />
           <RecalculateButton
             canRerun={showNotices && mayRerun}
             offer={offer}
@@ -632,6 +645,8 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
       <Stack style={{ gap: spacing.md }}>
         {heading}
+        {/* In every state of the page, as on the economy report's. */}
+        <ArchivedReportNotice archived={archived} ownRecord={ownRecord} archive={archive} />
         {showNotices && (
           <ReportRunNotices
             countryId={countryId}

@@ -36,6 +36,7 @@ import { Button, Stack, Text, Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { useArchiveReport } from '@/hooks/useArchiveReport';
 import { billRegion } from '@/hooks/useBillEconomy';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipReportStore, useReformStore, useV3SavedWork } from '@/hooks/useFlagshipStores';
@@ -342,13 +343,17 @@ export default function ReformsPage() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['reforms'] });
 
   // This session's reports, by the saved reform each came from: a reform
-  // is where its reports are found again.
+  // is where its reports are found again. An archived report is in no
+  // list, and counts for nothing a reform's card says.
   const { data: reports } = useQuery({
     queryKey: flagshipReportQueryKeys.mine(scope, countryId),
     queryFn: () => reportStore.findMine(countryId),
   });
+  const archive = useArchiveReport();
   const reportsFor = (reformId: string | undefined) =>
-    reformId ? (reports ?? []).filter((report) => report.reformId === reformId) : [];
+    reformId
+      ? (reports ?? []).filter((report) => report.reformId === reformId && !report.archived)
+      : [];
   const latestReport = (reformId: string | undefined) => {
     const runs = reportsFor(reformId);
     return runs.length === 0 ? null : runs.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
@@ -935,6 +940,7 @@ export default function ReformsPage() {
               const reform = savedReform(reformId);
               return reform ? reform.label || 'Untitled reform' : undefined;
             },
+            archive,
             onRerun: async (report) => {
               setRerunError(null);
               setRerunMissingParameters([]);

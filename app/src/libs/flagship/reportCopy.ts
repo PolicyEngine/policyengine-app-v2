@@ -165,13 +165,16 @@ function windowSize(budgetWindowYears: number | null | undefined): number {
 
 /**
  * The reader's copy of the report the page shows, among the reader's
- * user-report associations; null when they have none.
+ * user-report associations; null when they have none. An archived copy
+ * isn't one: app v3 lists it nowhere, so the reader can save the report
+ * again, as a new user-report association (API v2 lets a person save more
+ * than one naming the same report), and the archived one stays archived.
  */
 export function findReportCopy(
   records: FlagshipReportRecord[],
   target: ReportCopyTarget
 ): FlagshipReportRecord | null {
-  return records.find((record) => namesSameReport(record, target)) ?? null;
+  return records.find((record) => !record.archived && namesSameReport(record, target)) ?? null;
 }
 
 /**

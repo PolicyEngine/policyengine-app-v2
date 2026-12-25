@@ -78,6 +78,26 @@ const COVER_PADDING = spacing['2xl'];
  * button appears. A message under the button makes the row taller.
  */
 const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
+/**
+ * Every button in the cover's actions' row, whichever page put it there,
+ * drawn for the cover's dark background (Anthony's choice, 2026-12-25): a
+ * faint white fill, a thin white border and white words, brighter on hover,
+ * with a white focus ring. Each overrides the button's own variant, its
+ * selector being the more specific. The hover is Tailwind's `hover:`, as
+ * the buttons' own is, so it applies only where a pointer can hover. The
+ * same buttons elsewhere on a page, on its light background, keep their
+ * own look.
+ */
+const LIGHT_BUTTONS_ON_COVER = [
+  'tw:[&_[data-slot=button]]:bg-white/10',
+  'tw:[&_[data-slot=button]]:border',
+  'tw:[&_[data-slot=button]]:border-white/25',
+  'tw:[&_[data-slot=button]]:text-white',
+  'tw:[&_[data-slot=button]]:shadow-none',
+  'tw:[&_[data-slot=button]]:hover:bg-white/20',
+  'tw:[&_[data-slot=button]]:focus-visible:border-white',
+  'tw:[&_[data-slot=button]]:focus-visible:ring-white/50',
+].join(' ');
 
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
@@ -246,8 +266,10 @@ export interface ReportViewProps {
    * In the cover's bottom row, under its title and every detail, e.g. a
    * reader's "Save to my reports": in the bottom left corner, as far from
    * the details as from the bottom and left edges. The row is there, at least
-   * a small button's height, with or without them. Text in it outside its
-   * buttons, such as a message under a button, should be trimmed to its
+   * a small button's height, with or without them. Every `Button` in it is
+   * drawn light, for the cover's dark background (LIGHT_BUTTONS_ON_COVER).
+   * Anything else in it styles itself for that background; text outside
+   * its buttons, such as a message under a button, should be trimmed to its
    * letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */
   coverActions?: ReactNode;
@@ -328,9 +350,11 @@ export default function ReportView({
   const shownV2Report = useV2ShownReport()?.report;
   const shownRunOutOfDate =
     !!shownV2Report && isRunOutOfDate(shownV2Report.run, shownV2Report.current_versions);
+  const isUK = countryId === 'uk';
+  /** Whether any detail shows under the cover's title. */
+  const coverHasDetails = Boolean(customBaselineLabel || populationLabel || isUK);
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
-  const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
   // A view in place of the sections shows as the Overview, which is
   // then the only section beside the Python code and the run history.
@@ -443,8 +467,10 @@ export default function ReportView({
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
             {/*
-              The title and each detail clustered 8px apart in one column, each
-              trimmed to its letters so the 8px is the space between them, then
+              The title, then each detail 8px apart in one column, the first
+              16px under the title, each trimmed to its letters so the space
+              is between the letters (a large title's descenders reach about
+              8px into the space under it), then
               the actions' row in the bottom left corner: as tall as the
               actions, and never less than a small button, so the row keeps
               that height when it's empty. A detail that's missing leaves no
@@ -473,6 +499,9 @@ export default function ReportView({
                   style={{
                     ...TRIMMED_TO_LETTERS,
                     margin: 0,
+                    // With the column's 8px gap, the details sit 16px under
+                    // it; a title alone has nothing under it.
+                    marginBottom: coverHasDetails ? spacing.sm : 0,
                     maxWidth: '32ch',
                     color: colors.text.inverse,
                     fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
@@ -520,7 +549,7 @@ export default function ReportView({
                   </Text>
                 )}
               </div>
-              {coverActions && <div>{coverActions}</div>}
+              {coverActions && <div className={LIGHT_BUTTONS_ON_COVER}>{coverActions}</div>}
             </header>
 
             {notice}
