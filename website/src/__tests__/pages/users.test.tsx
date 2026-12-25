@@ -24,6 +24,7 @@ vi.mock("@/data/citations.json", () => ({
       url: "https://example.org/us-report",
       image: "example-us.jpg",
       tags: ["us", "policy"],
+      category: "research",
     },
     {
       title: "Example UK report",
@@ -32,6 +33,7 @@ vi.mock("@/data/citations.json", () => ({
       url: "https://example.org/uk-report",
       image: "example-uk.jpg",
       tags: ["uk", "policy"],
+      category: "news",
     },
   ],
 }));

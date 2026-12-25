@@ -1,11 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { type MouseEvent, useMemo, useState } from "react";
 import HeroSection from "@/components/static/HeroSection";
 import OptimisedImage from "@/components/ui/OptimisedImage";
 import { Container } from "@/components/ui/Container";
 import { Text } from "@/components/ui/Text";
+import {
+  CITATION_CATEGORIES,
+  type CitationCategory,
+} from "@/data/citationCategories";
 import citationsData from "@/data/citations.json";
 import { colors, spacing, typography } from "@/designTokens";
 
@@ -22,6 +26,8 @@ interface Citation {
   image: string;
   /** Tags for filtering (country + topic) */
   tags: string[];
+  /** Kind of source, which sets the section the card appears in */
+  category: CitationCategory;
   /** Whether to feature this citation prominently at the top */
   featured?: boolean;
 }
@@ -246,6 +252,105 @@ function FeaturedLayout({ citations }: { citations: Citation[] }) {
   );
 }
 
+type CitationSectionSummary = {
+  id: CitationCategory;
+  label: string;
+};
+
+function sectionAnchor(id: CitationCategory): string {
+  return `citations-${id}`;
+}
+
+// Scroll smoothly to a section, unless the reader asks for reduced motion,
+// and keep the section in the URL so the link can be shared.
+function scrollToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
+  const target = document.getElementById(id);
+  if (!target) {
+    return;
+  }
+  event.preventDefault();
+  const reduceMotion = window.matchMedia?.(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  target.scrollIntoView({
+    behavior: reduceMotion ? "auto" : "smooth",
+    block: "start",
+  });
+  window.history.replaceState(null, "", `#${id}`);
+}
+
+function SectionNav({ sections }: { sections: CitationSectionSummary[] }) {
+  return (
+    <nav
+      aria-label="Citation sections"
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: spacing.sm,
+        padding: spacing.lg,
+        marginBottom: spacing["3xl"],
+        borderRadius: spacing.radius.container,
+        backgroundColor: colors.gray[50],
+        border: `1px solid ${colors.border.light}`,
+      }}
+    >
+      <Text
+        span
+        size="sm"
+        style={{
+          color: colors.gray[600],
+          fontWeight: 600,
+          marginRight: spacing.xs,
+        }}
+      >
+        Jump to
+      </Text>
+      {sections.map(({ id, label }) => (
+        <a
+          key={id}
+          href={`#${sectionAnchor(id)}`}
+          onClick={(event) => scrollToSection(event, sectionAnchor(id))}
+          style={{
+            padding: `${spacing.xs} ${spacing.md}`,
+            borderRadius: "999px",
+            backgroundColor: colors.white,
+            color: colors.gray[800],
+            fontFamily: typography.fontFamily.primary,
+            fontSize: typography.fontSize.sm,
+            fontWeight: 500,
+            textDecoration: "none",
+          }}
+          className="tw:border tw:border-solid tw:border-gray-200 tw:hover:border-primary-500"
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function SectionHeader({ id, label }: { id: CitationCategory; label: string }) {
+  return (
+    <Text
+      id={sectionAnchor(id)}
+      component="h2"
+      style={{
+        paddingLeft: spacing.lg,
+        borderLeft: `4px solid ${colors.primary[500]}`,
+        marginBottom: spacing["2xl"],
+        fontSize: typography.fontSize["2xl"],
+        fontWeight: 700,
+        color: colors.gray[800],
+        lineHeight: 1.3,
+        scrollMarginTop: "96px",
+      }}
+    >
+      {label}
+    </Text>
+  );
+}
+
 export default function CitationsClient({ countryId }: { countryId: string }) {
   const [locationFilter, setLocationFilter] = useState(countryId);
 
@@ -282,14 +387,18 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
     [countryCitations],
   );
 
-  // "All citations" lists every citation (including featured) sorted by date descending
-  const restCitations = useMemo(
-    () =>
-      [...countryCitations].sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-      ),
-    [countryCitations],
-  );
+  // Every citation (including featured) appears in the section for its kind
+  // of source, newest first. Empty sections are left out.
+  const citationSections = useMemo(() => {
+    const byDate = [...countryCitations].sort(
+      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
+    );
+    return CITATION_CATEGORIES.map(({ id, label }) => ({
+      id,
+      label,
+      citations: byDate.filter((c) => c.category === id),
+    })).filter((section) => section.citations.length > 0);
+  }, [countryCitations]);
 
   return (
     <div>
@@ -333,6 +442,10 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
           </div>
         ) : (
           <>
+            {citationSections.length > 1 && (
+              <SectionNav sections={citationSections} />
+            )}
+
             {/* Featured */}
             {featuredCitations.length > 0 && (
               <section style={{ marginBottom: spacing["3xl"] }}>
@@ -350,35 +463,36 @@ export default function CitationsClient({ countryId }: { countryId: string }) {
               </section>
             )}
 
-            {/* Rest sorted by date */}
-            {restCitations.length > 0 && (
-              <section>
-                <Text
-                  size="lg"
+            {/* One section per kind of source, each sorted by date */}
+            {citationSections.map(
+              ({ id, label, citations: sectionCitations }) => (
+                <section
+                  key={id}
+                  aria-labelledby={sectionAnchor(id)}
                   style={{
-                    fontWeight: 600,
-                    color: colors.gray[800],
-                    marginBottom: spacing.xl,
+                    paddingTop: spacing["3xl"],
+                    marginBottom: spacing["3xl"],
+                    borderTop: `1px solid ${colors.border.light}`,
                   }}
                 >
-                  All citations
-                </Text>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns:
-                      "repeat(auto-fill, minmax(280px, 1fr))",
-                    gap: spacing["2xl"],
-                  }}
-                >
-                  {restCitations.map((citation, i) => (
-                    <CitationCard
-                      key={`rest-${citation.url}-${i}`}
-                      citation={citation}
-                    />
-                  ))}
-                </div>
-              </section>
+                  <SectionHeader id={id} label={label} />
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "repeat(auto-fill, minmax(280px, 1fr))",
+                      gap: spacing["2xl"],
+                    }}
+                  >
+                    {sectionCitations.map((citation, i) => (
+                      <CitationCard
+                        key={`${id}-${citation.url}-${i}`}
+                        citation={citation}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ),
             )}
           </>
         )}
