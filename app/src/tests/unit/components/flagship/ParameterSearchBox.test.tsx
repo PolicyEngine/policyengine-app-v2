@@ -401,6 +401,29 @@ describe('ParameterSearchBox', () => {
     expect(actions.parentElement).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
   });
 
+  test('given a phone then "Include contributed" takes the whole row in a country with no list of states, and half of it beside one (second audit, card 5)', () => {
+    // Given: no state's parameters, as in the UK
+    const contributedBox = () =>
+      screen.getByLabelText('Include contributed parameters').closest('label')!.parentElement;
+    const { rerender } = render(
+      <ParameterSearchBox
+        entries={ENTRIES.filter((entry) => !entry.stateCode)}
+        onSelect={vi.fn()}
+      />
+    );
+
+    // Then
+    expect(contributedBox()).toHaveClass('tw:max-sm:col-span-2');
+
+    // When
+    rerender(
+      <ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} stateLabels={{ ut: 'Utah' }} />
+    );
+
+    // Then
+    expect(contributedBox()).not.toHaveClass('tw:max-sm:col-span-2');
+  });
+
   test('given a phone then "Include contributed" keeps to one line: little padding on its right, and an information button that is 40px tall but takes no more of the row than its icon (visual review, review round 6)', () => {
     // Given / When
     render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);

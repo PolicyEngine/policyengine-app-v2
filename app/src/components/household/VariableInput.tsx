@@ -167,7 +167,7 @@ export default function VariableInput({
 
   // Render based on valueType
   switch (resolvedVariable.valueType) {
-    // Note: Same pattern in ValueInputBox.tsx - extract to shared component if reused again
+    // Note: Same pattern in YesNoInput (flagship/reform/ValueInput.tsx) - extract to shared component if reused again
     case 'bool': {
       const isChecked = Boolean(currentValue);
       return (

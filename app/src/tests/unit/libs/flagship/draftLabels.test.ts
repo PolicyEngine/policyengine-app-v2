@@ -3,6 +3,7 @@ import { FOREVER } from '@/constants';
 import {
   changeDateLabel,
   dayLabel,
+  onwardLabel,
   periodLabel,
   provisionName,
   reportProvisionName,
@@ -93,13 +94,13 @@ describe('reportProvisionName', () => {
 
 describe('periodLabel', () => {
   test('given whole years then it says them as years', () => {
-    expect(periodLabel({ startDate: '2027-01-01', endDate: FOREVER })).toBe('from 2027');
+    expect(periodLabel({ startDate: '2027-01-01', endDate: FOREVER })).toBe('2027 onward');
     expect(periodLabel({ startDate: '2026-01-01', endDate: '2026-12-31' })).toBe('2026 only');
     expect(periodLabel({ startDate: '2027-01-01', endDate: '2029-12-31' })).toBe('2027–2029');
   });
 
   test('given dates inside a year then it says the dates', () => {
-    expect(periodLabel({ startDate: '2026-07-01', endDate: FOREVER })).toBe('from Jul 1, 2026');
+    expect(periodLabel({ startDate: '2026-07-01', endDate: FOREVER })).toBe('Jul 1, 2026 onward');
     expect(periodLabel({ startDate: '2026-07-01', endDate: '2027-06-30' })).toBe(
       'Jul 1, 2026 – Jun 30, 2027'
     );
@@ -107,12 +108,20 @@ describe('periodLabel', () => {
 
   test('given UK dates inside a year then it says them day first', () => {
     expect(periodLabel({ startDate: '2026-04-06', endDate: FOREVER }, 'uk')).toBe(
-      'from 6 Apr 2026'
+      '6 Apr 2026 onward'
     );
     expect(periodLabel({ startDate: '2026-04-06', endDate: '2027-04-05' }, 'uk')).toBe(
       '6 Apr 2026 – 5 Apr 2027'
     );
-    expect(periodLabel({ startDate: '2027-01-01', endDate: FOREVER }, 'uk')).toBe('from 2027');
+    expect(periodLabel({ startDate: '2027-01-01', endDate: FOREVER }, 'uk')).toBe('2027 onward');
+  });
+});
+
+describe('onwardLabel', () => {
+  test('given a start with no end then a year reads as the year, and another day as the country writes it', () => {
+    expect(onwardLabel('2026-01-01')).toBe('2026 onward');
+    expect(onwardLabel('2026-03-01', 'us')).toBe('Mar 1, 2026 onward');
+    expect(onwardLabel('2026-03-01', 'uk')).toBe('1 Mar 2026 onward');
   });
 });
 
@@ -144,6 +153,6 @@ describe('summarizeIntervals', () => {
         ],
         dollars
       )
-    ).toEqual({ value: '$1800 → $2000', when: '2 periods from 2026' });
+    ).toEqual({ value: '$1800 → $2000', when: '2 periods, 2026 onward' });
   });
 });
