@@ -78,6 +78,24 @@ const COVER_PADDING = spacing['2xl'];
  * button appears. A message under the button makes the row taller.
  */
 const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
+/**
+ * Every button in the cover's actions' row, whichever page put it there,
+ * drawn for the cover's dark background (Anthony's choice, 2026-12-25): a
+ * faint white fill, a thin white border and white words, brighter on hover,
+ * with a white focus ring. Each overrides the button's own variant, its
+ * selector being the more specific. The same buttons elsewhere on a page,
+ * on its light background, keep their own look.
+ */
+const LIGHT_BUTTONS_ON_COVER = [
+  'tw:[&_[data-slot=button]]:bg-white/10',
+  'tw:[&_[data-slot=button]]:border',
+  'tw:[&_[data-slot=button]]:border-white/25',
+  'tw:[&_[data-slot=button]]:text-white',
+  'tw:[&_[data-slot=button]]:shadow-none',
+  'tw:[&_[data-slot=button]:hover]:bg-white/20',
+  'tw:[&_[data-slot=button]:focus-visible]:border-white',
+  'tw:[&_[data-slot=button]:focus-visible]:ring-white/50',
+].join(' ');
 
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
@@ -527,7 +545,7 @@ export default function ReportView({
                   </Text>
                 )}
               </div>
-              {coverActions && <div>{coverActions}</div>}
+              {coverActions && <div className={LIGHT_BUTTONS_ON_COVER}>{coverActions}</div>}
             </header>
 
             {notice}
