@@ -52,6 +52,29 @@ export interface PolicyBrowserViewProps {
 }
 
 /**
+ * The top padding of Build's tree panel, which holds its close button: an
+ * open folder keeps this much above it in view.
+ */
+const CLOSE_BUTTON_ROOM_PX = parseFloat(spacing['4xl']);
+
+/**
+ * How far down the window `element` can show: below the window's own top,
+ * and below the top of each ancestor that scrolls. Build's tree panel
+ * scrolls inside itself, and the page around it scrolls under the top bar,
+ * so either can hide the top of a folder that is still inside the window.
+ */
+function visibleTopFor(element: HTMLElement): number {
+  let visibleTop = 0;
+  for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    const { overflowY } = getComputedStyle(ancestor);
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      visibleTop = Math.max(visibleTop, ancestor.getBoundingClientRect().top);
+    }
+  }
+  return visibleTop;
+}
+
+/**
  * The policy tree as a first-class way in, beside search. The top level
  * is a grid of programs; inside one, a folder is a breadcrumb, its name,
  * and a single list — subfolders that open, then parameters that add.
@@ -78,13 +101,20 @@ export function PolicyBrowserView({
   const current = trail[trail.length - 1];
   const ancestors = trail.slice(0, -1);
 
-  // Deep in a long folder, opening the next one should show its top.
+  // The folder whose contents are on the page: none while its level loads.
+  const shownFolder = placeholder ? null : current?.name;
+
+  // Deep in a long folder, opening the next one should show its top, and the
+  // close button above it. scrollIntoView scrolls the panel and the page.
   useEffect(() => {
     const content = contentRef.current;
-    if (content && content.getBoundingClientRect().top < 0) {
+    if (
+      content &&
+      content.getBoundingClientRect().top - CLOSE_BUTTON_ROOM_PX < visibleTopFor(content)
+    ) {
       content.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
-  }, [current?.name]);
+  }, [shownFolder]);
 
   return (
     <section aria-labelledby={headingId}>
@@ -117,7 +147,7 @@ export function PolicyBrowserView({
         // The tree shows only in Build's tree panel, whose close button sits
         // in its 48px top padding: a folder opened from far down stops with
         // the panel's top, and that button, in view.
-        <div ref={contentRef} style={{ scrollMarginTop: spacing['4xl'] }}>
+        <div ref={contentRef} style={{ scrollMarginTop: CLOSE_BUTTON_ROOM_PX }}>
           <nav aria-label="Policy tree location" style={{ marginBottom: spacing.xs }}>
             <ol
               style={{
