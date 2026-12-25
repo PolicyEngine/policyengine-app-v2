@@ -1038,6 +1038,32 @@ describe('DraftHeader', () => {
     expect(getDraftReform()?.editingReformId).toBe('rf-saved');
   });
 
+  test.each([
+    ['Save', 'Save and run 2026 report'],
+    ['Save and run 2026 report', 'Save'],
+  ])(
+    'given %s failed then pressing %s takes the message away while it saves',
+    async (failedButton, pressedButton) => {
+      // Given
+      const user = userEvent.setup();
+      addDraftProvision('us', SEEDED_CHANGE);
+      mockCreate.mockRejectedValueOnce(new Error('Could not reach the server'));
+      mockCreate.mockReturnValue(new Promise(() => {}));
+      renderHeader();
+      await user.click(screen.getByRole('button', { name: failedButton }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not save the reform. Try again.'
+      );
+
+      // When
+      await user.click(screen.getByRole('button', { name: pressedButton }));
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+
+      // Then
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    }
+  );
+
   test('given a save is pending then save and run waits, so the reform is not saved twice', async () => {
     // Given
     const user = userEvent.setup();
