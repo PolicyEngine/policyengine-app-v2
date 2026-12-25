@@ -297,8 +297,6 @@ export async function loadRunTimesSummary(
   return parseRunTimesSummary(await response.json());
 }
 
-// A .py release on PyPI never changes, so its metadata is kept for a day.
-const PYPI_REVALIDATE_SECONDS = 86400;
 // Run times don't wait longer than this for PyPI.
 const PYPI_TIMEOUT_MILLISECONDS = 5000;
 
@@ -333,36 +331,31 @@ export function pinnedCountryPackageVersions(
   };
 }
 
-async function loadReleasePackageVersions(
+// The versions that one .py release pins, from its metadata on PyPI. Fails when
+// PyPI doesn't answer in time, or not with a release's metadata.
+// The request sets no `next` option: when Next.js refreshes a fetch it has
+// stored, it drops the signal and holds the response until the refresh ends.
+export async function loadReleasePackageVersions(
   pyVersion: string,
   fetchImpl: FetchLike,
 ): Promise<CountryPackageVersions> {
-  try {
-    const response = await fetchImpl(
-      `https://pypi.org/pypi/policyengine/${encodeURIComponent(pyVersion)}/json`,
-      {
-        next: { revalidate: PYPI_REVALIDATE_SECONDS },
-        signal: AbortSignal.timeout(PYPI_TIMEOUT_MILLISECONDS),
-      },
-    );
-    if (!response.ok) throw new Error(`PyPI answered ${response.status}`);
-    const release: unknown = await response.json();
-    if (!isRecord(release) || !isRecord(release.info)) {
-      throw new Error("PyPI's answer is not a release's metadata");
-    }
-    return pinnedCountryPackageVersions(release.info.requires_dist);
-  } catch (error) {
-    console.error(`Package versions of .py ${pyVersion}:`, error);
-    return NO_PACKAGE_VERSIONS;
+  const response = await fetchImpl(
+    `https://pypi.org/pypi/policyengine/${encodeURIComponent(pyVersion)}/json`,
+    { signal: AbortSignal.timeout(PYPI_TIMEOUT_MILLISECONDS) },
+  );
+  if (!response.ok) throw new Error(`PyPI answered ${response.status}`);
+  const release: unknown = await response.json();
+  if (!isRecord(release) || !isRecord(release.info)) {
+    throw new Error("PyPI's answer is not a release's metadata");
   }
+  return pinnedCountryPackageVersions(release.info.requires_dist);
 }
 
-// The country packages each of the summary's .py versions pins, from PyPI's
-// metadata for that .py release. A version whose metadata can't be read gets
-// an entry of nulls.
+// The country packages that each of the summary's .py versions pins, read
+// with `loadRelease`. A version that can't be read gets an entry of nulls.
 export async function loadCountryPackageVersions(
   summary: RunTimesSummary,
-  fetchImpl: FetchLike,
+  loadRelease: (pyVersion: string) => Promise<CountryPackageVersions>,
 ): Promise<Record<string, CountryPackageVersions>> {
   const pyVersions = new Set(
     summary.periods
@@ -371,10 +364,14 @@ export async function loadCountryPackageVersions(
   );
   return Object.fromEntries(
     await Promise.all(
-      [...pyVersions].map(async (pyVersion) => [
-        pyVersion,
-        await loadReleasePackageVersions(pyVersion, fetchImpl),
-      ]),
+      [...pyVersions].map(async (pyVersion) => {
+        try {
+          return [pyVersion, await loadRelease(pyVersion)];
+        } catch (error) {
+          console.error(`Package versions of .py ${pyVersion}:`, error);
+          return [pyVersion, NO_PACKAGE_VERSIONS];
+        }
+      }),
     ),
   );
 }
