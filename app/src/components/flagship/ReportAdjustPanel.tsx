@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { IconChartBar, IconChevronDown, IconChevronRight, IconPencil } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -435,26 +435,16 @@ function AdjustPanel({
           onWindowChange={setChosenWindow}
         />
       </div>
-      {/* The fields end at a border inset as far as they are from the panel's sides. */}
-      <div
-        aria-hidden
-        style={{ margin: `0 ${spacing.lg}`, borderTop: `1px solid ${colors.border.light}` }}
+      {/* The reform's changes, a subsection of Modify reform under its fields. */}
+      <AdjustRowsSubsection
+        title="Adjust parameters"
+        rows={provisionRows}
+        countryId={countryId}
+        loading={loading}
+        noun="provision"
+        allRemoved="All provisions removed — restore some to recompute."
+        runYear={runYear}
       />
-      {/* The reform's changes, a subsection of Modify reform under its fields.
-          Build's column headings head them, so its title only names the section. */}
-      <AdjustSubsection title="Adjust parameters" titleHidden borderBelow>
-        {loading ? (
-          <AdjustRowsSkeleton noun="provision" rows={active.length} />
-        ) : (
-          <AdjustRowList
-            rows={provisionRows}
-            countryId={countryId}
-            noun="provision"
-            allRemoved="All provisions removed — restore some to recompute."
-            runYear={runYear}
-          />
-        )}
-      </AdjustSubsection>
       {/* With none, model assumptions are added in Build's assumptions panel. */}
       {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
         <div
@@ -561,61 +551,65 @@ function AdjustPanel({
 }
 
 /**
- * A fixed subsection holding a list of rows: "Adjust parameters" in Modify
- * reform, "Adjust assumptions" in Model assumptions. Nothing closes it. Its
- * heading is a small uppercase label, as SidePanel draws a kicker, so it
- * reads as part of the panel or section above it rather than as a header of
- * its own.
+ * The rows of a fixed subsection, drawn one way for the reform's parameters
+ * ("Adjust parameters" in Modify reform) and for the model assumptions
+ * ("Adjust assumptions" in Model assumptions): a border inset as far as the
+ * fields above are from the panel's sides, then the rows, and a border under
+ * them. The noun gives the headings' words and the restore button's; the
+ * caller gives the title and what is said once every row is removed. Nothing
+ * closes it, and the rows' headings take its title's place, so the title
+ * names it for screen readers only.
  */
-function AdjustSubsection({
+function AdjustRowsSubsection({
   title,
-  borderAbove = false,
-  borderBelow = false,
-  titleHidden = false,
-  children,
+  rows,
+  countryId,
+  loading,
+  noun,
+  allRemoved,
+  runYear,
 }: {
   title: string;
-  borderAbove?: boolean;
-  borderBelow?: boolean;
-  /** The title names the section for screen readers only, where headings take its place. */
-  titleHidden?: boolean;
-  children: ReactNode;
+  rows: AdjustRowsState;
+  countryId: string;
+  loading: boolean;
+  noun: 'provision' | 'assumption';
+  /** Said once every row is removed. */
+  allRemoved: string;
+  /** The year a recompute simulates. */
+  runYear?: number;
 }) {
   const titleId = useId();
   const border = `1px solid ${colors.border.light}`;
   return (
-    <section
-      aria-labelledby={titleId}
-      style={{
-        borderTop: borderAbove ? border : undefined,
-        borderBottom: borderBelow ? border : undefined,
-      }}
-    >
-      <Text
-        id={titleId}
-        className={titleHidden ? 'tw:sr-only' : undefined}
-        style={{
-          padding: `${spacing.md} ${spacing.lg} 0`,
-          fontSize: typography.fontSize.xs,
-          textTransform: 'uppercase',
-          letterSpacing: '0.06em',
-          color: colors.text.secondary,
-          fontWeight: typography.fontWeight.semibold,
-        }}
-      >
-        {title}
-      </Text>
-      {children}
-    </section>
+    <>
+      <div aria-hidden style={{ margin: `0 ${spacing.lg}`, borderTop: border }} />
+      <section aria-labelledby={titleId} style={{ borderBottom: border }}>
+        <Text id={titleId} className="tw:sr-only">
+          {title}
+        </Text>
+        {loading ? (
+          <AdjustRowsSkeleton noun={noun} rows={rows.active.length} />
+        ) : (
+          <AdjustRowList
+            rows={rows}
+            countryId={countryId}
+            noun={noun}
+            allRemoved={allRemoved}
+            runYear={runYear}
+          />
+        )}
+      </section>
+    </>
   );
 }
 
 /**
  * The report's model assumptions, under Modify reform's Adjust parameters
- * and like them: one row each, edited and removed the same way, in a fixed
+ * and drawn by the same rows, edited and removed the same way, in a fixed
  * subsection, Adjust assumptions, under the name they are saved under. Its
- * header collapses it and counts those that differ from current law. New
- * ones are added in Build.
+ * header collapses it and counts those that differ from their default values.
+ * New ones are added in Build.
  */
 function AssumptionsSection({
   rows,
@@ -631,15 +625,19 @@ function AssumptionsSection({
   loading: boolean;
   name: string;
   onNameChange: (name: string) => void;
-  /** How many differ from current law. */
+  /** How many differ from their default values. */
   changed: number;
   /** The year a recompute simulates, as for the reform's changes. */
   runYear?: number;
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
+  // Open, its rows' subsection draws the border under it, as the reform's does.
   return (
-    <section aria-labelledby={titleId} style={{ borderBottom: `1px solid ${colors.border.light}` }}>
+    <section
+      aria-labelledby={titleId}
+      style={{ borderBottom: open ? undefined : `1px solid ${colors.border.light}` }}
+    >
       <div
         style={{
           display: 'flex',
@@ -689,7 +687,8 @@ function AssumptionsSection({
               display: 'flex',
               flexDirection: 'column',
               gap: spacing.xs,
-              padding: `0 ${spacing.lg} ${spacing.sm}`,
+              // As far from the border under it as the reform's fields are.
+              padding: `0 ${spacing.lg} ${spacing.md}`,
             }}
           >
             <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
@@ -703,20 +702,15 @@ function AssumptionsSection({
               onChange={(event) => onNameChange(event.target.value)}
             />
           </label>
-          {/* The section around it draws the border under it. */}
-          <AdjustSubsection title="Adjust assumptions" borderAbove>
-            {loading ? (
-              <AdjustRowsSkeleton noun="assumption" rows={rows.active.length} />
-            ) : (
-              <AdjustRowList
-                rows={rows}
-                countryId={countryId}
-                noun="assumption"
-                allRemoved="All model assumptions removed: a recompute runs without them."
-                runYear={runYear}
-              />
-            )}
-          </AdjustSubsection>
+          <AdjustRowsSubsection
+            title="Adjust assumptions"
+            rows={rows}
+            countryId={countryId}
+            loading={loading}
+            noun="assumption"
+            allRemoved="All model assumptions removed: a recompute runs without them."
+            runYear={runYear}
+          />
         </>
       )}
     </section>
