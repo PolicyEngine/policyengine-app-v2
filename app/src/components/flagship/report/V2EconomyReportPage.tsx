@@ -90,9 +90,6 @@ import {
   type EconomyReproduction,
 } from '@/utils/reproducibilityCode';
 
-/** What a saved report with no current run says: it has no results of its own yet. */
-const NO_CURRENT_RUN_MESSAGE = 'This saved report has no results yet.';
-
 interface V2EconomyReportPageProps {
   /** The page's link: an account row's ID, or the v2 report's own. */
   link: string;
@@ -101,9 +98,9 @@ interface V2EconomyReportPageProps {
   /**
    * The run of the report to show: the one the link names (`?run=`); else,
    * for a saved report's link, its current run, and for a report's own
-   * link (a report saved only in a browser), the report's newest run. None
-   * shows no run's results: the saved report has no current run, or the
-   * report has no run at all.
+   * link (a report saved only in a browser), the report's newest run.
+   * None: the saved report has no current run, or the report has no run
+   * at all, and the page starts the report's first run.
    */
   runId: string | null;
   /** The saved report the link names, as anyone holding it reads it; none for a report's own link. */
@@ -146,9 +143,9 @@ export default function V2EconomyReportPage({
     setShownRuns({});
   }
   const shownRunId = shownRuns[reportId] ?? runId ?? undefined;
-  // Without a run nothing is read: a saved report with no current run
-  // shows no run's results, and a report's own link with none names a
-  // report with no run.
+  // Without a run nothing is read: a saved report with no current run,
+  // or a report's own link naming a report with no run, shows no run's
+  // results until the page shows its first run.
   const reportRead = useV2Report(countryId, shownRunId ? reportId : undefined, {
     runId: shownRunId,
   });
@@ -159,7 +156,8 @@ export default function V2EconomyReportPage({
   // The reader's own saved report of this report: an account's row reads
   // only for its owner, and this browser's record is this browser's. Only
   // its owner runs the report again; a reader of someone else's shared
-  // link doesn't (Anthony's decision of 2026-12-02).
+  // link doesn't (Anthony's decision of 2026-12-02), though any reader's
+  // page starts the first run of a report with none.
   const ownRecord = reportRecord?.reportId === reportId ? reportRecord : null;
   const canRerun = !!ownRecord;
   // The reader's saved report could not be read, and never has been: the
@@ -535,10 +533,18 @@ export default function V2EconomyReportPage({
     readYears,
     setShownRuns,
     canRerun: mayRerun,
-    sessionKey: ownRecord?.id,
-    // The owner's saved report with no current run starts its first run,
-    // shown as soon as API v2 names it while the page shows no other.
-    startFirstRun: canRerun && !runId && !shownRuns[reportId],
+    // The owner's saved report; otherwise (anyone else's page, or the
+    // owner's before their record is read), the link of a report with no
+    // run, whose first run the page keeps under it.
+    sessionKey: ownRecord?.id ?? (runId ? undefined : link),
+    // A report with no current run starts its first run on any reader's
+    // page, or joins one under way, shown as soon as API v2 names it while
+    // the page shows no other. It waits until the look-up of the reader's
+    // own saved report has answered (`isPending`, which a look-up whose
+    // retry waits for the tab's focus or the network still is), as only
+    // the owner's page saves that run as the saved report's current one
+    // (onSwitched).
+    startFirstRun: !runId && !shownRuns[reportId] && !recordQuery.isPending && !ownerUnknown,
     // Out of date, it runs again by itself once API v2 has checked that
     // its policies run on the current model (Anthony's decisions of
     // 2026-12-03); while that can't be known, its owner can still re-run it.
@@ -713,13 +719,11 @@ export default function V2EconomyReportPage({
   const output = state?.status === 'complete' ? state.output : null;
   if (!output) {
     // A saved report with no current run (one migrated from v1, not run
-    // since) shows no run's results, even one another reader started; a
-    // report's own link with no run names a report with no run at all. The
-    // owner's page starts the first run, shown as soon as API v2 answers
-    // which; a failure to start it can be tried again. A saved report's
-    // report may well have been calculated, so its reader is told only
-    // that the saved report has no results; a report's own reader, that
-    // the report has not been calculated.
+    // since), or a report's own link naming a report with no run at all:
+    // any reader's page starts the report's first run, or joins one under
+    // way, shown as soon as API v2 answers which. A failure to start it
+    // can be tried again: the owner's page asks again, and anyone else's
+    // reloads, which asks again.
     if (!shownRunId) {
       // Whether the reader owns the saved report is unknown: its first run
       // waits until its record can be read.
@@ -728,19 +732,12 @@ export default function V2EconomyReportPage({
           <ReportLoadError notFound={false} onRetry={() => void recordQuery.refetch()} />
         );
       }
-      if (recordQuery.isLoading) {
+      // Until the look-up has answered, as the first run waits for it.
+      if (recordQuery.isPending) {
         return layout(
           <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
             <RunLoading label="Loading report" />
           </Stack>
-        );
-      }
-      if (!canRerun) {
-        return withTitle(
-          <EmptyState
-            title="Not calculated yet"
-            description={link === reportId ? NOT_RUN_MESSAGE : NO_CURRENT_RUN_MESSAGE}
-          />
         );
       }
       return rerunState.status === 'failed'
@@ -748,7 +745,9 @@ export default function V2EconomyReportPage({
             <ReportCalculationError
               message={rerunState.message}
               scope={scopeLabel}
-              onRetry={runAgain}
+              // Only the owner may run the report again; without a retry
+              // of its own, Try again reloads the page.
+              onRetry={mayRerun ? runAgain : undefined}
             />
           )
         : layout(

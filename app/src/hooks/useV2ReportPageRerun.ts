@@ -68,18 +68,24 @@ export interface UseV2ReportPageRerunInput {
    */
   canRerun: boolean;
   /**
-   * The owner's saved report (its record's ID), which this session keeps
-   * the page's re-run under: two saved reports of one report each have
-   * their own. None for a reader who isn't the owner, whose page keeps
-   * and takes up no re-run.
+   * What this session keeps the page's re-run under; none, and the page
+   * keeps and takes up no re-run. The household report page passes the
+   * owner's saved report (its record's ID), so two saved reports of one
+   * report each have their own. The economy report page passes the same,
+   * or, where there is none (a reader who isn't the owner, or the owner's
+   * page before their saved report is read) and the report has no run,
+   * the page's link, so the first run the page starts is kept under it.
    */
   sessionKey: string | undefined;
   /**
-   * The saved report has no current run (one migrated from API v1, not
-   * run since), its owner has opened it, and the page shows no run yet:
-   * its first run starts, or joins one already under way, and the page
-   * shows that run as soon as API v2 names it. Once the page shows a run,
-   * a later re-run keeps it until the new run succeeds.
+   * The report has no current run (a saved report migrated from API v1,
+   * not run since, or a report with no run at all) and the page shows no
+   * run yet: its first run starts, or joins one already under way, and the
+   * page shows that run as soon as API v2 names it. The economy report
+   * page sets it for any reader, the household report page only for the
+   * owner. Only the owner's page then saves that run as the saved report's
+   * current one (`onSwitched`). Once the page shows a run, a later re-run
+   * keeps it until the new run succeeds.
    */
   startFirstRun: boolean;
   /**
@@ -147,8 +153,9 @@ const NOT_THE_OWNER_MESSAGE = 'Only the owner of this saved report can run it ag
  * save it as the saved report's current run, or, for such a report, to
  * show it at its own link and ask. The page shows the run its
  * link or saved report names until then, and a failed re-run leaves it
- * there, with the failure. A saved report with no current run starts its
- * first run when its owner opens it (`startFirstRun`), shown at once. A
+ * there, with the failure. A report with no current run starts its first
+ * run when any reader opens an economy report's page, or the owner a
+ * household report's (`startFirstRun`), shown at once. A
  * saved report whose current run is out of date is run again when its
  * owner opens it (`automaticRerun`), as its re-run would be.
  */
@@ -217,7 +224,7 @@ export function useV2ReportPageRerun({
   saveLinked.current = saveLinkedRuns;
   // What this session kept of the page's re-run when it was last open, or
   // heard since from a re-run started before the page opened again: looked
-  // up once the owner's saved report is known (`keptFor`).
+  // up once the page has a session key (`keptFor`).
   const kept = useRef<SessionPageRerun | undefined>(undefined);
   const [keptFor, setKeptFor] = useState<string | undefined>(undefined);
   // A failure kept from when the page was last open, shown over its
@@ -437,8 +444,8 @@ export function useV2ReportPageRerun({
     [switching, pageRerunState, keptFailure, awaitingAutomatic, shownVersions]
   );
 
-  // The owner's saved report with no current run starts its first run when
-  // the page shows no run, unless one is under way, failed, or was kept:
+  // A report with no current run starts its first run on any reader's page
+  // when the page shows no run, unless one is under way, failed, or was kept:
   // a run it follows is taken up above, and a failure it kept shows with a
   // way to try again. Back on the saved report after another run, with its
   // first run's save failed, it starts (and joins) the run again.

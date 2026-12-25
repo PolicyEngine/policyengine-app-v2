@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { NOT_RUN_MESSAGE } from '@/api/v2Reports';
@@ -9,6 +9,7 @@ import { NavigationProvider } from '@/contexts/NavigationContext';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { PUBLIC_API_ROUTE_PREFIX } from '@/libs/publicApiRoute/allowList';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
@@ -592,6 +593,10 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    // A test may leave the tab unfocused. Focus is restored once its page
+    // is gone, so that no query of the page is read again on the change.
+    cleanup();
+    focusManager.setFocused(undefined);
   });
 
   describe("the owner's saved report", () => {
@@ -2256,23 +2261,160 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       ).not.toBeInTheDocument();
     });
 
-    test("given someone else's saved report with no current run then it says it has no results and starts no run", async () => {
-      // Given
+    test("given someone else's saved report with no current run then a signed-out reader's page asks once to join its first run, shows its progress and then its results, and leaves the saved report's current run alone", async () => {
+      // Given: a first run that calculates, then succeeds
+      let newRunRead = pendingNewReport;
       const fetchStub = stubPublicApiFetch({
         ...baseRoutes,
-        ...reportRoutes({ currentRunId: null, owner: false, rerun: pendingNewReport }),
+        ...reportRoutes({
+          currentRunId: null,
+          owner: false,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          rerun: pendingNewReport,
+        }),
       });
 
       // When
       renderPage();
 
-      // Then
-      expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+      // Then: one request, through the app's server route, which joins a run
+      // rather than forcing a new one
+      expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+      expect(screen.queryByText('Not calculated yet')).not.toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+      const [firstRunRequest] = requestsWithMethod(fetchStub, 'POST');
+      const firstRunUrl = new URL(firstRunRequest.url);
+      expect(firstRunUrl.pathname).toBe(
+        `${PUBLIC_API_ROUTE_PREFIX}${runsPath(V2_ECONOMY_REPORT_ID)}`
+      );
+      expect(firstRunUrl.searchParams.get('country_id')).toBe('us');
+      expect(await firstRunRequest.clone().json()).toEqual({ force: false, include_cliffs: false });
+
+      // When
+      newRunRead = succeededNewReport;
+
+      // Then: its results show, and nothing changes the saved report
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(requestsWithMethod(fetchStub, 'PATCH')).toEqual([]);
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+    });
+
+    test("given someone else's saved report with no current run then the reader's page asks for no run until the look-up of the reader's own saved report has answered", async () => {
+      // Given: the look-up of the reader's own user-report association waits for an answer
+      const lookup = holdAnswer();
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: null,
+          owner: false,
+          readByRun: { [NEW_RUN_ID]: pendingNewReport },
+          rerun: pendingNewReport,
+        }),
+        [savedReportPath(ROW_ID)]: async () => {
+          await lookup.released;
+          return errorResponse(404, 'Not found');
+        },
+      });
+      renderPage();
       await waitFor(() =>
         expect(requestsTo(fetchStub, savedReportPath(ROW_ID)).length).toBeGreaterThan(0)
       );
       await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.getByRole('status', { name: 'Loading report' })).toBeInTheDocument();
       expect(posts(fetchStub)).toEqual([]);
+
+      // When
+      lookup.release();
+
+      // Then
+      expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+    });
+
+    test("given the look-up of the reader's own saved report fails once and its retry waits for the tab to be focused then the reader's page asks for no run until the look-up has answered", async () => {
+      // Given: a tab in the background, where the look-up's first attempt
+      // fails, so its one retry waits until the tab is focused
+      focusManager.setFocused(false);
+      let lookupAnswers = 0;
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: null,
+          owner: false,
+          readByRun: { [NEW_RUN_ID]: pendingNewReport },
+          rerun: pendingNewReport,
+        }),
+        [savedReportPath(ROW_ID)]: () => {
+          lookupAnswers += 1;
+          return lookupAnswers === 1
+            ? errorResponse(503, 'The database is unavailable.')
+            : errorResponse(404, 'Not found');
+        },
+      });
+      renderPage();
+      await waitFor(() => expect(lookupAnswers).toBe(1));
+      // Longer than the retry's one-second delay, after which it waits for
+      // focus; the page updates as the retry pauses
+      await act(() => new Promise((resolve) => setTimeout(resolve, 1500)));
+      expect(lookupAnswers).toBe(1);
+      expect(screen.getByRole('status', { name: 'Loading report' })).toBeInTheDocument();
+      expect(posts(fetchStub)).toEqual([]);
+
+      // When
+      act(() => focusManager.setFocused(true));
+
+      // Then
+      expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+      expect(lookupAnswers).toBe(2);
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+    });
+
+    test("given someone else's saved report with no current run whose first run fails then the reader sees the run's error, with a Try again that reloads the page", async () => {
+      // Given: the first run starts, then fails
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: null,
+          owner: false,
+          readByRun: { [NEW_RUN_ID]: failedNewReport },
+          rerun: pendingNewReport,
+        }),
+      });
+
+      // When
+      renderPage();
+
+      // Then: the error has no retry of its own, so its Try again reloads
+      // the page, which asks for the first run again
+      expect(
+        await screen.findByRole('button', { name: 'Try again' }, FOLLOW_TIMEOUT)
+      ).toBeInTheDocument();
+      expect(vi.mocked(ReportCalculationError).mock.lastCall?.[0].onRetry).toBeUndefined();
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+    });
+
+    test("given someone else's saved report with no current run whose first run can't be started then the reader sees the error, with a Try again that reloads the page", async () => {
+      // Given: API v2 refuses the first-run request
+      const fetchStub = stubPublicApiFetch({
+        ...baseRoutes,
+        ...reportRoutes({
+          currentRunId: null,
+          owner: false,
+          rerun: () => jsonResponse(v2ErrorBody('The simulation service is unavailable.'), 503),
+        }),
+      });
+
+      // When
+      renderPage();
+
+      // Then: the error has no retry of its own, so its Try again reloads
+      // the page, which asks for the first run again
+      expect(await screen.findByText(/The simulation service is unavailable./)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(vi.mocked(ReportCalculationError).mock.lastCall?.[0].onRetry).toBeUndefined();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
     });
   });
 
@@ -2338,20 +2480,37 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
     });
 
-    test('given a link naming no run, to a report with no run this browser has no record of, then it says the report has not been calculated', async () => {
-      // Given: API v2 lists no run of the report
+    test('given a link naming no run, to a report with no run this browser has no record of, then its first run is asked for once, and its progress and then its results show at the same link', async () => {
+      // Given: API v2 lists no run of the report, and its first run calculates, then succeeds
+      let newRunRead = pendingNewReport;
       const fetchStub = stubPublicApiFetch({
         ...baseRoutes,
-        ...reportRoutes({ currentRunId: null }),
+        ...reportRoutes({
+          currentRunId: null,
+          readByRun: { [NEW_RUN_ID]: () => newRunRead() },
+          rerun: pendingNewReport,
+        }),
       });
 
       // When
-      renderPage({ auth: null, link: V2_ECONOMY_REPORT_ID });
+      const { navigation } = renderPage({ auth: null, link: V2_ECONOMY_REPORT_ID });
 
-      // Then: it is the report, not a saved report, that has no results
-      expect(await screen.findByText(NOT_RUN_MESSAGE)).toBeInTheDocument();
+      // Then: no saved report is named
+      expect(await screen.findByText('Calculating the results for California')).toBeInTheDocument();
+      expect(screen.queryByText(NOT_RUN_MESSAGE)).not.toBeInTheDocument();
       expect(screen.queryByText(/saved report/)).not.toBeInTheDocument();
-      expect(posts(fetchStub)).toEqual([]);
+      const [firstRunRequest] = requestsWithMethod(fetchStub, 'POST');
+      expect(await firstRunRequest.clone().json()).toEqual({ force: false, include_cliffs: false });
+
+      // When
+      newRunRead = succeededNewReport;
+
+      // Then: the link stays as it is, with no run named in it
+      expect(await screen.findByText(NEW_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(posts(fetchStub)).toEqual([runsPath(V2_ECONOMY_REPORT_ID)]);
+      expect(navigation.replace).not.toHaveBeenCalled();
+      expect(navigation.push).not.toHaveBeenCalled();
     });
   });
 });
