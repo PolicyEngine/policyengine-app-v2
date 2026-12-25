@@ -1,12 +1,19 @@
 // @vitest-environment node
+import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 
 const RULE = 'no-restricted-syntax';
 const MESSAGE =
   'An inline colour overrides the hover class on this element: set the colour with a class (E4 · 5)';
 
-const eslint = new ESLint({ overrideConfigFile: 'eslint.config.js' });
+/** `app/`, whose ESLint configuration holds the rule. */
+const APP_FOLDER = fileURLToPath(new URL('../../../../', import.meta.url));
+
+/** Long enough to load ESLint, its plugins and the TypeScript parser on a busy computer. */
+const CONFIGURATION_LOAD_TIMEOUT_MS = 60_000;
+
+const eslint = new ESLint({ cwd: APP_FOLDER });
 
 /** The messages the rule gives for one JSX expression in a component's file. */
 async function hoverColourMessages(jsx: string) {
@@ -19,6 +26,11 @@ async function hoverColourMessages(jsx: string) {
 }
 
 describe('ESLint rule against an inline colour over a hover class', () => {
+  // The first file linted loads the configuration, which can take longer than a test may.
+  beforeAll(async () => {
+    await hoverColourMessages('<div />');
+  }, CONFIGURATION_LOAD_TIMEOUT_MS);
+
   test.each([
     ['background', "'white'"],
     ['backgroundColor', 'colors.gray[50]'],
@@ -58,6 +70,7 @@ describe('ESLint rule against an inline colour over a hover class', () => {
       "{open ? undefined : 'tw:hover:bg-gray-100'}",
       "{cn('tw:flex', open && 'tw:hover:bg-gray-100')}",
       '"tw:enabled:hover:bg-gray-100"',
+      '"tw:hover:enabled:bg-gray-100"',
     ]) {
       expect(
         await hoverColourMessages(
