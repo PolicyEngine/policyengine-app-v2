@@ -27,6 +27,45 @@ function Harness({
   );
 }
 
+/**
+ * jsdom has no layout, so each element's top is given: the page's scrolling
+ * content area and the tree panel inside it, each when passed, and every
+ * other element, the open folder with them, at `folderTop`. Records the
+ * elements asked to scroll into view.
+ */
+function renderAtTops({
+  folderTop,
+  panelTop,
+  contentAreaTop,
+}: {
+  folderTop: number;
+  panelTop?: number;
+  contentAreaTop?: number;
+}) {
+  // The test setup gives HTML elements a scrollIntoView that does nothing.
+  const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+  const boundsSpy = vi
+    .spyOn(Element.prototype, 'getBoundingClientRect')
+    .mockImplementation(function mockBounds(this: Element) {
+      const givenTop = this.getAttribute('data-top');
+      return new DOMRect(0, givenTop === null ? folderTop : Number(givenTop), 800, 600);
+    });
+  onTestFinished(() => {
+    scrollSpy.mockRestore();
+    boundsSpy.mockRestore();
+  });
+  const scrollerAt = (top: number | undefined) =>
+    top === undefined ? {} : { 'data-top': top, style: { overflowY: 'auto' as const } };
+  render(
+    <div {...scrollerAt(contentAreaTop)}>
+      <div {...scrollerAt(panelTop)}>
+        <Harness />
+      </div>
+    </div>
+  );
+  return scrollSpy;
+}
+
 const location = () => screen.getByRole('navigation', { name: /policy tree location/i });
 const folderTitle = (name: string) => screen.getByRole('heading', { level: 3, name });
 
@@ -105,6 +144,60 @@ describe('PolicyBrowser', () => {
     const folder = folderTitle('Internal Revenue Service (IRS)').parentElement!;
     expect(scrollSpy.mock.contexts).toContain(folder);
     expect(folder.style.scrollMarginTop).toBe('48px');
+  });
+
+  test("given a folder opens with its top 20px below the window's top then it scrolls, so the close button above it shows", async () => {
+    // Given
+    const user = userEvent.setup();
+    const scrollSpy = renderAtTops({ folderTop: 20 });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
+
+    // Then
+    const folder = folderTitle('Internal Revenue Service (IRS)').parentElement!;
+    expect(scrollSpy.mock.contexts).toEqual([folder]);
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+  });
+
+  test("given the tree panel scrolled so the folder's top is above the panel's visible top then it scrolls", async () => {
+    // Given
+    const user = userEvent.setup();
+    const scrollSpy = renderAtTops({ folderTop: 100, panelTop: 300 });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
+
+    // Then
+    const folder = folderTitle('Internal Revenue Service (IRS)').parentElement!;
+    expect(scrollSpy.mock.contexts).toEqual([folder]);
+  });
+
+  test("given the page scrolled so the tree panel's top is behind the top bar then it scrolls", async () => {
+    // Given: the folder starts 49px into the panel, whose own top is in the
+    // window but above the content area, which the top bar sits over
+    const user = userEvent.setup();
+    const scrollSpy = renderAtTops({ folderTop: 69, panelTop: 20, contentAreaTop: 56 });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
+
+    // Then
+    const folder = folderTitle('Internal Revenue Service (IRS)').parentElement!;
+    expect(scrollSpy.mock.contexts).toEqual([folder]);
+  });
+
+  test('given a folder opens with its top and the 48px above it in view then nothing scrolls', async () => {
+    // Given
+    const user = userEvent.setup();
+    const scrollSpy = renderAtTops({ folderTop: 349, panelTop: 300, contentAreaTop: 56 });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
+
+    // Then
+    expect(folderTitle('Internal Revenue Service (IRS)')).toBeInTheDocument();
+    expect(scrollSpy).not.toHaveBeenCalled();
   });
 
   test('given a breadcrumb ancestor is clicked then that folder opens', async () => {

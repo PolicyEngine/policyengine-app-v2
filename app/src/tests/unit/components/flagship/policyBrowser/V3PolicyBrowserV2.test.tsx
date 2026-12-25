@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import V3PolicyBrowser from '@/components/flagship/policyBrowser/V3PolicyBrowser';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -232,6 +232,39 @@ describe('V3PolicyBrowser with v3 on the v2 routes', () => {
       await screen.findByRole('button', { name: 'Add Single to your draft' })
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open IRS' })).not.toBeInTheDocument();
+  });
+
+  test('given a folder opened from far down the list then it scrolls to its top once its level arrives', async () => {
+    // Given: jsdom has no layout, so every element reads as starting above
+    // the window, and scrolling is recorded
+    const user = userEvent.setup();
+    releaseFirstLevel();
+    render(
+      <QueryClientProvider client={testQueryClient()}>
+        <Browser onAdd={vi.fn()} initialPath="gov.irs.deductions" />
+      </QueryClientProvider>
+    );
+    const openStandardDeduction = await screen.findByRole('button', {
+      name: 'Open Standard deduction',
+    });
+    // The test setup gives HTML elements a scrollIntoView that does nothing.
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const boundsSpy = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, -200, 800, 600));
+    onTestFinished(() => {
+      scrollSpy.mockRestore();
+      boundsSpy.mockRestore();
+    });
+
+    // When: placeholders stand for the folder until its level arrives
+    await user.click(openStandardDeduction);
+    expect(screen.getByRole('status', { name: 'Loading the policy tree' })).toBeInTheDocument();
+    releaseDeepLevel();
+
+    // Then
+    const title = await screen.findByRole('heading', { level: 3, name: 'Standard deduction' });
+    expect(scrollSpy.mock.contexts).toEqual([title.parentElement]);
   });
 
   test('given a folder the tree does not hold then the top level shows', async () => {
