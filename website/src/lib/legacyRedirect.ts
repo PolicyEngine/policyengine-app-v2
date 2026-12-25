@@ -11,7 +11,7 @@ const EXCLUDED_HOST_PREFIXES = ["legacy.", "app."] as const;
 // - /:countryId/household
 // - /:countryId/household/*
 //
-// Any request matching those paths is redirected to the legacy app host by
+// Any request matching those paths is redirected to the retired report page by
 // this file. Reusing them for the calculator would silently break those pages.
 //
 // Keep calculator routes on distinct namespaces instead, for example app v3's:
@@ -25,7 +25,9 @@ const LEGACY_V1_REPORT_PATH_PATTERN = new RegExp(
 );
 
 /**
- * Returns the legacy app URL for strict v1 report routes, otherwise null.
+ * Returns the retired report page's URL for strict v1 report routes, otherwise
+ * null. The query is left out: the page doesn't read it, and would pass it, a
+ * household's ID included, to Google Analytics.
  *
  * This intentionally matches only the code-proven v1 report surfaces:
  * /:countryId/policy and /:countryId/household.
@@ -45,6 +47,6 @@ export function getLegacyAppRedirectUrl(input: URL | string): string | null {
     return null;
   }
 
-  url.hostname = `legacy.${url.hostname}`;
-  return url.toString();
+  const [, countryId] = url.pathname.split("/");
+  return new URL(`/${countryId}/retired-report`, url).toString();
 }
