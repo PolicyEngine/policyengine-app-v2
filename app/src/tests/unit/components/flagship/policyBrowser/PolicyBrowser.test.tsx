@@ -141,6 +141,7 @@ describe('PolicyBrowser', () => {
       boundsSpy.mockRestore();
     });
     render(<Harness />);
+    scrollSpy.mockClear();
 
     // When
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
