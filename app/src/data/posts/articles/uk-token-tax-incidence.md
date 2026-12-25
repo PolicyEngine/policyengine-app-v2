@@ -591,7 +591,7 @@ The ranking also matters. Ranking households by unequivalised net income, as Pol
 
 The paper models no use of the revenue, so every household that bears part of the tax ends up worse off.
 
-With business purchases taxed, 99.9% of people live in households with a loss, because every household that consumes bears business pass-through. When only households' own purchases are taxed, 68.4% do under the occupational exposure key. At 5% on the central base, about 1,200 people lose 5% or more of their net income with business purchases taxed. Figure 7 shows how many lose 0.1% or more: 0.3% of people at the central 5% rate, and 6.2% on the high base at 15%.
+With business purchases taxed, 99.9% of people live in households with a loss, because every household that consumes bears business pass-through. When only households' own purchases are taxed, 68.4% do under the occupational exposure key. At 5% on the central base, fewer than 0.01% of people lose 5% or more of their net income with business purchases taxed. Figure 7 shows how many lose 0.1% or more: 0.3% of people at the central 5% rate, and 6.2% on the high base at 15%.
 
 ```chart
 {
