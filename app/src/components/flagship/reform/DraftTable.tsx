@@ -576,6 +576,8 @@ export default function DraftTable({
   const table = (
     <div
       ref={tableRef}
+      // The last row's grey, open or under the pointer, stays inside the rounded corners.
+      className="tw:overflow-clip"
       // A pick still waiting for its box, which a filter may hide, gives way
       // to the control a person goes to next.
       onFocusCapture={() => {
