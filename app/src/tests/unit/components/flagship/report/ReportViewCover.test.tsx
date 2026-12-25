@@ -101,13 +101,19 @@ describe('ReportView cover', () => {
       ?.lastElementChild as HTMLElement;
     expect(actionsRow).toContainElement(button);
     // jsdom applies no Tailwind styles, so the row's classes are checked:
-    // each sets its style on every button inside the row.
+    // each sets its style on every button inside the row. The hover
+    // brightening is Tailwind's `hover:`, as the buttons' own is, so it
+    // applies only where a pointer can hover: a tapped button on a touch
+    // screen doesn't stay brighter than the rest.
     for (const lightStyle of [
       'tw:[&_[data-slot=button]]:bg-white/10',
       'tw:[&_[data-slot=button]]:border',
       'tw:[&_[data-slot=button]]:border-white/25',
       'tw:[&_[data-slot=button]]:text-white',
-      'tw:[&_[data-slot=button]:hover]:bg-white/20',
+      'tw:[&_[data-slot=button]]:shadow-none',
+      'tw:[&_[data-slot=button]]:hover:bg-white/20',
+      'tw:[&_[data-slot=button]]:focus-visible:border-white',
+      'tw:[&_[data-slot=button]]:focus-visible:ring-white/50',
     ]) {
       expect(actionsRow).toHaveClass(lightStyle);
     }
