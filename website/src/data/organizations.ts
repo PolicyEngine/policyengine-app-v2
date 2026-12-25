@@ -524,6 +524,30 @@ export const organizations: Record<string, Organization> = {
       ],
     },
   },
+  riGovernor: {
+    name: "Rhode Island Office of the Governor",
+    link: "https://governor.ri.gov/",
+    countries: ["us"],
+    use: {
+      category: "government",
+      rank: 4,
+      description:
+        "Rhode Island Governor Dan McKee's office used PolicyEngine's Rhode Island Child Tax Credit Calculator, commissioned by the Niskanen Center, to evaluate reform options and design the Child Tax Credit proposal included in his fiscal year 2027 budget.",
+      sources: [
+        {
+          label: "PolicyEngine blog post quoting Governor McKee, January 2026",
+          url: "https://www.policyengine.org/us/research/ri-ctc-calculator-press-release",
+          publisher: "policyengine",
+        },
+        {
+          label:
+            "PolicyEngine analysis of Governor McKee's proposal, January 2026",
+          url: "https://www.policyengine.org/us/research/ri-governor-mckee-child-tax-credit",
+          publisher: "policyengine",
+        },
+      ],
+    },
+  },
   brookings: {
     name: "Brookings Institution",
     link: "https://www.brookings.edu/",
