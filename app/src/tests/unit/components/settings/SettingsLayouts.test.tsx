@@ -255,4 +255,30 @@ describe('AccountSettingsLayout', () => {
     expect(screen.queryByText(PAGE_CONTENT)).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  test('given the session ends while an account page is open then the page becomes Page not found', () => {
+    // Given
+    answerMe(fetchMock);
+    const queryClient = createTestQueryClient();
+    const accountPage = (auth: AuthContextValue) => (
+      <UserSessionProviders
+        queryClient={queryClient}
+        session={{ auth, countryId: 'us', pathname: '/us/account' }}
+      >
+        <AccountSettingsLayout>
+          <p>{PAGE_CONTENT}</p>
+        </AccountSettingsLayout>
+      </UserSessionProviders>
+    );
+    const view = render(accountPage(signedInAuthValue()));
+    expect(screen.getByText(PAGE_CONTENT)).toBeInTheDocument();
+
+    // When
+    view.rerender(accountPage(makeAuthValue({ sessionEnded: true })));
+
+    // Then
+    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+    expect(sidebarNamed('My account')).not.toBeInTheDocument();
+    expect(screen.queryByText(PAGE_CONTENT)).not.toBeInTheDocument();
+  });
 });

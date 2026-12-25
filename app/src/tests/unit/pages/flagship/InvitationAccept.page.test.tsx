@@ -128,6 +128,21 @@ describe('InvitationAcceptPage', () => {
     expect(auth.signIn).toHaveBeenCalledWith(ACCEPT_PAGE_PATH, { signUp: true });
   });
 
+  test('given a signed-out invitee whose token is only in storage then the page still offers sign-in', async () => {
+    // Given: the page was reloaded, so its address no longer holds the token
+    savePendingInvitationToken(INVITATION_TOKEN);
+
+    // When
+    renderAcceptPage({ auth: makeAuthValue() });
+
+    // Then
+    expect(
+      await screen.findByRole('heading', { name: 'Accept your invitation' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Page not found' })).not.toBeInTheDocument();
+  });
+
   test('given no invitation link was opened and the visitor is signed in then the page says there is nothing to accept', async () => {
     // When
     renderAcceptPage({ auth: signedInAuthValue() });
