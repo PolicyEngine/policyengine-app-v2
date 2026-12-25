@@ -53,13 +53,12 @@ interface DraftRow {
   provisions: DraftProvision[];
 }
 
-/** One row of text, ending with an ellipsis where it doesn't fit. */
-const truncate: React.CSSProperties = {
-  minWidth: 0,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-};
+/** Past this many changes, a closed row says how many there are. */
+const MANY_CHANGES = 3;
+
+/** "No values changed yet", "1 value changed", "4 values changed". */
+const changedCount = (count: number) =>
+  count === 0 ? 'No values changed yet' : `${count} ${count === 1 ? 'value' : 'values'} changed`;
 
 /** A provision's change in brief: its new value and when it applies — and how it grows. */
 const summarize = (
@@ -96,14 +95,11 @@ function SummaryButton({
   children,
   title,
   accent,
-  bulleted = false,
   onClick,
 }: {
   children: React.ReactNode;
   title?: string;
   accent: boolean;
-  /** It shows lists, an option a row: it takes the rows they need. */
-  bulleted?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -113,7 +109,6 @@ function SummaryButton({
       title={title}
       className="tw:cursor-pointer tw:underline-offset-2 tw:hover:underline"
       style={{
-        ...(bulleted ? undefined : truncate),
         display: 'block',
         maxWidth: '100%',
         padding: 0,
@@ -379,7 +374,6 @@ export default function DraftTable({
           onClick={() => toggle(row.key, true)}
           title={change?.value || undefined}
           accent={Boolean(change)}
-          bulleted={list && (Boolean(change) || !open)}
         >
           {!list ? (
             change?.value || formatRowValue(value, lone.unit, lone.path)
@@ -467,17 +461,18 @@ export default function DraftTable({
           onClick={() => toggle(row.key, true)}
           title={text || undefined}
           accent={changed.length > 0}
-          bulleted={holdsLists}
         >
-          {holdsLists ? (
+          {!holdsLists && (changed.length === 0 || changed.length > MANY_CHANGES) ? (
+            changedCount(changed.length)
+          ) : (
             <span style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-              <ListChangeText inButton lists={changedLists} />
+              {holdsLists && <ListChangeText inButton lists={changedLists} />}
               {changedNumbers.map((change) => (
-                <span key={change}>{change}</span>
+                <span key={change} style={{ display: 'block' }}>
+                  {change}
+                </span>
               ))}
             </span>
-          ) : (
-            text || 'No values changed yet'
           )}
         </SummaryButton>
       ),
@@ -550,9 +545,7 @@ export default function DraftTable({
         // The rows below say which values changed, and from when.
         summary: (
           <span style={{ fontSize: typography.fontSize.sm, color: colors.text.tertiary }}>
-            {changed.length === 0
-              ? 'No values changed yet'
-              : `${changed.length} ${changed.length === 1 ? 'value' : 'values'} changed`}
+            {changedCount(changed.length)}
           </span>
         ),
       },

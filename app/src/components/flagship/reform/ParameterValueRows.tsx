@@ -210,6 +210,8 @@ interface Columns {
   buttons: boolean;
   /** Some row shows a list in its columns, an option a row. */
   lists: boolean;
+  /** Some row's box holds a date, which needs more room than a number. */
+  dates: boolean;
 }
 
 /**
@@ -218,7 +220,13 @@ interface Columns {
  * column and buttons over current law, the new value and "Effective"; from
  * 600px it is one row of columns.
  */
-function columnTemplates({ layout, effective, buttons, lists }: Columns): React.CSSProperties {
+function columnTemplates({
+  layout,
+  effective,
+  buttons,
+  lists,
+  dates,
+}: Columns): React.CSSProperties {
   const row = (...tracks: (string | false)[]) => tracks.filter(Boolean).join(' ');
   const last = buttons && '52px';
   const templates = {
@@ -226,12 +234,20 @@ function columnTemplates({ layout, effective, buttons, lists }: Columns): React.
     // narrower than a page, "2026 onward" takes two rows of text for that.
     '--rows-narrow': !effective
       ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
-      : layout === 'card'
-        ? 'minmax(0, 1fr) minmax(0, 1.3fr) clamp(66px, 18cqw, 90px)'
-        : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) 86px`,
+      : dates
+        ? 'minmax(0, 1fr) minmax(136px, 1.3fr) clamp(56px, 18cqw, 90px)'
+        : layout === 'card'
+          ? 'minmax(0, 1fr) minmax(0, 1.3fr) clamp(66px, 18cqw, 90px)'
+          : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) 86px`,
     ...(layout === 'card'
       ? {
-          '--rows-medium': row('minmax(0, 1fr)', '120px', '150px', effective && '90px', last),
+          '--rows-medium': row(
+            'minmax(0, 1fr)',
+            dates ? '140px' : '120px',
+            '150px',
+            effective && '90px',
+            last
+          ),
           '--rows-wide': row('220px', '150px', '180px', effective && '160px', last),
         }
       : lists
@@ -246,7 +262,13 @@ function columnTemplates({ layout, effective, buttons, lists }: Columns): React.
             '--rows-wide': row('minmax(0, 1fr)', '24%', '26%', effective && '136px', last),
           }
         : {
-            '--rows-medium': row('minmax(0, 1fr)', '108px', '136px', effective && '90px', last),
+            '--rows-medium': row(
+              'minmax(0, 1fr)',
+              dates ? '140px' : '108px',
+              dates ? '150px' : '136px',
+              effective && '90px',
+              last
+            ),
             '--rows-wide': row('minmax(0, 1fr)', '150px', '150px', effective && '150px', last),
           }),
   };
@@ -748,6 +770,7 @@ export default function ParameterValueRows({
       ),
     buttons: layout === 'page' || blocks.some(hasButtons),
     lists: everyRow.some((row) => isNameList(row.baseline) && !hasChecklist(row)),
+    dates: everyRow.some((row) => row.param?.unit === 'date'),
   };
   // A checklist's boxes carry their own headings; alone in a card, so does what sets its dates.
   const onlyChecklists = everyRow.length > 0 && checklists.length === everyRow.length;
@@ -1051,7 +1074,7 @@ export function ParameterValueRowsSkeleton({
   rows: number;
 }) {
   const words = useDraftListWords();
-  const columns: Columns = { layout, effective: true, buttons: true, lists: false };
+  const columns: Columns = { layout, effective: true, buttons: true, lists: false, dates: false };
   const boxHeight = tallBoxes ? 44 : 36;
   return (
     <div className="tw:@container" style={{ fontFamily: typography.fontFamily.primary }}>
