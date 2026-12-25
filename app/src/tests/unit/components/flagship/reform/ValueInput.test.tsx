@@ -220,6 +220,8 @@ describe('ValueDisplay', () => {
     const box = screen.getByRole('spinbutton');
     expect(box).toHaveValue(null);
     expect(box).toHaveAttribute('placeholder', 'Set by formula');
+    // A box too narrow for the words ends them with "…".
+    expect(box).toHaveClass('tw:text-ellipsis');
   });
 
   test('given a formula box is left empty then it stays a formula, not 0', async () => {

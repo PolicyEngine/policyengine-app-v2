@@ -314,12 +314,12 @@ describe('ParameterValueRows', () => {
         </>
       );
 
-      // Then
+      // Then: as wide as each other, once a date and "2026 onward" both fit
       const [dates, amounts] = screen
         .getAllByRole('rowheader')
         .map((name) => rowOf(name).style.getPropertyValue('--rows-narrow'));
-      expect(dates).not.toBe('');
-      expect(dates).toBe(amounts);
+      expect(amounts).toBe('minmax(0, 1fr) minmax(0, 1.25fr) 86px');
+      expect(dates).toBe('minmax(0, 1fr) minmax(136px, 1.25fr) clamp(56px, 100cqw - 304px, 86px)');
     });
 
     test('given any width then every heading and cell shows: the rows only arrange them anew', () => {
