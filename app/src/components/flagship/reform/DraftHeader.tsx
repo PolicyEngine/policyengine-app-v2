@@ -689,12 +689,14 @@ export function DraftRunBar({
           </Button>
           <Button
             variant="outline"
-            onClick={() =>
+            onClick={() => {
+              // An earlier run's failed save is no longer what the bar tells of.
+              saveAndRunMutation.reset();
               saveMutation.mutate({
                 startedWith: draft.savedDynamic,
                 startedAt: draft.startedAt,
-              })
-            }
+              });
+            }}
             disabled={
               nothingToSave ||
               dynamicsLoading ||
@@ -715,6 +717,8 @@ export function DraftRunBar({
                 provisionCount: adjusted.length,
                 baseline: baseline.forRun ? 'saved_reform' : 'current_law',
               });
+              // Likewise an earlier Save that failed.
+              saveMutation.reset();
               saveAndRunMutation.mutate({
                 runDraft: structuredClone(draft),
                 runBaseline: baseline.forRun,

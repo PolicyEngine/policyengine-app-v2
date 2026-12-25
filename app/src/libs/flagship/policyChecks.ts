@@ -31,6 +31,8 @@ export function readV1Policy(
     queryFn: () => fetchV1Policy(countryId, policyId),
     staleTime: Infinity,
     gcTime: V1_POLICY_GC_TIME,
+    // A save lists the reforms too: offline, it fails rather than waits.
+    networkMode: 'always',
   });
 }
 

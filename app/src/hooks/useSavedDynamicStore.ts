@@ -48,6 +48,8 @@ export function useSavedDynamicStore(): SavedDynamicStore {
             queryFn: () => fetchV2DynamicItem(countryId, dynamicId),
             staleTime: Infinity,
             gcTime: V2_POLICY_GC_TIME,
+            // A save lists the dynamics too: offline, it fails rather than waits.
+            networkMode: 'always',
           }),
         // The dynamic a save makes goes where later reads look for it.
         createV2Dynamic: async (countryId, parameters, catalogVersion, parameterIds, metadata) => {
