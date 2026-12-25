@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { IconCalendarEvent, IconChartBar, IconChevronDown, IconPencil } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -27,6 +27,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
+import { cn } from '@/lib/utils';
 import {
   clearDraftReform,
   DraftReform,
@@ -62,6 +63,13 @@ import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
 import PopulationPicker from './PopulationPicker';
+
+/**
+ * Sent also while the browser counts itself offline, where it fails and
+ * says so. Held until the connection is back, as TanStack Query does by
+ * default, a save would keep the page locked without a word.
+ */
+const SAVE_NETWORK_MODE = 'always';
 
 /** The reform the draft edits is not in this session's store. */
 function isMissingFromStore(error: unknown): boolean {
@@ -319,8 +327,15 @@ export function DraftRunBar({
   draft,
   currentLawUnavailable = false,
   onAddAssumptions,
+  onSavingChange,
 }: {
   draft: DraftReform;
+  /**
+   * Told whether a save, or a run's save and start, is under way: the page
+   * locks everything else that changes the draft meanwhile, as the save
+   * took the draft as it stood. False once the bar leaves the page.
+   */
+  onSavingChange: (saving: boolean) => void;
   /**
    * Opens Build's model assumptions panel. Given while it is closed, the
    * bar offers "Add model assumptions" while the draft has none (on the
@@ -329,8 +344,9 @@ export function DraftRunBar({
   onAddAssumptions?: () => void;
   /**
    * The draft's current-law values are still loading, or failed to (on the
-   * v2 routes). Saving keeps only the values that differ from current law,
-   * so neither save can run until they are in.
+   * v2 routes), or those of a parameter just picked for it are. Saving keeps
+   * only the values that differ from current law, so neither save can run
+   * until they are in.
    */
   currentLawUnavailable?: boolean;
 }) {
@@ -423,6 +439,7 @@ export function DraftRunBar({
   // run is the draft as it stood when "Save and run" was pressed, the one
   // that was saved, whatever is edited while the save is in flight.
   const saveAndRunMutation = useMutation({
+    networkMode: SAVE_NETWORK_MODE,
     mutationFn: ({ runDraft }: DraftRunRequest) => saveForRun(runDraft),
     onSuccess: (
       { reform: saved, reused, dynamicSave },
@@ -533,6 +550,7 @@ export function DraftRunBar({
   // as a new one (as a reform is). A saved reform leaves Build for the
   // reforms list; model assumptions saved alone stay, now saved.
   const saveMutation = useMutation({
+    networkMode: SAVE_NETWORK_MODE,
     // Given the draft's start and the saved assumptions it came from, so a
     // draft started, or others chosen, while it saves keeps its own.
     mutationFn: async (request: SaveRequest) => {
@@ -562,6 +580,12 @@ export function DraftRunBar({
   });
   const saveError = saveMutation.error ?? saveAndRunMutation.error;
   const starting = saveAndRunMutation.isPending || runReport.isRunning;
+  const saving = saveMutation.isPending || starting;
+  // Before the browser draws, so the page locks along with the bar.
+  useLayoutEffect(() => {
+    onSavingChange(saving);
+    return () => onSavingChange(false);
+  }, [saving, onSavingChange]);
   // A draft kept across a model update can change a parameter the model
   // has since dropped. Saving and running would both send it, and the API
   // refuses a policy that sets it, so it stops both.
@@ -600,7 +624,11 @@ export function DraftRunBar({
         style={{ gap: spacing.sm }}
       >
         <div
-          className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
+          inert={saving}
+          className={cn(
+            'tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full',
+            saving && 'tw:opacity-50'
+          )}
           style={{ gap: spacing.sm }}
         >
           <YearsPicker
@@ -652,27 +680,32 @@ export function DraftRunBar({
           style={{ gap: spacing.sm }}
         >
           {/* On a phone, boxed like Save beside it; wider, a text button. */}
-          <Button variant={phone ? 'outline' : 'ghost'} onClick={() => clearDraftReform()}>
+          <Button
+            variant={phone ? 'outline' : 'ghost'}
+            onClick={() => clearDraftReform()}
+            disabled={saving}
+          >
             Discard
           </Button>
           <Button
             variant="outline"
-            onClick={() =>
+            onClick={() => {
+              // An earlier run's failed save is no longer what the bar tells of.
+              saveAndRunMutation.reset();
               saveMutation.mutate({
                 startedWith: draft.savedDynamic,
                 startedAt: draft.startedAt,
-              })
-            }
+              });
+            }}
             disabled={
               nothingToSave ||
               dynamicsLoading ||
-              saveMutation.isPending ||
-              starting ||
+              saving ||
               currentLawUnavailable ||
               draftMissingParameters.length > 0
             }
           >
-            {draft.editingReformId ? 'Save changes' : 'Save'}
+            {saveMutation.isPending ? 'Saving…' : draft.editingReformId ? 'Save changes' : 'Save'}
           </Button>
           <Button
             className="tw:max-sm:col-span-2"
@@ -684,6 +717,8 @@ export function DraftRunBar({
                 provisionCount: adjusted.length,
                 baseline: baseline.forRun ? 'saved_reform' : 'current_law',
               });
+              // Likewise an earlier Save that failed.
+              saveMutation.reset();
               saveAndRunMutation.mutate({
                 runDraft: structuredClone(draft),
                 runBaseline: baseline.forRun,
@@ -693,8 +728,7 @@ export function DraftRunBar({
             disabled={
               adjusted.length === 0 ||
               dynamicsLoading ||
-              starting ||
-              saveMutation.isPending ||
+              saving ||
               baseline.pending ||
               baseline.failed ||
               baseline.matchesDraft ||

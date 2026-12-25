@@ -1,5 +1,5 @@
 import React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -85,6 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 function wrapperFor(auth: AuthContextValue, countryId: CountryId = 'us') {
@@ -196,6 +197,21 @@ describe('useReformStore', () => {
     expect(first[0].parameters).toHaveLength(1);
     expect(second[0].parameters).toEqual(first[0].parameters);
     expect(v1PolicyRequests()).toBe(1);
+  });
+
+  test("given the browser counts itself offline then a saved reform's v1 policy is still asked for, not waited for", async () => {
+    // Given
+    const reformStore = renderHook(() => useReformStore(), {
+      wrapper: wrapperFor(signedInAuthValue()),
+    }).result.current;
+    onlineManager.setOnline(false);
+
+    // When
+    const listing = reformStore.findMine('us');
+
+    // Then
+    await waitFor(() => expect(v1PolicyRequests()).toBe(1));
+    expect((await listing)[0].parameters).toHaveLength(1);
   });
 });
 
