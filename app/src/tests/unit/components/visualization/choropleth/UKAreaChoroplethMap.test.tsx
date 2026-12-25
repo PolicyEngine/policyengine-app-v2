@@ -333,6 +333,32 @@ describe('UKAreaChoroplethMap', () => {
     );
   });
 
+  test('given a navigable map then its zoom and reset buttons are left out of a downloaded picture', async () => {
+    // Given
+    const exportRef = createRef<HTMLDivElement>();
+
+    // When
+    render(
+      <UKAreaChoroplethMap
+        data={MOCK_UK_CONSTITUENCY_POINTS}
+        level="constituency"
+        navigable
+        exportRef={exportRef}
+      />
+    );
+
+    // Then: the download hides what is marked inside the exported node, and the map isn't.
+    const area = await boundary(GOWER_CODE);
+    expect(area.closest('[data-export-exclude]')).toBeNull();
+    for (const name of ['Zoom in', 'Zoom out', 'Reset view']) {
+      const excluded = screen
+        .getByRole('button', { name })
+        .closest<HTMLElement>('[data-export-exclude]');
+      expect(excluded, `${name} is marked to be left out`).not.toBeNull();
+      expect(exportRef.current).toContainElement(excluded);
+    }
+  });
+
   test('given boundaries that fail to load then the map says so', async () => {
     // Given
     vi.stubGlobal(

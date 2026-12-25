@@ -279,6 +279,7 @@ export function UKAreaChoroplethMap({
             // On a phone the buttons keep their size on wider screens, not the
             // shell's 40px phone minimum, as on the US district map.
             className="tw:max-sm:[&_[data-slot=button]]:min-h-0! tw:max-sm:[&_[data-slot=button]]:min-w-0!"
+            data-export-exclude
             style={{
               position: 'absolute',
               top: spacing.sm,
