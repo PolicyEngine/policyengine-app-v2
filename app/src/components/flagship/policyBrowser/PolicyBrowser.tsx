@@ -52,16 +52,17 @@ export interface PolicyBrowserViewProps {
 }
 
 /**
- * The top padding of Build's tree panel, which holds its close button: an
- * open folder keeps this much above it in view.
+ * The top padding of Build's tree panel, which holds its close button: the
+ * level on the page keeps this much above it in view.
  */
 const CLOSE_BUTTON_ROOM_PX = parseFloat(spacing['4xl']);
 
 /**
  * How far down the window `element` can show: below the window's own top,
  * and below the top of each ancestor that scrolls. Build's tree panel
- * scrolls inside itself, and the page around it scrolls under the top bar,
- * so either can hide the top of a folder that is still inside the window.
+ * scrolls inside itself, and the page's content area, which starts under
+ * the top bar, scrolls around it, so either can hide the top of a folder
+ * that is still inside the window.
  */
 function visibleTopFor(element: HTMLElement): number {
   let visibleTop = 0;
@@ -101,11 +102,11 @@ export function PolicyBrowserView({
   const current = trail[trail.length - 1];
   const ancestors = trail.slice(0, -1);
 
-  // The folder whose contents are on the page: none while its level loads.
-  const shownFolder = placeholder ? null : current?.name;
+  // The level on the page, a folder or the programs: none while it loads.
+  const shownLevel = placeholder ? null : (current?.name ?? topLabel);
 
-  // Deep in a long folder, opening the next one should show its top, and the
-  // close button above it. scrollIntoView scrolls the panel and the page.
+  // Deep in a long folder, opening the next level should show its top, and
+  // the close button above it. scrollIntoView scrolls the panel and the page.
   useEffect(() => {
     const content = contentRef.current;
     if (
@@ -114,7 +115,7 @@ export function PolicyBrowserView({
     ) {
       content.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
-  }, [shownFolder]);
+  }, [shownLevel]);
 
   return (
     <section aria-labelledby={headingId}>
@@ -128,7 +129,9 @@ export function PolicyBrowserView({
         placeholder
       ) : !current ? (
         <div
+          ref={contentRef}
           style={{
+            scrollMarginTop: CLOSE_BUTTON_ROOM_PX,
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 250px), 1fr))',
             gap: spacing.md,
