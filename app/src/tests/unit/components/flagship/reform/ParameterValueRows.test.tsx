@@ -441,6 +441,39 @@ describe('ParameterValueRows', () => {
       expect(within(amountRow).getByRole('spinbutton')).toHaveValue(3200);
       expect(within(amountRow).getByText('2026 onward')).toBeInTheDocument();
     });
+
+    test("then its filter finds a bracket by its name, which stands over the bracket's rows", async () => {
+      // Given: seven brackets of two values each
+      const user = userEvent.setup();
+      render(
+        <ParameterValueRows
+          label="Child Tax Credit amount"
+          firstHeading="Value"
+          filterable
+          blocks={Array.from({ length: 7 }, (_, index) => ({
+            key: `bracket ${index}`,
+            heading: { name: `Bracket ${index + 1}` },
+            rows: ['threshold', 'amount'].map((field) =>
+              moneyRow({
+                path: `${VALUE_PATH}[${index}].${field}`,
+                name: field,
+                label: `Bracket ${index + 1}, ${field}`,
+              })
+            ),
+          }))}
+        />
+      );
+
+      // When
+      await user.type(screen.getByLabelText('Filter the values'), 'bracket 7');
+
+      // Then
+      expect(screen.getAllByRole('rowheader').map((name) => name.textContent)).toEqual([
+        'Bracket 7',
+        'threshold',
+        'amount',
+      ]);
+    });
   });
 
   describe('given its buttons', () => {
@@ -989,7 +1022,10 @@ describe('ParameterValueRows', () => {
     const onChange = vi.fn();
 
     /** The group as "New value" shows it, its first list without TANF non-cash. */
-    const renderLists = (lawOf: (path: string) => unknown = () => SNAP_PROGRAMS) =>
+    const renderLists = (
+      lawOf: (path: string) => unknown = () => SNAP_PROGRAMS,
+      southern: unknown = lawOf(region('SOUTH'))
+    ) =>
       render(
         <ParameterValueRows
           label="Programs by region"
@@ -1003,8 +1039,9 @@ describe('ParameterValueRows', () => {
                 name: nameOf(code),
                 label: `New value for ${nameOf(code)}`,
                 param: { ...PARAMETERS[SNAP_PATH], parameter: region(code), label: nameOf(code) },
-                value: code === 'NORTH' ? ['ssi', 'tanf'] : lawOf(region(code)),
+                value: code === 'NORTH' ? ['ssi', 'tanf'] : southern,
                 baseline: lawOf(region(code)),
+                effective: code === 'NORTH' ? '2026 onward' : '',
                 onChange: (value: unknown) => onChange(region(code), value),
               },
             ],
@@ -1069,6 +1106,32 @@ describe('ParameterValueRows', () => {
         'ssi',
         'is_tanf_non_cash_eligible',
       ]);
+    });
+
+    test('then an unchanged list keeps the room its date takes once changed, so its boxes stay where they are', () => {
+      seedLabels();
+
+      renderLists();
+
+      const [changedDate, unchangedDate] = REGIONS.map(
+        (code) =>
+          within(section(code)).getByText('Effective').closest('[data-list-field]') as HTMLElement
+      );
+      expect(changedDate).toHaveTextContent('2026 onward');
+      expect(unchangedDate).toHaveTextContent(/^Effective$/);
+      expect(unchangedDate.className).toBe(changedDate.className);
+      // As wide with no date as with one, however long the date is.
+      expect(unchangedDate).toHaveClass('tw:w-[90px]');
+    });
+
+    test("then a list whose current law the app doesn't know says so, not that it has no options", () => {
+      seedLabels();
+
+      renderLists((path) => (path === region('SOUTH') ? undefined : SNAP_PROGRAMS), ['tanf']);
+
+      const [currentLaw] = within(section('SOUTH')).getAllByRole('cell');
+      expect(currentLaw).toHaveTextContent(/^Current law—$/);
+      expect(within(section('SOUTH')).getAllByRole('checkbox').length).toBeGreaterThan(0);
     });
 
     test('then a list current law leaves empty keeps its place, under its name', () => {

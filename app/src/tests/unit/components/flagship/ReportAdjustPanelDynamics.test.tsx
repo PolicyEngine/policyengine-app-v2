@@ -336,8 +336,9 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
-    // Then: the rows' own headings stand over them
+    // Then: the rows' own headings stand over them, and a screen reader hears what loads
     expect(screen.queryByLabelText(/^new value for/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('status', { name: 'Loading parameter names' })).toHaveLength(2);
     for (const [section, baseline] of [
       ['Adjust parameters', 'Current law'],
       ['Model assumptions', 'Default value'],

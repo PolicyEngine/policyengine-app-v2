@@ -177,6 +177,41 @@ describe('DraftTable', () => {
     expect(within(tableRow(joint)).getByText('2026 onward')).toBeInTheDocument();
   });
 
+  test('given a saved change to a member search leaves out then the closed row names it, with its value and date', () => {
+    // Given: current law leaves this status to a formula, so search doesn't offer it
+    const survivingSpouse = 'gov.irs.deductions.standard.amount.SURVIVING_SPOUSE';
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        ...DEDUCTION_PARAMETERS,
+        [survivingSpouse]: {
+          ...DEDUCTION_PARAMETERS[SINGLE_PATH],
+          parameter: survivingSpouse,
+          label: 'SURVIVING SPOUSE',
+          values: { '2025-01-01': null },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    addDraftProvision('us', {
+      ...SINGLE,
+      path: survivingSpouse,
+      baselineValue: null,
+      value: 40000,
+      intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: 40000 }],
+    });
+
+    // When
+    render(<TableHarness />);
+
+    // Then
+    const group = tableRow(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
+    expect(within(group).getByText(`${survivingSpouse} $40,000`)).toBeInTheDocument();
+    expect(within(group).getByText('2026 onward')).toBeInTheDocument();
+  });
+
   describe('given a breakdown of more than 12 members', () => {
     // A size for each of 13 households
     const sizePath = (size: number) => `gov.usda.snap.max_allotment.main.${size}`;
