@@ -12,7 +12,7 @@ import { draftListOf, useDraftReform } from '@/libs/draftReform';
 import { getStateLabels } from '@/libs/metadataUtils';
 import { ParameterSearchEntry, properNodeLabel } from '@/libs/parameterSearch';
 import { trackParameterSearchSelected } from '@/utils/analytics';
-import { formatValue, getCurrentValue } from '@/utils/parameterValues';
+import { displayValue, getCurrentValue } from '@/utils/parameterValues';
 import { useDraftListEditor } from './draftListEditor';
 
 const SEARCH_PLACEHOLDERS: Record<string, string> = {
@@ -140,7 +140,7 @@ export default function AddParameterBar({
     const value = getCurrentValue(parameters?.[path]?.values);
     return value === undefined
       ? null
-      : formatValue(value, entriesByPath.get(path)?.unit ?? null, countryId);
+      : displayValue(value, entriesByPath.get(path)?.unit ?? null, countryId);
   };
 
   const pick = (entry: ParameterSearchEntry) => {

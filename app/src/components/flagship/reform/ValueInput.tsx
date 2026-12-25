@@ -10,6 +10,7 @@ import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import {
   CURRENCY_UNIT_SYMBOLS,
   dateValueToIso,
+  displayValue,
   formatValue,
   getCurrentValue,
   isNameList,
@@ -220,7 +221,7 @@ export function ValueDisplay({
         : // Null: an amount current law leaves to a formula.
           value === null
           ? SET_BY_FORMULA_SHORT
-          : formatValue(value, param.unit ?? null, countryId);
+          : displayValue(value, param.unit ?? null, countryId);
   const prefixed = numeric && Boolean(prefix) && !signedAmount;
   return (
     <div

@@ -1187,8 +1187,16 @@ describe('DraftTable', () => {
       await user.click(screen.getByRole('tab', { name: 'Indexed' }));
       await user.click(screen.getByRole('tab', { name: '2027+' }));
 
-      // When
-      act(() => focusProvision(JOINT_PATH));
+      // When: search adds the member it finds, and moves to it
+      act(() => {
+        addDraftProvision('us', {
+          ...SINGLE,
+          path: JOINT_PATH,
+          baselineValue: 32200,
+          value: 32200,
+        });
+        focusProvision(JOINT_PATH);
+      });
 
       // Then
       expect(cell('Joint, 2026')).toHaveFocus();

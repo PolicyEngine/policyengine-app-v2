@@ -576,6 +576,11 @@ export default function DraftTable({
   const table = (
     <div
       ref={tableRef}
+      // A pick still waiting for its box, which a filter may hide, gives way
+      // to the control a person goes to next.
+      onFocusCapture={() => {
+        pendingFocus.current = null;
+      }}
       style={{
         border: `1px solid ${colors.border.light}`,
         borderRadius: spacing.radius.feature,

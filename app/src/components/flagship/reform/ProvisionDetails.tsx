@@ -236,6 +236,15 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   });
   // The year whose rows show, where several values choose one; the first until then.
   const [chosenYear, setChosenYear] = useState<number | null>(null);
+  // A value picked in search is typed in at once. An indexed group's later
+  // years are text, so the pick shows the year whose values have boxes.
+  const [pickedPath, setPickedPath] = useState(focusPath);
+  if (pickedPath !== focusPath) {
+    setPickedPath(focusPath);
+    if (focusPath && mode === 'indexed') {
+      setChosenYear(null);
+    }
+  }
   // Its year control, which scrolls sideways where it is wider than its place.
   const yearControlScroller = useRef<HTMLDivElement>(null);
   // How many years the by-year grid shows: at least the default, and
