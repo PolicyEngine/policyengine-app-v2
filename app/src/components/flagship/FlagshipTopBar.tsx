@@ -4,6 +4,7 @@ import {
   IconDotsVertical,
   IconFilePencil,
   IconGavel,
+  IconHome,
   IconMenu2,
 } from '@tabler/icons-react';
 import {
@@ -27,6 +28,7 @@ import FlagshipBrand from './FlagshipBrand';
 const NAV_ITEMS = [
   { slug: 'build', label: 'Build', icon: IconAdjustments },
   { slug: 'reforms', label: 'Reforms', icon: IconGavel },
+  { slug: 'households', label: 'Households', icon: IconHome },
 ];
 
 /** The website links as menu rows, with a separator between groups. */
@@ -60,12 +62,13 @@ function MoreLinkItems({
 export const FLAGSHIP_TOP_BAR_HEIGHT = 56;
 
 /**
- * The flagship shell's navigation: brand, then the two sections and the
- * website links as one group, in one slim bar across the top. Two
- * destinations do not earn a sidebar's width. On a phone the sections
- * and the links fold into one menu, so the bar keeps room for the brand,
- * the draft, the country selector and the account menu. The country
- * selector sits after the sections, and just before a phone's menu button.
+ * The flagship shell's navigation: brand, then the sections (Build,
+ * Reforms and saved households) and the website links as one group, in one
+ * slim bar across the top. Three destinations do not earn a sidebar's
+ * width. On a phone the sections and the links fold into one menu, so the
+ * bar keeps room for the brand, the draft, the country selector and the
+ * account menu. The country selector sits after the sections, and just
+ * before a phone's menu button.
  */
 export default function FlagshipTopBar() {
   const nav = useAppNavigate();

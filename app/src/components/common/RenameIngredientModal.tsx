@@ -18,9 +18,18 @@ interface RenameIngredientModalProps {
   currentLabel: string;
   onRename: (newLabel: string) => void;
   isLoading?: boolean;
-  ingredientType: 'report' | 'simulation' | 'policy' | 'household' | 'geography';
+  ingredientType:
+    | 'report'
+    | 'simulation'
+    | 'policy'
+    | 'household'
+    | 'geography'
+    | 'reform'
+    | 'dynamic';
   /** Error message from a failed rename attempt (e.g., API error) */
   submissionError?: string | null;
+  /** The longest name the dialog takes, in characters: 100 unless the store keeps longer. */
+  maxLength?: number;
 }
 
 export function RenameIngredientModal({
@@ -31,6 +40,7 @@ export function RenameIngredientModal({
   isLoading = false,
   ingredientType,
   submissionError = null,
+  maxLength = 100,
 }: RenameIngredientModalProps) {
   const [localLabel, setLocalLabel] = useState(currentLabel);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -55,8 +65,10 @@ export function RenameIngredientModal({
       return;
     }
 
-    if (trimmed.length > 100) {
-      setValidationError(`${capitalize(ingredientType)} name must be 100 characters or less`);
+    if (trimmed.length > maxLength) {
+      setValidationError(
+        `${capitalize(ingredientType)} name must be ${maxLength} characters or less`
+      );
       return;
     }
 
@@ -80,12 +92,11 @@ export function RenameIngredientModal({
     <Dialog open={opened} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>
-            <strong>Rename {ingredientType}</strong>
-          </DialogTitle>
+          <DialogTitle>Rename {ingredientType}</DialogTitle>
         </DialogHeader>
         <Stack gap="md">
-          <div>
+          {/* 8px between the label and its field, as in the save form. */}
+          <Stack gap="sm">
             <Label htmlFor="rename-input">{capitalize(ingredientType)} name</Label>
             <Input
               id="rename-input"
@@ -99,8 +110,8 @@ export function RenameIngredientModal({
               disabled={isLoading}
               autoFocus
             />
-            {displayError && <p className="tw:text-sm tw:text-red-500 tw:mt-xs">{displayError}</p>}
-          </div>
+            {displayError && <p className="tw:text-sm tw:text-red-500">{displayError}</p>}
+          </Stack>
         </Stack>
         <DialogFooter>
           <div className="tw:grid tw:grid-cols-2 tw:gap-md tw:w-full">

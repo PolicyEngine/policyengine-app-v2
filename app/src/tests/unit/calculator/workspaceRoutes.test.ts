@@ -55,6 +55,32 @@ describe('workspace navigation boundary', () => {
   test('given a trailing slash and hash then identifies the matching screen', () => {
     expect(workspaceRoute('/uk/build/#parameters')).toEqual({ country: 'uk', screen: 'build' });
   });
+
+  test.each(['us', 'uk'])(
+    'given /%s/households then it is the saved households screen, reached from Build without a page load',
+    (country) => {
+      expect(workspaceRoute(`/${country}/households`)).toEqual({ country, screen: 'households' });
+      expect(isWorkspaceTransition(`/${country}/build`, `/${country}/households/`)).toBe(true);
+    }
+  );
+
+  test.each(['us', 'uk'])(
+    "given /%s/households/<id> then it is that saved household's own page, reached from the list without a page load",
+    (country) => {
+      const savedHouseholdId = '0b9f6f0e-7c1f-4a43-9bd6-0d4d8c6f1e2a';
+      expect(workspaceRoute(`/${country}/households/${savedHouseholdId}`)).toEqual({
+        country,
+        screen: 'household',
+        id: savedHouseholdId,
+      });
+      expect(
+        isWorkspaceTransition(
+          `/${country}/households`,
+          `/${country}/households/${savedHouseholdId}`
+        )
+      ).toBe(true);
+    }
+  );
 });
 
 describe('same-screen navigation', () => {

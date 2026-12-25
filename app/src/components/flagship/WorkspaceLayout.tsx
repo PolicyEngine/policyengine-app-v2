@@ -8,9 +8,9 @@ interface WorkspaceLayoutProps {
 }
 
 /**
- * Shared layout for the working sections (Ask, Build, Reforms): the
- * content across the whole content area, within the shell's side margin
- * (see FlagshipShell). The draft reform is Build's own page, not a panel
+ * Shared layout for the working sections (Ask, Build, Reforms, saved
+ * households): the content across the whole content area, within the
+ * shell's side margin (see FlagshipShell). The draft reform is Build's own page, not a panel
  * here — elsewhere the top bar links back to it.
  */
 export default function WorkspaceLayout({ children }: WorkspaceLayoutProps) {

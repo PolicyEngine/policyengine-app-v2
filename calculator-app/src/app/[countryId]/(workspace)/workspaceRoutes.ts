@@ -1,15 +1,25 @@
+type WorkspaceScreen = "build" | "reforms" | "households";
+
 type WorkspaceRoute =
-  | { country: string; screen: "build" | "reforms" }
-  | { country: string; screen: "bill" | "report"; id: string };
+  | { country: string; screen: WorkspaceScreen }
+  | { country: string; screen: "bill" | "report" | "household"; id: string };
 
 /** Only these client-only screens are rendered locally by WorkspaceNavigation. */
 export function workspaceRoute(path: string): WorkspaceRoute | null {
-  const match = /^\/(us|uk)\/(build|reforms)\/?(?:[?#].*)?$/.exec(path);
+  const match = /^\/(us|uk)\/(build|reforms|households)\/?(?:[?#].*)?$/.exec(
+    path,
+  );
   if (match) {
     return {
       country: match[1],
-      screen: match[2] as "build" | "reforms",
+      screen: match[2] as WorkspaceScreen,
     };
+  }
+  // A saved household's own page: the ID of its user-household association.
+  const household =
+    /^\/(us|uk)\/households\/([a-zA-Z0-9_-]+)\/?(?:[?#].*)?$/.exec(path);
+  if (household) {
+    return { country: household[1], screen: "household", id: household[2] };
   }
   const report =
     /^\/(us|uk)\/report\/(bill\/)?([a-zA-Z0-9_-]+)\/?(?:[?#].*)?$/.exec(path);

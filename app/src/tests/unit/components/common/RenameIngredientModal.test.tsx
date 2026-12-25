@@ -25,6 +25,28 @@ describe('RenameIngredientModal', () => {
       expect(screen.getByText(/rename report/i)).toBeInTheDocument();
     });
 
+    test("given modal is opened then its title is drawn as every other dialog's title, not in bold", () => {
+      // Given & When
+      render(<RenameIngredientModal {...createDefaultModalProps()} />);
+
+      // Then — DialogTitle's own type (large, semibold), with no bold element inside it
+      const title = screen.getByRole('heading', { name: /rename report/i });
+      expect(title.querySelector('strong, b')).toBeNull();
+      expect(title).toHaveClass('tw:font-semibold');
+    });
+
+    test('given modal is opened then the name field sits 8px below its label, as in the save form', () => {
+      // Given & When
+      render(<RenameIngredientModal {...createDefaultModalProps()} />);
+
+      // Then — the label and the field share a column with Stack's "sm" gap (8px)
+      const field = screen.getByRole('textbox', { name: /report name/i });
+      const label = screen.getByText(/report name/i, { selector: 'label' });
+      const column = label.parentElement;
+      expect(column).toContainElement(field);
+      expect(column).toHaveClass('tw:flex-col', 'tw:gap-2');
+    });
+
     test('given modal is closed then modal does not display', () => {
       // Given & When
       render(<RenameIngredientModal {...createClosedModalProps()} />);
@@ -249,6 +271,28 @@ describe('RenameIngredientModal', () => {
       // Then — error is shown as visible text below the input
       expect(screen.getByText(/must be 100 characters or less/i)).toBeInTheDocument();
       expect(props.onRename).not.toHaveBeenCalled();
+    });
+
+    test('given a longer limit then a name within it is renamed, and one past it is refused', async () => {
+      // Given
+      const user = userEvent.setup();
+      const props = { ...createDefaultModalProps(), maxLength: 255 };
+      render(<RenameIngredientModal {...props} />);
+      const input = screen.getByRole('textbox', { name: /report name/i });
+
+      // When
+      await user.clear(input);
+      await user.click(input);
+      await user.paste('n'.repeat(256));
+      await user.click(screen.getByRole('button', { name: /^rename$/i }));
+      expect(screen.getByText(/must be 255 characters or less/i)).toBeInTheDocument();
+      await user.clear(input);
+      await user.click(input);
+      await user.paste('n'.repeat(150));
+      await user.click(screen.getByRole('button', { name: /^rename$/i }));
+
+      // Then
+      expect(props.onRename).toHaveBeenCalledWith('n'.repeat(150));
     });
 
     test('given whitespace-only label then rename button is disabled', async () => {
