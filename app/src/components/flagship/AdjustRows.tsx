@@ -353,7 +353,11 @@ export function AdjustRowsSkeleton({
   noun: 'provision' | 'assumption';
   rows: number;
 }) {
-  return <ParameterValueRowsSkeleton {...panelRows(noun)} rows={Math.max(1, Math.min(rows, 5))} />;
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading parameter names">
+      <ParameterValueRowsSkeleton {...panelRows(noun)} rows={Math.max(1, Math.min(rows, 5))} />
+    </div>
+  );
 }
 
 /**

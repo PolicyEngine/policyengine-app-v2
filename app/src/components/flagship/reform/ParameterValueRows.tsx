@@ -593,9 +593,21 @@ const hasButtons = (block: ParameterValueBlock) => Boolean(block.onToggle || blo
 // --- A list of names ---------------------------------------------------
 
 /** A box of a checklist's row under its own heading. It may shrink, so it fits a phone's row. */
-function HeadedField({ heading, children }: { heading: string; children: React.ReactNode }) {
+function HeadedField({
+  heading,
+  className = '',
+  children,
+}: {
+  heading: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div role="cell" data-list-field className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1">
+    <div
+      role="cell"
+      data-list-field
+      className={`tw:flex tw:min-w-0 tw:flex-col tw:gap-1 ${className}`}
+    >
       <span className="tw:whitespace-nowrap" style={headingText}>
         {heading}
       </span>
@@ -647,7 +659,6 @@ function ChecklistRow({
   shown: ShownLists[];
   onFocus?: (path: string) => void;
 }) {
-  const law = isNameList(row.baseline) ? row.baseline : [];
   return (
     <div role="row" className="tw:flex tw:flex-wrap tw:items-start tw:gap-x-4 tw:gap-y-3">
       {row.control && (
@@ -662,14 +673,19 @@ function ChecklistRow({
             {separated && row.name && <ListSeparator name={row.name} beside={beside} />}
             <BesideRow beside={beside}>
               <HeadedField heading={baseline}>
-                <CurrentLawNameList
-                  path={row.path}
-                  list={law}
-                  value={row.value}
-                  original={row.list?.original}
-                  label={baseline}
-                  beside={beside}
-                />
+                {isNameList(row.baseline) ? (
+                  <CurrentLawNameList
+                    path={row.path}
+                    list={row.baseline}
+                    value={row.value}
+                    original={row.list?.original}
+                    label={baseline}
+                    beside={beside}
+                  />
+                ) : (
+                  // Not a list with no options: the app doesn't know what it holds.
+                  <CurrentLawBox row={row} open={false} />
+                )}
               </HeadedField>
               <HeadedField heading="New value">
                 <InputBox row={row} beside={beside} onFocus={onFocus} />
@@ -678,8 +694,9 @@ function ChecklistRow({
           </>
         )}
       </ListsSideBySide>
-      {row.effective && (
-        <HeadedField heading="Effective">
+      {/* Not changed yet, it keeps the room its date takes, so a change moves neither box. */}
+      {row.effective !== undefined && (
+        <HeadedField heading="Effective" className="tw:w-[90px]">
           <Effective text={row.effective} title={row.effectiveTitle} />
         </HeadedField>
       )}
@@ -689,17 +706,22 @@ function ChecklistRow({
 
 // --- The filter --------------------------------------------------------
 
-/** A large group's rows, by a typed name and, optionally, only those changed. */
-function useFilteredRows(rows: ParameterValueRow[]) {
+/** A large group's rows, by a typed name, theirs or their bracket's, and, optionally, only those changed. */
+function useFilteredRows(blocks: ParameterValueBlock[]) {
   const [filter, setFilter] = useState('');
   const [changedOnly, setChangedOnly] = useState(false);
   const query = filter.trim().toLowerCase();
-  const matches = (row: ParameterValueRow) =>
+  const rows = blocks.flatMap((block) => block.rows);
+  const matches = (row: ParameterValueRow, blockName: string) =>
     !query ||
-    [row.name ?? '', lastSegment(row.path).replaceAll('_', ' ')].some((text) =>
+    [row.name ?? '', lastSegment(row.path).replaceAll('_', ' '), blockName].some((text) =>
       text.toLowerCase().includes(query)
     );
-  const shown = rows.filter((row) => (!changedOnly || isChanged(row)) && matches(row));
+  const shown = blocks.flatMap((block) =>
+    block.rows.filter(
+      (row) => (!changedOnly || isChanged(row)) && matches(row, block.heading?.name ?? '')
+    )
+  );
   const controls = (
     <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-3">
       <input
@@ -756,7 +778,7 @@ export default function ParameterValueRows({
   const baseline = baselineHeading ?? words.baseline;
   const everyRow = blocks.flatMap((block) => block.rows);
   const filters = filterable && everyRow.length > MANY_MEMBERS;
-  const filtered = useFilteredRows(everyRow);
+  const filtered = useFilteredRows(blocks);
   const shownRows = new Set(filters ? filtered.shown : everyRow);
 
   const checklists = everyRow.filter(hasChecklist);

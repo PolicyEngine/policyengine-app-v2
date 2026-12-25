@@ -484,12 +484,18 @@ export default function DraftTable({
   /**
    * Whether a closed row lists its group's values, each edited in place, as
    * a schedule's or a small breakdown's are. A list, a large breakdown or a
-   * value its box can't edit in place keeps the group in one row.
+   * value its box can't edit in place keeps the group in one row, as does a
+   * change to a member the group doesn't list, which search doesn't offer:
+   * only the one row names it.
    */
   const listsValues = (row: DraftRow, group: ParameterGroup) =>
     (Boolean(group.brackets) || group.members.length <= MANY_MEMBERS) &&
     !row.provisions.some(isList) &&
     row.provisions.every(editsInPlace) &&
+    row.provisions.every(
+      (provision) =>
+        !provisionChanged(provision) || group.members.some(({ path }) => path === provision.path)
+    ) &&
     !group.members.some(({ path }) =>
       isNameList(currentLawForYear(parameters?.[path]?.values, year, draft.countryId))
     );

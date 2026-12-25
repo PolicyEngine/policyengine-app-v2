@@ -185,9 +185,12 @@ describe('DraftTable', () => {
       parameters: {
         ...DEDUCTION_PARAMETERS,
         [survivingSpouse]: {
-          ...DEDUCTION_PARAMETERS[SINGLE_PATH],
           parameter: survivingSpouse,
           label: 'SURVIVING SPOUSE',
+          type: 'parameter',
+          unit: 'currency-USD',
+          economy: true,
+          household: true,
           values: { '2025-01-01': null },
         },
       },
