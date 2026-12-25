@@ -1014,7 +1014,7 @@ describe('ReportAdjustPanel', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
-  describe("given Modify reform laid out in Build's columns (audit 74, layout A)", () => {
+  describe("given Modify reform laid out as Build's table (audit 74, layout A)", () => {
     test('given the open panel then it is 520px wide', async () => {
       // When
       await renderPanel({ year: '2026' });
@@ -1043,12 +1043,12 @@ describe('ReportAdjustPanel', () => {
       const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
       const name = within(adjustParameters).getByText('Maximum credit per child');
       expect(name).toHaveStyle({ fontWeight: String(typography.fontWeight.normal) });
-      const row = name.closest('[data-adjust-row]') as HTMLElement;
+      const row = name.closest('[role="row"]') as HTMLElement;
       expect(within(row).getByText('$2,000')).toBeInTheDocument();
       expect(within(row).getByLabelText(/new value for maximum credit per child/i)).toHaveValue(
         2500
       );
-      expect(within(row).getByText('from 2026')).toBeInTheDocument();
+      expect(within(row).getByText('2026 onward')).toBeInTheDocument();
       expect(
         within(row).getByRole('button', { name: /remove maximum credit per child/i })
       ).toBeInTheDocument();
@@ -1076,11 +1076,12 @@ describe('ReportAdjustPanel', () => {
       ).toBeInTheDocument();
       expect(within(adjustParameters).queryByLabelText('Reform name')).not.toBeInTheDocument();
       expect(
-        within(adjustParameters).queryByRole('combobox', { name: 'Years' })
+        within(adjustParameters).queryByRole('button', { name: /^Years?: / })
       ).not.toBeInTheDocument();
       expect(
-        screen.getByRole('combobox', { name: 'Years' }).compareDocumentPosition(adjustParameters) &
-          Node.DOCUMENT_POSITION_FOLLOWING
+        screen
+          .getByRole('button', { name: 'Year: 2026' })
+          .compareDocumentPosition(adjustParameters) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
       // The count of provisions stays on Modify reform's header, as today.
       expect(screen.getByText('2 provisions')).toBeInTheDocument();
@@ -1136,7 +1137,7 @@ describe('ReportAdjustPanel', () => {
       const editInBuild = screen.getByRole('button', { name: /edit in build/i });
       expectEachAfterThePrevious([
         screen.getByLabelText(/reform name/i),
-        screen.getByRole('combobox', { name: 'Years' }),
+        screen.getByRole('button', { name: 'Year: 2026' }),
         within(adjustParameters).getByText('Adjust parameters'),
         within(adjustParameters).getByLabelText(/new value for maximum credit per child/i),
         save,
@@ -1147,13 +1148,13 @@ describe('ReportAdjustPanel', () => {
       expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
     });
 
-    test('given Adjust parameters ending in its restore button rather than a row then the subsection draws the border under it', async () => {
-      // Given: ending in a row, which draws the border itself.
+    test('given Adjust parameters ending in a row, its restore button or its text then the subsection draws the border under it', async () => {
+      // Given: ending in a row
       const user = userEvent.setup();
       await renderPanel();
       const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
       const border = { borderBottom: `1px solid ${colors.border.light}` };
-      expect(adjustParameters).not.toHaveStyle(border);
+      expect(adjustParameters).toHaveStyle(border);
 
       // When
       await user.click(screen.getByRole('button', { name: /remove maximum credit per child/i }));
@@ -1250,7 +1251,7 @@ describe('ReportAdjustPanel', () => {
 
       // Then — one box per period, named by its dates
       expect(screen.getByLabelText(/maximum credit per child, 2026 only/i)).toBeInTheDocument();
-      const later = screen.getByLabelText(/maximum credit per child, from 2027/i);
+      const later = screen.getByLabelText(/maximum credit per child, 2027 onward/i);
 
       // When
       await user.clear(later);
@@ -1284,12 +1285,13 @@ describe('ReportAdjustPanel', () => {
         </QueryClientProvider>
       );
       await user.click(screen.getByRole('button', { name: /open modify reform/i }));
-      expect(screen.getByRole('combobox', { name: 'Years' })).toHaveTextContent('2026 only');
       expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 
       // When
-      await user.click(screen.getByRole('combobox', { name: 'Years' }));
-      await user.click(await screen.findByRole('option', { name: '2026–2035 · 10 years' }));
+      await user.click(screen.getByRole('button', { name: 'Year: 2026' }));
+      await user.click(await screen.findByRole('tab', { name: '10 years' }));
+      expect(screen.getByRole('button', { name: 'Years: 2026–2035' })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
       await user.click(screen.getByRole('button', { name: /recompute/i }));
 
       // Then
@@ -1315,9 +1317,7 @@ describe('ReportAdjustPanel', () => {
         </QueryClientProvider>
       );
       await user.click(screen.getByRole('button', { name: /open modify reform/i }));
-      expect(screen.getByRole('combobox', { name: 'Years' })).toHaveTextContent(
-        '2026–2028 · 3 years'
-      );
+      expect(screen.getByRole('button', { name: 'Years: 2026–2028' })).toBeInTheDocument();
 
       // When
       const input = screen.getByLabelText(/maximum credit per child, 2026 only/i);
@@ -1347,9 +1347,7 @@ describe('ReportAdjustPanel', () => {
       );
       const user = userEvent.setup();
       await user.click(screen.getByRole('button', { name: /open modify reform/i }));
-      expect(screen.getByRole('combobox', { name: 'Years' })).toHaveTextContent(
-        '2026–2028 · 3 years'
-      );
+      expect(screen.getByRole('button', { name: 'Years: 2026–2028' })).toBeInTheDocument();
       const input = screen.getByLabelText(/new value for maximum credit per child/i);
       await user.clear(input);
       await user.type(input, '3000');
@@ -1483,17 +1481,28 @@ describe('ReportAdjustPanel', () => {
       return user;
     }
 
+    test("given the years choice then it is Build's, with no start year to choose: a recompute keeps the report's", async () => {
+      // Given
+      const user = await renderUkPanel();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Year: 2026' }));
+
+      // Then
+      expect(await screen.findByText('View budgetary impacts over:')).toBeInTheDocument();
+      expect(screen.queryByText('Report year')).not.toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: /year/i })).not.toBeInTheDocument();
+    });
+
     test('given the years choice then no window runs past the last year the model covers', async () => {
       // Given
       const user = await renderUkPanel();
 
       // When
-      await user.click(screen.getByRole('combobox', { name: 'Years' }));
+      await user.click(screen.getByRole('button', { name: 'Year: 2026' }));
 
       // Then
-      const offeredWindows = (await screen.findAllByRole('option')).map(
-        (option) => option.textContent
-      );
+      const offeredWindows = (await screen.findAllByRole('tab')).map((tab) => tab.textContent);
       expect(offeredWindows).toEqual(UK_WINDOW_CHOICES_TO_2032);
     });
 
@@ -1502,9 +1511,7 @@ describe('ReportAdjustPanel', () => {
       await renderUkPanel(TEN_YEAR_WINDOW_FROM_2026);
 
       // Then
-      expect(screen.getByRole('combobox', { name: 'Years' })).toHaveTextContent(
-        '2026–2032 · 7 years'
-      );
+      expect(screen.getByRole('button', { name: 'Years: 2026–2032' })).toBeInTheDocument();
     });
 
     test('given a report window past the last year then a recompute scores only the years up to it', async () => {
@@ -1543,12 +1550,10 @@ describe('ReportAdjustPanel', () => {
       await renderPanel({ year: '2026' });
 
       // When
-      await user.click(screen.getByRole('combobox', { name: 'Years' }));
+      await user.click(screen.getByRole('button', { name: 'Year: 2026' }));
 
       // Then
-      expect(
-        await screen.findByRole('option', { name: '2026–2035 · 10 years' })
-      ).toBeInTheDocument();
+      expect(await screen.findByRole('tab', { name: '10 years' })).toBeInTheDocument();
     });
   });
 });

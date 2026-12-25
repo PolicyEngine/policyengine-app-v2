@@ -134,4 +134,27 @@ describe('ReportContents', () => {
     expect(screen.queryByRole('button', { name: 'Explore districts' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Explore household impacts' })).toBeInTheDocument();
   });
+
+  test.each([
+    ['three', true, 3],
+    ['two', false, 2],
+  ])(
+    'given %s cards under the first then they fill the row equally on the widest screen (second audit, card 46)',
+    (_count, showDistricts, columns) => {
+      // When
+      render(
+        <ReportContents
+          metrics={[]}
+          districtAvailable
+          showDistricts={showDistricts}
+          onOpen={vi.fn()}
+        />
+      );
+
+      // Then: no column is narrower than its share of that many, so no more fit
+      const grid = screen.getByRole('button', { name: 'Review validation' }).parentElement!;
+      expect(grid.children).toHaveLength(columns + 1);
+      expect(grid.style.gridTemplateColumns).toContain(`/ ${columns})`);
+    }
+  );
 });

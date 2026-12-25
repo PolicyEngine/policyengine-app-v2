@@ -85,6 +85,15 @@ describe('PolicyDatePicker', () => {
     expect(screen.queryByRole('button', { name: '31 May 2026' })).not.toBeInTheDocument();
   });
 
+  test('given a phone or the report panel then the date box gives its room to the date', () => {
+    // Given / When
+    render(<Harness initial="2026-09-30" />);
+
+    // Then: "Sep 30, 2026" needs all but 52px of a 142px box
+    const box = screen.getByRole('button', { name: 'From: Sep 30, 2026' });
+    expect(box).toHaveClass('tw:@max-[480px]:gap-1', 'tw:@max-[480px]:px-1.5');
+  });
+
   test('given a preset then it is chosen in one click', async () => {
     const user = userEvent.setup();
     render(<Harness />);

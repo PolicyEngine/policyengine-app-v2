@@ -160,39 +160,58 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(within(section).getByText('1 changed')).toBeInTheDocument();
   });
 
+  test("given an assumption whose value differs from the model's own then the section shows that as the default value, as the reform's rows show their current law", async () => {
+    // When
+    await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // Then
+    const section = screen.getByRole('region', { name: 'Model assumptions' });
+    expect(
+      within(section).getByRole('columnheader', { name: 'Default value' })
+    ).toBeInTheDocument();
+    const box = within(section).getByLabelText(`New value for ${INCOME_ELASTICITY_LABEL}`);
+    const row = box.closest('[role="row"]') as HTMLElement;
+    expect(within(row).getAllByRole('cell')[0]).toHaveTextContent(/^0/);
+    expect(within(section).queryByText('Current law')).not.toBeInTheDocument();
+    // The reform's rows give theirs in Build's Current law column.
+    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+    expect(within(adjustParameters).getByText('Current law')).toBeInTheDocument();
+    expect(within(adjustParameters).getByText('$2,000')).toBeInTheDocument();
+  });
+
   test("given model assumptions then their rows are the reform's own, under Assumption, Default value, New value and Effective", async () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
     // Then
-    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
-    const adjustAssumptions = screen.getByRole('region', { name: 'Adjust assumptions' });
-    for (const heading of ['Assumption', 'Default value', 'New value', 'Effective']) {
-      expect(within(adjustAssumptions).getByText(heading)).toBeInTheDocument();
+    const rowsIn = (section: string) =>
+      within(screen.getByRole('region', { name: section })).getAllByRole('row');
+    const headingsOf = (row: HTMLElement) =>
+      within(row)
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent);
+    const [reformHeadings, reformRow] = rowsIn('Adjust parameters');
+    const [assumptionHeadings, assumptionRow] = rowsIn('Adjust assumptions');
+    expect(headingsOf(reformHeadings)).toEqual([
+      'Parameter',
+      'Current law',
+      'New value',
+      'Effective',
+    ]);
+    expect(headingsOf(assumptionHeadings)).toEqual([
+      'Assumption',
+      'Default value',
+      'New value',
+      'Effective',
+    ]);
+    // Only the words differ: the same columns, spacing and borders.
+    for (const [assumption, reform] of [
+      [assumptionHeadings, reformHeadings],
+      [assumptionRow, reformRow],
+    ]) {
+      expect(assumption.className).toBe(reform.className);
+      expect(assumption.getAttribute('style')).toBe(reform.getAttribute('style'));
     }
-    expect(within(adjustAssumptions).queryByText('Parameter')).not.toBeInTheDocument();
-    expect(within(adjustAssumptions).queryByText('Current law')).not.toBeInTheDocument();
-    expect(within(adjustAssumptions).queryByText(/^Default assumption/)).not.toBeInTheDocument();
-    // The model's own value stands in the column where the reform's rows give current law.
-    const assumptionRow = within(adjustAssumptions)
-      .getByText(INCOME_ELASTICITY_LABEL)
-      .closest('[data-adjust-row]') as HTMLElement;
-    expect(within(assumptionRow).getByText('0%')).toBeInTheDocument();
-    expect(
-      within(assumptionRow).getByRole('spinbutton', {
-        name: `New value for ${INCOME_ELASTICITY_LABEL}`,
-      })
-    ).toBeInTheDocument();
-    // The same headings and rows as the reform's, only in their own words.
-    const reformRow = within(adjustParameters)
-      .getByText('Maximum credit per child')
-      .closest('[data-adjust-row]') as HTMLElement;
-    expect(assumptionRow.className).toBe(reformRow.className);
-    expect(assumptionRow.getAttribute('style')).toBe(reformRow.getAttribute('style'));
-    const assumptionHeadings = within(adjustAssumptions).getByText('Assumption').parentElement!;
-    const reformHeadings = within(adjustParameters).getByText('Parameter').parentElement!;
-    expect(assumptionHeadings.className).toBe(reformHeadings.className);
-    expect(assumptionHeadings.getAttribute('style')).toBe(reformHeadings.getAttribute('style'));
   });
 
   test('given the Model assumptions section collapsed then its rows hide', async () => {
@@ -236,7 +255,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const save = screen.getByRole('button', { name: 'Save' });
     const editInBuild = screen.getByRole('button', { name: /edit in build/i });
     expectEachAfterThePrevious([
-      screen.getByRole('combobox', { name: 'Years' }),
+      screen.getByRole('button', { name: /^Years?: / }),
       within(adjustParameters).getByText('Adjust parameters'),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       screen.getByRole('button', { name: 'Collapse model assumptions' }),
@@ -272,8 +291,9 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const reformHeading = within(
       screen.getByRole('region', { name: 'Adjust parameters' })
     ).getByText('Adjust parameters');
-    expect(heading.className).toBe(reformHeading.className);
-    expect(heading.getAttribute('style')).toBe(reformHeading.getAttribute('style'));
+    expect(heading.outerHTML.replace(/ id="[^"]*"|Adjust \w+/g, '')).toBe(
+      reformHeading.outerHTML.replace(/ id="[^"]*"|Adjust \w+/g, '')
+    );
 
     // When
     await user.click(
@@ -286,21 +306,22 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     ).toBeInTheDocument();
   });
 
-  test('given Model assumptions then their borders are the reform rows’: an inset one under their name, then the last row’s, or the subsection’s once it ends in the restore button, and given them closed the section’s', async () => {
-    // Given: ending in a row, which draws the border itself.
+  test('given Model assumptions then their borders are the reform rows’: an inset one under their name and the subsection’s under the rows, and given them closed the section’s', async () => {
+    // Given
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
     const modelAssumptions = screen.getByRole('region', { name: 'Model assumptions' });
-    const adjustAssumptions = screen.getByRole('region', { name: 'Adjust assumptions' });
     const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+    const adjustAssumptions = () => screen.getByRole('region', { name: 'Adjust assumptions' });
     const border = `1px solid ${colors.border.light}`;
+    expect(adjustParameters).toHaveStyle({ borderBottom: border });
+    expect(adjustAssumptions()).toHaveStyle({ borderBottom: border });
     expect(modelAssumptions).not.toHaveStyle({ borderBottom: border });
-    expect(adjustAssumptions).not.toHaveStyle({ borderBottom: border });
     // One border separates the assumptions' name from their rows, inset as the
     // one between the reform's fields and its rows.
-    const dividerAbove = adjustAssumptions.previousElementSibling as HTMLElement;
+    const dividerAbove = adjustAssumptions().previousElementSibling as HTMLElement;
     expect(dividerAbove).toHaveStyle({ borderTop: border });
     expect(dividerAbove.outerHTML).toBe(adjustParameters.previousElementSibling?.outerHTML);
-    expect(adjustAssumptions).not.toHaveStyle({ borderTop: border });
+    expect(adjustAssumptions()).not.toHaveStyle({ borderTop: border });
 
     // When
     await user.click(screen.getByRole('button', { name: 'Collapse model assumptions' }));
@@ -308,14 +329,12 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     // Then
     expect(modelAssumptions).toHaveStyle({ borderBottom: border });
 
-    // When
+    // When: ending in the restore button
     await user.click(screen.getByRole('button', { name: 'Expand model assumptions' }));
     await user.click(screen.getByRole('button', { name: `Remove ${INCOME_ELASTICITY_LABEL}` }));
 
-    // Then: as Adjust parameters does, the subsection draws it under the restore button.
-    expect(screen.getByRole('region', { name: 'Adjust assumptions' })).toHaveStyle({
-      borderBottom: border,
-    });
+    // Then
+    expect(adjustAssumptions()).toHaveStyle({ borderBottom: border });
     expect(modelAssumptions).not.toHaveStyle({ borderBottom: border });
   });
 
@@ -336,8 +355,16 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
-    // Then
+    // Then: the rows' own headings stand over them, and a screen reader hears what loads
     expect(screen.queryByLabelText(/^new value for/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('status', { name: 'Loading parameter names' })).toHaveLength(2);
+    for (const [section, baseline] of [
+      ['Adjust parameters', 'Current law'],
+      ['Model assumptions', 'Default value'],
+    ]) {
+      const rows = within(screen.getByRole('region', { name: section }));
+      expect(rows.getByRole('columnheader', { name: baseline })).toBeInTheDocument();
+    }
     const border = { borderBottom: `1px solid ${colors.border.light}` };
     expect(screen.getByRole('region', { name: 'Adjust parameters' })).toHaveStyle(border);
     expect(screen.getByRole('region', { name: 'Adjust assumptions' })).toHaveStyle(border);
@@ -354,7 +381,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
     expect(adjustParameters).not.toContainElement(button);
     expectEachAfterThePrevious([
-      screen.getByRole('combobox', { name: 'Years' }),
+      screen.getByRole('button', { name: /^Years?: / }),
       within(adjustParameters).getByText('Adjust parameters'),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       button,
@@ -362,9 +389,10 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
       screen.getByRole('button', { name: /edit in build/i }),
     ]);
     // Its own part: the block holds the button alone, apart from the name, population and years.
-    expect(button.parentElement).toHaveTextContent(/^Add model assumptions$/);
-    expect(button).toHaveClass('tw:w-full', 'tw:h-11');
-    expect(button).toHaveAttribute('data-variant', 'secondary');
+    const box = button.parentElement!;
+    expect(box.parentElement).toHaveTextContent(/^Add model assumptions$/);
+    expect(box).toHaveClass('tw:w-full', 'tw:h-11');
+    expect(box).toHaveAttribute('data-variant', 'secondary');
   });
 
   test('given an assumption removed then a recompute runs without it, and it can be restored', async () => {

@@ -5,22 +5,11 @@ import {
   IconChevronRight,
   IconDeviceFloppy,
   IconPencil,
-  IconPlus,
 } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
-import {
-  Button,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Stack,
-  Text,
-} from '@/components/ui';
+import { Button, Input, Stack, Text } from '@/components/ui';
 import { CURRENT_YEAR } from '@/constants';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
@@ -56,19 +45,17 @@ import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
 import {
-  adjustListEndsInRow,
   AdjustRowList,
+  AdjustRowsSkeleton,
   useAdjustRows,
   type AdjustRowsState,
 } from './AdjustRows';
-import ProvisionSkeleton from './ProvisionSkeleton';
+import AddAssumptionsButton from './reform/AddAssumptionsButton';
+import { WINDOW_YEARS, YearsPicker } from './reform/DraftHeader';
 import PopulationPicker from './reform/PopulationPicker';
 import SidePanel from './SidePanel';
 
-/** Years a recompute can score: the report's year alone, or a common scoring window. */
-const WINDOW_CHOICES = [1, 3, 5, 10];
-
-/** The panel's width open: Build's columns fit in one row each (SidePanel's own is 340px). */
+/** The panel's width open: a value's boxes fit whole beside each other (SidePanel's own is 340px). */
 const ADJUST_PANEL_WIDTH = 520;
 
 interface ReportAdjustPanelProps {
@@ -141,11 +128,6 @@ const DYNAMICS_SAVE_FAILED = 'Could not save the model assumptions. Try again.';
 /** What the panel says when a name is typed for dynamics that all hold their defaults. */
 const NOTHING_TO_SAVE_UNDER_NAME =
   'These are all the default values, so there is nothing to save under this name.';
-
-/** "2026 only", or "2026–2035 · 10 years". */
-function yearsText(start: number, size: number): string {
-  return size > 1 ? `${start}–${start + size - 1} · ${size} years` : `${start} only`;
-}
 
 /**
  * The report's companion panel: every provision stays editable (or
@@ -302,7 +284,7 @@ function AdjustPanel({
   const [chosenWindow, setChosenWindow] = useState(budgetWindow?.windowSize ?? 1);
   const windowYears = windowSizeWithin(chosenWindow, windowStart, lastSupportedYear);
   const windowChoices = windowSizeChoices(
-    [...WINDOW_CHOICES, reportWindow],
+    [...WINDOW_YEARS, reportWindow],
     windowStart,
     lastSupportedYear
   );
@@ -541,7 +523,6 @@ function AdjustPanel({
       title="Modify reform"
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
-      // Wide enough for Build's columns: the name, current law, the value, when and ×.
       width={ADJUST_PANEL_WIDTH}
     >
       {/* The name and population are adjustable too: the same reform, named or run anew. */}
@@ -573,30 +554,12 @@ function AdjustPanel({
           regions={regions}
           countryId={countryId}
         />
-        <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-            Years
-          </span>
-          <Select
-            value={String(windowYears)}
-            onValueChange={(next) => setChosenWindow(Number(next))}
-          >
-            <SelectTrigger
-              aria-label="Years"
-              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:data-[size=default]:h-11"
-              style={{ fontFamily: typography.fontFamily.primary }}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="start">
-              {windowChoices.map((size) => (
-                <SelectItem key={size} value={String(size)} className="tw:cursor-pointer">
-                  {yearsText(windowStart, size)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
+        <YearsPicker
+          year={windowStart}
+          windowYears={windowYears}
+          windowOptions={windowChoices}
+          onWindowChange={setChosenWindow}
+        />
       </div>
       {/* The reform's changes, a subsection of Modify reform under its fields. */}
       <AdjustRowsSubsection
@@ -617,17 +580,11 @@ function AdjustPanel({
           }}
         >
           {/* Secondary: Save, below, is the panel's main action. */}
-          <Button
-            type="button"
-            variant="secondary"
+          <AddAssumptionsButton
             onClick={addAssumptionsInBuild}
             disabled={buildUnavailable || busy}
-            // As tall as the panel's boxes, the panel's width.
-            className="tw:h-11 tw:w-full"
-          >
-            Add model assumptions
-            <IconPlus size={16} aria-hidden />
-          </Button>
+            fillsRow
+          />
         </div>
       )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
@@ -727,14 +684,11 @@ function AdjustPanel({
  * The rows of a fixed subsection, drawn one way for the reform's parameters
  * ("Adjust parameters" in Modify reform) and for the model assumptions
  * ("Adjust assumptions" in Model assumptions): a border inset as far as the
- * fields above are from the panel's sides, then the rows, a single value in
- * Build's columns under its headings and any other value in a row of its
- * own. The noun gives the headings' words and the restore button's; the
+ * fields above are from the panel's sides, then the rows, and a border under
+ * them. The noun gives the headings' words and the restore button's; the
  * caller gives the title and what is said once every row is removed. Nothing
- * closes it, and the headings take its title's place, so the title names it
- * for screen readers only. A row draws its own bottom border, so the
- * subsection draws one only when it doesn't end in a row (while loading, or
- * ending in the restore button or the "All … removed" text).
+ * closes it, and the rows' headings take its title's place, so the title
+ * names it for screen readers only.
  */
 function AdjustRowsSubsection({
   title,
@@ -760,28 +714,12 @@ function AdjustRowsSubsection({
   return (
     <>
       <div aria-hidden style={{ margin: `0 ${spacing.lg}`, borderTop: border }} />
-      <section
-        aria-labelledby={titleId}
-        style={{ borderBottom: loading || !adjustListEndsInRow(rows) ? border : undefined }}
-      >
-        <Text
-          id={titleId}
-          className="tw:sr-only"
-          style={{
-            padding: `${spacing.md} ${spacing.lg} 0`,
-            fontSize: typography.fontSize.xs,
-            textTransform: 'uppercase',
-            letterSpacing: '0.06em',
-            color: colors.text.secondary,
-            fontWeight: typography.fontWeight.semibold,
-          }}
-        >
+      <section aria-labelledby={titleId} style={{ borderBottom: border }}>
+        <Text id={titleId} className="tw:sr-only">
           {title}
         </Text>
         {loading ? (
-          <div style={{ padding: `0 ${spacing.lg}` }}>
-            <ProvisionSkeleton count={rows.active.length} />
-          </div>
+          <AdjustRowsSkeleton noun={noun} rows={rows.active.length} />
         ) : (
           <AdjustRowList
             rows={rows}
@@ -789,7 +727,6 @@ function AdjustRowsSubsection({
             noun={noun}
             allRemoved={allRemoved}
             runYear={runYear}
-            columns
           />
         )}
       </section>
@@ -799,10 +736,10 @@ function AdjustRowsSubsection({
 
 /**
  * The report's model assumptions, under Modify reform's Adjust parameters
- * and drawn by the same rows: Build's columns, one row each, edited and
- * removed the same way, in a fixed subsection, Adjust assumptions, under the
- * name they are saved under. Its header collapses it and counts those that
- * differ from their default values. New ones are added in Build.
+ * and drawn by the same rows, edited and removed the same way, in a fixed
+ * subsection, Adjust assumptions, under the name they are saved under. Its
+ * header collapses it and counts those that differ from their default values.
+ * New ones are added in Build.
  */
 function AssumptionsSection({
   rows,
@@ -825,7 +762,7 @@ function AssumptionsSection({
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
-  // Open, its last row or its rows' subsection draws the border under it, as the reform's do.
+  // Open, its rows' subsection draws the border under it, as the reform's does.
   return (
     <section
       aria-labelledby={titleId}
