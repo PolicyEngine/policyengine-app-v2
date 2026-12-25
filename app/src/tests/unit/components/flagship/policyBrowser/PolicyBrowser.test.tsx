@@ -31,16 +31,18 @@ function Harness({
  * jsdom has no layout, so each element's top is given: the page's scrolling
  * content area and the tree panel inside it, each when passed, and every
  * other element, the open folder with them, at `folderTop`. Records the
- * elements asked to scroll into view.
+ * elements asked to scroll into view after the first render.
  */
 function renderAtTops({
   folderTop,
   panelTop,
   contentAreaTop,
+  initialPath = null,
 }: {
   folderTop: number;
   panelTop?: number;
   contentAreaTop?: number;
+  initialPath?: string | null;
 }) {
   // The test setup gives HTML elements a scrollIntoView that does nothing.
   const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
@@ -59,10 +61,11 @@ function renderAtTops({
   render(
     <div {...scrollerAt(contentAreaTop)}>
       <div {...scrollerAt(panelTop)}>
-        <Harness />
+        <Harness initialPath={initialPath} />
       </div>
     </div>
   );
+  scrollSpy.mockClear();
   return scrollSpy;
 }
 
@@ -173,9 +176,10 @@ describe('PolicyBrowser', () => {
     expect(scrollSpy.mock.contexts).toEqual([folder]);
   });
 
-  test("given the page scrolled so the tree panel's top is behind the top bar then it scrolls", async () => {
+  test("given the page scrolled so the tree panel's top is above the content area's then it scrolls", async () => {
     // Given: the folder starts 49px into the panel, whose own top is in the
-    // window but above the content area, which the top bar sits over
+    // window but above the content area, which starts under the top bar and
+    // hides what scrolls past its own top
     const user = userEvent.setup();
     const scrollSpy = renderAtTops({ folderTop: 69, panelTop: 20, contentAreaTop: 56 });
 
@@ -197,6 +201,59 @@ describe('PolicyBrowser', () => {
 
     // Then
     expect(folderTitle('Internal Revenue Service (IRS)')).toBeInTheDocument();
+    expect(scrollSpy).not.toHaveBeenCalled();
+  });
+
+  test('given the top level is opened from the breadcrumb with its top hidden then it scrolls', async () => {
+    // Given
+    const user = userEvent.setup();
+    const scrollSpy = renderAtTops({
+      folderTop: 304,
+      panelTop: 300,
+      initialPath: 'gov.irs.credits',
+    });
+
+    // When
+    await user.click(within(location()).getByRole('button', { name: 'All programs' }));
+
+    // Then
+    const programs = screen.getByRole('button', {
+      name: 'Open Internal Revenue Service (IRS)',
+    }).parentElement;
+    expect(scrollSpy.mock.contexts).toEqual([programs]);
+  });
+
+  test('given an open folder whose top is hidden renders again then nothing scrolls', () => {
+    // Given
+    const browser = (draftPaths: Set<string>) => (
+      <PolicyBrowser
+        tree={POLICY_TREE}
+        addablePaths={DRAFTABLE}
+        draftPaths={draftPaths}
+        path="gov.irs.credits"
+        onNavigate={vi.fn()}
+        onAdd={vi.fn()}
+        valueFor={() => null}
+      />
+    );
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const boundsSpy = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, -200, 800, 600));
+    onTestFinished(() => {
+      scrollSpy.mockRestore();
+      boundsSpy.mockRestore();
+    });
+    const { rerender } = render(browser(new Set()));
+    scrollSpy.mockClear();
+
+    // When
+    rerender(browser(new Set(['gov.irs.credits.ctc_amount'])));
+
+    // Then
+    expect(
+      screen.getByRole('button', { name: /edit child tax credit amount, in your draft/i })
+    ).toBeInTheDocument();
     expect(scrollSpy).not.toHaveBeenCalled();
   });
 
