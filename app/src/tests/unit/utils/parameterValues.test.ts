@@ -76,6 +76,9 @@ describe('formatValue', () => {
     [['ssi', 'tanf', 'tanf'], null, '2 options'],
     [['ssi'], 'list', '1 option'],
     [[], 'list', 'No options'],
+    // A list of numbers reads as each of them does.
+    [[0, 0.0319, 1.5], '/1', '0%, 3.19%, 150%'],
+    [[1000, 2500], 'currency-USD', '$1,000, $2,500'],
   ])('given %s with unit %s then renders %s', (value, unit, expected) => {
     expect(formatValue(value, unit as string | null)).toBe(expected);
   });

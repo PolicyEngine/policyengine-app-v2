@@ -140,12 +140,14 @@ describe('AssumptionsPanel', () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const frameOf = (panel: HTMLElement) => {
-      const headings = within(panel).getByText('Assumption').parentElement!;
-      const frame = headings.parentElement!;
+      const rows = within(panel).getByRole('table');
+      // The rows' own container, then the white box they sit in.
+      const box = rows.parentElement!.parentElement!;
+      const { border, borderRadius, background } = box.style;
       return {
-        headings: headings.outerHTML,
-        frame: [frame.className, frame.getAttribute('style')],
-        searchUnderIt: frame.nextElementSibling !== null,
+        headings: within(rows).getAllByRole('row')[0].outerHTML,
+        box: { border, borderRadius, background },
+        searchUnderIt: box.nextElementSibling !== null,
       };
     };
 
@@ -158,6 +160,7 @@ describe('AssumptionsPanel', () => {
 
     // Then
     expect(placeholder).toEqual(table);
+    expect(table.box.border).not.toBe('');
     expect(table.searchUnderIt).toBe(true);
   });
 

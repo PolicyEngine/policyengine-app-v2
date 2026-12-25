@@ -8,7 +8,6 @@ import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { isV2ApiError } from '@/api/v2UserClient';
 import { savedHouseholdName } from '@/components/flagship/household/savedHouseholdDisplay';
 import SavedHouseholdOptions from '@/components/flagship/household/SavedHouseholdOptions';
-import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import { ErrorState } from '@/components/flagship/states';
 import {
@@ -70,6 +69,7 @@ import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import type { AssociationCountryId } from '@/types/v2User';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import { HouseholdValidation } from '@/utils/HouseholdValidation';
+import AddAssumptionsButton from './AddAssumptionsButton';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
 import PopulationPicker, { NEW_HOUSEHOLD_LABEL } from './PopulationPicker';
 
@@ -93,10 +93,6 @@ const SOURCE_NOTES: Record<string, string> = {
   tool: 'Drafted from a tool',
 };
 
-/** What model assumptions are, beside the button that adds them. */
-const MODEL_ASSUMPTIONS_EXPLANATION =
-  'Optional settings for how the model simulates the reform, such as how much people change their work hours in response to it.';
-
 /** Budget spans offered: the year alone, or the common scoring windows. */
 export const WINDOW_YEARS = [1, 3, 5, 10];
 
@@ -116,7 +112,8 @@ const fieldLabel: React.CSSProperties = {
  * and how many years of budget it adds from there. It reads "Year 2026",
  * or "Years 2026–2035" with a window; a click opens both choices, and a
  * window keeps its length when the year moves, up to the last year the
- * model covers.
+ * model covers. A report's Modify reform panel keeps the report's year, so
+ * it gives no years to choose from, and a click opens the window alone.
  */
 export function YearsPicker({
   year,
@@ -129,10 +126,11 @@ export function YearsPicker({
 }: {
   year: number;
   windowYears: number;
-  yearOptions: number[];
+  /** The years to choose from; without them, or without `onYearChange`, `year` stands. */
+  yearOptions?: number[];
   /** The window lengths offered from `year`, none past the last year the model covers. */
   windowOptions: number[];
-  onYearChange: (year: number) => void;
+  onYearChange?: (year: number) => void;
   onWindowChange: (windowYears: number) => void;
   /**
    * Whether a window of several years is offered: not for a household
@@ -183,29 +181,31 @@ export function YearsPicker({
         style={{ width: 320, padding: spacing.lg, fontFamily: typography.fontFamily.primary }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            {/* The report's year, or with a window the year it starts. */}
-            <span style={fieldLabel}>{yearLabel}</span>
-            <Select value={String(year)} onValueChange={(next) => onYearChange(Number(next))}>
-              <SelectTrigger
-                aria-label={yearLabel}
-                className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:max-sm:min-h-10"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {yearOptions.map((option) => (
-                  <SelectItem
-                    key={option}
-                    value={String(option)}
-                    className="tw:cursor-pointer tw:max-sm:min-h-10"
-                  >
-                    {option}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {yearOptions && onYearChange && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+              {/* The report's year, or with a window the year it starts. */}
+              <span style={fieldLabel}>{yearLabel}</span>
+              <Select value={String(year)} onValueChange={(next) => onYearChange(Number(next))}>
+                <SelectTrigger
+                  aria-label={yearLabel}
+                  className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:max-sm:min-h-10"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" align="start">
+                  {yearOptions.map((option) => (
+                    <SelectItem
+                      key={option}
+                      value={String(option)}
+                      className="tw:cursor-pointer tw:max-sm:min-h-10"
+                    >
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           {windowChoice && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
               <span style={fieldLabel}>View budgetary impacts over:</span>
@@ -729,27 +729,7 @@ export function DraftRunBar({
           />
           {/* On API v2 the run's model assumptions have their own panel, under the reform. */}
           {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
-            // Boxed like the year, population and comparison pickers beside
-            // it, its words set like their values, and an information icon in
-            // the box that says what model assumptions are, as "Include
-            // contributed" has. On a phone, where half a row is narrow, its
-            // words may wrap, and the box keeps little padding on its right
-            // and around the icon.
-            <div className="tw:flex tw:h-11 tw:items-center tw:gap-xs tw:rounded-md tw:border tw:border-input tw:bg-white tw:pr-3 tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-w-0 tw:max-sm:gap-0.5 tw:max-sm:pr-xs">
-              <button
-                type="button"
-                onClick={onAddAssumptions}
-                className="tw:flex tw:h-full tw:min-w-0 tw:flex-1 tw:cursor-pointer tw:items-center tw:rounded-md tw:border-none tw:bg-transparent tw:pl-3 tw:text-sm tw:whitespace-nowrap tw:max-sm:whitespace-normal tw:max-sm:text-left tw:max-sm:leading-tight"
-                style={{
-                  fontFamily: typography.fontFamily.primary,
-                  fontWeight: typography.fontWeight.medium,
-                  color: colors.text.primary,
-                }}
-              >
-                Add model assumptions
-              </button>
-              <InfoIconButton explanation={MODEL_ASSUMPTIONS_EXPLANATION} tooltipMaxWidth={260} />
-            </div>
+            <AddAssumptionsButton onClick={onAddAssumptions} />
           )}
         </div>
         <div

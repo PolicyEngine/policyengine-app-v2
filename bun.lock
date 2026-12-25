@@ -37,7 +37,7 @@
         "lucide-react": "^0.575.0",
         "mdast-util-to-hast": "^13.2.1",
         "openapi-fetch": "0.17.0",
-        "policyengine-household-wizard": "^0.1.0",
+        "policyengine-household-wizard": "^0.5.1",
         "radix-ui": "^1.4.3",
         "react": "^19.1.0",
         "react-dom": "^19.1.0",
@@ -2156,7 +2156,7 @@
 
     "policyengine-app-v2": ["policyengine-app-v2@workspace:app"],
 
-    "policyengine-household-wizard": ["policyengine-household-wizard@0.1.0", "", { "peerDependencies": { "react": ">=19", "react-dom": ">=19" } }, "sha512-VHQIdZsZq4eWMZa+xgLrW0wZvClV3MXPE/TcMnZGP+QHOBGQZbEiFmHhL/roWIpZMEB8d7IB3Fl+W+DZsuRUug=="],
+    "policyengine-household-wizard": ["policyengine-household-wizard@0.5.1", "", { "peerDependencies": { "react": ">=19", "react-dom": ">=19" } }, "sha512-QlQmAB/aNy04AJykivGyu8n4zOCbqx8sIY++MA5FFqDlixVvIS9saRclkhc5JEye8SByBZ3JGwH84mqA9TwhzA=="],
 
     "polished": ["polished@4.3.1", "", { "dependencies": { "@babel/runtime": "^7.17.8" } }, "sha512-OBatVyC/N7SCW/FaDHrSd+vn0o5cS855TOmYi4OkdWUMSJCET/xip//ch8xGUvtr3i44X9LVyWwQlRMTN3pwSA=="],
 

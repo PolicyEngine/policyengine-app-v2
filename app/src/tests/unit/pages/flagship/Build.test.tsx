@@ -153,9 +153,8 @@ describe('BuildPage', () => {
     }
     renderPage();
     const placeholder = screen.getByRole('status', { name: 'Loading parameters' });
-    // The table's box holds its headings, then a row per table row.
-    const headings = within(placeholder).getByText('Parameter').parentElement!;
-    const placeholderRows = headings.parentElement!.children.length - 1;
+    // Its headings are a row too.
+    const placeholderRows = within(placeholder).getAllByRole('row').length - 1;
 
     // When
     act(() => seedDeductionMetadata());

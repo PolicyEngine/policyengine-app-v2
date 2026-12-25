@@ -4,7 +4,8 @@ import { colors, spacing } from '@/designTokens';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import { groupKeyFromPath } from '@/libs/flagship/parameterGroups';
 import { useDraftListWords } from './draftListEditor';
-import { ACTIONS_CELL, DraftTableFrame, ROW_GRID, VALUE_CELL, WIDE_ONLY } from './DraftTable';
+import { SECTION_BOX } from './DraftSection';
+import { ParameterValueRowsSkeleton } from './ParameterValueRows';
 
 /** The search bar and its filter row, as placeholders at their own size. */
 export function SearchBarSkeleton() {
@@ -41,33 +42,16 @@ export function SearchBarSkeleton() {
  * says), with placeholder rows, over the placeholder of its search.
  */
 function DraftTableSkeleton({ rows }: { rows: number }) {
-  const count = Math.max(1, Math.min(rows, 8));
+  const words = useDraftListWords();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-      <DraftTableFrame grid={ROW_GRID}>
-        {Array.from({ length: count }, (_, index) => (
-          <div
-            key={index}
-            className={ROW_GRID}
-            style={{
-              padding: `${spacing.sm} ${spacing.lg}`,
-              borderTop: index > 0 ? `1px solid ${colors.border.light}` : undefined,
-            }}
-          >
-            <SkeletonLine width="60%" />
-            <span className={WIDE_ONLY}>
-              <SkeletonLine width="70%" />
-            </span>
-            <div className={VALUE_CELL}>
-              <SkeletonLine height={36} />
-            </div>
-            <span className={WIDE_ONLY}>
-              <SkeletonLine width="80%" height={12} />
-            </span>
-            <span className={ACTIONS_CELL} />
-          </div>
-        ))}
-      </DraftTableFrame>
+      <div style={SECTION_BOX}>
+        <ParameterValueRowsSkeleton
+          firstHeading={words.item}
+          rows={Math.max(1, Math.min(rows, 8))}
+          ruledHeadings
+        />
+      </div>
       <SearchBarSkeleton />
     </div>
   );

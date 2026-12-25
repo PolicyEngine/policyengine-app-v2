@@ -215,6 +215,17 @@ describe('DraftHeader', () => {
     expect(run).toHaveClass('tw:max-sm:col-span-2');
   });
 
+  test('given a phone then each picker has its caption, as on a computer (audit 16)', () => {
+    // When
+    renderHeader();
+
+    // Then
+    const bar = within(screen.getByRole('region', { name: 'Reform actions' }));
+    for (const caption of ['Year', 'Population', 'Compared with']) {
+      expect(bar.getByText(caption).className).not.toMatch(/hidden|sm:/);
+    }
+  });
+
   test('given the years are opened then the window of years is labelled as the budget it shows', async () => {
     // Given
     seedDeductionMetadata({ lastYear: US_LAST_SUPPORTED_YEAR });

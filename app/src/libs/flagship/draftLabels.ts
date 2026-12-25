@@ -3,6 +3,7 @@ import { FOREVER } from '@/constants';
 import type { DraftProvision } from '@/libs/draftReform';
 import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { humanizeSegment } from './parameterGroups';
+import { growthPhrase } from './uprating';
 
 /** Breakdown members need their parent to make sense alone. */
 const MEMBER_SEGMENT = /^([A-Z][A-Z0-9 _]*|\d+)$/;
@@ -99,22 +100,57 @@ export function changeDateLabel(date: string, countryId: string = 'us'): string 
   return dayLabel(date, countryId);
 }
 
-const startLabel = (date: string, countryId: string) =>
-  isYearStart(date) ? date.slice(0, 4) : dayLabel(date, countryId);
+/** A change with no end: "2026 onward", or from another day, "Mar 1, 2026 onward". */
+export function onwardLabel(startDate: string, countryId: string = 'us'): string {
+  const start = isYearStart(startDate) ? startDate.slice(0, 4) : dayLabel(startDate, countryId);
+  return `${start} onward`;
+}
 
-/** When one change applies: "from 2027", "2027 only", "2027–2029", or its dates. */
+/** When one change applies: "2027 onward", "2027 only", "2027–2029", or its dates. */
 export function periodLabel(
   { startDate, endDate }: Pick<ValueInterval, 'startDate' | 'endDate'>,
   countryId: string = 'us'
 ) {
   if (endDate === FOREVER) {
-    return `from ${startLabel(startDate, countryId)}`;
+    return onwardLabel(startDate, countryId);
   }
   if (isYearStart(startDate) && isYearEnd(endDate)) {
     const [from, to] = [startDate.slice(0, 4), endDate.slice(0, 4)];
     return from === to ? `${from} only` : `${from}–${to}`;
   }
   return `${dayLabel(startDate, countryId)} – ${dayLabel(endDate, countryId)}`;
+}
+
+/** ", from 2028 on a 2026 base" — only when growth doesn't start the year after, from that year. */
+function timingNote(
+  { growthStart, growthBase }: Pick<DraftProvision, 'growthStart' | 'growthBase'>,
+  startYear: number
+): string {
+  if (!growthStart || (growthStart === startYear + 1 && growthBase === startYear)) {
+    return '';
+  }
+  return `, from ${growthStart} on a ${growthBase} base`;
+}
+
+/**
+ * When a value that rises with an index applies, short for its column
+ * ("2026 onward · CPI-U") and in full for hover. Null for any other value.
+ */
+export function indexedPeriod(
+  provision: Pick<DraftProvision, 'growth' | 'growthStart' | 'growthBase'>,
+  intervals: readonly ValueInterval[],
+  countryId: string = 'us'
+): { when: string; whenFull: string } | null {
+  const growth = growthPhrase(provision.growth, countryId);
+  if (!growth || intervals.length === 0) {
+    return null;
+  }
+  const { startDate } = intervals[0];
+  const start = onwardLabel(startDate, countryId);
+  return {
+    when: `${start} · ${growthPhrase(provision.growth, countryId, true)}`,
+    whenFull: `${start}, ${growth}${timingNote(provision, Number(startDate.slice(0, 4)))}`,
+  };
 }
 
 /**
@@ -137,7 +173,7 @@ export function summarizeIntervals(
   const [from, to] = [formatScalar(first.value), formatScalar(last.value)];
   return {
     value: from === to ? from : `${from} → ${to}`,
-    when: `${intervals.length} periods from ${startLabel(first.startDate, countryId)}`,
+    when: `${intervals.length} periods, ${onwardLabel(first.startDate, countryId)}`,
   };
 }
 
