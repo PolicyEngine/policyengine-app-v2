@@ -1,4 +1,4 @@
-*The figures in this post are as of February 2026 and were calculated with the model version of that month. The linked report was calculated on December 17, 2026 with policyengine.py 6.25.2 and shows different results.*
+*As of February 2026: we calculated this post's figures with policyengine-us; the post didn't record the model version. We calculated the linked report on December 17, 2026, with policyengine.py 6.25.2, and it shows different results.*
 
 South Carolina's [House Bill 3492](https://www.scstatehouse.gov/sess126_2025-2026/prever/3492_20241205.htm) would make the state's Earned Income Tax Credit (EITC) partially refundable. South Carolina currently matches 125% of the federal EITC (the highest rate in the nation), but the credit is entirely nonrefundable, meaning filers who owe little or no state income tax cannot claim its full value. H.3492 would allow taxpayers to receive 25% of the credit that exceeds their tax liability as a refund.
 

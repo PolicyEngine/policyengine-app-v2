@@ -1,4 +1,4 @@
-*The figures in this post are as of January 2026 and were calculated with the model version of that month. The linked report was calculated on December 17, 2026 with policyengine.py 6.25.2 and shows different results.*
+*As of January 2026: we calculated this post's figures with policyengine-us; the post didn't record the model version. We calculated the linked report on December 17, 2026, with policyengine.py 6.25.2, and it shows different results.*
 
 On January 8th, Senators Maggie Hassan (D-NH) and Todd Young (R-IN) introduced the [Stronger Start for Working Families Act](https://www.young.senate.gov/wp-content/uploads/MCG25B67.pdf). The bill would remove the $2,500 earnings requirement for the refundable portion of the federal Child Tax Credit (CTC), resulting in the credit phasing in from the first dollar of earnings.
 
