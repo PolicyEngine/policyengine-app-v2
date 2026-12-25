@@ -134,7 +134,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
 
     // Then
     const section = await screen.findByRole('region', { name: 'Model assumptions' });
-    expect(within(section).getByText('1 changed')).toBeInTheDocument();
+    expect(within(section).getByRole('spinbutton', { name: /^New value for / })).toHaveValue(-0.05);
     expect(requestsTo(fetchStub, DYNAMIC_PATH).length).toBeGreaterThan(0);
   });
 
