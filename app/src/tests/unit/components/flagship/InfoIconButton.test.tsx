@@ -1,28 +1,16 @@
 import { act, render, screen, userEvent, waitFor } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
+import {
+  HOVER_CLOSE_DELAY_MS,
+  passTime,
+  pointerFocusIsNotVisible,
+  restartClock,
+  setupUserOnStoppedClock,
+  stopClock,
+} from '@/tests/fixtures/hooks/infoTipOpenStateMocks';
 
 const EXPLANATION = 'Optional settings for how the model simulates the reform.';
-
-/** How long the tip stays after the mouse leaves the icon or the tip (the component's own). */
-const HOVER_CLOSE_DELAY_MS = 150;
-
-/**
- * A click or a tap focuses the button without matching `:focus-visible` in a
- * browser, though jsdom matches it on every focus: so a test of a click or a
- * tap tests the click, not keyboard focus. Only this spy is put back after
- * the test: restoring every mock would also reset the setup's matchMedia.
- */
-function pointerFocusIsNotVisible() {
-  const matches = Element.prototype.matches;
-  const focusVisibleSpy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
-    this: Element,
-    selector: string
-  ) {
-    return selector === ':focus-visible' ? false : matches.call(this, selector);
-  });
-  onTestFinished(() => focusVisibleSpy.mockRestore());
-}
 
 function renderInfoIconButton() {
   render(
@@ -101,31 +89,14 @@ describe('InfoIconButton', () => {
   });
 
   describe('with the mouse given a moment to reach the tip', () => {
-    beforeEach(() => {
-      // The clock moves only when a test moves it, so a slow machine can't close the tip early.
-      vi.useFakeTimers();
-      // Testing Library's async wrapper waits on a 0ms timer, which it moves past only
-      // with Jest's fake timers: it finds them through a global `jest`.
-      vi.stubGlobal('jest', {
-        advanceTimersByTime: (milliseconds: number) => vi.advanceTimersByTime(milliseconds),
-      });
-    });
+    beforeEach(stopClock);
+    afterEach(restartClock);
 
-    afterEach(() => {
-      vi.unstubAllGlobals();
-      vi.useRealTimers();
-    });
-
-    const setupUser = () => userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    const passTime = (milliseconds: number) =>
-      act(() => {
-        vi.advanceTimersByTime(milliseconds);
-      });
     const tip = () => screen.queryByRole('tooltip');
 
     test('given the pointer moves from the icon onto its tip then the tip stays open until the pointer leaves it (review rounds 6 and 8)', async () => {
       // Given
-      const user = setupUser();
+      const user = setupUserOnStoppedClock();
       const info = renderInfoIconButton();
       await user.hover(info);
 
@@ -148,7 +119,7 @@ describe('InfoIconButton', () => {
 
     test('given the pointer leaves the icon and comes back within the moment then the tip stays open', async () => {
       // Given
-      const user = setupUser();
+      const user = setupUserOnStoppedClock();
       const info = renderInfoIconButton();
       await user.hover(info);
 
@@ -164,7 +135,7 @@ describe('InfoIconButton', () => {
 
     test('given keyboard focus then the mouse passing over the tip leaves it open, and moving focus away closes it (review round 8)', async () => {
       // Given
-      const user = setupUser();
+      const user = setupUserOnStoppedClock();
       renderInfoIconButton();
       await user.tab();
 
@@ -186,7 +157,7 @@ describe('InfoIconButton', () => {
 
     test('given keyboard focus arriving while the mouse has just left the icon then the tip stays open (review round 8)', async () => {
       // Given: focus on the control after the icon, then the mouse over the icon and off it
-      const user = setupUser();
+      const user = setupUserOnStoppedClock();
       const info = renderInfoIconButton();
       act(() => screen.getByRole('button', { name: 'Next control' }).focus());
       await user.hover(info);
@@ -204,7 +175,7 @@ describe('InfoIconButton', () => {
     test('given a click while the pointer rests on it then the tip stays after the pointer leaves, and a second click hides it', async () => {
       // Given
       pointerFocusIsNotVisible();
-      const user = setupUser();
+      const user = setupUserOnStoppedClock();
       const info = renderInfoIconButton();
       await user.hover(info);
 

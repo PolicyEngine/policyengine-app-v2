@@ -68,15 +68,7 @@ export default function AuthMenu({ variant = 'default' }: AuthMenuProps) {
           size="sm"
           variant={inverse ? 'outline' : 'default'}
           onClick={() => auth.signIn()}
-          style={
-            inverse
-              ? {
-                  background: 'transparent',
-                  color: colors.text.inverse,
-                  borderColor: colors.text.inverse,
-                }
-              : undefined
-          }
+          className={inverse ? 'tw:border-white tw:bg-transparent tw:text-white' : undefined}
         >
           Sign in
         </Button>

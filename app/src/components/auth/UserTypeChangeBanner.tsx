@@ -94,11 +94,11 @@ function TypeChangeNotice({
         onClick={() => dismissal.mutate(typeChange.id)}
         disabled={dismissal.isPending}
         aria-label="Dismiss"
+        className="tw:text-gray-400"
         style={{
           flexShrink: 0,
           marginTop: `calc(-1 * ${spacing.xs})`,
           marginRight: `calc(-1 * ${spacing.xs})`,
-          color: colors.text.tertiary,
         }}
       >
         <IconX size={16} />

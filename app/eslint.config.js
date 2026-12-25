@@ -3,6 +3,42 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 import react from 'eslint-plugin-react';
 import tseslint from 'typescript-eslint';
 
+const INLINE_COLOUR_OVER_HOVER_CLASS =
+  'An inline colour overrides the hover class on this element: set the colour with a class (E4 · 5)';
+
+/** An element with this attribute itself (not one inside another attribute's value), holding this. */
+const hasAttribute = (name, holding) => `:has(> JSXAttribute[name.name="${name}"]:has(${holding}))`;
+
+/** An element whose `style` sets one of these properties, also in a condition or a spread. */
+const inlineStyleSets = (properties) =>
+  hasAttribute('style', `Property[key.name=/^(${properties})$/]`);
+
+/**
+ * An element whose `className` holds a hover class for one kind of colour, also with other
+ * variants beside it (`tw:enabled:hover:bg-gray-100`). A parent's hover (`group-hover`) is not one.
+ */
+const hoverClassSets = (utility) => {
+  const hoverClass = `/(^|\\s)tw:([^\\s:]+:)*hover:([^\\s:]+:)*${utility}-/`;
+  return hasAttribute(
+    'className',
+    `Literal[value=${hoverClass}], TemplateElement[value.raw=${hoverClass}]`
+  );
+};
+
+const BACKGROUND = 'background|backgroundColor';
+const BUTTON = 'JSXOpeningElement[name.name="Button"]';
+const LINK_VARIANT = ':has(> JSXAttribute[name.name="variant"][value.value="link"])';
+
+/** Inline colours that would hide a hover class of the element's own or of its `Button` variant. */
+const inlineColoursOverHoverClasses = [
+  `JSXOpeningElement${hoverClassSets('bg')}${inlineStyleSets(BACKGROUND)}`,
+  `JSXOpeningElement${hoverClassSets('text')}${inlineStyleSets('color')}`,
+  `JSXOpeningElement${hoverClassSets('border')}${inlineStyleSets('border|borderColor')}`,
+  // Every variant but `link` changes its background on hover; `ghost` and `outline` also their colour.
+  `${BUTTON}:not(${LINK_VARIANT})${inlineStyleSets(BACKGROUND)}`,
+  `${BUTTON}${hasAttribute('variant', 'Literal[value=/^(ghost|outline)$/]')}${inlineStyleSets('color')}`,
+].map((selector) => ({ selector, message: INLINE_COLOUR_OVER_HOVER_CLASS }));
+
 export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
@@ -141,6 +177,12 @@ export default tseslint.config(
       'jsx-a11y/anchor-is-valid': 'off',
       'jsx-a11y/label-has-associated-control': 'off',
       'jsx-a11y/anchor-has-content': 'off',
+    },
+  },
+  {
+    files: ['src/**/*.tsx'],
+    rules: {
+      'no-restricted-syntax': ['error', ...inlineColoursOverHoverClasses],
     },
   }
 );
