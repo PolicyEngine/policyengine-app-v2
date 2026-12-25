@@ -281,10 +281,45 @@ describe('ParameterValueRows', () => {
 
         // Then
         const { style } = rowOf(screen.getByRole('rowheader', { name: 'Maximum credit' }));
-        expect(style.getPropertyValue('--rows-narrow')).toContain('minmax(136px');
+        expect(style.getPropertyValue('--rows-narrow')).toContain('136px');
         expect(style.getPropertyValue('--rows-medium')).toContain('140px 150px');
       }
     );
+
+    test('given a list of parameters with a date and one without then, on a phone and in the panel, their columns line up', () => {
+      // When: a report's panel lists its parameters over its model assumptions
+      render(
+        <>
+          {(['date', 'currency-USD'] as const).map((unit) => (
+            <ParameterValueRows
+              key={unit}
+              label={unit}
+              firstHeading="Parameter"
+              blocks={[
+                {
+                  key: VALUE_PATH,
+                  rows: [
+                    moneyRow({
+                      param: parameterWithUnit(VALUE_PATH, unit),
+                      baseline: 19541006,
+                      value: 19541106,
+                      effective: '2026 onward',
+                    }),
+                  ],
+                },
+              ]}
+            />
+          ))}
+        </>
+      );
+
+      // Then
+      const [dates, amounts] = screen
+        .getAllByRole('rowheader')
+        .map((name) => rowOf(name).style.getPropertyValue('--rows-narrow'));
+      expect(dates).not.toBe('');
+      expect(dates).toBe(amounts);
+    });
 
     test('given any width then every heading and cell shows: the rows only arrange them anew', () => {
       // When
