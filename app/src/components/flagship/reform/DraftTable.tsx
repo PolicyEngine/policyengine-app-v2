@@ -37,6 +37,7 @@ import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprati
 import { getDateRange } from '@/libs/metadataUtils';
 import { displayValue, formatCurrentLaw, isNameList, nameListCount } from '@/utils/parameterValues';
 import { useDraftListEditor, useDraftListWords } from './draftListEditor';
+import { SECTION_BOX } from './DraftSection';
 import { groupBlocks, groupValueNames } from './groupBlocks';
 import ParameterValueRows, {
   MANY_MEMBERS,
@@ -586,12 +587,7 @@ export default function DraftTable({
           clearProvisionFocus();
         }
       }}
-      style={{
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.feature,
-        background: colors.background.primary,
-        fontFamily: typography.fontFamily.primary,
-      }}
+      style={{ ...SECTION_BOX, fontFamily: typography.fontFamily.primary }}
     >
       <ParameterValueRows
         label={words.items}

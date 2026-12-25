@@ -233,9 +233,8 @@ export interface ReportHouseholdsSource {
   ownerCheck?: { state: 'checking' } | { state: 'unknown'; retry: () => void };
   /**
    * The picker for "View impacts on a saved household", which the owner uses to add one
-   * of their saved households. API v2's economy report page gives it, so
-   * that nothing app v3 shows on API v1 imports the saved household modules
-   * (`householdEntryPoints.test.tsx`). Without it the tab offers none.
+   * of their saved households. API v2's economy report page gives it.
+   * Without it the tab offers none.
    */
   SavedHouseholdPicker?: SavedHouseholdPickerComponent;
   /**

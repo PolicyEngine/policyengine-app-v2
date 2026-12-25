@@ -1,9 +1,15 @@
-import { Fragment, useState } from 'react';
-import { IconCheck, IconChevronDown, IconUsers } from '@tabler/icons-react';
+import {
+  Fragment,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { IconCheck, IconChevronDown, IconChevronRight, IconUsers } from '@tabler/icons-react';
 import { STATE_NAMES } from '@/api/billFeed';
 import { scopeFilter } from '@/components/flagship/ScopePicker';
 import {
-  Badge,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -12,15 +18,35 @@ import {
   CommandList,
   CommandSeparator,
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { PHONE_QUERY } from '@/libs/flagship/viewport';
 
 /** A region as the model's metadata lists it: "state/ca", "California". */
 export interface PopulationRegion {
   name: string;
   label: string;
+}
+
+/** What the list calls its two ways to run on one household. */
+export const SAVED_HOUSEHOLDS_LABEL = 'My saved households';
+export const NEW_HOUSEHOLD_LABEL = 'A new household';
+
+/** The choices of one household to run on, in place of a population. */
+export interface HouseholdChoices {
+  /** The household the run is on, and what the trigger calls it; null while it is on a place. */
+  chosen: { kind: 'saved' | 'new'; label: string } | null;
+  /** Chooses "A new household". */
+  onChooseNew: () => void;
+  /**
+   * The submenu of "My saved households", drawn only while it is open.
+   * It is given what closes the whole menu, to call once one is chosen.
+   */
+  savedHouseholds: (close: () => void) => ReactNode;
 }
 
 interface PopulationPickerProps {
@@ -31,6 +57,12 @@ interface PopulationPickerProps {
   regions: PopulationRegion[];
   /** The country, for what the whole of it reads as: "UK-wide" for the UK. */
   countryId?: string;
+  /**
+   * Offers one household to run on: one of the reader's saved households, or
+   * a new one. Without it, no household is listed, as in a report's "Adjust"
+   * panel.
+   */
+  household?: HouseholdChoices;
 }
 
 /** What the whole country reads as: "UK-wide" for the UK, as v2 says it; "Nationwide" otherwise. */
@@ -168,17 +200,27 @@ export function populationLabel(
  * congressional district in the US; a nation, constituency or local
  * authority in the UK. The smaller places are too many to scan (436
  * districts, 650 constituencies), so typing narrows them by name or code
- * ("ca", "CA-01") and they list only once something is typed. A
- * household is coming.
+ * ("ca", "CA-01") and they list only once something is typed. Given
+ * `household`, one household can be chosen too, after the whole country:
+ * "My saved households", which opens a submenu of them (on a click, Enter
+ * or the right arrow), or "A new household".
  */
 export default function PopulationPicker({
   value,
   onChange,
   regions,
   countryId,
+  household,
 }: PopulationPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+  // The option the arrow keys are on, by its value.
+  const [highlighted, setHighlighted] = useState('');
+  const [savedOpen, setSavedOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const savedOptionRef = useRef<HTMLDivElement>(null);
+  const phone = useMediaQuery(PHONE_QUERY);
   const kinds = REGION_KINDS.map((kind) => {
     const members = regions.filter((region) => region.name.startsWith(kind.prefix));
     return {
@@ -189,13 +231,32 @@ export default function PopulationPicker({
     };
   }).filter(({ members }) => members.length > 0);
   const nouns = nounList(kinds.map(({ kind }) => kind.noun));
-  const currentLabel = populationLabel(value, regions, countryId);
+  const chosenHousehold = household?.chosen ?? null;
+  const currentLabel = chosenHousehold?.label ?? populationLabel(value, regions, countryId);
   const nationalLabel = nationalPopulationLabel(countryId);
 
+  const close = () => {
+    setOpen(false);
+    setSavedOpen(false);
+    setSearch('');
+    setHighlighted('');
+  };
+  // The right arrow opens the submenu, unless it is moving through typed text.
+  const openSavedOnRightArrow = (event: KeyboardEvent) => {
+    const typed = searchRef.current;
+    if (
+      event.key === 'ArrowRight' &&
+      household &&
+      highlighted === SAVED_HOUSEHOLDS_LABEL &&
+      (!typed || typed.selectionEnd === typed.value.length)
+    ) {
+      event.preventDefault();
+      setSavedOpen(true);
+    }
+  };
   const choose = (region: string | undefined) => {
     onChange(region);
-    setOpen(false);
-    setSearch('');
+    close();
   };
 
   const check = (selected: boolean) => (
@@ -234,7 +295,7 @@ export default function PopulationPicker({
         <span>{label}</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
           {regionCode && kind.codeShown && code(regionCode)}
-          {check(region.name === value)}
+          {check(!chosenHousehold && region.name === value)}
         </span>
       </CommandItem>
     );
@@ -244,9 +305,10 @@ export default function PopulationPicker({
     <Popover
       open={open}
       onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) {
-          setSearch('');
+        if (next) {
+          setOpen(true);
+        } else {
+          close();
         }
       }}
     >
@@ -265,7 +327,12 @@ export default function PopulationPicker({
             <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
               Population
             </span>
-            <span style={{ fontWeight: typography.fontWeight.medium, color: colors.text.primary }}>
+            {/* A household's name can be long: the bar shows what fits. */}
+            <span
+              className="tw:max-w-48 tw:truncate"
+              title={chosenHousehold ? currentLabel : undefined}
+              style={{ fontWeight: typography.fontWeight.medium, color: colors.text.primary }}
+            >
               {currentLabel}
             </span>
           </span>
@@ -286,8 +353,16 @@ export default function PopulationPicker({
         className="tw:max-sm:[&_[data-slot=command-item]]:min-h-10"
         style={{ width: 256, padding: 0 }}
       >
-        <Command filter={scopeFilter} label={`Find a ${nouns}`}>
+        <Command
+          ref={menuRef}
+          filter={scopeFilter}
+          label={`Find a ${nouns}`}
+          value={highlighted}
+          onValueChange={setHighlighted}
+          onKeyDown={openSavedOnRightArrow}
+        >
           <CommandInput
+            ref={searchRef}
             // 16px on a phone, so the browser does not zoom in to type.
             className="tw:max-sm:text-base"
             placeholder={`Find a ${nouns}…`}
@@ -303,12 +378,41 @@ export default function PopulationPicker({
                 style={{ justifyContent: 'space-between', cursor: 'pointer' }}
               >
                 <span>{nationalLabel}</span>
-                {check(!value)}
+                {check(!chosenHousehold && !value)}
               </CommandItem>
-              <CommandItem value="A household" disabled style={{ justifyContent: 'space-between' }}>
-                <span>A household</span>
-                <Badge variant="secondary">In development</Badge>
-              </CommandItem>
+              {household && (
+                <>
+                  <CommandItem
+                    ref={savedOptionRef}
+                    value={SAVED_HOUSEHOLDS_LABEL}
+                    onSelect={() => setSavedOpen(true)}
+                    // Marked while its submenu is open and the focus is there.
+                    className={savedOpen ? 'tw:bg-accent' : undefined}
+                    style={{ justifyContent: 'space-between', cursor: 'pointer' }}
+                  >
+                    <span>{SAVED_HOUSEHOLDS_LABEL}</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+                      {check(chosenHousehold?.kind === 'saved')}
+                      <IconChevronRight
+                        size={14}
+                        aria-hidden
+                        style={{ color: colors.text.tertiary }}
+                      />
+                    </span>
+                  </CommandItem>
+                  <CommandItem
+                    value={NEW_HOUSEHOLD_LABEL}
+                    onSelect={() => {
+                      household.onChooseNew();
+                      close();
+                    }}
+                    style={{ justifyContent: 'space-between', cursor: 'pointer' }}
+                  >
+                    <span>{NEW_HOUSEHOLD_LABEL}</span>
+                    {check(chosenHousehold?.kind === 'new')}
+                  </CommandItem>
+                </>
+              )}
             </CommandGroup>
             {kinds.map(({ kind, members }) =>
               // The many small places would swamp the list; they join it once something is typed.
@@ -323,6 +427,51 @@ export default function PopulationPicker({
             )}
           </CommandList>
         </Command>
+        {/* Outside the list, so a key pressed in the submenu moves nothing behind it. */}
+        {household && (
+          <Popover open={savedOpen} onOpenChange={setSavedOpen}>
+            {/* Read only while the submenu is open, when its option is drawn. */}
+            <PopoverAnchor virtualRef={savedOptionRef as RefObject<HTMLDivElement>} />
+            <PopoverContent
+              // Beside its option; on a phone, which has no room there, under it.
+              side={phone ? 'bottom' : 'right'}
+              align="start"
+              aria-label={SAVED_HOUSEHOLDS_LABEL}
+              className="tw:max-sm:[&_[data-slot=command-item]]:min-h-10"
+              style={{
+                width: 256,
+                maxWidth: 'var(--radix-popover-content-available-width)',
+                padding: 0,
+              }}
+              onInteractOutside={(event) => {
+                // Clicking its option again keeps it open.
+                const target = event.target as Node;
+                if (
+                  savedOptionRef.current?.contains(target) ||
+                  (event.type === 'dismissableLayer.focusOutside' &&
+                    menuRef.current?.contains(target))
+                ) {
+                  event.preventDefault();
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowLeft' && !(event.target instanceof HTMLInputElement)) {
+                  setSavedOpen(false);
+                } else if (event.key === 'Tab') {
+                  // As in the list it opened from, Tab doesn't leave the menu.
+                  event.preventDefault();
+                }
+              }}
+              onCloseAutoFocus={(event) => {
+                // Back to the list it opened from, while that is still open.
+                event.preventDefault();
+                searchRef.current?.focus();
+              }}
+            >
+              {household.savedHouseholds(close)}
+            </PopoverContent>
+          </Popover>
+        )}
       </PopoverContent>
     </Popover>
   );

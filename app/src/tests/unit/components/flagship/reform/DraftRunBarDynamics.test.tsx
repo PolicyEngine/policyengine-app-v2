@@ -314,7 +314,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     );
   });
 
-  test('given model assumptions loaded from saved ones and changed then Save updates those', async () => {
+  test('given model assumptions saved before and changed then Save updates those', async () => {
     // Given: "Short-run elasticities" sets -0.05; the draft now sets -0.1.
     const user = userEvent.setup();
     mockFindMineDynamics.mockResolvedValue([savedDynamic()]);
@@ -601,7 +601,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(mockRun.mock.calls[0][5].dynamicId).toBeUndefined();
   });
 
-  test('given a chosen saved dynamic with a changed value then Save and run saves the change to it', async () => {
+  test('given a saved dynamic the draft names with a changed value then Save and run saves the change to it', async () => {
     // Given: "Short-run elasticities" sets -0.05; the draft now sets -0.1.
     const user = userEvent.setup();
     mockFindMineDynamics.mockResolvedValue([savedDynamic()]);

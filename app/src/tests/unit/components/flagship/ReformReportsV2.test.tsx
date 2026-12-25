@@ -200,6 +200,23 @@ describe('ReformReports with reports on the v2 routes', () => {
     expect(screen.queryByRole('button', { name: /Re-run/ })).not.toBeInTheDocument();
   });
 
+  test('given a saved household report then its row says it is a household report, with its year', async () => {
+    // Given
+    const household = householdReportItem();
+    stubPublicApiFetch({
+      [`/v2/reports/${household.id}`]: () =>
+        jsonResponse(v2ItemEnvelope({ ...household, result: null })),
+    });
+
+    // When
+    renderReports([
+      v2Record({ reportId: household.id, reportRunId: household.run?.id, title: 'Our family' }),
+    ]);
+
+    // Then
+    expect(await screen.findByText(`${household.year} household report`)).toBeInTheDocument();
+  });
+
   test('given a v2 report run on the loaded .py version then it is up to date', async () => {
     // Given: the seeded metadata's version is "test".
     stubSummary({

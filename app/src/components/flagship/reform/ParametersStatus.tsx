@@ -4,6 +4,7 @@ import { colors, spacing } from '@/designTokens';
 import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import { groupKeyFromPath } from '@/libs/flagship/parameterGroups';
 import { useDraftListWords } from './draftListEditor';
+import { SECTION_BOX } from './DraftSection';
 import { ParameterValueRowsSkeleton } from './ParameterValueRows';
 
 /** The search bar and its filter row, as placeholders at their own size. */
@@ -38,33 +39,20 @@ export function SearchBarSkeleton() {
 
 /**
  * The reform table, or the model assumptions' (as the editor in context
- * says), with placeholder rows, the add bar's placeholder at its foot.
+ * says), with placeholder rows, over the placeholder of its search.
  */
 function DraftTableSkeleton({ rows }: { rows: number }) {
   const words = useDraftListWords();
   return (
-    <div
-      style={{
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.feature,
-        background: colors.background.primary,
-      }}
-    >
-      <ParameterValueRowsSkeleton
-        firstHeading={words.item}
-        rows={Math.max(1, Math.min(rows, 8))}
-        ruledHeadings
-      />
-      <div
-        style={{
-          padding: `${spacing.md} ${spacing.lg}`,
-          borderTop: `1px solid ${colors.border.light}`,
-          borderRadius: `0 0 ${spacing.radius.feature} ${spacing.radius.feature}`,
-          background: colors.gray[50],
-        }}
-      >
-        <SearchBarSkeleton />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
+      <div style={SECTION_BOX}>
+        <ParameterValueRowsSkeleton
+          firstHeading={words.item}
+          rows={Math.max(1, Math.min(rows, 8))}
+          ruledHeadings
+        />
       </div>
+      <SearchBarSkeleton />
     </div>
   );
 }
@@ -92,13 +80,14 @@ export default function ParametersStatus({
   loader?: ParametersLoader;
 }) {
   const metadata = useFlagshipMetadataStatus();
+  const words = useDraftListWords();
   const awaited = loader ?? metadata;
   const rows = new Set(paths.map(groupKeyFromPath)).size;
 
   if (awaited.status === 'error') {
     return (
       <div style={{ display: 'flex', justifyContent: 'center' }}>
-        <ErrorState title="Could not load the parameters" onRetry={awaited.retry} />
+        <ErrorState title={words.loadFailed} onRetry={awaited.retry} />
       </div>
     );
   }

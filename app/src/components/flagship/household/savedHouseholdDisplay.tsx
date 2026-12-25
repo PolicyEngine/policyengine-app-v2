@@ -2,6 +2,7 @@ import type { CSSProperties, ReactElement } from 'react';
 import type { ListedSavedHousehold } from '@/api/savedHouseholdStore';
 import { Spinner, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
@@ -22,7 +23,7 @@ const quietText: CSSProperties = {
 
 /** A saved household's name, or what it is when saved without one. */
 export function savedHouseholdName(saved: Pick<ListedSavedHousehold, 'label'>): string {
-  return saved.label || 'Untitled household';
+  return saved.label || UNTITLED_HOUSEHOLD;
 }
 
 /**

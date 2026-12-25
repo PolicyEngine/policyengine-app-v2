@@ -224,7 +224,83 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     expect(getDraftReform()?.provisions).toHaveLength(1);
   });
 
-  test('given the panel collapsed then its table hides and its header counts the assumptions', async () => {
+  test('given model assumptions then their section has the title, name and layout of the reform, in its own words', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+
+    // When
+    renderPage();
+
+    // Then
+    const assumptions = await screen.findByRole('region', { name: 'Model assumptions' });
+    const reform = screen.getByRole('region', { name: 'Reform' });
+    /** The section's frame and its whole header, less the words in them. */
+    const layoutOf = (section: HTMLElement) => {
+      const header = within(section)
+        .getByRole('heading')
+        .closest('header')!
+        .cloneNode(true) as HTMLElement;
+      for (const element of [header, ...header.querySelectorAll('*')]) {
+        element.removeAttribute('id');
+        element.removeAttribute('aria-label');
+        element.removeAttribute('title');
+        for (const node of [...element.childNodes]) {
+          if (node.nodeType === Node.TEXT_NODE) {
+            node.remove();
+          }
+        }
+      }
+      return [section.tagName, section.className, section.getAttribute('style'), header.outerHTML];
+    };
+    expect(layoutOf(assumptions)).toEqual(layoutOf(reform));
+    expect(within(assumptions).getByRole('heading')).toHaveTextContent(/^Model assumptions:$/);
+    expect(
+      within(assumptions).getByRole('button', { name: 'Rename the assumptions' })
+    ).toHaveTextContent(/^Untitled assumptions$/);
+    // As in the reform's header, nothing else describes what the section holds.
+    expect(within(assumptions).queryByText(/changed/)).not.toBeInTheDocument();
+  });
+
+  test('given the reform and the assumptions hidden then a parameter that joins the reform shows only the reform', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('combobox', { name: 'Search parameters' });
+    await user.click(await screen.findByRole('button', { name: 'Collapse model assumptions' }));
+    await user.click(screen.getByRole('button', { name: 'Collapse reform' }));
+
+    // When: as a pick does, once its parameter has loaded.
+    act(() => focusProvision(STANDARD_DEDUCTION_SINGLE));
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Collapse reform' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Expand model assumptions' })).toBeInTheDocument();
+  });
+
+  test('given the assumptions hidden and another draft holding some arrives then they show', async () => {
+    // Given
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Collapse model assumptions' }));
+    expect(screen.queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
+
+    // When: another tab writes a draft, started a minute later.
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => {
+      loadProvisionsIntoDraft('us', [SINGLE_DEDUCTION], {
+        dynamics: [{ ...US_INCOME_ELASTICITY_SET, value: -0.2 }],
+      });
+    });
+    clock.mockRestore();
+
+    // Then
+    expect(await screen.findByText(INCOME_ELASTICITY_LABEL)).toBeInTheDocument();
+  });
+
+  test('given the panel collapsed then its table hides and its name stays', async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -237,7 +313,9 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then
     expect(within(panel).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
-    expect(within(panel).getByText('1 changed')).toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: 'Rename the assumptions' })
+    ).toBeInTheDocument();
     expect(
       within(panel).getByRole('button', { name: /^Expand model assumptions/ })
     ).toHaveAttribute('aria-expanded', 'false');

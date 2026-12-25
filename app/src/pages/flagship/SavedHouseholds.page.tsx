@@ -5,7 +5,7 @@ import { colors, spacing, typography } from '@/designTokens';
 /**
  * App v3's list of saved households, to rename or delete. Saved households
  * live on API v2's `/v2/households` and `/v2/user-households`. No route
- * renders this page yet: see `pages/flagship/householdEntryPoints.ts`.
+ * renders this page yet.
  */
 export default function SavedHouseholdsPage() {
   return (

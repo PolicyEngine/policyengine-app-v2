@@ -180,6 +180,9 @@ export function summarizeIntervals(
 /** What an unnamed reform, and its report, is called. */
 export const UNTITLED_REFORM = 'Untitled reform';
 
+/** What a household with no name is called: in Build's household section and in Your households. */
+export const UNTITLED_HOUSEHOLD = 'Untitled household';
+
 /** What an unnamed saved dynamic is called. */
 export const UNTITLED_DYNAMIC = 'Untitled dynamic';
 
@@ -193,11 +196,6 @@ export function savedDynamicName(savedDynamic: { label?: string | null }): strin
 
 /** What unnamed model assumptions are called in Build's assumptions panel. */
 export const UNTITLED_ASSUMPTIONS = 'Untitled assumptions';
-
-/** What saved model assumptions are called in the assumptions panel: their name, or "Untitled assumptions". */
-export function savedAssumptionsName(savedDynamic: { label?: string | null }): string {
-  return savedDynamic.label?.trim() || UNTITLED_ASSUMPTIONS;
-}
 
 /** Whether a reform's name is one the app gave it, not the user ("Draft reform" before). */
 export function isUntitledReform(name: string | null | undefined): boolean {

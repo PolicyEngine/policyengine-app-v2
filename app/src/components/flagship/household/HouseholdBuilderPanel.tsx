@@ -41,7 +41,7 @@ export function householdPersonNameOf(
 
 /**
  * The household builder as v3 configures it, for the report section and
- * the standalone household report: every input the model takes, grouped
+ * Build's household section: every input the model takes, grouped
  * by topic with the country's featured inputs first; the variable search
  * lists only the household's own state's programs, only inputs that
  * describe a household (no survey-reported totals), and not the twin of a

@@ -4,7 +4,27 @@ import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import type { SPMSelection } from '@/types/spm';
-import { convertPoliciesToV1Format, type HouseholdReproduction } from '@/utils/reproducibilityCode';
+import type { HouseholdReproduction } from '@/utils/reproducibilityCode';
+
+/**
+ * A policy's parameters as the policy dict the reproduction code writes:
+ * each parameter's values keyed by their dates ("2026-01-01.2100-12-31").
+ */
+function policyDict(policy: Policy): Record<string, Record<string, unknown>> {
+  return Object.fromEntries(
+    (policy.parameters ?? [])
+      .filter((parameter) => (parameter.values ?? []).length > 0)
+      .map((parameter) => [
+        parameter.name,
+        Object.fromEntries(
+          parameter.values.map((interval) => [
+            `${interval.startDate}.${interval.endDate}`,
+            interval.value,
+          ])
+        ),
+      ])
+  );
+}
 
 export const REPRODUCTION_YEAR = '2026';
 // Synthetic artifact hashes and package versions; never published artifact pins.
@@ -168,7 +188,7 @@ export function reproductionsFrom(
     return {
       role: index === 0 ? 'baseline' : 'reform',
       household,
-      policy: policy ? convertPoliciesToV1Format([policy]).baseline.data : null,
+      policy: policy ? policyDict(policy) : null,
       spmConfig: output?.spm_config,
       spmProvenance: output?.spm_provenance,
       policyengineVersion:

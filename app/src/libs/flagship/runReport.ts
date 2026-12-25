@@ -798,6 +798,84 @@ async function v2CustomBaseline(
   return { reformId: baseline.reformId, label: baseline.label, parameters: v1Parameters };
 }
 
+/** What a run on the v2 routes names in its report, before it submits it. */
+export interface V2RunRecords {
+  /** The reform's API v2 policy: the saved reform's own, or one the run made. */
+  reformPolicyId: string;
+  /** The compared reform's API v2 policy; null when the run compares with current law. */
+  baselinePolicyId: string | null;
+  /** The API v2 dynamic both sides run with; null with none. */
+  dynamicId: string | null;
+  /** What the run compares with, when not current law, as it was read. */
+  comparison: RunReportBaseline | undefined;
+  /** The policies the run made (`POST /v2/policies`); none it reused. */
+  policies: V2PolicyItem[];
+}
+
+/**
+ * The API v2 records a run on the v2 routes names in its report, made the
+ * same way for an economy report and a household report: the reform's
+ * policy (the saved reform's own when the caller has it), the compared
+ * reform's (likewise), and the dynamic both sides run with (the saved
+ * dynamic's when the caller has one, else one made from `dynamics`, none
+ * when they match current law). API v2 answers an identical policy or
+ * dynamic rather than make another.
+ */
+export async function prepareV2RunRecords(
+  {
+    countryId,
+    provisions,
+    year,
+    baseline: requestedBaseline,
+    dynamics,
+    dynamicId: savedDynamicId,
+    parameters,
+    reformV2PolicyId,
+  }: Pick<
+    RunFlagshipReportArgs,
+    | 'countryId'
+    | 'provisions'
+    | 'baseline'
+    | 'dynamics'
+    | 'dynamicId'
+    | 'parameters'
+    | 'reformV2PolicyId'
+  > & { year: number },
+  context: V2ReportRunContext
+): Promise<V2RunRecords> {
+  const catalog = context.catalog;
+  if (!catalog) {
+    throw new V2CatalogUnavailableError();
+  }
+  const comparison = await v2CustomBaseline(countryId, requestedBaseline, parameters);
+  const policies: V2PolicyItem[] = [];
+  const makePolicy = async (policyParameters: Parameter[]) => {
+    const policy = await createV2ReformPolicyItem(
+      countryId,
+      policyParameters,
+      catalog,
+      await context.resolveParameterIds(
+        countryId,
+        policyParameters.map((parameter) => parameter.name)
+      ),
+      parameters,
+      context.client
+    );
+    policies.push(policy);
+    return policy.id;
+  };
+  // A saved reform's own policy (and a compared reform's) is used as it is,
+  // as is the dynamic a save of the run's dynamics made.
+  const [reformPolicyId, baselinePolicyId, dynamicId] = await Promise.all([
+    reformV2PolicyId && isAccountId(reformV2PolicyId)
+      ? reformV2PolicyId
+      : makePolicy(provisionParameters(provisions)),
+    comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
+    savedDynamicId || makeV2RunDynamic(countryId, year, dynamics ?? [], catalog, context),
+  ]);
+  return { reformPolicyId, baselinePolicyId, dynamicId, comparison, policies };
+}
+
 /**
  * runFlagshipReport on the v2 routes. The reform (and a saved reform it
  * is compared with) become `/v2/policies` policies of the loaded catalog
@@ -834,33 +912,25 @@ async function runV2FlagshipReport(
   if (!context || !catalog) {
     throw new V2CatalogUnavailableError();
   }
-  const comparison = await v2CustomBaseline(countryId, requestedBaseline, parameters);
-  const madePolicies: V2PolicyItem[] = [];
-  const makePolicy = async (policyParameters: Parameter[]) => {
-    const policy = await createV2ReformPolicyItem(
+  const {
+    reformPolicyId,
+    baselinePolicyId,
+    dynamicId,
+    comparison,
+    policies: madePolicies,
+  } = await prepareV2RunRecords(
+    {
       countryId,
-      policyParameters,
-      catalog,
-      await context.resolveParameterIds(
-        countryId,
-        policyParameters.map((parameter) => parameter.name)
-      ),
+      provisions,
+      year,
+      baseline: requestedBaseline,
+      dynamics,
+      dynamicId: savedDynamicId,
       parameters,
-      context.client
-    );
-    madePolicies.push(policy);
-    return policy.id;
-  };
-  // A saved reform's own policy (and a compared reform's) is used as it is,
-  // as is the dynamic a save of the run's dynamics made.
-  const [reformPolicyId, baselinePolicyId, dynamicId] = await Promise.all([
-    reformV2PolicyId && isAccountId(reformV2PolicyId)
-      ? reformV2PolicyId
-      : makePolicy(provisionParameters(provisions)),
-    comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
-    savedDynamicId || makeV2RunDynamic(countryId, year, dynamics ?? [], catalog, context),
-  ]);
-
+      reformV2PolicyId,
+    },
+    context
+  );
   const compared = {
     countryId,
     regionCode: catalogRegionCode(region, countryId, context.regions),

@@ -8,8 +8,8 @@ import type { V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
  * policies and earnings variation (useRequestedHouseholdRun,
  * useFlagshipHouseholdPolicies, HouseholdBreakdowns,
  * HouseholdVariationKeeper). An API v2 report's page (V2EconomyReportPage,
- * SavedHouseholdReportPage) provides 'v2', and the bill page and the
- * standalone household report page provide V3_API_ROUTES: the policies
+ * SavedHouseholdReportPage) provides 'v2', and the bill page provides
+ * V3_API_ROUTES: the policies
  * are API v2 policies and the region a catalog code, so the window is an
  * API v2 budget-window report, and no section sends them to an API v1
  * calculation. Everything else, including an API v1 report on

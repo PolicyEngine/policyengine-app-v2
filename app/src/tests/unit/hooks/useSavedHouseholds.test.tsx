@@ -5,13 +5,10 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   useDeleteSavedHousehold,
   useRenameSavedHousehold,
-  useSavedHousehold,
   useSavedHouseholds,
   useSaveHousehold,
-  useSaveHouseholdChanges,
 } from '@/hooks/useSavedHouseholds';
 import {
-  EDITED_FAMILY_HOUSEHOLD,
   FAMILY_HOUSEHOLD,
   FAMILY_LABEL,
   RETIRED_LABEL,
@@ -197,53 +194,6 @@ describe('useSavedHouseholds', () => {
     await act(() => result.current.remove.mutateAsync(SAVED_HOUSEHOLD_IDS.FAMILY));
     await waitFor(() => expect(result.current.list.savedHouseholds).toEqual([]));
     expect(requests.filter((request) => request.path === '/v2/user-households')).toHaveLength(3);
-  });
-
-  test('given changes to a saved household then the list and the opened household are read again', async () => {
-    const fetchMock = signedInSession();
-    const editedHousehold = v2HouseholdItem(
-      EDITED_FAMILY_HOUSEHOLD,
-      V2_HOUSEHOLD_IDS.EDITED_FAMILY
-    );
-    let row = familyRow;
-    const requests = routeRequests(fetchMock, {
-      'GET /v2/user-households': () => pageResponse([row]),
-      [`GET /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () => itemResponse(row),
-      [`GET /v2/households/${V2_HOUSEHOLD_IDS.FAMILY}`]: () => itemResponse(familyHousehold),
-      [`GET /v2/households/${V2_HOUSEHOLD_IDS.EDITED_FAMILY}`]: () => itemResponse(editedHousehold),
-      'POST /v2/households': () => itemResponse(editedHousehold, 201),
-      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () => {
-        row = { ...familyRow, household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY };
-        return itemResponse(row);
-      },
-    });
-    const { result } = renderWithQueries(() => ({
-      list: useSavedHouseholds(),
-      opened: useSavedHousehold(SAVED_HOUSEHOLD_IDS.FAMILY),
-      saveChanges: useSaveHouseholdChanges(),
-    }));
-    await waitFor(() => expect(result.current.opened.data).toBeTruthy());
-
-    await act(() =>
-      result.current.saveChanges.mutateAsync({
-        saved: result.current.opened.data!,
-        changes: { household: EDITED_FAMILY_HOUSEHOLD },
-      })
-    );
-
-    await waitFor(() =>
-      expect(result.current.opened.data?.householdId).toBe(V2_HOUSEHOLD_IDS.EDITED_FAMILY)
-    );
-    await waitFor(() =>
-      expect(result.current.list.savedHouseholds[0]).toMatchObject({
-        householdId: V2_HOUSEHOLD_IDS.EDITED_FAMILY,
-      })
-    );
-    expect(
-      requests.filter(
-        (request) => request.method === 'GET' && request.path === '/v2/user-households'
-      )
-    ).toHaveLength(2);
   });
 
   test('given no accounts then saving fails plainly rather than saving anywhere else', async () => {
