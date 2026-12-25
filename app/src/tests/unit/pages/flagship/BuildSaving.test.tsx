@@ -1,5 +1,5 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CURRENT_YEAR } from '@/constants';
 import {
@@ -135,6 +135,13 @@ async function openValueBox(user: ReturnType<typeof userEvent.setup>) {
   return within(screen.getByLabelText(`Single, ${CURRENT_YEAR}`)).getByRole('spinbutton');
 }
 
+/**
+ * Lets the page take in an answer it was just given. TanStack Query tells
+ * it a moment later, so a check made at once would still see the page as
+ * it was before.
+ */
+const pageSettles = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+
 const saveButton = () => screen.getByRole('button', { name: 'Save' });
 const saveAndRunButton = () => screen.getByRole('button', { name: /^Save and run/ });
 
@@ -153,6 +160,7 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
   afterEach(() => {
     store.dispatch(clearMetadata());
     vi.unstubAllGlobals();
+    onlineManager.setOnline(true);
   });
 
   test('given a save is under way then nothing above the bar can be changed', async () => {
@@ -253,13 +261,14 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
     // When: the report starts
     save.resolve(SAVED_REFORM);
     await waitFor(() => expect(mockRunFlagshipReport).toHaveBeenCalledTimes(1));
+    await pageSettles();
 
     // Then
     expectPageLocked();
 
     // When: the report has started, and its page is about to open
     reportStart.resolve(REPORT_LINK);
-    await reportStart.promise;
+    await pageSettles();
 
     // Then
     expectPageLocked();
@@ -298,6 +307,32 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
       expect.objectContaining({ value: 25000 }),
     ]);
   });
+
+  test.each([
+    ['Save', saveButton],
+    ['Save and run', saveAndRunButton],
+  ])(
+    'given the browser counts itself offline then %s fails, not waits, and the page unlocks',
+    async (_pressed, button) => {
+      // Given
+      const user = userEvent.setup();
+      mockCreateReform.mockRejectedValue(new TypeError('Failed to fetch'));
+      renderPage();
+      const value = await openValueBox(user);
+      act(() => onlineManager.setOnline(false));
+
+      // When
+      await user.click(button());
+
+      // Then
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not save the reform. Try again.'
+      );
+      expect(lockedPart(value)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled();
+      expect(button()).toBeEnabled();
+    }
+  );
 
   test('given a picked parameter is still loading then neither save can start', async () => {
     // Given: a reform ready to save, and a second parameter whose values are held back
