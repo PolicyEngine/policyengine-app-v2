@@ -52,6 +52,9 @@ jobs:
             echo "Invalid pull request base SHA" >&2
             exit 1
           fi
+          # The checkout holds only the merge commit and its parents. The base
+          # is not among them once main has moved on, so fetch it by its SHA.
+          git fetch --no-tags --depth=1 origin "$PR_BASE_SHA"
           git show "${PR_BASE_SHA}:website/src/data/appZoneRoutes.ts" > "$RUNNER_TEMP/app-zone-base-routes.ts"
           echo "APP_ZONE_BASE_ROUTES_FILE=$RUNNER_TEMP/app-zone-base-routes.ts" >> "$GITHUB_ENV"
 
