@@ -23,6 +23,8 @@
  */
 
 import { mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
@@ -435,7 +437,6 @@ async function photograph(part: Locator, fileAt: (width: number) => string, widt
 }
 
 interface ModelResponse {
-  status: number;
   contentType: string;
   body: Buffer;
 }
@@ -450,13 +451,32 @@ async function fetchModelResponse(address: string): Promise<ModelResponse> {
     throw new Error(`${address} answered ${response.status}`);
   }
   return {
-    status: response.status,
     contentType: response.headers.get('content-type') ?? 'application/json',
     body: Buffer.from(await response.arrayBuffer()),
   };
 }
 
-/** A new profile, which is sent each of the model's files from this script's memory after the first. */
+/**
+ * Answers a page's requests for the model's files from this script's memory.
+ * Over HTTP, not Playwright's route.fulfill: a file is over 20 MB, and Bun
+ * writes one that large to Chrome's pipe so slowly that pages time out.
+ */
+const modelServer = createServer(async (request, response) => {
+  const wanted = new URL(request.url ?? '/', 'http://localhost').searchParams.get('address') ?? '';
+  const fetched = modelResponses.get(wanted) ?? fetchModelResponse(wanted);
+  modelResponses.set(wanted, fetched);
+  try {
+    const { contentType, body } = await fetched;
+    response.writeHead(200, { 'content-type': contentType, 'content-length': body.length });
+    response.end(body);
+  } catch {
+    // Not kept: the page, or the next one, asks again.
+    modelResponses.delete(wanted);
+    response.writeHead(502).end();
+  }
+});
+
+/** A new profile, whose requests for the model's files go to the script's own server. */
 async function newProfile(browser: Browser, width: number) {
   const context = await browser.newContext({ viewport: { width, height: HEIGHT } });
   await context.route(/\/v2\/(model-catalog|parameters\/search-file)/, async (route) => {
@@ -464,15 +484,9 @@ async function newProfile(browser: Browser, width: number) {
     if (request.method() !== 'GET') {
       return route.fallback();
     }
-    const fetched = modelResponses.get(request.url()) ?? fetchModelResponse(request.url());
-    modelResponses.set(request.url(), fetched);
-    try {
-      await route.fulfill(await fetched);
-    } catch {
-      // Not kept: the page, or the next one, asks again.
-      modelResponses.delete(request.url());
-      await route.abort().catch(() => undefined);
-    }
+    const { port } = modelServer.address() as AddressInfo;
+    const address = encodeURIComponent(request.url());
+    await route.continue({ url: `http://127.0.0.1:${port}/?address=${address}` });
   });
   return context;
 }
@@ -681,6 +695,7 @@ const countries = (['us', 'uk'] as const).filter(
 );
 const widths = options.width?.split(',').map(Number) ?? WIDTHS;
 
+await new Promise<void>((resolve) => modelServer.listen(0, '127.0.0.1', resolve));
 const browser = await chromium.launch({ channel: 'chrome' });
 const jobs = [
   ...kinds.flatMap((kind) =>
@@ -719,5 +734,6 @@ await Promise.all(
   })
 );
 await browser.close();
+modelServer.close();
 console.log(`${jobs.length - failures} of ${jobs.length} taken, in ${outFolder}`);
 process.exitCode = failures > 0 ? 1 : 0;
