@@ -14,16 +14,22 @@ import {
 } from "../helpers/runTimesSummaryFixtures";
 
 // Next.js's cache needs its server. This one stores nothing; it records how
-// long the route asks for its reads to be kept.
-const cachedReads = vi.hoisted(() => [] as { revalidate?: number | false }[]);
+// long the route asks for a read to be kept, and what is read through it.
+const cachedReads = vi.hoisted(() => ({
+  options: [] as { revalidate?: number | false }[],
+  pyVersions: [] as string[],
+}));
 vi.mock("next/cache", () => ({
   unstable_cache: <Read>(
-    read: Read,
+    read: (pyVersion: string) => Promise<Read>,
     _keyParts: string[],
     options: { revalidate?: number | false },
   ) => {
-    cachedReads.push(options);
-    return read;
+    cachedReads.options.push(options);
+    return (pyVersion: string) => {
+      cachedReads.pyVersions.push(pyVersion);
+      return read(pyVersion);
+    };
   },
 }));
 
@@ -108,8 +114,19 @@ describe("GET /api/run-times", () => {
     });
   });
 
-  test("given the route then it keeps what it reads of a .py release for a day", () => {
-    expect(cachedReads).toEqual([{ revalidate: 86400 }]);
+  test("given the summary then what is read of each .py release is kept for a day", async () => {
+    // Given
+    cachedReads.pyVersions.length = 0;
+    stubSummaryAndPypi(() => jsonResponse(PY_6_20_0_RELEASE));
+
+    // When
+    await runTimesRoute.GET();
+
+    // Then
+    expect(cachedReads).toEqual({
+      options: [{ revalidate: 86400 }],
+      pyVersions: ["6.19.0", "6.20.0"],
+    });
   });
 
   test("given PyPI fails then it still answers 200 with the summary and no package version", async () => {

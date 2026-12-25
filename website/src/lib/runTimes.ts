@@ -364,14 +364,16 @@ export async function loadCountryPackageVersions(
   );
   return Object.fromEntries(
     await Promise.all(
-      [...pyVersions].map(async (pyVersion) => {
-        try {
-          return [pyVersion, await loadRelease(pyVersion)];
-        } catch (error) {
-          console.error(`Package versions of .py ${pyVersion}:`, error);
-          return [pyVersion, NO_PACKAGE_VERSIONS];
-        }
-      }),
+      [...pyVersions].map(
+        async (pyVersion): Promise<[string, CountryPackageVersions]> => {
+          try {
+            return [pyVersion, await loadRelease(pyVersion)];
+          } catch (error) {
+            console.error(`Package versions of .py ${pyVersion}:`, error);
+            return [pyVersion, NO_PACKAGE_VERSIONS];
+          }
+        },
+      ),
     ),
   );
 }
