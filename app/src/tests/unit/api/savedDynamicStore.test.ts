@@ -24,7 +24,6 @@ import {
   createTestApiContext,
   fetchCall,
   itemResponse,
-  noContentResponse,
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
 import type { V2CatalogReference } from '@/types/metadata';
@@ -289,19 +288,72 @@ describe('ApiV2SavedDynamicStore', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('given a saved row then deleting it deletes only the row', async () => {
+  it('given a saved row when archived then only archived is patched and it reads as archived', async () => {
     // Given
-    const { store, fetchMock } = accountStore();
-    fetchMock.mockResolvedValue(noContentResponse());
+    const { store, fetchMock, createV2Dynamic } = accountStore();
+    fetchMock.mockResolvedValue(itemResponse(userDynamicItem({ archived: true })));
 
     // When
-    await store.delete(SAVED_DYNAMIC_ROW_ID);
+    const archived = await store.update(SAVED_DYNAMIC_ROW_ID, { archived: true });
 
     // Then
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const call = fetchCall(fetchMock);
-    expect(call.method).toBe('DELETE');
+    expect(call.method).toBe('PATCH');
     expect(call.path).toBe(`/v2/user-dynamics/${SAVED_DYNAMIC_ROW_ID}`);
+    expect(call.body).toEqual({ archived: true });
+    expect(createV2Dynamic).not.toHaveBeenCalled();
+    expect(archived).toMatchObject({ archived: true, dynamicId: V2_DYNAMIC_ID });
+  });
+
+  it('given a saved row whose dynamic cannot be read when archived then the archive succeeds and it reads without its values', async () => {
+    // Given
+    const { store, fetchMock, fetchV2Dynamic } = accountStore();
+    fetchMock.mockResolvedValue(itemResponse(userDynamicItem({ archived: true })));
+    fetchV2Dynamic.mockRejectedValue(new Error('Dynamic not found'));
+
+    // When
+    const archived = await store.update(SAVED_DYNAMIC_ROW_ID, { archived: true });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ archived: true });
+    expect(archived).toMatchObject({
+      id: SAVED_DYNAMIC_ROW_ID,
+      archived: true,
+      parameters: [],
+      parametersUnavailable: true,
+    });
+  });
+
+  it('given archived and not archived rows when listed then only the archived one reads as archived', async () => {
+    // Given
+    const { store, fetchMock } = accountStore();
+    fetchMock.mockResolvedValue(
+      pageResponse([
+        userDynamicItem({ archived: false }),
+        userDynamicItem({ id: OTHER_SAVED_DYNAMIC_ROW_ID, archived: true }),
+      ])
+    );
+
+    // When
+    const saved = await store.findMine('us');
+
+    // Then
+    const archivedById = Object.fromEntries(
+      saved.map((entry) => [entry.id, entry.archived === true])
+    );
+    expect(archivedById).toEqual({
+      [SAVED_DYNAMIC_ROW_ID]: false,
+      [OTHER_SAVED_DYNAMIC_ROW_ID]: true,
+    });
+  });
+
+  it('given the store then it offers no way to delete a saved dynamic', () => {
+    // Given
+    const { store } = accountStore();
+
+    // Then
+    expect('delete' in store).toBe(false);
   });
 });
 
@@ -431,16 +483,26 @@ describe('LocalStorageSavedDynamicStore', () => {
     await expect(update).rejects.toBeInstanceOf(SavedDynamicNotFoundError);
   });
 
-  it('given a saved dynamic then deleting it removes it from this browser', async () => {
+  it('given a saved dynamic when archived then it reads as archived and its dynamic stays', async () => {
     // Given
-    const { store } = browserStore();
+    const { store, createV2Dynamic } = browserStore();
     const saved = await store.create(NEW_SAVED_DYNAMIC);
 
     // When
-    await store.delete(saved.id!);
+    await store.update(saved.id!, { archived: true });
+    const archived = await store.findById(saved.id!);
 
     // Then
-    expect(await store.findMine('us')).toEqual([]);
+    expect(createV2Dynamic).toHaveBeenCalledTimes(1);
+    expect(archived).toMatchObject({ archived: true, dynamicId: V2_DYNAMIC_ID });
+  });
+
+  it('given the store then it offers no way to delete a saved dynamic', () => {
+    // Given
+    const { store } = browserStore();
+
+    // Then
+    expect('delete' in store).toBe(false);
   });
 });
 

@@ -19,7 +19,6 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/reformStore')>()),
   getReformStore: () => ({
     findMine: mockFindMine,
-    delete: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
   }),

@@ -240,8 +240,9 @@ function AssumptionsName({ draft }: { draft: DraftReform }) {
 }
 
 /**
- * The saved model assumptions to load into the draft, and the question
- * asked before values no saved assumptions hold are replaced.
+ * The saved model assumptions to load into the draft, less any archived
+ * (listed nowhere), and the question asked before values none of them hold
+ * are replaced.
  */
 function useSavedAssumptionsChoice(draft: DraftReform) {
   const { scope } = useV3SavedWork();
@@ -251,6 +252,7 @@ function useSavedAssumptionsChoice(draft: DraftReform) {
     queryKey: savedDynamicQueryKeys.mine(scope, draft.countryId),
     queryFn: () => store.findMine(draft.countryId),
   });
+  const listed = list.data?.filter((saved) => !saved.archived);
   const [pendingChoice, setPendingChoice] = useState<SavedDynamic | null>(null);
   const year = draftYear(draft);
   const currentLaw = (path: string) => catalog.parameters[path]?.values;
@@ -262,11 +264,11 @@ function useSavedAssumptionsChoice(draft: DraftReform) {
       dynamicsFromPolicy(saved.parameters, catalog, String(year), draft.countryId)
     );
   };
-  // Values no saved assumptions hold would be lost: replacing them asks first.
+  // Values no listed saved assumptions hold would be lost: replacing them asks first.
   const choose = (saved: SavedDynamic) => {
     const values = dynamicValues(draft.dynamics ?? [], currentLaw, year);
     const unsaved =
-      values.length > 0 && !findMatchingSavedDynamic(list.data ?? [], values, currentLaw);
+      values.length > 0 && !findMatchingSavedDynamic(listed ?? [], values, currentLaw);
     if (unsaved) {
       setPendingChoice(saved);
     } else {
@@ -276,6 +278,7 @@ function useSavedAssumptionsChoice(draft: DraftReform) {
 
   return {
     list,
+    listed,
     chosenId: draft.savedDynamic?.id,
     pendingChoice,
     choose,
@@ -286,10 +289,10 @@ function useSavedAssumptionsChoice(draft: DraftReform) {
 
 type SavedAssumptionsChoice = ReturnType<typeof useSavedAssumptionsChoice>;
 
-/** "Load saved": the reader's saved model assumptions, by name. */
+/** "Load saved": the reader's saved model assumptions, by name, less any archived. */
 function SavedAssumptionsPicker({ choice }: { choice: SavedAssumptionsChoice }) {
   const [open, setOpen] = useState(false);
-  const { list } = choice;
+  const { list, listed } = choice;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -325,12 +328,12 @@ function SavedAssumptionsPicker({ choice }: { choice: SavedAssumptionsChoice }) 
               onRetry={() => list.refetch()}
             />
           )}
-          {list.data && list.data.length === 0 && (
+          {listed && listed.length === 0 && (
             <span style={SMALL_TEXT}>
               No saved assumptions yet. Save saves the ones set here under their name.
             </span>
           )}
-          {list.data && list.data.length > 0 && (
+          {listed && listed.length > 0 && (
             <ul
               aria-label="Saved assumptions"
               style={{
@@ -342,7 +345,7 @@ function SavedAssumptionsPicker({ choice }: { choice: SavedAssumptionsChoice }) 
                 listStyle: 'none',
               }}
             >
-              {list.data.map((saved) => (
+              {listed.map((saved) => (
                 <li key={saved.id}>
                   <Button
                     size="sm"

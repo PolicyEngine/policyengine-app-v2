@@ -98,12 +98,6 @@ function savedRecordOperations(credentials: V2Credentials) {
       `/v2/user-policies/${SAVED_RECORD_ID}?country_id=us`,
     ],
     [
-      'a saved policy deletion',
-      () => savedPolicies.delete(SAVED_RECORD_ID),
-      'DELETE',
-      `/v2/user-policies/${SAVED_RECORD_ID}?country_id=us`,
-    ],
-    [
       'a new saved household',
       () => savedHouseholds.create({ country_id: 'us' }),
       'POST',
@@ -217,6 +211,31 @@ describe("a signed-out browser's saved records through app.policyengine.org's ro
       expect(forwarded.headers.get('policyengine-user-authorization')).toBeNull();
     }
   );
+});
+
+describe("a saved reform's deletion through app.policyengine.org's route", () => {
+  test('given a request to delete a saved policy then the route refuses it and forwards nothing', async () => {
+    // Given: app v3 archives saved reforms and never deletes one
+    const savedPolicies = new AccountAssociationRoutes<unknown>(
+      {
+        client: createV2UserClient({
+          credentials: { kind: 'session', getAccessToken: async () => USER_ACCESS_TOKEN },
+          fetchImpl: browserFetch,
+        }),
+        countryId: 'us',
+      },
+      'user-policies',
+      'Reform'
+    );
+
+    // When
+    const deletion = savedPolicies.delete(SAVED_RECORD_ID);
+
+    // Then
+    await expect(deletion).rejects.toThrow();
+    expect(directPublicApiRequests).toEqual([]);
+    expect(forwardedRequests()).toEqual([]);
+  });
 });
 
 describe("sign-in through app.policyengine.org's route", () => {

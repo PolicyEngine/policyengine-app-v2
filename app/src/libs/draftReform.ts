@@ -75,8 +75,8 @@ export interface DraftPopulation {
  * The saved dynamic a draft's dynamics came from, or were last saved as
  * (`id`), and the name typed for them in the model assumptions panel's
  * header (or the Adjust panel's name box). Saving the dynamics changes that
- * saved dynamic; with no `id` they are saved as a new one, under `label`
- * ("Untitled dynamic" when empty).
+ * saved dynamic; with no `id`, or one archived since, they are saved as a
+ * new one, under `label` ("Untitled dynamic" when empty).
  */
 export interface DraftSavedDynamic {
   id?: string;
@@ -90,11 +90,13 @@ export interface DraftReform {
   population: DraftPopulation;
   source: ReformSource;
   sourceRef?: string;
-  /** Set when editing an existing saved reform; save updates instead of creating */
+  /** Set when editing an existing saved reform; save updates it, unless it was archived since. */
   editingReformId?: string;
   /**
    * When this draft began. Per-draft UI state (the panel's fold) keys on
    * it, so a new draft never inherits how the last one was left.
+   * A save or a run also tells by it whether the draft it started from is
+   * still the one open.
    */
   startedAt?: number;
   /** The year the report simulates; the current year when unset. */
@@ -402,6 +404,17 @@ export function clearDraftReform(): void {
 }
 
 /**
+ * Clears the open draft if it is the one that began at `startedAt`, once
+ * that one is saved or run. One started since stays, and so does one set
+ * aside for another country.
+ */
+export function clearDraftStartedAt(startedAt: DraftReform['startedAt']): void {
+  if (getSnapshot()?.startedAt === startedAt) {
+    clearDraftReform();
+  }
+}
+
+/**
  * Every draft this browser holds: the one in hand and any set aside for
  * another country. A signed-in session that ends takes them all, so the
  * next person on a shared browser inherits none.
@@ -514,28 +527,31 @@ export function dropHeldDraftReforms({
 }
 
 /**
- * The report a run from the draft started. Running hands the draft over
- * to its report: the report's page clears it on opening — not the run
- * itself, which would blank Build while the report loads — so going
- * back to Build starts fresh.
+ * The report a run from the draft started, and when that draft began.
+ * Running hands the draft over to its report: the report's page clears it
+ * on opening — not the run itself, which would blank Build while the
+ * report loads — so going back to Build starts fresh. A draft started
+ * since the run stays.
  */
-let runReportId: string | null = null;
+let draftRun: { userReportId: string; startedAt: DraftReform['startedAt'] } | null = null;
 
-export function markDraftRun(userReportId: string): void {
-  runReportId = userReportId;
+export function markDraftRun(userReportId: string, startedAt: DraftReform['startedAt']): void {
+  draftRun = { userReportId, startedAt };
 }
 
 export function clearDraftAfterRun(userReportId: string): void {
-  if (userReportId && runReportId === userReportId) {
-    runReportId = null;
-    clearDraftReform();
+  if (userReportId && draftRun?.userReportId === userReportId) {
+    const { startedAt } = draftRun;
+    draftRun = null;
+    clearDraftStartedAt(startedAt);
   }
 }
 
 /**
  * A report's reform back in the draft, to edit and run again — or a
  * bill's, with the bill as its source. With the saved reform the report
- * was run from, saving changes that reform.
+ * was run from, saving changes that reform, or saves a new one if it was
+ * archived.
  */
 export function loadProvisionsIntoDraft(
   countryId: CountryId,
@@ -891,19 +907,6 @@ export function setDraftLabel(label: string): void {
   writeDraft({ ...draft, label });
 }
 
-/**
- * Records the saved reform a run kept the draft as, so the draft's next
- * save or run updates that reform rather than adding another. Only the
- * draft that was saved takes it: one started since keeps its own.
- */
-export function setDraftSavedAs(reformId: string, startedAt: number | undefined): void {
-  const draft = getSnapshot();
-  if (!draft || draft.startedAt !== startedAt || draft.editingReformId) {
-    return;
-  }
-  writeDraft({ ...draft, editingReformId: reformId });
-}
-
 /** What the run compares the reform with: a saved reform, or current law when unset. */
 export function setDraftBaseline(reformId: string | undefined): void {
   const draft = getSnapshot();
@@ -948,10 +951,13 @@ export function reformToProvisions(reform: Reform, resolve: ProvisionDetails): D
   });
 }
 
-/** Marks the draft as the saved reform `reformId`, so the next save changes it. */
-export function setDraftEditingReform(reformId: string): void {
+/**
+ * Marks the draft that began at `startedAt` as the saved reform `reformId`,
+ * so its next save changes that reform. A draft started since keeps its own.
+ */
+export function setDraftEditingReform(reformId: string, startedAt: DraftReform['startedAt']): void {
   const draft = getSnapshot();
-  if (!draft) {
+  if (!draft || draft.startedAt !== startedAt) {
     return;
   }
   writeDraft({ ...draft, editingReformId: reformId });

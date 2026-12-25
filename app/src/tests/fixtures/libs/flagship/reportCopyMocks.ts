@@ -22,6 +22,8 @@ export const COPY_ASSOCIATION_IDS = {
   READER_REFORM: '88888888-8888-4888-8888-888888888888',
   /** The reader's user-policy association for the baseline. */
   READER_BASELINE: '99999999-9999-4999-8999-999999999999',
+  /** A user-policy association the reader archived. */
+  ARCHIVED_READER_REFORM: '8a8a8a8a-8a8a-4a8a-8a8a-8a8a8a8a8a8a',
 } as const;
 
 /** The API v2 report the owner's user-report association names, and two of its runs. */
@@ -217,7 +219,6 @@ export function fakeReformStore(
     findMine,
     findById: vi.fn(async () => null),
     update: vi.fn(),
-    delete: vi.fn(),
   };
   return { store, create, findMine };
 }

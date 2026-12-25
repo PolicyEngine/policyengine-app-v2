@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -21,6 +22,7 @@ import {
   v2ItemEnvelope,
   v2ItemsEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -43,9 +45,10 @@ vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
 }));
 
 const mockFindMine = vi.fn();
+const mockUpdate = vi.fn();
 vi.mock('@/api/reformStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/reformStore')>()),
-  getReformStore: () => ({ findMine: mockFindMine }),
+  getReformStore: () => ({ findMine: mockFindMine, update: mockUpdate }),
 }));
 
 /** The saved reform page's run, in its box: "Run 2026 report", or "Run 2026–2028 report" with a window. */
@@ -57,9 +60,10 @@ vi.mock('@/hooks/useRunFlagshipReport', () => ({
 }));
 
 const mockFindReports = vi.fn();
+const mockUpdateReport = vi.fn();
 vi.mock('@/api/flagshipReportStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/flagshipReportStore')>()),
-  getFlagshipReportStore: () => ({ findMine: mockFindReports }),
+  getFlagshipReportStore: () => ({ findMine: mockFindReports, update: mockUpdateReport }),
 }));
 
 /** The changes of the reform policy (89) a saved report's v1 reform simulation ran. */
@@ -562,5 +566,93 @@ describe('ReformsPage with app v3 on the v2 routes, an API v2 report that uses r
     expect(notice).toHaveTextContent(REMOVED_US_PARAMETER);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockRun).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReformsPage with app v3 on the v2 routes, archiving a reform', () => {
+  /** The reform's two reports, which aren't archived themselves. */
+  const DEDUCTION_REPORTS: FlagshipReportRecord[] = [
+    {
+      id: 'lfr-archive-1',
+      countryId: 'us',
+      apiReportId: '901',
+      title: 'Standard deduction',
+      sourceNote: 'Hand-built',
+      year: '2026',
+      createdAt: '2026-10-13T09:00:00Z',
+      reformId: DEDUCTION_REFORM.id,
+    },
+    {
+      id: 'lfr-archive-2',
+      countryId: 'us',
+      apiReportId: '902',
+      title: 'Standard deduction',
+      sourceNote: 'Hand-built',
+      year: '2027',
+      createdAt: '2026-10-14T09:00:00Z',
+      reformId: DEDUCTION_REFORM.id,
+    },
+  ];
+  const ARCHIVED_DEDUCTION_REFORM: Reform = { ...DEDUCTION_REFORM, archived: true };
+
+  beforeEach(async () => {
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+    });
+    await seedV2ModelCatalog();
+    mockFindMine.mockResolvedValue([DEDUCTION_REFORM]);
+    mockFindReports.mockResolvedValue(DEDUCTION_REPORTS);
+    mockUpdate.mockReset();
+    mockUpdate.mockImplementation(async (reformId: string, changes: Partial<Reform>) => ({
+      ...DEDUCTION_REFORM,
+      ...changes,
+      id: reformId,
+    }));
+    mockUpdateReport.mockReset();
+    mockRun.mockReset();
+    mockFetchTrackerBills.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test("given Archive confirmed on a reform's page then the reform is gone from Your library, and no report changes", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText(DEDUCTION_REFORM.label!));
+
+    // When
+    mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // Then
+    expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith(DEDUCTION_REFORM.id, { archived: true });
+    expect(mockUpdateReport).not.toHaveBeenCalled();
+    expect(screen.queryByText(DEDUCTION_REFORM.label!)).not.toBeInTheDocument();
+  });
+
+  test('given only archived reforms then Your library has no Archived section, and says nothing of them', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
+
+    // When
+    renderReforms('/us/reforms?filter=yours');
+
+    // Then
+    expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archived' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/archived/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(DEDUCTION_REFORM.label!)).not.toBeInTheDocument();
   });
 });

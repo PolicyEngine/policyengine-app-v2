@@ -120,6 +120,48 @@ describe('AssumptionsPanel', () => {
     expect(mockFindMine).toHaveBeenCalledWith('us');
   });
 
+  test('given archived saved assumptions then Load saved leaves them out', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([
+      SHORT_RUN,
+      savedDynamic({
+        id: OTHER_SAVED_DYNAMIC_ROW_ID,
+        label: 'Put away elasticities',
+        archived: true,
+      }),
+    ]);
+    const panel = renderPanel();
+
+    // When
+    const { list } = await openSavedList(panel);
+
+    // Then
+    expect(
+      within(list).getByRole('button', { name: 'Short-run elasticities' })
+    ).toBeInTheDocument();
+    expect(
+      within(list).queryByRole('button', { name: 'Put away elasticities' })
+    ).not.toBeInTheDocument();
+  });
+
+  test('given only archived saved assumptions then Load saved says none are saved yet, as if there were none', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic({ archived: true })]);
+    const panel = renderPanel();
+    const user = userEvent.setup();
+
+    // When
+    await user.click(within(panel).getByRole('button', { name: 'Load saved assumptions' }));
+
+    // Then
+    expect(
+      await screen.findByText(
+        'No saved assumptions yet. Save saves the ones set here under their name.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/archived/i)).not.toBeInTheDocument();
+  });
+
   test('given no values set then loading saved assumptions puts their values and name in the draft', async () => {
     // Given
     const panel = renderPanel();
@@ -158,6 +200,25 @@ describe('AssumptionsPanel', () => {
     ]);
     expect(getDraftReform()?.savedDynamic).toBeUndefined();
     expect(within(panel).queryByRole('alert')).toBeNull();
+  });
+
+  test('given values set that only an archived saved dynamic holds then loading saved assumptions asks first', async () => {
+    // Given: only the archived "Short-run elasticities" holds the income elasticity at -0.05
+    mockFindMine.mockResolvedValue([{ ...SHORT_RUN, archived: true }, UNNAMED_SAVED_DYNAMIC]);
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.05);
+    const panel = renderPanel();
+    const { user, list } = await openSavedList(panel);
+
+    // When
+    await user.click(within(list).getByRole('button', { name: 'Untitled assumptions' }));
+
+    // Then
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(
+      'The values set here are not saved.'
+    );
+    expect(getDraftReform()?.dynamics).toEqual([
+      expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.05 }),
+    ]);
   });
 
   test('given values set that are not saved then replacing them with saved assumptions puts theirs in', async () => {

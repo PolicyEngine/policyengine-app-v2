@@ -24,7 +24,6 @@ import {
   createTestApiContext,
   fetchCall,
   itemResponse,
-  noContentResponse,
   okResponse,
   pageResponse,
   policyItem,
@@ -491,18 +490,68 @@ describe('ApiV2ReformStore', () => {
     expect(fetchCall(fetchMock).body).toEqual({ name: 'Renamed' });
   });
 
-  it('given a reform then deleting it removes only the row', async () => {
+  it('given a reform when archived then only archived is patched and the reform reads as archived', async () => {
     // Given
-    const { store, fetchMock } = v2Store();
-    fetchMock.mockResolvedValue(noContentResponse());
+    const { store, fetchMock, createPolicy } = v2Store();
+    fetchMock.mockResolvedValue(itemResponse({ ...V2_REFORM_ROW, archived: true }));
 
     // When
-    await store.delete(ASSOCIATION_IDS.REFORM);
+    const archived = await store.update(ASSOCIATION_IDS.REFORM, { archived: true });
 
     // Then
     const call = fetchCall(fetchMock);
-    expect(call.method).toBe('DELETE');
+    expect(call.method).toBe('PATCH');
     expect(call.path).toBe(`/v2/user-policies/${ASSOCIATION_IDS.REFORM}`);
+    expect(call.body).toEqual({ archived: true });
+    expect(createPolicy).not.toHaveBeenCalled();
+    expect(archived).toMatchObject({ archived: true, v2PolicyId: V2_POLICY_ID });
+  });
+
+  it('given a reform whose policy cannot be read when archived then the archive succeeds and the reform reads without its changes', async () => {
+    // Given
+    const { store, fetchMock, fetchV2Policy } = v2Store();
+    fetchMock.mockResolvedValue(itemResponse({ ...V2_REFORM_ROW, archived: true }));
+    fetchV2Policy.mockRejectedValue(new Error('Policy not found'));
+
+    // When
+    const archived = await store.update(ASSOCIATION_IDS.REFORM, { archived: true });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ archived: true });
+    expect(archived).toMatchObject({
+      id: ASSOCIATION_IDS.REFORM,
+      archived: true,
+      parameters: [],
+      parametersUnavailable: true,
+    });
+  });
+
+  it('given archived and not archived rows when listed then only the archived one reads as archived', async () => {
+    // Given
+    const { store, fetchMock } = v2Store();
+    const archivedRow = policyItem({
+      ...V2_REFORM_ROW,
+      id: '88888888-8888-4888-8888-888888888888',
+      archived: true,
+    });
+    fetchMock.mockResolvedValue(pageResponse([{ ...V2_REFORM_ROW, archived: false }, archivedRow]));
+
+    // When
+    const reforms = await store.findMine('us');
+
+    // Then
+    const archivedById = Object.fromEntries(
+      reforms.map((reform) => [reform.id, reform.archived === true])
+    );
+    expect(archivedById).toEqual({ [ASSOCIATION_IDS.REFORM]: false, [archivedRow.id]: true });
+  });
+
+  it('given the store then it offers no way to delete a reform', () => {
+    // Given
+    const { store } = v2Store();
+
+    // Then
+    expect('delete' in store).toBe(false);
   });
 });
 
@@ -633,6 +682,21 @@ describe('LocalStorageReformStore on the v2 routes', () => {
     // Then
     expect(requestsSent(fetchStub)).toEqual([]);
     expect(renamed).toMatchObject({ label: 'Renamed', policyId: null, v2PolicyId: V2_POLICY_ID });
+  });
+
+  it('given a saved reform when archived then nothing is sent and it reads as archived on the same policy', async () => {
+    // Given
+    const store = browserV2Store();
+    const created = await store.create(REFORM_INPUT);
+    fetchStub.mockClear();
+
+    // When
+    await store.update(created.id!, { archived: true });
+    const archived = await store.findById(created.id!);
+
+    // Then
+    expect(requestsSent(fetchStub)).toEqual([]);
+    expect(archived).toMatchObject({ archived: true, v2PolicyId: V2_POLICY_ID });
   });
 
   it('given a reform already on a v2 policy when saved then no policy is made', async () => {

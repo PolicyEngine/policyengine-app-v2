@@ -68,6 +68,11 @@ export interface Reform {
   missingParameters?: string[];
   baseline: ReformBaseline;
   provenance: ReformProvenance;
+  /**
+   * Set when its owner archived it: app v3 lists it nowhere, and Build
+   * neither changes it nor compares with it. Absent means not archived.
+   */
+  archived?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

@@ -150,7 +150,7 @@ export default function SavedReformView({
   /** After the parameters: what can be done with the reform, and how that went. */
   actions?: ReactNode;
   reports: ComponentProps<typeof ReformReports>;
-  /** Last, under the reports, such as the reforms page's Delete. */
+  /** Last, under the reports, such as the reforms page's Archive. */
   footer?: ReactNode;
 }) {
   const summary = savedReformSummary(

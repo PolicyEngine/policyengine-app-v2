@@ -12,9 +12,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
 import { readsV2Report, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
-import DeleteReformDialog from '@/components/flagship/DeleteReformDialog';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import MissingParametersTransferDialog from '@/components/flagship/MissingParametersTransferDialog';
 import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
@@ -361,10 +361,17 @@ export default function ReformsPage() {
       : 'No reports yet';
   };
 
-  const deleteMutation = useMutation({
-    mutationFn: (reformId: string) => reformStore.delete(reformId),
-    onSuccess: () => {
-      setSelectedId(null);
+  // Archiving takes a reform out of every list, as if it had never been
+  // saved; it changes no report.
+  const archiveMutation = useMutation({
+    mutationFn: (reformId: string) => reformStore.update(reformId, { archived: true }),
+    onSuccess: (_reform, reformId) => {
+      // The grid drops it at once; the read after it brings the rest.
+      queryClient.setQueryData<Reform[]>(['reforms', scope, countryId], (cached) =>
+        cached?.map((reform) => (reform.id === reformId ? { ...reform, archived: true } : reform))
+      );
+      // Close its page, but not another reform's opened since.
+      setSelectedId((current) => (current === reformId ? null : current));
       invalidate();
     },
   });
@@ -447,13 +454,15 @@ export default function ReformsPage() {
     return () => observer.disconnect();
   }, [hasMoreBills, billsShown]);
 
-  const visibleReforms = (reforms ?? []).filter((reform) =>
+  // An archived reform is listed nowhere, and its address opens nothing.
+  const listedReforms = (reforms ?? []).filter((reform) => !reform.archived);
+  const visibleReforms = listedReforms.filter((reform) =>
     matches(reform.label || 'Untitled reform')
   );
 
   const selectedBill = selectedId ? bills.find((bill) => bill.id === selectedId) : null;
   const selectedReform = selectedId
-    ? (reforms ?? []).find((reform) => reform.id === selectedId)
+    ? listedReforms.find((reform) => reform.id === selectedId)
     : null;
   // The detail's names and current law: on the v2 routes the store holds
   // only what has been loaded, so the reform's (or bill's) parameters load
@@ -486,8 +495,8 @@ export default function ReformsPage() {
   } | null>(null);
 
   const openReform = (reform: Reform) => {
-    // A failed delete or re-run belongs to the reform it was tried on.
-    deleteMutation.reset();
+    // A failed archive or re-run belongs to the reform it was tried on.
+    archiveMutation.reset();
     setRerunError(null);
     setRerunMissingParameters([]);
     // Opened again, a reform that cannot run offers its transfer again.
@@ -906,23 +915,23 @@ export default function ReformsPage() {
               )}
             </>
           }
-          // Delete last, at the left, under the reports.
+          // Archive last, at the left, under the reports.
           footer={
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
               <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-                <DeleteReformDialog
-                  name={reformName}
-                  reportCount={reportsFor(selectedReform.id).length}
-                  disabled={deleteMutation.isPending}
-                  onConfirm={() => deleteMutation.mutate(selectedReform.id!)}
+                <ArchiveConfirmationDialog
+                  ingredient="reform"
+                  triggerLabel="Archive this reform"
+                  disabled={archiveMutation.isPending}
+                  onConfirm={() => archiveMutation.mutate(selectedReform.id!)}
                 />
               </div>
-              {deleteMutation.isError && (
+              {archiveMutation.isError && (
                 <Text
                   role="alert"
                   style={{ fontSize: typography.fontSize.sm, color: colors.error }}
                 >
-                  Could not delete the reform. Try again.
+                  Could not archive the reform. Try again.
                 </Text>
               )}
             </div>
@@ -1230,7 +1239,7 @@ export default function ReformsPage() {
           !isPending &&
           !isError &&
           visibleReforms.length === 0 &&
-          ((reforms ?? []).length === 0 ? (
+          (listedReforms.length === 0 ? (
             <EmptyState
               icon={<IconScale size={22} />}
               title="No saved reforms yet."

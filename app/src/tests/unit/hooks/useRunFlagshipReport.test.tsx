@@ -10,6 +10,12 @@ import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import type { CountryId } from '@/libs/countries';
+import {
+  clearDraftAfterRun,
+  clearDraftReform,
+  getDraftReform,
+  startDraftReform,
+} from '@/libs/draftReform';
 import { flagshipReportQueryKeys, type RunReportProvision } from '@/libs/flagship/runReport';
 import { v2PolicyKey } from '@/libs/queryKeys';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -166,6 +172,64 @@ describe('useRunFlagshipReport', () => {
 
       // Then
       expect(push).toHaveBeenCalledWith(`/us/report/${reportRowId}`);
+    });
+  });
+
+  describe('the draft a run came from', () => {
+    beforeEach(() => {
+      clearDraftReform();
+    });
+
+    test('given another draft started while the run starts then its report opening leaves that draft', async () => {
+      // Given: a run from the first draft, held open
+      let finishRun: (link: string) => void = () => {};
+      mockRunFlagshipReport.mockReturnValue(
+        new Promise((resolve) => {
+          finishRun = resolve;
+        })
+      );
+      const { startedAt: draftStartedAt } = startDraftReform('us', 'manual');
+      const { result } = renderRunWithAuth(signedInAuthValue());
+      let running: Promise<string | null> = Promise.resolve(null);
+      act(() => {
+        running = result.current.run('CTC expansion', 'Hand-built draft', PROVISIONS, null, 2026, {
+          fromDraft: true,
+          draftStartedAt,
+        });
+      });
+
+      // When: the draft is discarded, another started a minute later, then the report opens
+      const later = Date.now() + 60_000;
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+      clearDraftReform();
+      startDraftReform('us', 'manual');
+      clock.mockRestore();
+      await act(async () => {
+        finishRun(NEW_REPORT_ID);
+        await running;
+      });
+      clearDraftAfterRun(NEW_REPORT_ID);
+
+      // Then
+      expect(getDraftReform()?.startedAt).toBe(later);
+    });
+
+    test('given the same draft is open then its report opening clears it', async () => {
+      // Given
+      const { startedAt: draftStartedAt } = startDraftReform('us', 'manual');
+      const { result } = renderRunWithAuth(signedInAuthValue());
+
+      // When
+      await act(() =>
+        result.current.run('CTC expansion', 'Hand-built draft', PROVISIONS, null, 2026, {
+          fromDraft: true,
+          draftStartedAt,
+        })
+      );
+      clearDraftAfterRun(NEW_REPORT_ID);
+
+      // Then
+      expect(getDraftReform()).toBeNull();
     });
   });
 

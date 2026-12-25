@@ -23,10 +23,16 @@ export function sameReformParameters(a: ReformParameters, b: ReformParameters): 
   return JSON.stringify(sortedParameters(a)) === JSON.stringify(sortedParameters(b));
 }
 
-/** The saved reform among `reforms` that sets exactly these parameters, if any. */
+/**
+ * The saved reform among `reforms` that sets exactly these parameters, if
+ * any. An archived one is never the match: new work isn't filed under a
+ * reform its owner put away.
+ */
 export function findMatchingReform(
   reforms: Reform[],
   parameters: ReformParameters
 ): Reform | undefined {
-  return reforms.find((reform) => sameReformParameters(reform.parameters, parameters));
+  return reforms.find(
+    (reform) => !reform.archived && sameReformParameters(reform.parameters, parameters)
+  );
 }
