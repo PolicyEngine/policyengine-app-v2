@@ -301,6 +301,39 @@ describe('PublishedReportCard', () => {
     expect(within(figure).getByRole('heading', { name: 'People' })).toHaveProperty('tagName', 'H4');
   });
 
+  test('given a household report whose baseline has a dynamic alone then its Policy card shows a Baseline column, as its Model assumptions card does', async () => {
+    const report = householdReportItem();
+    renderCard('reform_changes', {
+      ...report,
+      baseline_simulation: { ...report.baseline_simulation!, dynamic_id: V2_DYNAMIC_ID },
+    });
+
+    const figure = await screen.findByRole('figure', { name: 'Policy' });
+    const table = await within(figure).findByRole('table');
+    await waitFor(() => expect(table).toHaveTextContent('$2,500'));
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
+  });
+
+  test('given a household report with a current-law baseline and a dynamic on the reform alone then its Model assumptions card has no Baseline column, as its Policy card has none', async () => {
+    const report = householdReportItem();
+    renderCard('dynamics', {
+      ...report,
+      reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+    });
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    expect(
+      within(within(figure).getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Default value', 'Reform']);
+  });
+
   test("given a household report without a year then its policy is shown in the stored household's year", async () => {
     const { unmount } = renderCard('reform_changes', householdReportItem());
     const withYear = await within(await screen.findByRole('figure', { name: 'Policy' })).findByRole(

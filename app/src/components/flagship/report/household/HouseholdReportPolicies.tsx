@@ -1,22 +1,24 @@
-import { useContext, useMemo } from 'react';
+import { useMemo } from 'react';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import PolicyValuesTable, { reportPolicyColumns } from '@/components/flagship/PolicyValuesTable';
 import { LoadingStatus } from '@/components/flagship/report/household/householdResultParts';
 import { ErrorState } from '@/components/flagship/states';
-import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 
 /**
  * The policies a household report ran, in its "Policy" section: the
- * baseline unless it is current law, then the reform when the report runs
- * one, read from API v2 with the parameters they set.
+ * baseline unless it is current law (or, with `customBaseline`, unless the
+ * baseline has neither a policy nor a dynamic), then the reform when the
+ * report runs one, read from API v2 with the parameters they set. The section's card
+ * (`HouseholdReportSection`, or a published report's figure) holds its title.
  */
 export default function HouseholdReportPolicies({
   countryId,
   year,
   baselinePolicyId,
   reformPolicyId,
+  customBaseline = false,
 }: {
   countryId: string;
   /** The report's year: each value is the one in force in it. */
@@ -25,8 +27,13 @@ export default function HouseholdReportPolicies({
   baselinePolicyId: string | null;
   /** The reform's policy, null for current law; left out when the report runs no reform. */
   reformPolicyId?: string | null;
+  /**
+   * Whether the report's baseline has a policy or a dynamic of its own. A
+   * baseline with only a dynamic still gets a "Baseline" column, holding
+   * current law's values, as the report's "Model assumptions" table has one.
+   */
+  customBaseline?: boolean;
 }) {
-  const { look } = useContext(ReportLookContext);
   const reportPolicies = useV2ReportPolicies(
     countryId,
     [baselinePolicyId ?? undefined, reformPolicyId ?? undefined],
@@ -43,10 +50,22 @@ export default function HouseholdReportPolicies({
     [reportPolicies.policies]
   );
   const parameters = useEnsureV3Parameters(parameterNames);
+  const baselinePolicy = baselinePolicyId ?? V2_CURRENT_LAW_POLICY_ID;
+  const policyColumns = reportPolicyColumns({
+    baselinePolicyId: baselinePolicy,
+    reformPolicyId:
+      reformPolicyId === undefined ? null : (reformPolicyId ?? V2_CURRENT_LAW_POLICY_ID),
+    currentLawPolicyId: V2_CURRENT_LAW_POLICY_ID,
+    policies: reportPolicies.policies,
+  });
+  // A custom baseline whose policy is current law (it has only a dynamic) still gets a
+  // Baseline column: it sets no values, so it shows current law's, plain.
+  const columns =
+    customBaseline && baselinePolicy === V2_CURRENT_LAW_POLICY_ID
+      ? [{ heading: 'Baseline', parameters: [], comparedWith: true }, ...policyColumns]
+      : policyColumns;
   return (
     <>
-      {/* A published report's figure has the title. */}
-      {look === 'app' && <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900">Policy</h2>}
       {reportPolicies.failedPolicyIds.length > 0 || parameters.status === 'error' ? (
         <ErrorState
           compact
@@ -65,13 +84,7 @@ export default function HouseholdReportPolicies({
         <LoadingStatus>Loading the report&apos;s policies</LoadingStatus>
       ) : (
         <PolicyValuesTable
-          columns={reportPolicyColumns({
-            baselinePolicyId: baselinePolicyId ?? V2_CURRENT_LAW_POLICY_ID,
-            reformPolicyId:
-              reformPolicyId === undefined ? null : (reformPolicyId ?? V2_CURRENT_LAW_POLICY_ID),
-            currentLawPolicyId: V2_CURRENT_LAW_POLICY_ID,
-            policies: reportPolicies.policies,
-          })}
+          columns={columns}
           year={year}
           emptyText="No policy changes for this report"
         />

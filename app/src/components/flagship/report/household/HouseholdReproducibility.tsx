@@ -36,8 +36,8 @@ export default function HouseholdReproducibility({
       <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900">Reproduce these results</h2>
       <Text>
         When reproduction is available, run each simulation in a separate, fresh Python notebook.
-        Each block uses that simulation's household, policy, resolved package versions, and SPM
-        settings.
+        Each block uses that simulation's household, policy, dynamic, resolved package versions, and
+        SPM settings.
       </Text>
       <Group className="tw:gap-sm tw:items-center">
         <Text className="tw:text-sm">Include earning variation</Text>
@@ -94,7 +94,9 @@ function HouseholdSimulationCode({
       countryId={countryId}
       title={simulation.role === 'baseline' ? 'Baseline simulation' : 'Reform simulation'}
       lines={lines}
-      unavailableReason={getHouseholdReproductionUnavailableReason(countryId, simulation, year)}
+      unavailableReason={getHouseholdReproductionUnavailableReason(countryId, simulation, year, {
+        earningVariation,
+      })}
       policyengineVersion={simulation.policyengineVersion}
     />
   );

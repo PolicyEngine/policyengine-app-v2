@@ -34,7 +34,7 @@ import {
 import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
 import { householdAmountInputs, newV3Household } from '@/libs/flagship/householdReport';
-import type { HouseholdCalculationProvenance } from '@/libs/flagship/householdRun';
+import { versionsOf } from '@/libs/flagship/householdReproductions';
 import { isV2CurrentLawPolicy } from '@/libs/flagship/v2HouseholdRun';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { getTaxYears } from '@/libs/metadataUtils';
@@ -73,20 +73,6 @@ export interface HouseholdReportPageProps {
   reformId?: string;
   baselineReformId?: string;
   title?: string;
-}
-
-/** A calculation's model versions, from its .py bundle, else its SPM receipt. */
-function versionsOf(provenance: HouseholdCalculationProvenance, countryId: string) {
-  return {
-    policyengineVersion:
-      provenance.policyengineBundle?.policyengine_version ??
-      provenance.spmProvenance?.runtime_versions?.policyengine ??
-      null,
-    modelVersion:
-      provenance.policyengineBundle?.model_version ??
-      provenance.spmProvenance?.runtime_versions?.[`policyengine-${countryId}`] ??
-      null,
-  };
 }
 
 /** A household moved into a year, or the reason it cannot move (inputs in several years). */
