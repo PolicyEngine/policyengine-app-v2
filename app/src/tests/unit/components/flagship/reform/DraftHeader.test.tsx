@@ -51,6 +51,7 @@ const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
 const mockFindMine = vi.fn();
 const mockRun = vi.fn();
+const mockSavingChange = vi.fn();
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
   useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
@@ -69,7 +70,7 @@ function HeaderHarness() {
   return draft ? (
     <>
       <DraftHeader draft={draft} />
-      <DraftRunBar draft={draft} />
+      <DraftRunBar draft={draft} onSavingChange={mockSavingChange} />
     </>
   ) : null;
 }

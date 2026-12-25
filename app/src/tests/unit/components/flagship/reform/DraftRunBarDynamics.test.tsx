@@ -97,6 +97,7 @@ vi.mock('@/hooks/useV3Parameters', async (importOriginal) => ({
 const mockCreate = vi.fn();
 const mockFindMine = vi.fn();
 const mockRun = vi.fn();
+const mockSavingChange = vi.fn();
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
   useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
@@ -157,7 +158,13 @@ const PLAN_WITH_DYNAMIC: Reform = {
 
 function RunBarHarness({ onAddAssumptions }: { onAddAssumptions?: () => void }) {
   const draft = useDraftReform();
-  return draft ? <DraftRunBar draft={draft} onAddAssumptions={onAddAssumptions} /> : null;
+  return draft ? (
+    <DraftRunBar
+      draft={draft}
+      onAddAssumptions={onAddAssumptions}
+      onSavingChange={mockSavingChange}
+    />
+  ) : null;
 }
 
 function renderRunBar({ onAddAssumptions }: { onAddAssumptions?: () => void } = {}) {
