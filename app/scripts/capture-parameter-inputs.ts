@@ -378,6 +378,8 @@ const WIDTHS = [1440, 768, 390];
 const HEIGHT = 1000;
 /** Room for the page's own title and run bar, so neither stands over the table. */
 const ROOM_AROUND_TABLE = 900;
+/** Under the last thing in a part that fills the window. */
+const ROOM_UNDER_LAST = 16;
 /** The model's parameters can take this long to load in a new profile. */
 const LOAD_TIMEOUT_MS = 90_000;
 /** How long a report's panel stays open with its values before its picture. */
@@ -412,9 +414,15 @@ const hiddenHeight = (part: Locator) =>
 /**
  * Pictures of one part of the page, one at each width, whole, however tall it
  * is. The page stays open from one width to the next, as a window resized by
- * hand does, so each kind loads the model's parameters once.
+ * hand does, so each kind loads the model's parameters once. A part that fills
+ * the window, however little it holds, ends its picture under `last`.
  */
-async function photograph(part: Locator, fileAt: (width: number) => string, widths: number[]) {
+async function photograph(
+  part: Locator,
+  fileAt: (width: number) => string,
+  widths: number[],
+  last?: Locator
+) {
   const page = part.page();
   // No box focused, so no picture shows a focus ring or a cursor.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -429,12 +437,20 @@ async function photograph(part: Locator, fileAt: (width: number) => string, widt
       height: Math.min(Math.max(HEIGHT, height + ROOM_AROUND_TABLE), 12_000),
     });
     await page.waitForTimeout(350);
-    await part.screenshot({
+    const picture = {
       path: fileAt(width),
       animations: 'disabled',
       style: DEVELOPMENT_TOOLS_HIDDEN,
       timeout: LOAD_TIMEOUT_MS,
-    });
+    } as const;
+    const partBox = last && (await part.boundingBox());
+    const lastBox = await last?.boundingBox();
+    if (partBox && lastBox) {
+      const bottom = lastBox.y + lastBox.height + ROOM_UNDER_LAST;
+      await page.screenshot({ ...picture, clip: { ...partBox, height: bottom - partBox.y } });
+    } else {
+      await part.screenshot(picture);
+    }
   }
 }
 
@@ -665,7 +681,12 @@ async function captureReport(
         part = part.parentElement;
       }
     });
-    await photograph(panel, (width) => path.join(folder, `${name}-${width}.png`), widths);
+    await photograph(
+      panel,
+      (width) => path.join(folder, `${name}-${width}.png`),
+      widths,
+      panel.getByRole('button', { name: 'Edit in Build' })
+    );
   } finally {
     await context.close();
   }
