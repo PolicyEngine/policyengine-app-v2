@@ -15,10 +15,10 @@ const inlineStyleSets = (properties) =>
 
 /**
  * An element whose `className` holds a hover class for one kind of colour, also with other
- * variants before it (`tw:enabled:hover:bg-gray-100`). A parent's hover (`group-hover`) is not one.
+ * variants beside it (`tw:enabled:hover:bg-gray-100`). A parent's hover (`group-hover`) is not one.
  */
 const hoverClassSets = (utility) => {
-  const hoverClass = `/(^|\\s)tw:([^\\s:]+:)*hover:${utility}-/`;
+  const hoverClass = `/(^|\\s)tw:([^\\s:]+:)*hover:([^\\s:]+:)*${utility}-/`;
   return hasAttribute(
     'className',
     `Literal[value=${hoverClass}], TemplateElement[value.raw=${hoverClass}]`

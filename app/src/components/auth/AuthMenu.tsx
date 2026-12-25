@@ -66,9 +66,9 @@ export default function AuthMenu({ variant = 'default' }: AuthMenuProps) {
         )}
         <Button
           size="sm"
-          variant={inverse ? 'ghost' : 'default'}
+          variant={inverse ? 'outline' : 'default'}
           onClick={() => auth.signIn()}
-          className={inverse ? 'tw:border tw:border-white tw:text-white tw:shadow-xs' : undefined}
+          className={inverse ? 'tw:border-white tw:bg-transparent tw:text-white' : undefined}
         >
           Sign in
         </Button>
