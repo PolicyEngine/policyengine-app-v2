@@ -1,6 +1,7 @@
 import { useAppPathname } from '@/contexts/LocationContext';
 import {
   isFlagshipPagePath,
+  isFullBleedPagePath,
   isPublishPagePath,
   isSettingsPagePath,
 } from '@/libs/flagship/shellRoutes';
@@ -36,6 +37,16 @@ const FLAGSHIP_LAYOUT = {
 };
 
 /**
+ * A v3 page that draws to the edges (Explore's map): no padding, and on
+ * wider screens no scrolling, since the page fills the area itself. On a
+ * phone it scrolls, with the map on top and the place card under it.
+ */
+const FULL_BLEED_LAYOUT = {
+  ...FLAGSHIP_LAYOUT,
+  main: 'tw:relative tw:flex-1 tw:min-w-0 tw:min-h-0 tw:overflow-y-auto tw:overflow-x-hidden tw:lg:overflow-hidden tw:bg-gray-50',
+};
+
+/**
  * The layout of the workspace's other pages (account, administration,
  * invitation and sign-in callback), the same on every screen.
  */
@@ -53,13 +64,16 @@ const ACCOUNT_PAGES_LAYOUT = {
  * account and admin settings pages, which have a sidebar, keep their own
  * (see SettingsLayout). The publish page fills the content area to its
  * edges, its settings down one side (see PublicationEditor), and gives
- * this margin itself to what it shows without its form.
+ * this margin itself to what it shows without its form. A full-bleed
+ * page (Explore) has no margin.
  */
 export const SIDE_MARGIN = 'tw:sm:px-[2%] tw:md:px-[4%] tw:lg:px-[6%] tw:2xl:px-[8%]';
 
-/** Whether the page at `pathname` sets its own margin, outside the shared one. */
+/** Whether the page at `pathname` sets its own margin, or has none, outside the shared one. */
 function setsOwnMargin(pathname: string): boolean {
-  return isSettingsPagePath(pathname) || isPublishPagePath(pathname);
+  return (
+    isSettingsPagePath(pathname) || isPublishPagePath(pathname) || isFullBleedPagePath(pathname)
+  );
 }
 
 /**
@@ -71,7 +85,11 @@ function setsOwnMargin(pathname: string): boolean {
  */
 export default function FlagshipShell({ children }: FlagshipShellProps) {
   const pathname = useAppPathname();
-  const layout = isFlagshipPagePath(pathname) ? FLAGSHIP_LAYOUT : ACCOUNT_PAGES_LAYOUT;
+  const layout = isFullBleedPagePath(pathname)
+    ? FULL_BLEED_LAYOUT
+    : isFlagshipPagePath(pathname)
+      ? FLAGSHIP_LAYOUT
+      : ACCOUNT_PAGES_LAYOUT;
 
   // data-flagship-shell: where a phone's drawer finds the page it covers (see SidePanel).
   return (

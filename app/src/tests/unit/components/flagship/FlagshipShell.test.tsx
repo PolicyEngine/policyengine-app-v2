@@ -110,6 +110,17 @@ describe('FlagshipShell', () => {
     }
   );
 
+  test('given Explore, which draws to the edges, then it has no padding and no side margin', () => {
+    // When
+    renderShell('/us/explore', <p>Page content</p>);
+
+    // Then
+    const main = screen.getByRole('main');
+    expect(screen.getByText('Page content').parentElement).toBe(main);
+    expect(main).not.toHaveClass('tw:p-lg');
+    expect(main).toHaveClass('tw:lg:overflow-hidden');
+  });
+
   test.each(PUBLISH_PATHS)(
     'given the publish page %s, which fills the content area to its edges, then it is not inside the shared side margin',
     (path) => {

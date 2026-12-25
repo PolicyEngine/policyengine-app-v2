@@ -1,0 +1,243 @@
+import type { ReactNode } from 'react';
+import { Button } from '@/components/ui';
+import { colors, spacing, typography } from '@/designTokens';
+import type {
+  BaselineFile,
+  BaselineMetricKey,
+  RegionLevel,
+} from '@/libs/flagship/explore/baselineData';
+import {
+  DISTRICT_GAP,
+  districtCaution,
+  formatCount,
+  unitPlural,
+  type ExploreMetric,
+} from '@/libs/flagship/explore/exploreMetrics';
+import { leversFor, type ReformLever } from '@/libs/flagship/explore/reformLevers';
+import ThemeBreakdown from './ThemeBreakdown';
+
+interface PlaceMarginProps {
+  file: BaselineFile;
+  /** "us", "state/oh" or "congressional_district/OH-09". */
+  region: string;
+  level: RegionLevel;
+  metric: ExploreMetric;
+  /** The place's value, where the page shows one. */
+  value?: number;
+  /** The districts of the place's state, where the measure has them. */
+  districts: { region: string; name: string; value: number }[];
+  /** The place's state, for a district: its name and value. */
+  state?: { name: string; value?: number };
+  onSelect: (region: string) => void;
+  onMetricChange: (key: BaselineMetricKey) => void;
+  /** Opens Build for this place, at a rule when one is given. */
+  onModel: (lever?: ReformLever) => void;
+}
+
+const heading = {
+  margin: `0 0 ${spacing.sm}`,
+  fontSize: typography.fontSize.xs,
+  fontWeight: typography.fontWeight.semibold,
+  color: colors.text.secondary,
+} as const;
+const rule = `1px solid ${colors.border.light}`;
+const small = { display: 'block', fontSize: typography.fontSize.xs, color: colors.text.secondary };
+
+/** The agency's unit, in the words the page uses. */
+function agencyUnit(unit: string): string {
+  return unit === 'persons' ? 'people' : unit;
+}
+
+/**
+ * The page's margin: what is true of the chosen place today, the rules
+ * that change it (each one opens Build), and the breakdowns.
+ */
+export default function PlaceMargin({
+  file,
+  region,
+  level,
+  metric,
+  value,
+  districts,
+  state,
+  onSelect,
+  onMetricChange,
+  onModel,
+}: PlaceMarginProps) {
+  const place = file.regions[region];
+  const name = level === 'nation' ? 'the United States' : (place?.label ?? region);
+  const facts: { key: string; content: ReactNode }[] = [];
+
+  if (level === 'district' && state?.value !== undefined) {
+    facts.push({
+      key: 'state',
+      content: (
+        <>
+          {state.name}: {metric.format(state.value)}
+        </>
+      ),
+    });
+  }
+  if (level === 'district') {
+    facts.push({
+      key: 'caution',
+      content: (
+        <span role="note" style={{ color: colors.text.warning }}>
+          {districtCaution(metric, value)}
+        </span>
+      ),
+    });
+  }
+  const recipients = metric.recipients && place?.metrics[metric.recipients.key];
+  const agency = place?.admin_counts?.[metric.key];
+  if (metric.recipients && recipients !== undefined && value !== undefined) {
+    facts.push({
+      key: 'recipients',
+      content: (
+        <>
+          PolicyEngine: {formatCount(recipients)} {unitPlural(metric.recipients.unit)}
+          {agency && (
+            <span style={small}>
+              Agency count: {agency.qualifier ? `${agency.qualifier} ` : ''}
+              {formatCount(agency.value)} {agencyUnit(agency.unit)} ({agency.source.split(' (')[0]},{' '}
+              {agency.period.split(' (')[0]}
+              {agency.note ? `; ${agency.note}` : ''}) ·{' '}
+              <a
+                href={agency.url}
+                target="_blank"
+                rel="noreferrer"
+                style={{ color: colors.text.link }}
+              >
+                source
+              </a>
+            </span>
+          )}
+        </>
+      ),
+    });
+  }
+  return (
+    <aside aria-label={`${name}: current law`}>
+      {facts.length > 0 && (
+        <>
+          <h2 style={heading}>{level === 'nation' ? 'The country' : place?.label} today</h2>
+          <ul
+            style={{
+              margin: `0 0 ${spacing.xl}`,
+              padding: 0,
+              listStyle: 'none',
+              fontSize: typography.fontSize.sm,
+              lineHeight: 1.45,
+            }}
+          >
+            {facts.map((fact, index) => (
+              <li
+                key={fact.key}
+                style={{ padding: `${spacing.sm} 0`, borderTop: index ? rule : undefined }}
+              >
+                {fact.content}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <h2 style={heading}>Rules that change this</h2>
+      <ul style={{ margin: `0 0 ${spacing.lg}`, padding: 0, listStyle: 'none' }}>
+        {leversFor(metric).map((lever) => (
+          <li key={lever.title} style={{ borderTop: rule }}>
+            <button
+              type="button"
+              onClick={() => onModel(lever)}
+              className="tw:group tw:w-full tw:cursor-pointer tw:text-left"
+              style={{
+                display: 'block',
+                padding: `${spacing.sm} 0`,
+                border: 0,
+                background: 'none',
+              }}
+            >
+              <span
+                className="tw:group-hover:text-primary-700 tw:group-hover:underline"
+                style={{
+                  display: 'block',
+                  fontSize: typography.fontSize.sm,
+                  fontWeight: typography.fontWeight.semibold,
+                  lineHeight: 1.3,
+                  color: colors.gray[900],
+                }}
+              >
+                {lever.title}
+              </span>
+              <span style={small}>{lever.why}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Button
+        onClick={() => onModel()}
+        className="tw:h-auto tw:min-h-10 tw:whitespace-normal tw:rounded-full tw:py-2 tw:text-left"
+      >
+        Build a reform for {name}
+      </Button>
+
+      {place && <ThemeBreakdown place={place} metric={metric} onMetricChange={onMetricChange} />}
+      {level !== 'nation' && districts.length > 0 && (
+        <section aria-label="Congressional districts" style={{ marginTop: spacing.xl }}>
+          <h2 style={heading}>Congressional districts{state ? ` in ${state.name}` : ''}</h2>
+          <ul
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+              columnGap: spacing.lg,
+              margin: 0,
+              padding: 0,
+              listStyle: 'none',
+            }}
+          >
+            {districts.map((row) => {
+              const current = row.region === region;
+              return (
+                <li key={row.region} style={{ borderTop: rule }}>
+                  <button
+                    type="button"
+                    aria-current={current ? 'true' : undefined}
+                    onClick={() => onSelect(row.region)}
+                    className="tw:w-full tw:cursor-pointer tw:hover:text-primary-700"
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: spacing.sm,
+                      padding: '6px 0',
+                      border: 0,
+                      background: 'none',
+                      fontSize: typography.fontSize.sm,
+                      fontWeight: current ? typography.fontWeight.bold : undefined,
+                      color: current ? colors.primary[700] : colors.gray[900],
+                    }}
+                  >
+                    <span>{row.name}</span>
+                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {metric.format(row.value)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p role="note" style={{ ...small, margin: `${spacing.sm} 0 0`, lineHeight: 1.5 }}>
+            {DISTRICT_GAP.text}{' '}
+            <a
+              href={DISTRICT_GAP.links[0].href}
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: colors.text.link }}
+            >
+              {DISTRICT_GAP.links[0].label}
+            </a>
+          </p>
+        </section>
+      )}
+    </aside>
+  );
+}

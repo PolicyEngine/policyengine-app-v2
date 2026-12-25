@@ -94,6 +94,11 @@ const APP_V2_REDIRECTS = [
     destination: "/:countryId/build",
     permanent: false,
   },
+  // With the Explore flag on, the US alone opens Explore. It goes before
+  // the entry for every country, since the first match answers.
+  ...(process.env.NEXT_PUBLIC_EXPLORE === "true"
+    ? [{ source: "/us", destination: "/us/explore", permanent: false }]
+    : []),
   {
     source: `/${COUNTRY}`,
     destination: "/:countryId/build",
