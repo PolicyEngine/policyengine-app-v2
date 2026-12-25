@@ -1,3 +1,5 @@
+*As of January 2026: we calculated this post's figures with policyengine-us; the post didn't record the model version. We calculated the linked report on December 17, 2026, with policyengine.py 6.25.2, and it shows different results.*
+
 On January 8th, Senators Maggie Hassan (D-NH) and Todd Young (R-IN) introduced the [Stronger Start for Working Families Act](https://www.young.senate.gov/wp-content/uploads/MCG25B67.pdf). The bill would remove the $2,500 earnings requirement for the refundable portion of the federal Child Tax Credit (CTC), resulting in the credit phasing in from the first dollar of earnings.
 
 We at PolicyEngine have analyzed the effects of this proposed change.
@@ -21,7 +23,7 @@ The Stronger Start for Working Families Act would eliminate this $2,500 threshol
 
 ## Household impacts
 
-The reform primarily benefits lower-income families with children who do not receive the full refundable portion of the CTC. A [single parent with two children](https://app.policyengine.org/us/report-output/sur-mkcz4ib86ew1?share=eyJ1c2VyUmVwb3J0Ijp7InJlcG9ydElkIjoiNDkxIiwiY291bnRyeUlkIjoidXMiLCJsYWJlbCI6IlN0cm9uZ2VyIFN0YXJ0IGZvciBXb3JraW5nIEZhbWlsaWVzIEFjdCBIb3VzZWhvbGQiLCJpc0NyZWF0ZWQiOnRydWUsImlkIjoic3VyLW1rY3o0aWI4NmV3MSJ9LCJ1c2VyU2ltdWxhdGlvbnMiOlt7InNpbXVsYXRpb25JZCI6IjU1MyIsImNvdW50cnlJZCI6InVzIiwibGFiZWwiOiJTdHJvbmdlciBTdGFydCBmb3IgV29ya2luZyBGYW1pbGllcyBBY3QgSG91c2Vob2xkIGJhc2VsaW5lIHNpbXVsYXRpb24iLCJpc0NyZWF0ZWQiOnRydWUsImlkIjoic3VzLW1rY3o0MnlhOWVuNSJ9LHsic2ltdWxhdGlvbklkIjoiNTU0IiwiY291bnRyeUlkIjoidXMiLCJsYWJlbCI6IlN0cm9uZ2VyIFN0YXJ0IGZvciBXb3JraW5nIEZhbWlsaWVzIEFjdCBIb3VzZWhvbGQgcmVmb3JtIHNpbXVsYXRpb24iLCJpc0NyZWF0ZWQiOnRydWUsImlkIjoic3VzLW1rY3o0Z3k3Zjc4aiJ9XSwidXNlclBvbGljaWVzIjpbXSwidXNlckhvdXNlaG9sZHMiOltdLCJ1c2VyR2VvZ3JhcGhpZXMiOltdfQ) earning $15,000 would see their net income increase by $375.
+The reform primarily benefits lower-income families with children who do not receive the full refundable portion of the CTC. A single parent with two children earning $15,000 would see their net income increase by $375.
 
 The maximum benefit any household can receive is $375, regardless of the number of children (15% × $2,500 = $375). Household benefits begin phasing out once families reach their maximum refundable credit amount. For a parent with two children, this phase-out occurs between $22,667 and $25,167 of employment income. Since the credit phases in at a flat 15% rate rather than 15% per child, households with more children reach their maximum refundable amount at greater income levels, pushing the phase-out range higher. Figure 2 displays the change in net income for households as earnings rise, based on the number of children. Marital status does not affect the benefit amount.
 
@@ -31,7 +33,7 @@ Additionally, due to immigration requirements enacted by H.R. 1, households with
 
 ## Nationwide impacts
 
-The Stronger Start for Working Families Act would cost $1.6 billion in 2026, according to [PolicyEngine's static modeling](https://app.policyengine.org/us/report/678fd046-4d8d-4c00-abbd-c7b05bb6a5b3). Over ten years, the bill would lower federal revenues by $14.6 billion.
+The Stronger Start for Working Families Act would cost $1.6 billion in 2026, according to [PolicyEngine's static modeling](https://app.policyengine.org/us/report/678fd046-4d8d-4c00-abbd-c7b05bb6a5b3?run=febc6f18-3c1c-4492-ab2b-9dae7c4833d1). Over ten years, the bill would lower federal revenues by $14.6 billion.
 
 The reform would raise the net income of 5.9% of Americans, with beneficiaries concentrated in the lower income deciles. Figure 3 shows the share of residents in each income decile that would gain from the reform.
 

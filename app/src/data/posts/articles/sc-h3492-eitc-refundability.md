@@ -1,3 +1,5 @@
+*As of February 2026: we calculated this post's figures with policyengine-us; the post didn't record the model version. We calculated the linked report on December 17, 2026, with policyengine.py 6.25.2, and it shows different results.*
+
 South Carolina's [House Bill 3492](https://www.scstatehouse.gov/sess126_2025-2026/prever/3492_20241205.htm) would make the state's Earned Income Tax Credit (EITC) partially refundable. South Carolina currently matches 125% of the federal EITC (the highest rate in the nation), but the credit is entirely nonrefundable, meaning filers who owe little or no state income tax cannot claim its full value. H.3492 would allow taxpayers to receive 25% of the credit that exceeds their tax liability as a refund.
 
 We at PolicyEngine have analyzed the effects of this proposed change on South Carolina and its residents.
@@ -41,7 +43,7 @@ Figure 1 displays the total SC EITC benefit that a single parent with one child 
 
 ## Statewide impacts
 
-For tax year 2026, H.3492 would [cost the state $402 million](https://app.policyengine.org/us/report/98fe90e4-56b5-4b48-9b57-9ba48a3f447d) according to PolicyEngine's static modeling.
+For tax year 2026, H.3492 would [cost the state $402 million](https://app.policyengine.org/us/report/98fe90e4-56b5-4b48-9b57-9ba48a3f447d?run=655d9a9d-4e9c-482c-9b20-cae67368ebf6) according to PolicyEngine's static modeling.
 
 The proposal would raise the net income of 25.1% of South Carolina residents, with gains concentrated among those in the bottom half of the state's income distribution. Additionally, 9.4% of residents would see an increase of over 5% in their net income, including 29% of those in the 2nd income decile.
 
