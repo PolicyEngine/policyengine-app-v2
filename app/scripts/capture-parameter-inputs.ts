@@ -434,27 +434,37 @@ async function photograph(part: Locator, fileAt: (width: number) => string, widt
   }
 }
 
+interface ModelResponse {
+  status: number;
+  contentType: string;
+  body: Buffer;
+}
+
 /** The model's names and values, by address: large, and the same for every page. */
-const modelResponses = new Map<
-  string,
-  Promise<{ status: number; headers: Record<string, string>; body: Buffer }>
->();
+const modelResponses = new Map<string, Promise<ModelResponse>>();
+
+/** Asked for by the script, not a page: a page that closes would leave its request unanswered. */
+async function fetchModelResponse(address: string): Promise<ModelResponse> {
+  const response = await fetch(address, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
+  if (!response.ok) {
+    throw new Error(`${address} answered ${response.status}`);
+  }
+  return {
+    status: response.status,
+    contentType: response.headers.get('content-type') ?? 'application/json',
+    body: Buffer.from(await response.arrayBuffer()),
+  };
+}
 
 /** A new profile, which is sent each of the model's files from this script's memory after the first. */
 async function newProfile(browser: Browser, width: number) {
   const context = await browser.newContext({ viewport: { width, height: HEIGHT } });
-  await context.route(/\/v2\/(model-catalog\/|parameters\/search-file)/, async (route) => {
+  await context.route(/\/v2\/(model-catalog|parameters\/search-file)/, async (route) => {
     const request = route.request();
     if (request.method() !== 'GET') {
       return route.fallback();
     }
-    const fetched =
-      modelResponses.get(request.url()) ??
-      route.fetch({ timeout: LOAD_TIMEOUT_MS }).then(async (response) => ({
-        status: response.status(),
-        headers: response.headers(),
-        body: await response.body(),
-      }));
+    const fetched = modelResponses.get(request.url()) ?? fetchModelResponse(request.url());
     modelResponses.set(request.url(), fetched);
     try {
       await route.fulfill(await fetched);
