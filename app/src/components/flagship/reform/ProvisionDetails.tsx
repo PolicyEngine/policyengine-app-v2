@@ -710,11 +710,12 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     { readOnly = false }: { readOnly?: boolean } = {}
   ): ParameterValueBlock[] =>
     group
-      ? groupBlocks(group, parameters, ({ path: memberPath, name }) => ({
+      ? groupBlocks(group, parameters, ({ path: memberPath, name, boxName }) => ({
           ...valueRow(members.find((member) => member.path === memberPath)!, at, {
             // Another year's rows are its own, so a box never keeps what was typed for this one.
             key: `${memberPath} ${at}`,
             name,
+            label: `${boxName}, ${at}`,
             readOnly,
           }),
           ...effectiveOn(memberPath, yearReadDate(at, draft.countryId)),

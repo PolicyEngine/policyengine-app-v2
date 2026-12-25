@@ -224,9 +224,10 @@ export default function CustomDatesEditor({
         filterable
         blocks={
           group
-            ? groupBlocks(group, parameters, ({ path, name }) => ({
+            ? groupBlocks(group, parameters, ({ path, name, boxName }) => ({
                 ...valueRow(members.find((member) => member.path === path)!),
                 name,
+                label: `${boxName}, ${rangeLabel}`,
                 ...(path in typed
                   ? { effective: periodLabel({ startDate, endDate }, countryId) }
                   : effectiveOn(path, startDate)),

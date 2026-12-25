@@ -101,7 +101,7 @@ interface ParameterValueRowsProps {
   ruledHeadings?: boolean;
   /** Boxes 44px high, where every other control beside them is. */
   tallBoxes?: boolean;
-  /** Past MANY_MEMBERS rows, a filter by name and "Changed only". */
+  /** Past MANY_MEMBERS values, a filter by name and "Changed only". */
   filterable?: boolean;
   /** The value the editor's chart of past values shows; a name chooses it. */
   focusedPath?: string;
@@ -232,15 +232,16 @@ function columnTemplates({
   const templates = {
     // Current law shows an amount whole. In a card on a phone, which is
     // narrower than a page, "2026 onward" takes two rows of text for that.
-    // On a page it does so beside dates only, below 390px: from there on
-    // the lists of the report's panel line up, whatever they hold.
+    // On a page it does so only where the values need its room, and beside
+    // dates sooner. From 390px the lists of the report's panel line up,
+    // whatever they hold.
     '--rows-narrow': !effective
       ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
       : layout === 'card'
         ? `minmax(0, 1fr) minmax(${dates ? '136px' : '0'}, 1.3fr) clamp(${dates ? '56px' : '66px'}, 18cqw, 90px)`
         : dates
           ? 'minmax(0, 1fr) minmax(136px, 1.25fr) clamp(56px, 100cqw - 304px, 86px)'
-          : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) 86px`,
+          : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) clamp(56px, 100cqw - 270px, 86px)`,
     ...(layout === 'card'
       ? {
           '--rows-medium': row(
@@ -779,7 +780,8 @@ export default function ParameterValueRows({
   const words = useDraftListWords();
   const baseline = baselineHeading ?? words.baseline;
   const everyRow = blocks.flatMap((block) => block.rows);
-  const filters = filterable && everyRow.length > MANY_MEMBERS;
+  // Values, not rows: one value's years are rows too.
+  const filters = filterable && new Set(everyRow.map((row) => row.path)).size > MANY_MEMBERS;
   const filtered = useFilteredRows(blocks);
   const shownRows = new Set(filters ? filtered.shown : everyRow);
 

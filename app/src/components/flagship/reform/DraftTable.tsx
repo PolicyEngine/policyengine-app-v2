@@ -579,7 +579,10 @@ export default function DraftTable({
       // A pick still waiting for its box, which a filter may hide, gives way
       // to the control a person goes to next.
       onFocusCapture={() => {
-        pendingFocus.current = null;
+        if (pendingFocus.current) {
+          pendingFocus.current = null;
+          clearProvisionFocus();
+        }
       }}
       style={{
         border: `1px solid ${colors.border.light}`,

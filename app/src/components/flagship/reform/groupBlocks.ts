@@ -15,6 +15,8 @@ export interface GroupValue {
   path: string;
   name: string;
   bracketName?: string;
+  /** What its box is called: as its row is, or a bracket's value by its own label. */
+  boxName: string;
 }
 
 /** A group's values in the order its rows list them, each named as its row is. */
@@ -23,17 +25,19 @@ function groupValues(
   parameters: ParameterMetadataCollection
 ): GroupValue[] {
   if (!brackets) {
-    return namedMembers(members).map((member) => ({ path: member.path, name: member.label }));
+    return namedMembers(members).map(({ path, label: name }) => ({ path, name, boxName: name }));
   }
   return brackets.rows.flatMap((bracket) =>
     brackets.fields
       .filter((field) => bracket.cells[field])
       .map((field) => {
         const path = bracket.cells[field];
+        const name = bracketColumnHeading(field, parameters[path]?.unit, path);
         return {
           path,
-          name: bracketColumnHeading(field, parameters[path]?.unit, path),
+          name,
           bracketName: bracketRowName(bracket, label),
+          boxName: members.find((member) => member.path === path)?.label ?? name,
         };
       })
   );
