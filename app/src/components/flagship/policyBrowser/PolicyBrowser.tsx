@@ -97,31 +97,38 @@ export function PolicyBrowserView({
   heading = 'Browse the policy tree',
   topLabel = 'All programs',
 }: PolicyBrowserViewProps) {
-  const contentRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
   const current = trail[trail.length - 1];
   const ancestors = trail.slice(0, -1);
 
-  // The level on the page, a folder or the programs: none while it loads.
-  const shownLevel = placeholder ? null : (current?.name ?? topLabel);
-
-  // Deep in a long folder, opening the next level should show its top, and
-  // the close button above it. scrollIntoView scrolls the panel and the page.
+  // Deep in a long folder, opening the next one, or going back to the top
+  // level, should show its top and the close button above it. The heading
+  // marks that top, also while a level loads. 'nearest' moves the panel and
+  // the page only as far as each needs.
   useEffect(() => {
-    const content = contentRef.current;
+    const levelTop = headingRef.current;
     if (
-      content &&
-      content.getBoundingClientRect().top - CLOSE_BUTTON_ROOM_PX < visibleTopFor(content)
+      levelTop &&
+      levelTop.getBoundingClientRect().top - CLOSE_BUTTON_ROOM_PX < visibleTopFor(levelTop)
     ) {
-      content.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      levelTop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-  }, [shownLevel]);
+  }, [current?.name]);
 
   return (
     <section aria-labelledby={headingId}>
       {/* The page's Search | Browse switch already names this view;
-          the heading stays for assistive tech and the landmark's name. */}
-      <h2 id={headingId} className="tw:sr-only">
+          the heading stays for assistive tech and the landmark's name.
+          It is also what scrolls into view: the tree shows only in Build's
+          tree panel, whose close button sits in its 48px top padding, so
+          the scroll stops with the panel's top, and that button, in view. */}
+      <h2
+        ref={headingRef}
+        id={headingId}
+        className="tw:sr-only"
+        style={{ scrollMarginTop: CLOSE_BUTTON_ROOM_PX }}
+      >
         {heading}
       </h2>
 
@@ -129,9 +136,7 @@ export function PolicyBrowserView({
         placeholder
       ) : !current ? (
         <div
-          ref={contentRef}
           style={{
-            scrollMarginTop: CLOSE_BUTTON_ROOM_PX,
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 250px), 1fr))',
             gap: spacing.md,
@@ -147,10 +152,7 @@ export function PolicyBrowserView({
           ))}
         </div>
       ) : (
-        // The tree shows only in Build's tree panel, whose close button sits
-        // in its 48px top padding: a folder opened from far down stops with
-        // the panel's top, and that button, in view.
-        <div ref={contentRef} style={{ scrollMarginTop: CLOSE_BUTTON_ROOM_PX }}>
+        <div>
           <nav aria-label="Policy tree location" style={{ marginBottom: spacing.xs }}>
             <ol
               style={{
