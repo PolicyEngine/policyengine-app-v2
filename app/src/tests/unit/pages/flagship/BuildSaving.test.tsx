@@ -194,14 +194,16 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
     }
     expect(value).toHaveValue(20000);
 
-    // When: the save ends, and the page has no draft left
+    // When: the save ends, which clears the draft, and another reform is started
     save.resolve(SAVED_REFORM);
     await waitFor(() => expect(getDraftReform()).toBeNull());
+    act(() => {
+      startDraftReform('us', 'manual');
+      addDraftProvision('us', SINGLE_DEDUCTION_CHANGE);
+    });
 
-    // Then: the next reform can be started
-    expect(
-      lockedPart(await screen.findByRole('combobox', { name: 'Search parameters' }))
-    ).toBeNull();
+    // Then: it can be changed
+    expect(lockedPart(await openValueBox(user))).toBeNull();
   });
 
   test("given a save is under way then the bar's choices and Discard wait, and Save reads Saving…", async () => {
