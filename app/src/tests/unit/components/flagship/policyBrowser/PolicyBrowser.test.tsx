@@ -30,16 +30,16 @@ function Harness({
 /**
  * jsdom has no layout, so each element's top is given: the page's scrolling
  * content area and the tree panel inside it, each when passed, and every
- * other element, the open folder with them, at `folderTop`. Records the
- * elements asked to scroll into view after the first render.
+ * other element, the browser's heading with them, at `browserTop`. Records
+ * the elements asked to scroll into view after the first render.
  */
 function renderAtTops({
-  folderTop,
+  browserTop,
   panelTop,
   contentAreaTop,
   initialPath = null,
 }: {
-  folderTop: number;
+  browserTop: number;
   panelTop?: number;
   contentAreaTop?: number;
   initialPath?: string | null;
@@ -50,7 +50,7 @@ function renderAtTops({
     .spyOn(Element.prototype, 'getBoundingClientRect')
     .mockImplementation(function mockBounds(this: Element) {
       const givenTop = this.getAttribute('data-top');
-      return new DOMRect(0, givenTop === null ? folderTop : Number(givenTop), 800, 600);
+      return new DOMRect(0, givenTop === null ? browserTop : Number(givenTop), 800, 600);
     });
   onTestFinished(() => {
     scrollSpy.mockRestore();
@@ -70,6 +70,8 @@ function renderAtTops({
 }
 
 const location = () => screen.getByRole('navigation', { name: /policy tree location/i });
+/** Visually hidden, at the top of the level on the page: what scrolls into view. */
+const browserHeading = () => screen.getByRole('heading', { level: 2 });
 const folderTitle = (name: string) => screen.getByRole('heading', { level: 3, name });
 
 describe('PolicyBrowser', () => {
@@ -144,57 +146,53 @@ describe('PolicyBrowser', () => {
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
 
     // Then: the panel's top padding, which holds its close button, is 48px
-    const folder = folderTitle('Internal Revenue Service (IRS)').parentElement!;
-    expect(scrollSpy.mock.contexts).toContain(folder);
-    expect(folder.style.scrollMarginTop).toBe('48px');
+    expect(scrollSpy.mock.contexts).toContain(browserHeading());
+    expect(browserHeading().style.scrollMarginTop).toBe('48px');
   });
 
   test("given a folder opens with its top 20px below the window's top then it scrolls, so the close button above it shows", async () => {
     // Given
     const user = userEvent.setup();
-    const scrollSpy = renderAtTops({ folderTop: 20 });
+    const scrollSpy = renderAtTops({ browserTop: 20 });
 
     // When
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
 
     // Then
-    const folder = folderTitle('Internal Revenue Service (IRS)').parentElement!;
-    expect(scrollSpy.mock.contexts).toEqual([folder]);
-    expect(scrollSpy).toHaveBeenCalledWith({ block: 'start', behavior: 'smooth' });
+    expect(scrollSpy.mock.contexts).toEqual([browserHeading()]);
+    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', behavior: 'smooth' });
   });
 
   test("given the tree panel scrolled so the folder's top is above the panel's visible top then it scrolls", async () => {
     // Given
     const user = userEvent.setup();
-    const scrollSpy = renderAtTops({ folderTop: 100, panelTop: 300 });
+    const scrollSpy = renderAtTops({ browserTop: 100, panelTop: 300 });
 
     // When
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
 
     // Then
-    const folder = folderTitle('Internal Revenue Service (IRS)').parentElement!;
-    expect(scrollSpy.mock.contexts).toEqual([folder]);
+    expect(scrollSpy.mock.contexts).toEqual([browserHeading()]);
   });
 
   test("given the page scrolled so the tree panel's top is above the content area's then it scrolls", async () => {
-    // Given: the folder starts 49px into the panel, whose own top is in the
+    // Given: the folder starts 48px into the panel, whose own top is in the
     // window but above the content area, which starts under the top bar and
     // hides what scrolls past its own top
     const user = userEvent.setup();
-    const scrollSpy = renderAtTops({ folderTop: 69, panelTop: 20, contentAreaTop: 56 });
+    const scrollSpy = renderAtTops({ browserTop: 68, panelTop: 20, contentAreaTop: 56 });
 
     // When
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
 
     // Then
-    const folder = folderTitle('Internal Revenue Service (IRS)').parentElement!;
-    expect(scrollSpy.mock.contexts).toEqual([folder]);
+    expect(scrollSpy.mock.contexts).toEqual([browserHeading()]);
   });
 
   test('given a folder opens with its top and the 48px above it in view then nothing scrolls', async () => {
     // Given
     const user = userEvent.setup();
-    const scrollSpy = renderAtTops({ folderTop: 349, panelTop: 300, contentAreaTop: 56 });
+    const scrollSpy = renderAtTops({ browserTop: 348, panelTop: 300, contentAreaTop: 56 });
 
     // When
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
@@ -208,7 +206,7 @@ describe('PolicyBrowser', () => {
     // Given
     const user = userEvent.setup();
     const scrollSpy = renderAtTops({
-      folderTop: 304,
+      browserTop: 304,
       panelTop: 300,
       initialPath: 'gov.irs.credits',
     });
@@ -217,10 +215,10 @@ describe('PolicyBrowser', () => {
     await user.click(within(location()).getByRole('button', { name: 'All programs' }));
 
     // Then
-    const programs = screen.getByRole('button', {
-      name: 'Open Internal Revenue Service (IRS)',
-    }).parentElement;
-    expect(scrollSpy.mock.contexts).toEqual([programs]);
+    expect(
+      screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' })
+    ).toBeInTheDocument();
+    expect(scrollSpy.mock.contexts).toEqual([browserHeading()]);
   });
 
   test('given an open folder whose top is hidden renders again then nothing scrolls', () => {

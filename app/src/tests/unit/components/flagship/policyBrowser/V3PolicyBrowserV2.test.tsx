@@ -234,7 +234,7 @@ describe('V3PolicyBrowser with v3 on the v2 routes', () => {
     expect(screen.queryByRole('button', { name: 'Open IRS' })).not.toBeInTheDocument();
   });
 
-  test('given a folder opened from far down the list then it scrolls to its top once its level arrives', async () => {
+  test('given a folder opened from far down the list then it scrolls to its top, also while its level loads', async () => {
     // Given: jsdom has no layout, so every element reads as starting above
     // the window, and scrolling is recorded
     const user = userEvent.setup();
@@ -257,14 +257,18 @@ describe('V3PolicyBrowser with v3 on the v2 routes', () => {
       boundsSpy.mockRestore();
     });
 
-    // When: placeholders stand for the folder until its level arrives
+    // When
     await user.click(openStandardDeduction);
-    expect(screen.getByRole('status', { name: 'Loading the policy tree' })).toBeInTheDocument();
-    releaseDeepLevel();
 
-    // Then
-    const title = await screen.findByRole('heading', { level: 3, name: 'Standard deduction' });
-    expect(scrollSpy.mock.contexts).toEqual([title.parentElement]);
+    // Then: placeholders stand for the folder until its level arrives
+    expect(screen.getByRole('status', { name: 'Loading the policy tree' })).toBeInTheDocument();
+    const browserHeading = screen.getByRole('heading', { level: 2 });
+    expect(scrollSpy.mock.contexts).toEqual([browserHeading]);
+    releaseDeepLevel();
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Standard deduction' })
+    ).toBeInTheDocument();
+    expect(scrollSpy.mock.contexts).toEqual([browserHeading]);
   });
 
   test('given a folder the tree does not hold then the top level shows', async () => {
