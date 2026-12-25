@@ -380,6 +380,8 @@ const HEIGHT = 1000;
 const ROOM_AROUND_TABLE = 900;
 /** The model's parameters can take this long to load in a new profile. */
 const LOAD_TIMEOUT_MS = 90_000;
+/** How long a report's panel stays open with its values before its picture. */
+const STEADY_SECONDS = 4;
 /** How many Chrome windows work at once: more would slow each of them. */
 const WINDOWS = 3;
 
@@ -634,11 +636,21 @@ async function captureReport(
     await page.goto(reportAddress, { waitUntil: 'domcontentloaded', timeout: LOAD_TIMEOUT_MS });
     const openButton = page.getByRole('button', { name: /open modify reform/i });
     await openButton.waitFor({ timeout: LOAD_TIMEOUT_MS });
-    // The panel starts over, folded, once the model's assumptions have loaded.
-    await settle(page);
-    await openButton.click();
     const panel = page.getByLabel('Modify reform', { exact: true });
-    await panel.getByRole('table').first().waitFor({ timeout: LOAD_TIMEOUT_MS });
+    const values = panel.getByRole('table').first();
+    // The panel starts over, folded, when the reform arrives and when the
+    // model's assumptions do: it is opened again until it stays open.
+    const latestOpen = Date.now() + LOAD_TIMEOUT_MS;
+    for (let secondsOpen = 0; secondsOpen < STEADY_SECONDS; ) {
+      if (Date.now() > latestOpen) {
+        throw new Error('The panel did not stay open with its values');
+      }
+      if (await openButton.isVisible()) {
+        await openButton.click();
+      }
+      await page.waitForTimeout(1000);
+      secondsOpen = (await values.isVisible()) ? secondsOpen + 1 : 0;
+    }
     await settle(page);
     // The report beside the panel: its charts, drawn again at each size, would
     // take most of the time.
