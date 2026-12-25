@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { colors, typography } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
@@ -23,11 +24,14 @@ import {
   expectEachAfterThePrevious,
   FLAT_3000_REFORM,
   FLAT_CTC_PROVISION,
+  OWN_REPORT_RECORD,
+  OWN_REPORT_TITLE,
   PAST_REPORT_YEAR,
   PHASED_CTC_INTERVALS,
   PHASED_CTC_PROVISION,
   PHASED_CTC_REFORM,
   PHASED_REPORT_YEAR,
+  RENAMED_REPORT_TITLE,
   SNAP_LIST_METADATA,
   SNAP_LIST_PROVISION_2029,
   TEN_YEAR_WINDOW_FROM_2026,
@@ -60,9 +64,32 @@ const mockRun = vi.fn();
 const mockFindMine = vi.fn();
 const mockCreate = vi.fn();
 
-vi.mock('@/hooks/useRunFlagshipReport', () => ({
-  useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
-}));
+/**
+ * The run hook's state, as a test sets it: the error its last run left,
+ * and whether a run keeps it running, as the real hook does after a run
+ * it navigated for, expecting the page to go.
+ */
+const mockRunHook = vi.hoisted(() => ({ error: null as string | null, keepsRunning: false }));
+
+vi.mock('@/hooks/useRunFlagshipReport', async () => {
+  const { useState } = await import('react');
+  return {
+    // Its own state for each panel that uses it, as the real hook's.
+    useRunFlagshipReport: () => {
+      const [isRunning, setIsRunning] = useState(false);
+      return {
+        run: (...args: unknown[]) => {
+          if (mockRunHook.keepsRunning) {
+            setIsRunning(true);
+          }
+          return mockRun(...args);
+        },
+        isRunning,
+        error: mockRunHook.error,
+      };
+    },
+  };
+});
 
 vi.mock('@/api/reformStore', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/reformStore')>();
@@ -71,6 +98,14 @@ vi.mock('@/api/reformStore', async (importOriginal) => {
     getReformStore: () => ({ findMine: mockFindMine, create: mockCreate }),
   };
 });
+
+/** The saved reports' store: its update renames the reader's own record. */
+const mockReportStore = vi.hoisted(() => ({ update: vi.fn() }));
+
+vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
+  useFlagshipReportStore: () => ({ store: mockReportStore, isAccount: true, scope: 'test' }),
+}));
 
 const mockPush = vi.fn();
 
@@ -111,6 +146,9 @@ async function renderPanel({
   baselineProvisions,
   baselineStatus,
   dynamicsUnknown,
+  runsBlocked,
+  ownRecord,
+  ownRecordUnknown,
 }: {
   region?: string;
   year?: string;
@@ -118,12 +156,17 @@ async function renderPanel({
   baselineProvisions?: RunReportProvision[];
   baselineStatus?: ReportBaselineStatus;
   dynamicsUnknown?: boolean;
+  runsBlocked?: boolean;
+  /** The reader's own record of the report; none for someone else's link. */
+  ownRecord?: FlagshipReportRecord | null;
+  /** The read of the reader's own record hasn't answered, or failed. */
+  ownRecordUnknown?: boolean;
 } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const result = render(
     <QueryClientProvider client={queryClient}>
       <ReportAdjustPanel
-        title="CTC expansion"
+        title={OWN_REPORT_TITLE}
         sourceNote="Federal · Introduced"
         provisions={PROVISIONS}
         region={region}
@@ -132,6 +175,9 @@ async function renderPanel({
         baselineProvisions={baselineProvisions}
         baselineStatus={baselineStatus}
         dynamicsUnknown={dynamicsUnknown}
+        runsBlocked={runsBlocked}
+        ownRecord={ownRecord}
+        ownRecordUnknown={ownRecordUnknown}
       />
     </QueryClientProvider>
   );
@@ -153,7 +199,8 @@ describe('ReportAdjustPanel', () => {
     // What it was reads in its Current law column, with no Before and After labels.
     expect(screen.getByText('$2,000')).toBeInTheDocument();
     expect(screen.queryByText('Before')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    // Nothing changed: the button saves, and has nothing to save.
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   test('given a state report from a later year then recompute runs there, that year', async () => {
@@ -229,7 +276,7 @@ describe('ReportAdjustPanel', () => {
 
     expect(screen.getByRole('button', { name: 'Population: Delaware' })).toBeInTheDocument();
     // Following the report is not a change to recompute.
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   test('given the provisions arrive after the panel then it shows them, with nothing to recompute', async () => {
@@ -249,7 +296,7 @@ describe('ReportAdjustPanel', () => {
     // Then
     expect(screen.getByLabelText(/new value for maximum credit per child/i)).toHaveValue(2500);
     expect(screen.getByRole('textbox', { name: 'Reform name' })).toHaveValue('CTC expansion');
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   test("given the report's changes still loading then the panel shows, waiting for them, with nothing to run", async () => {
@@ -265,7 +312,7 @@ describe('ReportAdjustPanel', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /open modify reform/i }));
 
     // Then
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
   });
 
@@ -358,7 +405,7 @@ describe('ReportAdjustPanel', () => {
     });
   });
 
-  test('given the reform is renamed then recompute saves and titles it with the name', async () => {
+  test("given no record of the reader's and the reform renamed then Save and recompute saves and titles it with the name", async () => {
     mockCreate.mockResolvedValue({ id: 'rf-new', label: 'Bigger CTC' });
     const user = userEvent.setup();
     await renderPanel();
@@ -367,12 +414,260 @@ describe('ReportAdjustPanel', () => {
     expect(name).toHaveValue('CTC expansion');
     await user.clear(name);
     await user.type(name, 'Bigger CTC');
-    // A new name alone is a change to recompute.
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    // Without a record of the reader's to rename, a new name alone is a change to recompute.
+    await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ label: 'Bigger CTC' }));
     expect(mockRun.mock.calls[0][0]).toBe('Bigger CTC');
+  });
+
+  describe('given only names changed, Save saves them without a run (finding 74)', () => {
+    /** The icon a button draws, by the icon set's class for it. */
+    const floppyDiskIcon = (button: HTMLElement) =>
+      button.querySelector('svg.tabler-icon-device-floppy');
+    const chartIcon = (button: HTMLElement) => button.querySelector('svg.tabler-icon-chart-bar');
+
+    /** Types a new name in "Reform name", with a space after it that the save leaves out. */
+    async function renameReport(user: ReturnType<typeof userEvent.setup>) {
+      const field = screen.getByRole('textbox', { name: 'Reform name' });
+      await user.clear(field);
+      await user.type(field, `${RENAMED_REPORT_TITLE} `);
+    }
+
+    async function changeCreditValue(user: ReturnType<typeof userEvent.setup>, value: string) {
+      const input = screen.getByLabelText(/new value for maximum credit per child/i);
+      await user.clear(input);
+      await user.type(input, value);
+    }
+
+    afterEach(() => {
+      mockRunHook.error = null;
+      mockRunHook.keepsRunning = false;
+    });
+
+    beforeEach(() => {
+      mockReportStore.update.mockReset();
+      mockReportStore.update.mockImplementation(async (id: string, updates: { title: string }) => ({
+        ...OWN_REPORT_RECORD,
+        id,
+        title: updates.title,
+      }));
+    });
+
+    test('given nothing changed then the button reads Save with the floppy disk icon and is disabled', async () => {
+      // When
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+
+      // Then
+      const save = screen.getByRole('button', { name: 'Save' });
+      expect(save).toBeDisabled();
+      expect(floppyDiskIcon(save)).not.toBeNull();
+      expect(chartIcon(save)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
+    });
+
+    test("given the reader's own record and only the reform name changed then the button reads Save, and Save renames that record and runs nothing", async () => {
+      // Given
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+
+      // When
+      await renameReport(user);
+      const save = screen.getByRole('button', { name: 'Save' });
+      expect(save).toBeEnabled();
+      expect(floppyDiskIcon(save)).not.toBeNull();
+      await user.click(save);
+
+      // Then: only the record's name, trimmed, is saved
+      await waitFor(() => expect(mockReportStore.update).toHaveBeenCalledTimes(1));
+      expect(mockReportStore.update).toHaveBeenCalledWith(OWN_REPORT_RECORD.id, {
+        title: RENAMED_REPORT_TITLE,
+      });
+      expect(mockRun).not.toHaveBeenCalled();
+      expect(mockFindMine).not.toHaveBeenCalled();
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    test("given the reader's own record and the name and a value changed then the button reads Save and recompute with the chart icon, and runs as before", async () => {
+      // Given
+      mockCreate.mockResolvedValue({ id: 'rf-new', label: RENAMED_REPORT_TITLE });
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+
+      // When
+      await renameReport(user);
+      await changeCreditValue(user, '3600');
+      const recompute = screen.getByRole('button', { name: 'Save and recompute' });
+      expect(chartIcon(recompute)).not.toBeNull();
+      expect(floppyDiskIcon(recompute)).toBeNull();
+      await user.click(recompute);
+
+      // Then: a new report under the new name, as a recompute runs one
+      await waitFor(() => expect(mockRun).toHaveBeenCalled());
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ label: RENAMED_REPORT_TITLE })
+      );
+      expect(mockRun.mock.calls[0][0]).toBe(RENAMED_REPORT_TITLE);
+      expect(mockReportStore.update).not.toHaveBeenCalled();
+    });
+
+    test('given a value changed and then changed back then the button reads Save again', async () => {
+      // Given
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+      await renameReport(user);
+      await changeCreditValue(user, '3600');
+      expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeEnabled();
+
+      // When
+      await changeCreditValue(user, '2500');
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
+    });
+
+    test("given no record of the reader's and only the reform name changed then the button reads Save and recompute", async () => {
+      // Given
+      const user = userEvent.setup();
+      await renderPanel();
+
+      // When
+      await renameReport(user);
+
+      // Then: there is no saved report of the reader's to rename
+      expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    });
+
+    test("given the read of the reader's own record not answered or failed and only the reform name changed then Save waits for it, and nothing runs", async () => {
+      // Given: whose report this is isn't known yet
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: null, ownRecordUnknown: true });
+
+      // When
+      await renameReport(user);
+
+      // Then: neither a rename nor a recompute under the new name
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
+    });
+
+    test('given a run error from an earlier press then a name-only Save that succeeds no longer shows it', async () => {
+      // Given: the last Save and recompute could not start its report
+      mockRunHook.error = 'Could not start the report. Try again.';
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+      expect(screen.getByText('Could not start the report. Try again.')).toBeInTheDocument();
+      await renameReport(user);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Then
+      await waitFor(() => expect(mockReportStore.update).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(screen.queryByText('Could not start the report. Try again.')).not.toBeInTheDocument()
+      );
+    });
+
+    test('given a run error a Save hid then a later Save and recompute shows it again only once its run starts', async () => {
+      // Given: the last run could not start, and a Save since hid its error
+      mockRunHook.error = 'Could not start the report. Try again.';
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+      await renameReport(user);
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(screen.queryByText('Could not start the report. Try again.')).not.toBeInTheDocument()
+      );
+      // The saved reforms are still being read when the run would start.
+      mockFindMine.mockReturnValueOnce(new Promise(() => undefined));
+
+      // When
+      await changeCreditValue(user, '3600');
+      await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
+
+      // Then: still saving, so the old run's error isn't this press's
+      await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
+      expect(screen.getByRole('button', { name: 'Recomputing…' })).toBeDisabled();
+      expect(screen.queryByText('Could not start the report. Try again.')).not.toBeInTheDocument();
+      expect(mockRun).not.toHaveBeenCalled();
+    });
+
+    test('given a recompute that lands on the report already open then the panel starts over, not left busy', async () => {
+      // Given: the run answers the link already open, so nothing navigates
+      // and the run hook stays running, as it does after a run it navigated for
+      mockRunHook.keepsRunning = true;
+      mockRun.mockResolvedValueOnce(OWN_REPORT_RECORD.reportId);
+      mockCreate.mockResolvedValue({ id: 'rf-new', label: RENAMED_REPORT_TITLE });
+      const user = userEvent.setup();
+      await renderPanel();
+      await renameReport(user);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
+
+      // Then: folded to its edge tab, as a new report's panel starts
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      await user.click(await screen.findByRole('button', { name: /open modify reform/i }));
+      expect(screen.getByRole('button', { name: /edit in build/i })).toBeEnabled();
+      expect(screen.getByRole('textbox', { name: 'Reform name' })).toHaveValue(OWN_REPORT_TITLE);
+    });
+
+    test('given a name-only Save that fails then the panel says Could not save the name and nothing runs', async () => {
+      // Given
+      mockReportStore.update.mockRejectedValue(new Error('Service unavailable'));
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+      await renameReport(user);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Then
+      expect(await screen.findByText('Could not save the name. Try again.')).toBeInTheDocument();
+      expect(mockRun).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    });
+
+    test('given a report whose runs are blocked then a name-only Save is still offered', async () => {
+      // Given: its policies set parameters the model no longer has
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD, runsBlocked: true });
+
+      // When
+      await renameReport(user);
+      const save = screen.getByRole('button', { name: 'Save' });
+      expect(save).toBeEnabled();
+      await user.click(save);
+
+      // Then
+      await waitFor(() =>
+        expect(mockReportStore.update).toHaveBeenCalledWith(OWN_REPORT_RECORD.id, {
+          title: RENAMED_REPORT_TITLE,
+        })
+      );
+      expect(mockRun).not.toHaveBeenCalled();
+    });
+
+    test('given a name-only Save then no report_adjusted event is sent', async () => {
+      // Given
+      const gtag = vi.fn();
+      window.gtag = gtag;
+      const user = userEvent.setup();
+      await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+      await renameReport(user);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      // Then
+      await waitFor(() => expect(mockReportStore.update).toHaveBeenCalledTimes(1));
+      expect(gtag.mock.calls.filter((call) => call[1] === 'report_adjusted')).toEqual([]);
+      delete window.gtag;
+    });
   });
 
   test('given another population is chosen then recompute runs on it', async () => {
@@ -382,7 +677,7 @@ describe('ReportAdjustPanel', () => {
     await renderPanel({ region: 'us', year: '2026' });
 
     // Nothing changed yet: no recompute to offer.
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
     await user.click(await screen.findByRole('option', { name: /California/ }));
     await user.click(screen.getByRole('button', { name: /recompute/i }));
@@ -713,10 +1008,10 @@ describe('ReportAdjustPanel', () => {
     await renderPanel();
 
     await user.click(screen.getByRole('button', { name: /collapse modify reform/i }));
-    expect(screen.queryByRole('button', { name: /recompute/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /open modify reform/i }));
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
   describe("given Modify reform laid out as Build's table (audit 74, layout A)", () => {
@@ -832,23 +1127,23 @@ describe('ReportAdjustPanel', () => {
       ).toHaveValue(350);
     });
 
-    test('given the API v1 routes then the order is Modify reform’s fields, its Adjust parameters subsection, then Recompute and Edit in Build last', async () => {
+    test('given the API v1 routes then the order is Modify reform’s fields, its Adjust parameters subsection, then Save and Edit in Build last', async () => {
       // When
       await renderPanel();
 
       // Then
       const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
-      const recompute = screen.getByRole('button', { name: /recompute/i });
+      const save = screen.getByRole('button', { name: 'Save' });
       const editInBuild = screen.getByRole('button', { name: /edit in build/i });
       expectEachAfterThePrevious([
         screen.getByLabelText(/reform name/i),
         screen.getByRole('button', { name: 'Year: 2026' }),
         within(adjustParameters).getByText('Adjust parameters'),
         within(adjustParameters).getByLabelText(/new value for maximum credit per child/i),
-        recompute,
+        save,
         editInBuild,
       ]);
-      expect(adjustParameters).not.toContainElement(recompute);
+      expect(adjustParameters).not.toContainElement(save);
       expect(adjustParameters).not.toContainElement(editInBuild);
       expect(screen.queryByRole('region', { name: 'Model assumptions' })).not.toBeInTheDocument();
     });
@@ -990,7 +1285,7 @@ describe('ReportAdjustPanel', () => {
         </QueryClientProvider>
       );
       await user.click(screen.getByRole('button', { name: /open modify reform/i }));
-      expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
 
       // When
       await user.click(screen.getByRole('button', { name: 'Year: 2026' }));

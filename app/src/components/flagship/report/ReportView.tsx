@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { hasUKLocalAreaImpacts } from '@/adapters/societyWideOutputNormalizer';
 import { outputServesLocalAreaBreakdowns } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import type { BillChange } from '@/api/billFeed';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
 import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
@@ -186,6 +187,19 @@ export interface ReportViewProps {
    * household, no local-area breakdown, and no recompute.
    */
   runsBlocked?: boolean;
+  /**
+   * The reader's own record of the report (their user-report association,
+   * or this browser's record), which the adjust panel's Save renames when
+   * only the name changed. None for someone else's link, a team report, a
+   * tracked bill or the report page that opens API v1 reports: a new name
+   * is then saved with a recompute.
+   */
+  ownRecord?: FlagshipReportRecord | null;
+  /**
+   * The read of the reader's own record hasn't answered, or failed: the
+   * adjust panel's Save waits for it before a new name alone is saved.
+   */
+  ownRecordUnknown?: boolean;
   year: string;
   region?: string;
   reformPolicyId?: string;
@@ -285,6 +299,8 @@ export default function ReportView({
   baselineStatus,
   baseline,
   runsBlocked = false,
+  ownRecord = null,
+  ownRecordUnknown = false,
   year,
   region,
   reformPolicyId,
@@ -816,6 +832,8 @@ export default function ReportView({
           baselineStatus={baselineStatus}
           runsBlocked={runsBlocked}
           budgetWindow={budgetWindow}
+          ownRecord={ownRecord}
+          ownRecordUnknown={ownRecordUnknown}
         />
       </div>
     </div>

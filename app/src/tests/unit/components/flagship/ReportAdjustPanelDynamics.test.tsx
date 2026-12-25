@@ -83,7 +83,18 @@ const CTC_PROVISION: RunReportProvision = {
   value: 2500,
 };
 
-async function renderPanel(provisions: RunReportProvision[], dynamics?: RunReportProvision[]) {
+async function renderPanel(
+  provisions: RunReportProvision[],
+  dynamics?: RunReportProvision[],
+  {
+    dynamicsUnknown,
+    ownRecordUnknown,
+  }: {
+    dynamicsUnknown?: boolean;
+    /** The read of the reader's own record of the report hasn't answered, or failed. */
+    ownRecordUnknown?: boolean;
+  } = {}
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -92,6 +103,8 @@ async function renderPanel(provisions: RunReportProvision[], dynamics?: RunRepor
         sourceNote="Hand-built"
         provisions={provisions}
         dynamics={dynamics}
+        dynamicsUnknown={dynamicsUnknown}
+        ownRecordUnknown={ownRecordUnknown}
         year="2026"
       />
     </QueryClientProvider>
@@ -99,6 +112,12 @@ async function renderPanel(provisions: RunReportProvision[], dynamics?: RunRepor
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /open modify reform/i }));
   return user;
+}
+
+/** Types a name for the report's model assumptions in their "Assumptions name" field. */
+async function typeAssumptionsName(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const section = screen.getByRole('region', { name: 'Model assumptions' });
+  await user.type(within(section).getByRole('textbox', { name: 'Assumptions name' }), name);
 }
 
 /** Changes the child tax credit's value, so the panel has something to recompute. */
@@ -222,7 +241,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(takeAssumptionsPanelRequest()).toBe(true);
   });
 
-  test('given a report with model assumptions then the order is Modify reform’s fields, its Adjust parameters subsection, the Model assumptions section with its name and its Adjust assumptions subsection, then Recompute and Edit in Build last', async () => {
+  test('given a report with model assumptions then the order is Modify reform’s fields, its Adjust parameters subsection, the Model assumptions section with its name and its Adjust assumptions subsection, then Save and Edit in Build last', async () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
@@ -233,7 +252,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const assumptionValue = within(adjustAssumptions).getByRole('spinbutton', {
       name: `New value for ${INCOME_ELASTICITY_LABEL}`,
     });
-    const recompute = screen.getByRole('button', { name: /recompute/i });
+    const save = screen.getByRole('button', { name: 'Save' });
     const editInBuild = screen.getByRole('button', { name: /edit in build/i });
     expectEachAfterThePrevious([
       screen.getByRole('button', { name: /^Years?: / }),
@@ -243,7 +262,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
       within(assumptions).getByLabelText('Assumptions name'),
       within(adjustAssumptions).getByText('Adjust assumptions'),
       assumptionValue,
-      recompute,
+      save,
       editInBuild,
     ]);
     expect(assumptions).toContainElement(adjustAssumptions);
@@ -251,7 +270,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
       within(assumptions).getByLabelText('Assumptions name')
     );
     expect(adjustParameters).not.toContainElement(assumptions);
-    expect(assumptions).not.toContainElement(recompute);
+    expect(assumptions).not.toContainElement(save);
     expect(within(adjustParameters).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
     expect(
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i)
@@ -353,7 +372,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(screen.getByRole('region', { name: 'Model assumptions' })).not.toHaveStyle(border);
   });
 
-  test('given a report with no model assumptions then Add model assumptions is a full-width secondary button in its own part, after Adjust parameters and before Recompute and Edit in Build (audit 74, visual review)', async () => {
+  test('given a report with no model assumptions then Add model assumptions is a full-width secondary button in its own part, after Adjust parameters and before Save and Edit in Build (audit 74, visual review)', async () => {
     // When
     await renderPanel([CTC_PROVISION]);
 
@@ -366,7 +385,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
       within(adjustParameters).getByText('Adjust parameters'),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       button,
-      screen.getByRole('button', { name: /recompute/i }),
+      screen.getByRole('button', { name: 'Save' }),
       screen.getByRole('button', { name: /edit in build/i }),
     ]);
     // Its own part: the block holds the button alone, apart from the name, population and years.
@@ -466,26 +485,131 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     ]);
   });
 
-  test('given a name typed for the model assumptions then a recompute saves them under it', async () => {
+  test('given a name typed for the model assumptions then Save saves them under it and runs nothing', async () => {
     // Given
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
-    const section = screen.getByRole('region', { name: 'Model assumptions' });
-    await user.type(
-      within(section).getByRole('textbox', { name: 'Assumptions name' }),
-      'Labour supply'
-    );
+    await typeAssumptionsName(user, 'Labour supply');
 
     // When
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    await waitFor(() =>
+      expect(mockCreateDynamic).toHaveBeenCalledWith(
+        expect.objectContaining({ label: 'Labour supply' })
+      )
+    );
+    expect(mockRun).not.toHaveBeenCalled();
+    expect(mockFindMine).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  test("given the dynamics' name saved then the field keeps it and the button is disabled again", async () => {
+    // Given
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+    expect(
+      within(screen.getByRole('region', { name: 'Model assumptions' })).getByRole('textbox', {
+        name: 'Assumptions name',
+      })
+    ).toHaveValue('Labour supply');
+    expect(mockCreateDynamic).toHaveBeenCalledTimes(1);
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test('given a name typed for model assumptions whose values are all the defaults then Save says there is nothing to save, and the name is not kept as saved', async () => {
+    // Given: the report's elasticity is the model's own default
+    const user = await renderPanel([CTC_PROVISION], [{ ...US_INCOME_ELASTICITY_SET, value: 0 }]);
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    expect(
+      await screen.findByText(
+        'These are all the default values, so there is nothing to save under this name.'
+      )
+    ).toBeInTheDocument();
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockUpdateDynamic).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test("given the report's dynamics could not be read and a name typed for the model assumptions then Save stays disabled and saves nothing", async () => {
+    // Given: the reform's policy sets an elasticity, but the report's own dynamic could not be read
+    const user = await renderPanel([CTC_PROVISION, US_INCOME_ELASTICITY_SET], undefined, {
+      dynamicsUnknown: true,
+    });
+
+    // When
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // Then: the elasticity alone is not the report's dynamics
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(mockFindMineDynamics).not.toHaveBeenCalled();
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+  });
+
+  test("given the read of the reader's own record not answered and both names typed then Save waits for it and saves nothing", async () => {
+    // Given
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET], {
+      ownRecordUnknown: true,
+    });
+    const reformName = screen.getByRole('textbox', { name: 'Reform name' });
+    await user.clear(reformName);
+    await user.type(reformName, 'Bigger CTC');
+
+    // When
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // Then: the report's name would be left unsaved, so neither is saved yet
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test("given an assumption's value changed and a name typed then Save and recompute saves them under the name and runs with them", async () => {
+    // Given
+    mockCreateDynamic.mockResolvedValue(
+      savedDynamic({
+        id: 'dy-new',
+        label: 'Labour supply',
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+        dynamicId: REPLACEMENT_V2_DYNAMIC_ID,
+      })
+    );
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+    await typeAssumptionsName(user, 'Labour supply');
+    const input = within(screen.getByRole('region', { name: 'Model assumptions' })).getByRole(
+      'spinbutton',
+      { name: `New value for ${INCOME_ELASTICITY_LABEL}` }
+    );
+    await user.clear(input);
+    await user.type(input, '-20');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
     expect(mockCreateDynamic).toHaveBeenCalledWith(
       expect.objectContaining({ label: 'Labour supply' })
     );
+    expect(mockRun.mock.calls[0][5].dynamicId).toBe(REPLACEMENT_V2_DYNAMIC_ID);
+    expect(mockRun.mock.calls[0][5].dynamics).toEqual([
+      expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.2 }),
+    ]);
   });
 
-  test('given a name typed and unnamed saved model assumptions with the same values then a recompute names those and runs with them', async () => {
+  test('given a name typed and unnamed saved model assumptions with the same values then Save names those and runs nothing', async () => {
     // Given: "Save and run" saved the report's values unnamed.
     const unnamed = savedDynamic({
       label: null,
@@ -495,45 +619,40 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     mockFindMineDynamics.mockResolvedValue([unnamed]);
     mockUpdateDynamic.mockResolvedValue({ ...unnamed, label: 'Labour supply' });
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
-    const section = screen.getByRole('region', { name: 'Model assumptions' });
-    await user.type(
-      within(section).getByRole('textbox', { name: 'Assumptions name' }),
-      'Labour supply'
-    );
+    await typeAssumptionsName(user, 'Labour supply');
 
     // When
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(mockUpdateDynamic).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
-      label: 'Labour supply',
-    });
+    await waitFor(() =>
+      expect(mockUpdateDynamic).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
+        label: 'Labour supply',
+      })
+    );
     expect(mockCreateDynamic).not.toHaveBeenCalled();
-    expect(mockRun.mock.calls[0][5].dynamicId).toBe(REPLACEMENT_V2_DYNAMIC_ID);
+    expect(mockRun).not.toHaveBeenCalled();
   });
 
-  test('given a name typed and saved model assumptions with the same values under another name then a recompute saves new ones under the typed name', async () => {
+  test('given a name typed and saved model assumptions with the same values under another name then Save saves new ones under the typed name and runs nothing', async () => {
     // Given
     mockFindMineDynamics.mockResolvedValue([
       savedDynamic({ parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE] }),
     ]);
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
-    const section = screen.getByRole('region', { name: 'Model assumptions' });
-    await user.type(
-      within(section).getByRole('textbox', { name: 'Assumptions name' }),
-      'Labour supply'
-    );
+    await typeAssumptionsName(user, 'Labour supply');
 
     // When
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(mockCreateDynamic).toHaveBeenCalledWith(
-      expect.objectContaining({ label: 'Labour supply' })
+    await waitFor(() =>
+      expect(mockCreateDynamic).toHaveBeenCalledWith(
+        expect.objectContaining({ label: 'Labour supply' })
+      )
     );
     expect(mockUpdateDynamic).not.toHaveBeenCalled();
+    expect(mockRun).not.toHaveBeenCalled();
   });
 
   test("given a report's reform holding a dynamic parameter then the panel moves it into its Model assumptions section", async () => {
