@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen, userEvent, within } from '@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import DraftTable from '@/components/flagship/reform/DraftTable';
 import { FOREVER } from '@/constants';
-import { colors } from '@/designTokens';
+import { colors, spacing } from '@/designTokens';
 import {
   addDraftProvision,
   clearDraftReform,
@@ -1375,6 +1375,20 @@ describe('DraftTable', () => {
 
       expect(screen.queryByRole('tab', { name: 'Indexed' })).not.toBeInTheDocument();
     });
+  });
+
+  test("given the last row is open then its grey details stay inside the box's rounded corners", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<TableHarness />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
+
+    // Then: clipped, not a box that scrolls when a value in it takes the cursor
+    const box = screen.getByRole('table', { name: 'Parameters' }).closest('.tw\\:overflow-clip');
+    expect(box).toHaveStyle({ borderRadius: spacing.radius.feature });
+    expect(box).toContainElement(valueEditor().getByRole('table'));
   });
 
   test('given a pick then its row opens and the open one closes', () => {

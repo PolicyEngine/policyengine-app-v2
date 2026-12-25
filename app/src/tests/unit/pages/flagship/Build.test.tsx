@@ -153,7 +153,7 @@ describe('BuildPage', () => {
     }
     renderPage();
     const placeholder = screen.getByRole('status', { name: 'Loading parameters' });
-    // Its headings are a row too.
+    // The headings, then a row per table row.
     const placeholderRows = within(placeholder).getAllByRole('row').length - 1;
 
     // When
