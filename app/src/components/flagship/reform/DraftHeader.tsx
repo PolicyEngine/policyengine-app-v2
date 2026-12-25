@@ -64,6 +64,13 @@ import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
 import PopulationPicker from './PopulationPicker';
 
+/**
+ * Sent also while the browser counts itself offline, where it fails and
+ * says so. Held until the connection is back, as TanStack Query does by
+ * default, a save would keep the page locked without a word.
+ */
+const SAVE_NETWORK_MODE = 'always';
+
 /** The reform the draft edits is not in this session's store. */
 function isMissingFromStore(error: unknown): boolean {
   return (
@@ -432,6 +439,7 @@ export function DraftRunBar({
   // run is the draft as it stood when "Save and run" was pressed, the one
   // that was saved, whatever is edited while the save is in flight.
   const saveAndRunMutation = useMutation({
+    networkMode: SAVE_NETWORK_MODE,
     mutationFn: ({ runDraft }: DraftRunRequest) => saveForRun(runDraft),
     onSuccess: (
       { reform: saved, reused, dynamicSave },
@@ -542,6 +550,7 @@ export function DraftRunBar({
   // as a new one (as a reform is). A saved reform leaves Build for the
   // reforms list; model assumptions saved alone stay, now saved.
   const saveMutation = useMutation({
+    networkMode: SAVE_NETWORK_MODE,
     // Given the draft's start and the saved assumptions it came from, so a
     // draft started, or others chosen, while it saves keeps its own.
     mutationFn: async (request: SaveRequest) => {
