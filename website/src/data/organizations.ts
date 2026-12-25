@@ -465,7 +465,7 @@ export const organizations: Record<string, Organization> = {
       category: "services",
       rank: 4,
       description:
-        "Starlight has used PolicyEngine's API to power benefits discovery.",
+        "Starlight uses PolicyEngine's API in several features in its offerings in embedded proactive benefits navigation.",
       sources: [
         {
           label: "PolicyEngine 2025 year in review",
