@@ -344,6 +344,8 @@ function NumberInput({ param, value, onChange, ariaLabel }: ValueInputProps) {
           setTyped(null);
         }}
         className={cn(
+          // Words too long for the box, as "Set by formula" may be, end with "…".
+          'tw:text-ellipsis',
           prefix && 'tw:pl-7',
           // Room on the right for the % sign, the check, or both.
           percentage && saved ? 'tw:pr-12' : (percentage || saved) && 'tw:pr-7'
