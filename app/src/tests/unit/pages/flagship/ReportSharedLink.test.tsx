@@ -218,7 +218,7 @@ describe('FlagshipReportPage from a shared link', () => {
 
     // Then
     expect(screen.getByLabelText(/personal exemption amount, 2028 onward/i)).toHaveValue(8000);
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   test('given the reform policy failed to load then the report shows without it', () => {

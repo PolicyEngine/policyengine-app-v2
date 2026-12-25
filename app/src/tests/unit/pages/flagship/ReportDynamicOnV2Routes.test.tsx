@@ -152,7 +152,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
 
     // Then
     expect(notice).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
   });
 
