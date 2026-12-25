@@ -128,15 +128,39 @@ describe('InvitationAcceptPage', () => {
     expect(auth.signIn).toHaveBeenCalledWith(ACCEPT_PAGE_PATH, { signUp: true });
   });
 
-  test('given no invitation link was opened then the page says there is nothing to accept', async () => {
+  test('given no invitation link was opened and the visitor is signed in then the page says there is nothing to accept', async () => {
     // When
-    renderAcceptPage({ auth: makeAuthValue() });
+    renderAcceptPage({ auth: signedInAuthValue() });
 
     // Then
     expect(
       await screen.findByRole('heading', { name: 'No invitation to accept' })
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(acceptRequests()).toEqual([]);
+  });
+
+  test('given no invitation link was opened and the visitor is signed out then the page is not found', async () => {
+    // When
+    renderAcceptPage({ auth: makeAuthValue() });
+
+    // Then
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Page not found' })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/invitation/i)).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('given sign-in is disabled and no invitation link was opened then the page is not found', async () => {
+    // When
+    renderAcceptPage({ auth: makeAuthValue({ status: 'disabled' }) });
+
+    // Then
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Page not found' })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/invitation/i)).not.toBeInTheDocument();
   });
 
   test('given a signed-in invitee then only the token is posted, with the country, without reading /v2/me first', async () => {

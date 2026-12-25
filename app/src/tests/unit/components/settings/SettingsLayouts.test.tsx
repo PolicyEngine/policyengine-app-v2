@@ -203,17 +203,56 @@ describe('AccountSettingsLayout', () => {
     );
   });
 
-  test('given a signed-out visitor then the account page still has its sidebar', () => {
+  test.each<CountryId>(['us', 'uk'])(
+    'given a signed-out visitor in %s then the account settings show Page not found and no sidebar',
+    (countryId) => {
+      // When
+      renderLayout({
+        Layout: AccountSettingsLayout,
+        auth: makeAuthValue(),
+        countryId,
+        pathname: `/${countryId}/account`,
+      });
+
+      // Then
+      expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+      expect(sidebarNamed('My account')).not.toBeInTheDocument();
+    }
+  );
+
+  test('given sign-in is disabled then the account settings show Page not found', () => {
     // When
     renderLayout({
       Layout: AccountSettingsLayout,
-      auth: makeAuthValue(),
+      auth: makeAuthValue({ status: 'disabled' }),
       pathname: '/us/account',
     });
 
     // Then
-    expect(sidebarNamed('My account')).toBeInTheDocument();
-    expect(screen.getByText(PAGE_CONTENT)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+    expect(sidebarNamed('My account')).not.toBeInTheDocument();
+    expect(screen.queryByText(PAGE_CONTENT)).not.toBeInTheDocument();
+  });
+
+  test("given a signed-out visitor then the account page's own content never renders", () => {
+    // Given
+    const pageRendered = vi.fn();
+    function AccountPageContent() {
+      pageRendered();
+      return <p>{PAGE_CONTENT}</p>;
+    }
+
+    // When
+    renderLayout({
+      Layout: AccountSettingsLayout,
+      auth: makeAuthValue(),
+      pathname: '/us/account/data',
+      page: <AccountPageContent />,
+    });
+
+    // Then
+    expect(pageRendered).not.toHaveBeenCalled();
+    expect(screen.queryByText(PAGE_CONTENT)).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
