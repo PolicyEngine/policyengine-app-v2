@@ -104,12 +104,7 @@ export const SNAP_LIST_PROVISION_2029: RunReportProvision = {
  * The years choices for a UK report from 2026 while the UK model covers
  * 2024 to 2032: every window ends by 2032, so ten years become seven.
  */
-export const UK_WINDOW_CHOICES_TO_2032 = [
-  '2026 only',
-  '2026–2028 · 3 years',
-  '2026–2030 · 5 years',
-  '2026–2032 · 7 years',
-];
+export const UK_WINDOW_CHOICES_TO_2032 = ['1 year', '3 years', '5 years', '7 years'];
 
 /** A ten-year window from 2026, as a report run before the cap could keep it. */
 export const TEN_YEAR_WINDOW_FROM_2026 = { startYear: 2026, windowSize: 10 };
