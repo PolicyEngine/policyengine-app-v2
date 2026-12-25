@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import ReportView from '@/components/flagship/report/ReportView';
+import { Button } from '@/components/ui';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 /** Each line of text in a cover: its box runs from the top of its capitals to its baseline. */
@@ -81,6 +82,35 @@ describe('ReportView cover', () => {
     const spaceUnderTitle = gapBetweenLines + parseFloat(title.style.marginBottom || '0');
     expect(spaceUnderTitle).toBe(16);
     expect(gapBetweenLines).toBe(8);
+  });
+
+  test('given buttons on the cover then it draws them light, for its dark background: a faint white fill, a thin white border and white words, brighter on hover', () => {
+    // When
+    renderCover({
+      withDetails: true,
+      coverActions: (
+        <Button variant="secondary" size="sm">
+          Save to my reports
+        </Button>
+      ),
+    });
+
+    // Then
+    const button = screen.getByRole('button', { name: 'Save to my reports' });
+    const actionsRow = screen.getByRole('heading', { level: 1 }).closest('header')
+      ?.lastElementChild as HTMLElement;
+    expect(actionsRow).toContainElement(button);
+    // jsdom applies no Tailwind styles, so the row's classes are checked:
+    // each sets its style on every button inside the row.
+    for (const lightStyle of [
+      'tw:[&_[data-slot=button]]:bg-white/10',
+      'tw:[&_[data-slot=button]]:border',
+      'tw:[&_[data-slot=button]]:border-white/25',
+      'tw:[&_[data-slot=button]]:text-white',
+      'tw:[&_[data-slot=button]:hover]:bg-white/20',
+    ]) {
+      expect(actionsRow).toHaveClass(lightStyle);
+    }
   });
 
   test("given no actions then the cover keeps their row, at a small button's height, so it is as tall as a cover with them", () => {
