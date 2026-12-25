@@ -134,7 +134,8 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
 
     // Then
     const section = await screen.findByRole('region', { name: 'Model assumptions' });
-    expect(within(section).getByRole('spinbutton', { name: /^New value for / })).toHaveValue(-0.05);
+    // Its -0.05, as a percentage.
+    expect(within(section).getByRole('spinbutton', { name: /^New value for / })).toHaveValue(-5);
     expect(requestsTo(fetchStub, DYNAMIC_PATH).length).toBeGreaterThan(0);
   });
 
