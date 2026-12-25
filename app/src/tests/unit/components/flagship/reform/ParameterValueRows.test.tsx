@@ -286,7 +286,7 @@ describe('ParameterValueRows', () => {
       }
     );
 
-    test('given a list of parameters with a date and one without then, on a phone and in the panel, their columns line up', () => {
+    test('given a list of parameters with a date and one without then, on a phone, their values take the same shares, and Effective gives way to them where it is narrow', () => {
       // When: a report's panel lists its parameters over its model assumptions
       render(
         <>
@@ -314,11 +314,11 @@ describe('ParameterValueRows', () => {
         </>
       );
 
-      // Then: as wide as each other, once a date and "2026 onward" both fit
+      // Then: a date gives way sooner, as it needs more room than an amount
       const [dates, amounts] = screen
         .getAllByRole('rowheader')
         .map((name) => rowOf(name).style.getPropertyValue('--rows-narrow'));
-      expect(amounts).toBe('minmax(0, 1fr) minmax(0, 1.25fr) 86px');
+      expect(amounts).toBe('minmax(0, 1fr) minmax(0, 1.25fr) clamp(56px, 100cqw - 270px, 86px)');
       expect(dates).toBe('minmax(0, 1fr) minmax(136px, 1.25fr) clamp(56px, 100cqw - 304px, 86px)');
     });
 

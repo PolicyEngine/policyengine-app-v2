@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, userEvent, within } from '@test-utils';
+import { act, fireEvent, render, renderHook, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import DraftTable from '@/components/flagship/reform/DraftTable';
 import { FOREVER } from '@/constants';
@@ -13,7 +13,11 @@ import {
   startDraftReform,
   useDraftReform,
 } from '@/libs/draftReform';
-import { clearProvisionFocus, focusProvision } from '@/libs/flagship/draftEditorFocus';
+import {
+  clearProvisionFocus,
+  focusProvision,
+  useProvisionFocus,
+} from '@/libs/flagship/draftEditorFocus';
 import { selectParameterSearchEntries } from '@/libs/parameterSearch';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -295,7 +299,94 @@ describe('DraftTable', () => {
       // Then
       expect(cell('12, 2026')).toHaveValue(900);
       expect(cell('2, 2026')).toHaveValue(250);
+      // Nor does it wait for the next table, such as Build's opened again.
+      const { result } = renderHook(() => useProvisionFocus());
+      expect(result.current).toBeNull();
     });
+  });
+
+  test('given a breakdown by state then each box is named as its row is', async () => {
+    // Given
+    const user = userEvent.setup();
+    const statePath = (code: string) => `gov.aca.family_tier_states.${code}`;
+    const codes = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL'];
+    seedMetadata({
+      countryId: 'us',
+      parameters: Object.fromEntries(
+        codes.map((code) => [
+          statePath(code),
+          {
+            parameter: statePath(code),
+            label: `Family tier rating states (${code})`,
+            type: 'parameter',
+            unit: 'bool',
+            economy: true,
+            household: true,
+            values: { '2025-01-01': false },
+          },
+        ])
+      ),
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', {
+      path: statePath('CA'),
+      breadcrumb: 'ACA → Family tier states → CA',
+      unit: 'bool',
+      baselineValue: false,
+      value: true,
+    });
+    render(<TableHarness />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: /^Open / }));
+
+    // Then
+    expect(screen.getByRole('switch', { name: 'California, 2026' })).toBeChecked();
+
+    // When: its values over a range of dates
+    await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
+
+    // Then
+    expect(screen.getByRole('switch', { name: /^California, Jan 1, 2026/ })).toBeInTheDocument();
+  });
+
+  test('given one value by year then no filter stands over its years, however many', async () => {
+    // Given
+    const user = userEvent.setup();
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        [CTC_PATH]: {
+          parameter: CTC_PATH,
+          label: 'Child tax credit base amount',
+          type: 'parameter',
+          unit: 'currency-USD',
+          economy: true,
+          household: true,
+          values: { '2025-01-01': 2200 },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2040,
+    });
+    render(<TableHarness />);
+    await user.click(screen.getByRole('button', { name: 'Open Base amount' }));
+    await user.click(screen.getByRole('tab', { name: 'By year' }));
+
+    // When
+    for (let more = screen.queryByRole('button', { name: /^Add \d+ years$/ }); more; ) {
+      await user.click(more);
+      more = screen.queryByRole('button', { name: /^Add \d+ years$/ });
+    }
+
+    // Then
+    expect(valueEditor().getAllByRole('spinbutton').length).toBeGreaterThan(12);
+    expect(screen.queryByLabelText('Filter the values')).not.toBeInTheDocument();
   });
 
   test('given any width then current law, the new value and when it applies all show, under their headings', () => {
