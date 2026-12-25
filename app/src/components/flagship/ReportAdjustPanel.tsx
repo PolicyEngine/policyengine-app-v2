@@ -166,7 +166,6 @@ function AdjustPanel({
 }: ReportAdjustPanelProps & { reportDynamics: DraftProvision[] }) {
   const runReport = useRunFlagshipReport();
   const saveDynamics = useSaveDynamics();
-  const { catalog: modelAssumptions } = useV3ModelAssumptions();
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const store = useReformStore();
@@ -275,12 +274,6 @@ function AdjustPanel({
     parameterMetadata?.[provision.path]?.values ??
     (provision.baselineValue !== undefined && provision.baselineValue !== null
       ? { '0001-01-01': provision.baselineValue }
-      : undefined);
-  // A model assumption's own current law, from its category, or what the report recorded.
-  const assumptionLawFor = (dynamic: RunReportProvision) =>
-    modelAssumptions.parameters[dynamic.path]?.values ??
-    (dynamic.baselineValue !== undefined && dynamic.baselineValue !== null
-      ? { '0001-01-01': dynamic.baselineValue }
       : undefined);
   // A recompute with nothing differing from current law has no report to run.
   const changesLaw = adjustedProvisions().some((provision) =>
@@ -408,17 +401,7 @@ function AdjustPanel({
           padding: `${spacing.md} ${spacing.lg}`,
         }}
       >
-        <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-            Reform name
-          </span>
-          {/* Every box, menu and button here is 44px high, as Build's run bar. */}
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className="tw:h-11"
-          />
-        </label>
+        <NameField label="Reform name" value={name} onChange={setName} />
         <PopulationPicker
           value={population ?? ''}
           onChange={(next) => {
@@ -468,10 +451,6 @@ function AdjustPanel({
           loading={loading}
           name={assumptionsName}
           onNameChange={setAssumptionsName}
-          changed={
-            dynamics.filter((dynamic) => provisionAdjusts(dynamic, assumptionLawFor(dynamic)))
-              .length
-          }
           runYear={runYear}
         />
       )}
@@ -551,6 +530,42 @@ function AdjustPanel({
 }
 
 /**
+ * A name the panel edits, under its label: the reform's, or the one its
+ * model assumptions are saved under. Both are this one field, and differ
+ * only in what they say and how long a name they take.
+ */
+function NameField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  maxLength,
+}: {
+  label: string;
+  value: string;
+  onChange: (name: string) => void;
+  /** What the box shows while it is empty. */
+  placeholder?: string;
+  maxLength?: number;
+}) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+      <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+        {label}
+      </span>
+      {/* Every box, menu and button in the panel is 44px high, as in Build's run bar. */}
+      <Input
+        className="tw:h-11"
+        value={value}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
+  );
+}
+
+/**
  * The rows of a fixed subsection, drawn one way for the reform's parameters
  * ("Adjust parameters" in Modify reform) and for the model assumptions
  * ("Adjust assumptions" in Model assumptions): a border inset as far as the
@@ -608,8 +623,7 @@ function AdjustRowsSubsection({
  * The report's model assumptions, under Modify reform's Adjust parameters
  * and drawn by the same rows, edited and removed the same way, in a fixed
  * subsection, Adjust assumptions, under the name they are saved under. Its
- * header collapses it and counts those that differ from their default values.
- * New ones are added in Build.
+ * header collapses it. New ones are added in Build.
  */
 function AssumptionsSection({
   rows,
@@ -617,7 +631,6 @@ function AssumptionsSection({
   loading,
   name,
   onNameChange,
-  changed,
   runYear,
 }: {
   rows: AdjustRowsState;
@@ -625,8 +638,6 @@ function AssumptionsSection({
   loading: boolean;
   name: string;
   onNameChange: (name: string) => void;
-  /** How many differ from their default values. */
-  changed: number;
   /** The year a recompute simulates, as for the reform's changes. */
   runYear?: number;
 }) {
@@ -641,9 +652,6 @@ function AssumptionsSection({
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.sm,
           padding: `${spacing.md} ${spacing.lg} ${open ? spacing.sm : spacing.md}`,
         }}
       >
@@ -674,34 +682,19 @@ function AssumptionsSection({
           )}
           <span id={titleId}>Model assumptions</span>
         </button>
-        {changed > 0 && (
-          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-            {changed} changed
-          </span>
-        )}
       </div>
       {open && (
         <>
-          <label
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: spacing.xs,
-              // As far from the border under it as the reform's fields are.
-              padding: `0 ${spacing.lg} ${spacing.md}`,
-            }}
-          >
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-              Assumptions name
-            </span>
-            <Input
-              className="tw:h-11"
+          {/* As far from the border under it as the reform's fields are. */}
+          <div style={{ padding: `0 ${spacing.lg} ${spacing.md}` }}>
+            <NameField
+              label="Assumptions name"
               value={name}
-              maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
+              onChange={onNameChange}
               placeholder={UNTITLED_ASSUMPTIONS}
-              onChange={(event) => onNameChange(event.target.value)}
+              maxLength={SAVED_DYNAMIC_NAME_MAX_LENGTH}
             />
-          </label>
+          </div>
           <AdjustRowsSubsection
             title="Adjust assumptions"
             rows={rows}
