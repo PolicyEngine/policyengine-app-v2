@@ -110,6 +110,37 @@ describe('AddParameterBar analytics', () => {
     ]);
     expect(JSON.stringify(gtag.mock.calls)).not.toContain('exemption');
   });
+
+  test('given a yes/no parameter found then its value reads as its switch does', async () => {
+    // Given
+    const user = userEvent.setup();
+    const path = 'gov.irs.credits.ctc.adult_ssn_requirement_applies';
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        [path]: {
+          parameter: path,
+          label: 'Adult identification requirement applies',
+          type: 'parameter',
+          unit: 'bool',
+          economy: true,
+          household: true,
+          values: { '2025-01-01': true },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    // When
+    await user.type(search(), 'adult identification');
+
+    // Then
+    const [found] = await screen.findAllByRole('option');
+    expect(found).toHaveTextContent('True');
+  });
 });
 
 describe('AddParameterBar policy tree', () => {

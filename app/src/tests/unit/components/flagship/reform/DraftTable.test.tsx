@@ -278,6 +278,24 @@ describe('DraftTable', () => {
       expect(textsOf(valueEditor().getAllByRole('rowheader'))).toEqual(['12']);
       expect(cell('12, 2027')).toHaveValue(1200);
     });
+
+    test('then a pick the filter hides never takes the cursor from the box in use', async () => {
+      // Given: the filter leaves the picked size no box to land on
+      const user = userEvent.setup();
+      render(<TableHarness />);
+      await user.click(screen.getByRole('button', { name: /^Open / }));
+      await user.type(screen.getByLabelText('Filter the values'), '1');
+      act(() => focusProvision(sizePath(2)));
+
+      // When
+      await user.clear(screen.getByLabelText('Filter the values'));
+      await user.clear(cell('12, 2026'));
+      await user.type(cell('12, 2026'), '900');
+
+      // Then
+      expect(cell('12, 2026')).toHaveValue(900);
+      expect(cell('2, 2026')).toHaveValue(250);
+    });
   });
 
   test('given any width then current law, the new value and when it applies all show, under their headings', () => {
@@ -1159,6 +1177,29 @@ describe('DraftTable', () => {
 
       // Then
       expect(cell('Single, 2026')).toBeInTheDocument();
+    });
+
+    test('then a pick while an indexed breakdown shows a later year lands on its box, in the start year', async () => {
+      // Given: a later year's values are text
+      const user = userEvent.setup();
+      render(<TableHarness />);
+      await user.click(screen.getByRole('button', { name: 'Open Standard deduction amount' }));
+      await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+      await user.click(screen.getByRole('tab', { name: '2027+' }));
+
+      // When
+      act(() => focusProvision(JOINT_PATH));
+
+      // Then
+      expect(cell('Joint, 2026')).toHaveFocus();
+
+      // When: another member's box is typed in, it keeps the cursor
+      await user.clear(cell('Single, 2026'));
+      await user.type(cell('Single, 2026'), '25000');
+
+      // Then
+      expect(cell('Single, 2026')).toHaveValue(25000);
+      expect(cell('Joint, 2026')).toHaveValue(32200);
     });
 
     test('then the pop-up shows the start and base years', async () => {

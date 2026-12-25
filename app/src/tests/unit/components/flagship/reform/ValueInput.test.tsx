@@ -312,6 +312,12 @@ describe('YesNoInput', () => {
     }
   );
 
+  test('given a true/false value as text then it reads as its switch does', () => {
+    render(<ValueDisplay param={param('currency-USD')} value />);
+
+    expect(screen.getByText('True')).toBeInTheDocument();
+  });
+
   test('given a true/false value whose unit is money then it is a switch, not a number box', () => {
     render(
       <ValueInput
