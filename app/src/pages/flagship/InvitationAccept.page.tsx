@@ -7,6 +7,7 @@ import {
 } from '@/api/v2Invitations';
 import { USER_TYPE_LABELS } from '@/components/admin/adminUserFormat';
 import { AppLink } from '@/components/AppLink';
+import PageNotFound from '@/components/PageNotFound';
 import { Button, Spinner, Stack, Text, Title } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -250,7 +251,8 @@ function Acceptance({ token, countryId }: { token: string; countryId: Associatio
  * The accept page (`/{countryId}/invitations/accept`), where an invitation
  * email's link leads. It keeps the link's token (see pendingInvitation),
  * has a signed-out invitee sign in or create an account and come back,
- * and then accepts the invitation with no further step.
+ * and then accepts the invitation with no further step. For a visitor who
+ * is not signed in and opened no invitation, the page is not found.
  */
 export default function InvitationAcceptPage() {
   // The US or the UK, the countries with accounts.
@@ -269,6 +271,9 @@ export default function InvitationAcceptPage() {
     return <Working label="Loading…" />;
   }
   if (token === null) {
+    if (auth.status !== 'signed_in') {
+      return <PageNotFound />;
+    }
     return (
       <PageShell>
         <Heading>No invitation to accept</Heading>
