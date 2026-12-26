@@ -302,6 +302,23 @@ describe('PolicyBrowser', () => {
     }
   });
 
+  test('given a breadcrumb that wraps on a phone then its rows are a quarter of a text line apart at most (visual review)', () => {
+    // Given / When
+    render(<Harness initialPath="gov.irs.credits" />);
+
+    // Then: 4px, under a quarter of the 14px text's line, and no folder is
+    // taller than its text
+    expect(within(location()).getByRole('list')).toHaveStyle({ gap: '4px' });
+    for (const folder of within(location()).getAllByRole('button')) {
+      expect(folder.className).not.toMatch(/min-h-/);
+    }
+    // The X stays 40px to press, and takes no more than its row's height.
+    expect(screen.getByRole('button', { name: CLOSE_LABEL })).toHaveClass(
+      'tw:max-sm:size-10',
+      'tw:max-sm:-m-sm'
+    );
+  });
+
   test('given the top level then it has no close button of its own', () => {
     // Given / When
     render(<Harness />);
