@@ -181,33 +181,33 @@ describe('AddParameterBar policy tree', () => {
     expect((await screen.findAllByRole('option')).length).toBeGreaterThan(0);
   });
 
-  test('given the policy tree open then its close button has its resting background as a class, so its hover background shows (found by E9 · 3)', async () => {
+  test('given the policy tree opened then the button that opened it says it closes it, and does (visual review)', async () => {
     // Given
     const user = userEvent.setup();
     render(<AddParameterBar onPick={vi.fn()} autoFocus />);
 
     // When
-    await user.click(screen.getByRole('button', { name: /browse the policy tree/i }));
+    await user.click(screen.getByRole('button', { name: 'Browse the policy tree' }));
+
+    // Then: the only close button, as the top level has none of its own
+    const close = screen.getByRole('button', { name: 'Close the policy tree' });
+    expect(close).toHaveTextContent('Close the policy tree');
+    expect(close).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.queryByRole('button', { name: 'Browse the policy tree' })
+    ).not.toBeInTheDocument();
+
+    // When
+    await user.click(close);
 
     // Then
-    const close = screen.getByRole('button', { name: 'Close the policy tree' });
-    // An inline background would override the hover class.
-    expect(close).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
-    expect(close.style.background).toBe('');
-  });
-
-  test("given the policy tree open then the tree starts below its close button at every width, so the button sits on the panel and not over the tree's cards (visual review)", async () => {
-    // Given
-    const user = userEvent.setup();
-    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
-
-    // When
-    await user.click(screen.getByRole('button', { name: /browse the policy tree/i }));
-
-    // Then: the panel's top padding is the button's row, wider than a phone too
-    const panel = screen.getByRole('button', { name: 'Close the policy tree' }).parentElement!;
-    expect(panel).toHaveClass('tw:pt-4xl');
-    expect(panel.className).not.toMatch(/max-sm:pt-4xl/);
+    expect(screen.getByRole('button', { name: 'Browse the policy tree' })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+    expect(
+      screen.queryByRole('region', { name: 'Browse the policy tree' })
+    ).not.toBeInTheDocument();
   });
 });
 

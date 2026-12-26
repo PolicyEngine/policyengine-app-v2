@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import V3PolicyBrowser from '@/components/flagship/policyBrowser/V3PolicyBrowser';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -37,9 +37,11 @@ const ADDABLE = new Set([
 /** The browser as the add bar holds it: the open folder is the bar's state. */
 function Browser({
   onAdd,
+  onClose = vi.fn(),
   initialPath = null,
 }: {
   onAdd: (path: string) => void;
+  onClose?: () => void;
   /** A folder opened from search. */
   initialPath?: string | null;
 }) {
@@ -55,6 +57,8 @@ function Browser({
       path={path}
       onNavigate={setPath}
       onAdd={onAdd}
+      onClose={onClose}
+      closeLabel="Close the policy tree"
       valueFor={valueFor}
     />
   );
@@ -154,6 +158,25 @@ describe('V3PolicyBrowser with v3 on the v2 routes', () => {
     expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1);
   });
 
+  test('given an open folder then the X beside its breadcrumb closes the tree', async () => {
+    // Given
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    releaseFirstLevel();
+    render(
+      <QueryClientProvider client={testQueryClient()}>
+        <Browser onAdd={vi.fn()} onClose={onClose} />
+      </QueryClientProvider>
+    );
+    await user.click(await screen.findByRole('button', { name: 'Open IRS' }));
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Close the policy tree' }));
+
+    // Then
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   test('given folders then each counts what a draft can add at or below it, and one with none is hidden', async () => {
     // Given: the API counts direct children (IRS has two, Credits two,
     // one of them EITC, whose only parameter a draft cannot edit).
@@ -232,6 +255,43 @@ describe('V3PolicyBrowser with v3 on the v2 routes', () => {
       await screen.findByRole('button', { name: 'Add Single to your draft' })
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open IRS' })).not.toBeInTheDocument();
+  });
+
+  test('given a folder opened from far down the list then it scrolls to its top, also while its level loads', async () => {
+    // Given: jsdom has no layout, so every element reads as starting above
+    // the window, and scrolling is recorded
+    const user = userEvent.setup();
+    releaseFirstLevel();
+    render(
+      <QueryClientProvider client={testQueryClient()}>
+        <Browser onAdd={vi.fn()} initialPath="gov.irs.deductions" />
+      </QueryClientProvider>
+    );
+    const openStandardDeduction = await screen.findByRole('button', {
+      name: 'Open Standard deduction',
+    });
+    // The test setup gives HTML elements a scrollIntoView that does nothing.
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const boundsSpy = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, -200, 800, 600));
+    onTestFinished(() => {
+      scrollSpy.mockRestore();
+      boundsSpy.mockRestore();
+    });
+
+    // When
+    await user.click(openStandardDeduction);
+
+    // Then: placeholders stand for the folder until its level arrives
+    expect(screen.getByRole('status', { name: 'Loading the policy tree' })).toBeInTheDocument();
+    const browserHeading = screen.getByRole('heading', { level: 2 });
+    expect(scrollSpy.mock.contexts).toEqual([browserHeading]);
+    releaseDeepLevel();
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Standard deduction' })
+    ).toBeInTheDocument();
+    expect(scrollSpy.mock.contexts).toEqual([browserHeading]);
   });
 
   test('given a folder the tree does not hold then the top level shows', async () => {

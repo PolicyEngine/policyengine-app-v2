@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { IconCheck, IconChevronDown, IconUsers } from '@tabler/icons-react';
+import { IconCheck, IconUsers } from '@tabler/icons-react';
 import { STATE_NAMES } from '@/api/billFeed';
 import { scopeFilter } from '@/components/flagship/ScopePicker';
 import {
@@ -16,6 +16,7 @@ import {
   PopoverTrigger,
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import PickerButton from './PickerButton';
 
 /** A region as the model's metadata lists it: "state/ca", "California". */
 export interface PopulationRegion {
@@ -251,34 +252,12 @@ export default function PopulationPicker({
       }}
     >
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Population: ${currentLabel}`}
-          className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500"
-          style={{ gap: spacing.sm, fontFamily: typography.fontFamily.primary }}
-        >
-          <span aria-hidden style={{ display: 'inline-flex', color: colors.text.tertiary }}>
-            <IconUsers size={16} />
-          </span>
-          {/* The label over the choice: the bar fits on one line. */}
-          <span className="tw:flex tw:min-w-0 tw:flex-col tw:leading-tight">
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-              Population
-            </span>
-            <span style={{ fontWeight: typography.fontWeight.medium, color: colors.text.primary }}>
-              {currentLabel}
-            </span>
-          </span>
-          <IconChevronDown
-            size={14}
-            aria-hidden
-            style={{
-              color: colors.text.tertiary,
-              transform: open ? 'rotate(180deg)' : undefined,
-              transition: 'transform 160ms ease',
-            }}
-          />
-        </button>
+        <PickerButton
+          icon={<IconUsers size={16} />}
+          label="Population"
+          choice={currentLabel}
+          open={open}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="start"

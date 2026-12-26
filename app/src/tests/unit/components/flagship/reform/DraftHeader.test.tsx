@@ -149,6 +149,17 @@ describe('DraftHeader', () => {
     expect(bar).toHaveClass('tw:-bottom-lg', 'tw:sm:-bottom-2xl');
   });
 
+  test("given a draft then the bar's buttons sit as far in from its edges as the policy tree's folders from their panel's (visual review)", () => {
+    // Given / When
+    renderHeader();
+
+    // Then: the tree panel's 16px of padding and its 1px border at the sides
+    const bar = screen.getByRole('region', { name: 'Reform actions' });
+    expect(bar).toHaveClass('tw:p-lg');
+    expect(bar.style.paddingTop).toBe('');
+    expect(bar.style.borderInline).toBe('1px solid transparent');
+  });
+
   test('given nothing changed yet then the run waits for a change', () => {
     renderHeader();
 

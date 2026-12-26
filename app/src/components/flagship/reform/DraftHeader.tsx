@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IconCalendarEvent, IconChartBar, IconChevronDown, IconPencil } from '@tabler/icons-react';
+import { IconCalendarEvent, IconChartBar, IconPencil } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { ReformNotFoundError } from '@/api/reformStore';
@@ -61,6 +61,7 @@ import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import AddAssumptionsButton from './AddAssumptionsButton';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
+import PickerButton from './PickerButton';
 import PopulationPicker from './PopulationPicker';
 
 /** The reform the draft edits is not in this session's store. */
@@ -130,34 +131,12 @@ export function YearsPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`${label}: ${span}`}
-          className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500"
-          style={{ gap: spacing.sm, fontFamily: typography.fontFamily.primary }}
-        >
-          <span aria-hidden style={{ display: 'inline-flex', color: colors.text.tertiary }}>
-            <IconCalendarEvent size={16} />
-          </span>
-          {/* The label over the choice: the bar fits on one line. */}
-          <span className="tw:flex tw:min-w-0 tw:flex-col tw:leading-tight">
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-              {label}
-            </span>
-            <span style={{ fontWeight: typography.fontWeight.medium, color: colors.text.primary }}>
-              {span}
-            </span>
-          </span>
-          <IconChevronDown
-            size={14}
-            aria-hidden
-            style={{
-              color: colors.text.tertiary,
-              transform: open ? 'rotate(180deg)' : undefined,
-              transition: 'transform 160ms ease',
-            }}
-          />
-        </button>
+        <PickerButton
+          icon={<IconCalendarEvent size={16} />}
+          label={label}
+          choice={span}
+          open={open}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -578,7 +557,8 @@ export function DraftRunBar({
       aria-label="Reform actions"
       // Stuck to the scroll area's very bottom, over the page's own padding
       // (a sticky bar stops at the padding), so nothing shows under it.
-      className="tw:-bottom-lg tw:pb-lg tw:sm:-bottom-2xl tw:sm:pb-2xl"
+      // Its buttons sit as far in as the policy tree's folders above it.
+      className="tw:-bottom-lg tw:p-lg tw:sm:-bottom-2xl tw:sm:pb-2xl"
       style={{
         position: 'sticky',
         // Over the reform scrolling under it, but under the add bar (10),
@@ -587,10 +567,11 @@ export function DraftRunBar({
         display: 'flex',
         flexDirection: 'column',
         gap: spacing.xs,
-        paddingTop: spacing.md,
         // The page's own grey, so the bar reads as part of the page: only a
         // hairline above it parts the reform scrolling underneath.
         borderTop: `1px solid ${colors.border.light}`,
+        // As wide as the policy tree panel's own border.
+        borderInline: '1px solid transparent',
         background: colors.gray[50],
       }}
     >
