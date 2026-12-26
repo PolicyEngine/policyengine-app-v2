@@ -243,7 +243,8 @@ Posts draw charts as ` ```chart ` fenced blocks holding a JSON spec.
 title, subtitle, watermark and source line. `bar` (in `BlogChart.tsx`), `line`
 (`BlogLineChart.tsx`) and `waterfall` (`BlogWaterfallChart.tsx`) draw with Recharts, Inter,
 the `--chart-*` tokens and ui-kit's shared axis, grid, tooltip and legend styles. `stateMap` (`BlogStateMap.tsx`) draws an 11 by
-8 tile grid shaded from `--background` to `--primary`. Each file's header comment documents
+8 tile grid shaded from `--background` to `--primary`. `heatmap` (`BlogHeatmap.tsx`) draws a shaded table
+of one value per row and column pair. Each file's header comment documents
 its spec.
 
 - Put data and labels in the spec, never styling. Pick series colors by token name:
