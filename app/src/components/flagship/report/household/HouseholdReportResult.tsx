@@ -2,7 +2,7 @@ import { useContext } from 'react';
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
-import { HouseholdResultCard } from '@/components/flagship/report/household/householdResultParts';
+import { HouseholdReportCard } from '@/components/flagship/report/household/householdResultParts';
 import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import type { CountryId } from '@/libs/countries';
@@ -49,5 +49,5 @@ export default function HouseholdReportResult({
   if (look === 'article') {
     return <ReportFigure title="Household impact">{impact}</ReportFigure>;
   }
-  return <HouseholdResultCard title="Household impact">{impact}</HouseholdResultCard>;
+  return <HouseholdReportCard title="Household impact">{impact}</HouseholdReportCard>;
 }

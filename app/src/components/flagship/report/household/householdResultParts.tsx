@@ -21,11 +21,11 @@ export const householdResultCardStyle: CSSProperties = {
 };
 
 /**
- * A household report's card under its heading, such as "Household impact"
- * or "Society-wide report": the page's cards are this one card, so they
- * look the same.
+ * A household report page's card under its heading: "Household impact"
+ * (HouseholdReportResult) and "Society-wide report"
+ * (SocietyWideReportSection) are this one card, so they look the same.
  */
-export function HouseholdResultCard({ title, children }: { title: string; children: ReactNode }) {
+export function HouseholdReportCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div style={{ ...householdResultCardStyle, gap: spacing.xs, minWidth: 0 }}>
       <Title order={3} style={{ margin: 0 }}>

@@ -1,9 +1,11 @@
 import { render, screen, userEvent, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
 import SocietyWideReportSection, {
   type SocietyWideReportSectionProps,
 } from '@/components/flagship/report/household/SocietyWideReportSection';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { spacing } from '@/designTokens';
 import { reportHouseholdLinkItem } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 import {
@@ -46,11 +48,9 @@ vi.mock('@/hooks/useRunFlagshipReport', () => ({
 const RUN_BUTTON = { name: 'Run a society-wide report' };
 const SECTION_HEADING = 'Society-wide report';
 
-/** Neither the section's heading nor its button shows, nor any sentence in their place. */
-async function expectNoSection() {
-  await waitFor(() => expect(screen.queryByText(SECTION_HEADING)).not.toBeInTheDocument());
-  expect(screen.queryByRole('button', RUN_BUTTON)).not.toBeInTheDocument();
-  expect(screen.queryAllByText(/society-wide report/i)).toHaveLength(0);
+/** Nothing at all is drawn: no heading, no button, and no sentence in their place. */
+async function expectNoSection(container: HTMLElement) {
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
 }
 /** The household report's page, where the section is. */
 const HOUSEHOLD_REPORT_PATH = '/us/report/abababab-abab-4bab-8bab-abababababab';
@@ -89,10 +89,10 @@ function renderSection(
       <SocietyWideReportSection key={key} {...props} />
     </NavigationProvider>
   );
-  const { unmount, rerender } = render(section('first'));
+  const { unmount, rerender, container } = render(section('first'));
   /** Mounts the section again in place, as the page does when its tabs appear. */
   const remount = () => rerender(section('second'));
-  return { requests, push, unmount, remount };
+  return { requests, push, unmount, remount, container };
 }
 
 /** A run that answers `link` only once `finish` is called. */
@@ -382,25 +382,25 @@ describe('SocietyWideReportSection', () => {
 
   test('given two sides with different dynamics then the section is not shown', async () => {
     // When
-    renderSection({
+    const { container } = renderSection({
       report: householdReportSides({ reformDynamicId: OTHER_DYNAMIC_ID }),
     });
 
     // Then
-    await expectNoSection();
+    await expectNoSection(container);
   });
 
   test('given a report without a reform then the section is not shown', async () => {
     // When
-    renderSection({ report: householdReportSides({ reform: false }) });
+    const { container } = renderSection({ report: householdReportSides({ reform: false }) });
 
     // Then
-    await expectNoSection();
+    await expectNoSection(container);
   });
 
   test('given a reform side that runs current law against a saved reform then the section is not shown', async () => {
     // When
-    renderSection({
+    const { container } = renderSection({
       report: householdReportSides({
         reformPolicyId: null,
         comparedPolicyId: HOUSEHOLD_REPORT_POLICY_IDS.COMPARED,
@@ -409,15 +409,15 @@ describe('SocietyWideReportSection', () => {
     });
 
     // Then
-    await expectNoSection();
+    await expectNoSection(container);
   });
 
   test('given the reform’s values could not be read then the section is not shown', async () => {
     // When
-    renderSection({ provisions: null, provisionsFailed: true });
+    const { container } = renderSection({ provisions: null, provisionsFailed: true });
 
     // Then
-    await expectNoSection();
+    await expectNoSection(container);
   });
 
   test('given the reform’s values not read yet then the button waits for them', async () => {
@@ -430,10 +430,10 @@ describe('SocietyWideReportSection', () => {
 
   test('given a reform that changes no values then the section is not shown', async () => {
     // When
-    renderSection({ provisions: [] });
+    const { container } = renderSection({ provisions: [] });
 
     // Then
-    await expectNoSection();
+    await expectNoSection(container);
   });
 
   test('given a run is offered then the section is a card headed like the household impact, with no sentence under its heading', async () => {
@@ -441,9 +441,13 @@ describe('SocietyWideReportSection', () => {
     renderSection();
 
     // Then
-    expect(
-      await screen.findByRole('heading', { level: 3, name: SECTION_HEADING })
-    ).toBeInTheDocument();
+    const heading = await screen.findByRole('heading', { level: 3, name: SECTION_HEADING });
+    expect(heading.parentElement).toHaveStyle({
+      border: householdResultCardStyle.border,
+      padding: householdResultCardStyle.padding,
+      borderRadius: householdResultCardStyle.borderRadius,
+      gap: spacing.xs,
+    });
     expect(screen.queryByText(/across a population/)).not.toBeInTheDocument();
     expect(screen.queryByText(/goes on the new report/)).not.toBeInTheDocument();
   });

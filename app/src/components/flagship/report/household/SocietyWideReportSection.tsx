@@ -7,7 +7,7 @@ import { ApiSavedHouseholdStore } from '@/api/savedHouseholdStore';
 import type { ApiStoreContext } from '@/api/v2Associations';
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
-import { HouseholdResultCard } from '@/components/flagship/report/household/householdResultParts';
+import { HouseholdReportCard } from '@/components/flagship/report/household/householdResultParts';
 import { RunLink } from '@/components/flagship/report/RunLink';
 import { Button, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -213,7 +213,7 @@ export default function SocietyWideReportSection({
   }
 
   return (
-    <HouseholdResultCard title="Society-wide report">
+    <HouseholdReportCard title="Society-wide report">
       <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
         {/* On a phone the choice and the run each take a row, as in Build. */}
         <div
@@ -276,6 +276,6 @@ export default function SocietyWideReportSection({
           </div>
         )}
       </div>
-    </HouseholdResultCard>
+    </HouseholdReportCard>
   );
 }
