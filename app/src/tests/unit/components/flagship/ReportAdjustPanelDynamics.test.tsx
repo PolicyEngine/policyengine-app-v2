@@ -610,7 +610,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
   });
 
   test('given a name typed and unnamed saved model assumptions with the same values then Save names those and runs nothing', async () => {
-    // Given: "Save and run" saved the report's values unnamed.
+    // Given: "Create new report" saved the report's values unnamed.
     const unnamed = savedDynamic({
       label: null,
       parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],

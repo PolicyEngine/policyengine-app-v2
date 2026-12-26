@@ -7,7 +7,7 @@ import type { UKLocalAreaBreakdownState } from '@/hooks/useUKLocalAreaBreakdown'
 const UK_LOCAL_AREA_COPY: BreakdownComputeCopy = {
   intro:
     'Constituency and local authority impacts are calculated in a separate run, which takes a few minutes.',
-  computeLabel: 'Compute local-area impacts',
+  computeLabel: 'Calculate local-area impacts',
   computingMessage: 'Computing local-area impacts…',
   progressLabel: 'Computing local-area impacts',
   errorMessage: 'Local-area impacts could not be calculated.',
@@ -23,7 +23,7 @@ function computingDetail(breakdown: UKLocalAreaBreakdownState): string | undefin
 
 /**
  * Where a UK report has no local-area impacts yet: the button that
- * calculates them, the run's progress, or its error with Retry. Shows
+ * calculates them, the run's progress, or its error with "Try again". Shows
  * nothing once the impacts are in, for the maps to take its place.
  */
 export default function UKLocalAreaComputePanel({

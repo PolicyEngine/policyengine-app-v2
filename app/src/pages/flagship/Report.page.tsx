@@ -34,7 +34,7 @@ import { isApiReportId, useFlagshipReport } from '@/hooks/useFlagshipReport';
 import {
   useFlagshipReportStore,
   useReformStore,
-  useReportRecord,
+  useReportRecordQuery,
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
 import { useHydrateCalculationCache } from '@/hooks/useHydrateCalculationCache';
@@ -67,6 +67,7 @@ import {
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { draftReport } from '@/libs/flagship/reportToChange';
 import {
   readReportMeta,
   readReportMetaCopyGrowthSettings,
@@ -139,8 +140,10 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const economyRegions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const currentLawId = useSelector((state: RootState) => state.metadata.currentLawId);
   // This session's own record, when it ran the report: it names the saved
-  // reform the report was run from, and holds the validation pin.
-  const reportRecord = useReportRecord(unresolvable ? undefined : userReportId);
+  // reform the report was run from, holds the validation pin, and is the
+  // report that Modify reform and Build change.
+  const recordQuery = useReportRecordQuery(unresolvable ? undefined : userReportId);
+  const reportRecord = recordQuery.data ?? null;
   // Provenance (its title, source, window and comparison): the run's
   // details, else the saved report's, the same for anyone holding the link.
   // What the reform changes is never stored with either: it is read from
@@ -403,7 +406,9 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
 
   // Without the run's or saved report's details, the report's own label, else its reform policy's.
   const reformLabel = meta?.title || report?.label || reformPolicy?.label || '';
-  const title = reformLabel || 'Impact report';
+  // The saved report's name first, which its owner can change.
+  const savedTitle = (shared?.record ?? reportRecord)?.title;
+  const title = savedTitle || reformLabel || 'Impact report';
 
   // What a reader's copy of a shared report (Save to my reports) is made
   // from: the same API v1 report, with user-policy associations of their
@@ -563,12 +568,16 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
               provisions.length && report
                 ? () =>
                     loadProvisionsIntoDraft(report.countryId, provisions, {
-                      label: isUntitledReform(reformLabel) ? '' : reformLabel,
+                      label: isUntitledReform(savedTitle || reformLabel)
+                        ? ''
+                        : savedTitle || reformLabel,
                       year: Number(report.year) || undefined,
                       // Back in Build on the population it ran on.
                       region: region && region !== report.countryId ? region : undefined,
                       // Saving the edit changes the reform it was run from.
                       reformId: reportRecord?.reformId,
+                      // Its owner's change in Build updates this report.
+                      report: reportRecord && draftReport(reportRecord, title, provisions),
                       baselineReformId: meta?.baseline?.reformId,
                       isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
                     })
@@ -681,6 +690,9 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const reportView = (
     <ReportView
       title={title}
+      ownRecord={reportRecord}
+      // Until that read answers, whose report this is isn't known.
+      ownRecordUnknown={recordQuery.isPending || (recordQuery.isError && !recordQuery.data)}
       coverActions={reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined}
       notice={sharedLink ? <ReportCopySavedNotice link={userReportId} /> : undefined}
       sourceNote={meta?.sourceNote || ''}

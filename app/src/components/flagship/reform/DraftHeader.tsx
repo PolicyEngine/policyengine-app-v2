@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { IconCalendarEvent, IconChartBar, IconChevronDown, IconPencil } from '@tabler/icons-react';
+import { IconCalendarEvent, IconChevronDown, IconPencil } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { ReformNotFoundError } from '@/api/reformStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { isV2ApiError } from '@/api/v2UserClient';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
+import ReportRunButtons from '@/components/flagship/ReportRunButtons';
 import { ErrorState } from '@/components/flagship/states';
 import {
   Button,
@@ -23,6 +24,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useRecomputeReport } from '@/hooks/useRecomputeReport';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
@@ -32,6 +34,7 @@ import {
   draftToReform,
   draftYear,
   getDraftReform,
+  intervalsDifferFromCurrentLaw,
   provisionAdjusts,
   provisionsToRun,
   setDraftBaseline,
@@ -48,8 +51,10 @@ import {
   catalogMissingNamesForRoutes,
   pathsMissingFromModel,
 } from '@/libs/flagship/missingParameters';
-import { findMatchingReform } from '@/libs/flagship/reformMatch';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
+import { findMatchingReform, sameReformParameters } from '@/libs/flagship/reformMatch';
 import { dynamicsFromPolicy } from '@/libs/flagship/reportProvenance';
+import type { DraftReport } from '@/libs/flagship/reportToChange';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
@@ -296,7 +301,7 @@ export default function DraftHeader({ draft }: { draft: DraftReform }) {
  * while the reform is longer than the screen, so the run is never a
  * scroll away, and settles in place under the table once the table ends.
  */
-/** What "Save and run" saves and runs, fixed when the button is pressed. */
+/** What "Create new report" saves and runs, fixed when the button is pressed. */
 interface DraftRunRequest {
   runDraft: DraftReform;
   runBaseline: RunReportBaseline | undefined;
@@ -338,6 +343,9 @@ export function DraftRunBar({
   const queryClient = useQueryClient();
   const phone = useMediaQuery(PHONE_QUERY);
   const runReport = useRunFlagshipReport();
+  // For a draft opened from the person's own report: that report again
+  // with the draft's settings, or another one of them.
+  const reportCalculation = useRecomputeReport();
   const reformStore = useReformStore();
   const saveDynamics = useSaveDynamics();
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
@@ -420,7 +428,7 @@ export function DraftRunBar({
 
   // A reform the run saved becomes the one the draft edits, so trying
   // again after a failed run changes it rather than saving another. The
-  // run is the draft as it stood when "Save and run" was pressed, the one
+  // run is the draft as it stood when "Create new report" was pressed, the one
   // that was saved, whatever is edited while the save is in flight.
   const saveAndRunMutation = useMutation({
     mutationFn: ({ runDraft }: DraftRunRequest) => saveForRun(runDraft),
@@ -487,6 +495,12 @@ export function DraftRunBar({
     provisionAdjusts(dynamic, modelAssumptions.catalog.parameters[dynamic.path]?.values)
   );
   const nothingToSave = !reformToSave && !assumptionsToSave;
+  // Save names what it saves: never a report.
+  const saveLabel = draft.editingReformId
+    ? 'Update reform'
+    : empty && dynamics.length > 0
+      ? 'Save assumptions'
+      : 'Save reform';
 
   /**
    * The draft Save saved records the saved assumptions it just saved,
@@ -561,7 +575,65 @@ export function DraftRunBar({
     },
   });
   const saveError = saveMutation.error ?? saveAndRunMutation.error;
-  const starting = saveAndRunMutation.isPending || runReport.isRunning;
+  const starting =
+    saveAndRunMutation.isPending || runReport.isRunning || reportCalculation.working !== null;
+
+  /** One press of either report button, as analytics counts it. */
+  const countRun = () =>
+    trackReportRunStarted({
+      countryId: draft.countryId,
+      regionKind: regionKindOf(region, draft.countryId),
+      yearsInWindow: windowYears,
+      provisionCount: adjusted.length,
+      baseline: baseline.forRun ? 'saved_reform' : 'current_law',
+    });
+
+  /**
+   * Calculates the draft for the report it was opened from: that report
+   * again, under its link, or a new one, which leaves that report and the
+   * reform it was run from as they are.
+   */
+  const calculateFromReport = (action: 'update' | 'create', report: DraftReport) => {
+    saveMutation.reset();
+    countRun();
+    const runDraft = structuredClone(draft);
+    const { parameters: draftParameters } = draftToReform(runDraft, currentLawValues);
+    // Both as a saved reform keeps them: what differs from current law,
+    // without the dynamic parameters an older report's policy can hold.
+    const reportParameters = report.parameters.filter(
+      ({ name, values }) =>
+        !isDynamicParameter(modelAssumptions.catalog, name) &&
+        intervalsDifferFromCurrentLaw(values, currentLawValues(name))
+    );
+    const typedName = runDraft.label.trim();
+    const request = {
+      provisions: provisionsToRun(runDraft.provisions, year, parameters, runDraft.countryId),
+      parameters: draftParameters,
+      year,
+      region,
+      windowYears,
+      baseline: baseline.forRun,
+      baselineReformId: baseline.forRun?.reformId ?? null,
+      dynamics: runDraft.dynamics ?? [],
+      savedDynamic: runDraft.savedDynamic,
+      name: typedName && typedName !== report.name ? typedName : null,
+      valuesChanged: !sameReformParameters(reportParameters, draftParameters),
+      fromDraft: true,
+      // Trying again after a failure changes what this press saved.
+      onDynamicsSaved: ({ saved, savedDynamic }: DynamicSave) => {
+        if (saved && savedDynamic.id) {
+          setDraftSavedDynamic({ id: savedDynamic.id, label: savedDynamic.label ?? '' });
+        }
+      },
+    };
+    void (action === 'update'
+      ? reportCalculation.recompute({ ...request, report })
+      : reportCalculation.createReport({
+          ...request,
+          title: report.name,
+          sourceNote: SOURCE_NOTES[runDraft.source] ?? 'Draft reform',
+        }));
+  };
   // A draft kept across a model update can change a parameter the model
   // has since dropped. Saving and running would both send it, and the API
   // refuses a policy that sets it, so it stops both.
@@ -637,12 +709,13 @@ export function DraftRunBar({
           </Button>
           <Button
             variant="outline"
-            onClick={() =>
+            onClick={() => {
+              reportCalculation.clearError();
               saveMutation.mutate({
                 startedWith: draft.savedDynamic,
                 startedAt: draft.startedAt,
-              })
-            }
+              });
+            }}
             disabled={
               nothingToSave ||
               dynamicsLoading ||
@@ -652,18 +725,20 @@ export function DraftRunBar({
               draftMissingParameters.length > 0
             }
           >
-            {draft.editingReformId ? 'Save changes' : 'Save'}
+            {saveLabel}
           </Button>
-          <Button
-            className="tw:max-sm:col-span-2"
-            onClick={() => {
-              trackReportRunStarted({
-                countryId: draft.countryId,
-                regionKind: regionKindOf(region, draft.countryId),
-                yearsInWindow: windowYears,
-                provisionCount: adjusted.length,
-                baseline: baseline.forRun ? 'saved_reform' : 'current_law',
-              });
+          <ReportRunButtons
+            layout="bar"
+            countryId={draft.countryId}
+            reportId={draft.report?.id ?? null}
+            working={reportCalculation.working ?? (starting ? 'create' : null)}
+            onUpdate={() => draft.report && calculateFromReport('update', draft.report)}
+            onCreate={() => {
+              if (draft.report) {
+                calculateFromReport('create', draft.report);
+                return;
+              }
+              countRun();
               saveAndRunMutation.mutate({
                 runDraft: structuredClone(draft),
                 runBaseline: baseline.forRun,
@@ -684,16 +759,10 @@ export function DraftRunBar({
             }
             title={
               !empty && adjusted.length === 0
-                ? 'Adjust at least one value from current law to run the report'
+                ? 'Adjust at least one value from current law to create a report'
                 : undefined
             }
-          >
-            <IconChartBar size={16} />
-            {starting
-              ? 'Starting report…'
-              : // With a budget window, the run covers its years.
-                `Save and run ${yearsLabel(year, windowYears)} report`}
-          </Button>
+          />
         </div>
       </div>
 
@@ -707,7 +776,7 @@ export function DraftRunBar({
             color: colors.text.tertiary,
           }}
         >
-          No values differ from current law yet. Adjust at least one value to run the report.
+          No values differ from current law yet. Adjust at least one value to create a report.
         </p>
       )}
       {adjusted.length > 0 && baseline.matchesDraft && baseline.reform && (
@@ -746,7 +815,7 @@ export function DraftRunBar({
         />
       )}
 
-      {(runReport.error || saveError) && (
+      {(runReport.error || reportCalculation.error || saveError) && (
         <p
           role="alert"
           style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
@@ -755,7 +824,7 @@ export function DraftRunBar({
             ? 'Could not save the model assumptions. Try again.'
             : saveError
               ? 'Could not save the reform. Try again.'
-              : runReport.error}
+              : (reportCalculation.error ?? runReport.error)}
         </p>
       )}
     </section>

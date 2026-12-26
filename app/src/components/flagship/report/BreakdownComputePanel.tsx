@@ -89,7 +89,7 @@ function RetryButton({ onRetry }: { onRetry?: () => void }) {
       onClick={onRetry}
       className="tw:max-sm:w-full"
     >
-      Retry
+      Try again
     </Button>
   );
 }
@@ -97,7 +97,7 @@ function RetryButton({ onRetry }: { onRetry?: () => void }) {
 /**
  * Where a report has no area impacts yet, for a run that calculates them
  * separately: the button that sends the run, its progress, what is in and
- * what failed when only part of it is, or its error, with Retry. Shows
+ * what failed when only part of it is, or its error, with "Try again". Shows
  * nothing once the impacts are in, for the maps to take its place.
  */
 export default function BreakdownComputePanel({

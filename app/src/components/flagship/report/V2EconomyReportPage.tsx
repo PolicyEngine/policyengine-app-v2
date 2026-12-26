@@ -17,6 +17,7 @@ import LeadError from '@/components/flagship/report/LeadError';
 import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
 import RecalculateButton from '@/components/flagship/report/RecalculateButton';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
+import ReportChangedNotice from '@/components/flagship/report/ReportChangedNotice';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
@@ -44,7 +45,6 @@ import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHi
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useV2HeldHouseholdRuns } from '@/hooks/useV2HeldHouseholdRuns';
 import { useV2OwnerChoosesRun } from '@/hooks/useV2OwnerChoosesRun';
-import type { LinkedHouseholdReport } from '@/hooks/useV2PageRerun';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportProvisions } from '@/hooks/useV2ReportProvisions';
@@ -61,7 +61,6 @@ import {
   reportYearLabel,
   reportYearSpanLabel,
 } from '@/libs/flagship/draftLabels';
-import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
   baselineLoadErrorDescription,
@@ -77,12 +76,14 @@ import {
   type HouseholdRunMoves,
 } from '@/libs/flagship/reportHouseholdRunMoves';
 import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
+import { draftReport } from '@/libs/flagship/reportToChange';
 import {
   readReportMeta,
   readReportMetaCopyGrowthSettings,
   reportMetaFromRecord,
   type RunReportBaseline,
 } from '@/libs/flagship/runReport';
+import { linkedHouseholdReports, type LinkedHouseholdReport } from '@/libs/flagship/v2ReportRerun';
 import type { RootState } from '@/store';
 import {
   getEconomyReproducibilityCode,
@@ -108,6 +109,11 @@ interface V2EconomyReportPageProps {
   runId: string | null;
   /** The saved report the link names, as anyone holding it reads it; none for a report's own link. */
   shared?: SharedReport | null;
+  /**
+   * The address names a run (`?run=`) of the report before its owner
+   * changed it, so the page is opened at the current one and says so.
+   */
+  linkRunReplaced?: boolean;
 }
 
 /**
@@ -133,6 +139,7 @@ export default function V2EconomyReportPage({
   reportId,
   runId,
   shared,
+  linkRunReplaced = false,
 }: V2EconomyReportPageProps) {
   const countryId = useCurrentCountry();
   // The runs a re-run in this page has switched it to (useV2ReportPageRerun),
@@ -380,24 +387,7 @@ export default function V2EconomyReportPage({
             rememberRerunHouseholds(
               entries.map((entry) => ({ reportId: entry.reportId, runId: entry.runId }))
             );
-            // Each new run calculates what the Household tab reads, in the
-            // household's year; with the model's variables not loaded yet,
-            // it calculates every variable. Households sharing a household
-            // report run it once.
-            const metadata = appStore.getState().metadata;
-            const variablesByReport = new Map<string, readonly string[]>();
-            for (const entry of entries) {
-              if (!variablesByReport.has(entry.reportId)) {
-                variablesByReport.set(
-                  entry.reportId,
-                  householdTabVariables(countryId, String(entry.year), metadata)
-                );
-              }
-            }
-            return [...variablesByReport].map(([linkedReportId, variables]) => ({
-              reportId: linkedReportId,
-              variables,
-            }));
+            return linkedHouseholdReports(countryId, entries, appStore.getState().metadata);
           }
         : undefined,
     [householdStore, appStore, countryId, rememberRerunHouseholds]
@@ -439,6 +429,8 @@ export default function V2EconomyReportPage({
       refetchRecord,
     ]
   );
+  // What Build calls the reform: the owner's own name for the report.
+  const draftLabel = ownRecord?.title || meta?.title;
   const dynamicsLoadError = (description: string) =>
     reportDynamic.status === 'error' ? (
       <ErrorState
@@ -498,7 +490,9 @@ export default function V2EconomyReportPage({
   // The owner's saved report in their account, opened at its current run:
   // its link names no other run (`?run=`). A report saved only in this
   // browser has no current run to bring up to date.
-  const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+  const linkRunId = linkRunReplaced
+    ? null
+    : new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
   const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
   // The owner's saved report in their account whose current run changes
   // only when they choose (API v2 task D8 · 6): it never runs again by
@@ -802,10 +796,12 @@ export default function V2EconomyReportPage({
               (reportDynamic.status === 'ready' || reportDynamic.status === 'none')
                 ? () =>
                     loadProvisionsIntoDraft(countryId, provisions, {
-                      label: !meta || isUntitledReform(meta.title) ? '' : meta.title,
+                      label: draftLabel && !isUntitledReform(draftLabel) ? draftLabel : '',
                       year: Number(year) || undefined,
                       region: region && region !== nationalRegion ? region : undefined,
                       reformId: reportRecord?.reformId,
+                      // Its owner's change in Build updates this report.
+                      report: ownRecord && draftReport(ownRecord, title, provisions),
                       baselineReformId: meta?.baseline?.reformId,
                       dynamics: reportDynamic.dynamics,
                       isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
@@ -1101,7 +1097,12 @@ export default function V2EconomyReportPage({
                 }
                 notice={
                   <ReportRunNotices
-                    leadingNotice={<ReportCopySavedNotice link={link} />}
+                    leadingNotice={
+                      <>
+                        <ReportCopySavedNotice link={link} />
+                        {linkRunReplaced && <ReportChangedNotice />}
+                      </>
+                    }
                     countryId={countryId}
                     // While the page asks about a re-run's new run, it also
                     // links back to the current results, and the question's

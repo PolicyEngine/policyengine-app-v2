@@ -187,7 +187,7 @@ function FullResultsStatus({
           minutes.
         </Caption>
         <Button size="sm" onClick={onStart}>
-          Load full results
+          Calculate full results
         </Button>
       </Stack>
     );

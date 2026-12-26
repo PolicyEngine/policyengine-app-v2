@@ -35,7 +35,7 @@ export default function RecalculateButton({
   return (
     <Button variant="secondary" size="sm" onClick={() => onRerun({ force: true })}>
       <IconRefresh aria-hidden />
-      Recalculate on the same version
+      Re-run on the same version
     </Button>
   );
 }

@@ -28,6 +28,7 @@ import {
 import { HOUSEHOLD_RUN_EXPECTED_MS } from '@/components/flagship/report/household/householdRunParts';
 import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
 import RecalculateButton from '@/components/flagship/report/RecalculateButton';
+import ReportChangedNotice from '@/components/flagship/report/ReportChangedNotice';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
@@ -77,6 +78,11 @@ export interface SavedHouseholdReportPageProps {
   link: string;
   /** The run the link's `?run=` names; null when it names none. */
   runId: string | null;
+  /**
+   * The address names a run (`?run=`) of the report before its owner
+   * changed it: `runId` is null, and the page says so.
+   */
+  linkRunReplaced?: boolean;
 }
 
 /** One section of the report, named for assistive technology. */
@@ -194,7 +200,12 @@ export default function SavedHouseholdReportPage(props: SavedHouseholdReportPage
 }
 
 /** The saved household report, inside SavedHouseholdReportPage's context. */
-function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdReportPageProps) {
+function SavedHouseholdReportContent({
+  countryId,
+  link,
+  runId,
+  linkRunReplaced = false,
+}: SavedHouseholdReportPageProps) {
   const metadata = useSelector((state: RootState) => state.metadata);
   const queryClient = useQueryClient();
   const nav = useAppNavigate();
@@ -383,7 +394,9 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     variablesReady &&
     missingParameters.length === 0 &&
     !reportPolicies.firstAnswerPending;
-  const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+  const linkRunId = linkRunReplaced
+    ? null
+    : new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
   // The owner's saved report in their account, opened at its current run:
   // its link names no other run (`?run=`). A report saved only in this
   // browser has no current run to bring up to date.
@@ -634,6 +647,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
         {heading}
         {showNotices && (
           <ReportRunNotices
+            leadingNotice={linkRunReplaced && <ReportChangedNotice />}
             countryId={countryId}
             currentRunHref={
               ownerRunChoice.notices.linksBack

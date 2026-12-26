@@ -11,6 +11,10 @@ import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
+  catalogVariablesEnvelope,
+  VARIABLES_PATH,
+} from '@/tests/fixtures/api/publicApi/catalogVariablesMocks';
+import {
   modelCatalogEnvelope,
   US_MODEL_CATALOG_TEN_YEARS,
 } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
@@ -40,6 +44,7 @@ import {
   CHANGED_ROW_PATH,
   CHANGED_RUN_ID,
   CHANGED_VALUE,
+  EARLIER_RUN_FAILURE,
   SAVED_REPORTS_PATH,
   type SentWrites,
 } from '@/tests/fixtures/pages/flagship/reportChangeMocks';
@@ -371,28 +376,25 @@ describe('FlagshipReportPage on the v2 routes, a change of the report', () => {
   });
 
   test('given the report has a linked household then its list is read again', async () => {
-    // Given
-    const fetchStub = stubPublicApiFetch(
-      changeableReportRoutes({ households: [reportHouseholdLinkItem(CHANGED_ROW_ID)] })
-    );
+    // Given: the Household tab is open, which waits for the model's variables
+    const fetchStub = stubPublicApiFetch({
+      ...changeableReportRoutes({ households: [reportHouseholdLinkItem(CHANGED_ROW_ID)] }),
+      [VARIABLES_PATH]: () => jsonResponse(catalogVariablesEnvelope()),
+    });
     const user = userEvent.setup();
     const listReads = () => requestsTo(fetchStub, reportHouseholdsPath(CHANGED_ROW_ID)).length;
-    renderPage(CHANGED_ROW_ID);
+    renderPage(CHANGED_ROW_ID, { search: '?tab=household' });
+    await waitFor(() => expect(listReads()).toBeGreaterThan(0), PAGE_TIMEOUT);
     await openPanel(user);
-    await user.click(screen.getByRole('tab', { name: 'Household' }));
-    await waitFor(() => expect(listReads()).toBeGreaterThan(0));
     await typeCreditValue(user);
+    const readsBeforeTheChange = listReads();
 
     // When
     await user.click(screen.getByRole('button', { name: UPDATE_REPORT }));
-    await waitFor(() =>
-      expect(requestsTo(fetchStub, reportPath(CHANGED_BASE_REPORT_ID)).length).toBeGreaterThan(0)
-    );
-    const readsBeforeTheTab = listReads();
-    await user.click(await screen.findByRole('tab', { name: 'Household' }));
 
     // Then: none of the earlier report's households shows from the cache
-    await waitFor(() => expect(listReads()).toBeGreaterThan(readsBeforeTheTab));
+    await waitFor(() => expect(listReads()).toBeGreaterThan(readsBeforeTheChange), PAGE_TIMEOUT);
+    expect(requestsTo(fetchStub, reportPath(CHANGED_BASE_REPORT_ID)).length).toBeGreaterThan(0);
   });
 
   test("given a reader who doesn't own the report then the panel offers only a new report", async () => {
@@ -432,5 +434,40 @@ describe('FlagshipReportPage on the v2 routes, a change of the report', () => {
         reformId: CHANGED_REFORM_ID,
       },
     });
+  });
+
+  test('given the report whose run failed then its Edit in Build keeps which report and reform it came from', async () => {
+    // Given
+    stubPublicApiFetch(changeableReportRoutes({ failed: true }));
+    const user = userEvent.setup();
+    renderPage(CHANGED_ROW_ID);
+    await screen.findByText(new RegExp(EARLIER_RUN_FAILURE), undefined, PAGE_TIMEOUT);
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Edit in Build' }));
+
+    // Then
+    await waitFor(() =>
+      expect(getDraftReform()).toMatchObject({
+        editingReformId: CHANGED_REFORM_ID,
+        report: { id: CHANGED_ROW_ID, link: CHANGED_ROW_ID, name: CHANGED_REPORT_NAME },
+      })
+    );
+  });
+
+  test("given a reader who doesn't own the failed report then its draft names no report to change", async () => {
+    // Given
+    stubPublicApiFetch(changeableReportRoutes({ failed: true, owner: false }));
+    const user = userEvent.setup();
+    renderPage(CHANGED_ROW_ID);
+    await screen.findByText(new RegExp(EARLIER_RUN_FAILURE), undefined, PAGE_TIMEOUT);
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Edit in Build' }));
+
+    // Then
+    await waitFor(() => expect(getDraftReform()?.provisions.length).toBeGreaterThan(0));
+    expect(getDraftReform()?.report).toBeUndefined();
+    expect(getDraftReform()?.editingReformId).toBeUndefined();
   });
 });

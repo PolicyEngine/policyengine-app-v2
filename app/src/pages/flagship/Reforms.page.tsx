@@ -11,7 +11,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
-import { readsV2Report, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { readsV2Report, reportPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
 import DeleteReformDialog from '@/components/flagship/DeleteReformDialog';
@@ -42,6 +42,7 @@ import { useFlagshipReportStore, useReformStore, useV3SavedWork } from '@/hooks/
 import { useSavedReformTransfer } from '@/hooks/useMissingParameterTransfers';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { useTrackedBills } from '@/hooks/useTrackedBills';
+import { useV2LibraryRerun } from '@/hooks/useV2LibraryRerun';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import { cn } from '@/lib/utils';
@@ -323,6 +324,9 @@ export default function ReformsPage() {
   const [rerunMissingParameters, setRerunMissingParameters] = useState<string[]>([]);
   // A Re-run is checking the report's policies: another click waits for it.
   const [rerunChecking, setRerunChecking] = useState(false);
+  // API v2 is being asked to run a saved report again.
+  const [rerunStarting, setRerunStarting] = useState(false);
+  const rerunV2SavedReport = useV2LibraryRerun();
   const {
     bills,
     isConfigured: billsConfigured,
@@ -677,7 +681,7 @@ export default function ReformsPage() {
                 }
               >
                 <IconChartBar size={16} />
-                {runReport.isRunning ? 'Starting report…' : 'Run impact report'}
+                {runReport.isRunning ? 'Creating report…' : 'Create new report'}
               </Button>
             )}
             <Button
@@ -850,7 +854,7 @@ export default function ReformsPage() {
                   }
                   disabledReason={
                     changesNothing
-                      ? 'Adjust at least one value from current law to run the report'
+                      ? 'Adjust at least one value from current law to create a report'
                       : undefined
                   }
                 />
@@ -863,8 +867,8 @@ export default function ReformsPage() {
                     color: colors.text.tertiary,
                   }}
                 >
-                  Nothing in this reform differs from current law. Adjust at least one value to run
-                  the report.
+                  Nothing in this reform differs from current law. Adjust at least one value to
+                  create a report.
                 </Text>
               )}
               {rerunMissingParameters.length > 0 && (
@@ -932,7 +936,7 @@ export default function ReformsPage() {
             reports: reportsFor(selectedReform.id),
             // Until the dynamics category loads, a report policy's dynamic
             // parameters would read as parameters the model lacks.
-            rerunning: runReport.isRunning || rerunChecking || dynamicsLoading,
+            rerunning: runReport.isRunning || rerunChecking || rerunStarting || dynamicsLoading,
             reformName: (reformId) => {
               const reform = savedReform(reformId);
               return reform ? reform.label || 'Untitled reform' : undefined;
@@ -1023,9 +1027,23 @@ export default function ReformsPage() {
                 }
                 return;
               }
-              // The same report on today's model: its reform as it ran, its
-              // year, population, budget window and comparison, linked to the
-              // same saved reform.
+              // The same report again: its page follows the new run.
+              if (readsV2Report(report)) {
+                setRerunStarting(true);
+                try {
+                  await rerunV2SavedReport(report);
+                  nav.push(reportPath(countryId, report));
+                } catch {
+                  setRerunError('Could not re-run the report. Try again.');
+                } finally {
+                  setRerunStarting(false);
+                }
+                return;
+              }
+              // A saved report that names only a v1 report, on today's model:
+              // its reform as it ran, its year, population, budget window and
+              // comparison. The new run takes its place in the saved report,
+              // which keeps its link.
               const settings = await rerunSettings(countryId, report, {
                 savedReform,
                 currentLawPolicyId,
@@ -1037,7 +1055,7 @@ export default function ReformsPage() {
               const { year, ...runSettings } = settings;
               // Described in the year it runs, against the names and current
               // law loaded above, each indexed change with the growth settings
-              // the saved report keeps, so the new report keeps them.
+              // the saved report keeps, so the report still keeps them.
               const provisions = withReportGrowthSettings(
                 provisionsFromPolicy(
                   { parameters: policyParameters },
@@ -1059,7 +1077,11 @@ export default function ReformsPage() {
                 provisions,
                 report.reformId ?? selectedReform.id,
                 year,
-                { ...runSettings, ...(dynamics.length > 0 && { dynamics }) }
+                {
+                  ...runSettings,
+                  ...(dynamics.length > 0 && { dynamics }),
+                  savedReportId: report.id,
+                }
               );
             },
           }}

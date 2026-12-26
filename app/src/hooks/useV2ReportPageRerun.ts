@@ -12,11 +12,7 @@ import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import type { V2PackageVersions } from '@/api/v2ReportRuns';
 import { fetchV2WindowYear } from '@/api/v2Reports';
 import type { ReportRerun } from '@/contexts/ReportRerunContext';
-import {
-  useV2PageRerun,
-  type LinkedHouseholdReport,
-  type ReportRerunState,
-} from '@/hooks/useV2PageRerun';
+import { useV2PageRerun, type ReportRerunState } from '@/hooks/useV2PageRerun';
 import { useIsAdminUser, useV2ReportRuns } from '@/hooks/useV2ReportRuns';
 import { v2ReportQueryKeys, type V2PageReport } from '@/hooks/useV2Reports';
 import {
@@ -25,6 +21,7 @@ import {
   type SessionPageRerun,
 } from '@/libs/flagship/reportPageSession';
 import { rerunOffer, type RerunOffer } from '@/libs/flagship/reportRunVersions';
+import type { LinkedHouseholdReport } from '@/libs/flagship/v2ReportRerun';
 
 export interface UseV2ReportPageRerunInput {
   countryId: string;

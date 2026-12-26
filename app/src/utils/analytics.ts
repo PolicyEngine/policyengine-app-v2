@@ -21,10 +21,10 @@
  * | household_picker_opened       | The household variable picker opens       | country_id, entity (person, group) |
  * | household_variable_added      | An input is added from the picker         | country_id, source (featured, related, topic, search), entity (person, group); never which input |
  * | report_tab_viewed             | A report section tab is opened            | country_id, tab, region_kind |
- * | report_adjusted               | "Save and recompute" in Modify reform     | country_id, region_kind, values_changed, years_changed, region_changed, provisions_removed, renamed |
+ * | report_adjusted               | "Update existing report" or "Create new report" in Modify reform | country_id, region_kind, values_changed, years_changed, region_changed, provisions_removed, renamed |
  * | local_area_map_toggled        | A UK report's local area map is switched  | country_id, area (constituencies, local_authorities) |
  * | parameter_search_selected     | A Build search result is picked           | country_id, rank (1-based), is_breakdown, in_folder, query_length |
- * | report_run_started            | "Save and run" in Build                   | country_id, region_kind, years_in_window, provision_count, baseline (current_law, saved_reform) |
+ * | report_run_started            | "Update existing report" or "Create new report" in Build | country_id, region_kind, years_in_window, provision_count, baseline (current_law, saved_reform) |
  *
  * region_kind is one of national, state, district, place, country,
  * constituency, local_authority or other: never the region itself.

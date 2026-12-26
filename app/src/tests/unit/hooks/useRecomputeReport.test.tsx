@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { ReportNotFoundError } from '@/api/flagshipReportStore';
 import { V2ApiError } from '@/api/v2UserClient';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -67,12 +68,12 @@ const VALUE_CHANGE: RecomputeRequest = {
   valuesChanged: true,
 };
 
-/** The same report's changes over ten years: no value changes. */
+/** The same report's changes over two years: no value changes. */
 const YEARS_CHANGE: RecomputeRequest = {
   ...VALUE_CHANGE,
   provisions: [FLAT_CTC_PROVISION],
   parameters: REPORT_REFORM.parameters,
-  windowYears: 10,
+  windowYears: 2,
   valuesChanged: false,
 };
 
@@ -214,7 +215,7 @@ describe('useRecomputeReport', () => {
       );
 
       // Then: the report keeps its name and its reform
-      expect(runArguments(0)).toMatchObject({ windowYears: 10, savedReportChanges: {} });
+      expect(runArguments(0)).toMatchObject({ windowYears: 2, savedReportChanges: {} });
       expect(runArguments(1)).toMatchObject({ region: 'state/ca', savedReportChanges: {} });
       expect(mockReformStore.update).not.toHaveBeenCalled();
       expect(mockReformStore.create).not.toHaveBeenCalled();
@@ -342,6 +343,20 @@ describe('useRecomputeReport', () => {
 
       // Then
       expect(result.current.error).toBe(message);
+    });
+
+    test('given a report deleted from this browser meanwhile then the message says it no longer exists', async () => {
+      // Given
+      mockRunFlagshipReport.mockRejectedValue(new SavedReportMoveError(new ReportNotFoundError()));
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+      // Then
+      expect(result.current.error).toBe(
+        'This report no longer exists. Create a new report instead.'
+      );
     });
 
     test('given a policy API v2 cannot find then the message does not say the report is gone', async () => {

@@ -47,7 +47,7 @@ export interface DynamicSaveRequest {
 
 /**
  * Saves dynamic-parameter values as a saved dynamic. A run saves them
- * before it runs, as "Save and run" saves its reform, so the report names
+ * before it runs, as Build saves the run's reform, so the report names
  * a dynamic the user can find again; Build's Save saves them too:
  *
  * - With the saved dynamic the values came from (`savedDynamic.id`), that

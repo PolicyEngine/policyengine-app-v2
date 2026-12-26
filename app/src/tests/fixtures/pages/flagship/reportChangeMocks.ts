@@ -58,20 +58,29 @@ export const SAVED_REPORTS_PATH = '/v2/user-reports';
 export const CHANGED_ROW_PATH = `${SAVED_REPORTS_PATH}/${CHANGED_ROW_ID}`;
 export const CHANGED_REFORM_PATH = `/v2/user-policies/${CHANGED_REFORM_ID}`;
 
-/** The report before the change: its two sides ran with a dynamic when `withDynamic`. */
-const earlierReport = (withDynamic: boolean) =>
-  v2EconomyReport(
-    withDynamic
-      ? {
-          baseline_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
-          reform_simulation: v2Simulation({
-            id: V2_REFORM_SIMULATION_ID,
-            policy_id: V2_REFORM_POLICY_ID,
-            dynamic_id: V2_DYNAMIC_ID,
-          }),
-        }
-      : {}
-  );
+/** Why the earlier report's run failed, with `failed`. */
+export const EARLIER_RUN_FAILURE = 'The simulation ran out of memory';
+
+/**
+ * The report before the change: its two sides ran with a dynamic when
+ * `withDynamic`, and its run failed when `failed`.
+ */
+const earlierReport = ({ withDynamic, failed }: { withDynamic: boolean; failed: boolean }) =>
+  v2EconomyReport({
+    ...(withDynamic && {
+      baseline_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
+      reform_simulation: v2Simulation({
+        id: V2_REFORM_SIMULATION_ID,
+        policy_id: V2_REFORM_POLICY_ID,
+        dynamic_id: V2_DYNAMIC_ID,
+      }),
+    }),
+    ...(failed && {
+      status: 'failed' as const,
+      result: null,
+      run: v2EconomyRun({ status: 'failed', error_message: EARLIER_RUN_FAILURE }),
+    }),
+  });
 
 interface SubmittedReport {
   kind: 'economy' | 'budget_window';
@@ -130,6 +139,7 @@ export function changeableReportRoutes({
   alreadyChanged = false,
   owner = true,
   withDynamic = false,
+  failed = false,
   calculating = false,
   failSubmission = false,
   households = [],
@@ -138,6 +148,7 @@ export function changeableReportRoutes({
   alreadyChanged?: boolean;
   owner?: boolean;
   withDynamic?: boolean;
+  failed?: boolean;
   calculating?: boolean;
   failSubmission?: boolean;
   households?: UserReportHouseholdItem[];
@@ -183,7 +194,7 @@ export function changeableReportRoutes({
           policy_id: V2_REFORM_POLICY_ID,
           legacy_policy_id: null,
           name: CHANGED_REPORT_NAME,
-          provenance: { source: 'manual' },
+          provenance: { source: 'manual', ref: null, confidence: null },
         }),
       ]),
     [CHANGED_REFORM_PATH]: async (_url, request) => {
@@ -194,7 +205,7 @@ export function changeableReportRoutes({
           id: CHANGED_REFORM_ID,
           legacy_policy_id: null,
           name: CHANGED_REPORT_NAME,
-          provenance: { source: 'manual' },
+          provenance: { source: 'manual', ref: null, confidence: null },
           ...body,
         })
       );
@@ -207,7 +218,7 @@ export function changeableReportRoutes({
       return jsonResponse(v2ItemEnvelope(changedReport(lastSubmitted(), true)), 202);
     },
     [reportPath(V2_ECONOMY_REPORT_ID)]: readAtRun(V2_REPORT_RUN_ID, () =>
-      earlierReport(withDynamic)
+      earlierReport({ withDynamic, failed })
     ),
     [reportPath(CHANGED_BASE_REPORT_ID)]: readAtRun(CHANGED_RUN_ID, () =>
       changedReport(lastSubmitted(), calculating)

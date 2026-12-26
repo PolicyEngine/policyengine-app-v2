@@ -1,6 +1,6 @@
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { FOREVER } from '@/constants';
-import type { ReportToChange } from '@/hooks/useRecomputeReport';
+import type { ReportToChange } from '@/libs/flagship/reportToChange';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import {
   CTC_BASE_PATH,

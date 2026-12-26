@@ -3,9 +3,10 @@ import { act, renderHook, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
 import { CountryProvider } from '@/contexts/CountryContext';
-import { useV2PageRerun, type LinkedHouseholdReport } from '@/hooks/useV2PageRerun';
+import { useV2PageRerun } from '@/hooks/useV2PageRerun';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import { getBrowserUserId } from '@/libs/auth/browserUser';
+import type { LinkedHouseholdReport } from '@/libs/flagship/v2ReportRerun';
 import {
   jsonResponse,
   requestsTo,

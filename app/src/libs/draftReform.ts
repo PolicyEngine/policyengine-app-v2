@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { nameListOrigin } from '@/libs/flagship/nameList';
+import type { DraftReport } from '@/libs/flagship/reportToChange';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -115,6 +116,12 @@ export interface DraftReform {
   dynamics?: DraftProvision[];
   /** The saved dynamic the dynamics came from or were saved as, and their name. */
   savedDynamic?: DraftSavedDynamic;
+  /**
+   * The person's own report the draft was opened from, which Build can
+   * update; none for a draft that came from anything else, a new draft, or
+   * one started after Discard.
+   */
+  report?: DraftReport;
 }
 
 /** The year a draft's report simulates. */
@@ -535,7 +542,8 @@ export function clearDraftAfterRun(userReportId: string): void {
 /**
  * A report's reform back in the draft, to edit and run again — or a
  * bill's, with the bill as its source. With the saved reform the report
- * was run from, saving changes that reform.
+ * was run from, saving changes that reform; with the person's own report
+ * (`report`), Build can update it.
  */
 export function loadProvisionsIntoDraft(
   countryId: CountryId,
@@ -555,6 +563,8 @@ export function loadProvisionsIntoDraft(
     dynamics?: DraftProvision[];
     /** The saved dynamic those dynamic parameters came from, and their name. */
     savedDynamic?: DraftSavedDynamic;
+    /** The person's own report the changes came from; none for anyone else's, or for a bill. */
+    report?: DraftReport | null;
     /**
      * Whether a parameter is a dynamic parameter: those among `provisions`
      * (a report or reform from before dynamics had their own control) move
@@ -581,6 +591,7 @@ export function loadProvisionsIntoDraft(
     ...(options.baselineReformId ? { baselineReformId: options.baselineReformId } : {}),
     ...(options.windowYears && options.windowYears > 1 ? { windowYears: options.windowYears } : {}),
     ...(options.savedDynamic ? { savedDynamic: { ...options.savedDynamic } } : {}),
+    ...(options.report ? { report: { ...options.report } } : {}),
   });
 }
 
@@ -847,7 +858,7 @@ export function provisionsForYear(
   });
 }
 
-/** Whether the draft holds choices beyond its parameters: a name, years, a population or a comparison. */
+/** Whether the draft holds choices beyond its parameters: a name, years, a population, a comparison, or a report to update. */
 function hasDraftSettings(draft: DraftReform): boolean {
   return Boolean(
     draft.label?.trim() ||
@@ -857,7 +868,8 @@ function hasDraftSettings(draft: DraftReform): boolean {
     draft.baselineReformId ||
     draft.dynamics?.length ||
     draft.savedDynamic?.id ||
-    draft.savedDynamic?.label?.trim()
+    draft.savedDynamic?.label?.trim() ||
+    draft.report
   );
 }
 

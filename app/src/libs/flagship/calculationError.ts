@@ -118,7 +118,7 @@ export function describeCalculationError(
     return {
       retryable: false,
       title: 'The reform could not be run',
-      body: `The API turned the reform down${message ? `: ${message}` : '.'} Edit the reform and run it again.`,
+      body: `The API turned the reform down${message ? `: ${message}` : '.'} Change the reform in Build.`,
       reference,
       detail,
     };

@@ -4,6 +4,7 @@ import {
   reportLink,
   type FlagshipReportRecord,
   type FlagshipReportStore,
+  type FlagshipReportUpdates,
 } from '@/api/flagshipReportStore';
 import { createPolicy } from '@/api/policy';
 import type { PublicApiClient } from '@/api/publicApi/client';
@@ -367,6 +368,14 @@ export interface RunFlagshipReportArgs {
    */
   savedReportId?: string;
   /**
+   * What else of that saved report changes with the move, in the same
+   * write: its title, its source note, and the saved reforms it was run
+   * from and is compared with. Only the fields given change, and the
+   * report's own title and note stay what its record says. Without it (a
+   * transfer) only the run moves.
+   */
+  savedReportChanges?: SavedReportChanges;
+  /**
    * Called once the run has saved its report, just before it answers the
    * link, with what it created: the report page can open on these rather
    * than read them back.
@@ -380,6 +389,44 @@ export interface RunFlagshipReportArgs {
    */
   onV2RecordsCreated?: (records: V2FlagshipRunRecords) => void;
 }
+
+/** The fields of a saved report that its owner's change may set along with its new run. */
+export type SavedReportChanges = Pick<
+  FlagshipReportUpdates,
+  'title' | 'sourceNote' | 'reformId' | 'baselineReformId'
+>;
+
+/**
+ * A saved report could not be moved onto its new run: the write of the
+ * record itself failed, whose own error is the `cause`. A run that fails
+ * before that write (its policies, its report) throws its own error.
+ */
+export class SavedReportMoveError extends Error {
+  constructor(cause: unknown) {
+    super('The saved report could not be moved onto its new run', { cause });
+    this.name = 'SavedReportMoveError';
+  }
+}
+
+/** Repoints a saved report's record, its failure told apart from the run's (SavedReportMoveError). */
+async function moveSavedReport(
+  store: FlagshipReportStore,
+  savedReportId: string,
+  updates: FlagshipReportUpdates
+): Promise<FlagshipReportRecord> {
+  try {
+    return await store.update(savedReportId, updates);
+  } catch (error) {
+    throw new SavedReportMoveError(error);
+  }
+}
+
+/** The provenance of a report its owner changed: under its record's own title and source note. */
+const movedMeta = (meta: FlagshipReportMeta, record: FlagshipReportRecord): FlagshipReportMeta => ({
+  ...meta,
+  title: record.title ?? meta.title,
+  sourceNote: record.sourceNote ?? meta.sourceNote,
+});
 
 /** What a run on API v2 created, as API v2 and, with accounts, the account answered it. */
 export interface V2FlagshipRunRecords {
@@ -567,6 +614,7 @@ export async function runFlagshipReport({
   routes = V3_API_ROUTES,
   v2,
   savedReportId,
+  savedReportChanges,
   onRecordsCreated,
   reformV2PolicyId,
   onV2RecordsCreated,
@@ -591,6 +639,7 @@ export async function runFlagshipReport({
         accountReportStore,
         parameters,
         savedReportId,
+        savedReportChanges,
         reformV2PolicyId,
         onV2RecordsCreated,
       },
@@ -686,20 +735,32 @@ export async function runFlagshipReport({
 
   // A saved report moved onto this run keeps its record and its links, with
   // this run's growth settings in place of the old run's.
-  const repointed = { apiReportId: reportId, year: String(year), growthSettings };
+  const repointed: FlagshipReportUpdates = {
+    apiReportId: reportId,
+    year: String(year),
+    growthSettings,
+    ...(savedReportChanges && {
+      budgetWindowYears: budgetWindow?.windowSize ?? null,
+      ...savedReportChanges,
+    }),
+  };
   let link = reportId;
   let savedReport: FlagshipReportRecord | null = null;
   if (accountReportStore) {
     // A failure fails the run, so a report that opens is one that was saved.
     savedReport = savedReportId
-      ? await accountReportStore.update(savedReportId, repointed)
+      ? await moveSavedReport(accountReportStore, savedReportId, repointed)
       : await accountReportStore.create(record);
     link = savedReport.id;
-    rememberAccountReportMeta(link, meta);
+    rememberAccountReportMeta(link, savedReportChanges ? movedMeta(meta, savedReport) : meta);
   } else if (savedReportId) {
     // The saved report must move, or it would still point at the old run.
-    await new LocalStorageFlagshipReportStore().update(savedReportId, repointed);
-    saveReportMeta(reportId, meta);
+    const moved = await moveSavedReport(
+      new LocalStorageFlagshipReportStore(),
+      savedReportId,
+      repointed
+    );
+    saveReportMeta(reportId, savedReportChanges ? movedMeta(meta, moved) : meta);
   } else {
     saveReportMeta(reportId, meta);
     // Best-effort: the run already succeeded, and the link opens without it.
@@ -825,6 +886,7 @@ async function runV2FlagshipReport(
     accountReportStore,
     parameters,
     savedReportId,
+    savedReportChanges,
     reformV2PolicyId,
     onV2RecordsCreated,
   }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
@@ -915,31 +977,36 @@ async function runV2FlagshipReport(
     ...(hasReportGrowthSettings(growthSettings) && { growthSettings }),
   };
 
-  // A saved report moved onto this run (a transfer) keeps its record and
-  // its account link, now naming the v2 report and its run and no v1
-  // report, with this run's window (shortened to the years the model
-  // covers, or none) and this run's growth settings.
-  const repointed = {
+  // A saved report moved onto this run (a transfer, or its owner's change)
+  // keeps its record and its account link, now naming the v2 report and its
+  // run and no v1 report, with this run's window (shortened to the years
+  // the model covers, or none) and this run's growth settings.
+  const repointed: FlagshipReportUpdates = {
     apiReportId: null,
     reportId: report.id,
     reportRunId,
     year: String(year),
     budgetWindowYears: budgetWindow?.windowSize ?? null,
     growthSettings,
+    ...savedReportChanges,
   };
   let link = report.id;
   let savedReport: FlagshipReportRecord | null = null;
   if (accountReportStore) {
     // A failure fails the run, so a report that opens is one that was saved.
     savedReport = savedReportId
-      ? await accountReportStore.update(savedReportId, repointed)
+      ? await moveSavedReport(accountReportStore, savedReportId, repointed)
       : await accountReportStore.create(record);
     link = savedReport.id;
-    rememberAccountReportMeta(link, meta);
+    rememberAccountReportMeta(link, savedReportChanges ? movedMeta(meta, savedReport) : meta);
   } else if (savedReportId) {
     // The saved record must move, or it would still point at the old run.
-    await new LocalStorageFlagshipReportStore().update(savedReportId, repointed);
-    saveReportMeta(link, meta);
+    const moved = await moveSavedReport(
+      new LocalStorageFlagshipReportStore(),
+      savedReportId,
+      repointed
+    );
+    saveReportMeta(link, savedReportChanges ? movedMeta(meta, moved) : meta);
   } else {
     saveReportMeta(link, meta);
     // Best-effort: the run already succeeded, and the link opens without it.

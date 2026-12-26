@@ -50,6 +50,9 @@ function NotFound() {
  *   `?run=` names, else the saved report's current run; one that names
  *   only a v1 report shows through the v1 report until it is migrated. A
  *   UUID that is no saved report's is not found.
+ *   A run `?run=` names that isn't one of that v2 report's runs is one from
+ *   before the owner changed the report (useRecomputeReport): the page
+ *   shows the current run, and says that the report has changed.
  * - A UUID where accounts don't exist (sign-in off, or outside the US and
  *   UK) is a v2 report's own ID, as a report saved only in this browser
  *   links it, at the run `?run=` names; without one, at the report's
@@ -62,6 +65,10 @@ function NotFound() {
  * otherwise from the economy report page's own read of the report at the
  * run it shows, which this page shares, so an economy report link sends
  * nothing more; until that read answers, the economy report page shows.
+ *
+ * A saved report keeps its link when its owner changes it, and then names
+ * another v2 report: the page starts again for it (its `key`), as nothing
+ * it holds about the earlier one is the new one's.
  */
 export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2ReportLinkPageProps) {
   // The same condition that decides where a run saves its report.
@@ -81,11 +88,23 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
     : isAccount
       ? (sharedRecord?.reportId ?? undefined)
       : link;
-  const readRunId = runId ?? (isAccount ? (sharedRecord?.reportRunId ?? null) : null);
-  const reportRead = useV2Report(countryId, readRunId ? readReportId : undefined, {
+  const currentRunId = isAccount ? (sharedRecord?.reportRunId ?? null) : null;
+  const readRunId = runId ?? currentRunId;
+  const linkedRead = useV2Report(countryId, readRunId ? readReportId : undefined, {
     runId: readRunId,
   });
-  const isHousehold = reportRead.kind === 'household';
+  // The link names a run the saved report's v2 report doesn't have: the
+  // owner has changed the report since. (A household report was read.)
+  const linkRunReplaced =
+    !!runId &&
+    !!currentRunId &&
+    runId !== currentRunId &&
+    linkedRead.notFound &&
+    linkedRead.kind === null;
+  const currentRead = useV2Report(countryId, linkRunReplaced ? readReportId : undefined, {
+    runId: currentRunId,
+  });
+  const isHousehold = (linkRunReplaced ? currentRead : linkedRead).kind === 'household';
 
   if (!uuidLink) {
     return renderV1Report({ userReportId: link });
@@ -93,9 +112,9 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
   if (!isAccount) {
     if (runId) {
       return isHousehold ? (
-        <SavedHouseholdReportPage countryId={countryId} link={link} runId={runId} />
+        <SavedHouseholdReportPage key={link} countryId={countryId} link={link} runId={runId} />
       ) : (
-        <V2EconomyReportPage link={link} reportId={link} runId={runId} shared={null} />
+        <V2EconomyReportPage key={link} link={link} reportId={link} runId={runId} shared={null} />
       );
     }
     if (newestRun.isLoading) {
@@ -108,10 +127,23 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
       return <ReportLoadError notFound={false} onRetry={() => newestRun.refetch()} />;
     }
     if (newestRun.kind === 'household') {
-      return <SavedHouseholdReportPage countryId={countryId} link={link} runId={newestRun.runId} />;
+      return (
+        <SavedHouseholdReportPage
+          key={link}
+          countryId={countryId}
+          link={link}
+          runId={newestRun.runId}
+        />
+      );
     }
     return (
-      <V2EconomyReportPage link={link} reportId={link} runId={newestRun.runId} shared={null} />
+      <V2EconomyReportPage
+        key={link}
+        link={link}
+        reportId={link}
+        runId={newestRun.runId}
+        shared={null}
+      />
     );
   }
   if (sharedQuery.isLoading) {
@@ -128,14 +160,24 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
     return renderV1Report({ userReportId: link });
   }
   if (isHousehold) {
-    return <SavedHouseholdReportPage countryId={countryId} link={link} runId={runId} />;
+    return (
+      <SavedHouseholdReportPage
+        key={shared.record.reportId}
+        countryId={countryId}
+        link={link}
+        runId={linkRunReplaced ? null : runId}
+        linkRunReplaced={linkRunReplaced}
+      />
+    );
   }
   return (
     <V2EconomyReportPage
+      key={shared.record.reportId}
       link={link}
       reportId={shared.record.reportId}
-      runId={runId ?? shared.record.reportRunId ?? null}
+      runId={linkRunReplaced ? currentRunId : readRunId}
       shared={shared}
+      linkRunReplaced={linkRunReplaced}
     />
   );
 }

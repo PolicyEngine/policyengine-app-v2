@@ -56,7 +56,11 @@ vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
     error: null,
     refetch: vi.fn(),
   }),
-  useReportRecord: () => mockOwnRecord.current,
+  useReportRecordQuery: () => ({
+    data: mockOwnRecord.current,
+    isPending: false,
+    isError: false,
+  }),
   useReformStore: () => ({ findById: vi.fn().mockResolvedValue(null) }),
 }));
 

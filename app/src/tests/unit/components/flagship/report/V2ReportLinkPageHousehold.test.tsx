@@ -36,8 +36,18 @@ vi.mock('@/components/flagship/report/V2EconomyReportPage', () => ({
   ),
 }));
 vi.mock('@/pages/flagship/SavedHouseholdReport.page', () => ({
-  default: ({ link, runId }: { link: string; runId: string | null }) => (
-    <div aria-label="Household report page">{`${link} · ${runId ?? 'no run'}`}</div>
+  default: ({
+    link,
+    runId,
+    linkRunReplaced,
+  }: {
+    link: string;
+    runId: string | null;
+    linkRunReplaced?: boolean;
+  }) => (
+    <div aria-label="Household report page">
+      {`${link} · ${runId ?? 'no run'}${linkRunReplaced ? ' · changed since the link' : ''}`}
+    </div>
   ),
 }));
 
@@ -117,6 +127,24 @@ describe('V2ReportLinkPage for household reports', () => {
     // Then
     expect(await screen.findByLabelText('Household report page')).toHaveTextContent(
       `${SAVED_REPORT_ID} · ${NEWEST_RUN_ID}`
+    );
+  });
+
+  test('given a link to a run of the household report before the change then its page opens the current run', async () => {
+    // Given: the run is no run of the report the saved report names now
+    mockReportRead.mockImplementation(
+      (_countryId: string, _reportId: string | undefined, { runId }: { runId: string | null }) =>
+        runId === NEWEST_RUN_ID
+          ? { ...readOfKind('household'), kind: null, notFound: true }
+          : readOfKind('household')
+    );
+
+    // When
+    renderLink(SAVED_REPORT_ID, NEWEST_RUN_ID);
+
+    // Then
+    expect(await screen.findByLabelText('Household report page')).toHaveTextContent(
+      `${SAVED_REPORT_ID} · no run · changed since the link`
     );
   });
 
