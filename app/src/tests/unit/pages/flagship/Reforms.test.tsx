@@ -328,7 +328,11 @@ describe('ReformsPage', () => {
     expect(screen.queryByRole('button', { name: /open as draft reform/i })).not.toBeInTheDocument();
   });
 
-  test("given the bill feed then its menus take the last card's column, after the search two cards wide (audit 32, visual review)", async () => {
+  test("given the bill feed then its menus take the last card's column wherever two cards fit, and the search the one before it, or both where three fit (audit 32; second audit, card 27)", async () => {
+    // Given
+    const user = userEvent.setup();
+    const searchBox = () => screen.getByRole('textbox', { name: 'Search reforms' }).parentElement!;
+
     // When
     renderReforms();
     await screen.findByText(/HB 106/);
@@ -336,8 +340,17 @@ describe('ReformsPage', () => {
     // Then
     const level = screen.getByRole('combobox', { name: 'Level' });
     const menusCell = level.parentElement!.parentElement!;
-    expect(menusCell).toHaveClass('tw:@min-[924px]:col-[-2/-1]');
+    expect(menusCell).toHaveClass('tw:col-span-full', 'tw:@min-[612px]:col-[-2/-1]');
     expect(menusCell.className).not.toContain('col-[3/-1]');
+    expect(searchBox()).toHaveClass('tw:@min-[924px]:col-span-2');
+    expect(searchBox()).not.toHaveClass('tw:@min-[612px]:col-span-2');
+
+    // When: a list with no menus
+    await user.click(screen.getByRole('button', { name: 'Your library' }));
+
+    // Then: the search keeps two cards' width
+    expect(screen.queryByRole('combobox', { name: 'Level' })).not.toBeInTheDocument();
+    expect(searchBox()).toHaveClass('tw:@min-[612px]:col-span-2');
   });
 
   test('given the bill feed then its search, menus and state picker leave their border colour to classes, so their hover borders show (review round 10)', async () => {

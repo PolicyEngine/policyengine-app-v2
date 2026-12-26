@@ -16,6 +16,8 @@ function renderEditor(countryId: 'us' | 'uk') {
         maxDate="2035-12-31"
         valueOn={() => 0}
         baselineOn={() => 0}
+        effectiveOn={() => ({})}
+        group={null}
         onAdd={vi.fn()}
         focusedPath=""
         onFocus={vi.fn()}

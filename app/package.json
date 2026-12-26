@@ -44,7 +44,7 @@
     "lucide-react": "^0.575.0",
     "mdast-util-to-hast": "^13.2.1",
     "openapi-fetch": "0.17.0",
-    "policyengine-household-wizard": "^0.1.0",
+    "policyengine-household-wizard": "^0.5.1",
     "radix-ui": "^1.4.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

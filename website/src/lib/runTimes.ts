@@ -63,12 +63,19 @@ export interface RunTimePeriod {
   covered_from: string | null;
 }
 
+// The policyengine-us and policyengine-uk versions that a .py version pins;
+// null where the version isn't known.
+export type CountryPackageVersions = Record<RunTimeCountry, string | null>;
+
 // What the server route returns.
 export interface RunTimesSummary {
   generated_at: string | null;
   // The data is complete up to this time (ISO 8601, UTC).
   data_through: string | null;
   periods: RunTimePeriod[];
+  // By .py version. The published file doesn't hold them: the server route
+  // adds them from PyPI.
+  package_versions?: Record<string, CountryPackageVersions>;
 }
 
 // One report row's periods in one view, oldest first.
@@ -288,6 +295,87 @@ export async function loadRunTimesSummary(
     throw new Error(`The run-time summary answered ${response.status}`);
   }
   return parseRunTimesSummary(await response.json());
+}
+
+// Run times don't wait longer than this for PyPI.
+const PYPI_TIMEOUT_MILLISECONDS = 5000;
+
+const NO_PACKAGE_VERSIONS: CountryPackageVersions = { us: null, uk: null };
+
+// The exact version of a country's package that the country's extra pins, as
+// in `policyengine-us==2.177.3; extra == "us"`. A range or `==2.*` is none.
+function pinnedVersion(
+  requirements: unknown[],
+  country: RunTimeCountry,
+): string | null {
+  const exactPin = new RegExp(
+    `^policyengine-${country}==([\\w.!+-]+)\\s*;\\s*extra\\s*==\\s*["']${country}["']$`,
+  );
+  for (const requirement of requirements) {
+    const match =
+      typeof requirement === "string" ? exactPin.exec(requirement) : null;
+    if (match) return match[1];
+  }
+  return null;
+}
+
+// Reads a .py release's `requires_dist`, which is null when the release
+// lists no requirements.
+export function pinnedCountryPackageVersions(
+  requiresDist: unknown,
+): CountryPackageVersions {
+  if (!Array.isArray(requiresDist)) return NO_PACKAGE_VERSIONS;
+  return {
+    us: pinnedVersion(requiresDist, "us"),
+    uk: pinnedVersion(requiresDist, "uk"),
+  };
+}
+
+// The versions that one .py release pins, from its metadata on PyPI. Fails when
+// PyPI doesn't answer in time, or not with a release's metadata.
+// The request sets no `next` option: when Next.js refreshes a fetch it has
+// stored, it drops the signal and holds the response until the refresh ends.
+export async function loadReleasePackageVersions(
+  pyVersion: string,
+  fetchImpl: FetchLike,
+): Promise<CountryPackageVersions> {
+  const response = await fetchImpl(
+    `https://pypi.org/pypi/policyengine/${encodeURIComponent(pyVersion)}/json`,
+    { signal: AbortSignal.timeout(PYPI_TIMEOUT_MILLISECONDS) },
+  );
+  if (!response.ok) throw new Error(`PyPI answered ${response.status}`);
+  const release: unknown = await response.json();
+  if (!isRecord(release) || !isRecord(release.info)) {
+    throw new Error("PyPI's answer is not a release's metadata");
+  }
+  return pinnedCountryPackageVersions(release.info.requires_dist);
+}
+
+// The country packages that each of the summary's .py versions pins, read
+// with `loadRelease`. A version that can't be read gets an entry of nulls.
+export async function loadCountryPackageVersions(
+  summary: RunTimesSummary,
+  loadRelease: (pyVersion: string) => Promise<CountryPackageVersions>,
+): Promise<Record<string, CountryPackageVersions>> {
+  const pyVersions = new Set(
+    summary.periods
+      .map((runTimePeriod) => runTimePeriod.py_version)
+      .filter((pyVersion) => pyVersion !== null),
+  );
+  return Object.fromEntries(
+    await Promise.all(
+      [...pyVersions].map(
+        async (pyVersion): Promise<[string, CountryPackageVersions]> => {
+          try {
+            return [pyVersion, await loadRelease(pyVersion)];
+          } catch (error) {
+            console.error(`Package versions of .py ${pyVersion}:`, error);
+            return [pyVersion, NO_PACKAGE_VERSIONS];
+          }
+        },
+      ),
+    ),
+  );
 }
 
 // The six report rows in page order, each with its periods in one view,
