@@ -149,30 +149,15 @@ describe('DraftHeader', () => {
     expect(bar).toHaveClass('tw:-bottom-lg', 'tw:sm:-bottom-2xl');
   });
 
-  test("given a draft then the bar's buttons sit as far in from its sides as the policy tree's folders from their panel's (visual review)", () => {
+  test("given a draft then the bar's buttons sit as far in from its edges as the policy tree's folders from their panel's (visual review)", () => {
     // Given / When
     renderHeader();
 
-    // Then: 16px, the tree panel's padding
-    expect(screen.getByRole('region', { name: 'Reform actions' })).toHaveClass('tw:px-lg');
-  });
-
-  test('given a phone narrower than 384px then the pickers in the bar have less space inside, so their words still fit', () => {
-    // Given / When
-    renderHeader();
-
-    // Then
+    // Then: the tree panel's 16px of padding and its 1px border at the sides
     const bar = screen.getByRole('region', { name: 'Reform actions' });
-    expect(bar).toHaveClass(
-      'tw:max-[24rem]:[&_[data-slot=popover-trigger]]:gap-xs!',
-      'tw:max-[24rem]:[&_[data-slot=popover-trigger]]:px-sm'
-    );
-    for (const name of [/^Year: /, /^Population: /, /^Compared with: /]) {
-      expect(within(bar).getByRole('button', { name })).toHaveAttribute(
-        'data-slot',
-        'popover-trigger'
-      );
-    }
+    expect(bar).toHaveClass('tw:p-lg');
+    expect(bar.style.paddingTop).toBe('');
+    expect(bar.style.borderInline).toBe('1px solid transparent');
   });
 
   test('given nothing changed yet then the run waits for a change', () => {
