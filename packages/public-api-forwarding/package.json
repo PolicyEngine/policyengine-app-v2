@@ -17,9 +17,9 @@
     "@vercel/functions": "3.10.3"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
+    "@types/node": "^22.20.8",
     "prettier": "^3.5.3",
-    "typescript": "^5.8.0",
-    "vitest": "^3.2.3"
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
   }
 }
