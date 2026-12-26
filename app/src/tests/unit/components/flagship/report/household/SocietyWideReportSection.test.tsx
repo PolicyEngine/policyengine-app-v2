@@ -40,12 +40,14 @@ import {
 } from '@/tests/fixtures/components/flagship/report/household/societyWideReportSectionMocks';
 
 const mockRun = vi.fn();
+/** Whether the mocked run hook says a run is under way. */
+const mockRunState = { isRunning: false };
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
-  useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
+  useRunFlagshipReport: () => ({ run: mockRun, isRunning: mockRunState.isRunning, error: null }),
 }));
 
-const RUN_BUTTON = { name: 'Run a society-wide report' };
+const RUN_BUTTON = { name: 'Create society-wide report' };
 const SECTION_HEADING = 'Society-wide report';
 
 /** Nothing at all is drawn: no heading, no button, and no sentence in their place. */
@@ -131,6 +133,7 @@ function foundHouseholdRoutes(link: string, linkStatus = 201) {
 describe('SocietyWideReportSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockRunState.isRunning = false;
     mockRun.mockResolvedValue(SOCIETY_WIDE_LINKS.NEW);
     window.history.replaceState({}, '', HOUSEHOLD_REPORT_PATH);
   });
@@ -418,6 +421,18 @@ describe('SocietyWideReportSection', () => {
 
     // Then
     await expectNoSection(container);
+  });
+
+  test('given the report is being created then the card says so, and the button waits', async () => {
+    // Given
+    mockRunState.isRunning = true;
+
+    // When
+    renderSection();
+
+    // Then
+    expect(await screen.findByRole('status')).toHaveTextContent('Creating report…');
+    expect(screen.getByRole('button', RUN_BUTTON)).toBeDisabled();
   });
 
   test('given the reform’s values not read yet then the button waits for them', async () => {
