@@ -148,6 +148,71 @@ describe("parseStateMapSpec", () => {
   });
 });
 
+const VIEWS_SPEC = {
+  type: "stateMap",
+  title: "Tax saved by filer",
+  stateKey: "state",
+  select: { label: "Filer", default: "owner" },
+  views: [
+    { key: "renter", name: "Renter" },
+    { key: "owner", name: "Homeowner" },
+  ],
+  bins: [{ below: 1, label: "under 1¢" }, { label: "1¢ and up" }],
+  data: [
+    { state: "CA", renter: 0, owner: 8.5 },
+    { state: "MA", renter: 5, owner: 5 },
+  ],
+  format: { decimals: 1, suffix: "¢" },
+};
+
+describe("state map views", () => {
+  test("rejects malformed views", () => {
+    const [renter, owner] = VIEWS_SPEC.views;
+    expect(parse(VIEWS_SPEC)?.views).toHaveLength(2);
+    for (const spec of [
+      { ...VIEWS_SPEC, valueKey: "owner" },
+      { ...VIEWS_SPEC, summary: { label: "United States", value: 3 } },
+      { ...VIEWS_SPEC, views: [] },
+      { ...VIEWS_SPEC, views: [renter, { ...owner, key: "renter" }] },
+      { ...VIEWS_SPEC, views: [renter, { key: "owner" }] },
+      { ...VIEWS_SPEC, views: [renter, { ...owner, name: " " }] },
+      { ...VIEWS_SPEC, views: [renter, { key: "missing", name: "Missing" }] },
+      { ...VIEWS_SPEC, select: undefined },
+      { ...VIEWS_SPEC, select: { label: " " } },
+      { ...VIEWS_SPEC, select: { label: "Filer", default: "other" } },
+      { ...SPEC, select: { label: "Filer" } },
+    ]) {
+      expect(parse(spec)).toBeNull();
+    }
+  });
+
+  test("shows the default view, then the one chosen", () => {
+    render(<BlogChart data={JSON.stringify(VIEWS_SPEC)} />);
+    const group = screen.getByRole("radiogroup", { name: "Filer" });
+    expect(
+      within(group).getByRole("radio", { name: "Homeowner" }),
+    ).toBeChecked();
+    const california = screen.getByRole("listitem", { name: /^California/ });
+    expect(california).toHaveTextContent("CA8.5");
+    fireEvent.click(within(group).getByRole("radio", { name: "Renter" }));
+    expect(california).toHaveTextContent("CA0.0");
+    expect(
+      screen.getByRole("listitem", { name: "Massachusetts: 5.0¢" }),
+    ).toBeInTheDocument();
+  });
+
+  test("shows the first view when no default is named", () => {
+    render(
+      <BlogChart
+        data={JSON.stringify({ ...VIEWS_SPEC, select: { label: "Filer" } })}
+      />,
+    );
+    expect(
+      screen.getByRole("listitem", { name: "California: 0.0¢" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("BlogChart state map", () => {
   beforeAll(() => {
     // jsdom has no PointerEvent, so fired pointer events lose pointerType.

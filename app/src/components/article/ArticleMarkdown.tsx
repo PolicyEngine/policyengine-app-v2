@@ -485,7 +485,7 @@ function articleComponents({
       </span>
     ),
 
-    a: ({ href, children, className }) => {
+    a: ({ href, children, className, id: ownId }) => {
       let id: string | undefined;
       let footnoteNumber: number | null = null;
       let isFootnoteRef = false;
@@ -494,6 +494,9 @@ function articleComponents({
         id = href.replace(`#${footnoteIdPrefix}fn-`, `${footnoteIdPrefix}fnref-`);
         footnoteNumber = parseInt(id?.split('-').pop() || '0', 10);
         isFootnoteRef = true;
+        // A footnote called more than once: each later call has an id of its own
+        // (fnref-1-2, ...), which the note's matching return link points to.
+        id = ownId ?? id;
       } else if (href?.startsWith(`#${footnoteIdPrefix}fnref-`)) {
         id = href.replace(`#${footnoteIdPrefix}fnref-`, `${footnoteIdPrefix}fn-`);
       }
