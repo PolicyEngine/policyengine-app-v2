@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IconChartBar } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { reportLinkPath } from '@/api/flagshipReportStore';
@@ -7,6 +7,7 @@ import { ApiSavedHouseholdStore } from '@/api/savedHouseholdStore';
 import type { ApiStoreContext } from '@/api/v2Associations';
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
+import { HouseholdResultCard } from '@/components/flagship/report/household/householdResultParts';
 import { RunLink } from '@/components/flagship/report/RunLink';
 import { Button, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -58,32 +59,26 @@ type HouseholdStep =
   | ({ status: 'failed'; message: string } & ReportLink);
 
 /**
- * Why a household report offers no society-wide report, or null when it
- * offers one. Build and a society-wide report from app v3 use one dynamic
- * for both sides, and a run needs a reform with values to change.
+ * Whether a household report offers a society-wide report. It doesn't
+ * without a reform, when its two sides use different dynamics (Build and a
+ * society-wide report from app v3 use one dynamic for both sides), when its
+ * reform side runs current law, or when its reform's values can't be read
+ * or change nothing. The section then isn't shown, with no sentence in its
+ * place: app v3's pages carry no explanatory sentences.
  */
-export function societyWideRunRefusal(
+export function offersSocietyWideRun(
   report: SocietyWideReportSectionProps['report'],
   provisions: RunReportProvision[] | null,
   provisionsFailed: boolean
-): string | null {
+): boolean {
   const { baseline_simulation: baseline, reform_simulation: reform } = report;
-  if (!reform) {
-    return 'This report has no reform, so a society-wide report would show no change.';
-  }
-  if ((baseline?.dynamic_id ?? null) !== (reform.dynamic_id ?? null)) {
-    return 'This report’s two sides use different dynamics, and a society-wide report uses one dynamic for both, so it can’t be run from here.';
-  }
-  if (!reform.policy_id) {
-    return 'This report’s reform side runs current law, so it has no reform values to run across a population.';
-  }
-  if (provisionsFailed) {
-    return 'This report’s reform could not be read, so a society-wide report can’t be run from here.';
-  }
-  if (provisions && provisions.length === 0) {
-    return 'This report’s reform changes no values, so a society-wide report would show no change.';
-  }
-  return null;
+  return Boolean(
+    reform &&
+    (baseline?.dynamic_id ?? null) === (reform.dynamic_id ?? null) &&
+    reform.policy_id &&
+    !provisionsFailed &&
+    !(provisions && provisions.length === 0)
+  );
 }
 
 /** An error's message, for the section to show. */
@@ -117,7 +112,6 @@ export default function SocietyWideReportSection({
   baselineLabel,
   variables,
 }: SocietyWideReportSectionProps) {
-  const titleId = useId();
   const nav = useAppNavigate();
   const runReport = useRunFlagshipReport();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
@@ -139,7 +133,7 @@ export default function SocietyWideReportSection({
     }
   };
 
-  const refusal = societyWideRunRefusal(report, provisions, provisionsFailed);
+  const offered = offersSocietyWideRun(report, provisions, provisionsFailed);
   const reformSide = report.reform_simulation;
   const comparedPolicyId = report.baseline_simulation?.policy_id ?? null;
   const adding = step.status === 'adding';
@@ -214,99 +208,74 @@ export default function SocietyWideReportSection({
 
   const quietText = { margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary };
 
+  if (!offered) {
+    return null;
+  }
+
   return (
-    <section
-      aria-labelledby={titleId}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: spacing.sm,
-        padding: spacing.lg,
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.container,
-        background: colors.white,
-      }}
-    >
-      <Text
-        id={titleId}
-        style={{
-          margin: 0,
-          fontSize: typography.fontSize.base,
-          fontWeight: typography.fontWeight.semibold,
-        }}
-      >
-        Society-wide report
-      </Text>
-      {refusal ? (
-        <Text style={quietText}>{refusal}</Text>
-      ) : (
-        <>
-          <Text style={quietText}>
-            See this reform’s impact across a population, with the same policies, dynamic and year.
-            This household goes on the new report’s Household tab.
-          </Text>
-          {/* On a phone the choice and the run each take a row, as in Build. */}
-          <div
-            className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:flex-col tw:max-sm:items-stretch"
-            style={{ gap: spacing.sm }}
+    <HouseholdResultCard title="Society-wide report">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
+        {/* On a phone the choice and the run each take a row, as in Build. */}
+        <div
+          className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:flex-col tw:max-sm:items-stretch"
+          style={{ gap: spacing.sm }}
+        >
+          <PopulationPicker
+            value={region}
+            onChange={(next) => setRegion(next ?? '')}
+            regions={regions}
+            countryId={countryId}
+          />
+          <Button
+            className="tw:h-11 tw:max-sm:w-full"
+            onClick={() => void run()}
+            disabled={busy || !provisions}
+            title={!provisions ? 'Reading the reform’s values' : undefined}
           >
-            <PopulationPicker
-              value={region}
-              onChange={(next) => setRegion(next ?? '')}
-              regions={regions}
-              countryId={countryId}
-            />
-            <Button
-              className="tw:h-11 tw:max-sm:w-full"
-              onClick={() => void run()}
-              disabled={busy || !provisions}
-              title={!provisions ? 'Reading the reform’s values' : undefined}
-            >
-              <IconChartBar size={16} aria-hidden />
-              Run a society-wide report
-            </Button>
-          </div>
-          {runReport.isRunning && (
-            <Text role="status" style={quietText}>
-              Starting the report…
+            <IconChartBar size={16} aria-hidden />
+            Run a society-wide report
+          </Button>
+        </div>
+        {runReport.isRunning && (
+          <Text role="status" style={quietText}>
+            Starting the report…
+          </Text>
+        )}
+        {adding && (
+          <Text role="status" style={quietText}>
+            Adding this household to the report…
+          </Text>
+        )}
+        {runReport.error && !runReport.isRunning && (
+          <Text role="alert" style={{ ...quietText, color: colors.error }}>
+            {runReport.error}
+          </Text>
+        )}
+        {step.status === 'failed' && (
+          <div role="alert" style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+            <Text style={{ ...quietText, color: colors.error }}>
+              The report was made, but this household could not be added to its Household tab:{' '}
+              <span style={{ overflowWrap: 'anywhere' }}>{step.message}</span>
             </Text>
-          )}
-          {adding && (
-            <Text role="status" style={quietText}>
-              Adding this household to the report…
-            </Text>
-          )}
-          {runReport.error && !runReport.isRunning && (
-            <Text role="alert" style={{ ...quietText, color: colors.error }}>
-              {runReport.error}
-            </Text>
-          )}
-          {step.status === 'failed' && (
-            <div role="alert" style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-              <Text style={{ ...quietText, color: colors.error }}>
-                The report was made, but this household could not be added to its Household tab:{' '}
-                <span style={{ overflowWrap: 'anywhere' }}>{step.message}</span>
-              </Text>
-              <div className="tw:flex tw:flex-wrap tw:items-center" style={{ gap: spacing.sm }}>
-                <Button
-                  variant="outline"
-                  onClick={() => void addHousehold({ link: step.link, pathRunId: step.pathRunId })}
+            <div className="tw:flex tw:flex-wrap tw:items-center" style={{ gap: spacing.sm }}>
+              <Button
+                variant="outline"
+                onClick={() => void addHousehold({ link: step.link, pathRunId: step.pathRunId })}
+              >
+                Try again
+              </Button>
+              <Text style={quietText}>
+                <RunLink
+                  href={reportLinkPath(countryId, step.link, step.pathRunId)}
+                  onOpen={nav.push}
                 >
-                  Try again
-                </Button>
-                <Text style={quietText}>
-                  <RunLink
-                    href={reportLinkPath(countryId, step.link, step.pathRunId)}
-                    onOpen={nav.push}
-                  >
-                    Open the report without this household
-                  </RunLink>
-                </Text>
-              </div>
+                  Open the report without this household
+                </RunLink>
+              </Text>
             </div>
-          )}
-        </>
-      )}
-    </section>
+          </div>
+        )}
+      </div>
+    </HouseholdResultCard>
   );
 }
