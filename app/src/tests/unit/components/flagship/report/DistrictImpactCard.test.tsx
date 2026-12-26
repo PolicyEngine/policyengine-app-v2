@@ -7,6 +7,7 @@ import DistrictImpactCard, {
   percentDecimals,
   rankedEnds,
 } from '@/components/flagship/report/DistrictImpactCard';
+import { v2EconomyReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   MARYLAND_4327_DISTRICTS,
   MARYLAND_DISTRICT_LABELS,
@@ -15,6 +16,11 @@ import {
   UTAH_RUN_DISTRICTS,
   withTinyRelativeLoss,
 } from '@/tests/fixtures/components/flagship/report/districtImpactMocks';
+import {
+  chartSharedBy,
+  InPicture,
+  InSharedReport,
+} from '@/tests/fixtures/contexts/sharedChartMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 const { mockUseCongressionalDistrictData } = vi.hoisted(() => ({
@@ -330,5 +336,73 @@ describe('districtDetailFigures', () => {
     expect(
       districtDetailFigures({ district: 'WY-01', average_household_income_change: -0.2 })
     ).toEqual([{ label: 'Average household income change', value: '$0' }]);
+  });
+});
+
+describe('DistrictImpactCard shared from a report', () => {
+  const report = v2EconomyReport({ region_code: 'us' });
+
+  beforeEach(() => {
+    mockUseCongressionalDistrictData.mockReturnValue({
+      labelLookup: new Map([['AL-01', "Alabama's 1st congressional district"]]),
+      stateCode: null,
+    });
+  });
+
+  test('given the switches moved then "Share" posts the map as it is set', async () => {
+    // Given
+    const { container } = render(
+      <InSharedReport report={report}>
+        <DistrictImpactCard output={output as any} />
+      </InSharedReport>
+    );
+
+    // When
+    await userEvent.click(screen.getByRole('tab', { name: 'Hex grid' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Relative' }));
+
+    // Then
+    expect(await chartSharedBy(container)).toBe('districts_map.hex.relative');
+  });
+
+  test("given a link to the map then its switches are the link's", () => {
+    // When
+    render(
+      <InSharedReport report={report} search="?tab=districts&chart=districts_map.hex.loser-pct">
+        <DistrictImpactCard output={output as any} />
+      </InSharedReport>
+    );
+
+    // Then
+    expect(screen.getByRole('img', { name: 'hex district map' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Loser %' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('given districts still to calculate then the map has no "Share" yet', () => {
+    // When
+    render(
+      <InSharedReport report={report}>
+        <DistrictImpactCard output={output as any} pendingStates={['TX']} />
+      </InSharedReport>
+    );
+
+    // Then
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
+  test("given a link's picture then it is the map alone", () => {
+    // When
+    render(
+      <InPicture>
+        <DistrictImpactCard output={output as any} />
+      </InPicture>
+    );
+
+    // Then
+    expect(screen.getByRole('img', { name: 'geographic district map' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'A chart: as it is set' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByText('Biggest gains (absolute)')).not.toBeInTheDocument();
   });
 });

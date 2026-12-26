@@ -12,6 +12,7 @@ import {
   WALES_LISTED_WITHHELD_CONSTITUENCIES,
   WALES_LISTED_WITHHELD_LOCAL_AUTHORITIES,
 } from '@/tests/fixtures/adapters/ukLocalAreaBreakdownAdapterMocks';
+import { v2EconomyReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   UK_LOCAL_AREAS_OUTPUT,
   UK_LOCAL_AREAS_OUTPUT_GOWER_UNCODED,
@@ -51,6 +52,11 @@ import {
   WELSH_LOCAL_AUTHORITY_COUNT,
 } from '@/tests/fixtures/components/visualization/choropleth/ukHexLayoutMocks';
 import { NO_DATA_TEXT } from '@/tests/fixtures/components/visualization/hexMapMocks';
+import {
+  chartSharedBy,
+  InPicture,
+  InSharedReport,
+} from '@/tests/fixtures/contexts/sharedChartMocks';
 import {
   EXPECTED_CONSTITUENCY_COUNT,
   EXPECTED_LOCAL_AUTHORITY_COUNT,
@@ -1206,5 +1212,64 @@ describe('UKLocalAreaMaps geographic map with a breakdown’s list of withheld c
     // Then
     expect(boundariesReading(NOT_REPORTED_TEXT)).toHaveLength(3);
     expect(boundariesReading(NO_DATA_TEXT)).toEqual([]);
+  });
+});
+
+describe('UKLocalAreaMaps shared from a report', () => {
+  const report = v2EconomyReport({ country_id: 'uk', region_code: 'uk' });
+
+  test('given the switches moved then "Share" posts the map as it is set', async () => {
+    // Given
+    const { container } = render(
+      <InSharedReport report={report}>
+        <UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />
+      </InSharedReport>,
+      'uk'
+    );
+
+    // When
+    await userEvent.click(screen.getByRole('tab', { name: 'Local authorities' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Hex grid' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Relative' }));
+
+    // Then
+    expect(await chartSharedBy(container)).toBe('local_areas_map.local-authorities.hex.relative');
+  });
+
+  test("given a link to the map then its switches are the link's", () => {
+    // When
+    render(
+      <InSharedReport
+        report={report}
+        search="?tab=districts&chart=local_areas_map.local-authorities.hex.relative"
+      >
+        <UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />
+      </InSharedReport>,
+      'uk'
+    );
+
+    // Then
+    ['Local authorities', 'Hex grid', 'Relative'].forEach((name) =>
+      expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+    );
+  });
+
+  test("given a link's picture then it is the map alone", () => {
+    // When
+    render(
+      <InSharedReport report={report} search="?chart=local_areas_map.constituencies.hex.absolute">
+        <InPicture>
+          <UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />
+        </InPicture>
+      </InSharedReport>,
+      'uk'
+    );
+
+    // Then
+    expect(screen.getByRole('heading', { name: 'A chart: as it is set' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Biggest gains/)).not.toBeInTheDocument();
   });
 });

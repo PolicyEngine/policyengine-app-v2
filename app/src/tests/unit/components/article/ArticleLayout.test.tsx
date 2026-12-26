@@ -7,6 +7,7 @@ import { ArticleColumn } from '@/components/article/ArticleColumn';
 import { ArticleLayout } from '@/components/article/ArticleLayout';
 import { useDisplayCategory } from '@/components/article/useDisplayCategory';
 import { useMobileChartLayout, usePhoneLayout } from '@/contexts/ColumnWidthContext';
+import { shareLinks } from '@/libs/shareLinks';
 import {
   ARTICLE_AUTHORS,
   ARTICLE_LAYOUT_PROPERTIES,
@@ -267,6 +268,30 @@ describe('ArticleLayout', () => {
     const linkedInParameters = shareAddress('LinkedIn').searchParams;
     expect(linkedInParameters.get('title')).toBe(SHARED_TITLE);
     expect(linkedInParameters.get('summary')).toBe(SHARED_DESCRIPTION);
+  });
+
+  test('given a page then its share links are the addresses that a report shares its charts with', () => {
+    mockWindowWidth(WINDOW_WIDTHS.DESKTOP);
+
+    render(
+      <ArticleLayout
+        {...ARTICLE_LAYOUT_PROPERTIES}
+        title={SHARED_TITLE}
+        description={SHARED_DESCRIPTION}
+      >
+        {ARTICLE_TEXT}
+      </ArticleLayout>
+    );
+
+    const links = shareLinks({
+      url: window.location.href,
+      title: SHARED_TITLE,
+      summary: SHARED_DESCRIPTION,
+    });
+    expect(shareAddress('Twitter').href).toBe(new URL(links.x).href);
+    expect(shareAddress('Facebook').href).toBe(new URL(links.facebook).href);
+    expect(shareAddress('LinkedIn').href).toBe(new URL(links.linkedin).href);
+    expect(shareAddress('Email').href).toBe(new URL(links.email).href);
   });
 
   test('given link and picture components then they draw every link to a page of the site and every picture', () => {

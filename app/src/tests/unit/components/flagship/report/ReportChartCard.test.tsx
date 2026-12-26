@@ -2,7 +2,9 @@ import { fireEvent, render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import { ChartWatermark } from '@/components/charts';
 import ReportChartCard from '@/components/flagship/report/ReportChartCard';
+import { v2EconomyReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { InArticle } from '@/tests/fixtures/contexts/reportLookMocks';
+import { InPicture, InSharedReport } from '@/tests/fixtures/contexts/sharedChartMocks';
 
 describe('ReportChartCard', () => {
   test('given expand is clicked then the full-detail chart shows in a bounded dialog', () => {
@@ -149,5 +151,49 @@ describe('ReportChartCard', () => {
     expect(article.querySelectorAll('img, svg')).toHaveLength(1);
     const { container: app } = render(card);
     expect(app.querySelectorAll('img')).toHaveLength(1);
+  });
+});
+
+describe('ReportChartCard with a chart that can be shared', () => {
+  const card = (
+    <ReportChartCard
+      title="Winners and losers"
+      share={{ card: 'winners_and_losers', positions: [] }}
+      controls={<button type="button">Relative</button>}
+      downloadFilename="winners.svg"
+    >
+      <div>Compact chart</div>
+    </ReportChartCard>
+  );
+
+  test('given a report whose run succeeded then "Share" is the first of the card\'s buttons, and stays out of its downloads', () => {
+    render(<InSharedReport report={v2EconomyReport()}>{card}</InSharedReport>);
+
+    const share = screen.getByRole('button', { name: 'Share' });
+    const expand = screen.getByRole('button', { name: 'Expand Winners and losers' });
+    expect(share.compareDocumentPosition(expand)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(share.closest('[data-export-exclude]')).not.toBeNull();
+  });
+
+  test('given no report to share then the card has no "Share"', () => {
+    render(card);
+
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
+  test('given a published report\'s page then the card has no "Share"', () => {
+    render(<InArticle>{card}</InArticle>);
+
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
+  test("given a link's picture then it is the chart alone, under what it shows, with PolicyEngine's mark", () => {
+    const { container } = render(<InPicture>{card}</InPicture>);
+
+    expect(screen.getByRole('heading', { name: 'A chart: as it is set' })).toBeInTheDocument();
+    expect(screen.getByText('Utah · 2026')).toBeInTheDocument();
+    expect(screen.getByText('Compact chart')).toBeInTheDocument();
+    expect(container.querySelectorAll('img, svg')).toHaveLength(1);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

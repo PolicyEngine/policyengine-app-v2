@@ -8,6 +8,7 @@ import {
   expectPostTable,
   InArticle,
 } from '@/tests/fixtures/contexts/reportLookMocks';
+import { InPicture } from '@/tests/fixtures/contexts/sharedChartMocks';
 import {
   HOUSEHOLD_YEAR,
   UK_BASELINE_RESULT,
@@ -46,6 +47,25 @@ describe('HouseholdImpactResult', () => {
     const tables = screen.getAllByRole('table');
     expect(tables.length).toBeGreaterThan(0);
     tables.forEach(expectPostTable);
+  });
+
+  test("given a link's picture then it is the result alone, without its switch of views", () => {
+    render(
+      <InPicture>
+        <HouseholdImpactResult
+          impact={UK_IMPACT}
+          summary={UK_SUMMARY}
+          countryId="uk"
+          breakdowns={{} as never}
+        />
+      </InPicture>
+    );
+
+    expect(screen.getByRole('group', { name: 'Change in annual net income' })).toHaveTextContent(
+      '£'
+    );
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   /** The amounts in the box "What changes". */
