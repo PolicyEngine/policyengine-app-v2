@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
-import { IconChevronRight } from '@tabler/icons-react';
+import { IconChevronRight, IconX } from '@tabler/icons-react';
 import { Spinner } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { buildPolicyTreeIndex, folderContents, folderTrail } from '@/libs/flagship/policyTreeIndex';
@@ -17,6 +17,9 @@ interface PolicyBrowserProps {
   path: string | null;
   onNavigate: (path: string | null) => void;
   onAdd: (path: string) => void;
+  onClose: () => void;
+  /** What the close button in an open folder's breadcrumb row is called. */
+  closeLabel: string;
   /** Formatted current-law value for a parameter row. */
   valueFor: (path: string) => string | null;
   /** What the browser is called: its heading for assistive tech, and the landmark's name. */
@@ -40,6 +43,9 @@ export interface PolicyBrowserViewProps {
   draftPaths: Set<string>;
   onNavigate: (path: string | null) => void;
   onAdd: (path: string) => void;
+  onClose: () => void;
+  /** What the close button in an open folder's breadcrumb row is called. */
+  closeLabel: string;
   valueFor: (path: string) => string | null;
   /** The open folder's current-law values are still loading. */
   valuesLoading?: boolean;
@@ -51,11 +57,8 @@ export interface PolicyBrowserViewProps {
   topLabel?: string;
 }
 
-/**
- * The top padding of Build's tree panel, which holds its close button: the
- * level on the page keeps this much above it in view.
- */
-const CLOSE_BUTTON_ROOM_PX = parseFloat(spacing['4xl']);
+/** The padding of Build's tree panel: a level keeps this much above it in view. */
+const PANEL_PADDING_PX = parseFloat(spacing.lg);
 
 /**
  * How far down the window `element` can show: below the window's own top,
@@ -91,6 +94,8 @@ export function PolicyBrowserView({
   draftPaths,
   onNavigate,
   onAdd,
+  onClose,
+  closeLabel,
   valueFor,
   valuesLoading = false,
   valuesNotice = null,
@@ -103,14 +108,14 @@ export function PolicyBrowserView({
   const ancestors = trail.slice(0, -1);
 
   // Deep in a long folder, opening the next one, or going back to the top
-  // level, should show its top and the close button above it. The heading
-  // marks that top, also while a level loads. 'nearest' moves the panel and
-  // the page only as far as each needs.
+  // level, should show its top. The heading marks that top, also while a
+  // level loads. 'nearest' moves the panel and the page only as far as each
+  // needs.
   useEffect(() => {
     const levelTop = headingRef.current;
     if (
       levelTop &&
-      levelTop.getBoundingClientRect().top - CLOSE_BUTTON_ROOM_PX < visibleTopFor(levelTop)
+      levelTop.getBoundingClientRect().top - PANEL_PADDING_PX < visibleTopFor(levelTop)
     ) {
       levelTop.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
@@ -121,13 +126,12 @@ export function PolicyBrowserView({
       {/* The page's Search | Browse switch already names this view;
           the heading stays for assistive tech and the landmark's name.
           It is also what scrolls into view: the tree shows only in Build's
-          tree panel, whose close button sits in its 48px top padding, so
-          the scroll stops with the panel's top, and that button, in view. */}
+          tree panel, so the scroll stops with the panel's top in view. */}
       <h2
         ref={headingRef}
         id={headingId}
         className="tw:sr-only"
-        style={{ scrollMarginTop: CLOSE_BUTTON_ROOM_PX }}
+        style={{ scrollMarginTop: PANEL_PADDING_PX }}
       >
         {heading}
       </h2>
@@ -153,25 +157,52 @@ export function PolicyBrowserView({
         </div>
       ) : (
         <div>
-          <nav aria-label="Policy tree location" style={{ marginBottom: spacing.xs }}>
-            <ol
+          {/* A breadcrumb that wraps keeps the button beside its first row. */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: spacing.sm,
+              marginBottom: spacing.xs,
+            }}
+          >
+            <nav aria-label="Policy tree location" style={{ flex: 1, minWidth: 0 }}>
+              <ol
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 4,
+                  // As tall as the close button, so the two line up.
+                  minHeight: 24,
+                  margin: 0,
+                  padding: 0,
+                  listStyle: 'none',
+                  fontSize: typography.fontSize.sm,
+                }}
+              >
+                <Crumb label={topLabel} onOpen={() => onNavigate(null)} />
+                {ancestors.map((node) => (
+                  <Crumb key={node.name} label={node.label} onOpen={() => onNavigate(node.name)} />
+                ))}
+              </ol>
+            </nav>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={closeLabel}
+              className="tw:cursor-pointer tw:bg-transparent tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 4,
-                margin: 0,
-                padding: 0,
-                listStyle: 'none',
-                fontSize: typography.fontSize.sm,
+                display: 'inline-flex',
+                flexShrink: 0,
+                padding: spacing.xs,
+                border: 'none',
+                borderRadius: spacing.radius.container,
               }}
             >
-              <Crumb label={topLabel} onOpen={() => onNavigate(null)} />
-              {ancestors.map((node) => (
-                <Crumb key={node.name} label={node.label} onOpen={() => onNavigate(node.name)} />
-              ))}
-            </ol>
-          </nav>
+              <IconX size={16} />
+            </button>
+          </div>
 
           <h3
             style={{
@@ -230,6 +261,8 @@ export default function PolicyBrowser({
   path,
   onNavigate,
   onAdd,
+  onClose,
+  closeLabel,
   valueFor,
   heading,
   topLabel,
@@ -277,6 +310,8 @@ export default function PolicyBrowser({
       draftPaths={draftPaths}
       onNavigate={onNavigate}
       onAdd={onAdd}
+      onClose={onClose}
+      closeLabel={closeLabel}
       valueFor={valueFor}
       heading={heading}
       topLabel={topLabel}
