@@ -105,6 +105,24 @@ export function editableOn(parameter: ParameterSearchFileParameter, date: string
   return editable;
 }
 
+/**
+ * Whether the search file's parameter is a list of names, which Build
+ * edits as a checklist. The file has no values, so a list is told by what
+ * it says: a parameter it never marks as editable is a list, unless it is
+ * a rate (`/1`), a date or part of a bracket. On the versions API v1 uses
+ * this gives the same lists as their values do: 636 in the US and 79 in
+ * the UK.
+ */
+export function isNameListInFile(parameter: ParameterSearchFileParameter): boolean {
+  return (
+    !parameter.editable &&
+    !(parameter.editable_changes ?? []).some((change) => change.editable) &&
+    parameter.unit !== '/1' &&
+    parameter.unit !== 'date' &&
+    !parameter.path.includes('[')
+  );
+}
+
 /** What v3's search and draft editor read, built from one search file for one date. */
 export interface V2SearchCatalog {
   /** Labels, units and descriptions of every parameter and node in the file. */
@@ -143,9 +161,11 @@ export function buildV2SearchCatalog(
   const editable = new Set(
     file.parameters.filter((parameter) => editableOn(parameter, date)).map((entry) => entry.path)
   );
-  const entries = buildParameterSearchEntries(collection).filter((entry) =>
-    editable.has(entry.path)
-  );
+  // Lists of names too, which Build edits as checklists, ranked as on v1.
+  const nameLists = new Set(file.parameters.filter(isNameListInFile).map((entry) => entry.path));
+  const entries = buildParameterSearchEntries(collection)
+    .filter((entry) => editable.has(entry.path) || nameLists.has(entry.path))
+    .map((entry) => (nameLists.has(entry.path) ? { ...entry, nameList: true } : entry));
   const clusters = buildConceptClusters(collection);
   const catalog: V2SearchCatalog = {
     collection,

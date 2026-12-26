@@ -476,6 +476,15 @@ describe('SavedHouseholdReportPage', () => {
     expect(mockFetchPolicy.mock.calls).toEqual([['us', REFORM_POLICY_ID]]);
   });
 
+  test('given a saved report then its Policy section has the heading Policy', async () => {
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID });
+
+    // Then
+    const policy = await screen.findByRole('region', { name: 'Policy' });
+    expect(within(policy).getByRole('heading', { level: 2, name: 'Policy' })).toBeVisible();
+  });
+
   test("given the report's policy could not be read then the Policy section says so, and Try again reads it again", async () => {
     // Given
     mockFetchPolicy
@@ -641,8 +650,8 @@ describe('SavedHouseholdReportPage', () => {
     const RERUN_BUTTON = 'Re-run on the new version';
     const RECALCULATE_BUTTON = 'Recalculate on the same version';
     const CURRENT_VERSIONS_TEXT = `PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}`;
-    const OLDER_VERSIONS_LINE = `Calculated with PolicyEngine.py ${V2_OLDER_HOUSEHOLD_VERSIONS.policyengine_version}, policyengine-us ${V2_OLDER_HOUSEHOLD_VERSIONS.country_package_version} on December 3, 2026`;
-    const RERUN_VERSIONS_LINE = `Calculated with ${CURRENT_VERSIONS_TEXT} on December 10, 2026`;
+    const OLDER_VERSIONS_LINE = `policyengine.py v. ${V2_OLDER_HOUSEHOLD_VERSIONS.policyengine_version} · Calculated Dec. 3, 2026`;
+    const RERUN_VERSIONS_LINE = `policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION} · Calculated Dec. 10, 2026`;
     /** How long a followed run's reads take to see a change: they repeat every 3 seconds. */
     const FOLLOW_TIMEOUT = { timeout: 6000 };
 
@@ -662,13 +671,15 @@ describe('SavedHouseholdReportPage', () => {
       );
     }
 
-    test('given a calculated report then the versions and date its run was calculated with show under its heading', async () => {
+    test('given a calculated report then the .py version and the day its run was calculated show under its heading', async () => {
       // When
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
       expect(
-        await screen.findByText(`Calculated with ${CURRENT_VERSIONS_TEXT} on December 3, 2026`)
+        await screen.findByText(
+          `policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION} · Calculated Dec. 3, 2026`
+        )
       ).toBeInTheDocument();
     });
 
@@ -777,6 +788,33 @@ describe('SavedHouseholdReportPage', () => {
         { force: true, variables: SUMMARY_VARIABLES },
         expect.anything()
       );
+    });
+
+    test("given an admin owner's report on the current versions then the recalculation sits in the title's row, not under it", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      mockIsAdmin = true;
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const recalculate = await screen.findByRole('button', { name: RECALCULATE_BUTTON });
+      const titleRow = screen.getByRole('heading', { level: 1 }).parentElement;
+      expect(titleRow).toContainElement(recalculate);
+    });
+
+    test("given a reader who sees neither Publish nor the recalculation then the title row's empty button group takes no room", async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('region', { name: 'Household impact' });
+      const buttonGroup = screen.getByRole('heading', { level: 1 }).nextElementSibling;
+      expect(buttonGroup).toBeEmptyDOMElement();
+      // Hidden while empty (CSS :empty), so a long title that fills the row
+      // doesn't leave the group on a second row, with a gap above it.
+      expect(buttonGroup).toHaveClass('tw:empty:hidden');
     });
 
     test("given an owner who isn't an admin with a report on the current versions then nothing is offered", async () => {

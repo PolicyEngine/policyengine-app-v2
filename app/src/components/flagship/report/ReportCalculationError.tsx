@@ -89,13 +89,12 @@ export default function ReportCalculationError({
             type="button"
             onClick={copyReference}
             aria-label={copied ? 'Reference copied' : 'Copy reference'}
-            className="tw:cursor-pointer tw:hover:bg-gray-100"
+            className="tw:cursor-pointer tw:bg-transparent tw:hover:bg-gray-100"
             style={{
               display: 'inline-flex',
               padding: 2,
               border: 'none',
               borderRadius: spacing.radius.element,
-              background: 'transparent',
               color: copied ? colors.primary[600] : colors.text.tertiary,
             }}
           >

@@ -179,6 +179,23 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(record).toMatchObject({ reportId: V2_ECONOMY_REPORT_ID, apiReportId: null });
   });
 
+  test("given a new title then the update sends it as the row's name, and only that", async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ name: 'A larger credit' })));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, { title: 'A larger credit' });
+
+    // Then
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
+    expect(call.body).toEqual({ name: 'A larger credit' });
+    expect(record.title).toBe('A larger credit');
+  });
+
   test('given a run on the v2 routes with an indexed change then the row carries its growth settings and reads them back', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();

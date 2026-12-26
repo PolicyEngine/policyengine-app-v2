@@ -1,8 +1,7 @@
 import metadataReducer from '@/reducers/metadataReducer';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Simulation } from '@/types/ingredients/Simulation';
-import type { UserHouseholdPopulation } from '@/types/ingredients/UserPopulation';
-import { NATIONAL_SPM, SPM_RECEIPT, SPM_TEST_YEAR, stateOnlyHousehold } from './spmMocks';
+import { NATIONAL_SPM, SPM_RECEIPT, SPM_TEST_YEAR } from './spmMocks';
 
 // Synthetic inputs/receipts for UI integration tests; never published artifacts or results.
 export const reviewMetadata = {
@@ -26,27 +25,6 @@ export const reviewMetadata = {
   },
   entities: { person: { plural: 'people' }, household: { plural: 'households' } },
 };
-
-export const reviewHousehold = stateOnlyHousehold()
-  .withId('review-household')
-  .withLabel('Review household')
-  .withSPM({ ...NATIONAL_SPM, forecast_content_sha256: 'b'.repeat(64) });
-
-export const reviewAssociation: UserHouseholdPopulation = {
-  id: 'review-association',
-  countryId: 'us',
-  userId: 'test-user',
-  householdId: reviewHousehold.id!,
-  type: 'household',
-  label: reviewHousehold.label!,
-};
-
-export const spmSaveErrors = [
-  { code: 'SPM_SETTINGS_INVALID', message: 'The selected forecast artifact is unavailable.' },
-  { code: 'SPM_GEOGRAPHY_UNAVAILABLE', message: 'County 06001 is unavailable in this artifact.' },
-  { code: 'SPM_COMPOSITION_REQUIRED', message: 'Adult composition is missing for this household.' },
-  { code: 'SPM_GEOGRAPHY_REQUIRED', message: 'An explicit county FIPS code is required.' },
-];
 
 export function reviewOutput(
   role: 'baseline' | 'reform',

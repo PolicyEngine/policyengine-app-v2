@@ -10,9 +10,9 @@ import {
   useSaveHousehold,
   useSaveHouseholdChanges,
 } from '@/hooks/useSavedHouseholds';
+import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
 import type { Household } from '@/models/Household';
 import { haveSameStoredContent, wouldStoreSameContent } from '@/models/household/v2DocumentCodec';
-import { copyHouseholdToYear } from '@/pages/reportBuilder/utils/changeReportYear';
 import type { RootState } from '@/store';
 import { householdAsSent } from '@/utils/householdAsSent';
 

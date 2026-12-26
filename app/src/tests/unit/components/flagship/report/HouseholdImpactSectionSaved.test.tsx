@@ -239,9 +239,11 @@ const COPY_DIALOG = {
   CONFIRM: COPY_DIALOG_TEXT.CONFIRM(HOUSEHOLD_YEAR),
 } as const;
 
-/** Opens "Add a saved household" and picks the saved household whose name matches. */
+/** Opens "View impacts on a saved household" and picks the saved household whose name matches. */
 async function pickSavedHousehold(user: ReturnType<typeof userEvent.setup>, name: string) {
-  await user.click(await screen.findByRole('button', { name: 'Add a saved household' }));
+  await user.click(
+    await screen.findByRole('button', { name: 'View impacts on a saved household' })
+  );
   await user.click(screen.getByRole('button', { name: new RegExp(name) }));
 }
 
@@ -495,7 +497,9 @@ describe('HouseholdImpactSection on a saved report', () => {
         itemResponse(reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
     });
     renderSection(source);
-    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    );
 
     // When
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
@@ -542,7 +546,9 @@ describe('HouseholdImpactSection on a saved report', () => {
         ),
     });
     renderSection(source);
-    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    );
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     await screen.findByRole('region', { name: 'Household impact' });
 
@@ -601,7 +607,9 @@ describe('HouseholdImpactSection on a saved report', () => {
     await user.click(screen.getByRole('button', { name: `Remove ${FAMILY_LABEL}` }));
 
     // Then
-    expect(await screen.findByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    ).toBeInTheDocument();
     expect(requests.filter((request) => request.method !== 'GET').map(routeOf)).toEqual([
       `DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`,
     ]);
@@ -618,7 +626,9 @@ describe('HouseholdImpactSection on a saved report', () => {
     renderSection({ ...source, SavedHouseholdPicker });
 
     // When
-    await user.click(await screen.findByRole('button', { name: 'Add a saved household' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'View impacts on a saved household' })
+    );
     // Saved households of every year are offered.
     expect(screen.getByRole('button', { name: new RegExp(NEXT_YEAR_LABEL) })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: new RegExp(FAMILY_LABEL) }));
@@ -682,7 +692,9 @@ describe('HouseholdImpactSection on a saved report', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(requests.some((request) => request.method === 'POST')).toBe(false);
     expect(screen.queryByDisplayValue(NEXT_YEAR_LABEL)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create and simulate a new household' })
+    ).toBeInTheDocument();
   });
 
   test('given the owner confirms the copy then the household is linked with copy_into_year and opens with its name', async () => {
@@ -1317,7 +1329,9 @@ describe('HouseholdImpactSection on a saved report', () => {
         itemResponse(reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
     });
     const { showWith } = renderSection(source);
-    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    );
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
 
@@ -1394,7 +1408,9 @@ describe('HouseholdImpactSection on a saved report', () => {
       },
     });
     renderSection(source);
-    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    );
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     const retry = await screen.findByRole('button', { name: 'Try again' });
 
@@ -1423,7 +1439,9 @@ describe('HouseholdImpactSection on a saved report', () => {
         errorResponse(503, 'The API is unavailable.'),
     });
     renderSection(source);
-    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    );
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     await waitFor(() =>
       expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
@@ -1454,7 +1472,9 @@ describe('HouseholdImpactSection on a saved report', () => {
       [`DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`]: () => noContentResponse(),
     });
     renderSection(source);
-    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    );
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     await waitFor(() =>
       expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
@@ -1489,7 +1509,9 @@ describe('HouseholdImpactSection on a saved report', () => {
         itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0], name: 'The Smiths' })),
     });
     renderSection(source);
-    await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    );
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     await waitFor(() =>
       expect(requests.some((request) => routeOf(request) === 'POST /v2/user-households')).toBe(true)
@@ -1557,7 +1579,9 @@ describe('HouseholdImpactSection on a shared link', () => {
       ],
     });
     expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add a saved household' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'View impacts on a saved household' })
+    ).not.toBeInTheDocument();
 
     // When
     await user.click(screen.getByRole('button', { name: 'Add another household' }));
@@ -1589,7 +1613,9 @@ describe('HouseholdImpactSection while the page checks whether the reader owns t
     expect(
       await screen.findByText('Checking whether this saved report is yours…')
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add a household' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Create and simulate a new household' })
+    ).not.toBeInTheDocument();
   });
 
   test('given the check failed then the tab says so and asks the page to check again', async () => {
@@ -1609,7 +1635,9 @@ describe('HouseholdImpactSection while the page checks whether the reader owns t
     expect(
       screen.getByText('Could not check whether this saved report is yours')
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add a household' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Create and simulate a new household' })
+    ).not.toBeInTheDocument();
     expect(retry).toHaveBeenCalledOnce();
   });
 });

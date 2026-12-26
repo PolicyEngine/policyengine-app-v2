@@ -2,8 +2,10 @@ import { describe, expect, test } from 'vitest';
 import {
   isRunOutOfDate,
   rerunOffer,
+  runDetailsParts,
   runStatusLabel,
   runVersionsText,
+  shortDateText,
 } from '@/libs/flagship/reportRunVersions';
 import {
   budgetWindowRunItem,
@@ -124,6 +126,71 @@ describe('runVersionsText', () => {
 
     // Then
     expect(runVersionsText(run, 'us')).toBeNull();
+  });
+});
+
+describe('shortDateText', () => {
+  test('given a US report then the date reads month, day and year, the month shortened with a full stop', () => {
+    expect(shortDateText('2026-12-16T12:00:00Z', 'us')).toBe('Dec. 16, 2026');
+  });
+
+  test('given a UK report then the date reads day, month and year, the month shortened with a full stop', () => {
+    expect(shortDateText('2026-12-16T12:00:00Z', 'uk')).toBe('16 Dec. 2026');
+  });
+
+  test('given May, whose short form is its whole name, then it has no full stop', () => {
+    expect(shortDateText('2026-05-05T12:00:00Z', 'us')).toBe('May 5, 2026');
+    expect(shortDateText('2026-05-05T12:00:00Z', 'uk')).toBe('5 May 2026');
+  });
+});
+
+describe('runDetailsParts', () => {
+  test("given a US run then it names the .py version, then the day the run was calculated, and not the country package's version", () => {
+    expect(runDetailsParts(reportRunItem({ completed_at: '2026-12-16T12:00:00Z' }), 'us')).toEqual([
+      'policyengine.py v. 4.18.11',
+      'Calculated Dec. 16, 2026',
+    ]);
+  });
+
+  test('given a UK run then the day is written the British way', () => {
+    expect(runDetailsParts(reportRunItem({ completed_at: '2026-12-16T12:00:00Z' }), 'uk')).toEqual([
+      'policyengine.py v. 4.18.11',
+      'Calculated 16 Dec. 2026',
+    ]);
+  });
+
+  test('given a run not yet finished then the day it was calculated is the day it started', () => {
+    // Given
+    const run = reportRunItem({
+      status: 'running',
+      created_at: '2026-12-15T12:00:00Z',
+      completed_at: null,
+    });
+
+    // Then
+    expect(runDetailsParts(run, 'us')).toEqual([
+      'policyengine.py v. 4.18.11',
+      'Calculated Dec. 15, 2026',
+    ]);
+  });
+
+  test('given a run that names no .py version then only the day is given', () => {
+    // Given: a budget window's run, which names no versions
+    const run = {
+      ...reportRunItem({ completed_at: '2026-12-16T12:00:00Z' }),
+      policyengine_version: null,
+    };
+
+    // Then
+    expect(runDetailsParts(run, 'us')).toEqual(['Calculated Dec. 16, 2026']);
+  });
+
+  test("given a run whose date can't be read then only the .py version is given", () => {
+    // Given
+    const run = reportRunItem({ completed_at: 'not a date' });
+
+    // Then
+    expect(runDetailsParts(run, 'us')).toEqual(['policyengine.py v. 4.18.11']);
   });
 });
 

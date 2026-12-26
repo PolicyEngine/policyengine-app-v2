@@ -19,6 +19,7 @@ export const STANDARD_DEDUCTION_SINGLE_PARAMETER: Schemas['MetadataCatalogParame
   description: 'Standard deduction for single filers.',
   data_type: 'float',
   unit: 'currency-USD',
+  period: null,
   economy: true,
   household: true,
   values: [
@@ -34,6 +35,7 @@ export const STANDARD_DEDUCTION_JOINT_PARAMETER: Schemas['MetadataCatalogParamet
   description: null,
   data_type: 'float',
   unit: 'currency-USD',
+  period: null,
   economy: true,
   household: false,
   values: [{ start_date: '2025-01-01T00:00:00', end_date: null, value: 30000 }],

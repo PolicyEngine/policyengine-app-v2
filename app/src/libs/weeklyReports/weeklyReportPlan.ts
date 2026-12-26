@@ -7,15 +7,15 @@ import type { ValuesList } from '@/types/subIngredients/valueInterval';
  * week, even when no one submits that kind of report.
  *
  * Each week's reform changes one income tax rate a little more than the
- * week before: API v1 reuses a policy with the same values and answers
- * stored results for the same reform, baseline, region, year and versions,
- * so an unchanged reform would start no run.
+ * week before: API v2 reuses a policy with the same values and answers an
+ * identical report with the run it already has, so an unchanged reform
+ * would start no run.
  */
 export interface WeeklyReportDefinition {
   /** The name the workflow's matrix gives the job (`WEEKLY_REPORT_ID`). */
   id: string;
   countryId: 'uk' | 'us';
-  /** The population as both APIs name it; null for the whole country. */
+  /** The population as API v2's model catalog names it; null for the whole country. */
   region: string | null;
   /**
    * The report's name, as the Run button's title: the browser record of a
@@ -27,10 +27,9 @@ export interface WeeklyReportDefinition {
   parameterPath: string;
   /**
    * Whether the report also gets its local-area run, as a UK-wide report
-   * does in the app: on API v1 the report page starts its local-area
-   * breakdown at once (`UKLocalAreaAutoStart`); on API v2 the job submits
-   * its local-area report (`data_source: local_area_dataset`), which app v3
-   * submits when the report's Local areas tab opens.
+   * does in the app: the job submits its local-area report
+   * (`data_source: local_area_dataset`), which app v3 submits when the
+   * report's Local areas tab opens.
    */
   withLocalAreas: boolean;
 }
@@ -114,8 +113,8 @@ export const EXTRA_STEP = 0.00000001;
 /**
  * The extra steps of a scheduled run's first attempt. With none, some weeks
  * would reach round rates people also run (week 50 gives a UK basic rate of
- * 0.205 and a US top rate of 0.375), and API v1 would answer their stored
- * result.
+ * 0.205 and a US top rate of 0.375), and API v2 would answer them with the
+ * run it already has.
  */
 export const SCHEDULED_RUN_EXTRA_STEPS = 1;
 

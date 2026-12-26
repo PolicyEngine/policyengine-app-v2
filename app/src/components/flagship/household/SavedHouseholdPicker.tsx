@@ -12,7 +12,7 @@ import {
   householdCopyRefusal,
   householdMatchesReportYear,
   householdSetUpYear,
-} from '@/pages/reportBuilder/utils/changeReportYear';
+} from '@/libs/flagship/copyHouseholdToYear';
 import type { RootState } from '@/store';
 import type { AssociationCountryId } from '@/types/v2User';
 

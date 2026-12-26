@@ -12,7 +12,6 @@ import BuildPage from "@/pages/flagship/Build.page";
 import ReformsPage from "@/pages/flagship/Reforms.page";
 import StandardLayout from "@/components/StandardLayout";
 import WorkspaceError from "./error";
-import FlagshipGate from "./FlagshipGate";
 import {
   isSameScreen,
   isWorkspaceTransition,
@@ -85,20 +84,18 @@ export default function WorkspaceNavigation({
     <NavigationProvider value={navigation}>
       <StandardLayout>
         {route ? (
-          <FlagshipGate>
-            {/* Screens rendered here bypass the segment's error.tsx, which only wraps children. */}
-            <ErrorBoundary
-              key={`${pathname}:${attempt}`}
-              fallback={(error) => (
-                <WorkspaceError
-                  error={error}
-                  reset={() => setAttempt((count) => count + 1)}
-                />
-              )}
-            >
-              {content}
-            </ErrorBoundary>
-          </FlagshipGate>
+          // Screens rendered here bypass the segment's error.tsx, which only wraps children.
+          <ErrorBoundary
+            key={`${pathname}:${attempt}`}
+            fallback={(error) => (
+              <WorkspaceError
+                error={error}
+                reset={() => setAttempt((count) => count + 1)}
+              />
+            )}
+          >
+            {content}
+          </ErrorBoundary>
         ) : (
           children
         )}

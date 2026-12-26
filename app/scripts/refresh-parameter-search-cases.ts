@@ -25,17 +25,6 @@ const CASES_PATH = path.join(__dirname, '../src/tests/fixtures/libs/parameterSea
 /** Bill summaries run long; a searcher's query does not. */
 const QUERY_CHAR_LIMIT = 120;
 
-/**
- * The tracker writes bracket paths with a literal `brackets` segment
- * (`...rates.joint.brackets[1].rate`) while the model's metadata indexes
- * the bracket directly (`...rates.joint[1].rate`). Both name the same
- * parameter, so the fixture stores the metadata's spelling — otherwise
- * two thirds of the ground truth points at paths search cannot return.
- */
-function normalizePath(path: string): string {
-  return path.replace(/\.brackets\[/g, '[');
-}
-
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -74,10 +63,12 @@ async function main(): Promise<void> {
     if (!record?.title || raw.length === 0) {
       continue;
     }
-    // Reform dicts carry control keys (_use_reform, _skip_params) and
-    // parameters that have since been renamed or never merged. A target
-    // search cannot return is not a search failure, so it is not a case.
-    const expectedPaths = [...new Set(raw.map(normalizePath))].filter(
+    // The tracker stores each parameter under the model's own name, as the
+    // metadata does. Reform dicts also carry control keys (_use_reform,
+    // _skip_params) and parameters that have since been renamed or never
+    // merged. A target search cannot return is not a search failure, so it
+    // is not a case.
+    const expectedPaths = raw.filter(
       (candidate) => candidate.startsWith('gov.') && metadata.parameters[candidate] !== undefined
     );
     droppedPaths += raw.length - expectedPaths.length;

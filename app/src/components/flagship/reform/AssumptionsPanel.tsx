@@ -104,7 +104,7 @@ export default function AssumptionsPanel({ draft, autoFocus = false }: Assumptio
             onClick={() => setOpen((current) => !current)}
             aria-expanded={open}
             aria-label={`${open ? 'Collapse' : 'Expand'} model assumptions`}
-            className="tw:cursor-pointer tw:rounded-md tw:hover:bg-gray-100 tw:max-sm:min-h-10"
+            className="tw:cursor-pointer tw:rounded-md tw:bg-transparent tw:hover:bg-gray-100 tw:max-sm:min-h-10"
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -112,7 +112,6 @@ export default function AssumptionsPanel({ draft, autoFocus = false }: Assumptio
               marginLeft: `-${spacing.xs}`,
               padding: `2px ${spacing.xs}`,
               border: 'none',
-              background: 'transparent',
               fontSize: typography.fontSize.lg,
               fontWeight: typography.fontWeight.semibold,
               fontFamily: typography.fontFamily.primary,

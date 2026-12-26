@@ -64,6 +64,34 @@ describe('DistrictImpactCard', () => {
     expect(screen.getByRole('img', { name: 'hex district map' })).toBeVisible();
     expect(screen.getByText('Biggest gains (absolute)')).toBeVisible();
   });
+
+  test("given a phone then every option of the two controls is one width, the map type across two of the view's four, and both at their own height (audit 56, visual review)", () => {
+    // When
+    render(<DistrictImpactCard output={output as any} />);
+
+    // Then
+    const mapType = screen.getByRole('tab', { name: 'Hex grid' }).closest('[role=tablist]')!;
+    const view = screen.getByRole('tab', { name: 'Winner %' }).closest('[role=tablist]')!;
+    let controls = mapType.parentElement!;
+    while (!controls.contains(view)) {
+      controls = controls.parentElement!;
+    }
+    const cellHolding = (control: Element) =>
+      [...controls.children].find((child) => child.contains(control))!;
+    // Each control a grid of equal columns, one per option, at its size on wider screens.
+    expect(controls).toHaveClass(
+      'tw:max-sm:grid',
+      'tw:max-sm:grid-cols-1',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:grid',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:grid-flow-col',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:auto-cols-fr',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:h-7!'
+    );
+    // Two options and the 4px gap between them, with the 4px padding at each
+    // end: half the view's width and 2px.
+    expect(cellHolding(mapType)).toHaveClass('tw:max-sm:w-[calc(50%+2px)]');
+    expect(cellHolding(view)).not.toHaveClass('tw:max-sm:w-[calc(50%+2px)]');
+  });
 });
 
 describe('DistrictImpactCard with a small state reform', () => {

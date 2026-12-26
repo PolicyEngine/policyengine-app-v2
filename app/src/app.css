@@ -224,6 +224,16 @@
     text-decoration: inherit;
   }
 
+  /* Controls people can click show the hand: Preflight sets no cursor, so
+     a button would otherwise show the browser's arrow. A disabled control
+     keeps what it has, and a component's own cursor class (a menu item's
+     arrow, say) is in @layer utilities and wins over this rule. */
+  button:not(:disabled),
+  select:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+
   /* Tables - restore basic structure that Preflight strips.
      The table container and rows get a solid white background so
      they stand out against the gray page background (gray-50). */

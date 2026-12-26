@@ -1,30 +1,50 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { IconChevronDown, IconX } from '@tabler/icons-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
+import ListChangeText, {
+  listChangeBlocks,
+  ListText,
+  type ChangedList,
+} from '@/components/flagship/ListChangeText';
 import { colors, spacing, typography } from '@/designTokens';
+import { useNameLabels } from '@/hooks/useNameLabels';
 import {
   currentLawForYear,
   draftListOf,
   DraftProvision,
   DraftReform,
   draftYear,
-  isEditableValue,
+  isEditableCurrentLaw,
   isUnlimitedValue,
   provisionChanged,
+  provisionFromSearchEntry,
   provisionIntervals,
   provisionValueInYear,
   provisionVariesOverTime,
   removeDraftProvision,
+  yearReadDate,
 } from '@/libs/draftReform';
 import { clearProvisionFocus, useProvisionFocus } from '@/libs/flagship/draftEditorFocus';
-import { provisionName, summarizeIntervals } from '@/libs/flagship/draftLabels';
+import {
+  indexedPeriod,
+  onwardLabel,
+  provisionName,
+  summarizeIntervals,
+} from '@/libs/flagship/draftLabels';
+import { blocksText, NO_CHANGE } from '@/libs/flagship/nameLabels';
+import { nameListChangeStartYear } from '@/libs/flagship/nameList';
 import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
 import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
-import { formatCurrentLaw, formatValue } from '@/utils/parameterValues';
-import { DRAFT_LIST_WORDS, useDraftListEditor } from './draftListEditor';
+import { displayValue, formatCurrentLaw, isNameList, nameListCount } from '@/utils/parameterValues';
+import { useDraftListEditor, useDraftListWords } from './draftListEditor';
+import { groupBlocks, groupValueNames } from './groupBlocks';
+import ParameterValueRows, {
+  MANY_MEMBERS,
+  type ParameterValueBlock,
+  type ParameterValueRow,
+} from './ParameterValueRows';
 import ProvisionDetails from './ProvisionDetails';
-import ValueInput, { NO_LIMIT } from './ValueInput';
+import { NO_LIMIT } from './ValueInput';
 
 interface DraftRow {
   /** The breakdown's path, or the lone parameter's own */
@@ -33,58 +53,12 @@ interface DraftRow {
   provisions: DraftProvision[];
 }
 
-// Narrow tables drop the current-law and when columns; the row's
-// details still have both. A phone's table puts the new value on a line
-// of its own under the name, so the name keeps the row's width.
-export const ROW_GRID =
-  'tw:grid tw:items-center tw:gap-3 tw:@max-[480px]:gap-y-2 tw:grid-cols-[minmax(0,1fr)_auto] tw:@min-[480px]:grid-cols-[minmax(0,1fr)_150px_64px] tw:@min-[640px]:grid-cols-[minmax(0,1fr)_110px_150px_136px_64px]';
-export const WIDE_ONLY = 'tw:hidden tw:@min-[640px]:block';
-/** The value cell, under the name across the row on a phone's table. */
-export const VALUE_CELL = 'tw:min-w-0 tw:@max-[480px]:col-span-2 tw:@max-[480px]:row-start-2';
-/** The row's own buttons, beside the name on a phone's table, a fingertip each. */
-export const ACTIONS_CELL = 'tw:@max-[480px]:col-start-2 tw:@max-[480px]:row-start-1';
-const ROW_BUTTON =
-  'tw:@max-[480px]:size-10 tw:@max-[480px]:items-center tw:@max-[480px]:justify-center';
+/** Past this many changes, a closed row says how many there are. */
+const MANY_CHANGES = 3;
 
-/** One line, cut with an ellipsis: list values run to dozens of names. */
-const truncate: React.CSSProperties = {
-  minWidth: 0,
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-};
-
-function Chip({ children, title }: { children: React.ReactNode; title?: string }) {
-  return (
-    <span
-      title={title}
-      style={{
-        ...truncate,
-        display: 'inline-block',
-        maxWidth: '100%',
-        verticalAlign: 'middle',
-        padding: `1px ${spacing.sm}`,
-        borderRadius: 999,
-        background: colors.primary[50],
-        fontSize: typography.fontSize.xs,
-        color: colors.primary[700],
-        whiteSpace: 'nowrap',
-      }}
-    >
-      {children}
-    </span>
-  );
-}
-
-/** A provision's change in brief: its new value and when it applies. */
-/** ", from 2028 on a 2026 base" — only when growth doesn't start the year after, from that year. */
-function timingNote(provision: DraftProvision, startYear: number): string {
-  const { growthStart, growthBase } = provision;
-  if (!growthStart || (growthStart === startYear + 1 && growthBase === startYear)) {
-    return '';
-  }
-  return `, from ${growthStart} on a ${growthBase} base`;
-}
+/** "No values changed yet", "1 value changed", "4 values changed". */
+const changedCount = (count: number) =>
+  count === 0 ? 'No values changed yet' : `${count} ${count === 1 ? 'value' : 'values'} changed`;
 
 /** A provision's change in brief: its new value and when it applies — and how it grows. */
 const summarize = (
@@ -92,17 +66,15 @@ const summarize = (
   countryId: string
 ): { value: string; when: string; whenFull?: string } => {
   const intervals = provisionIntervals(provision);
-  const growth = growthPhrase(provision.growth, countryId);
-  if (growth && intervals.length > 0) {
-    const from = `from ${intervals[0].startDate.slice(0, 4)}`;
-    return {
-      value: formatValue(intervals[0].value, provision.unit),
-      // The chip is narrow: "from 2026 · CPI-U", in full on hover.
-      when: `${from} · ${growthPhrase(provision.growth, countryId, true)}`,
-      whenFull: `${from}, ${growth}${timingNote(provision, Number(intervals[0].startDate.slice(0, 4)))}`,
-    };
+  const indexed = indexedPeriod(provision, intervals, countryId);
+  if (indexed) {
+    return { value: displayValue(intervals[0].value, provision.unit, countryId), ...indexed };
   }
-  return summarizeIntervals(intervals, (value) => formatValue(value, provision.unit), countryId);
+  return summarizeIntervals(
+    intervals,
+    (value) => displayValue(value, provision.unit, countryId),
+    countryId
+  );
 };
 
 /**
@@ -137,7 +109,6 @@ function SummaryButton({
       title={title}
       className="tw:cursor-pointer tw:underline-offset-2 tw:hover:underline"
       style={{
-        ...truncate,
         display: 'block',
         maxWidth: '100%',
         padding: 0,
@@ -166,11 +137,12 @@ export default function DraftTable({
   addRow,
 }: {
   draft: DraftReform;
-  /** The table's last row: where the next parameter is added. */
+  /** Where the next parameter is added: its own block, after the table. */
   addRow?: React.ReactNode;
 }) {
   // The reform's changes, or the run's model assumptions: the same table edits either.
   const editor = useDraftListEditor();
+  const words = useDraftListWords();
   const { parameters } = editor;
   const changes = draftListOf(draft, editor.list);
   // The parameters the list can take: their groups show as one table row.
@@ -192,10 +164,60 @@ export default function DraftTable({
   const valueInYear = (provision: DraftProvision) =>
     (provisionChanged(provision) ? provisionValueInYear(provision, year, draft.countryId) : null) ??
     currentLawInYear(provision);
-  // A value with no limit reads as such, not as the text "Infinity".
-  const formatRowValue = (value: unknown, unit: string | null) =>
-    isUnlimitedValue(value) ? NO_LIMIT : formatCurrentLaw(value, unit);
-
+  /** A schedule member's value in the report year: the reform's where it changes it. */
+  const memberValueInYear = (path: string, provision: DraftProvision | undefined) =>
+    (provision && provisionChanged(provision)
+      ? provisionValueInYear(provision, year, draft.countryId)
+      : null) ?? currentLawForYear(parameters?.[path]?.values, year, draft.countryId);
+  /**
+   * Sets a schedule member from the report year on, as its details do. A
+   * member the reform leaves out joins it, as its search entry adds it.
+   */
+  const setMemberValue = (path: string, provision: DraftProvision | undefined, value: unknown) => {
+    const param = parameters?.[path];
+    const entry = editor.catalog.entriesByPath.get(path);
+    const base = provision ?? (entry ? provisionFromSearchEntry(entry, param?.values) : null);
+    if (!base || !param) {
+      return;
+    }
+    setValueFromYear({
+      countryId: draft.countryId,
+      provision: base,
+      year,
+      value,
+      growth: growthOf(base, param),
+      param,
+      parameters: parameters ?? {},
+      lastYear,
+      list: editor.list,
+    });
+  };
+  const nameLabels = useNameLabels();
+  // A value as text: one with no limit reads as such, not as "Infinity",
+  // and a list, for hover text, an option a row by label.
+  const formatRowValue = (value: unknown, unit: string | null, path?: string) =>
+    isNameList(value)
+      ? nameLabels.status === 'ready'
+        ? blocksText([{ labels: nameLabels.forList(path, value).labels(value) }])
+        : ''
+      : isUnlimitedValue(value)
+        ? NO_LIMIT
+        : formatCurrentLaw(value, unit, draft.countryId);
+  /** A list the reform changes, named where its row holds several. */
+  const changedList = (provision: DraftProvision, name?: string): ChangedList => ({
+    path: provision.path,
+    name,
+    intervals: provisionIntervals(provision),
+    baselineValue: provision.baselineValue,
+  });
+  /** Lists' changes as hover text (see ListChangeText), once the labels are in. */
+  const listChangeHoverText = (lists: readonly ChangedList[]): string => {
+    if (nameLabels.status !== 'ready') {
+      return '';
+    }
+    const blocks = listChangeBlocks(lists, parameters, nameLabels, draft.countryId);
+    return blocks.length > 0 ? blocksText(blocks) : NO_CHANGE;
+  };
   // Groups depend only on which parameters are in the draft — not on
   // their values — so typing a value never re-scans the index.
   const pathsKey = changes.map((provision) => provision.path).join('|');
@@ -225,45 +247,33 @@ export default function DraftTable({
   const toggle = (key: string, open?: boolean) =>
     setOpenKey((current) => ((open ?? current !== key) ? key : null));
 
-  /**
-   * A click anywhere on a row opens or closes it — its name, its current
-   * law, the space between — except on a control, which keeps its own job:
-   * the value box, the switch, the summary, the row's own buttons.
-   */
-  const onRowClick = (key: string) => (event: React.MouseEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement;
-    if (
-      target.closest(
-        'button, input, select, textarea, a, label, [role="switch"], [role="combobox"]'
-      )
-    ) {
-      return;
-    }
-    // A drag to select text is not a click on the row.
-    if (window.getSelection()?.toString()) {
-      return;
-    }
-    toggle(key);
-  };
-
   // Focus the pending pick's value, selected so typing replaces it — or
-  // the switch a yes/no parameter shows instead. False while its control
-  // has not rendered yet (an opening row's grid).
+  // the switch a yes/no parameter shows instead, or a date's calendar
+  // button. False while its control has not rendered yet (an opening row's grid).
   const applyPendingFocus = () => {
     const path = pendingFocus.current;
     if (!path) {
       return;
     }
-    const control = tableRef.current?.querySelector<HTMLInputElement | HTMLButtonElement>(
-      `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"])`
+    const controls = Array.from(
+      tableRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+        `[data-path="${CSS.escape(path)}"] :is(input, button[role="switch"], button[role="checkbox"], button[data-slot="date-picker"])`
+      ) ?? []
     );
-    if (!control) {
+    if (controls.length === 0) {
       return;
     }
     pendingFocus.current = null;
     // Used: a table mounted later (the assumptions panel expanded, Build
     // opened again) must not reopen the row.
     clearProvisionFocus();
+    // A list whose every box is locked (one name it must keep) has nothing
+    // to focus: the row is open, and the pick is done.
+    const control = controls.find((el) => !el.disabled);
+    if (!control) {
+      controls[0].scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
     control.focus();
     control.scrollIntoView?.({ block: 'nearest' });
     if (control instanceof HTMLInputElement) {
@@ -295,16 +305,287 @@ export default function DraftTable({
 
   useLayoutEffect(applyPendingFocus);
 
-  const headerCell: React.CSSProperties = {
-    fontSize: typography.fontSize.xs,
-    fontWeight: typography.fontWeight.medium,
-    color: colors.text.secondary,
+  const isList = (provision: DraftProvision) =>
+    isNameList(provision.baselineValue) || isNameList(provision.value);
+
+  /** A row's changes in brief: for each parameter changed, its new value and when it applies. */
+  const changesIn = (row: DraftRow) =>
+    row.provisions.filter(provisionChanged).map((provision) => {
+      const summary = summarize(provision, draft.countryId);
+      if (!isList(provision)) {
+        return { provision, ...summary };
+      }
+      // A list reads as what it removes and adds, by label; a change
+      // from one year on, as from that year (see listsFromYear).
+      const startYear = nameListChangeStartYear(
+        provisionIntervals(provision),
+        parameters?.[provision.path]?.values,
+        (at) => yearReadDate(at, draft.countryId),
+        provision.baselineValue
+      );
+      return {
+        provision,
+        ...summary,
+        value: listChangeHoverText([changedList(provision)]),
+        ...(startYear === null
+          ? {}
+          : { when: onwardLabel(`${startYear}-01-01`), whenFull: undefined }),
+      };
+    });
+
+  /**
+   * Whether a row's box can edit a value in place, from the report year on:
+   * not one over several periods without a growth rule, nor one that
+   * starts in another year. Those keep their summary, which opens the row.
+   */
+  const editsInPlace = (provision: DraftProvision) =>
+    (!provisionVariesOverTime(provision) ||
+      Boolean(growthPhrase(provision.growth, draft.countryId))) &&
+    !startsInOtherYear(provision, year);
+
+  type RowChange = ReturnType<typeof changesIn>[number];
+
+  /** A parameter of its own: its current law, its box or its summary, and when it applies. */
+  const loneRow = (
+    row: DraftRow,
+    { change, open }: { change?: RowChange; open: boolean }
+  ): ParameterValueRow => {
+    const [lone] = row.provisions;
+    const name = provisionName(lone);
+    const param = parameters?.[lone.path];
+    const list = isList(lone);
+    const value = valueInYear(lone);
+    const editable = isEditableCurrentLaw(lone.baselineValue);
+    // Open, its details edit it; a list's checklist is too tall for the row.
+    const summarized = open || list || (editable && !(editsInPlace(lone) && param));
+    return {
+      path: lone.path,
+      name,
+      nameTitle: lone.breadcrumb || lone.path,
+      label: `New value for ${name}`,
+      param: editable ? param : undefined,
+      value,
+      baseline: currentLawInYear(lone),
+      changed: Boolean(change),
+      effective: change?.when,
+      effectiveTitle: change?.whenFull ?? change?.when,
+      summary: summarized && (
+        <SummaryButton
+          onClick={() => toggle(row.key, true)}
+          title={change?.value || undefined}
+          accent={Boolean(change)}
+        >
+          {!list ? (
+            change?.value || formatRowValue(value, lone.unit, lone.path)
+          ) : change ? (
+            // What it removes and adds, an option a row, in full.
+            <ListChangeText inButton lists={[changedList(lone)]} />
+          ) : !isNameList(value) ? (
+            formatRowValue(value, lone.unit, lone.path)
+          ) : open ? (
+            // Its options are in its details.
+            nameListCount(value)
+          ) : (
+            <ListText path={lone.path} list={value} rest="text" />
+          )}
+        </SummaryButton>
+      ),
+      onChange: (next) =>
+        setValueFromYear({
+          countryId: draft.countryId,
+          provision: lone,
+          year,
+          value: next,
+          growth: growthOf(lone, param!),
+          param: param!,
+          parameters: parameters ?? {},
+          lastYear,
+          list: editor.list,
+        }),
+    };
   };
 
-  return (
+  /** A group's member in its closed row: as a parameter of its own reads. */
+  const memberRow = (
+    row: DraftRow,
+    changed: RowChange[],
+    { path, name, label }: { path: string; name: string; label: string }
+  ): ParameterValueRow => {
+    const provision = row.provisions.find((candidate) => candidate.path === path);
+    const change = changed.find((candidate) => candidate.provision.path === path);
+    const param = parameters?.[path];
+    return {
+      path,
+      name,
+      nameTitle: provision?.breadcrumb || path,
+      label,
+      param,
+      value: memberValueInYear(path, provision),
+      baseline: currentLawForYear(param?.values, year, draft.countryId),
+      changed: Boolean(change),
+      effective: change?.when,
+      effectiveTitle: change?.whenFull ?? change?.when,
+      onChange: (next) => setMemberValue(path, provision, next),
+    };
+  };
+
+  /** A group's changes in its one row: each changed member, its new value and when they apply. */
+  const groupSummary = (row: DraftRow, group: ParameterGroup, changed: RowChange[]) => {
+    const names = groupValueNames(group, parameters ?? {});
+    const memberLabel = (path: string) => names.get(path) ?? path;
+    // Its lists' changes go together, by date, each date's in the
+    // group's order, as its details show them; a number has a row of its
+    // own. A saved list the group no longer offers goes last.
+    const memberIndex = (path: string) => {
+      const index = group.members.findIndex((member) => member.path === path);
+      return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+    };
+    const changedLists = changed
+      .filter(({ provision }) => isList(provision))
+      .sort(
+        (first, second) => memberIndex(first.provision.path) - memberIndex(second.provision.path)
+      )
+      .map(({ provision }) => changedList(provision, memberLabel(provision.path)));
+    const changedNumbers = changed
+      .filter(({ provision }) => !isList(provision))
+      .map(({ provision, value }) => `${memberLabel(provision.path)} ${value}`);
+    const holdsLists = changedLists.length > 0;
+    const text = holdsLists
+      ? [listChangeHoverText(changedLists), ...changedNumbers].filter(Boolean).join('\n')
+      : changedNumbers.join(' · ');
+    const whens = [...new Set(changed.map(({ when }) => when))];
+    const [effective] = whens.length > 1 ? ['Mixed dates'] : whens;
+    return {
+      summary: (
+        <SummaryButton
+          onClick={() => toggle(row.key, true)}
+          title={text || undefined}
+          accent={changed.length > 0}
+        >
+          {!holdsLists && (changed.length === 0 || changed.length > MANY_CHANGES) ? (
+            changedCount(changed.length)
+          ) : (
+            <span style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+              {holdsLists && <ListChangeText inButton lists={changedLists} />}
+              {changedNumbers.map((change) => (
+                <span key={change} style={{ display: 'block' }}>
+                  {change}
+                </span>
+              ))}
+            </span>
+          )}
+        </SummaryButton>
+      ),
+      effective,
+      effectiveTitle: changed.find(({ when }) => when === effective)?.whenFull ?? effective,
+    };
+  };
+
+  /**
+   * Whether a closed row lists its group's values, each edited in place, as
+   * a schedule's or a small breakdown's are. A list, a large breakdown or a
+   * value its box can't edit in place keeps the group in one row, as does a
+   * change to a member the group doesn't list, which search doesn't offer:
+   * only the one row names it.
+   */
+  const listsValues = (row: DraftRow, group: ParameterGroup) =>
+    (Boolean(group.brackets) || group.members.length <= MANY_MEMBERS) &&
+    !row.provisions.some(isList) &&
+    row.provisions.every(editsInPlace) &&
+    row.provisions.every(
+      (provision) =>
+        !provisionChanged(provision) || group.members.some(({ path }) => path === provision.path)
+    ) &&
+    !group.members.some(({ path }) =>
+      isNameList(currentLawForYear(parameters?.[path]?.values, year, draft.countryId))
+    );
+
+  /** A draft row as the table draws it: its own row, then its group's values while it is closed. */
+  const blocksOf = (row: DraftRow): ParameterValueBlock[] => {
+    const open = openKey === row.key;
+    const { group } = row;
+    const changed = changesIn(row);
+    // A row is its name alone; where it sits in the tree is on hover.
+    const name = group?.label ?? provisionName(row.provisions[0]);
+    const block: ParameterValueBlock = {
+      key: row.key,
+      label: name,
+      rows: [],
+      open,
+      onToggle: () => toggle(row.key),
+      onRemove: () =>
+        row.provisions.forEach((provision) => removeDraftProvision(provision.path, editor.list)),
+      details: open && (
+        <div
+          style={{
+            padding: `${spacing.sm} ${spacing.lg} ${spacing.lg}`,
+            background: colors.gray[50],
+            borderTop: `1px solid ${colors.border.light}`,
+          }}
+        >
+          <ProvisionDetails
+            draft={draft}
+            path={row.provisions[0].path}
+            group={group}
+            focusPath={
+              focus && row.provisions.some((provision) => provision.path === focus.path)
+                ? focus.path
+                : undefined
+            }
+          />
+        </div>
+      ),
+    };
+    if (!group) {
+      return [{ ...block, rows: [loneRow(row, { change: changed[0], open })] }];
+    }
+    const title = row.provisions[0].breadcrumb || row.provisions[0].path;
+    if (!listsValues(row, group)) {
+      return [{ ...block, heading: { name, title, ...groupSummary(row, group, changed) } }];
+    }
+    const heading: ParameterValueBlock = {
+      ...block,
+      heading: {
+        name,
+        title,
+        // The rows below say which values changed, and from when.
+        summary: (
+          <span style={{ fontSize: typography.fontSize.sm, color: colors.text.tertiary }}>
+            {changedCount(changed.length)}
+          </span>
+        ),
+      },
+    };
+    if (open) {
+      return [heading];
+    }
+    return [
+      heading,
+      ...groupBlocks(group, parameters ?? {}, ({ path, name: valueName, bracketName }) =>
+        memberRow(row, changed, {
+          path,
+          name: valueName,
+          label: bracketName
+            ? `New value for ${name}, ${bracketName}, ${valueName.toLowerCase()}`
+            : `New value for ${name}, ${valueName}`,
+        })
+      ).map((values) => ({ ...values, key: `${row.key} ${values.key}`, indented: true })),
+    ];
+  };
+
+  const table = (
     <div
       ref={tableRef}
-      className="tw:@container"
+      // The last row's grey, open or under the pointer, stays inside the rounded corners.
+      className="tw:overflow-clip"
+      // A pick still waiting for its box, which a filter may hide, gives way
+      // to the control a person goes to next.
+      onFocusCapture={() => {
+        if (pendingFocus.current) {
+          pendingFocus.current = null;
+          clearProvisionFocus();
+        }
+      }}
       style={{
         border: `1px solid ${colors.border.light}`,
         borderRadius: spacing.radius.feature,
@@ -312,26 +593,13 @@ export default function DraftTable({
         fontFamily: typography.fontFamily.primary,
       }}
     >
-      <div
-        className={ROW_GRID}
-        style={{
-          padding: `${spacing.sm} ${spacing.lg}`,
-          borderBottom: `1px solid ${colors.border.light}`,
-        }}
-      >
-        <span style={headerCell}>{DRAFT_LIST_WORDS[editor.noun].item}</span>
-        <span className={WIDE_ONLY} style={headerCell}>
-          {DRAFT_LIST_WORDS[editor.noun].baseline}
-        </span>
-        <span className="tw:@max-[480px]:hidden" style={headerCell}>
-          New value
-        </span>
-        <span className={WIDE_ONLY} style={headerCell}>
-          Effective
-        </span>
-        <span />
-      </div>
-
+      <ParameterValueRows
+        label={words.items}
+        firstHeading={words.item}
+        layout="page"
+        ruledHeadings
+        blocks={rows.flatMap(blocksOf)}
+      />
       {rows.length === 0 && (
         <p
           style={{
@@ -345,263 +613,15 @@ export default function DraftTable({
           {editor.noun === 'assumption' ? 'No assumptions yet.' : 'No parameters yet.'}
         </p>
       )}
-
-      {rows.map((row, index) => {
-        const open = openKey === row.key;
-        const lone = row.group ? null : row.provisions[0];
-        // A row is its name alone; where it sits in the tree is on hover.
-        const name = lone ? provisionName(lone) : row.group!.label;
-        const param = lone ? parameters?.[lone.path] : undefined;
-        const changed = row.provisions.filter(provisionChanged).map((provision) => ({
-          provision,
-          ...summarize(provision, draft.countryId),
-        }));
-        // A breakdown names each changed member and its new value.
-        const memberLabel = (path: string) =>
-          row.group?.members.find((member) => member.path === path)?.label ?? path;
-        const groupSummary = changed
-          .map(({ provision, value }) => `${memberLabel(provision.path)} ${value}`)
-          .join(' · ');
-        const whens = [...new Set(changed.map(({ when }) => when))];
-        const when = whens.length === 1 ? whens[0] : whens.length > 1 ? 'mixed dates' : '';
-        const whenTitle =
-          whens.length === 1 ? (changed.find((c) => c.when === when)?.whenFull ?? when) : when;
-        const baselineText = lone ? formatRowValue(currentLawInYear(lone), lone.unit) : '';
-
-        return (
-          <Fragment key={row.key}>
-            {/* A mouse shortcut: the name and the arrow are the row's keyboard controls. */}
-            {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-            <div
-              className={`${ROW_GRID} tw:cursor-pointer ${open ? '' : 'tw:hover:bg-gray-50'}`}
-              onClick={onRowClick(row.key)}
-              style={{
-                padding: `${spacing.sm} ${spacing.lg}`,
-                borderTop: index > 0 ? `1px solid ${colors.border.light}` : undefined,
-                background: open ? colors.gray[50] : undefined,
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => toggle(row.key)}
-                aria-expanded={open}
-                aria-label={`${open ? 'Close' : 'Open'} ${name}`}
-                className="tw:cursor-pointer"
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 2,
-                  minWidth: 0,
-                  padding: 0,
-                  border: 'none',
-                  background: 'transparent',
-                  textAlign: 'left',
-                  fontFamily: typography.fontFamily.primary,
-                }}
-              >
-                <span
-                  title={row.provisions[0].breadcrumb || row.provisions[0].path}
-                  style={{
-                    fontSize: typography.fontSize.sm,
-                    fontWeight: typography.fontWeight.medium,
-                    color: colors.text.primary,
-                  }}
-                >
-                  {name}
-                </span>
-              </button>
-
-              {/* Open, the row keeps its columns, read-only: the details below edit them. */}
-              {lone ? (
-                <>
-                  <span
-                    className={WIDE_ONLY}
-                    title={baselineText}
-                    style={{
-                      ...truncate,
-                      fontSize: typography.fontSize.sm,
-                      color: colors.text.secondary,
-                    }}
-                  >
-                    {baselineText}
-                  </span>
-
-                  <div className={VALUE_CELL}>
-                    {open ? (
-                      <SummaryButton
-                        onClick={() => toggle(row.key, true)}
-                        title={changed[0]?.value}
-                        accent={changed.length > 0}
-                      >
-                        {changed[0]?.value || formatRowValue(valueInYear(lone), lone.unit)}
-                      </SummaryButton>
-                    ) : !isEditableValue(lone.baselineValue) ? (
-                      // Only numbers and switches can be offered; this one came
-                      // from an older saved reform.
-                      <span
-                        title={baselineText}
-                        style={{
-                          ...truncate,
-                          display: 'block',
-                          fontSize: typography.fontSize.xs,
-                          color: colors.text.tertiary,
-                        }}
-                      >
-                        Can&apos;t be changed here
-                      </span>
-                    ) : // A value that grows still edits in place: the box sets
-                    // where it starts — unless it starts in another year.
-                    (!provisionVariesOverTime(lone) ||
-                        growthPhrase(lone.growth, draft.countryId)) &&
-                      !startsInOtherYear(lone, year) &&
-                      param ? (
-                      <div
-                        data-path={lone.path}
-                        // Changed reads tinted, as in the grid; current law reads quieter.
-                        className={
-                          provisionChanged(lone) ? undefined : 'tw:[&_input]:text-gray-500'
-                        }
-                        style={{
-                          borderRadius: spacing.radius.container,
-                          boxShadow: provisionChanged(lone)
-                            ? `0 0 0 2px ${colors.primary[200]}`
-                            : undefined,
-                          background: provisionChanged(lone) ? colors.primary[50] : undefined,
-                        }}
-                      >
-                        <ValueInput
-                          param={param}
-                          value={valueInYear(lone)}
-                          onChange={(next) =>
-                            setValueFromYear({
-                              countryId: draft.countryId,
-                              provision: lone,
-                              year,
-                              value: next,
-                              growth: growthOf(lone, param),
-                              param,
-                              parameters: parameters ?? {},
-                              lastYear,
-                              list: editor.list,
-                            })
-                          }
-                          ariaLabel={`New value for ${name}`}
-                        />
-                      </div>
-                    ) : (
-                      // A schedule, or a value before metadata loads: its
-                      // summary, which opens the row.
-                      <SummaryButton
-                        onClick={() => toggle(row.key, true)}
-                        title={changed[0]?.value}
-                        accent={changed.length > 0}
-                      >
-                        {changed[0]?.value || formatRowValue(valueInYear(lone), lone.unit)}
-                      </SummaryButton>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <>
-                  {/* A breakdown has a value for each member: its details list them. */}
-                  <span className={WIDE_ONLY} />
-                  <div className={VALUE_CELL}>
-                    <SummaryButton
-                      onClick={() => toggle(row.key, true)}
-                      title={groupSummary || undefined}
-                      accent={changed.length > 0}
-                    >
-                      {groupSummary || 'No values changed yet'}
-                    </SummaryButton>
-                  </div>
-                </>
-              )}
-
-              <span className={WIDE_ONLY}>
-                {when ? <Chip title={whenTitle}>{when}</Chip> : null}
-              </span>
-
-              <span
-                className={ACTIONS_CELL}
-                style={{ display: 'flex', justifyContent: 'flex-end', gap: 2 }}
-              >
-                <button
-                  type="button"
-                  onClick={() => toggle(row.key)}
-                  aria-label={open ? `Hide ${name} details` : `Show ${name} details`}
-                  className={`tw:cursor-pointer tw:text-gray-500 tw:hover:bg-gray-100 ${ROW_BUTTON}`}
-                  style={{
-                    display: 'inline-flex',
-                    padding: spacing.xs,
-                    border: 'none',
-                    borderRadius: spacing.radius.container,
-                    background: 'transparent',
-                  }}
-                >
-                  <IconChevronDown
-                    size={16}
-                    style={{
-                      transform: open ? 'rotate(180deg)' : undefined,
-                      transition: 'transform 160ms ease',
-                    }}
-                  />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    row.provisions.forEach((p) => removeDraftProvision(p.path, editor.list))
-                  }
-                  aria-label={`Remove ${name}`}
-                  className={`tw:cursor-pointer tw:text-gray-400 tw:hover:bg-gray-100 tw:hover:text-gray-700 ${ROW_BUTTON}`}
-                  style={{
-                    display: 'inline-flex',
-                    padding: spacing.xs,
-                    border: 'none',
-                    borderRadius: spacing.radius.container,
-                    background: 'transparent',
-                  }}
-                >
-                  <IconX size={16} />
-                </button>
-              </span>
-            </div>
-
-            {open && (
-              <div
-                style={{
-                  padding: `${spacing.sm} ${spacing.lg} ${spacing.lg}`,
-                  background: colors.gray[50],
-                  borderTop: `1px solid ${colors.border.light}`,
-                }}
-              >
-                <ProvisionDetails
-                  draft={draft}
-                  path={row.provisions[0].path}
-                  group={row.group}
-                  focusPath={
-                    focus && row.provisions.some((p) => p.path === focus.path)
-                      ? focus.path
-                      : undefined
-                  }
-                />
-              </div>
-            )}
-          </Fragment>
-        );
-      })}
-
-      {addRow && (
-        <div
-          style={{
-            padding: `${spacing.md} ${spacing.lg}`,
-            borderTop: `1px solid ${colors.border.light}`,
-            borderRadius: `0 0 ${spacing.radius.feature} ${spacing.radius.feature}`,
-            background: colors.gray[50],
-          }}
-        >
-          {addRow}
-        </div>
-      )}
     </div>
+  );
+
+  return addRow ? (
+    <div className="tw:flex tw:flex-col" style={{ gap: spacing.md }}>
+      {table}
+      {addRow}
+    </div>
+  ) : (
+    table
   );
 }

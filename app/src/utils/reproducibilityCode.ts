@@ -1,12 +1,3 @@
-/**
- * Utility functions for generating Python code that reproduces
- * PolicyEngine simulation results.
- *
- * Ported from policyengine-app v1:
- * https://github.com/PolicyEngine/policyengine-app/blob/main/src/data/reformDefinitionCode.js
- */
-
-import { CURRENT_YEAR, MICROCOSM_US_DEFAULT_DATASET_URI } from '@/constants';
 import type { Household } from '@/models/Household';
 import {
   addVariationAxesToPythonPackageHouseholdData,
@@ -14,9 +5,6 @@ import {
 } from '@/models/household/pythonPackageCodec';
 import type { PythonPackageHouseholdSituation } from '@/models/household/pythonPackageTypes';
 import type { SPMProvenance, SPMSelection } from '@/types/spm';
-
-// Default year fallback - use the app's current year constant
-const DEFAULT_YEAR = parseInt(CURRENT_YEAR, 10);
 
 type PolicyData = { baseline: { data: any }; reform: { data: any } };
 
@@ -33,117 +21,6 @@ export interface HouseholdReproduction {
 // These distributions own the calculation runtime and canonical SPM formulas.
 // Country releases can allow a range of core versions, so pin the returned receipt.
 const SPM_RUNTIME_PACKAGES = ['policyengine-core', 'spm-calculator'] as const;
-
-// Maps region prefixes (from metadata) to HuggingFace subfolder names.
-// Note: place/ is NOT included — places use the parent state's dataset + filtering.
-const US_REGION_PREFIX_TO_FOLDER: Record<string, string> = {
-  'state/': 'states',
-  'congressional_district/': 'districts',
-};
-
-function normalizeDatasetUrlForReproducibility(countryId: string, datasetName: string): string {
-  if (countryId === 'uk') {
-    return datasetName.replace(
-      'hf://policyengine/policyengine-uk-data-private/',
-      'hf://policyengine/policyengine-uk-data/'
-    );
-  }
-  return datasetName;
-}
-
-/**
- * Build a HuggingFace dataset URL for a US national-level dataset.
- *
- * A fully-qualified URI (e.g. the exact `hf://...` the backend ran against) is
- * returned verbatim. For a bare US national dataset name, emit the certified
- * `populace-us` URI rather than a legacy `policyengine-us-data/{name}_{year}.h5`
- * path: that repo is deprecated/archived and policyengine.py no longer resolves
- * it as the default, so a copied snippet must point at the certified dataset.
- * Ported from policyengine-app v1 PR #2846.
- */
-function getDatasetUrl(countryId: string, datasetName: string): string | null {
-  if (datasetName.includes('://')) {
-    return normalizeDatasetUrlForReproducibility(countryId, datasetName);
-  }
-
-  if (countryId === 'us') {
-    return MICROCOSM_US_DEFAULT_DATASET_URI;
-  }
-  return null;
-}
-
-/**
- * Build a HuggingFace dataset URL for a US sub-national region.
- * Region values from metadata always use the pattern: "prefix/code"
- *   - "state/ca" → states/CA.h5
- *   - "congressional_district/CA-01" → districts/CA-01.h5
- * Note: place/ regions are handled separately via getPlaceStateDatasetUrl.
- *
- * These `policyengine-us-data/{states,districts}/*.h5` paths are the geography-
- * scoped fallback used only when a non-default subnational dataset is selected.
- * They intentionally still reference the legacy repo pending Microcosm geo scoping;
- * see policyengine-app-v2#1079. Default state/CD runs already use national Microcosm
- * scoping via getScopedUsRegionImplementationCode, so they do not hit this path.
- */
-function getSubnationalDatasetUrl(region: string): string | null {
-  for (const [prefix, folder] of Object.entries(US_REGION_PREFIX_TO_FOLDER)) {
-    if (region.startsWith(prefix)) {
-      const code = region.slice(prefix.length);
-      const filename = folder === 'states' ? code.toUpperCase() : code;
-      return `hf://policyengine/policyengine-us-data/${folder}/${filename}.h5`;
-    }
-  }
-
-  return null;
-}
-
-function isDefaultUsScopedRegion(
-  countryId: string,
-  region: string,
-  dataset: string | null,
-  isDefaultDataset: boolean
-): boolean {
-  const isResolvedMicrocosmDefault =
-    countryId === 'us' &&
-    typeof dataset === 'string' &&
-    dataset.includes('policyengine/populace-us');
-  return (
-    countryId === 'us' &&
-    (region.startsWith('state/') || region.startsWith('congressional_district/')) &&
-    (!dataset || isDefaultDataset || isResolvedMicrocosmDefault)
-  );
-}
-
-/**
- * For place/ regions, get the parent state's dataset URL.
- * "place/NJ-57000" → states/NJ.h5
- *
- * Places load the parent state's `policyengine-us-data` H5 and filter by
- * place_fips because the certified Microcosm export does not yet carry place
- * geography. This legacy reference is deliberately retained pending Microcosm
- * place scoping; see policyengine-app-v2#1079.
- */
-function getPlaceStateDatasetUrl(region: string): string | null {
-  if (!region.startsWith('place/')) {
-    return null;
-  }
-  const code = region.slice('place/'.length);
-  const stateCode = code.split('-')[0];
-  return `hf://policyengine/policyengine-us-data/states/${stateCode.toUpperCase()}.h5`;
-}
-
-/**
- * Extract the FIPS code from a place region string.
- * "place/NJ-57000" → "57000"
- */
-function getPlaceFips(region: string): string | null {
-  if (!region.startsWith('place/')) {
-    return null;
-  }
-  const code = region.slice('place/'.length);
-  const parts = code.split('-');
-  return parts.length > 1 ? parts[1] : null;
-}
 
 /**
  * Utility function to sanitize a string and ensure that it's valid Python;
@@ -197,40 +74,12 @@ function getAllPolicyValues(policy: { baseline: { data: any }; reform: { data: a
 /**
  * Generate header code with imports
  */
-function getHeaderCode(
-  type: 'household' | 'policy',
-  countryId: string,
-  policy: { baseline: { data: any }; reform: { data: any } },
-  region: string,
-  dataset: string | null,
-  isDefaultDataset: boolean,
-  policyengineVersion: string | null
-): string[] {
-  const lines: string[] = [];
+function getHeaderCode(countryId: string, policy: PolicyData): string[] {
   const packageName = countryId === 'uk' ? 'policyengine_uk' : 'policyengine_us';
-  const policyengineExtra = countryId === 'uk' ? 'uk' : 'us';
-  const usesScopedRegion =
-    type === 'policy' && isDefaultUsScopedRegion(countryId, region, dataset, isDefaultDataset);
-
-  if (policyengineVersion) {
-    lines.push(`%pip install "policyengine[${policyengineExtra}]==${policyengineVersion}"`, '');
-  }
-
-  // Add lines depending upon type of block
-  if (type === 'household') {
-    lines.push(`from ${packageName} import Simulation`);
-  } else if (usesScopedRegion) {
-    lines.push('import policyengine as pe');
-    lines.push('from policyengine.core import Simulation');
-  } else {
-    lines.push(`from ${packageName} import Microsimulation`);
-  }
+  const lines = [`from ${packageName} import Simulation`];
 
   // If either baseline or reform is custom, add the following Python imports
-  if (
-    !usesScopedRegion &&
-    (Object.keys(policy.reform.data).length > 0 || Object.keys(policy.baseline.data).length > 0)
-  ) {
+  if (Object.keys(policy.reform.data).length > 0 || Object.keys(policy.baseline.data).length > 0) {
     lines.push('from policyengine_core.reforms import Reform');
   }
 
@@ -238,11 +87,6 @@ function getHeaderCode(
   const allValues = getAllPolicyValues(policy);
   if (allValues.some((value) => [Infinity, -Infinity, 'Infinity', '-Infinity'].includes(value))) {
     lines.push('import numpy as np');
-  }
-
-  // Place-level filtering requires pandas
-  if (type === 'policy' && region.startsWith('place/')) {
-    lines.push('import pandas as pd');
   }
 
   return lines;
@@ -281,17 +125,6 @@ function getReformCode(policy: PolicyData, countryId: string): string[] {
   return lines;
 }
 
-function getPolicyDictCode(policyData: Record<string, any>, variableName: string): string[] {
-  if (Object.keys(policyData).length === 0) {
-    return [];
-  }
-  let jsonStr = serializePolicyData(policyData);
-  jsonStr = sanitizeStringToPython(jsonStr);
-  const lines = [''].concat(jsonStr.split('\n'));
-  lines[1] = `${variableName} = ${lines[1]}`;
-  return lines;
-}
-
 function buildHouseholdSituation(
   household: Household | null,
   year: number,
@@ -311,19 +144,14 @@ function buildHouseholdSituation(
  * Generate situation code for household simulation
  */
 function getSituationCode(
-  type: 'household' | 'policy',
   policy: PolicyData,
   countryId: string,
   year: number,
   household: Household | null,
   earningVariation: boolean,
-  role: 'baseline' | 'reform' = 'reform',
+  role: 'baseline' | 'reform',
   spmConfig: SPMSelection | undefined = household?.spm
 ): string[] {
-  if (type !== 'household') {
-    return [];
-  }
-
   const householdSituation = buildHouseholdSituation(household, year, earningVariation);
 
   let householdJson = JSON.stringify(householdSituation, null, 2);
@@ -476,6 +304,27 @@ export interface HouseholdReproductionOptions {
   includeDataFrame?: boolean;
 }
 
+/**
+ * The `%pip install` row of a block: .py with the country's extra, the
+ * country package, then each of `extraPins` (`name==version`), each quoted.
+ * None when there is nothing to pin.
+ */
+export function getPackageInstallCode(
+  countryId: string,
+  policyengineVersion: string | null | undefined,
+  countryPackageVersion: string | null | undefined,
+  extraPins: readonly string[] = []
+): string | null {
+  const pins = [
+    ...(policyengineVersion
+      ? [`policyengine[${countryId === 'uk' ? 'uk' : 'us'}]==${policyengineVersion}`]
+      : []),
+    ...(countryPackageVersion ? [`policyengine-${countryId}==${countryPackageVersion}`] : []),
+    ...extraPins,
+  ];
+  return pins.length ? `%pip install ${pins.map((pin) => `"${pin}"`).join(' ')}` : null;
+}
+
 /** Each block runs in its own notebook so different resolved versions stay isolated. */
 export function getHouseholdReproducibilityCode(
   countryId: string,
@@ -491,28 +340,19 @@ export function getHouseholdReproducibilityCode(
     baseline: { data: role === 'baseline' ? policy : {} },
     reform: { data: role === 'reform' ? policy : {} },
   };
-  const header = getHeaderCode(
-    'household',
+  const imports = getHeaderCode(countryId, policies);
+  const installRow = getPackageInstallCode(
     countryId,
-    policies,
-    countryId,
-    null,
-    true,
-    policyengineVersion ?? null
+    policyengineVersion,
+    modelVersion,
+    countryId === 'us' && spmConfig
+      ? SPM_RUNTIME_PACKAGES.map(
+          (packageName) =>
+            `${packageName}==${reproduction.spmProvenance!.runtime_versions[packageName]}`
+        )
+      : []
   );
-  if (modelVersion) {
-    const modelPin = `"policyengine-${countryId}==${modelVersion}"`;
-    if (policyengineVersion) {
-      header[0] += ` ${modelPin}`;
-    } else {
-      header.unshift(`%pip install ${modelPin}`, '');
-    }
-  }
-  if (countryId === 'us' && spmConfig) {
-    for (const packageName of SPM_RUNTIME_PACKAGES) {
-      header[0] += ` "${packageName}==${reproduction.spmProvenance!.runtime_versions[packageName]}"`;
-    }
-  }
+  const header = installRow ? [installRow, '', ...imports] : imports;
   return [
     `# ${role === 'baseline' ? 'Baseline' : 'Reform'} ${earningVariation ? 'earning variation' : 'point calculation'}`,
     '# Run this block in a fresh Python notebook.',
@@ -520,196 +360,436 @@ export function getHouseholdReproducibilityCode(
     ...(role === 'baseline'
       ? getBaselineCode(policies, countryId)
       : getReformCode(policies, countryId)),
-    ...getSituationCode(
-      'household',
-      policies,
-      countryId,
-      year!,
-      household,
-      earningVariation,
-      role,
-      spmConfig
-    ),
+    ...getSituationCode(policies, countryId, year!, household, earningVariation, role, spmConfig),
     ...(includeDataFrame ? getDataFrameCode(year!, earningVariation) : []),
   ];
 }
 
 /**
- * Generate implementation code for policy/microsimulation
+ * A policy's or dynamic's values as .py takes them, and as the simulation
+ * service applies them: each parameter's values by `start.stop` period.
  */
-function getImplementationCode(
-  type: 'household' | 'policy',
-  region: string,
-  countryId: string,
-  timePeriod: number,
-  policy: { baseline: { data: any }; reform: { data: any } },
-  dataset: string | null,
-  isDefaultDataset: boolean
+export type ReformDict = Record<string, Record<string, unknown>>;
+
+/** One value a stored API v2 policy or dynamic sets (its `parameter_values`). */
+export interface StoredParameterValue {
+  parameter_name: string;
+  value: unknown;
+  start_date: string;
+  end_date: string | null;
+}
+
+/** The last day a value without an end date runs to: the simulation service's `OPEN_ENDED_STOP`. */
+const OPEN_ENDED_STOP_DAY = '2200-12-31';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A stored date's moment, read as UTC when the text names no offset. */
+function utcMoment(text: string): number {
+  const namesOffset = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(text);
+  return Date.parse(namesOffset || dateOnly ? text : `${text}Z`);
+}
+
+/** A moment's day in UTC, as `YYYY-MM-DD`. */
+function utcDay(moment: number): string {
+  return new Date(moment).toISOString().slice(0, 10);
+}
+
+/**
+ * A stored policy's or dynamic's values (`parameter_values` of `GET
+ * /v2/policies/{id}` or `GET /v2/dynamics/{id}`) with the periods the
+ * simulation service gives them when it runs a report. This repeats the
+ * service's rule (`_period` and `_reform_from_values` in the simulation
+ * service's `policy_reform.py`), which its tests pin case by case, as these
+ * do: the values in order of parameter name, then start; each date read as
+ * its UTC day; a value with an end date runs to it; one without stops the
+ * day before the same parameter's next later start, or else at the end of
+ * 2200; and a value whose period would end before it starts is left out.
+ * Each value is kept as API v2 returns it.
+ */
+export function reformDictFromV2Values(values: readonly StoredParameterValue[]): ReformDict {
+  const ordered = values
+    .map((stored) => ({ stored, start: utcMoment(stored.start_date) }))
+    .sort((first, second) =>
+      first.stored.parameter_name === second.stored.parameter_name
+        ? first.start - second.start
+        : first.stored.parameter_name < second.stored.parameter_name
+          ? -1
+          : 1
+    );
+  const reform: ReformDict = {};
+  ordered.forEach(({ stored, start }, position) => {
+    const nextStart = ordered
+      .slice(position + 1)
+      .find(
+        (later) => later.stored.parameter_name === stored.parameter_name && later.start > start
+      )?.start;
+    const startDay = utcDay(start);
+    let stopDay: string;
+    if (stored.end_date !== null) {
+      stopDay = utcDay(utcMoment(stored.end_date));
+    } else {
+      stopDay = nextStart === undefined ? OPEN_ENDED_STOP_DAY : utcDay(nextStart - DAY_MS);
+      if (stopDay < startDay) {
+        return;
+      }
+    }
+    (reform[stored.parameter_name] ??= {})[`${startDay}.${stopDay}`] = stored.value;
+  });
+  return reform;
+}
+
+/** A Python row assigning a dictionary, `{}` when empty, as the household code prints a policy. */
+function getDictAssignmentCode(variableName: string, values: Record<string, unknown>): string[] {
+  const lines = sanitizeStringToPython(serializePolicyData(values)).split('\n');
+  lines[0] = `${variableName} = ${lines[0]}`;
+  return lines;
+}
+
+/**
+ * One side's policy and dynamic, as `<side>_policy` and `<side>_dynamic`.
+ * An infinite value is `np.inf`: the caller imports numpy.
+ */
+export function getSideReformCode(
+  side: 'baseline' | 'reform',
+  policy: ReformDict,
+  dynamic: ReformDict
 ): string[] {
-  if (type !== 'policy') {
+  return [
+    ...getDictAssignmentCode(`${side}_policy`, policy),
+    ...getDictAssignmentCode(`${side}_dynamic`, dynamic),
+  ];
+}
+
+/** The values one side of an economy report runs with. */
+export interface EconomyReproductionSide {
+  policy: ReformDict;
+  dynamic: ReformDict;
+}
+
+/** What an API v2 economy report's code is built from: the report and the run the page shows. */
+export interface EconomyReproduction {
+  countryId: string;
+  /** The report's `region_code`; none or the country's own code is the whole country. */
+  regionCode: string | null;
+  /** The report's `dataset_name`: the dataset both simulations ran on. */
+  datasetName: string | null;
+  /** Each year the code calculates: the report's, or every year of its budget window. */
+  years: readonly number[];
+  /** The run's `policyengine_version`. */
+  policyengineVersion: string | null;
+  /** The run's `country_package_version`. */
+  countryPackageVersion: string | null;
+  /** The report's `options`. */
+  options: Readonly<Record<string, unknown>>;
+  /** Each side's values; none until its policy and dynamic are read. */
+  baseline: EconomyReproductionSide | null;
+  reform: EconomyReproductionSide | null;
+  /** The page's overview leads with state revenue (`leadsWithStateRevenue`). */
+  stateRevenue: boolean;
+}
+
+/** A variable whose change counts towards a US run's tax revenue, and the entity whose table holds it. */
+export interface UsBudgetTaxTerm {
+  entity: string;
+  variable: string;
+}
+
+/** From which .py version on a US run's budget figure counts these tax terms. */
+export interface UsBudgetTaxVariablesEntry {
+  fromVersion: string;
+  terms: readonly UsBudgetTaxTerm[];
+}
+
+/**
+ * The variables whose changes are the tax side of a US run's budget figure,
+ * each with its entity, by the .py version the run used, in version order.
+ * Each entry holds from its version until the next entry's.
+ */
+export const US_BUDGET_TAX_VARIABLES: readonly UsBudgetTaxVariablesEntry[] = [
+  { fromVersion: '0.0.0', terms: [{ entity: 'household', variable: 'household_tax' }] },
+  // From this release on, the simulation service's US tax revenue change also
+  // counts the federal employer payroll taxes.
+  {
+    fromVersion: '6.28.9',
+    terms: [
+      { entity: 'household', variable: 'household_tax' },
+      { entity: 'person', variable: 'employer_social_security_tax' },
+      { entity: 'person', variable: 'employer_medicare_tax' },
+      { entity: 'person', variable: 'employer_federal_unemployment_tax' },
+    ],
+  },
+];
+
+/** A version as three numbers, or none when it isn't three numbers. */
+function versionNumbers(version: string): [number, number, number] | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+}
+
+/** Whether `version` comes before `other`, both three numbers. */
+function versionBefore(
+  version: readonly [number, number, number],
+  other: readonly [number, number, number]
+): boolean {
+  for (let index = 0; index < 3; index += 1) {
+    if (version[index] !== other[index]) {
+      return version[index] < other[index];
+    }
+  }
+  return false;
+}
+
+/**
+ * The tax terms of a US run's budget figure: those of the last entry of
+ * `table` whose `fromVersion` is at or before the run's .py version,
+ * compared as three numbers. None when the version isn't three numbers.
+ */
+export function usBudgetTaxVariables(
+  policyengineVersion: string,
+  table: readonly UsBudgetTaxVariablesEntry[] = US_BUDGET_TAX_VARIABLES
+): readonly UsBudgetTaxTerm[] | null {
+  const runVersion = versionNumbers(policyengineVersion);
+  if (!runVersion) {
+    return null;
+  }
+  let terms: readonly UsBudgetTaxTerm[] = [];
+  for (const entry of table) {
+    const entryVersion = versionNumbers(entry.fromVersion);
+    if (entryVersion && !versionBefore(runVersion, entryVersion)) {
+      terms = entry.terms;
+    }
+  }
+  return terms;
+}
+
+/**
+ * The first .py version whose UK runs were calculated with today's UK budget
+ * figure: the simulation service changed it while API v1 ran on 6.20.4, and
+ * its 6.20.5 worker was built after the change.
+ */
+const UK_CURRENT_BUDGET_FROM_VERSION: readonly [number, number, number] = [6, 20, 5];
+
+export const ECONOMY_REPRODUCTION_REASONS = {
+  NO_YEAR: 'This report has no saved calculation year. Exact reproduction is unavailable.',
+  NO_VERSIONS:
+    "This report's run records no package versions, so code for it can't pin the packages it ran with.",
+  NOT_LOADED:
+    "This report's policies and dynamics haven't loaded yet, so its code can't be written.",
+  NO_DATASET: "This report names no dataset, so code for it can't load the data it ran on.",
+  SPM: 'This report ran with SPM settings, and its run records no SPM receipt or runtime versions, so exact reproduction is unavailable.',
+  UK_EARLIER_BUDGET:
+    'This UK report may have been calculated before the simulation service changed how it adds up the UK budget figure, so code for it might print a different figure.',
+  US_UNREADABLE_VERSION:
+    "This report's .py version can't be read, so code for it might print a different figure.",
+} as const;
+
+/** Why an economy report's run can't be reproduced in code, or none when it can. */
+export function getEconomyReproductionUnavailableReason(
+  reproduction: EconomyReproduction
+): string | null {
+  const { countryId, policyengineVersion, countryPackageVersion } = reproduction;
+  if (!reproduction.years.length) {
+    return ECONOMY_REPRODUCTION_REASONS.NO_YEAR;
+  }
+  if (!policyengineVersion || !countryPackageVersion) {
+    return ECONOMY_REPRODUCTION_REASONS.NO_VERSIONS;
+  }
+  if (!reproduction.baseline || !reproduction.reform) {
+    return ECONOMY_REPRODUCTION_REASONS.NOT_LOADED;
+  }
+  if (!reproduction.datasetName) {
+    return ECONOMY_REPRODUCTION_REASONS.NO_DATASET;
+  }
+  const spm = reproduction.options.spm;
+  if (spm !== undefined && spm !== null) {
+    return ECONOMY_REPRODUCTION_REASONS.SPM;
+  }
+  if (countryId === 'uk') {
+    const runVersion = versionNumbers(policyengineVersion);
+    if (!runVersion || versionBefore(runVersion, UK_CURRENT_BUDGET_FROM_VERSION)) {
+      return ECONOMY_REPRODUCTION_REASONS.UK_EARLIER_BUDGET;
+    }
+  } else if (!versionNumbers(policyengineVersion)) {
+    return ECONOMY_REPRODUCTION_REASONS.US_UNREADABLE_VERSION;
+  }
+  return null;
+}
+
+/** Whether a policy's or dynamic's values hold an infinite value, which the code writes as `np.inf`. */
+function holdsInfiniteValue(value: unknown): boolean {
+  if (value === Infinity || value === -Infinity || value === 'Infinity' || value === '-Infinity') {
+    return true;
+  }
+  if (value && typeof value === 'object') {
+    return Object.values(value).some(holdsInfiniteValue);
+  }
+  return false;
+}
+
+/**
+ * The variables a UK run's budget figure totals that .py doesn't calculate by
+ * default, by entity (the service's `configure_budget_total_variables`).
+ */
+const UK_BUDGET_EXTRA_VARIABLES: Readonly<Record<string, readonly string[]>> = {
+  household: ['gov_tax', 'other_public_spending_budget_change'],
+  person: ['lifetime_isa_bonus'],
+};
+
+/**
+ * The tax variables of a US run's budget figure that .py doesn't calculate by
+ * default, by entity: those on the person. The household ones are default outputs.
+ */
+function getUsBudgetExtraVariables(
+  taxTerms: readonly UsBudgetTaxTerm[]
+): Readonly<Record<string, readonly string[]>> {
+  const personVariables = taxTerms
+    .filter(({ entity }) => entity === 'person')
+    .map(({ variable }) => variable);
+  return personVariables.length ? { person: personVariables } : {};
+}
+
+/** A sum of `change(...)` calls, written on one row, or one per row when there are several. */
+function getChangeSumCode(name: string, variables: readonly string[]): string[] {
+  const calls = variables.map((variable) => `change(baseline, reformed, "${variable}")`);
+  if (calls.length === 1) {
+    return [`    ${name} = ${calls[0]}`];
+  }
+  return [
+    `    ${name} = (`,
+    ...calls.map((call, index) => `        ${index ? '+ ' : ''}${call}`),
+    '    )',
+  ];
+}
+
+/**
+ * Python code that calculates an API v2 economy report as the simulation
+ * service did: each side's policy and dynamic, the region and dataset, and
+ * for each year the budgetary impact `build_budgetary_impact` computes (and
+ * the state revenue change, where the page leads with it), with the
+ * window's totals for more than one year. The code pins the run's .py and
+ * country package versions. None when the run can't be reproduced
+ * (`getEconomyReproductionUnavailableReason`). A US run's tax variables come
+ * from `usTaxTable` by its .py version.
+ */
+export function getEconomyReproducibilityCode(
+  reproduction: EconomyReproduction,
+  usTaxTable: readonly UsBudgetTaxVariablesEntry[] = US_BUDGET_TAX_VARIABLES
+): string[] {
+  if (getEconomyReproductionUnavailableReason(reproduction)) {
     return [];
   }
-
-  const hasBaseline = Object.keys(policy?.baseline?.data || {}).length > 0;
-  const hasReform = Object.keys(policy?.reform?.data || {}).length > 0;
-
-  const isNational = region === countryId;
-  const year = timePeriod || DEFAULT_YEAR;
-  const resolvedDatasetUrl =
-    dataset && !isDefaultDataset ? getDatasetUrl(countryId, dataset) : null;
-
-  if (isDefaultUsScopedRegion(countryId, region, dataset, isDefaultDataset)) {
-    return getScopedUsRegionImplementationCode(region, year, hasBaseline, hasReform);
-  }
-
-  // Place regions use state dataset + place_fips filtering
-  if (countryId === 'us' && region.startsWith('place/')) {
-    return getPlaceImplementationCode(region, year, hasBaseline, hasReform, resolvedDatasetUrl);
-  }
-
-  let datasetText = '';
-
-  if (countryId === 'us' && !isNational) {
-    // Prefer an explicitly resolved dataset URL when the backend pinned one.
-    datasetText = resolvedDatasetUrl || getSubnationalDatasetUrl(region) || '';
-  } else if (resolvedDatasetUrl) {
-    // Non-default dataset explicitly selected: include the dataset URL
-    datasetText = resolvedDatasetUrl;
-  }
-  // Default dataset or no dataset: omit dataset= (matches API behavior)
-
-  const datasetSpecifier = datasetText ? `dataset="${datasetText}"` : '';
-
-  const baselineSpecifier = hasBaseline ? 'reform=baseline' : '';
-  const baselineComma = hasBaseline && datasetText ? ', ' : '';
-
-  const reformSpecifier = hasReform ? 'reform=reform' : '';
-  const reformComma = hasReform && datasetText ? ', ' : '';
-
-  return [
-    '',
-    '',
-    `baseline = Microsimulation(${baselineSpecifier}${baselineComma}${datasetSpecifier})`,
-    `reformed = Microsimulation(${reformSpecifier}${reformComma}${datasetSpecifier})`,
-    `baseline_income = baseline.calculate("household_net_income", period=${year})`,
-    `reformed_income = reformed.calculate("household_net_income", period=${year})`,
-    'difference_income = reformed_income - baseline_income',
+  const { countryId, regionCode, years, stateRevenue } = reproduction;
+  const baseline = reproduction.baseline!;
+  const reform = reproduction.reform!;
+  const isUK = countryId === 'uk';
+  const country = `pe.${isUK ? 'uk' : 'us'}`;
+  const scoped = !!regionCode && regionCode !== countryId;
+  const window = years.length > 1;
+  const reportsStateRevenue = stateRevenue && !isUK;
+  const usesInfinity = [baseline, reform].some(
+    (side) => holdsInfiniteValue(side.policy) || holdsInfiniteValue(side.dynamic)
+  );
+  const usTaxTerms = isUK
+    ? []
+    : usBudgetTaxVariables(reproduction.policyengineVersion!, usTaxTable)!;
+  const taxVariables = isUK ? ['gov_tax'] : usTaxTerms.map(({ variable }) => variable);
+  const benefitVariables = isUK
+    ? ['household_benefits', 'lifetime_isa_bonus', 'other_public_spending_budget_change']
+    : ['household_benefits'];
+  const extraVariables = isUK ? UK_BUDGET_EXTRA_VARIABLES : getUsBudgetExtraVariables(usTaxTerms);
+  const asksForExtraVariables = Object.keys(extraVariables).length > 0;
+  const simulationCode = (name: string, side: 'baseline' | 'reform') => [
+    `    ${name} = pe.Simulation(`,
+    '        dataset=dataset,',
+    `        tax_benefit_model_version=${country}.model,`,
+    `        policy={**${side}_policy, **${side}_dynamic},`,
+    ...(scoped ? ['        scoping_strategy=region.scoping_strategy,'] : []),
+    ...(asksForExtraVariables ? ['        extra_variables=extra_variables,'] : []),
+    '    )',
   ];
-}
-
-function getScopedUsRegionImplementationCode(
-  region: string,
-  year: number,
-  hasBaseline: boolean,
-  hasReform: boolean
-): string[] {
-  const baselinePolicyArg = hasBaseline ? '    policy=baseline_policy,' : '';
-  const reformPolicyArg = hasReform ? '    policy=reform_policy,' : '';
-
+  const stateRevenueCode = reportsStateRevenue
+    ? [
+        '    state_revenue = ChangeAggregate(',
+        '        baseline_simulation=baseline,',
+        '        reform_simulation=reformed,',
+        '        variable="household_state_income_tax",',
+        '        entity="household",',
+        '        aggregate_type=ChangeAggregateType.SUM,',
+        '    )',
+        '    state_revenue.run()',
+        '    state_revenue_change = state_revenue.result',
+        ...(window ? ['    total_state_revenue_change += state_revenue_change'] : []),
+        `    # The overview's "Annual state revenue loss" (when negative), "gain" or "change".`,
+        '    print(year, "state revenue change:", round(state_revenue_change))',
+      ]
+    : [];
   return [
-    '',
-    '',
-    `datasets = pe.us.ensure_datasets(years=[${year}])`,
-    'dataset = next(iter(datasets.values()))',
-    `region = pe.us.model.region_registry.get("${region}")`,
-    '',
-    'baseline = Simulation(',
-    '    dataset=dataset,',
-    '    tax_benefit_model_version=pe.us.model,',
-    baselinePolicyArg,
-    '    scoping_strategy=region.scoping_strategy,',
-    ')',
-    'reformed = Simulation(',
-    '    dataset=dataset,',
-    '    tax_benefit_model_version=pe.us.model,',
-    reformPolicyArg,
-    '    scoping_strategy=region.scoping_strategy,',
-    ')',
-    'baseline.ensure()',
-    'reformed.ensure()',
-    'baseline_income = baseline.output_dataset.data.household["household_net_income"]',
-    'reformed_income = reformed.output_dataset.data.household["household_net_income"]',
-    'difference_income = reformed_income - baseline_income',
-  ].filter((line) => line !== '');
-}
-
-/**
- * Generate place-level implementation code.
- * Places use the parent state's dataset and filter by place_fips,
- * matching the policyengine package's _filter_us_simulation_by_place().
- */
-function getPlaceImplementationCode(
-  region: string,
-  year: number,
-  hasBaseline: boolean,
-  hasReform: boolean,
-  datasetUrl: string | null = null
-): string[] {
-  const stateDatasetUrl = datasetUrl || getPlaceStateDatasetUrl(region) || '';
-  const placeFips = getPlaceFips(region) || '';
-
-  const baselineReformArg = hasBaseline ? ', reform=baseline' : '';
-  const reformReformArg = hasReform ? ', reform=reform' : '';
-
-  return [
-    '',
-    '',
-    '# Load state-level dataset',
-    `sim = Microsimulation(dataset="${stateDatasetUrl}")`,
-    '',
-    `# Filter to place (FIPS ${placeFips})`,
-    'hh_place_fips = sim.calculate("place_fips").values',
-    'hh_ids = sim.calculate("household_id").values',
-    `matching_ids = set(hh_ids[(hh_place_fips == "${placeFips}") | (hh_place_fips == b"${placeFips}")])`,
-    'person_hh_ids = sim.calculate("household_id", map_to="person").values',
-    'person_mask = pd.Series(person_hh_ids).isin(matching_ids)',
-    'subset_df = sim.to_input_dataframe().loc[person_mask]',
-    '',
-    '# Run simulations on filtered data',
-    `baseline = Microsimulation(dataset=subset_df${baselineReformArg})`,
-    `reformed = Microsimulation(dataset=subset_df${reformReformArg})`,
-    `baseline_income = baseline.calculate("household_net_income", period=${year})`,
-    `reformed_income = reformed.calculate("household_net_income", period=${year})`,
-    'difference_income = reformed_income - baseline_income',
-  ];
-}
-
-/**
- * Main function to generate the reproducibility code block
- * Ported directly from v1's getReproducibilityCodeBlock
- */
-export function getReproducibilityCodeBlock(
-  type: 'household' | 'policy',
-  countryId: string,
-  policy: PolicyData,
-  region: string,
-  year: number,
-  dataset: string | null = null,
-  household: Household | null = null,
-  earningVariation: boolean = false,
-  isDefaultDataset: boolean = true,
-  policyengineVersion: string | null = null
-): string[] {
-  const usesScopedRegion =
-    type === 'policy' && isDefaultUsScopedRegion(countryId, region, dataset, isDefaultDataset);
-  return [
-    ...getHeaderCode(
-      type,
+    '# Run this block in a fresh Python notebook.',
+    getPackageInstallCode(
       countryId,
-      policy,
-      region,
-      dataset,
-      isDefaultDataset,
-      policyengineVersion
-    ),
-    ...(usesScopedRegion
-      ? getPolicyDictCode(policy.baseline.data, 'baseline_policy')
-      : getBaselineCode(policy, countryId)),
-    ...(usesScopedRegion
-      ? getPolicyDictCode(policy.reform.data, 'reform_policy')
-      : getReformCode(policy, countryId)),
-    ...getSituationCode(type, policy, countryId, year, household, earningVariation),
-    ...getImplementationCode(type, region, countryId, year, policy, dataset, isDefaultDataset),
+      reproduction.policyengineVersion,
+      reproduction.countryPackageVersion
+    )!,
+    'import policyengine as pe',
+    'from policyengine.outputs import ChangeAggregate, ChangeAggregateType',
+    ...(usesInfinity ? ['import numpy as np'] : []),
+    '',
+    ...getSideReformCode('baseline', baseline.policy, baseline.dynamic),
+    '',
+    ...getSideReformCode('reform', reform.policy, reform.dynamic),
+    ...(asksForExtraVariables
+      ? [
+          '',
+          "# Variables the budgetary impact adds up that policyengine.py doesn't calculate by default.",
+          ...`extra_variables = ${JSON.stringify(extraVariables, null, 2)}`.split('\n'),
+        ]
+      : []),
+    ...(scoped ? ['', `region = ${country}.model.get_region(${JSON.stringify(regionCode)})`] : []),
+    '',
+    '',
+    'def change(baseline, reformed, variable):',
+    '    """The weighted total of the reform\'s values minus the baseline\'s."""',
+    '    aggregate = ChangeAggregate(',
+    '        baseline_simulation=baseline,',
+    '        reform_simulation=reformed,',
+    '        variable=variable,',
+    '        aggregate_type=ChangeAggregateType.SUM,',
+    '    )',
+    '    aggregate.run()',
+    '    return aggregate.result',
+    '',
+    '',
+    ...(window ? ['total_budgetary_impact = 0'] : []),
+    ...(window && reportsStateRevenue ? ['total_state_revenue_change = 0'] : []),
+    `for year in [${years.join(', ')}]:`,
+    `    datasets = ${country}.ensure_datasets(years=[year], datasets=[${JSON.stringify(reproduction.datasetName)}])`,
+    '    dataset = next(iter(datasets.values()))',
+    ...simulationCode('baseline', 'baseline'),
+    ...simulationCode('reformed', 'reform'),
+    '    baseline.ensure()',
+    '    reformed.ensure()',
+    ...getChangeSumCode('tax_revenue_change', taxVariables),
+    ...getChangeSumCode('benefit_spending_change', benefitVariables),
+    ...(window
+      ? [
+          '    budgetary_impact = tax_revenue_change - benefit_spending_change',
+          '    total_budgetary_impact += budgetary_impact',
+          '    print(year, "budgetary impact:", round(budgetary_impact))',
+        ]
+      : [
+          '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
+        ]),
+    ...stateRevenueCode,
+    ...(window
+      ? [
+          'print("Total budgetary impact:", round(total_budgetary_impact))',
+          ...(reportsStateRevenue
+            ? ['print("Total state revenue change:", round(total_state_revenue_change))']
+            : []),
+        ]
+      : []),
   ];
 }
 

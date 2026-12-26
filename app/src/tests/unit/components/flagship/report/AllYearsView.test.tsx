@@ -2,6 +2,11 @@ import { render, screen, userEvent, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import {
+  expectAppTable,
+  expectPostTable,
+  InArticle,
+} from '@/tests/fixtures/contexts/reportLookMocks';
 
 const budgetWindow = vi.hoisted(() => ({
   perYear: -600e6,
@@ -199,6 +204,54 @@ describe('AllYearsView', () => {
       // Then
       expect(screen.getByText('Failed to fetch')).toBeInTheDocument();
       expect(screen.queryByText('Budget window request failed (502)')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('on a published report', () => {
+    const table = (
+      <AllYearsView
+        countryId="us"
+        years={['2026', '2027']}
+        outputs={{ '2026': OUTPUT_2026, '2027': null }}
+        statusByYear={{ '2026': 'done', '2027': 'computing' }}
+      />
+    );
+
+    test('given the years then the table is that of a research post', () => {
+      render(<InArticle>{table}</InArticle>);
+
+      expectPostTable(screen.getByRole('table'));
+    });
+
+    test('given the years then each amount stays on one line, sign and all', () => {
+      render(<InArticle>{table}</InArticle>);
+
+      const budget = screen.getByRole('row', { name: /budgetary impact/i });
+      within(budget)
+        .getAllByRole('cell')
+        .forEach((cell) => expect(cell).toHaveStyle({ whiteSpace: 'nowrap' }));
+    });
+
+    test('given 10 years then its type is smaller than that of a table of two', () => {
+      const tenYears = Array.from({ length: 10 }, (_, index) => String(2026 + index));
+      const { unmount } = render(<InArticle>{table}</InArticle>);
+      const ordinarySize = screen.getByRole('columnheader', { name: 'Total' }).style.fontSize;
+      unmount();
+
+      render(
+        <InArticle>
+          <AllYearsView countryId="us" years={tenYears} outputs={{}} statusByYear={{}} />
+        </InArticle>
+      );
+
+      const smallSize = screen.getByRole('columnheader', { name: 'Total' }).style.fontSize;
+      expect(parseFloat(smallSize)).toBeLessThan(parseFloat(ordinarySize));
+    });
+
+    test("given the app's own page then the table keeps its look", () => {
+      render(table);
+
+      expectAppTable(screen.getByRole('table'));
     });
   });
 });

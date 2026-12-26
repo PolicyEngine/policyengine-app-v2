@@ -42,6 +42,7 @@ export function catalogAssumption(
     name,
     label: null,
     description: null,
+    period: null,
     data_type: 'float',
     unit: '/1',
     economy: true,

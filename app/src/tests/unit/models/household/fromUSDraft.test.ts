@@ -22,6 +22,13 @@ const FIXTURES: Fixture[] = [
   countyCase as Fixture,
 ];
 
+const [firstAdult, secondAdult] = (marriedAdults as Fixture).draft.people;
+
+function createdPeople(people: USHouseholdDraft['people']) {
+  const household = householdFromUSDraft({ ...(marriedAdults as Fixture).draft, people });
+  return Object.values(household.toV1CreationPayload().data.people);
+}
+
 describe('householdFromUSDraft', () => {
   it.each(FIXTURES)(
     '$name: produces a Household with the expected country, year, and person count',
@@ -103,5 +110,40 @@ describe('householdFromUSDraft', () => {
     const groups = Object.values(maritalUnits!);
     expect(groups.length).toBeGreaterThan(0);
     expect(groups[0].members).toHaveLength(2);
+  });
+
+  it('given one of two adults has a blank SSI amount then no person carries ssi', () => {
+    const people = createdPeople([{ ...firstAdult, ssiAmount: 9000 }, secondAdult]);
+
+    expect(people).toHaveLength(2);
+    for (const person of people) {
+      expect(person).not.toHaveProperty('ssi');
+    }
+  });
+
+  it('given both adults have SSI amounts then both carry ssi', () => {
+    const people = createdPeople([
+      { ...firstAdult, ssiAmount: 9000 },
+      { ...secondAdult, ssiAmount: 4000 },
+    ]);
+
+    expect(people.map((person) => person.ssi)).toEqual([{ 2026: 9000 }, { 2026: 4000 }]);
+  });
+
+  it('given an SSI amount of 0 then that person does not take up SSI', () => {
+    const [person] = createdPeople([{ ...firstAdult, ssiAmount: 0 }, secondAdult]);
+
+    expect(person.takes_up_ssi_if_eligible).toEqual({ 2026: false });
+  });
+
+  it('given Social Security and SSDI amounts then sends both parts and not the total', () => {
+    const [person] = createdPeople([
+      { ...firstAdult, socialSecurityIncome: 12000, ssdiAmount: 6000 },
+      secondAdult,
+    ]);
+
+    expect(person.social_security_retirement).toEqual({ 2026: 12000 });
+    expect(person.social_security_disability).toEqual({ 2026: 6000 });
+    expect(person).not.toHaveProperty('social_security');
   });
 });

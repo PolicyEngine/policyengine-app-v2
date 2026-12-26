@@ -58,7 +58,7 @@ describe('HouseholdImpactSection suggestions', () => {
     const user = userEvent.setup();
     renderSection('uk', [UK_CHILD_ELEMENT_PATH]);
 
-    await user.click(screen.getByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
 
     await waitFor(() => expect(suggestedInputs()).toContain('childcare_expenses'));
     expect(suggestedInputs()).toContain('age');
@@ -68,7 +68,7 @@ describe('HouseholdImpactSection suggestions', () => {
     const user = userEvent.setup();
     renderSection('uk', [UK_CHILD_ELEMENT_PATH]);
 
-    await user.click(screen.getByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
 
     await waitFor(() => expect(suggestedInputs()).toContain('age'));
     expect(suggestedInputs()).not.toContain(UK_MICRODATA_ONLY_INPUT);

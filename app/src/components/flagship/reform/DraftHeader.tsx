@@ -1,11 +1,5 @@
 import { useState } from 'react';
-import {
-  IconCalendarEvent,
-  IconChartBar,
-  IconChevronDown,
-  IconPencil,
-  IconPlus,
-} from '@tabler/icons-react';
+import { IconCalendarEvent, IconChartBar, IconChevronDown, IconPencil } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { ReformNotFoundError } from '@/api/reformStore';
@@ -28,6 +22,7 @@ import {
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
@@ -58,11 +53,13 @@ import { dynamicsFromPolicy } from '@/libs/flagship/reportProvenance';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
+import AddAssumptionsButton from './AddAssumptionsButton';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
 import PopulationPicker from './PopulationPicker';
 
@@ -87,7 +84,7 @@ const SOURCE_NOTES: Record<string, string> = {
 };
 
 /** Budget spans offered: the year alone, or the common scoring windows. */
-const WINDOW_YEARS = [1, 3, 5, 10];
+export const WINDOW_YEARS = [1, 3, 5, 10];
 
 /** "2026", or "2026–2035" for a window of years. */
 export function yearsLabel(year: number, windowYears: number): string {
@@ -105,9 +102,10 @@ const fieldLabel: React.CSSProperties = {
  * and how many years of budget it adds from there. It reads "Year 2026",
  * or "Years 2026–2035" with a window; a click opens both choices, and a
  * window keeps its length when the year moves, up to the last year the
- * model covers.
+ * model covers. A report's Modify reform panel keeps the report's year, so
+ * it gives no years to choose from, and a click opens the window alone.
  */
-function YearsPicker({
+export function YearsPicker({
   year,
   windowYears,
   yearOptions,
@@ -117,10 +115,11 @@ function YearsPicker({
 }: {
   year: number;
   windowYears: number;
-  yearOptions: number[];
+  /** The years to choose from; without them, or without `onYearChange`, `year` stands. */
+  yearOptions?: number[];
   /** The window lengths offered from `year`, none past the last year the model covers. */
   windowOptions: number[];
-  onYearChange: (year: number) => void;
+  onYearChange?: (year: number) => void;
   onWindowChange: (windowYears: number) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -166,31 +165,33 @@ function YearsPicker({
         style={{ width: 320, padding: spacing.lg, fontFamily: typography.fontFamily.primary }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
+          {yearOptions && onYearChange && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+              {/* The report's year, or with a window the year it starts. */}
+              <span style={fieldLabel}>{yearLabel}</span>
+              <Select value={String(year)} onValueChange={(next) => onYearChange(Number(next))}>
+                <SelectTrigger
+                  aria-label={yearLabel}
+                  className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:max-sm:min-h-10"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" align="start">
+                  {yearOptions.map((option) => (
+                    <SelectItem
+                      key={option}
+                      value={String(option)}
+                      className="tw:cursor-pointer tw:max-sm:min-h-10"
+                    >
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            {/* The report's year, or with a window the year it starts. */}
-            <span style={fieldLabel}>{yearLabel}</span>
-            <Select value={String(year)} onValueChange={(next) => onYearChange(Number(next))}>
-              <SelectTrigger
-                aria-label={yearLabel}
-                className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:max-sm:min-h-10"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {yearOptions.map((option) => (
-                  <SelectItem
-                    key={option}
-                    value={String(option)}
-                    className="tw:cursor-pointer tw:max-sm:min-h-10"
-                  >
-                    {option}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            <span style={fieldLabel}>Budget</span>
+            <span style={fieldLabel}>View budgetary impacts over:</span>
             <SegmentedControl
               animated
               value={String(windowYears)}
@@ -274,7 +275,8 @@ export default function DraftHeader({ draft }: { draft: DraftReform }) {
           }}
         >
           <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-            {named ? draft.label : 'Name your reform'}
+            {/* Unnamed, it reads as the report will be called. */}
+            {named ? draft.label : UNTITLED_REFORM}
           </span>
           <IconPencil
             size={18}
@@ -334,6 +336,7 @@ export function DraftRunBar({
 }) {
   const nav = useAppNavigate();
   const queryClient = useQueryClient();
+  const phone = useMediaQuery(PHONE_QUERY);
   const runReport = useRunFlagshipReport();
   const reformStore = useReformStore();
   const saveDynamics = useSaveDynamics();
@@ -469,8 +472,6 @@ export function DraftRunBar({
   });
 
   const empty = draft.provisions.length === 0;
-  // The quick name box under the run bar, open while the reader types.
-  const [naming, setNaming] = useState(false);
   // The report models what the reform changes: a parameter added but
   // left at current law stays in the draft, out of the run.
   const adjusted = draft.provisions.filter((provision) =>
@@ -513,9 +514,13 @@ export function DraftRunBar({
         );
         setDraftSavedDynamic(
           next,
-          nowDynamics.map(
-            (dynamic) => dated.find((savedValue) => savedValue.path === dynamic.path) ?? dynamic
-          )
+          nowDynamics.map((dynamic) => {
+            const savedValue = dated.find((value) => value.path === dynamic.path);
+            // The same values, dated: a list keeps the lists it came in with.
+            return savedValue
+              ? { ...savedValue, ...(dynamic.listOrigin ? { listOrigin: dynamic.listOrigin } : {}) }
+              : dynamic;
+          })
         );
       } else {
         setDraftSavedDynamic(next);
@@ -589,16 +594,15 @@ export function DraftRunBar({
         background: colors.gray[50],
       }}
     >
+      {/* On a phone the controls are two to a row, and the run takes the last row. */}
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: spacing.sm,
-        }}
+        className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:max-sm:flex-col tw:max-sm:items-stretch"
+        style={{ gap: spacing.sm }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
+        <div
+          className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
+          style={{ gap: spacing.sm }}
+        >
           <YearsPicker
             year={year}
             windowYears={windowYears}
@@ -620,78 +624,15 @@ export function DraftRunBar({
           />
           {/* On API v2 the run's model assumptions have their own panel, under the reform. */}
           {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
-            <button
-              type="button"
-              onClick={onAddAssumptions}
-              // Boxed like the year, population and comparison pickers beside it.
-              className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500"
-              style={{
-                gap: spacing.xs,
-                fontFamily: typography.fontFamily.primary,
-                color: colors.text.secondary,
-              }}
-            >
-              Add model assumptions
-              <IconPlus size={16} aria-hidden />
-            </button>
+            <AddAssumptionsButton onClick={onAddAssumptions} />
           )}
         </div>
         <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: spacing.sm,
-            marginLeft: 'auto',
-          }}
+          className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
+          style={{ gap: spacing.sm }}
         >
-          {/* An unnamed reform runs as "Untitled reform": said in the bar's own row, with a quick way to name it. */}
-          {adjusted.length > 0 &&
-            (!draft.label.trim() || naming) &&
-            (naming ? (
-              <input
-                autoFocus
-                value={draft.label}
-                onChange={(event) => setDraftLabel(event.target.value)}
-                onBlur={() => setNaming(false)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === 'Escape') {
-                    setNaming(false);
-                  }
-                }}
-                placeholder="Name your reform"
-                aria-label="Reform name"
-                style={{
-                  width: 220,
-                  maxWidth: '100%',
-                  height: 36,
-                  padding: `0 ${spacing.sm}`,
-                  border: `1px solid ${colors.border.light}`,
-                  borderRadius: 6,
-                  background: colors.background.primary,
-                  fontSize: typography.fontSize.sm,
-                  fontFamily: typography.fontFamily.primary,
-                  color: colors.text.primary,
-                }}
-              />
-            ) : (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: spacing.xs,
-                  fontSize: typography.fontSize.sm,
-                  color: colors.text.secondary,
-                }}
-              >
-                <span>No name yet. The report will be called “{UNTITLED_REFORM}”.</span>
-                <Button size="sm" variant="ghost" onClick={() => setNaming(true)}>
-                  <IconPencil size={14} aria-hidden />
-                  Name it
-                </Button>
-              </span>
-            ))}
-          <Button variant="ghost" onClick={() => clearDraftReform()}>
+          {/* On a phone, boxed like Save beside it; wider, a text button. */}
+          <Button variant={phone ? 'outline' : 'ghost'} onClick={() => clearDraftReform()}>
             Discard
           </Button>
           <Button
@@ -714,6 +655,7 @@ export function DraftRunBar({
             {draft.editingReformId ? 'Save changes' : 'Save'}
           </Button>
           <Button
+            className="tw:max-sm:col-span-2"
             onClick={() => {
               trackReportRunStarted({
                 countryId: draft.countryId,

@@ -116,8 +116,8 @@ export type NewFlagshipReport = Omit<
 /**
  * What an update may change: the report a saved report points at (a v1
  * report, or a v2 report with the run of it the record shows), the year
- * that report ran, and the growth settings of its run's indexed changes
- * (an empty set clears them). The record keeps its ID, which
+ * that report ran, its title, and the growth settings of its run's indexed
+ * changes (an empty set clears them). The record keeps its ID, which
  * is its link, and its saved-reform links. A new `apiReportId` or
  * `reportId` is a new run: the record is dated by it, and its validation
  * pin is dropped for the new run to be pinned. So is a `reportRunId`
@@ -129,7 +129,13 @@ export type NewFlagshipReport = Omit<
 export type FlagshipReportUpdates = Partial<
   Pick<
     FlagshipReportRecord,
-    'apiReportId' | 'reportId' | 'reportRunId' | 'year' | 'budgetWindowYears' | 'growthSettings'
+    | 'apiReportId'
+    | 'reportId'
+    | 'reportRunId'
+    | 'year'
+    | 'title'
+    | 'budgetWindowYears'
+    | 'growthSettings'
   >
 >;
 
@@ -223,8 +229,8 @@ export function parseSharedReportItem(
 
 /**
  * Whether a record is read through its v2 report: on the v2 routes, a
- * record naming one. Before the switch every record is read through its
- * v1 report, as it always has been.
+ * record naming one. With V3_API_ROUTES at 'v1', every record is read
+ * through its API v1 report.
  */
 export function readsV2Report(
   record: Pick<FlagshipReportRecord, 'reportId'>,
@@ -430,6 +436,9 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       body.validation = null;
       body.last_run_at = new Date().toISOString();
     }
+    if (updates.title !== undefined) {
+      body.name = clampStoreText(updates.title) || null;
+    }
     if (updates.growthSettings !== undefined) {
       body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
     }
@@ -438,9 +447,10 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
 }
 
 /**
- * A row as the v1 store reads it: the v1 report only. A row the one-time
- * migration linked to a v2 report names both, and before the switch it
- * opens, lists and runs again through its v1 report, as it always has.
+ * A row as the API v1 store reads it: the API v1 report only. A row the
+ * one-time migration linked to an API v2 report names both, and with
+ * V3_API_ROUTES at 'v1' it opens, lists and runs again through its API v1
+ * report.
  */
 function onlyV1Report(item: UserReportItem): UserReportItem {
   return { ...item, report_id: null, current_run_id: null };
@@ -553,6 +563,9 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     // API v2 refuses a row whose window size is not the named report's.
     if (updates.budgetWindowYears !== undefined) {
       body.budget_window_years = updates.budgetWindowYears;
+    }
+    if (updates.title !== undefined) {
+      body.name = clampStoreText(updates.title) || null;
     }
     if (updates.growthSettings !== undefined) {
       body.provisions = reportGrowthSettingsToWire(updates.growthSettings);

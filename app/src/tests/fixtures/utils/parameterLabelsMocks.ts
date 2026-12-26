@@ -107,41 +107,7 @@ export const EXPECTED_HIERARCHICAL_LABELS = {
 } as const;
 
 /**
- * Expected compact label results (no truncation - returns all items)
- */
-export const EXPECTED_COMPACT_LABELS = {
-  ZERO_ITEMS: {
-    displayParts: [] as string[],
-    hasMore: false,
-  },
-  ONE_ITEM: {
-    displayParts: ['First'] as string[],
-    hasMore: false,
-  },
-  TWO_ITEMS: {
-    displayParts: ['First', 'Second'] as string[],
-    hasMore: false,
-  },
-  THREE_ITEMS: {
-    displayParts: ['First', 'Second', 'Third'] as string[],
-    hasMore: false,
-  },
-  FOUR_ITEMS: {
-    displayParts: ['First', 'Second', 'Third', 'Fourth'] as string[],
-    hasMore: false,
-  },
-  FIVE_ITEMS: {
-    displayParts: ['First', 'Second', 'Third', 'Fourth', 'Fifth'] as string[],
-    hasMore: false,
-  },
-  SIX_ITEMS: {
-    displayParts: ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'] as string[],
-    hasMore: false,
-  },
-};
-
-/**
- * Test label arrays for compact label testing
+ * Label arrays that formatLabelParts joins
  */
 export const TEST_LABEL_ARRAYS = {
   EMPTY: [] as string[],
@@ -161,9 +127,9 @@ export const EXPECTED_FORMATTED_STRINGS = {
   ONE_ITEM: 'First',
   TWO_ITEMS: 'First → Second',
   THREE_ITEMS: 'First → Second → Third',
-  FOUR_ITEMS_COMPACT: 'First → Second → Third → Fourth',
-  FIVE_ITEMS_COMPACT: 'First → Second → Third → Fourth → Fifth',
-  SIX_ITEMS_COMPACT: 'First → Second → Third → Fourth → Fifth → Sixth',
+  FOUR_ITEMS: 'First → Second → Third → Fourth',
+  FIVE_ITEMS: 'First → Second → Third → Fourth → Fifth',
+  SIX_ITEMS: 'First → Second → Third → Fourth → Fifth → Sixth',
 } as const;
 
 /**

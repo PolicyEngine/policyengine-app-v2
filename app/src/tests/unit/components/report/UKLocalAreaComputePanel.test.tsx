@@ -1,8 +1,6 @@
 import { render, screen, userEvent } from '@test-utils';
 import { describe, expect, test } from 'vitest';
-import UKLocalAreaComputePanel, {
-  UKLocalAreaComputeButton,
-} from '@/components/report/UKLocalAreaComputePanel';
+import UKLocalAreaComputePanel from '@/components/report/UKLocalAreaComputePanel';
 import {
   COMPLETE_STATE,
   COMPUTE_BUTTON_LABEL,
@@ -103,32 +101,5 @@ describe('UKLocalAreaComputePanel', () => {
 
     // Then
     expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe('UKLocalAreaComputeButton', () => {
-  test('given an idle breakdown then the button starts it', async () => {
-    // Given
-    const user = userEvent.setup();
-    const breakdown = IDLE_STATE();
-    render(<UKLocalAreaComputeButton breakdown={breakdown} />, 'uk');
-
-    // When
-    await user.click(screen.getByRole('button', { name: COMPUTE_BUTTON_LABEL }));
-
-    // Then
-    expect(breakdown.start).toHaveBeenCalledTimes(1);
-  });
-
-  test.each([
-    ['computing', QUEUED_STATE],
-    ['failed', ERROR_STATE],
-    ['complete', COMPLETE_STATE],
-  ])('given a %s breakdown then there is no button', (_label, state) => {
-    // When
-    render(<UKLocalAreaComputeButton breakdown={state()} />, 'uk');
-
-    // Then
-    expect(screen.queryByRole('button', { name: COMPUTE_BUTTON_LABEL })).not.toBeInTheDocument();
   });
 });

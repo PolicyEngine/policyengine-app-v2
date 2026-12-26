@@ -42,10 +42,14 @@ export interface V2ReportPolicies {
  * reads them: each with its dated values as parameters, under the same
  * query keys the reform store reads them with. Current law has no policy,
  * so nothing is read for it. Policies never change, so each is read once.
+ * A part of a page that reads the policies its page has read already passes
+ * `retryOnMount: false`, so that a read that failed stays failed, with its
+ * "Try again", rather than starting over when the part appears.
  */
 export function useV2ReportPolicies(
   countryId: string,
-  policyIds: (string | undefined)[]
+  policyIds: (string | undefined)[],
+  { retryOnMount = true }: { retryOnMount?: boolean } = {}
 ): V2ReportPolicies {
   const ids = [
     ...new Set(
@@ -60,6 +64,7 @@ export function useV2ReportPolicies(
       queryFn: () => fetchV2PolicyItem(countryId, policyId),
       staleTime: Infinity,
       gcTime: V2_POLICY_GC_TIME,
+      retryOnMount,
     })),
     // Kept by the query library while nothing changes (it compares this
     // result deeply), so the policies keep their identity between renders.

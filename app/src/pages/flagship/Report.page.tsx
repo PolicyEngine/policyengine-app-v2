@@ -57,7 +57,9 @@ import {
 } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
+  baselineLoadErrorDescription,
   reportBaselineLabel,
+  reportBaselineStatus,
   reportBaselineUnknown,
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
@@ -305,14 +307,21 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
 
   const output = calcStatus.isComplete ? (calcStatus.result as SocietyWideOutput) : null;
 
-  // A baseline policy that failed to load is unknown, not current law.
-  const baselineUnknown = reportBaselineUnknown(meta, baselinePolicyId, {
+  const baselineStatus = reportBaselineStatus(baselinePolicyId, {
     currentLawId,
+    baselinePolicy,
     failedPolicyIds,
   });
+  // A baseline policy that failed to load is unknown, not current law.
+  const baselineUnknown = reportBaselineUnknown(meta, baselineStatus);
   const customBaselineLabel = baselineUnknown
     ? UNKNOWN_BASELINE_LABEL
     : reportBaselineLabel(meta, baselinePolicy);
+  // What a saved reform it is compared with changes, for the changes card.
+  const baselineProvisions =
+    customBaselineLabel && !baselineUnknown && reportParameters.status === 'ready'
+      ? provisionsFromPolicy(baselinePolicy, parameters, changesYear, reportCountryId)
+      : [];
   // Adjusted, the report keeps what it was compared with; an unknown one gives it nothing to keep.
   const runBaseline = baselineUnknown
     ? undefined
@@ -624,16 +633,6 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
     );
   }
 
-  const singleProvision = provisions.length === 1 ? provisions[0] : null;
-  const isSingleCtc = singleProvision?.path.startsWith('gov.irs.credits.ctc.amount.base');
-  // Against a saved reform, current law says nothing of the direction.
-  const coverTitle =
-    isSingleCtc && singleProvision
-      ? customBaselineLabel
-        ? 'Changing the Child Tax Credit'
-        : `${Number(singleProvision.value) > Number(singleProvision.baselineValue) ? 'Increasing' : Number(singleProvision.value) < Number(singleProvision.baselineValue) ? 'Reducing' : 'Setting'} the Child Tax Credit`
-      : title;
-
   const shownView = view ?? (windowYears.length > 1 ? ALL_YEARS : reportYear);
   const allYears = shownView === ALL_YEARS;
   const year = allYears || !windowYears.includes(shownView) ? reportYear : shownView;
@@ -682,7 +681,6 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const reportView = (
     <ReportView
       title={title}
-      heading={coverTitle}
       coverActions={reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined}
       notice={sharedLink ? <ReportCopySavedNotice link={userReportId} /> : undefined}
       sourceNote={meta?.sourceNote || ''}
@@ -716,12 +714,12 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
               />
             </LeadError>
           )}
-          {baselineUnknown && !runsBlocked && (
+          {baselineStatus === 'error' && !runsBlocked && (
             <LeadError>
               <ErrorState
                 compact
                 title="Could not load the baseline policy"
-                description="The results compare with it, but its name and values are missing."
+                description={baselineLoadErrorDescription(baselineUnknown)}
                 onRetry={retry}
               />
             </LeadError>
@@ -729,7 +727,8 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
         </>
       }
       customBaselineLabel={customBaselineLabel}
-      baselineUnknown={baselineUnknown}
+      baselineProvisions={baselineProvisions}
+      baselineStatus={baselineStatus}
       baseline={runBaseline}
       runsBlocked={runsBlocked}
       year={year}

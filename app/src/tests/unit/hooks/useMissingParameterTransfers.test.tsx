@@ -29,15 +29,17 @@ const mockRun = vi.fn();
 const mockRerunSettings = vi.fn();
 const mockFetchPolicyById = vi.fn();
 
-/** The dynamics category the hook reads: unset, the hook's own (empty on the v1 routes). */
+/**
+ * The model's dynamics as the hook reads them. App v3 loads them from API v2,
+ * and the transfer refuses while they load. In these tests the real loader
+ * has no model catalog version to ask for, so it would never finish: each
+ * test starts with them loaded, unless it sets another state.
+ */
 const mockModelAssumptions = vi.hoisted(() => ({ current: null as V3ModelAssumptions | null }));
-vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>();
-  return {
-    ...original,
-    useV3ModelAssumptions: () => mockModelAssumptions.current ?? original.useV3ModelAssumptions(),
-  };
-});
+vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>()),
+  useV3ModelAssumptions: () => mockModelAssumptions.current,
+}));
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
   useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
@@ -110,7 +112,7 @@ function renderTransfer() {
 describe('useSavedReportTransfer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockModelAssumptions.current = null;
+    mockModelAssumptions.current = loadedUsModelAssumptions();
     mockRerunSettings.mockResolvedValue({ year: 2026 });
     mockRun.mockResolvedValue('56');
     mockFetchPolicyById.mockImplementation(async (_countryId: string, policyId: string) =>
@@ -269,10 +271,11 @@ describe('useSavedReportTransfer', () => {
     await waitFor(() =>
       expect(result.current.error?.message).toBe('Could not transfer the report. Try again.')
     );
+    expect(mockFetchPolicyById).toHaveBeenCalledWith('us', REFORM_POLICY_ID);
     expect(mockRun).not.toHaveBeenCalled();
   });
 
-  describe('with v3 on the v2 routes', () => {
+  describe('with a dynamic parameter in the policy, or dynamics not loaded', () => {
     /** The reform policy of a report run before dynamics had their own control: it sets one. */
     const policyWithDynamic = async (_countryId: string, policyId: string) =>
       policyId === REFORM_POLICY_ID

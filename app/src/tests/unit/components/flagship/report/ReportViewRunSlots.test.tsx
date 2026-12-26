@@ -19,7 +19,8 @@ function renderWithRunSlots() {
         output={createMockSocietyWideOutput()}
         calibration={null}
         trackRecord={null}
-        coverDetails={<p>Calculated with PolicyEngine.py 4.18.11</p>}
+        populationLabel="Utah"
+        coverRunDetails={['policyengine.py v. 4.18.11', 'Calculated Nov. 12, 2026']}
         notice={<section aria-label="These results are out of date" />}
       />
     </QueryClientProvider>
@@ -64,13 +65,18 @@ const RUN_LIST = <ol aria-label="Runs of this report" />;
 const EVERY_YEAR = <p>Every year of the window</p>;
 
 describe('ReportView run slots', () => {
-  test('given cover details then the report cover shows them under its heading', () => {
+  test("given the run's details then the cover's place and year go on to them, each after an interpunct", () => {
     // When
     renderWithRunSlots();
 
     // Then
     const cover = screen.getByRole('banner');
-    expect(within(cover).getByText('Calculated with PolicyEngine.py 4.18.11')).toBeInTheDocument();
+    const runDetails = within(cover).getByText(
+      'policyengine.py v. 4.18.11 · Calculated Nov. 12, 2026'
+    );
+    expect(runDetails.parentElement).toHaveTextContent(
+      'Utah · 2026 · policyengine.py v. 4.18.11 · Calculated Nov. 12, 2026'
+    );
   });
 
   test('given a notice then it shows after the cover and before the report sections', () => {

@@ -1,7 +1,6 @@
 import {
   flagshipApiDisabledResponse,
   isAskChatEnabled,
-  isFlagshipApiEnabled,
 } from "@/libs/flagship/apiGate";
 import Anthropic from "@anthropic-ai/sdk";
 import {
@@ -93,7 +92,7 @@ function sse(payload: unknown): string {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  if (!isFlagshipApiEnabled() || !isAskChatEnabled("us")) {
+  if (!isAskChatEnabled("us")) {
     return flagshipApiDisabledResponse();
   }
   if (!process.env.ANTHROPIC_API_KEY) {

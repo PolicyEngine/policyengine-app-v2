@@ -18,8 +18,8 @@ export default function HouseholdVariationError({
       </Text>
       {!failure.retryable && (
         <Text>
-          Open report setup and update the {simulationRole} household’s SPM settings, geography,
-          composition, or report year before calculating again.
+          Check the household&apos;s poverty threshold, location and members, and the report&apos;s
+          year. Then calculate again.
         </Text>
       )}
     </Stack>

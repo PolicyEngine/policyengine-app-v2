@@ -116,7 +116,7 @@ describe("California billionaire tax post figures", () => {
   const taxM = (billions: number) => billions * 10 * ratePct(billions);
   const rows = (spec: typeof phaseIn) =>
     spec?.type === "line"
-      ? spec.data.map((r) => r as Record<string, number>)
+      ? (spec.data ?? []).map((r) => r as Record<string, number>)
       : [];
   /** The value a series draws at net worth `x`: a step series holds the last
    * row at or before `x` (Recharts' stepAfter), others join rows linearly. */

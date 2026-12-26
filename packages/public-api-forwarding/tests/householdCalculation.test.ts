@@ -280,7 +280,11 @@ async function failureOf(promise: Promise<unknown>): Promise<unknown> {
 }
 
 function submittedBody(recorded: RecordedRequest): unknown {
-  return JSON.parse(recorded.request.body ?? "null");
+  const { body } = recorded.request;
+  if (body !== undefined && typeof body !== "string") {
+    throw new Error("Expected a JSON body, but bytes were sent.");
+  }
+  return JSON.parse(body ?? "null");
 }
 
 describe("calculateHousehold", () => {

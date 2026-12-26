@@ -12,13 +12,20 @@ export {
   PolicyEngineApiError,
 } from "./errors.js";
 export type {
+  CatalogDatedValue,
+  CatalogDynamicParameters,
+  CatalogParameter,
+  CatalogParameterChild,
+  CatalogParameters,
+  CatalogVariable,
+  CatalogVariables,
   Country,
   DashboardApiAnswer,
   EconomyComparisonPollOptions,
   EconomyComparisonRequest,
   Household,
   HouseholdCalculationRequest,
-  PolicyCreationRequest,
+  ParameterSearchFile,
   PolicyParameters,
   RequestOptions,
 } from "./types.js";

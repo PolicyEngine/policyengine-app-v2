@@ -45,7 +45,7 @@ export interface BillChange {
   section?: string;
   /**
    * The model parameter the change sets, when the tracker named it; it
-   * can hold a placeholder ("main.{filing_status}.brackets[7].rate").
+   * can hold a placeholder ("main.{filing_status}[7].rate").
    */
   parameter?: string;
 }
@@ -341,9 +341,6 @@ export function billRunYear(provisions: Array<Pick<TrackedBillProvision, 'interv
   return Math.max(Number(CURRENT_YEAR), starts.length > 0 ? Math.min(...starts) : 0);
 }
 
-/** A parameter path as the model's metadata and the API name it. */
-const modelPath = (path: string) => path.replace(/\.brackets\[/g, '[');
-
 /** A tracker params value ({"date.date": value} or a bare value) as dated values. */
 function datedValues(raw: unknown): ValueInterval[] | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -356,11 +353,11 @@ function datedValues(raw: unknown): ValueInterval[] | undefined {
 
 /**
  * Reform-params dict ({path: {"date.date": value}} or {path: value}) →
- * provisions, each with every dated value it sets. Keys starting with "_"
- * are the tracker's run settings ("_use_reform"), not parameters, and
- * scale paths lose the tracker's ".brackets" ("rates.brackets[0].rate"
- * is "rates[0].rate" in the model's metadata and the API). The baseline
- * params, in the same shape, are the law the tracker compared with.
+ * provisions, each with every dated value it sets. The tracker stores each
+ * parameter under the model's own name, so the names pass through as
+ * stored. Keys starting with "_" are the tracker's run settings
+ * ("_use_reform"), not parameters. The baseline params, in the same
+ * shape, are the law the tracker compared with.
  */
 export function provisionsFromReformParams(
   reformParams: unknown,
@@ -373,7 +370,7 @@ export function provisionsFromReformParams(
   const baselines = new Map(
     baselineParams && typeof baselineParams === 'object'
       ? Object.entries(baselineParams as Record<string, unknown>).map(([path, raw]) => [
-          modelPath(path),
+          path,
           datedValues(raw) ?? [
             { startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: raw as any },
           ],
@@ -384,31 +381,14 @@ export function provisionsFromReformParams(
     .filter(([path]) => !path.startsWith('_'))
     .map(([path, raw]) => {
       const intervals = datedValues(raw);
-      const baselineIntervals = baselines.get(modelPath(path));
+      const baselineIntervals = baselines.get(path);
       return {
-        path: modelPath(path),
+        path,
         value: intervals ? intervals[0]?.value : raw,
         ...(intervals ? { intervals } : {}),
         ...(baselineIntervals ? { baselineIntervals } : {}),
       };
     });
-  // The tracker can turn a bill's model change on by name ("_use_reform":
-  // "ut_hb210"); the API turns it on with its switch, so add the switch
-  // when the reform leaves it out.
-  const reformName = typeof params._use_reform === 'string' ? params._use_reform : '';
-  const [, state, bill] = reformName.match(/^([a-z]{2})_([a-z0-9_]+)$/) ?? [];
-  if (state && !parsed.some((provision) => provision.path.endsWith('.in_effect'))) {
-    const starts = parsed.flatMap((provision) => provision.intervals ?? []);
-    const startDate = starts.reduce(
-      (earliest, interval) => (interval.startDate < earliest ? interval.startDate : earliest),
-      `${CURRENT_YEAR}-01-01`
-    );
-    parsed.push({
-      path: `gov.contrib.states.${state}.${bill}.in_effect`,
-      value: true,
-      intervals: [{ startDate, endDate: FOREVER, value: true }],
-    });
-  }
   const runStart = `${billRunYear(parsed)}-01-01`;
   return parsed.map((provision) => {
     if (!provision.intervals) {
@@ -455,7 +435,7 @@ export function changesFromTrackerProvisions(raw: unknown): BillChange[] {
         after,
         ...(explanation ? { explanation } : {}),
         ...(section ? { section } : {}),
-        ...(parameter ? { parameter: modelPath(parameter) } : {}),
+        ...(parameter ? { parameter } : {}),
       },
     ];
   });

@@ -1,7 +1,11 @@
+import { useContext } from 'react';
 import type { BudgetWindowYear } from '@/api/budgetWindow';
+import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
+import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import { Stack, Text, Title } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useBudgetWindow } from '@/hooks/useBudgetWindow';
 import { formatCurrencyAbbr } from '@/utils/formatters';
@@ -21,7 +25,7 @@ interface BudgetWindowCardProps {
   baselinePolicyId?: string;
   /** The report's population, e.g. "state/de"; the whole country when absent. */
   region?: string;
-  /** The years the report scores, chosen in Build or in the Adjust parameters panel. */
+  /** The years the report scores, chosen in Build or in the report's Modify reform panel. */
   window: { startYear: number; windowSize: number };
 }
 
@@ -49,7 +53,7 @@ const progressDetail = (message?: string | null) =>
  * The reform's budget over several years: the same reform and baseline
  * scored for each year of the report's window, with the window's total.
  * The window is the report's own — chosen with the run, or in the
- * Adjust parameters panel — so this section only shows it.
+ * Modify reform panel — so this section only shows it.
  */
 export default function BudgetWindowCard({
   countryId,
@@ -58,6 +62,8 @@ export default function BudgetWindowCard({
   region,
   window,
 }: BudgetWindowCardProps) {
+  const { look } = useContext(ReportLookContext);
+  const tableStyles = useReportTableStyles();
   const requested = { region: region ?? countryId, ...window };
   const budget = useBudgetWindow(countryId, reformPolicyId, baselinePolicyId, requested, {
     enabled: true,
@@ -106,29 +112,88 @@ export default function BudgetWindowCard({
   const lastYear = (params: { startYear: number; windowSize: number }) =>
     params.startYear + params.windowSize - 1;
 
-  return (
-    <section
-      aria-labelledby="budget-window-heading"
+  /** The table of the years and the total; only once the window's result is in. */
+  const budgetTable = () => (
+    <table
+      style={tableStyles.table({
+        width: '100%',
+        borderCollapse: 'collapse',
+        fontSize: typography.fontSize.sm,
+        fontFamily: typography.fontFamily.primary,
+      })}
+    >
+      <thead>
+        <tr>
+          <th
+            scope="col"
+            style={tableStyles.head({ ...headerCell, textAlign: 'left', paddingLeft: 0 })}
+          >
+            Year
+          </th>
+          {columns.map((column) => (
+            <th key={column.label} scope="col" style={tableStyles.head(headerCell)}>
+              {column.label}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, index) => {
+          const total = index === rows.length - 1;
+          return (
+            <tr
+              key={String(row.year)}
+              style={{
+                ...tableStyles.row(index, {
+                  borderTop: `1px solid ${total ? colors.border.medium : colors.border.light}`,
+                }),
+                fontWeight: total ? typography.fontWeight.semibold : undefined,
+              }}
+            >
+              <th
+                scope="row"
+                style={{
+                  ...tableStyles.rowName({
+                    ...bodyCell,
+                    textAlign: 'left',
+                    paddingLeft: 0,
+                  }),
+                  fontWeight: total ? typography.fontWeight.semibold : typography.fontWeight.normal,
+                }}
+              >
+                {total ? 'Total' : String(row.year)}
+              </th>
+              {columns.map((column) => (
+                <td key={column.label} style={tableStyles.cell(bodyCell)}>
+                  {money(column.value(row))}
+                </td>
+              ))}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+  const budgetNote = (
+    <Text
       style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: spacing.md,
-        padding: spacing.lg,
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.container,
-        background: colors.background.primary,
+        margin: `${spacing.sm} 0 0`,
+        fontSize: typography.fontSize.xs,
+        color: colors.text.secondary,
       }}
     >
-      <Stack style={{ gap: spacing.xs }}>
-        <Title id="budget-window-heading" order={3} style={{ margin: 0 }}>
-          Budget window
-        </Title>
-        <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-          The budgetary impact in each year from {window.startYear} to {lastYear(window)}, and the
-          total.
-        </Text>
-      </Stack>
-
+      Budgetary impact is the change in tax revenue less the change in benefit spending. A negative
+      value is a cost to the government.
+    </Text>
+  );
+  const introduction = (
+    <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
+      The budgetary impact in each year from {window.startYear} to {lastYear(window)}, and the
+      total.
+    </Text>
+  );
+  const body = (
+    <>
       {computing && (
         <RunProgress
           title={`Calculating the ${requested.startYear}–${lastYear(requested)} budget`}
@@ -148,74 +213,50 @@ export default function BudgetWindowCard({
         />
       )}
 
-      {result && (
-        <div style={{ overflowX: 'auto' }}>
-          <table
-            style={{
-              width: '100%',
-              borderCollapse: 'collapse',
-              fontSize: typography.fontSize.sm,
-              fontFamily: typography.fontFamily.primary,
-            }}
-          >
-            <thead>
-              <tr>
-                <th scope="col" style={{ ...headerCell, textAlign: 'left', paddingLeft: 0 }}>
-                  Year
-                </th>
-                {columns.map((column) => (
-                  <th key={column.label} scope="col" style={headerCell}>
-                    {column.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => {
-                const total = index === rows.length - 1;
-                return (
-                  <tr
-                    key={String(row.year)}
-                    style={{
-                      borderTop: `1px solid ${total ? colors.border.medium : colors.border.light}`,
-                      fontWeight: total ? typography.fontWeight.semibold : undefined,
-                    }}
-                  >
-                    <th
-                      scope="row"
-                      style={{
-                        ...bodyCell,
-                        textAlign: 'left',
-                        paddingLeft: 0,
-                        fontWeight: total
-                          ? typography.fontWeight.semibold
-                          : typography.fontWeight.normal,
-                      }}
-                    >
-                      {total ? 'Total' : String(row.year)}
-                    </th>
-                    {columns.map((column) => (
-                      <td key={column.label} style={bodyCell}>
-                        {money(column.value(row))}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <Text
-            style={{
-              margin: `${spacing.sm} 0 0`,
-              fontSize: typography.fontSize.xs,
-              color: colors.text.secondary,
-            }}
-          >
-            Budgetary impact is the change in tax revenue less the change in benefit spending. A
-            negative value is a cost to the government.
-          </Text>
-        </div>
-      )}
+      {result &&
+        (look === 'article' ? (
+          <div>
+            <ReportTableScroll>{budgetTable()}</ReportTableScroll>
+            {budgetNote}
+          </div>
+        ) : (
+          // As on app v3's page before: the note scrolls with a table too wide for the card.
+          <div style={{ overflowX: 'auto' }}>
+            {budgetTable()}
+            {budgetNote}
+          </div>
+        ))}
+    </>
+  );
+
+  if (look === 'article') {
+    return (
+      <ReportFigure title="Budget window">
+        {introduction}
+        {body}
+      </ReportFigure>
+    );
+  }
+  return (
+    <section
+      aria-labelledby="budget-window-heading"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: spacing.md,
+        padding: spacing.lg,
+        border: `1px solid ${colors.border.light}`,
+        borderRadius: spacing.radius.container,
+        background: colors.background.primary,
+      }}
+    >
+      <Stack style={{ gap: spacing.xs }}>
+        <Title id="budget-window-heading" order={3} style={{ margin: 0 }}>
+          Budget window
+        </Title>
+        {introduction}
+      </Stack>
+      {body}
     </section>
   );
 }

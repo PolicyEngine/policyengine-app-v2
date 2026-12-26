@@ -42,15 +42,15 @@ type UserPolicyPatchRequest = components['schemas']['UserPolicyPatchRequest'];
  *
  * Saving a reform first makes its parameters a policy, and a save that
  * cannot create the policy fails. V3_API_ROUTES picks which: an API v1
- * policy (`POST /{country}/policy`) before the switch, and an API v2
- * policy (`POST /v2/policies`, V2PolicyMaker) after it. Where saved work
- * is in the browser (sign-in not configured, or outside the US and UK) the
- * reform, with the ID of its policy, lives in localStorage
- * (LocalStorageReformStore). Where it is in the account, signed in or
- * signed out, the reform is a row in `/v2/user-policies` carrying the
- * name, the baseline, the provenance and the policy: `legacy_policy_id`
- * (ApiReformStore) before the switch, and `policy_id` (ApiV2ReformStore)
- * after it. Both APIs deduplicate identical policies.
+ * policy (`POST /{country}/policy`) at 'v1', and an API v2 policy
+ * (`POST /v2/policies`, V2PolicyMaker) at 'v2', the value app v3 uses.
+ * Where saved work is in the browser (sign-in not configured, or outside
+ * the US and UK) the reform, with the ID of its policy, lives in
+ * localStorage (LocalStorageReformStore). Where it is in the account,
+ * signed in or signed out, the reform is a row in `/v2/user-policies`
+ * carrying the name, the baseline, the provenance and the policy:
+ * `legacy_policy_id` (ApiReformStore) at 'v1', and `policy_id`
+ * (ApiV2ReformStore) at 'v2'. Both APIs deduplicate identical policies.
  */
 export type NewReform = Omit<Reform, 'id' | 'createdAt' | 'updatedAt'>;
 export type ReformUpdates = Partial<Omit<Reform, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>>;

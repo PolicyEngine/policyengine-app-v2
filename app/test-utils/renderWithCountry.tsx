@@ -2,7 +2,6 @@ import { render as testingLibraryRender } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { TooltipProvider } from '../src/components/ui/tooltip';
-import { AppMode, AppProvider } from '../src/contexts/AppContext';
 import { CountryProvider } from '../src/contexts/CountryContext';
 import { LocationProvider } from '../src/contexts/LocationContext';
 import { NavigationProvider } from '../src/contexts/NavigationContext';
@@ -29,27 +28,24 @@ function RouterContextBridge({ children }: { children: React.ReactNode }) {
 export function renderWithCountry(
   ui: React.ReactNode,
   countryId: string = 'us',
-  path: string = `/${countryId}`,
-  appMode: AppMode = 'website'
+  path: string = `/${countryId}`
 ) {
   return testingLibraryRender(ui, {
     wrapper: ({ children }: { children: React.ReactNode }) => (
-      <AppProvider mode={appMode}>
-        <ReduxProvider store={store}>
-          <MemoryRouter initialEntries={[path]}>
-            <CountryProvider value={countryId as any}>
-              <RouterContextBridge>
-                <TooltipProvider>
-                  <Routes>
-                    <Route path="/:countryId" element={children} />
-                    <Route path="/:countryId/*" element={children} />
-                  </Routes>
-                </TooltipProvider>
-              </RouterContextBridge>
-            </CountryProvider>
-          </MemoryRouter>
-        </ReduxProvider>
-      </AppProvider>
+      <ReduxProvider store={store}>
+        <MemoryRouter initialEntries={[path]}>
+          <CountryProvider value={countryId as any}>
+            <RouterContextBridge>
+              <TooltipProvider>
+                <Routes>
+                  <Route path="/:countryId" element={children} />
+                  <Route path="/:countryId/*" element={children} />
+                </Routes>
+              </TooltipProvider>
+            </RouterContextBridge>
+          </CountryProvider>
+        </MemoryRouter>
+      </ReduxProvider>
     ),
   });
 }

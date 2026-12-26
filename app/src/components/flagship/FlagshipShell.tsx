@@ -1,5 +1,9 @@
 import { useAppPathname } from '@/contexts/LocationContext';
-import { isFlagshipPagePath } from '@/libs/flagship/shellRoutes';
+import {
+  isFlagshipPagePath,
+  isPublishPagePath,
+  isSettingsPagePath,
+} from '@/libs/flagship/shellRoutes';
 import FlagshipTopBar from './FlagshipTopBar';
 import { SIDE_PANEL_SLOT_ID } from './SidePanel';
 
@@ -32,15 +36,31 @@ const FLAGSHIP_LAYOUT = {
 };
 
 /**
- * The legacy v2 pages the shell also hosts while the flag is on keep the
- * layout they have always had, on every screen.
+ * The layout of the workspace's other pages (account, administration,
+ * invitation and sign-in callback), the same on every screen.
  */
-const LEGACY_LAYOUT = {
+const ACCOUNT_PAGES_LAYOUT = {
   root: 'tw:h-screen tw:overflow-hidden tw:flex tw:flex-col',
   row: 'tw:flex tw:flex-1 tw:min-h-0',
   main: 'tw:flex-1 tw:min-w-0 tw:overflow-y-auto tw:overflow-x-hidden tw:p-[24px] tw:bg-gray-50',
   slot: 'tw:shrink-0 tw:flex tw:h-full tw:bg-gray-50',
 };
+
+/**
+ * The side margin every page without a sidebar sits within, defined here
+ * once: a share of the content area's width at each breakpoint, the
+ * content filling the rest, rather than a column of fixed width. The
+ * account and admin settings pages, which have a sidebar, keep their own
+ * (see SettingsLayout). The publish page fills the content area to its
+ * edges, its settings down one side (see PublicationEditor), and gives
+ * this margin itself to what it shows without its form.
+ */
+export const SIDE_MARGIN = 'tw:sm:px-[2%] tw:md:px-[4%] tw:lg:px-[6%] tw:2xl:px-[8%]';
+
+/** Whether the page at `pathname` sets its own margin, outside the shared one. */
+function setsOwnMargin(pathname: string): boolean {
+  return isSettingsPagePath(pathname) || isPublishPagePath(pathname);
+}
 
 /**
  * The flagship shell: a slim top bar (brand, sections, website links)
@@ -50,7 +70,8 @@ const LEGACY_LAYOUT = {
  * panel keeps a slim bar across the bottom (see SidePanel).
  */
 export default function FlagshipShell({ children }: FlagshipShellProps) {
-  const layout = isFlagshipPagePath(useAppPathname()) ? FLAGSHIP_LAYOUT : LEGACY_LAYOUT;
+  const pathname = useAppPathname();
+  const layout = isFlagshipPagePath(pathname) ? FLAGSHIP_LAYOUT : ACCOUNT_PAGES_LAYOUT;
 
   // data-flagship-shell: where a phone's drawer finds the page it covers (see SidePanel).
   return (
@@ -58,7 +79,9 @@ export default function FlagshipShell({ children }: FlagshipShellProps) {
       <FlagshipTopBar />
 
       <div className={layout.row}>
-        <main className={layout.main}>{children}</main>
+        <main className={layout.main}>
+          {setsOwnMargin(pathname) ? children : <div className={SIDE_MARGIN}>{children}</div>}
+        </main>
         {/* The right plane: SidePanel portals its content here, so the
             panel is a real column of the shell — outside the scrolling
             content, full height by construction — rather than a

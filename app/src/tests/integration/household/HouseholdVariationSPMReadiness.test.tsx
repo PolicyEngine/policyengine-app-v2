@@ -3,8 +3,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import EarningsVariationSubPage from '@/components/flagship/report/household/EarningsVariationSubPage';
 import type { Household } from '@/models/Household';
-import EarningsVariationSubPage from '@/pages/report-output/earnings-variation/EarningsVariationSubPage';
 import metadataReducer, { fetchMetadataThunk } from '@/reducers/metadataReducer';
 import { createMockApiPayload } from '@/tests/fixtures/reducers/metadataReducerMocks';
 import {
@@ -12,6 +12,7 @@ import {
   COUNTY_SPM,
   NATIONAL_SPM,
   RESOLVED_LEGACY_METADATA,
+  SPM_COUNTY_SELECTION_MESSAGE,
   SPM_TEST_YEAR,
   stateOnlyHousehold,
 } from '@/tests/fixtures/spm/spmMocks';
@@ -23,7 +24,7 @@ import {
 import type { MetadataState } from '@/types/metadata';
 
 vi.mock('@/hooks/useReportYear', () => ({ useReportYear: () => SPM_TEST_YEAR }));
-vi.mock('@/pages/report-output/earnings-variation/BaselineOnlyChart', () => ({
+vi.mock('@/components/flagship/report/household/BaselineOnlyChart', () => ({
   default: () => <p>Calculated earnings chart</p>,
 }));
 
@@ -111,8 +112,8 @@ describe('axes requests require current model metadata and actual household geog
   );
 
   test.each([
-    ['state-only', undefined, /choose national or local/],
-    ['county without FIPS', COUNTY_SPM, /five-digit county/],
+    ['state-only', undefined, /Select a national or local poverty threshold/],
+    ['local-threshold (no county)', COUNTY_SPM, new RegExp(SPM_COUNTY_SELECTION_MESSAGE)],
   ] as const)(
     'given an actual %s household then the axes POST stays blocked',
     async (_name, spm, message) => {
@@ -165,7 +166,9 @@ describe('axes requests require current model metadata and actual household geog
         )
       );
     });
-    expect(await screen.findByText(/choose national or local/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Select a national or local poverty threshold/)
+    ).toBeInTheDocument();
     expect(axesRequests()).toHaveLength(0);
   });
 
