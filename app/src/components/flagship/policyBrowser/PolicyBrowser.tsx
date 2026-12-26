@@ -157,7 +157,9 @@ export function PolicyBrowserView({
         </div>
       ) : (
         <div>
-          {/* A breadcrumb that wraps keeps the button beside its first row. */}
+          {/* A breadcrumb that wraps keeps the button beside its first row. On a
+              phone the button is 40px to press, and its margins keep the row
+              as tall as its text. */}
           <div
             style={{
               display: 'flex',
@@ -191,7 +193,7 @@ export function PolicyBrowserView({
               type="button"
               onClick={onClose}
               aria-label={closeLabel}
-              className="tw:cursor-pointer tw:bg-transparent tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
+              className="tw:cursor-pointer tw:bg-transparent tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:-m-sm tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
               style={{
                 display: 'inline-flex',
                 flexShrink: 0,
@@ -325,7 +327,7 @@ function Crumb({ label, onOpen }: { label: string; onOpen: () => void }) {
       <button
         type="button"
         onClick={onOpen}
-        className="tw:cursor-pointer tw:text-gray-500 tw:underline-offset-2 tw:hover:text-primary-700 tw:hover:underline tw:max-sm:min-h-10"
+        className="tw:cursor-pointer tw:text-gray-500 tw:underline-offset-2 tw:hover:text-primary-700 tw:hover:underline"
         style={{
           padding: 0,
           border: 'none',

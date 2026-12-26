@@ -157,6 +157,24 @@ describe('DraftHeader', () => {
     expect(screen.getByRole('region', { name: 'Reform actions' })).toHaveClass('tw:px-lg');
   });
 
+  test('given a phone narrower than 384px then the pickers in the bar have less space inside, so their words still fit', () => {
+    // Given / When
+    renderHeader();
+
+    // Then
+    const bar = screen.getByRole('region', { name: 'Reform actions' });
+    expect(bar).toHaveClass(
+      'tw:max-[24rem]:[&_[data-slot=popover-trigger]]:gap-xs!',
+      'tw:max-[24rem]:[&_[data-slot=popover-trigger]]:px-sm'
+    );
+    for (const name of [/^Year: /, /^Population: /, /^Compared with: /]) {
+      expect(within(bar).getByRole('button', { name })).toHaveAttribute(
+        'data-slot',
+        'popover-trigger'
+      );
+    }
+  });
+
   test('given nothing changed yet then the run waits for a change', () => {
     renderHeader();
 
