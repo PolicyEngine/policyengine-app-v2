@@ -1,5 +1,3 @@
-_Updated 26 December 2026 to match the December version of the [paper](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7174479). The November version of this post led with a scenario in which displaced workers stay out of work all year; this one leads with a main case in which they return to work, and adds five-year results. We computed the figures with policyengine-uk 3.0.1, policyengine 6.28.3 and policyengine-core 3.43.0, on Microcosm UK build e735f9c8. PolicyEngine UK may give different figures after that date._
-
 If AI displaces part of the UK workforce, how much of the lost income does the tax-benefit system absorb, and who bears the rest? In this [PolicyEngine study](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7174479), we run AI labour-market shocks through the UK tax-benefit system with PolicyEngine UK ([Ahmadi et al., 2026](https://doi.org/10.21105/joss.11115)) and Microcosm, PolicyEngine's calibrated microdataset built from the Family Resources Survey 2024-25.
 
 Key results:
