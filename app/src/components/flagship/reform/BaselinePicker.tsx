@@ -206,11 +206,7 @@ export default function BaselinePicker({ value, onChange, reforms }: BaselinePic
           </span>
           {/* The label over the choice: the bar fits on one line. */}
           <span className="tw:flex tw:min-w-0 tw:flex-col tw:leading-tight">
-            {/* On a phone the icon says it; the choice keeps the room. */}
-            <span
-              className="tw:hidden tw:sm:inline"
-              style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}
-            >
+            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
               Compared with
             </span>
             <span

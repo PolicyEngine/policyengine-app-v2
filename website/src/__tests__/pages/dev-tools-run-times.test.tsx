@@ -7,7 +7,10 @@ import RunTimesPage, {
   metadata,
 } from "../../app/[countryId]/dev-tools/run-times/page";
 import { SegmentedControl } from "@/components/ui";
-import { runTimesSummary } from "../helpers/runTimesSummaryFixtures";
+import {
+  PACKAGE_VERSIONS,
+  runTimesSummary,
+} from "../helpers/runTimesSummaryFixtures";
 
 // jsdom can't hover, so a test that reads a chart's tooltip turns this on
 // to show each chart's tooltip at its first point.
@@ -327,6 +330,46 @@ describe("Run times page", () => {
       ["6.20.0Nov 12 to Nov 28, 2026", "30", "0", "150", "390", "600", "700"],
       ["6.19.0Nov 2 to Nov 12, 2026", "3", "0", "90", "101", BLANK, "121"],
     ]);
+  });
+
+  test.each([
+    ["US nationwide", "6.20.0Nov 12 to Nov 28, 2026policyengine-us 2.2.2"],
+    ["UK-wide", "6.20.0Nov 12 to Nov 28, 2026policyengine-uk 2.174.1"],
+  ])(
+    "given the .py version view then a %s row names its country's package version, and a row whose version is unknown names none",
+    async (reportLabel, newestRow) => {
+      // Given
+      stubFetch({ ...runTimesSummary(), package_versions: PACKAGE_VERSIONS });
+      render(<RunTimesPage />);
+
+      // When
+      fireEvent.mouseDown(
+        await screen.findByRole("tab", { name: "By .py version" }),
+      );
+
+      // Then
+      const table = await screen.findByRole("table", {
+        name: `${reportLabel} run times by .py version`,
+      });
+      expect(dataRows(table).map((row) => rowTexts(row)[0])).toEqual([
+        newestRow,
+        "6.19.0Nov 2 to Nov 12, 2026",
+      ]);
+    },
+  );
+
+  test("given package versions then the weekly and monthly views name none", async () => {
+    // Given
+    stubFetch({ ...runTimesSummary(), package_versions: PACKAGE_VERSIONS });
+    render(<RunTimesPage />);
+
+    // Then: only the chosen view is rendered, so each is checked in turn.
+    await screen.findByRole("table", { name: "UK-wide run times by week" });
+    expect(screen.queryAllByText(/policyengine-(us|uk)/)).toEqual([]);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Monthly" }));
+    await screen.findByRole("table", { name: "UK-wide run times by month" });
+    expect(screen.queryAllByText(/policyengine-(us|uk)/)).toEqual([]);
   });
 
   test("given a .py version used on one day then its date is shown once", async () => {

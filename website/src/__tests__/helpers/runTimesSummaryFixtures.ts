@@ -4,6 +4,7 @@
 // that ran on 2 December 2026 makes November's weeks and month complete.
 import {
   RUN_TIME_REPORT_ROWS,
+  type CountryPackageVersions,
   type RunTimePeriod,
   type RunTimeRowId,
   type RunTimesSummary,
@@ -221,7 +222,8 @@ export function runTimePeriods(): RunTimePeriod[] {
   return [...weeks, ...months, ...versions];
 }
 
-// The summary as the server route returns it.
+// The summary as it is read from the published file; the server route adds
+// PACKAGE_VERSIONS to it.
 export function runTimesSummary(): RunTimesSummary {
   return {
     generated_at: GENERATED_AT,
@@ -229,6 +231,41 @@ export function runTimesSummary(): RunTimesSummary {
     periods: runTimePeriods(),
   };
 }
+
+// PyPI's metadata address for a .py release.
+export function pypiReleaseUrl(pyVersion: string): string {
+  return `https://pypi.org/pypi/policyengine/${pyVersion}/json`;
+}
+
+// The policyengine packages' entries of `requires_dist` in PyPI's metadata
+// for .py 6.28.10.
+export const PY_6_28_10_REQUIRES_DIST = [
+  'policyengine-core==3.49.22; extra == "models"',
+  'policyengine-us==2.177.3; extra == "models"',
+  'policyengine-uk==3.12.3; extra == "models"',
+  'policyengine-core==3.49.22; extra == "uk"',
+  'policyengine-uk==3.12.3; extra == "uk"',
+  'policyengine-core==3.49.22; extra == "us"',
+  'policyengine-us==2.177.3; extra == "us"',
+];
+
+// PyPI's answer for .py 6.20.0, the summary's newer version: what the
+// loader reads of it. PyPI has no answer for 6.19.0 in these tests.
+export const PY_6_20_0_RELEASE = {
+  info: {
+    requires_dist: [
+      "pydantic>=2.0",
+      'policyengine-uk==2.174.1; extra == "uk"',
+      'policyengine-us==2.2.2; extra == "us"',
+    ],
+  },
+};
+
+// The package versions the route adds to the summary from those answers.
+export const PACKAGE_VERSIONS: Record<string, CountryPackageVersions> = {
+  "6.19.0": { us: null, uk: null },
+  "6.20.0": { us: "2.2.2", uk: "2.174.1" },
+};
 
 // The published file: one JSON document whose rows carry the copy's run
 // time, in no fixed order (here reversed). BigQuery's JSON export writes

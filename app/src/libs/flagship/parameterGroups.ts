@@ -142,6 +142,55 @@ export function bracketFieldLabel(field: string, unit: string | null | undefined
   return humanizeSegment(field).toLowerCase();
 }
 
+/** What a threshold counts, where the box alone can't say: $ and % show in it. */
+const THRESHOLD_UNITS: Record<string, string> = {
+  child: 'children',
+  person: 'people',
+  month: 'months',
+  hour: 'hours',
+};
+
+/**
+ * A threshold's unit as its row says it. Thresholds in years are
+ * nearly always ages; the few birth years say so in their path.
+ */
+function thresholdUnit(unit: string | null | undefined, path: string | undefined): string | null {
+  if (unit === 'year') {
+    return path?.includes('birth_year') ? 'birth year' : 'age';
+  }
+  return THRESHOLD_UNITS[String(unit)] ?? null;
+}
+
+/** A bracket field's name, as its row says it: "Threshold (age)", "Amount", "Rate". */
+export function bracketColumnHeading(
+  field: string,
+  unit: string | null | undefined,
+  path?: string
+): string {
+  if (field === 'threshold') {
+    const counts = thresholdUnit(unit, path);
+    return counts ? `Threshold (${counts})` : 'Threshold';
+  }
+  if (field === 'rate' || (field === 'amount' && unit === '/1')) {
+    return 'Rate';
+  }
+  return field.charAt(0).toUpperCase() + field.slice(1).replace(/_/g, ' ');
+}
+
+/**
+ * A bracket's name: its own, where the model gives one ("Basic rate"),
+ * else its number. Given the schedule's name, a name that only repeats
+ * it ("Child Tax Credit amount (tier 1 amount)") reads as the number too.
+ * Not its range: whether a bracket starts at its threshold or just above
+ * it depends on how each formula reads the schedule, which the parameter
+ * doesn't say.
+ */
+export function bracketRowName(row: BracketLayout['rows'][number], scheduleName?: string): string {
+  const ownName =
+    row.name && !(scheduleName && row.name.startsWith(scheduleName)) ? row.name : null;
+  return ownName ?? `Bracket ${row.index + 1}`;
+}
+
 function labelFor(path: string, parameters: ParameterMetadataCollection): string {
   const segment = path.slice(path.lastIndexOf('.') + 1);
   const label = parameters[path]?.label;

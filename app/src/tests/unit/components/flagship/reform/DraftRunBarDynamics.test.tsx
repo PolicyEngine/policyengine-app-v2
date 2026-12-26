@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { modelAssumptionsFromResult } from '@/api/publicApi/catalogDynamicParameters';
 import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
-import { colors, typography } from '@/designTokens';
+import { colors } from '@/designTokens';
 import type { V3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   addDraftProvision,
@@ -208,41 +208,15 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(onAddAssumptions).toHaveBeenCalledTimes(1);
   });
 
-  test('given the bar offers model assumptions then an information icon in its box says what they are, as "Include contributed"\'s does (audit 16, visual review)', async () => {
-    // Given
-    const user = userEvent.setup();
-    const explanation =
-      'Optional settings for how the model simulates the reform, such as how much people change their work hours in response to it.';
-
+  test("given the bar offers model assumptions then its button is the report panel's: grey, with a plus sign (audit 16)", () => {
     // When
     renderRunBar({ onAddAssumptions: vi.fn() });
 
-    // Then: the icon is in the button's box
-    const add = screen.getByRole('button', { name: 'Add model assumptions' });
-    const info = screen.getByRole('button', { name: explanation });
-    const box = add.parentElement!;
-    expect(box).toContainElement(info);
-    expect(box).toHaveClass('tw:border');
-
-    // When: the pointer rests on the icon
-    await user.hover(info);
-
     // Then
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(explanation);
-  });
-
-  test('given the bar offers model assumptions then its words read like the values in the pickers beside it, with no plus sign (visual review)', () => {
-    // Given / When
-    renderRunBar({ onAddAssumptions: vi.fn() });
-
-    // Then: the pickers' values are medium weight and the main text colour
     const add = screen.getByRole('button', { name: 'Add model assumptions' });
-    expect(add).toHaveStyle({
-      fontWeight: String(typography.fontWeight.medium),
-      color: colors.text.primary,
-    });
-    expect(add).toHaveClass('tw:text-sm');
-    expect(add.querySelector('svg')).toBeNull();
+    expect(add).toHaveStyle({ color: colors.text.secondary });
+    expect(add.lastElementChild).toHaveClass('tabler-icon-plus');
+    expect(add.parentElement).toHaveAttribute('data-variant', 'secondary');
   });
 
   test('given a draft with model assumptions then the bar offers none to add', () => {
