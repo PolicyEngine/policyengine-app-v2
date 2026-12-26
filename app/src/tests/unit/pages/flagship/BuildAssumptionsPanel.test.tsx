@@ -258,6 +258,10 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       name: 'Browse the model assumptions tree',
     });
     expect(within(tree).getAllByRole('button', { name: /Simulation/ }).length).toBeGreaterThan(0);
+    // The button that opened the tree now closes it, as in Build's policy tree.
+    expect(
+      within(panel).getByRole('button', { name: 'Close the model assumptions tree' })
+    ).toHaveAttribute('aria-expanded', 'true');
   });
 
   test('given the panel opened and the draft discarded then the next draft starts with no panel', async () => {

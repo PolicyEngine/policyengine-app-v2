@@ -55,6 +55,8 @@ function Browser({
       path={path}
       onNavigate={setPath}
       onAdd={onAdd}
+      onClose={vi.fn()}
+      closeLabel="Close the policy tree"
       valueFor={valueFor}
     />
   );

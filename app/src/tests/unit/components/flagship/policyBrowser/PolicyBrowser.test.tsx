@@ -4,12 +4,16 @@ import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import PolicyBrowser from '@/components/flagship/policyBrowser/PolicyBrowser';
 import { DRAFTABLE, POLICY_TREE } from '@/tests/fixtures/components/flagship/policyTreeFixtures';
 
+const CLOSE_LABEL = 'Close the policy tree';
+
 function Harness({
   onAdd = vi.fn(),
+  onClose = vi.fn(),
   draftPaths = new Set<string>(),
   initialPath = null,
 }: {
   onAdd?: (path: string) => void;
+  onClose?: () => void;
   draftPaths?: Set<string>;
   initialPath?: string | null;
 }) {
@@ -22,6 +26,8 @@ function Harness({
       path={path}
       onNavigate={setPath}
       onAdd={onAdd}
+      onClose={onClose}
+      closeLabel={CLOSE_LABEL}
       valueFor={(path) => (path === 'gov.irs.credits.ctc_amount' ? '$2,200' : null)}
     />
   );
@@ -119,7 +125,7 @@ describe('PolicyBrowser', () => {
     ]);
   });
 
-  test("given a folder opens with its top above the window then the scroll stops 48px short of it, leaving the close button in the tree panel's top padding in view (review round 13)", async () => {
+  test("given a folder opens with its top above the window then the scroll stops short of it by the tree panel's padding (review round 13)", async () => {
     // Given: jsdom has no layout or scrolling, so every element reads as
     // starting above the window, and scrolling is recorded
     const user = userEvent.setup();
@@ -146,15 +152,15 @@ describe('PolicyBrowser', () => {
     // When
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
 
-    // Then: the panel's top padding, which holds its close button, is 48px
+    // Then: the panel's padding is 16px
     expect(scrollSpy.mock.contexts).toContain(browserHeading());
-    expect(browserHeading().style.scrollMarginTop).toBe('48px');
+    expect(browserHeading().style.scrollMarginTop).toBe('16px');
   });
 
-  test("given a folder opens with its top 20px below the window's top then it scrolls, so the close button above it shows", async () => {
+  test("given a folder opens with its top 10px below the window's top then it scrolls, so the panel's padding above it shows", async () => {
     // Given
     const user = userEvent.setup();
-    const scrollSpy = renderAtTops({ browserTop: 20 });
+    const scrollSpy = renderAtTops({ browserTop: 10 });
 
     // When
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
@@ -177,11 +183,11 @@ describe('PolicyBrowser', () => {
   });
 
   test("given the page scrolled so the tree panel's top is above the content area's then it scrolls", async () => {
-    // Given: the folder starts 48px into the panel, whose own top is in the
+    // Given: the folder starts 16px into the panel, whose own top is in the
     // window but above the content area, which starts under the top bar and
     // hides what scrolls past its own top
     const user = userEvent.setup();
-    const scrollSpy = renderAtTops({ browserTop: 68, panelTop: 20, contentAreaTop: 56 });
+    const scrollSpy = renderAtTops({ browserTop: 36, panelTop: 20, contentAreaTop: 56 });
 
     // When
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
@@ -190,10 +196,10 @@ describe('PolicyBrowser', () => {
     expect(scrollSpy.mock.contexts).toEqual([browserHeading()]);
   });
 
-  test('given a folder opens with its top and the 48px above it in view then nothing scrolls', async () => {
+  test("given a folder opens with its top and the panel's padding above it in view then nothing scrolls", async () => {
     // Given
     const user = userEvent.setup();
-    const scrollSpy = renderAtTops({ browserTop: 348, panelTop: 300, contentAreaTop: 56 });
+    const scrollSpy = renderAtTops({ browserTop: 316, panelTop: 300, contentAreaTop: 56 });
 
     // When
     await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
@@ -232,6 +238,8 @@ describe('PolicyBrowser', () => {
         path="gov.irs.credits"
         onNavigate={vi.fn()}
         onAdd={vi.fn()}
+        onClose={vi.fn()}
+        closeLabel={CLOSE_LABEL}
         valueFor={() => null}
       />
     );
@@ -254,6 +262,41 @@ describe('PolicyBrowser', () => {
       screen.getByRole('button', { name: /edit child tax credit amount, in your draft/i })
     ).toBeInTheDocument();
     expect(scrollSpy).not.toHaveBeenCalled();
+  });
+
+  test("given an open folder then its close button sits in the breadcrumb's row and closes the tree", async () => {
+    // Given
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<Harness initialPath="gov.irs.credits" onClose={onClose} />);
+
+    // When
+    const close = screen.getByRole('button', { name: CLOSE_LABEL });
+    await user.click(close);
+
+    // Then
+    expect(close.parentElement).toBe(location().parentElement);
+    expect(close.parentElement).toHaveStyle({ display: 'flex' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('given an open folder then its close button has its resting background as a class, so its hover background shows (found by E9 · 3)', () => {
+    // Given / When
+    render(<Harness initialPath="gov.irs.credits" />);
+
+    // Then
+    const close = screen.getByRole('button', { name: CLOSE_LABEL });
+    // An inline background would override the hover class.
+    expect(close).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+    expect(close.style.background).toBe('');
+  });
+
+  test('given the top level then it has no close button of its own', () => {
+    // Given / When
+    render(<Harness />);
+
+    // Then
+    expect(screen.queryByRole('button', { name: CLOSE_LABEL })).not.toBeInTheDocument();
   });
 
   test('given a breadcrumb ancestor is clicked then that folder opens', async () => {
@@ -323,6 +366,8 @@ describe('PolicyBrowser', () => {
         path={null}
         onNavigate={vi.fn()}
         onAdd={vi.fn()}
+        onClose={vi.fn()}
+        closeLabel={CLOSE_LABEL}
         valueFor={() => null}
       />
     );
