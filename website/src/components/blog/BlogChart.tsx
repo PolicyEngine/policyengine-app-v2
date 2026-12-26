@@ -10,7 +10,8 @@
  * the website's Tailwind build uses a prefix that ui-kit's utility classes lack.
  *
  * Types: "bar" (below), "line" (BlogLineChart.tsx), "waterfall"
- * (BlogWaterfallChart.tsx) and "stateMap" (BlogStateMap.tsx). Every type takes an optional "title", "subtitle" and
+ * (BlogWaterfallChart.tsx), "stateMap" (BlogStateMap.tsx) and "heatmap"
+ * (BlogHeatmap.tsx). Every type takes an optional "title", "subtitle" and
  * "source"; an invalid spec renders nothing.
  *
  * Spec (type "bar"):
@@ -93,6 +94,11 @@ import {
   validFormat,
   validSharedFields,
 } from "./blogChartUtils";
+import {
+  type BlogHeatmapSpec,
+  HeatmapBody,
+  parseHeatmapSpec,
+} from "./BlogHeatmap";
 import { type BlogLineSpec, LineBody, parseLineSpec } from "./BlogLineChart";
 import { BlogOptionControl } from "./BlogOptionControl";
 import {
@@ -149,7 +155,8 @@ export type BlogChartSpec =
   | BlogBarChartSpec
   | BlogLineSpec
   | BlogWaterfallSpec
-  | BlogStateMapSpec;
+  | BlogStateMapSpec
+  | BlogHeatmapSpec;
 
 function parseBarSpec(s: Record<string, unknown>): BlogBarChartSpec | null {
   if (s.type !== "bar" || typeof s.xKey !== "string") return null;
@@ -229,6 +236,8 @@ export function parseBlogChartSpec(raw: string): BlogChartSpec | null {
       return parseWaterfallSpec(spec);
     case "stateMap":
       return parseStateMapSpec(spec);
+    case "heatmap":
+      return parseHeatmapSpec(spec);
     default:
       return null;
   }
@@ -578,6 +587,7 @@ export function BlogChart({ data }: { data: string | string[] }) {
       {spec.type === "line" && <LineBody spec={spec} />}
       {spec.type === "waterfall" && <WaterfallBody spec={spec} />}
       {spec.type === "stateMap" && <StateMapBody spec={spec} />}
+      {spec.type === "heatmap" && <HeatmapBody spec={spec} />}
     </ChartFigure>
   );
 }
