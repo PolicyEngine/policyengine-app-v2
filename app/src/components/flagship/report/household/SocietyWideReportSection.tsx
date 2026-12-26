@@ -233,12 +233,12 @@ export default function SocietyWideReportSection({
             title={!provisions ? 'Reading the reform’s values' : undefined}
           >
             <IconChartBar size={16} aria-hidden />
-            Run a society-wide report
+            Create society-wide report
           </Button>
         </div>
         {runReport.isRunning && (
           <Text role="status" style={quietText}>
-            Starting the report…
+            Creating report…
           </Text>
         )}
         {adding && (
