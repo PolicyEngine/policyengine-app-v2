@@ -175,7 +175,7 @@ describe('UKLocalAreaSection on the API v2 routes', () => {
     expect(await screen.findByText(ERROR_MESSAGE)).toBeInTheDocument();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
     await waitFor(() =>
@@ -225,7 +225,7 @@ describe('UKLocalAreaSection on the API v2 routes', () => {
 
     // Then
     expect(await screen.findByText(PAGE_RERUN_FAILURE_MESSAGE)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(reportRerun.rerun).toHaveBeenCalledTimes(2));
   });
 

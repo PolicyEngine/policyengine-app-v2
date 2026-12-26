@@ -162,7 +162,7 @@ describe('FlagshipReportPage from a shared link', () => {
     // When
     await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
     await user.click(await screen.findByRole('option', { name: /California/ }));
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -173,14 +173,14 @@ describe('FlagshipReportPage from a shared link', () => {
     expect(mockCreate.mock.calls[0][0].parameters[0].values).toEqual(EXEMPTION_SCHEDULE);
   });
 
-  test('given a failed run then Edit the reform puts the dated reform back in the draft', async () => {
+  test('given a failed run then Edit in Build puts the dated reform back in the draft', async () => {
     // Given
     const user = userEvent.setup();
     mockCalcStatus.mockReturnValue(ERROR_STATUS);
     renderPage();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Edit the reform' }));
+    await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
 
     // Then
     const draft = getDraftReform();
@@ -325,14 +325,14 @@ describe('FlagshipReportPage and the growth settings of an indexed change', () =
     clearDraftReform();
   });
 
-  test('given the report saved its growth settings then Edit the reform after a failed run reopens the change as indexed', async () => {
+  test('given the report saved its growth settings then Edit in Build after a failed run reopens the change as indexed', async () => {
     // Given
     const user = userEvent.setup();
     mockCalcStatus.mockReturnValue(ERROR_STATUS);
     renderPage();
 
     // When
-    await user.click(await screen.findByRole('button', { name: 'Edit the reform' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit in Build' }));
 
     // Then
     await waitFor(() =>

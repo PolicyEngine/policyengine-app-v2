@@ -268,7 +268,7 @@ describe('CongressionalDistrictSection on an API v2 report page', { timeout: 30_
       )
     ).toBeInTheDocument();
     expect(screen.getByText(`${stateName(CALIFORNIA)}: ${failure}`)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
     expect(await mapOf(ALL_STATE_DISTRICT_COUNT)).toBeInTheDocument();
@@ -293,7 +293,7 @@ describe('CongressionalDistrictSection on an API v2 report page', { timeout: 30_
       )
     ).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`^${stateName(UTAH)}: `))).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
     expect(await mapOf(ALL_STATE_DISTRICT_COUNT)).toBeInTheDocument();
@@ -342,7 +342,7 @@ describe('CongressionalDistrictSection on an API v2 report page', { timeout: 30_
 
     // When: the run has finished by the time the reader retries
     californiaFinished = true;
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then: the same run is read again, and no new one is asked for
     expect(await mapOf(ALL_STATE_DISTRICT_COUNT)).toBeInTheDocument();

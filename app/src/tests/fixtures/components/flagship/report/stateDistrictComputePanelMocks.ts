@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import type { StateDistrictRuns } from '@/hooks/useStateDistrictRuns';
 
-export const COMPUTE_DISTRICTS_LABEL = 'Compute district impacts';
+export const COMPUTE_DISTRICTS_LABEL = 'Calculate district impacts';
 export const COMPUTING_DISTRICTS_MESSAGE = 'Computing district impacts…';
 export const CHECKING_DISTRICTS_LABEL = 'Checking for saved state results';
 export const DISTRICTS_ERROR_MESSAGE = 'District impacts are not in.';

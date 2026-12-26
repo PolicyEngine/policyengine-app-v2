@@ -155,7 +155,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
   });
 
-  test('given a report whose run failed then Edit the reform takes its dynamic to Build with its changes', async () => {
+  test('given a report whose run failed then Edit in Build takes its dynamic to Build with its changes', async () => {
     // Given
     stubReportRoutes({
       report: reportWithDynamic({
@@ -168,7 +168,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
     const page = await screen.findByText(/The simulation ran out of memory/);
 
     // When
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit the reform' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit in Build' }));
 
     // Then
     expect(page).toBeInTheDocument();
@@ -197,7 +197,7 @@ describe("FlagshipReportPage on the v2 report routes, the report's dynamic", () 
     // Then
     expect(await screen.findByText(/The simulation ran out of memory/)).toBeInTheDocument();
     expect(await screen.findByText("Could not load the report's dynamics")).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit the reform' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit in Build' })).toBeNull();
   });
 
   test('given a report that ran with no dynamic then no dynamic is read', async () => {

@@ -171,7 +171,7 @@ describe('BillReportPage', () => {
     ).toBeInTheDocument();
     expect(mockUseBillEconomy).not.toHaveBeenCalledWith(expect.anything(), { enabled: true });
 
-    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate full results' }));
     expect(mockUseBillEconomy).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: TRACKED_BILL.id }),
       { enabled: true }
@@ -284,7 +284,7 @@ describe('BillReportPage', () => {
     renderReport();
 
     await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
-    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate full results' }));
 
     expect(screen.getByText('Calculating the full results')).toBeInTheDocument();
     // A bar, with the queue position under it.
@@ -318,7 +318,7 @@ describe('BillReportPage', () => {
 
     // When
     await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
-    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate full results' }));
 
     // Then - 85% at the typical time, so about 43% at half of it
     expect(
@@ -334,7 +334,7 @@ describe('BillReportPage', () => {
 
     // When
     await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
-    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate full results' }));
 
     // Then
     expect(screen.getByText('Calculating the full results')).toBeInTheDocument();
@@ -349,7 +349,7 @@ describe('BillReportPage', () => {
     renderReport();
 
     await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
-    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate full results' }));
     expect(screen.getByText('Economic impact charts')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
@@ -366,7 +366,7 @@ describe('BillReportPage', () => {
     renderReport();
 
     await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
-    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate full results' }));
     expect(screen.getByText('The full results could not be calculated')).toBeInTheDocument();
     expect(screen.getByText('Worker lost')).toBeInTheDocument();
 
@@ -454,7 +454,7 @@ describe('BillReportPage', () => {
     renderReport();
 
     await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
-    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate full results' }));
     expect(mockUseBillEconomy).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: TRACKED_BILL.id }),
       { enabled: false }
@@ -513,7 +513,7 @@ describe('BillReportPage', () => {
     expect(
       within(panel).getByText('The full results are not available for this bill.')
     ).toBeInTheDocument();
-    expect(within(panel).queryByRole('button', { name: 'Load full results' })).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'Calculate full results' })).toBeNull();
     // The tracker's own estimate still shows.
     expect(within(panel).getByRole('region', { name: 'Budgetary impact' })).toBeInTheDocument();
     expect(mockUseBillEconomy).not.toHaveBeenCalledWith(expect.anything(), { enabled: true });
@@ -694,12 +694,12 @@ describe('BillReportPage', () => {
     await user.click(await screen.findByRole('tab', { name: 'Districts' }));
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+    await user.click(screen.getByRole('button', { name: 'Calculate full results' }));
 
     // Then
     const panel = screen.getByRole('tabpanel');
     expect(
-      await within(panel).findByRole('button', { name: 'Compute district impacts' })
+      await within(panel).findByRole('button', { name: 'Calculate district impacts' })
     ).toBeInTheDocument();
     expect(within(panel).queryByText(/District map: full results/)).not.toBeInTheDocument();
   });

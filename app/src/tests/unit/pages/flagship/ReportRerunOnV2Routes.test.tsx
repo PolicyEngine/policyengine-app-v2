@@ -1391,9 +1391,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       renderPage({ auth: signedInAuthValue() });
 
       // When
-      await user.click(
-        await screen.findByRole('button', { name: 'Recalculate on the same version' })
-      );
+      await user.click(await screen.findByRole('button', { name: 'Re-run on the same version' }));
 
       // Then
       expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
@@ -1418,9 +1416,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
         }),
       });
       const first = renderPage({ auth: signedInAuthValue() });
-      await user.click(
-        await screen.findByRole('button', { name: 'Recalculate on the same version' })
-      );
+      await user.click(await screen.findByRole('button', { name: 'Re-run on the same version' }));
       await screen.findByText(/The simulation service is unavailable./);
 
       // When
@@ -1454,7 +1450,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
       expect(screen.queryByRole('region', { name: OUT_OF_DATE })).not.toBeInTheDocument();
       expect(
-        screen.queryByRole('button', { name: 'Recalculate on the same version' })
+        screen.queryByRole('button', { name: 'Re-run on the same version' })
       ).not.toBeInTheDocument();
     });
   });
@@ -2252,7 +2248,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       await waitFor(() => expect(requestsTo(fetchStub, '/v2/me').length).toBeGreaterThan(0));
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(
-        screen.queryByRole('button', { name: 'Recalculate on the same version' })
+        screen.queryByRole('button', { name: 'Re-run on the same version' })
       ).not.toBeInTheDocument();
     });
 

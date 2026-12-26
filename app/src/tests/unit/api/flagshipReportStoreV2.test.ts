@@ -196,6 +196,29 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(record.title).toBe('A larger credit');
   });
 
+  test('given a change of the same report then the update sends its saved reforms and source note, and clears those set to null', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockImplementation(async () => itemResponse(v2ReportRow()));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      reformId: ASSOCIATION_IDS.REFORM,
+      baselineReformId: null,
+      sourceNote: 'Hand-built draft',
+    });
+    await store.update(ASSOCIATION_IDS.REPORT, { reformId: null, sourceNote: null });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({
+      user_policy_id: ASSOCIATION_IDS.REFORM,
+      baseline_user_policy_id: null,
+      source_note: 'Hand-built draft',
+    });
+    expect(fetchCall(fetchMock, 1).body).toEqual({ user_policy_id: null, source_note: null });
+  });
+
   test('given a run on the v2 routes with an indexed change then the row carries its growth settings and reads them back', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();

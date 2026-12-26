@@ -220,7 +220,7 @@ describe('ReportView US districts on the API v2 routes', { timeout: 30_000 }, ()
     );
 
     // When: the reader retries, and leaves the tab before the answer comes
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     await user.click(screen.getByRole('tab', { name: 'Overview' }));
     await new Promise((resolve) => setTimeout(resolve, 2 * SLOW_ANSWER_MS));
     await user.click(screen.getByRole('tab', { name: 'Districts' }));

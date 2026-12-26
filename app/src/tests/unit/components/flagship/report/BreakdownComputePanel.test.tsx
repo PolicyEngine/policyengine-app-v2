@@ -81,7 +81,7 @@ describe('BreakdownComputePanel', () => {
     render(<BreakdownComputePanel {...props} />);
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
     expect(screen.getByText(PARTIAL_SUMMARY)).toBeInTheDocument();
@@ -105,7 +105,7 @@ describe('BreakdownComputePanel', () => {
 
     // Then
     expect(screen.getByText(PARTIAL_SUMMARY)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   test('given a failed run then it says so, gives the reason and offers Retry', async () => {
@@ -115,7 +115,7 @@ describe('BreakdownComputePanel', () => {
     render(<BreakdownComputePanel {...props} />);
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
     expect(screen.getByRole('alert')).toHaveTextContent(TEST_COPY.errorMessage);

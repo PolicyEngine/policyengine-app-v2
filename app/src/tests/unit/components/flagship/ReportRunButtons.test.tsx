@@ -1,0 +1,157 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, userEvent } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import ReportRunButtons from '@/components/flagship/ReportRunButtons';
+import {
+  requestsSent,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { ASSOCIATION_IDS, errorResponse, itemResponse } from '@/tests/fixtures/api/v2UserMocks';
+import {
+  AuthTestProvider,
+  makeAuthValue,
+  signedInAuthValue,
+} from '@/tests/fixtures/libs/auth/authMocks';
+
+const REPORT_ID = ASSOCIATION_IDS.REPORT;
+const PUBLICATION_PATH = `/v2/user-reports/${REPORT_ID}/publication`;
+const TAKE_DOWN_REASON = 'Take down the public page to change this report.';
+
+/** The owner's read of the report's public page: published, or not (404). */
+const publishedRoute = () => itemResponse({ id: 'publication', user_report_id: REPORT_ID });
+const notPublishedRoute = () => errorResponse(404, 'Not published');
+
+const onUpdate = vi.fn();
+const onCreate = vi.fn();
+
+function renderButtons({
+  reportId = REPORT_ID,
+  auth = signedInAuthValue(),
+  ...props
+}: Partial<React.ComponentProps<typeof ReportRunButtons>> & {
+  auth?: ReturnType<typeof makeAuthValue>;
+} = {}) {
+  render(
+    <AuthTestProvider value={auth}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <ReportRunButtons
+          countryId="us"
+          reportId={reportId}
+          working={null}
+          disabled={false}
+          onUpdate={onUpdate}
+          onCreate={onCreate}
+          layout="panel"
+          {...props}
+        />
+      </QueryClientProvider>
+    </AuthTestProvider>
+  );
+}
+
+const updateButton = () => screen.queryByRole('button', { name: 'Update existing report' });
+const createButton = () => screen.getByRole('button', { name: 'Create new report' });
+
+describe('ReportRunButtons', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stubPublicApiFetch({ [PUBLICATION_PATH]: notPublishedRoute });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('given a published report then Update existing report is off with its reason, and Create new report is on', async () => {
+    // Given
+    stubPublicApiFetch({ [PUBLICATION_PATH]: publishedRoute });
+
+    // When
+    renderButtons();
+
+    // Then
+    expect(await screen.findByText(TAKE_DOWN_REASON)).toBeInTheDocument();
+    expect(updateButton()).toBeDisabled();
+    expect(updateButton()).toHaveAccessibleDescription(TAKE_DOWN_REASON);
+    expect(createButton()).toBeEnabled();
+  });
+
+  test('given a report that is not published then each button does what it says', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderButtons();
+
+    // When
+    await user.click(updateButton()!);
+    await user.click(createButton());
+
+    // Then
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(TAKE_DOWN_REASON)).not.toBeInTheDocument();
+  });
+
+  test("given no report of the reader's own then only Create new report shows", async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch();
+
+    // When
+    renderButtons({ reportId: null });
+
+    // Then
+    expect(updateButton()).not.toBeInTheDocument();
+    expect(createButton()).toBeEnabled();
+    expect(requestsSent(fetchStub)).toEqual([]);
+  });
+
+  test.each([
+    ['update', 'Updating report…', 'Create new report'],
+    ['create', 'Creating report…', 'Update existing report'],
+  ] as const)(
+    'given one of them is working (%s) then both are off, and it says what it does',
+    (working, workingText, otherText) => {
+      // When
+      renderButtons({ working });
+
+      // Then
+      expect(screen.getByRole('button', { name: workingText })).toBeDisabled();
+      expect(screen.getByRole('button', { name: otherText })).toBeDisabled();
+    }
+  );
+
+  test('given a signed-out browser, which publishes nothing, then no public page is read', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch();
+
+    // When
+    renderButtons({ auth: makeAuthValue() });
+
+    // Then
+    expect(updateButton()).toBeEnabled();
+    expect(requestsSent(fetchStub)).toEqual([]);
+  });
+
+  test('given the panel then Update existing report is above Create new report, and in Build after it', () => {
+    // Given
+    const order = () => screen.getAllByRole('button').map((button) => button.textContent);
+
+    // When
+    renderButtons({ layout: 'panel' });
+
+    // Then
+    expect(order()).toEqual(['Update existing report', 'Create new report']);
+  });
+
+  test("given Build's bar then Create new report comes first and Update existing report last", () => {
+    // When
+    renderButtons({ layout: 'bar' });
+
+    // Then
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Create new report',
+      'Update existing report',
+    ]);
+  });
+});

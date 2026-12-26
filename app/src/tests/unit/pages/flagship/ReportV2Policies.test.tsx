@@ -197,7 +197,7 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     await screen.findByRole('table', { name: 'Policy changes' });
     await user.click(screen.getByRole('button', { name: /modify reform/i }));
     await user.type(screen.getByRole('textbox', { name: 'Reform name' }), ' again');
-    expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(screen.getByText(/the model no longer has/i)).toHaveTextContent(REMOVED_US_PARAMETER);
 
     // When
@@ -209,14 +209,14 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     );
 
     // Then
-    expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled();
     expect(screen.queryByText(/the model no longer has/i)).not.toBeInTheDocument();
 
     // When — the row comes back
     await user.click(screen.getByRole('button', { name: /restore 1 removed/i }));
 
     // Then
-    expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(screen.getByText(/the model no longer has/i)).toHaveTextContent(REMOVED_US_PARAMETER);
   });
 
@@ -238,7 +238,7 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     await user.type(screen.getByRole('textbox', { name: 'Reform name' }), ' again');
 
     // Then — no row to remove: the comparison itself has to change, in Build
-    expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(screen.getByText(/a recompute cannot compare with it/i)).toHaveTextContent(
       REMOVED_US_PARAMETER
     );
@@ -266,7 +266,7 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
     );
 
     // Then — nothing says what the comparison sets, so nothing is saved or run
-    expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(screen.getByText(/the baseline policy could not be loaded/i)).toBeInTheDocument();
 
     // When — the policy can be read again
@@ -299,7 +299,7 @@ describe('FlagshipReportPage on the v2 routes, with the real report hooks', () =
 
     // Then — it is no comparison with current law
     expect(screen.getByText('Compared with Custom baseline policy')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(screen.getByText(/a recompute cannot compare with it/i)).toHaveTextContent(
       REMOVED_US_PARAMETER
     );

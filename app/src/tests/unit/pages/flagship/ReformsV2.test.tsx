@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { forgetReportPageSessions, sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -18,6 +19,8 @@ import {
   V2_REFORM_POLICY_ID,
   V2_REPORT_RUN_ID,
   v2EconomyReport,
+  v2EconomyRun,
+  v2ErrorBody,
   v2ItemEnvelope,
   v2ItemsEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
@@ -48,8 +51,8 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
   getReformStore: () => ({ findMine: mockFindMine }),
 }));
 
-/** The saved reform page's run, in its box: "Run 2026 report", or "Run 2026–2028 report" with a window. */
-const RUN_REPORT_BUTTON = /^Run \d{4}(–\d{4})? report$/;
+/** The button that makes a report of the saved reform, in its box, or of a tracked bill. */
+const CREATE_REPORT_BUTTON = 'Create new report';
 
 const mockRun = vi.fn();
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
@@ -141,6 +144,28 @@ const v2ReformPolicy = (changes: Record<string, number>) => ({
   })),
 });
 
+/** A saved API v2 report of DEDUCTION_REFORM, kept in this browser, whose run is on older versions. */
+const OUT_OF_DATE_REPORT = {
+  id: 'lfr-local4',
+  countryId: 'us',
+  apiReportId: null,
+  reportId: V2_ECONOMY_REPORT_ID,
+  reportRunId: V2_REPORT_RUN_ID,
+  title: 'Standard deduction',
+  sourceNote: 'Hand-built',
+  year: '2026',
+  createdAt: '2026-11-20T09:00:00Z',
+  reformId: DEDUCTION_REFORM.id,
+};
+
+/** The new run API v2 starts for that report, and the report read by it. */
+const RERUN_ID = 'a9a9a9a9-a9a9-4a9a-8a9a-a9a9a9a9a9a9';
+const RERUN_REPORT = v2EconomyReport({
+  status: 'running',
+  run: v2EconomyRun({ id: RERUN_ID, status: 'running', completed_at: null }),
+  result: null,
+});
+
 /** The run's changes as path and value pairs. */
 const runChanges = () =>
   mockRun.mock.calls[0][2].map((provision: { path: string; value: unknown }) => [
@@ -167,7 +192,7 @@ function renderReforms(path: string) {
 
 function billActions() {
   return [
-    screen.getByRole('button', { name: /Run impact report/ }),
+    screen.getByRole('button', { name: CREATE_REPORT_BUTTON }),
     screen.getByRole('button', { name: /Open as draft reform/ }),
   ];
 }
@@ -200,6 +225,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
   });
 
   afterEach(() => {
+    forgetReportPageSessions();
     store.dispatch(clearMetadata());
     vi.unstubAllGlobals();
   });
@@ -314,7 +340,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('A larger standard deduction'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the parameters');
-    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
 
     // When
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -322,7 +348,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     // Then
     const table = await screen.findByRole('table', { name: 'Parameters' });
     expect(await within(table).findByText('$15,000')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeEnabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeEnabled();
     expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2);
   });
   test("given a report's changes include a parameter the catalog lacks, which its reform no longer sets, then Re-run names it and runs nothing", async () => {
@@ -412,23 +438,14 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     // Then: once its reports are in, the list holds one
     const reports = await screen.findByRole('region', { name: 'Reports that include this reform' });
     await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
-    expect(screen.queryByRole('button', { name: RUN_REPORT_BUTTON })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: CREATE_REPORT_BUTTON })).not.toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });
 
-  test("given a saved API v2 report then Re-run runs its reform policy's changes, not the record's copy", async () => {
-    // Given: the report's reform policy sets $25,000; the copy its record kept says $20,000
+  test('given Re-run on an out-of-date report then the same report is run and its link opens, and no association is made', async () => {
+    // Given
     releaseParameters();
-    const reformPolicy = {
-      ...V2_REFORM_POLICY,
-      parameter_values: [
-        {
-          ...V2_REFORM_POLICY.parameter_values[0],
-          parameter_name: STANDARD_DEDUCTION_SINGLE,
-          value: 25000,
-        },
-      ],
-    };
+    const reruns: unknown[] = [];
     fetchStub = stubPublicApiFetch({
       [PARAMETERS_PATH]: (url) =>
         jsonResponse({
@@ -438,32 +455,63 @@ describe('ReformsPage with v3 on the v2 routes', () => {
         }),
       '/v2/reports': () =>
         jsonResponse(v2ItemsEnvelope([{ ...v2EconomyReport(), result: undefined }])),
-      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () => jsonResponse(v2ItemEnvelope(reformPolicy)),
-    });
-    mockFindReports.mockResolvedValue([
-      {
-        id: 'lfr-local4',
-        countryId: 'us',
-        apiReportId: null,
-        reportId: V2_ECONOMY_REPORT_ID,
-        reportRunId: V2_REPORT_RUN_ID,
-        title: 'Standard deduction',
-        sourceNote: 'Hand-built',
-        provisions: [
-          {
-            path: STANDARD_DEDUCTION_SINGLE,
-            breadcrumb: 'Standard deduction',
-            unit: 'currency-USD',
-            baselineValue: 15000,
-            value: 20000,
-            intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 20000 }],
-          },
-        ],
-        year: '2026',
-        createdAt: '2026-11-20T09:00:00Z',
-        reformId: DEDUCTION_REFORM.id,
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(v2ReformPolicy({ [STANDARD_DEDUCTION_SINGLE]: 25000 }))),
+      [`/v2/reports/${V2_ECONOMY_REPORT_ID}/runs`]: async (_url, request) => {
+        reruns.push(await request.clone().json());
+        return jsonResponse(v2ItemEnvelope(RERUN_REPORT), 202);
       },
-    ]);
+    });
+    mockFindReports.mockResolvedValue([OUT_OF_DATE_REPORT]);
+    const push = vi.fn();
+    renderWithCountry(
+      <QueryClientProvider client={testQueryClient()}>
+        <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
+          <ReformsPage />
+        </NavigationProvider>
+      </QueryClientProvider>,
+      'us',
+      '/us/reforms?filter=yours'
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('A larger standard deduction'));
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /re-run/i }));
+
+    // Then: its own link opens, and that page follows the new run
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        `/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`
+      )
+    );
+    expect(reruns).toEqual([{ force: false, include_cliffs: false }]);
+    expect(sessionPageReruns.get(OUT_OF_DATE_REPORT.id)).toMatchObject({
+      kind: 'followed',
+      runs: { [V2_ECONOMY_REPORT_ID]: RERUN_ID },
+      fromLink: V2_REPORT_RUN_ID,
+    });
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test('given Re-run is refused then the library says so and opens nothing', async () => {
+    // Given
+    releaseParameters();
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      '/v2/reports': () =>
+        jsonResponse(v2ItemsEnvelope([{ ...v2EconomyReport(), result: undefined }])),
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(v2ReformPolicy({ [STANDARD_DEDUCTION_SINGLE]: 25000 }))),
+      [`/v2/reports/${V2_ECONOMY_REPORT_ID}/runs`]: () =>
+        jsonResponse(v2ErrorBody('The simulation service is unavailable.'), 503),
+    });
+    mockFindReports.mockResolvedValue([OUT_OF_DATE_REPORT]);
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('A larger standard deduction'));
@@ -472,8 +520,9 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     await user.click(await screen.findByRole('button', { name: /re-run/i }));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(runChanges()).toEqual([[STANDARD_DEDUCTION_SINGLE, 25000]]);
+    expect(await screen.findByText('Could not re-run the report. Try again.')).toBeInTheDocument();
+    expect(sessionPageReruns.get(OUT_OF_DATE_REPORT.id)).toBeUndefined();
+    expect(screen.getByRole('button', { name: /re-run/i })).toBeEnabled();
   });
 
   test('given a browser-saved reform setting a dynamic parameter then its run runs its policy and passes the dynamic apart', async () => {
@@ -483,7 +532,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText(DEDUCTION_WITH_ELASTICITY_REFORM.label!));
-    const viewReport = screen.getByRole('button', { name: RUN_REPORT_BUTTON });
+    const viewReport = screen.getByRole('button', { name: CREATE_REPORT_BUTTON });
     await waitFor(() => expect(viewReport).toBeEnabled());
 
     // When

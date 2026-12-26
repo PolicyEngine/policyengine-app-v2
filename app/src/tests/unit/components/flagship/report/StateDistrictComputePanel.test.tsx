@@ -102,7 +102,7 @@ describe('StateDistrictComputePanel', () => {
     render(<StateDistrictComputePanel runs={runs} />);
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
     expect(screen.getByText('49 of 51 states are in.')).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe('StateDistrictComputePanel', () => {
     expect(
       screen.getByText('The result for Ohio has no congressional districts.')
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   test('given many failed states then it names a few and counts the others', () => {
@@ -177,7 +177,7 @@ describe('StateDistrictComputePanel', () => {
         `Alabama, Alaska, Arizona, Arkansas, Colorado and 2 other states: ${RUN_FAILURE}.`
       )
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
   test('given every state in then the panel shows nothing', () => {

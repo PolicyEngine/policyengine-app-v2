@@ -417,7 +417,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
 
     // When
     await changeCreditValue(user);
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -441,7 +441,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
 
     // When
     await changeCreditValue(user);
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -456,7 +456,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
 
     // When
     await changeCreditValue(user);
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     expect(
@@ -576,7 +576,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(mockRun).not.toHaveBeenCalled();
   });
 
-  test("given an assumption's value changed and a name typed then Save and recompute saves them under the name and runs with them", async () => {
+  test("given an assumption's value changed and a name typed then Create new report saves them under the name and runs with them", async () => {
     // Given
     mockCreateDynamic.mockResolvedValue(
       savedDynamic({
@@ -596,7 +596,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     await user.type(input, '-20');
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -679,7 +679,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     await user.type(input, '-20');
 
     // When
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then: a rate typed as a percentage.
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));

@@ -1,0 +1,395 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react';
+import { Provider as ReduxProvider } from 'react-redux';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { V2ApiError } from '@/api/v2UserClient';
+import { CountryProvider } from '@/contexts/CountryContext';
+import { NavigationProvider } from '@/contexts/NavigationContext';
+import { useRecomputeReport, type RecomputeRequest } from '@/hooks/useRecomputeReport';
+import { SavedReportMoveError } from '@/libs/flagship/runReport';
+import { store } from '@/store';
+import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import {
+  FLAT_CTC_PROVISION,
+  OTHER_REPORT_RECORD,
+  OWN_REPORT_TITLE,
+  RENAMED_REPORT_TITLE,
+} from '@/tests/fixtures/components/flagship/reportAdjustPanelMocks';
+import {
+  CHANGED_PARAMETERS,
+  CHANGED_PROVISION,
+  CHANGED_REPORT_RECORD,
+  COMPARED_REPORT_RECORD,
+  HOUSEHOLD_KIND_REFUSAL,
+  HOUSEHOLD_YEARS_REFUSAL,
+  MATCHING_REFORM,
+  MATCHING_REFORM_ID,
+  NEW_REFORM_ID,
+  NEW_REPORT_LINK,
+  NO_REPORT_REFUSAL,
+  PUBLISHED_REFUSAL,
+  REPORT_REFORM,
+  REPORT_REFORM_ID,
+  REPORT_REFORM_NAME,
+  REPORT_TO_CHANGE,
+  SAME_REFORM_REPORT_RECORD,
+} from '@/tests/fixtures/hooks/useRecomputeReportMocks';
+
+const mockRunFlagshipReport = vi.fn();
+vi.mock('@/libs/flagship/runReport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/runReport')>()),
+  runFlagshipReport: (...args: unknown[]) => mockRunFlagshipReport(...args),
+}));
+
+const mockReformStore = vi.hoisted(() => ({
+  findMine: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+}));
+const mockReportStore = vi.hoisted(() => ({
+  findMine: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
+  useReformStore: () => mockReformStore,
+  useFlagshipReportStore: () => ({ store: mockReportStore, isAccount: true, scope: 'test' }),
+}));
+
+/** The owner's change of the credit's value, with nothing else changed. */
+const VALUE_CHANGE: RecomputeRequest = {
+  provisions: [CHANGED_PROVISION],
+  parameters: CHANGED_PARAMETERS,
+  year: 2026,
+  dynamics: [],
+  name: null,
+  valuesChanged: true,
+};
+
+/** The same report's changes over ten years: no value changes. */
+const YEARS_CHANGE: RecomputeRequest = {
+  ...VALUE_CHANGE,
+  provisions: [FLAT_CTC_PROVISION],
+  parameters: REPORT_REFORM.parameters,
+  windowYears: 10,
+  valuesChanged: false,
+};
+
+function renderRecompute() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const push = vi.fn();
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={queryClient}>
+      <ReduxProvider store={store}>
+        <CountryProvider value="us">
+          <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
+            {children}
+          </NavigationProvider>
+        </CountryProvider>
+      </ReduxProvider>
+    </QueryClientProvider>
+  );
+  return { push, ...renderHook(() => useRecomputeReport(), { wrapper }) };
+}
+
+/** What the hook asked runFlagshipReport for, on its nth run. */
+const runArguments = (run = 0) => mockRunFlagshipReport.mock.calls[run][0];
+
+/** API v2 refuses the association's change, after it accepted the new report. */
+const refuseTheMove = (status: number, message: string) =>
+  mockRunFlagshipReport.mockRejectedValue(
+    new SavedReportMoveError(new V2ApiError(status, message))
+  );
+
+describe('useRecomputeReport', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    seedDeductionMetadata();
+    mockRunFlagshipReport.mockImplementation(async ({ savedReportId }) =>
+      savedReportId ? savedReportId : NEW_REPORT_LINK
+    );
+    mockReformStore.findMine.mockResolvedValue([REPORT_REFORM]);
+    mockReformStore.create.mockImplementation(async (reform) => ({
+      ...reform,
+      id: NEW_REFORM_ID,
+      v2PolicyId: null,
+    }));
+    mockReformStore.update.mockResolvedValue(REPORT_REFORM);
+    mockReportStore.findMine.mockResolvedValue([CHANGED_REPORT_RECORD, OTHER_REPORT_RECORD]);
+  });
+
+  describe('given a change of the same report', () => {
+    test('given no other report names the saved reform then it takes the new values and keeps its ID, name and date', async () => {
+      // Given
+      const { result, push } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...VALUE_CHANGE,
+          report: REPORT_TO_CHANGE,
+          currentLink: REPORT_TO_CHANGE.link,
+        })
+      );
+
+      // Then: the report moves first, still filed under the same reform
+      expect(runArguments()).toMatchObject({
+        savedReportId: REPORT_TO_CHANGE.id,
+        provisions: [CHANGED_PROVISION],
+        savedReportChanges: { reformId: REPORT_REFORM_ID },
+      });
+      // and then only the reform's values change: no name and no new reform
+      expect(mockReformStore.update).toHaveBeenCalledExactlyOnceWith(REPORT_REFORM_ID, {
+        parameters: CHANGED_PARAMETERS,
+      });
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+      expect(mockRunFlagshipReport.mock.invocationCallOrder[0]).toBeLessThan(
+        mockReformStore.update.mock.invocationCallOrder[0]
+      );
+      expect(push).not.toHaveBeenCalled();
+      expect(result.current.error).toBeNull();
+    });
+
+    test.each([
+      ['as its reform', SAME_REFORM_REPORT_RECORD],
+      ['as its comparison', COMPARED_REPORT_RECORD],
+    ])(
+      'given another report names it, archived or %s, then it stays and this report names another reform',
+      async (_use, otherReport) => {
+        // Given
+        mockReportStore.findMine.mockResolvedValue([CHANGED_REPORT_RECORD, otherReport]);
+        const { result } = renderRecompute();
+
+        // When
+        await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+        // Then: a reform with the new values, made before the report names it
+        expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            countryId: 'us',
+            label: `${REPORT_REFORM_NAME} (adjusted)`,
+            parameters: CHANGED_PARAMETERS,
+          })
+        );
+        expect(runArguments().savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
+        expect(mockReformStore.create.mock.invocationCallOrder[0]).toBeLessThan(
+          mockRunFlagshipReport.mock.invocationCallOrder[0]
+        );
+        expect(mockReformStore.update).not.toHaveBeenCalled();
+      }
+    );
+
+    test('given another report names it and a saved reform has the new values then the report names that one', async () => {
+      // Given
+      mockReportStore.findMine.mockResolvedValue([
+        CHANGED_REPORT_RECORD,
+        SAME_REFORM_REPORT_RECORD,
+      ]);
+      mockReformStore.findMine.mockResolvedValue([REPORT_REFORM, MATCHING_REFORM]);
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+      // Then
+      expect(runArguments().savedReportChanges).toEqual({ reformId: MATCHING_REFORM_ID });
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+    });
+
+    test('given only the years or the population change then no reform is written', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...YEARS_CHANGE, report: REPORT_TO_CHANGE }));
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          windowYears: undefined,
+          region: 'state/ca',
+          report: REPORT_TO_CHANGE,
+        })
+      );
+
+      // Then: the report keeps its name and its reform
+      expect(runArguments(0)).toMatchObject({ windowYears: 10, savedReportChanges: {} });
+      expect(runArguments(1)).toMatchObject({ region: 'state/ca', savedReportChanges: {} });
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+    });
+
+    test('given a typed name then the report takes it with the change', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          name: RENAMED_REPORT_TITLE,
+          report: REPORT_TO_CHANGE,
+        })
+      );
+
+      // Then
+      expect(runArguments().savedReportChanges).toEqual({ title: RENAMED_REPORT_TITLE });
+    });
+
+    test('given a comparison chosen in Build then the report names it, or none for current law', async () => {
+      // Given
+      const { result } = renderRecompute();
+      const comparison = { reformId: MATCHING_REFORM_ID, label: 'Credit of $3,000' };
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          baseline: comparison,
+          baselineReformId: MATCHING_REFORM_ID,
+          report: REPORT_TO_CHANGE,
+        })
+      );
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          baselineReformId: null,
+          report: REPORT_TO_CHANGE,
+        })
+      );
+
+      // Then
+      expect(runArguments(0)).toMatchObject({
+        baseline: comparison,
+        savedReportChanges: { baselineReformId: MATCHING_REFORM_ID },
+      });
+      expect(runArguments(1).savedReportChanges).toEqual({ baselineReformId: null });
+    });
+
+    test("given the association's change is refused then the saved reform stays as it was", async () => {
+      // Given
+      refuseTheMove(503, 'The database is unavailable.');
+      const { result, push } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+      // Then
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+      expect(result.current.error).toBe('Could not update the report. Try again.');
+      expect(result.current.working).toBeNull();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    test("given the reform's change fails after the association moved then pressing again finishes it", async () => {
+      // Given
+      mockReformStore.update.mockRejectedValueOnce(
+        new V2ApiError(503, 'The database is unavailable.')
+      );
+      const { result } = renderRecompute();
+      const change = { ...VALUE_CHANGE, report: REPORT_TO_CHANGE };
+      await act(() => result.current.recompute(change));
+      expect(result.current.error).toBe('Could not update the report. Try again.');
+
+      // When
+      await act(() => result.current.recompute(change));
+
+      // Then: the same change of the association, and the reform's change
+      expect(runArguments(1)).toEqual(
+        expect.objectContaining({
+          savedReportId: REPORT_TO_CHANGE.id,
+          savedReportChanges: runArguments(0).savedReportChanges,
+        })
+      );
+      expect(mockReformStore.update).toHaveBeenCalledTimes(2);
+      expect(result.current.error).toBeNull();
+    });
+
+    test.each([
+      [
+        '409 for a published report',
+        409,
+        PUBLISHED_REFUSAL,
+        'Take down the public page to change this report.',
+      ],
+      [
+        "409 for a household's year",
+        409,
+        HOUSEHOLD_YEARS_REFUSAL,
+        "This report has households for 2026 and 2027, so its years can't change. Create a new report instead.",
+      ],
+      [
+        '409 for a report with households',
+        409,
+        HOUSEHOLD_KIND_REFUSAL,
+        "This report has households, so it can't become a household report. Create a new report instead.",
+      ],
+      ['404', 404, NO_REPORT_REFUSAL, 'This report no longer exists. Create a new report instead.'],
+      [
+        'any other 409',
+        409,
+        'The association was changed while the household moved.',
+        'Could not update the report. Try again.',
+      ],
+    ])('given %s then it has its own message', async (_refusal, status, refusal, message) => {
+      // Given
+      refuseTheMove(status, refusal);
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+      // Then
+      expect(result.current.error).toBe(message);
+    });
+
+    test('given a policy API v2 cannot find then the message does not say the report is gone', async () => {
+      // Given: the 404 is the submission's, not the association's
+      mockRunFlagshipReport.mockRejectedValue(new V2ApiError(404, 'Policy not found'));
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+      // Then
+      expect(result.current.error).toBe('Could not update the report. Try again.');
+    });
+  });
+
+  describe('given a new report', () => {
+    test('then it is created under its own reform and name, and the first report and its reform stay as they are', async () => {
+      // Given
+      const { result, push } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.createReport({ ...VALUE_CHANGE, title: OWN_REPORT_TITLE, sourceNote: '' })
+      );
+
+      // Then
+      expect(runArguments()).toMatchObject({
+        title: `${OWN_REPORT_TITLE} (adjusted)`,
+        reformId: NEW_REFORM_ID,
+      });
+      expect(runArguments().savedReportId).toBeUndefined();
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+      expect(mockReportStore.update).not.toHaveBeenCalled();
+      expect(push).toHaveBeenCalledWith(`/us/report/${NEW_REPORT_LINK}`);
+    });
+
+    test('given it cannot start then the message says so', async () => {
+      // Given
+      mockRunFlagshipReport.mockRejectedValue(new V2ApiError(503, 'Unavailable'));
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.createReport({ ...VALUE_CHANGE, title: OWN_REPORT_TITLE, sourceNote: '' })
+      );
+
+      // Then
+      expect(result.current.error).toBe('Could not start the report. Try again.');
+    });
+  });
+});

@@ -80,7 +80,7 @@ describe('UKLocalAreaComputePanel', () => {
     render(<UKLocalAreaComputePanel breakdown={breakdown} />, 'uk');
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     // Then
     expect(screen.getByText(ERROR_MESSAGE)).toBeInTheDocument();

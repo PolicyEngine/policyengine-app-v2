@@ -99,8 +99,8 @@ vi.mock('@/api/reformStore', async (importOriginal) => {
   };
 });
 
-/** The saved reports' store: its update renames the reader's own record. */
-const mockReportStore = vi.hoisted(() => ({ update: vi.fn() }));
+/** The saved reports' store: its update renames or changes the reader's own record. */
+const mockReportStore = vi.hoisted(() => ({ findMine: vi.fn(), update: vi.fn() }));
 
 vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
@@ -190,6 +190,47 @@ describe('ReportAdjustPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFindMine.mockResolvedValue([]);
+    mockReportStore.findMine.mockResolvedValue([]);
+  });
+
+  test('given the owner presses Create new report then a new association is made and the first one is not changed', async () => {
+    // Given
+    mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
+    const user = userEvent.setup();
+    await renderPanel({ ownRecord: OWN_REPORT_RECORD });
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
+    await user.clear(input);
+    await user.type(input, '3600');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
+
+    // Then: a run that names no saved report makes a new association
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    const [title, , , reformId, , options] = mockRun.mock.calls[0];
+    expect({ title, reformId }).toEqual({ title: 'CTC expansion (adjusted)', reformId: 'rf-new' });
+    expect(options).not.toHaveProperty('savedReportId');
+    expect(mockReportStore.update).not.toHaveBeenCalled();
+  });
+
+  test('given the owner presses Update existing report then the run moves their own association', async () => {
+    // Given
+    mockCreate.mockResolvedValue({ id: 'rf-new', label: 'CTC expansion (adjusted)' });
+    const user = userEvent.setup();
+    await renderPanel({ ownRecord: OWN_REPORT_RECORD, region: 'state/va', year: '2027' });
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
+    await user.clear(input);
+    await user.type(input, '3600');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+    // Then: the same year and population, with the owner's record named
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    const [title, , provisions, , year, options] = mockRun.mock.calls[0];
+    expect({ title, year }).toEqual({ title: OWN_REPORT_TITLE, year: 2027 });
+    expect(provisions[0].value).toBe(3600);
+    expect(options).toMatchObject({ region: 'state/va', savedReportId: OWN_REPORT_RECORD.id });
   });
 
   test('given the panel then provisions are editable and recompute waits for a change', async () => {
@@ -211,7 +252,7 @@ describe('ReportAdjustPanel', () => {
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     const [, , , , year, options] = mockRun.mock.calls[0];
@@ -246,7 +287,7 @@ describe('ReportAdjustPanel', () => {
 
     // When
     await user.click(tanfNonCash);
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -351,7 +392,7 @@ describe('ReportAdjustPanel', () => {
       const input = screen.getByLabelText(/new value for maximum credit per child/i);
       await user.clear(input);
       await user.type(input, '3600');
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
       expect(mockRun.mock.calls[0][5]).toEqual({
@@ -397,7 +438,7 @@ describe('ReportAdjustPanel', () => {
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(provisionPeriods(mockRun.mock.calls[0][2][0])).toEqual({
@@ -405,7 +446,7 @@ describe('ReportAdjustPanel', () => {
     });
   });
 
-  test("given no record of the reader's and the reform renamed then Save and recompute saves and titles it with the name", async () => {
+  test("given no record of the reader's and the reform renamed then Create new report saves and titles it with the name", async () => {
     mockCreate.mockResolvedValue({ id: 'rf-new', label: 'Bigger CTC' });
     const user = userEvent.setup();
     await renderPanel();
@@ -415,7 +456,7 @@ describe('ReportAdjustPanel', () => {
     await user.clear(name);
     await user.type(name, 'Bigger CTC');
     // Without a record of the reader's to rename, a new name alone is a change to recompute.
-    await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ label: 'Bigger CTC' }));
@@ -464,7 +505,7 @@ describe('ReportAdjustPanel', () => {
       expect(save).toBeDisabled();
       expect(floppyDiskIcon(save)).not.toBeNull();
       expect(chartIcon(save)).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create new report' })).not.toBeInTheDocument();
     });
 
     test("given the reader's own record and only the reform name changed then the button reads Save, and Save renames that record and runs nothing", async () => {
@@ -489,7 +530,7 @@ describe('ReportAdjustPanel', () => {
       expect(mockCreate).not.toHaveBeenCalled();
     });
 
-    test("given the reader's own record and the name and a value changed then the button reads Save and recompute with the chart icon, and runs as before", async () => {
+    test("given the reader's own record and the name and a value changed then two buttons show, the first with the chart icon, and Create new report makes one under the new name", async () => {
       // Given
       mockCreate.mockResolvedValue({ id: 'rf-new', label: RENAMED_REPORT_TITLE });
       const user = userEvent.setup();
@@ -498,12 +539,13 @@ describe('ReportAdjustPanel', () => {
       // When
       await renameReport(user);
       await changeCreditValue(user, '3600');
-      const recompute = screen.getByRole('button', { name: 'Save and recompute' });
-      expect(chartIcon(recompute)).not.toBeNull();
-      expect(floppyDiskIcon(recompute)).toBeNull();
-      await user.click(recompute);
+      const update = screen.getByRole('button', { name: 'Update existing report' });
+      expect(update).toBeEnabled();
+      expect(chartIcon(update)).not.toBeNull();
+      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
-      // Then: a new report under the new name, as a recompute runs one
+      // Then: a new report under the new name
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
       expect(mockCreate).toHaveBeenCalledWith(
         expect.objectContaining({ label: RENAMED_REPORT_TITLE })
@@ -518,17 +560,17 @@ describe('ReportAdjustPanel', () => {
       await renderPanel({ ownRecord: OWN_REPORT_RECORD });
       await renameReport(user);
       await changeCreditValue(user, '3600');
-      expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled();
 
       // When
       await changeCreditValue(user, '2500');
 
       // Then
       expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
-      expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create new report' })).not.toBeInTheDocument();
     });
 
-    test("given no record of the reader's and only the reform name changed then the button reads Save and recompute", async () => {
+    test("given no record of the reader's and only the reform name changed then the button reads Create new report", async () => {
       // Given
       const user = userEvent.setup();
       await renderPanel();
@@ -537,7 +579,7 @@ describe('ReportAdjustPanel', () => {
       await renameReport(user);
 
       // Then: there is no saved report of the reader's to rename
-      expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled();
       expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     });
 
@@ -551,11 +593,11 @@ describe('ReportAdjustPanel', () => {
 
       // Then: neither a rename nor a recompute under the new name
       expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-      expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Create new report' })).not.toBeInTheDocument();
     });
 
     test('given a run error from an earlier press then a name-only Save that succeeds no longer shows it', async () => {
-      // Given: the last Save and recompute could not start its report
+      // Given: the last Create new report could not start its report
       mockRunHook.error = 'Could not start the report. Try again.';
       const user = userEvent.setup();
       await renderPanel({ ownRecord: OWN_REPORT_RECORD });
@@ -572,7 +614,7 @@ describe('ReportAdjustPanel', () => {
       );
     });
 
-    test('given a run error a Save hid then a later Save and recompute shows it again only once its run starts', async () => {
+    test('given a run error a Save hid then a later Create new report shows it again only once its run starts', async () => {
       // Given: the last run could not start, and a Save since hid its error
       mockRunHook.error = 'Could not start the report. Try again.';
       const user = userEvent.setup();
@@ -587,11 +629,11 @@ describe('ReportAdjustPanel', () => {
 
       // When
       await changeCreditValue(user, '3600');
-      await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then: still saving, so the old run's error isn't this press's
       await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
-      expect(screen.getByRole('button', { name: 'Recomputing…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Creating report…' })).toBeDisabled();
       expect(screen.queryByText('Could not start the report. Try again.')).not.toBeInTheDocument();
       expect(mockRun).not.toHaveBeenCalled();
     });
@@ -607,7 +649,7 @@ describe('ReportAdjustPanel', () => {
       await renameReport(user);
 
       // When
-      await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then: folded to its edge tab, as a new report's panel starts
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -680,7 +722,7 @@ describe('ReportAdjustPanel', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
     await user.click(await screen.findByRole('option', { name: /California/ }));
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockRun.mock.calls[0][5]).toEqual({
@@ -700,7 +742,7 @@ describe('ReportAdjustPanel', () => {
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3612');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(gtag.mock.calls).toEqual([
@@ -730,7 +772,7 @@ describe('ReportAdjustPanel', () => {
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockRun.mock.calls[0][5]).toEqual({
@@ -747,7 +789,7 @@ describe('ReportAdjustPanel', () => {
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockCreate).toHaveBeenCalledWith(
@@ -776,7 +818,7 @@ describe('ReportAdjustPanel', () => {
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockRun.mock.calls[0][3]).toBe('rf-new');
@@ -792,7 +834,7 @@ describe('ReportAdjustPanel', () => {
     await renderPanel();
 
     await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockFindMine).toHaveBeenCalledWith('us');
@@ -821,7 +863,7 @@ describe('ReportAdjustPanel', () => {
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockCreate).not.toHaveBeenCalled();
@@ -857,7 +899,7 @@ describe('ReportAdjustPanel', () => {
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockCreate).not.toHaveBeenCalled();
@@ -877,7 +919,7 @@ describe('ReportAdjustPanel', () => {
     const input = screen.getByLabelText(/new value for maximum credit per child/i);
     await user.clear(input);
     await user.type(input, '3600');
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     expect(mockCreate).toHaveBeenCalledTimes(1);
@@ -890,7 +932,7 @@ describe('ReportAdjustPanel', () => {
     await renderPanel();
 
     await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
     const [, , runProvisions] = mockRun.mock.calls[0];
@@ -906,7 +948,7 @@ describe('ReportAdjustPanel', () => {
     await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
 
     expect(screen.getByText(/all provisions removed/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: /restore 2 removed provisions/i }));
     expect(screen.getByLabelText(/new value for maximum credit per child/i)).toBeInTheDocument();
@@ -924,8 +966,10 @@ describe('ReportAdjustPanel', () => {
     await user.type(allotment, '300');
 
     // Then
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
-    expect(screen.getByText(/nothing differs from current law/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
+    expect(
+      screen.getByText('Nothing differs from current law. Change at least one value.')
+    ).toBeInTheDocument();
     expect(mockRun).not.toHaveBeenCalled();
   });
 
@@ -935,7 +979,7 @@ describe('ReportAdjustPanel', () => {
 
     await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
 
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(
       screen.getByText(
         'The baseline policy could not be loaded, so a recompute cannot compare with it.'
@@ -949,7 +993,7 @@ describe('ReportAdjustPanel', () => {
 
     await user.click(screen.getByRole('button', { name: /remove maximum allotment/i }));
 
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
     expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
   });
@@ -1210,7 +1254,7 @@ describe('ReportAdjustPanel', () => {
       const input = screen.getByLabelText(/new value for maximum credit per child/i);
       await user.clear(input);
       await user.type(input, value);
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
     }
 
@@ -1256,7 +1300,7 @@ describe('ReportAdjustPanel', () => {
       // When
       await user.clear(later);
       await user.type(later, '3600');
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
 
       // Then — the other period keeps its value
@@ -1292,7 +1336,7 @@ describe('ReportAdjustPanel', () => {
       await user.click(await screen.findByRole('tab', { name: '10 years' }));
       expect(screen.getByRole('button', { name: 'Years: 2026–2035' })).toBeInTheDocument();
       await user.keyboard('{Escape}');
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -1323,7 +1367,7 @@ describe('ReportAdjustPanel', () => {
       const input = screen.getByLabelText(/maximum credit per child, 2026 only/i);
       await user.clear(input);
       await user.type(input, '2600');
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -1359,7 +1403,7 @@ describe('ReportAdjustPanel', () => {
       const user = await openOnALaterYear();
 
       // When
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then — from 2026, not the year on screen
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -1392,7 +1436,7 @@ describe('ReportAdjustPanel', () => {
       // When
       await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
       await user.click(await screen.findByRole('option', { name: /California/ }));
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -1413,7 +1457,7 @@ describe('ReportAdjustPanel', () => {
       // When
       await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
       await user.click(await screen.findByRole('option', { name: /California/ }));
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -1436,7 +1480,7 @@ describe('ReportAdjustPanel', () => {
       // When
       await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
       await user.click(await screen.findByRole('option', { name: /California/ }));
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -1523,7 +1567,7 @@ describe('ReportAdjustPanel', () => {
       const input = screen.getByLabelText(/new value for/i);
       await user.clear(input);
       await user.type(input, '14000');
-      await user.click(screen.getByRole('button', { name: /recompute/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then
       await waitFor(() => expect(mockRun).toHaveBeenCalled());

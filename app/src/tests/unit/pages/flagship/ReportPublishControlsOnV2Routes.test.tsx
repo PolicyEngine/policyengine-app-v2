@@ -116,7 +116,7 @@ describe("FlagshipReportPage's publishing controls on the API v2 routes", () => 
     }
   );
 
-  test('given an admin\'s own report on the current versions then "Recalculate on the same version" sits in the cover\'s row of buttons, right of "Publish"', async () => {
+  test('given an admin\'s own report on the current versions then "Re-run on the same version" sits in the cover\'s row of buttons, right of "Publish"', async () => {
     // Given
     stubPublicApiFetch({
       ...policyRoutes(),
@@ -130,7 +130,7 @@ describe("FlagshipReportPage's publishing controls on the API v2 routes", () => 
 
     // Then
     const recalculate = await screen.findByRole('button', {
-      name: 'Recalculate on the same version',
+      name: 'Re-run on the same version',
     });
     const publish = await screen.findByRole('button', { name: 'Publish' });
     expect(recalculate.parentElement).toBe(publish.parentElement);
