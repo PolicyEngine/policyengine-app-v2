@@ -291,6 +291,17 @@ describe('PolicyBrowser', () => {
     expect(close.style.background).toBe('');
   });
 
+  test("given a breadcrumb name too long for a phone's row then it wraps from the left and its arrow keeps its size", () => {
+    // Given / When
+    render(<Harness initialPath="gov.irs.credits" />);
+
+    // Then
+    for (const folder of within(location()).getAllByRole('button')) {
+      expect(folder).toHaveStyle({ textAlign: 'left' });
+      expect(folder.nextElementSibling).toHaveStyle({ flexShrink: '0' });
+    }
+  });
+
   test('given the top level then it has no close button of its own', () => {
     // Given / When
     render(<Harness />);

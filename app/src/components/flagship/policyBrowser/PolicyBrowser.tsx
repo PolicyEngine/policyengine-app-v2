@@ -331,11 +331,16 @@ function Crumb({ label, onOpen }: { label: string; onOpen: () => void }) {
           border: 'none',
           background: 'transparent',
           font: 'inherit',
+          textAlign: 'left',
         }}
       >
         {label}
       </button>
-      <IconChevronRight size={13} aria-hidden style={{ color: colors.text.tertiary }} />
+      <IconChevronRight
+        size={13}
+        aria-hidden
+        style={{ color: colors.text.tertiary, flexShrink: 0 }}
+      />
     </li>
   );
 }
