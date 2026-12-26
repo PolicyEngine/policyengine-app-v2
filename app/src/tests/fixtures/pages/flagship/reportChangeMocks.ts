@@ -236,6 +236,10 @@ export function changeableReportRoutes({
       if (request.method === 'PATCH') {
         const body = await request.clone().json();
         writes.rowPatches.push(body);
+        if (body.report_id === null || body.legacy_report_id === null) {
+          // As API v2 answers either reference sent as null.
+          return errorResponse(422, 'Invalid API v2 request');
+        }
         row = { ...row, ...body };
       }
       return itemResponse(ownRow());

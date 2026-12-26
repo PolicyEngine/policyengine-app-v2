@@ -561,16 +561,15 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
 
   /**
    * The row keeps no year: the report it points at carries it. Pointing it
-   * at a v2 report clears its v1 report, since API v2 refuses a row
-   * naming both (only the one-time migration writes those), and names the
-   * run of it the row shows: `reportRunId`, or none when not given, as
-   * the old report's run is not the new one's.
+   * at a v2 report names the run of it the row shows: `reportRunId`, or
+   * none when not given, as the old report's run is not the new one's. The
+   * v1 report of a row that names both (the one-time migration writes those)
+   * isn't sent: API v2 drops it itself, and refuses one sent as null.
    */
   async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {
     const body: UserReportPatchBody = {};
     if (updates.reportId) {
       body.report_id = updates.reportId;
-      body.legacy_report_id = null;
       body.current_run_id = updates.reportRunId ?? null;
     } else if (updates.apiReportId) {
       body.legacy_report_id = Number(updates.apiReportId);

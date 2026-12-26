@@ -396,12 +396,13 @@ describe('ApiV2FlagshipReportStore', () => {
       reportRunId: V2_REPORT_RUN_ID,
     });
 
-    // Then
-    expect(fetchCall(fetchMock).body).toMatchObject({
+    // Then: API v2 refuses a v1 report number sent as null, and drops the row's itself
+    const body = fetchCall(fetchMock).body;
+    expect(body).toMatchObject({
       report_id: V2_ECONOMY_REPORT_ID,
-      legacy_report_id: null,
       current_run_id: V2_REPORT_RUN_ID,
     });
+    expect(body).not.toHaveProperty('legacy_report_id');
     expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
   });
 
