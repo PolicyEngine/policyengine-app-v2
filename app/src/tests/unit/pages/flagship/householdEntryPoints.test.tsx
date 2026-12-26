@@ -48,9 +48,16 @@ const UNROUTED_MODULES = [
 /**
  * Modules shown only with V3_API_ROUTES at 'v2' that may import the
  * household modules: API v2's economy report page, opened only by API v2's
- * report link page, which gives the Household tab "View impacts on a saved household".
+ * report link page, which gives the Household tab "View impacts on a saved household";
+ * and the saved household report page, which that link page alone opens, with
+ * its "Society-wide report" section, both of which find the saved household a
+ * household report ran on.
  */
-const API_V2_ONLY_IMPORTERS = ['@/components/flagship/report/V2EconomyReportPage'];
+const API_V2_ONLY_IMPORTERS = [
+  '@/components/flagship/report/V2EconomyReportPage',
+  '@/pages/flagship/SavedHouseholdReport.page',
+  '@/components/flagship/report/household/SocietyWideReportSection',
+];
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

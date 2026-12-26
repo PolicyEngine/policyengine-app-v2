@@ -97,8 +97,11 @@ function cacheV2RunRecords(
  * Runs the flagship report pipeline for a set of provisions and
  * navigates to the report page, exposing pending/error state for the
  * triggering button. A run answers the report's link, or null when it
- * did not start. A report on API v2 saved only in this browser opens at
- * the run it started, which its page path names.
+ * did not start; with `open: false` it answers the link without opening
+ * it. A report on API v2 saved only in this browser opens at the run it
+ * started, which its page path names, and so does a user-report
+ * association a run reuses (`reuseExistingUserReport`) that stores
+ * another run as current.
  */
 export function useRunFlagshipReport() {
   const nav = useAppNavigate();
@@ -140,7 +143,27 @@ export function useRunFlagshipReport() {
       savedReportId,
       currentLink,
       dynamics,
+      reuseExistingUserReport,
+      open = true,
+      onReportLink,
     }: {
+      /**
+       * Answer the person's own saved report of the identical report, if
+       * they have one, instead of saving another (see runFlagshipReport).
+       */
+      reuseExistingUserReport?: boolean;
+      /**
+       * Whether the run opens the report's page. A caller that opens it
+       * itself, once it has added to the report, passes false: the run
+       * then answers the link and is no longer running.
+       */
+      open?: boolean;
+      /**
+       * Called with the report's link and the run its page path names
+       * (`?run=`), if any, once the run has saved or found the report and
+       * before it opens: for a caller that opens the report itself.
+       */
+      onReportLink?: (reportLink: { userReportId: string; pathRunId: string | null }) => void;
       /** A run from the draft hands the draft over: its report clears it. */
       fromDraft?: boolean;
       /**
@@ -188,7 +211,11 @@ export function useRunFlagshipReport() {
     const runWindowYears =
       windowYears && windowSizeWithin(windowYears, year ?? Number(CURRENT_YEAR), lastSupportedYear);
     try {
-      const created: { records?: FlagshipRunRecords; v2Records?: V2FlagshipRunRecords } = {};
+      const created: {
+        records?: FlagshipRunRecords;
+        v2Records?: V2FlagshipRunRecords;
+        reusedPathRunId?: string | null;
+      } = {};
       const userReportId = await runFlagshipReport({
         countryId,
         title,
@@ -209,6 +236,7 @@ export function useRunFlagshipReport() {
         // or this browser's unauthenticated user); otherwise this browser's.
         accountReportStore: reportStore.isAccount ? reportStore.store : null,
         savedReportId,
+        reuseExistingUserReport,
         // On the v2 routes the run's policies and region come from the catalog loaded on demand.
         v2: {
           catalog: selectV2Catalog(reduxStore.getState()),
@@ -227,6 +255,9 @@ export function useRunFlagshipReport() {
         },
         onV2RecordsCreated: (records) => {
           created.v2Records = records;
+        },
+        onV2UserReportReused: ({ pathRunId }) => {
+          created.reusedPathRunId = pathRunId;
         },
       });
       if (fromDraft) {
@@ -260,10 +291,19 @@ export function useRunFlagshipReport() {
           !!savedReportId
         );
       }
+      // The run the report's page path names: the run a report saved only
+      // in this browser started, or the one API v2 answered for a reused
+      // association that stores another.
+      const pathRunId = created.v2Records?.pathRunId ?? created.reusedPathRunId ?? null;
+      onReportLink?.({ userReportId, pathRunId });
+      if (!open) {
+        setIsRunning(false);
+        return userReportId;
+      }
       // Opened again, the page the run started from would add a second
       // history entry for itself.
       if (userReportId !== currentLink) {
-        nav.push(reportLinkPath(countryId, userReportId, created.v2Records?.pathRunId));
+        nav.push(reportLinkPath(countryId, userReportId, pathRunId));
       }
       return userReportId;
     } catch {

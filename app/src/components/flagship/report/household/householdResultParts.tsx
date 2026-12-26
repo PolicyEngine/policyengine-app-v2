@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Spinner, Text } from '@/components/ui';
+import { Spinner, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 
 /**
@@ -19,6 +19,22 @@ export const householdResultCardStyle: CSSProperties = {
   borderRadius: spacing.radius.container,
   background: colors.background.primary,
 };
+
+/**
+ * A household report page's card under its heading: "Household impact"
+ * (HouseholdReportResult) and "Society-wide report"
+ * (SocietyWideReportSection) are this one card, so they look the same.
+ */
+export function HouseholdReportCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div style={{ ...householdResultCardStyle, gap: spacing.xs, minWidth: 0 }}>
+      <Title order={3} style={{ margin: 0 }}>
+        {title}
+      </Title>
+      {children}
+    </div>
+  );
+}
 
 /** A short wait the page names, such as reading the household. */
 export function LoadingStatus({ children }: { children: ReactNode }) {

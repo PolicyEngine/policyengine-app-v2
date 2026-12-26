@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { nameListOrigin } from '@/libs/flagship/nameList';
+import type { HouseholdModelData } from '@/models/Household';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -69,6 +70,9 @@ export interface DraftPopulation {
    * the whole country.
    */
   region?: string;
+  household?: HouseholdModelData;
+  householdName?: string;
+  savedHouseholdId?: string;
 }
 
 /**
@@ -533,6 +537,30 @@ export function clearDraftAfterRun(userReportId: string): void {
 }
 
 /**
+ * A household for the draft to run on: its content, its name, and the
+ * saved household it is, if any.
+ */
+export interface DraftHouseholdChoice {
+  household: HouseholdModelData;
+  name: string;
+  savedHouseholdId?: string;
+}
+
+/** The population of a draft that runs on a household. */
+function draftHouseholdPopulation({
+  household,
+  name,
+  savedHouseholdId,
+}: DraftHouseholdChoice): DraftPopulation {
+  return {
+    scope: 'household',
+    household,
+    householdName: name,
+    ...(savedHouseholdId ? { savedHouseholdId } : {}),
+  };
+}
+
+/**
  * A report's reform back in the draft, to edit and run again — or a
  * bill's, with the bill as its source. With the saved reform the report
  * was run from, saving changes that reform.
@@ -561,6 +589,11 @@ export function loadProvisionsIntoDraft(
      * into the draft's dynamics, with their values.
      */
     isDynamic?: (path: string) => boolean;
+    /**
+     * A household for the run, in place of a place: the draft's population
+     * becomes it, as setDraftHousehold writes one, and `region` is not used.
+     */
+    household?: DraftHouseholdChoice;
   } = {}
 ): void {
   const separated = options.isDynamic
@@ -572,7 +605,9 @@ export function loadProvisionsIntoDraft(
     label: options.label ?? '',
     provisions: separated.policy.map((provision) => ({ ...provision })),
     ...(dynamics.length > 0 ? { dynamics } : {}),
-    population: { scope: 'national', ...(options.region ? { region: options.region } : {}) },
+    population: options.household
+      ? draftHouseholdPopulation(options.household)
+      : { scope: 'national', ...(options.region ? { region: options.region } : {}) },
     source: options.source ?? 'manual',
     ...(options.sourceRef ? { sourceRef: options.sourceRef } : {}),
     startedAt: Date.now(),

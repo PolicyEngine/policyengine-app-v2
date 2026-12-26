@@ -233,6 +233,16 @@ export class ApiSavedHouseholdStore implements SavedHouseholdStore {
     return savedHouseholdOf(row, stored.id, this.remember(stored));
   }
 
+  /**
+   * The person's first saved household in the country that names one
+   * stored household (`GET /v2/user-households?household_id=`), without
+   * its household; null when none does.
+   */
+  async findByHousehold(householdId: string): Promise<SavedHouseholdRow | null> {
+    const row = await this.routes.findFirst({ household_id: householdId });
+    return row ? rowOf(row) : null;
+  }
+
   async rename(savedHouseholdId: string, label: string): Promise<SavedHouseholdRow> {
     const body: UserHouseholdPatchBody = { name: nameFor(label) };
     return rowOf(await this.routes.patch(savedHouseholdId, body));
