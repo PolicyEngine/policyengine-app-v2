@@ -31,7 +31,6 @@ import {
   HOUSEHOLD_TAB_VARIABLES,
   householdReportSides,
   NEW_SAVED_HOUSEHOLD_ID,
-  NO_RUN_REASONS,
   NOT_CURRENT_RUN_ID,
   OTHER_DYNAMIC_ID,
   REFORM_PROVISIONS,
@@ -45,6 +44,14 @@ vi.mock('@/hooks/useRunFlagshipReport', () => ({
 }));
 
 const RUN_BUTTON = { name: 'Run a society-wide report' };
+const SECTION_HEADING = 'Society-wide report';
+
+/** Neither the section's heading nor its button shows, nor any sentence in their place. */
+async function expectNoSection() {
+  await waitFor(() => expect(screen.queryByText(SECTION_HEADING)).not.toBeInTheDocument());
+  expect(screen.queryByRole('button', RUN_BUTTON)).not.toBeInTheDocument();
+  expect(screen.queryAllByText(/society-wide report/i)).toHaveLength(0);
+}
 /** The household report's page, where the section is. */
 const HOUSEHOLD_REPORT_PATH = '/us/report/abababab-abab-4bab-8bab-abababababab';
 
@@ -373,27 +380,25 @@ describe('SocietyWideReportSection', () => {
     });
   });
 
-  test('given two sides with different dynamics then no run is offered, and it says why', async () => {
+  test('given two sides with different dynamics then the section is not shown', async () => {
     // When
     renderSection({
       report: householdReportSides({ reformDynamicId: OTHER_DYNAMIC_ID }),
     });
 
     // Then
-    expect(await screen.findByText(NO_RUN_REASONS.DIFFERENT_DYNAMICS)).toBeInTheDocument();
-    expect(screen.queryByRole('button', RUN_BUTTON)).not.toBeInTheDocument();
+    await expectNoSection();
   });
 
-  test('given a report without a reform then no run is offered, and it says why', async () => {
+  test('given a report without a reform then the section is not shown', async () => {
     // When
     renderSection({ report: householdReportSides({ reform: false }) });
 
     // Then
-    expect(await screen.findByText(NO_RUN_REASONS.NO_REFORM)).toBeInTheDocument();
-    expect(screen.queryByRole('button', RUN_BUTTON)).not.toBeInTheDocument();
+    await expectNoSection();
   });
 
-  test('given a reform side that runs current law against a saved reform then no run is offered, and it says why', async () => {
+  test('given a reform side that runs current law against a saved reform then the section is not shown', async () => {
     // When
     renderSection({
       report: householdReportSides({
@@ -404,8 +409,15 @@ describe('SocietyWideReportSection', () => {
     });
 
     // Then
-    expect(await screen.findByText(NO_RUN_REASONS.REFORM_RUNS_CURRENT_LAW)).toBeInTheDocument();
-    expect(screen.queryByRole('button', RUN_BUTTON)).not.toBeInTheDocument();
+    await expectNoSection();
+  });
+
+  test('given the reform’s values could not be read then the section is not shown', async () => {
+    // When
+    renderSection({ provisions: null, provisionsFailed: true });
+
+    // Then
+    await expectNoSection();
   });
 
   test('given the reform’s values not read yet then the button waits for them', async () => {
@@ -416,12 +428,23 @@ describe('SocietyWideReportSection', () => {
     expect(await screen.findByRole('button', RUN_BUTTON)).toBeDisabled();
   });
 
-  test('given a reform that changes no values then no run is offered, and it says why', async () => {
+  test('given a reform that changes no values then the section is not shown', async () => {
     // When
     renderSection({ provisions: [] });
 
     // Then
-    expect(await screen.findByText(NO_RUN_REASONS.NO_CHANGES)).toBeInTheDocument();
-    expect(screen.queryByRole('button', RUN_BUTTON)).not.toBeInTheDocument();
+    await expectNoSection();
+  });
+
+  test('given a run is offered then the section is a card headed like the household impact, with no sentence under its heading', async () => {
+    // When
+    renderSection();
+
+    // Then
+    expect(
+      await screen.findByRole('heading', { level: 3, name: SECTION_HEADING })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/across a population/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/goes on the new report/)).not.toBeInTheDocument();
   });
 });

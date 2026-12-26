@@ -105,12 +105,3 @@ export function householdReportSides({
       : null,
   };
 }
-
-/** What the section says when it offers no run. */
-export const NO_RUN_REASONS = {
-  NO_REFORM: /has no reform/,
-  REFORM_RUNS_CURRENT_LAW: /reform side runs current law/,
-  DIFFERENT_DYNAMICS: /different dynamics/,
-  NO_CHANGES: /changes no values/,
-  POLICY_UNREAD: /could not be read/,
-} as const;
