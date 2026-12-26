@@ -1,4 +1,4 @@
-Who would pay a UK tax on AI? A new PolicyEngine paper, [Taxing AI tokens in the UK: incidence under alternative assumptions](https://github.com/PolicyEngine/uk-token-tax), traces each pound of a tax on AI inference, which we call a token tax, to UK households, buyers and owners abroad, the public sector and corporation tax receipts. It then spreads the UK households' part across the Department for Work and Pensions' [Family Resources Survey](https://doi.org/10.5255/UKDA-SN-9563-1) with [PolicyEngine UK](https://github.com/PolicyEngine/policyengine-uk). No UK survey records which households buy AI, so the paper compares five ways of allocating households' own purchases, and the answer turns on that choice.
+Who would pay a UK tax on AI? A new PolicyEngine paper, [Taxing AI tokens in the UK: incidence under alternative assumptions](https://github.com/PolicyEngine/uk-token-tax), traces each pound of a tax on AI inference, which we call a token tax, to UK households, buyers and owners abroad, the public sector and corporation tax receipts. It then spreads the UK households' part across the Department for Work and Pensions' [Family Resources Survey](https://doi.org/10.5255/UKDA-SN-9563-1) with [PolicyEngine UK](https://github.com/PolicyEngine/policyengine-uk). No UK household survey records which households buy AI, so the paper compares five ways of allocating households' own purchases, and the answer turns on that choice.
 
 Key results for 2026, under the paper's central assumptions and a preliminary spending base of £3.6 billion. The household burden is what UK households lose through higher prices, lower returns on shares and the VAT charged on the tax; gross token tax is the tax charged, before any offsets. The results exclude changes in public services and any use of the revenue.
 
@@ -79,7 +79,7 @@ In both designs the supplier is liable for the tax and charges it as part of the
 
 ## Which households buy AI?
 
-A distributional analysis of an indirect tax usually allocates the tax in proportion to what each household spends on the taxed good. Survey data record that spending for fuel, alcohol or tobacco, but not for AI inference. The paper allocates households' own purchases with five keys, each built from the Family Resources Survey, and treats none of them as the central result.
+A distributional analysis of an indirect tax usually allocates the tax in proportion to what each household spends on the taxed good. Household surveys record that spending for fuel, alcohol or tobacco, but not for AI inference. The paper allocates households' own purchases with five keys, each built on PolicyEngine's enhanced Family Resources Survey, and treats none of them as the central result.
 
 **Table 1: Five allocation keys for households' own purchases**
 
@@ -303,7 +303,7 @@ When the tax covers business purchases, it also reaches households who buy no AI
 
 | Share | Central | Sensitivities | Evidence |
 | --- | --- | --- | --- |
-| Absorbed by sellers abroad | 0% | 25% | Google, Amazon and Apple passed the UK Digital Services Tax on; Meta absorbed it from 2020 to mid-2026 ([HM Treasury review](https://www.gov.uk/government/publications/digital-services-tax-review)) |
+| Absorbed by sellers abroad | 0% | 25% | Google, Amazon and Apple passed the UK Digital Services Tax on; Meta absorbed it from 2020 to mid-2026 (company announcements cited in the paper; the [HM Treasury review](https://www.gov.uk/government/publications/digital-services-tax-review) finds that some groups passed on part of the cost) |
 | Paid by public-sector buyers | 18% | 10%, 25% | Public sector's share of UK employment |
 | Passed into prices by private buyers | 70% | 0%, 40%, 100% | About 70% of energy cost changes reach US manufacturing prices ([Ganapati et al., 2020](https://doi.org/10.1257/app.20180474)) |
 | Price effects falling on exports | 15% | 0%, 22.8% | Exports' share of UK gross final expenditure |
@@ -583,7 +583,7 @@ With business purchases taxed, households in the bottom decile lose £1.79 a yea
 }
 ```
 
-With business purchases taxed, the burden measured against consumption rises from 0.0059% in the bottom income decile to 0.0151% in the top.
+With business purchases taxed, the burden measured against consumption rises from 0.0059% in the bottom income decile to 0.0151% in the top. Ranked by equivalised consumption instead, it falls from 0.057% in the lowest-spending decile to 0.0069% in the highest.
 
 The ranking also matters. Ranking households by unequivalised net income, as PolicyEngine's standard UK outputs do, the bottom decile holds 5.53 million households rather than 3.59 million, because smaller households have lower unequivalised incomes. On that ranking it bears 6.6% of gross tax, against 3.6% on the headline ranking, and the top decile bears 12.8%, against 18.6%.
 
@@ -651,7 +651,7 @@ With business purchases taxed, 99.9% of people live in households with a loss, b
 }
 ```
 
-PolicyEngine UK's poverty and inequality measures do not register the burden. The model applies the tax as a lump-sum loss of household net income and leaves HBAI net income, on which those measures rest, unchanged. In official statistics a price rise would instead lower real incomes through the CPI that adjusts the absolute poverty line. The paper does not compute that effect, and its results are not estimates of the tax's effect on poverty.
+PolicyEngine UK's HBAI-based poverty and inequality measures do not register the burden. The model applies the tax as a lump-sum loss of household net income and leaves HBAI net income, on which those measures rest, unchanged. In official statistics a price rise would instead lower real incomes through the CPI that adjusts the absolute poverty line. The paper does not compute that effect, and its results are not estimates of the tax's effect on poverty.
 
 ## Sensitivity to the channel shares
 
@@ -945,7 +945,7 @@ The token tax project chose the tax rates and demand elasticities tested. It dec
 The main limits:
 
 - No one has measured how AI sellers pass a tax on to buyers, so every channel share is an assumption, varied in Figure 8.
-- No UK survey records households' spending on AI. The five keys are proxies for who buys AI tools, and the earnings keys assume spending rises in proportion to pay.
+- No UK household survey records spending on AI. The five keys are proxies for who buys AI tools, and the earnings keys assume spending rises in proportion to pay.
 - Business pass-through follows total consumption, although AI use is concentrated in some industries. The ownership key measures household corporate-sector wealth, including pensions, rather than ownership of the firms that buy AI.
 - The £3.6 billion spending base is preliminary, and its range spans a factor of nearly three, an assumed scenario scale rather than a demonstrated uncertainty band.
 - The analysis is static: it holds taxed spending fixed, applies to 2026 alone and includes no wage channel, no change in AI adoption and no general-equilibrium adjustment. Only the revenue calculation in Figure 12 allows a demand response.
