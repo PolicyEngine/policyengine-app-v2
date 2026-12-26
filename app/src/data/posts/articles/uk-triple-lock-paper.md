@@ -1,8 +1,6 @@
-<!-- TODO: replace paper links with the SSRN URL once posted -->
+How much less would the government spend on the State Pension under the adjusted Triple Lock? In the [Autumn Budget 2026](https://www.gov.uk/government/publications/budget-2026-document/budget-2026-html#box-5atriple-lock-adjustment175), the government plans to keep the Triple Lock until April 2029 and adjust it from April 2030. The Budget says the cost of the State Pension depends on which of prices, earnings or 2.5% is highest each year.
 
-How much less would the government spend on the State Pension under the adjusted Triple Lock? The [Autumn Budget 2026](https://www.gov.uk/government/publications/budget-2026-document/budget-2026-html#box-5atriple-lock-adjustment175) keeps the Triple Lock until April 2029 and adjusts it from April 2030. The Budget says the cost of the State Pension depends on which of prices, earnings or 2.5% is highest each year.
-
-In a new [PolicyEngine working paper](https://www.policyengine.org/uk/triple-lock/paper/), "Pension indexation under forecast uncertainty: the fiscal saving from reforming the UK triple lock", we estimate that saving for the UK to 2039-40 with PolicyEngine UK ([Ahmadi et al., 2026](https://doi.org/10.21105/joss.11115)) and state the uncertainty around it. Our [earlier post](https://www.policyengine.org/uk/research/uk-triple-lock-budget-2026) explains the rule and reports two scenarios built on Office for Budget Responsibility (OBR) paths. The paper adds a replay of the rule on past data and a Bayesian forecast of prices and earnings, which starts from prior assumptions (priors) about its parameters and updates them with data.
+In a new [PolicyEngine working paper](https://www.policyengine.org/uk/triple-lock/paper/), "Pension indexation under forecast uncertainty: the fiscal saving from reforming the UK triple lock", we estimate that saving for the UK to 2039-40 with PolicyEngine UK ([Ahmadi et al., 2026](https://doi.org/10.21105/joss.11115)) and state the uncertainty around it. Our [earlier post](https://www.policyengine.org/uk/research/uk-triple-lock-budget-2026) explains the rule and reports two scenarios built on the Office for Budget Responsibility's (OBR) forecast and long-term assumptions. The paper adds a replay of the rule on past data and a Bayesian forecast of prices and earnings, which starts from prior assumptions (priors) about its parameters and updates them with data.
 
 Key results (UK, cash terms, 2039-40 unless stated; gross means before tax and benefits respond, net means after):
 
@@ -10,7 +8,7 @@ Key results (UK, cash terms, 2039-40 unless stated; gross means before tax and b
 - **Forecast.** The median gross saving is about £9 billion, and 46.6% of simulated paths save more than £10 billion.
 - **After tax and benefits.** The median net saving is about £6.4 billion, and 29.4% of paths save more than £10 billion net.
 - **Households.** On paths near the median saving, households that lose income have £681 a year less on average.
-- **OBR paths.** The rule saves £0.5 billion gross on the OBR's central path and £10.9 billion gross on a path we build from the OBR's long-term assumption.
+- **Single paths.** The rule saves £0.5 billion gross on the OBR central path and £10.9 billion gross on the central path with the OBR's long-term premium (the premium path), which we construct and the OBR does not publish.
 
 The forecast's shares hold under the forecast model, its priors and forecast errors over 2027–38 as large as those of 2011–26. We designed the model after two earlier models failed tests we had registered in advance, and it has passed no test.
 
@@ -24,7 +22,7 @@ The rule therefore saves only when earnings outgrow prices after trailing them, 
 
 ## The rule on past data
 
-We replay both rules on past inflation and earnings figures as published today. For April 2022, when the law suspended the earnings link, the replay grows the earnings benchmark by that year's inflation.
+We replay both rules on past inflation and earnings figures as published today. For April 2022, for which Parliament suspended the earnings link, the replay grows the earnings benchmark by that year's inflation.
 
 Had the adjusted rule started in any April from 2012 to 2015, the State Pension in 2026-27 would be 6.2% lower than under the Triple Lock. The full new State Pension would be £11,769 a year, against the £12,548 paid. From April 2012, the rule removes 42% of the Triple Lock's rise above earnings, or 63% measured against published earnings in April 2022.
 
@@ -62,40 +60,40 @@ The paper changes one feature of the forecast at a time. Every such run puts the
 
 - **The record of errors.** Without the errors of 2021–23, the median is £6.8 billion and 34% of paths save more than £10 billion. With shocks the size of the year-to-year variation in past inflation and earnings growth, in place of forecast errors, the median is £8.0 billion.
 - **Priors.** The record of forecast errors stops four years ahead, so later years rest on priors and on how long the model estimates that deviations last. Most single changes to the priors put the median between £8.6 billion and £9.9 billion, and a much wider prior on long-run growth gives £7.2 billion. The priors alone, with no data, give £6.9 billion.
-- **Measures of growth.** The OBR forecasts calendar-year growth, while the rules use September inflation and May to July earnings growth. Fitting the model to errors on a calendar-year basis lowers the median by £2.5 billion, though another way of modelling the difference gives a median of £10.6 billion.
+- **Measures of growth.** The OBR's forecast record holds calendar-year growth, while the rules use September inflation and May to July earnings growth. Fitting the model to errors on a calendar-year basis lowers the median by £2.5 billion, though another way of modelling the difference gives a median of £10.6 billion.
 - **Earnings falls.** The model treats shortfalls and overshoots as equally likely, which gives falls in nominal earnings in 14.6% of simulated years, against one year in 37 since 1989. Bounding that tail lowers the median to between £7.0 billion and £8.3 billion.
 
 Dropping 2021–23, using calendar-year errors and bounding earnings falls each lower the median. We have not run them together.
 
-## OBR paths and official estimates
+## The OBR central path, the premium path and official estimates
 
-The OBR central path follows the OBR's October 2026 forecast and its long-term projections. The OBR long-term path is our construction: it keeps those inputs and raises the Triple Lock by the OBR's long-term assumption, earnings growth plus 0.6 percentage points, phased in from April 2032.
+The OBR central path follows the OBR's October 2026 forecast and its long-term projections. The central path with the OBR's long-term premium, which we call the premium path, is our construction and not a path the OBR publishes: it keeps those inputs and raises the Triple Lock by the OBR's long-term assumption, earnings growth plus 0.6 percentage points, phased in from April 2032.
 
-| Path or forecast                       | Gross saving, 2039-40 | Net saving, 2039-40 |
-| -------------------------------------- | --------------------- | ------------------- |
-| Forecast median                        | £9.2 billion          | £6.4 billion        |
-| OBR central path                       | £0.5 billion          | £0.3 billion        |
-| OBR long-term path                     | £10.9 billion         | £7.3 billion        |
+| Path or forecast                                             | Gross saving, 2039-40 | Net saving, 2039-40 |
+| ------------------------------------------------------------ | --------------------- | ------------------- |
+| Forecast median                                              | £9.2 billion          | £6.4 billion        |
+| OBR central path                                             | £0.5 billion          | £0.3 billion        |
+| Central path with the OBR's long-term premium (premium path) | £10.9 billion         | £7.3 billion        |
 
 The Budget cites the Department for Work and Pensions (DWP) estimate of £15 billion in 2039-40. That figure is direct spending in cash terms for Great Britain, rounded to the nearest billion, and leaves out tax and debt interest. Of the forecast's paths, which cover the UK, 28% save more than £15 billion gross. The comparison is not like-for-like: a UK figure is larger than a Great Britain one, which raises the share, and our data count less State Pension spending than DWP's, which lowers it.
 
-In method, DWP's costing is closest to the OBR long-term path. Scaled to DWP's spending in Great Britain, that path saves £10.8 billion to £11.3 billion gross, so it does not reproduce £3.2 billion to £4.7 billion of DWP's figure. We do not know DWP's uprating path and have not tested possible sources of the difference.
+In method, DWP's costing is closest to the premium path. Scaled to DWP's spending in Great Britain, that path saves £10.8 billion to £11.3 billion gross, so it does not reproduce £3.2 billion to £4.7 billion of DWP's figure. We do not know DWP's uprating path and have not tested possible sources of the difference.
 
 ## From gross to net, and households
 
-With a lower pension, pensioners pay less income tax and receive more means-tested benefits. On the OBR long-term path, lower income tax offsets £2.4 billion of the £10.9 billion gross saving in 2039-40, extra Pension Credit £0.8 billion and other benefits and taxes £0.3 billion, leaving £7.3 billion net.
+With a lower pension, pensioners pay less income tax and receive more means-tested benefits. On the premium path, lower income tax offsets £2.4 billion of the £10.9 billion gross saving in 2039-40, extra Pension Credit £0.8 billion and other benefits and taxes £0.3 billion, leaving £7.3 billion net.
 
 For the forecast, we run PolicyEngine UK in full under both rules on a sample of 100 of its paths. Net saving is 0.67 to 0.71 of gross saving in every run. Applying those ratios to all paths gives a median net saving of about £6.4 billion. We did not register that estimator before the runs. The one we registered, the weighted median of the 100 runs, gives £6.7 billion.
 
-The reduction in spending is lower income for households that receive a State Pension, about 30% of households. On paths near the median gross saving, households that lose income have £681 a year less on average (95% interval £648 to £713). On the OBR long-term path the figure is £801, and on the OBR central path £35.
+The reduction in spending is lower income for households that receive a State Pension, about 30% of households. On paths near the median gross saving, households that lose income have £681 a year less on average (95% interval £648 to £713). On the premium path the figure is £801, and on the OBR central path £35.
 
-The remaining household results come from single runs, not from the forecast. On the OBR long-term path in 2039-40, the fall in income is largest in the third income decile, at 0.56% of income.
+The remaining household results come from single runs, not from the forecast. On the premium path in 2039-40, the fall in income is largest in the third income decile, at 0.56% of income.
 
 ```chart
 {
   "type": "bar",
   "title": "Change in household income under the adjusted Triple Lock by income decile, 2039-40",
-  "subtitle": "OBR long-term path, UK. Total change in each decile's net income against the Triple Lock, as a share of its income. Deciles rank people by household income before housing costs, adjusted for household size.",
+  "subtitle": "Premium path (the central path with the OBR's long-term premium), UK. Total change in each decile's net income against the Triple Lock, as a share of its income. Deciles rank people by household income before housing costs, adjusted for household size.",
   "xKey": "decile",
   "series": [{ "key": "change", "name": "Change in income", "color": "primary" }],
   "data": [
@@ -119,7 +117,7 @@ The remaining household results come from single runs, not from the forecast. On
 
 Pension Credit makes up a lower pension for those who claim its guarantee, and the State Pension is a smaller share of higher incomes.
 
-On the same path, pensioner poverty after housing costs is 0.70 percentage points higher against a fixed poverty line and 0.75 points higher against a relative one. Relative poverty among everyone is 0.16 points lower, because the lower pension lowers the median income that sets the line. On the OBR central path, no poverty measure changes by more than 0.03 points.
+On the same path, pensioner poverty after housing costs is 0.70 percentage points higher against an absolute poverty line and 0.75 points higher against a relative one. Relative poverty among everyone is 0.16 points lower, because the lower pension lowers the median income that sets the line. On the OBR central path, no poverty measure changes by more than 0.03 points.
 
 These poverty changes carry no sampling margin, and we have not benchmarked the model's poverty levels. All household results assume the Pension Credit guarantee rises with earnings under both rules. If it instead rose with the State Pension under each rule, the losses of Pension Credit recipients and the poverty changes would be larger, and we do not estimate them.
 
@@ -135,6 +133,8 @@ The runs hold behaviour fixed, leave out indirect taxes and carry forward today'
 
 ## Conclusion
 
-On the two OBR paths the rule removes all of the Triple Lock's rise above earnings, on the replay from April 2012 42%, and on the forecast's paths about a third by 2039-40. The forecast puts the median saving in 2039-40 at about £9 billion gross and £6.4 billion net, conditional on the model, its priors and forecast errors as large as those of 2011–26.
+On the OBR central path and the premium path the rule removes all of the Triple Lock's rise above earnings, on the replay from April 2012 42%, and on the forecast's paths about a third by 2039-40. The forecast puts the median saving in 2039-40 at about £9 billion gross and £6.4 billion net, conditional on the model, its priors and forecast errors as large as those of 2011–26.
 
 The full paper is available [on policyengine.org](https://www.policyengine.org/uk/triple-lock/paper/), with all code and results in the [uk-triple-lock repository](https://github.com/PolicyEngine/uk-triple-lock).
+
+_This project has been funded by the Nuffield Foundation, but the views expressed are those of the authors and not necessarily the Foundation. Visit [nuffieldfoundation.org](https://www.nuffieldfoundation.org/)_
