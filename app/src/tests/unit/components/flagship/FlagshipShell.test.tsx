@@ -5,26 +5,61 @@ import SidePanel from '@/components/flagship/SidePanel';
 import { clearDraftReform } from '@/libs/draftReform';
 import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 
-/** The v3 pages, which get the phone layout. */
-const FLAGSHIP_PATHS = ['/us/build', '/us/reforms', '/us/report/abc123', '/uk/report/bill/hr-1'];
-
-/** The legacy v2 pages the shell also hosts while the flag is on. */
-const LEGACY_PATHS = [
-  '/us/report-output/abc123',
-  '/us/report-output/abc123/overview',
-  '/us/reports',
-  '/us/reports/create',
-  '/us/simulations',
-  '/us/policies',
-  '/us/households',
+/** The app v3 pages, which get the phone layout. */
+const FLAGSHIP_PATHS = [
+  '/us/build',
+  '/us/reforms',
+  '/us/report/abc123',
+  '/uk/report/bill/hr-1',
+  '/us/report/abc123/publish',
 ];
 
-/** The shell's classes before the phone layout, which legacy pages keep. */
-const LEGACY_CLASSES = {
+/** The workspace's other pages, which keep one layout on every screen. */
+const ACCOUNT_PATHS = [
+  '/us/account',
+  '/us/account/data',
+  '/us/admin/users',
+  '/us/admin/invitations',
+  '/us/invitations/accept',
+  '/us/callback',
+];
+
+/** The shell's classes before the phone layout, which those pages keep. */
+const ACCOUNT_PAGES_CLASSES = {
   root: 'tw:h-screen tw:overflow-hidden tw:flex tw:flex-col',
   main: 'tw:flex-1 tw:min-w-0 tw:overflow-y-auto tw:overflow-x-hidden tw:p-[24px] tw:bg-gray-50',
   slot: 'tw:shrink-0 tw:flex tw:h-full tw:bg-gray-50',
 };
+
+/** The shared side margin: a share of the width at each breakpoint. */
+const SIDE_MARGIN_CLASSES = [
+  'tw:sm:px-[2%]',
+  'tw:md:px-[4%]',
+  'tw:lg:px-[6%]',
+  'tw:2xl:px-[8%]',
+] as const;
+
+/** The account and admin settings pages, which have a sidebar and keep their own margin. */
+const SETTINGS_PATHS = [
+  '/us/account',
+  '/us/account/data',
+  '/us/admin/users',
+  '/us/admin/invitations',
+];
+
+/**
+ * The page where an author publishes a report, which fills the content area
+ * to its edges: its settings down one side and the page's preview beside them.
+ */
+const PUBLISH_PATHS = ['/us/report/abc123/publish', '/uk/report/abc123/publish/'];
+
+/**
+ * The pages with the shared side margin: every page without a sidebar, the
+ * reports too, and a bill report whose ID is "publish".
+ */
+const SIDE_MARGIN_PATHS = [...FLAGSHIP_PATHS, ...ACCOUNT_PATHS, '/us/report/bill/publish'].filter(
+  (path) => !SETTINGS_PATHS.includes(path) && !PUBLISH_PATHS.includes(path)
+);
 
 function renderShell(path: string, children: React.ReactNode = 'Page content') {
   const countryId = path.split('/')[1];
@@ -50,16 +85,56 @@ describe('FlagshipShell', () => {
     expect(slot).toHaveClass('tw:max-sm:h-auto');
   });
 
-  test.each(LEGACY_PATHS)('given the legacy page %s then its layout is unchanged', (path) => {
-    // When
-    const { root, slot } = renderShell(path);
+  test.each(SIDE_MARGIN_PATHS)(
+    'given the page %s then its content sits within the shared side margin',
+    (path) => {
+      // When
+      renderShell(path);
 
-    // Then — no phone touch targets, padding or plane under the content
-    expect(root.className).toBe(LEGACY_CLASSES.root);
-    expect(root.className).not.toContain('max-sm');
-    expect(screen.getByRole('main').className).toBe(LEGACY_CLASSES.main);
-    expect(slot.className).toBe(LEGACY_CLASSES.slot);
-  });
+      // Then
+      const content = screen.getByText('Page content');
+      expect(content.parentElement).toBe(screen.getByRole('main'));
+      expect(content).toHaveClass(...SIDE_MARGIN_CLASSES);
+    }
+  );
+
+  test.each(SETTINGS_PATHS)(
+    'given the settings page %s, which has a sidebar, then it keeps its own margin, not the shared one (audit 111, 114, visual review)',
+    (path) => {
+      // When
+      renderShell(path, <p>Page content</p>);
+
+      // Then
+      const content = screen.getByText('Page content');
+      expect(content.parentElement).toBe(screen.getByRole('main'));
+    }
+  );
+
+  test.each(PUBLISH_PATHS)(
+    'given the publish page %s, which fills the content area to its edges, then it is not inside the shared side margin',
+    (path) => {
+      // When
+      renderShell(path, <p>Page content</p>);
+
+      // Then — no empty column of margin beside its settings
+      const content = screen.getByText('Page content');
+      expect(content.parentElement).toBe(screen.getByRole('main'));
+    }
+  );
+
+  test.each(ACCOUNT_PATHS)(
+    'given the account page %s then it keeps one layout on every screen',
+    (path) => {
+      // When
+      const { root, slot } = renderShell(path);
+
+      // Then — no phone touch targets, padding or plane under the content
+      expect(root.className).toBe(ACCOUNT_PAGES_CLASSES.root);
+      expect(root.className).not.toContain('max-sm');
+      expect(screen.getByRole('main').className).toBe(ACCOUNT_PAGES_CLASSES.main);
+      expect(slot.className).toBe(ACCOUNT_PAGES_CLASSES.slot);
+    }
+  );
 });
 
 describe('FlagshipShell on a phone', () => {

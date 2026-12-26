@@ -1,7 +1,6 @@
 "use client";
 
 import InvitationAcceptPage from "@/pages/flagship/InvitationAccept.page";
-import FlagshipGate from "../../FlagshipGate";
 
 /**
  * The accept page (`/{countryId}/invitations/accept`), in the workspace
@@ -9,9 +8,5 @@ import FlagshipGate from "../../FlagshipGate";
  * email's link reaches it through `/invitations/accept`.
  */
 export default function InvitationAcceptRoute() {
-  return (
-    <FlagshipGate>
-      <InvitationAcceptPage />
-    </FlagshipGate>
-  );
+  return <InvitationAcceptPage />;
 }

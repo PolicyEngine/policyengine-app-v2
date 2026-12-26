@@ -37,6 +37,18 @@ export interface V2CatalogReference {
   taxBenefitModelId: string;
 }
 
+/**
+ * One load of the v2 model catalog into the store: what parameters and
+ * variables loaded on demand are asked for under, and kept only while the
+ * store still holds it.
+ */
+export interface V2CatalogLoad {
+  countryId: string;
+  policyengineVersion: string;
+  /** The load's ID (`v2LoadId`), new each time the model catalog loads. */
+  loadId: string;
+}
+
 export interface MetadataApiPayload {
   status: string;
   message: string | null;

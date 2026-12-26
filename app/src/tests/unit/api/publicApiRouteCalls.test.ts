@@ -5,6 +5,7 @@ import { fetchHouseholdCalculation } from '@/api/householdCalculation';
 import { fetchHouseholdVariation } from '@/api/householdVariation';
 import { fetchMetadata } from '@/api/metadata';
 import { createPolicy, fetchPolicyById } from '@/api/policy';
+import { fetchCatalogDynamicParameters } from '@/api/publicApi/catalogDynamicParameters';
 import { fetchCatalogParameters } from '@/api/publicApi/catalogParameters';
 import { fetchCatalogVariables } from '@/api/publicApi/catalogVariables';
 import { fetchV2ModelCatalogMetadata } from '@/api/publicApi/modelCatalog';
@@ -12,6 +13,7 @@ import { fetchParameterChildren } from '@/api/publicApi/parameterChildren';
 import { fetchParameterSearchFile } from '@/api/publicApi/searchFile';
 import { createV2ReformPolicy, fetchV2PolicyItem } from '@/api/reformStore';
 import { createReport, fetchReportById, markReportCompleted } from '@/api/report';
+import { ApiSavedHouseholdStore } from '@/api/savedHouseholdStore';
 import { fetchSharedReport } from '@/api/sharedReport';
 import {
   createSimulation,
@@ -32,6 +34,7 @@ import {
 } from '@/api/v2AdminUsers';
 import { fetchAdminUserSavedItems } from '@/api/v2AdminUserSavedItems';
 import { AccountAssociationRoutes } from '@/api/v2Associations';
+import { createV2DynamicItem, fetchV2DynamicItem } from '@/api/v2Dynamics';
 import {
   acceptInvitation,
   createInvitation,
@@ -40,8 +43,16 @@ import {
   revokeInvitation,
 } from '@/api/v2Invitations';
 import { deleteMe, dismissTypeChange, exportMe, fetchMe, upgradeAccount } from '@/api/v2Me';
+import { fetchNewestV2ReportRun } from '@/api/v2Reports';
 import { createV2UserClient } from '@/api/v2UserClient';
 import { matchAllowedOperation, PUBLIC_API_ROUTE_PREFIX } from '@/libs/publicApiRoute/allowList';
+import {
+  DYNAMIC_CATALOG,
+  DYNAMIC_PARAMETER_IDS,
+  INCOME_ELASTICITY_CHANGE,
+} from '@/tests/fixtures/api/savedDynamicMocks';
+import { FAMILY_HOUSEHOLD, userHouseholdItem } from '@/tests/fixtures/api/savedHouseholdMocks';
+import { itemResponse } from '@/tests/fixtures/api/v2UserMocks';
 import type { Report } from '@/types/ingredients/Report';
 import type {
   HouseholdCreationPayload,
@@ -62,6 +73,8 @@ const savedRecords = (path: string) =>
     path,
     'Saved record'
   );
+const savedHouseholds = () =>
+  new ApiSavedHouseholdStore({ client: browserUserClient(), countryId: 'us' });
 
 interface SentRequest {
   readonly method: string;
@@ -174,6 +187,12 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     '/v2/model-catalog/parameters',
   ],
   [
+    "a catalog version's model assumptions",
+    () => fetchCatalogDynamicParameters('us', POLICYENGINE_VERSION),
+    'GET',
+    '/v2/model-catalog/dynamic-parameters',
+  ],
+  [
     'catalog variables',
     () => fetchCatalogVariables('us', POLICYENGINE_VERSION),
     'GET',
@@ -208,6 +227,19 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     () => fetchV2PolicyItem('us', SAVED_RECORD_ID),
     'GET',
     `/v2/policies/${SAVED_RECORD_ID}`,
+  ],
+  [
+    'a new dynamic',
+    () =>
+      createV2DynamicItem('us', [INCOME_ELASTICITY_CHANGE], DYNAMIC_CATALOG, DYNAMIC_PARAMETER_IDS),
+    'POST',
+    '/v2/dynamics',
+  ],
+  [
+    'a dynamic',
+    () => fetchV2DynamicItem('us', SAVED_RECORD_ID),
+    'GET',
+    `/v2/dynamics/${SAVED_RECORD_ID}`,
   ],
   ['the account', () => fetchMe(browserUserClient(), 'us'), 'GET', '/v2/me'],
   [
@@ -300,6 +332,12 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     'GET',
     `/v2/shared-reports/${SAVED_RECORD_ID}`,
   ],
+  [
+    "a report's runs, for its newest run",
+    () => fetchNewestV2ReportRun('us', SAVED_RECORD_ID),
+    'GET',
+    `/v2/reports/${SAVED_RECORD_ID}/runs`,
+  ],
   ['the saved reports', () => savedRecords('user-reports').list(), 'GET', '/v2/user-reports'],
   [
     'a new saved report',
@@ -344,6 +382,31 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     'DELETE',
     `/v2/user-policies/${SAVED_RECORD_ID}`,
   ],
+  ['the saved dynamics', () => savedRecords('user-dynamics').list(), 'GET', '/v2/user-dynamics'],
+  [
+    'a new saved dynamic',
+    () => savedRecords('user-dynamics').create({ country_id: 'us' }),
+    'POST',
+    '/v2/user-dynamics',
+  ],
+  [
+    'a saved dynamic update',
+    () => savedRecords('user-dynamics').patch(SAVED_RECORD_ID, { name: 'Renamed' }),
+    'PATCH',
+    `/v2/user-dynamics/${SAVED_RECORD_ID}`,
+  ],
+  [
+    'a saved dynamic',
+    () => savedRecords('user-dynamics').get(SAVED_RECORD_ID),
+    'GET',
+    `/v2/user-dynamics/${SAVED_RECORD_ID}`,
+  ],
+  [
+    'a saved dynamic deletion',
+    () => savedRecords('user-dynamics').delete(SAVED_RECORD_ID),
+    'DELETE',
+    `/v2/user-dynamics/${SAVED_RECORD_ID}`,
+  ],
   [
     'the first matching saved household',
     () => savedRecords('user-households').findFirst({ household_id: '12345' }),
@@ -355,6 +418,30 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     () => savedRecords('user-households').create({ country_id: 'us' }),
     'POST',
     '/v2/user-households',
+  ],
+  [
+    'a saved household',
+    () => savedHouseholds().get(SAVED_RECORD_ID),
+    'GET',
+    `/v2/user-households/${SAVED_RECORD_ID}`,
+  ],
+  [
+    'a saved household rename',
+    () => savedHouseholds().rename(SAVED_RECORD_ID, 'Renamed'),
+    'PATCH',
+    `/v2/user-households/${SAVED_RECORD_ID}`,
+  ],
+  [
+    'a saved household deletion',
+    () => savedHouseholds().remove(SAVED_RECORD_ID),
+    'DELETE',
+    `/v2/user-households/${SAVED_RECORD_ID}`,
+  ],
+  [
+    'a household stored for saving',
+    () => savedHouseholds().save({ household: FAMILY_HOUSEHOLD, label: 'Family' }),
+    'POST',
+    '/v2/households',
   ],
 ];
 
@@ -397,4 +484,35 @@ describe('the Public API calls the calculator makes from the browser', () => {
       ).not.toBeNull();
     }
   );
+
+  test('given a saved household opened then its stored household is read through the same-origin route, which forwards it', async () => {
+    // Given
+    const row = userHouseholdItem({ id: SAVED_RECORD_ID });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        sentRequests.push(recordRequest(input, init));
+        return sentRequests.length === 1
+          ? itemResponse(row)
+          : Response.json({ status: 'ok', message: null, result: {} });
+      })
+    );
+
+    // When
+    await savedHouseholds()
+      .get(SAVED_RECORD_ID)
+      .catch(() => undefined);
+
+    // Then
+    const householdRead = sentRequests[1];
+    expect(householdRead?.method).toBe('GET');
+    const requestUrl = new URL(householdRead.url, window.location.origin);
+    expect(requestUrl.origin).toBe(window.location.origin);
+    expect(requestUrl.pathname).toBe(
+      `${PUBLIC_API_ROUTE_PREFIX}/v2/households/${row.household_id}`
+    );
+    expect(
+      matchAllowedOperation('GET', requestUrl.pathname.slice(PUBLIC_API_ROUTE_PREFIX.length))
+    ).not.toBeNull();
+  });
 });

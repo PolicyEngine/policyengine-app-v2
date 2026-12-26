@@ -11,7 +11,8 @@ interface SettingsLayoutProps {
  * content area's left edge with the page filling the rest, or the sidebar
  * above the page on narrow screens. From the `sm` breakpoint the content
  * sits 72px from the window's left and right edges: the shell's 24px
- * padding plus 48px here. The page keeps its place in the tree whether or
+ * padding plus 48px here, rather than the shell's shared side margin,
+ * which pages without a sidebar use. The page keeps its place in the tree whether or
  * not the sidebar renders, so a sidebar that appears later (the admin one,
  * once `/v2/me` answers) does not mount the page again.
  */

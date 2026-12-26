@@ -136,6 +136,19 @@ describe("getResearchItems", () => {
     expect(postSlugs).toEqual(getPostsSorted().map((post) => post.slug));
   });
 
+  test("includes exactly the apps marked for research", () => {
+    const expectedApps = appsData
+      .filter((app) => app.displayWithResearch)
+      .map((app) => `${app.countryId}/${app.slug}`)
+      .sort();
+    const listedApps = getResearchItems()
+      .filter((item) => item.isApp)
+      .map((item) => `${item.countryId}/${item.slug}`)
+      .sort();
+
+    expect(listedApps).toEqual(expectedApps);
+  });
+
   test("given the research items then sorting them again changes nothing", () => {
     const items = getResearchItems();
     expect([...items].sort(compareResearchItems)).toEqual(items);

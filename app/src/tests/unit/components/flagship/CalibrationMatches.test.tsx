@@ -29,6 +29,12 @@ import {
   WALES_REGION,
 } from '@/tests/fixtures/libs/flagship/ukCalibrationMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 const mockCalibrationMatchesForPaths =
   vi.fn<(paths: string[], geography: string) => Promise<CalibrationMatches | null>>();
 
@@ -196,9 +202,15 @@ describe('CalibrationMatchSection', () => {
     // Dollar targets carry the currency: $3.0bn of DC income tax reads "$3B".
     expect(rows[2]).toHaveTextContent('$3B');
     expect(rows[2]).toHaveTextContent('$3.2B');
-    // The dashboard reads no geography from its URL, so the link says where to pick it.
+    // The dashboard reads no geography from its URL, so the link says where to pick it;
+    // it opens the release the state's targets came from.
     const link = screen.getByRole('link', { name: 'View state targets in dashboard' });
-    expect(link).toHaveAttribute('href', expect.stringMatching(/\?level=state$/));
+    expect(link).toHaveAttribute(
+      'href',
+      expect.stringMatching(
+        new RegExp(`\\?release=${encodeURIComponent(MICROCOSM_RELEASE_ID)}&level=state$`)
+      )
+    );
     expect(
       screen.getByText('Choose DC under Geography there to see only District of Columbia.')
     ).toBeInTheDocument();
@@ -327,14 +339,14 @@ describe('CalibrationMatchSection', () => {
         matches={{ ...mockCalibrationMatches, releaseId: NEWER_RELEASE_ID }}
         pin={{
           snapshot: mockReportValidationSnapshot,
-          drift: [`the calibration dashboard now serves release ${NEWER_RELEASE_ID}`],
+          drift: [`the calibration targets come from release ${NEWER_RELEASE_ID}`],
         }}
       />
     );
 
     expect(
       screen.getByText(
-        new RegExp(`since then the calibration dashboard now serves release ${NEWER_RELEASE_ID}`)
+        new RegExp(`since then the calibration targets come from release ${NEWER_RELEASE_ID}`)
       )
     ).toBeInTheDocument();
     expect(screen.getByText(/the pinned one is historical/i)).toBeInTheDocument();

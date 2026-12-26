@@ -8,6 +8,12 @@ import {
   REPORT_META_KEY,
 } from '@/tests/fixtures/libs/flagship/reportSchemaMocks';
 
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
+
 // The report page reading its stored provenance through the report
 // schema, from real localStorage (Report.test.tsx stubs the read).
 
@@ -82,7 +88,7 @@ describe('FlagshipReportPage with stored provenance it cannot read', () => {
   });
 
   test('given damaged provenance then the page says so instead of loading', () => {
-    seedMeta({ ...metaFromRunBridge, provisions: 'oops' });
+    seedMeta({ ...metaFromRunBridge, title: 42 });
 
     renderPage();
 
@@ -93,7 +99,7 @@ describe('FlagshipReportPage with stored provenance it cannot read', () => {
 
   test('given damaged provenance opened without it then the report carries on', async () => {
     const user = userEvent.setup();
-    seedMeta({ ...metaFromRunBridge, provisions: 'oops' });
+    seedMeta({ ...metaFromRunBridge, title: 42 });
     renderPage();
 
     await user.click(screen.getByRole('button', { name: 'Open without saved details' }));
@@ -104,7 +110,7 @@ describe('FlagshipReportPage with stored provenance it cannot read', () => {
 
   test('given damaged provenance opened without it then the next visit does not ask', async () => {
     const user = userEvent.setup();
-    seedMeta({ ...metaFromRunBridge, provisions: 'oops' });
+    seedMeta({ ...metaFromRunBridge, title: 42 });
     const { unmount } = renderPage();
     await user.click(screen.getByRole('button', { name: 'Open without saved details' }));
     unmount();

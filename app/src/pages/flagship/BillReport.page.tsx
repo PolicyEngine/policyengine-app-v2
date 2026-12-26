@@ -17,6 +17,8 @@ import { BillExternalEstimates, useModelTrackRecord } from '@/components/flagshi
 import { Button, Stack, Text } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
+import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
+import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useBillEconomy, type BillEconomy } from '@/hooks/useBillEconomy';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -25,24 +27,19 @@ import { useTrackedBills } from '@/hooks/useTrackedBills';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
 import { storedBillMetrics } from '@/libs/flagship/billMetrics';
+import { formatLongDate, introducedLine } from '@/libs/flagship/billOverview';
 import {
   billAlreadyCurrentLaw,
   billReportProvisions,
   billScoresOtherThanWriteUp,
 } from '@/libs/flagship/billProvisions';
 import { findTrackedBill, trackerUrlForBillId } from '@/libs/flagship/billTracker';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { RootState } from '@/store';
 
 interface BillReportPageProps {
   /** Passed by the Next.js route bridge; react-router falls back to params. */
   billId?: string;
-}
-
-function formatDate(iso: string): string {
-  const date = new Date(`${iso.slice(0, 10)}T00:00:00`);
-  return Number.isNaN(date.getTime())
-    ? iso
-    : date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
 function Caption({ children }: { children: React.ReactNode }) {
@@ -54,11 +51,12 @@ function Caption({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The bill's summary, analysis date, bill text, and tracker page. Its
- * validation verdict lives in Validation.
+ * The bill's summary, who introduced it and when, its analysis date, bill
+ * text, and tracker page. Its validation verdict lives in Validation.
  */
 function BillOverviewLead({ bill }: { bill: TrackedBill }) {
-  const billTextUrl = bill.sourceUrl ?? bill.legiscanUrl;
+  const billTextUrl = bill.billTextUrl ?? bill.sourceUrl ?? bill.legiscanUrl;
+  const introduced = introducedLine(bill);
   return (
     <Stack style={{ gap: spacing.sm }}>
       {bill.summary && (
@@ -72,6 +70,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
           {bill.summary}
         </Text>
       )}
+      {introduced && <Caption>{introduced}</Caption>}
       {(bill.date || billTextUrl || bill.trackerUrl) && (
         <Stack
           style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' }}
@@ -79,7 +78,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
           {bill.date && (
             <Stack style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
               <IconCalendar size={13} color={colors.text.secondary} />
-              <Caption>Analyzed {formatDate(bill.date)}</Caption>
+              <Caption>Analyzed {formatLongDate(bill.date)}</Caption>
             </Stack>
           )}
           {billTextUrl && (
@@ -219,7 +218,11 @@ function FullResultsStatus({
       runStage={economy.runStage}
       detail={queued}
       expectedMs={getDurationForRegion(countryId, economy.region)}
+      startedAt={economy.startedAt}
       note="Later visits load from the cache."
+      // API v1 says when its run started only with a progress reading, so the
+      // bar waits for one; API v2's run says when it was made (startedAt).
+      waitsForServerTime={V3_API_ROUTES === 'v1'}
     />
   );
 }
@@ -256,7 +259,8 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
   // The tracker links here by its bill id; an encoded or upper-case id finds the same bill.
   const bill: TrackedBill | undefined = findTrackedBill(bills, billId);
   // Names and current law for the bill's provisions: with the whole
-  // metadata on the v1 routes; on the v2 routes they load in one request.
+  // metadata on the v1 routes; on the v2 routes they load together (see
+  // useEnsureV3Parameters).
   const billNames = useMemo(
     () => (bill?.provisions ?? []).map((provision) => provision.path),
     [bill]
@@ -328,78 +332,92 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
       provenance.modelVersion && `policyengine-us ${provenance.modelVersion}`,
       provenance.dataset &&
         `${provenance.dataset}${provenance.datasetVersion ? ` ${provenance.datasetVersion}` : ''}`,
-      provenance.computedAt && `computed ${formatDate(provenance.computedAt)}`,
+      provenance.computedAt && `computed ${formatLongDate(provenance.computedAt)}`,
     ]
       .filter(Boolean)
       .join(' · ');
 
+  // On API v2, the report the shown results come from, as the API v2 report
+  // pages give theirs: the Districts and Local areas tabs find or create its
+  // state and local-area reports from it.
+  const shownReport = runState === 'complete' ? economy.report : undefined;
+
+  // Its sections calculate more (the budget window, districts, local areas,
+  // households) on the API its policies are on: API v2 policies once
+  // V3_API_ROUTES is 'v2'.
   return (
-    <ReportView
-      title={bill.title}
-      // The title says which bill; no place-and-status line under it.
-      sourceNote=""
-      provisions={provisions}
-      // The changes as scored: once a bill is law, today's values include it.
-      changes={bill.changes}
-      priorLawBaseline={alreadyCurrentLaw}
-      // Until the metadata arrives, provisions have no names or units.
-      provisionsLoading={!metadataLoaded && !metadataError}
-      year={economy.year}
-      region={economy.region}
-      reformPolicyId={economy.reformPolicyId}
-      baselinePolicyId={economy.baselinePolicyId}
-      output={runState === 'complete' ? economy.output : null}
-      storedMetrics={storedBillMetrics(bill, countryId)}
-      storedMetricsNote={STORED_NOTE[runState]}
-      pending={
-        <FullResultsStatus
-          runState={runState}
-          economy={economy}
-          onStart={startRun}
-          onRetryParameters={billParameters.retry}
+    <ReportCalculationRoutesContext.Provider value={V3_API_ROUTES}>
+      <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
+        <ReportView
+          title={bill.title}
+          // The title says which bill; no place-and-status line under it.
+          sourceNote=""
+          provisions={provisions}
+          // The changes as scored: once a bill is law, today's values include it.
+          changes={bill.changes}
+          priorLawBaseline={alreadyCurrentLaw}
+          // Until the metadata arrives, provisions have no names or units.
+          provisionsLoading={!metadataLoaded && !metadataError}
+          year={economy.year}
+          region={economy.region}
+          reformPolicyId={economy.reformPolicyId}
+          baselinePolicyId={economy.baselinePolicyId}
+          output={runState === 'complete' ? economy.output : null}
+          storedMetrics={storedBillMetrics(bill, countryId)}
+          storedMetricsNote={STORED_NOTE[runState]}
+          pending={
+            <FullResultsStatus
+              runState={runState}
+              economy={economy}
+              onStart={startRun}
+              onRetryParameters={billParameters.retry}
+            />
+          }
+          economyPending={
+            <Stack style={{ gap: spacing.lg }}>
+              <FullResultsStatus
+                runState={runState}
+                economy={economy}
+                onStart={startRun}
+                onRetryParameters={billParameters.retry}
+              />
+              <StoredImpactCharts bill={bill} countryId={countryId} />
+            </Stack>
+          }
+          districtsPending={
+            <Stack style={{ gap: spacing.lg }}>
+              <FullResultsStatus
+                runState={runState}
+                economy={economy}
+                onStart={startRun}
+                onRetryParameters={billParameters.retry}
+              />
+              {storedDistricts && storedDistricts.length > 0 && (
+                // The tracker's districts, until the full results bring their own.
+                <CongressionalDistrictDataProvider
+                  reformPolicyId=""
+                  baselinePolicyId=""
+                  year={economy.year}
+                  region={economy.region}
+                >
+                  <DistrictImpactCard districts={storedDistricts} modes={STORED_DISTRICT_MODES} />
+                </CongressionalDistrictDataProvider>
+              )}
+            </Stack>
+          }
+          overviewLead={<BillOverviewLead bill={bill} />}
+          calibration={calibration}
+          trackRecord={trackRecord}
+          externalEstimates={
+            bill.validation && (
+              <BillExternalEstimates billId={bill.id} validation={bill.validation} />
+            )
+          }
+          externalEstimatesNote={
+            provenanceNote && <Caption>Tracker estimate: {provenanceNote}</Caption>
+          }
         />
-      }
-      economyPending={
-        <Stack style={{ gap: spacing.lg }}>
-          <FullResultsStatus
-            runState={runState}
-            economy={economy}
-            onStart={startRun}
-            onRetryParameters={billParameters.retry}
-          />
-          <StoredImpactCharts bill={bill} countryId={countryId} />
-        </Stack>
-      }
-      districtsPending={
-        <Stack style={{ gap: spacing.lg }}>
-          <FullResultsStatus
-            runState={runState}
-            economy={economy}
-            onStart={startRun}
-            onRetryParameters={billParameters.retry}
-          />
-          {storedDistricts && storedDistricts.length > 0 && (
-            // The tracker's districts, until the full results bring their own.
-            <CongressionalDistrictDataProvider
-              reformPolicyId=""
-              baselinePolicyId=""
-              year={economy.year}
-              region={economy.region}
-            >
-              <DistrictImpactCard districts={storedDistricts} modes={STORED_DISTRICT_MODES} />
-            </CongressionalDistrictDataProvider>
-          )}
-        </Stack>
-      }
-      overviewLead={<BillOverviewLead bill={bill} />}
-      calibration={calibration}
-      trackRecord={trackRecord}
-      externalEstimates={
-        bill.validation && <BillExternalEstimates billId={bill.id} validation={bill.validation} />
-      }
-      externalEstimatesNote={
-        provenanceNote && <Caption>Tracker estimate: {provenanceNote}</Caption>
-      }
-    />
+      </V2ShownReportContext.Provider>
+    </ReportCalculationRoutesContext.Provider>
   );
 }

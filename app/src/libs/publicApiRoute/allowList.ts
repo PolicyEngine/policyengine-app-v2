@@ -15,10 +15,17 @@
 
 export { PUBLIC_API_ROUTE_PREFIX } from './sameOriginRoute';
 
-export type ForwardedMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type ForwardedMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /** How long browsers and Vercel's CDN may keep an answer. */
-export type CachePolicy = 'never' | 'catalog' | 'metadata';
+export type CachePolicy = 'never' | 'catalog' | 'metadata' | 'image';
+
+/**
+ * What an operation's request body holds, when its method sends one: JSON,
+ * or a picture's bytes (PNG, JPEG or WebP, at most
+ * MAXIMUM_PUBLICATION_IMAGE_BYTES).
+ */
+export type RequestBody = 'json' | 'image';
 
 export interface AllowedOperation {
   /** A short name, for logs and tests. */
@@ -26,6 +33,7 @@ export interface AllowedOperation {
   readonly methods: readonly ForwardedMethod[];
   readonly pathPattern: RegExp;
   readonly cache: CachePolicy;
+  readonly body: RequestBody;
 }
 
 export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = {
@@ -35,6 +43,10 @@ export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = 
   catalog: 's-maxage=3600, stale-while-revalidate=86400',
   // Country metadata is too large for the CDN; browsers keep it an hour.
   metadata: 'max-age=3600',
+  // A published report's picture is the same for everyone. API v2 lets it be
+  // kept 5 minutes (its own Cache-Control), so a new picture shows within 5
+  // minutes.
+  image: 'public, max-age=300',
 };
 
 const COUNTRY = '(?:us|uk)';
@@ -69,15 +81,17 @@ function operation(
   name: string,
   methods: readonly ForwardedMethod[],
   pathPattern: string,
-  cache: CachePolicy = 'never'
+  cache: CachePolicy = 'never',
+  body: RequestBody = 'json'
 ): AllowedOperation {
-  return { name, methods, pathPattern: exactPath(pathPattern), cache };
+  return { name, methods, pathPattern: exactPath(pathPattern), cache, body };
 }
 
 /**
- * Every Public API operation the calculator sends (app/src/api/), checked
- * against the code on 2026-11-09. Add an operation here when the
- * calculator starts calling a new one.
+ * Every API v1 and API v2 operation the calculator sends (app/src/api/),
+ * checked against the code on 2026-11-09, and for the v2 report operations
+ * and the saved-household store on 2026-11-28. Add an operation here when
+ * the calculator starts calling a new one.
  */
 export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Country metadata (api/metadata.ts).
@@ -119,6 +133,12 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // The v2 model catalog (api/publicApi/).
   operation('model catalog', ['GET'], '/v2/model-catalog', 'catalog'),
   operation('catalog parameters', ['GET'], '/v2/model-catalog/parameters', 'catalog'),
+  operation(
+    'catalog dynamic parameters',
+    ['GET'],
+    '/v2/model-catalog/dynamic-parameters',
+    'catalog'
+  ),
   operation('catalog variables', ['GET'], '/v2/model-catalog/variables', 'catalog'),
   operation('parameter children', ['GET'], '/v2/parameters/children', 'catalog'),
   operation('parameter search file', ['GET'], '/v2/parameters/search-file', 'catalog'),
@@ -126,6 +146,33 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // v2 policies (api/reformStore.ts).
   operation('v2 policy creation', ['POST'], '/v2/policies'),
   operation('v2 policy', ['GET'], `/v2/policies/${OPAQUE_ID}`),
+  // API v2 dynamics (api/v2Dynamics.ts): dynamic-parameter values a report
+  // runs with. A dynamic never changes, so it is only created and read.
+  operation('dynamic creation', ['POST'], '/v2/dynamics'),
+  operation('dynamic', ['GET'], `/v2/dynamics/${UUID}`),
+
+  // Calculations of stored v2 households, polled (api/v2HouseholdCalculations.ts).
+  operation('household calculation submission', ['POST'], '/v2/household-calculations'),
+  operation('household calculation', ['GET'], `/v2/household-calculations/${UUID}`),
+  // Stored extra calculations of a household report's run (api/v2HouseholdRunCalculations.ts):
+  // each side's found or started, then each read until it finishes.
+  operation(
+    'household report run calculations',
+    ['POST'],
+    `/v2/reports/${UUID}/runs/${UUID}/household-calculations`
+  ),
+  operation('household report run calculation', ['GET'], `/v2/household-run-calculations/${UUID}`),
+
+  // v2 economy reports and budget windows (api/v2Reports.ts): list chosen
+  // reports, create one, read one at a run. Never cached: a report's run
+  // and result change while it calculates.
+  operation('v2 reports', ['GET', 'POST'], '/v2/reports'),
+  operation('v2 report', ['GET'], `/v2/reports/${UUID}`),
+  // A report's runs, newest first: its run history, and the run a report
+  // saved only in this browser shows when its link names none
+  // (api/v2Reports.ts). POST is a re-run, which carries the reader's
+  // credential so API v2 records it for them (api/v2ReportRuns.ts).
+  operation('v2 report runs', ['GET', 'POST'], `/v2/reports/${UUID}/runs`),
 
   // The signed-in account (api/v2Me.ts).
   operation('account', ['GET', 'DELETE'], '/v2/me'),
@@ -161,7 +208,52 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('saved policy', ['GET', 'PATCH', 'DELETE'], `/v2/user-policies/${UUID}`),
   operation('saved reports', ['GET', 'POST'], '/v2/user-reports'),
   operation('saved report', ['GET', 'PATCH'], `/v2/user-reports/${UUID}`),
+  // The saved households on a saved report's Household tab
+  // (api/reportHouseholdStore.ts): listed, added (API v2 creates or joins
+  // each one's household report), shown at a new run of that report after
+  // a failed one, and removed from the report; the saved household itself
+  // stays.
+  operation('saved report households', ['GET', 'POST'], `/v2/user-reports/${UUID}/households`),
+  operation(
+    'saved report household',
+    ['PATCH', 'DELETE'],
+    `/v2/user-reports/${UUID}/households/${UUID}`
+  ),
+  // A saved report's public page, as its author reads, publishes, edits and
+  // takes it down, and moves it to another of the report's runs
+  // (api/v2Publications.ts).
+  operation(
+    'publication',
+    ['GET', 'POST', 'PATCH', 'DELETE'],
+    `/v2/user-reports/${UUID}/publication`
+  ),
+  operation('publication versions', ['POST'], `/v2/user-reports/${UUID}/publication/versions`),
+  // The public page's picture, as its author adds, replaces and removes it
+  // (api/v2PublicationImages.ts). The body is the picture's bytes.
+  operation(
+    'publication image',
+    ['PUT', 'DELETE'],
+    `/v2/user-reports/${UUID}/publication/image`,
+    'never',
+    'image'
+  ),
+  // A published report's picture, which anyone reads: on its card on
+  // policyengine.org's research page, on its public page, as the og:image of
+  // link previews, and on its author's page.
+  operation('published report image', ['GET'], `/v2/published-reports/${UUID}/image`, 'image'),
   operation('saved households', ['GET', 'POST'], '/v2/user-households'),
+  // A saved household's read, its changes (a new name, or the stored
+  // household it names) and its deletion, and the stored households
+  // themselves (api/savedHouseholdStore.ts, through api/v2Households.ts,
+  // which the household calculations also store with). A stored household never
+  // changes, so it is only created and read.
+  operation('saved household', ['GET', 'PATCH', 'DELETE'], `/v2/user-households/${UUID}`),
+  operation('stored household creation', ['POST'], '/v2/households'),
+  operation('stored household', ['GET'], `/v2/households/${UUID}`),
+  // Saved dynamics (api/savedDynamicStore.ts): a name for a dynamic, and
+  // its changes (a new name, or the dynamic it names) and deletion.
+  operation('saved dynamics', ['GET', 'POST'], '/v2/user-dynamics'),
+  operation('saved dynamic', ['GET', 'PATCH', 'DELETE'], `/v2/user-dynamics/${UUID}`),
 ];
 
 /** The operation a request names, or null when the route forwards no such request. */
@@ -179,4 +271,10 @@ export function matchAllowedOperation(
 }
 
 /** Every method some operation allows, for CORS preflights. */
-export const FORWARDED_METHODS: readonly ForwardedMethod[] = ['GET', 'POST', 'PATCH', 'DELETE'];
+export const FORWARDED_METHODS: readonly ForwardedMethod[] = [
+  'GET',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+];

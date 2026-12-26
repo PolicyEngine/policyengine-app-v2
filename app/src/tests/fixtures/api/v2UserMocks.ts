@@ -92,7 +92,6 @@ export function reportItem(overrides: Partial<UserReportItem> = {}): UserReportI
     user_policy_id: null,
     baseline_user_policy_id: null,
     source_note: null,
-    provisions: null,
     validation: null,
     budget_window_years: null,
     last_run_at: null,
@@ -118,16 +117,6 @@ export function sharedReportItem(overrides: Partial<SharedReportItem> = {}): Sha
     legacy_report_id: LEGACY_IDS.REPORT,
     name: 'CTC to $3,600',
     source_note: 'From chat',
-    provisions: [
-      {
-        path: 'gov.irs.credits.ctc.amount.base[0].amount',
-        breadcrumb: 'Child Tax Credit → Base amount',
-        unit: 'currency-USD',
-        baseline_value: 2000,
-        value: 3600,
-        intervals: null,
-      },
-    ],
     validation: null,
     budget_window_years: null,
     baseline_reform: null,
@@ -159,6 +148,11 @@ export function okResponse(result: unknown, status = 200): Response {
 
 export function itemResponse(item: unknown, status = 200): Response {
   return okResponse({ item }, status);
+}
+
+/** A list a route answers whole, without pages. */
+export function listResponse(items: unknown[]): Response {
+  return okResponse({ items });
 }
 
 export function pageResponse(items: unknown[], { offset = 0, hasMore = false } = {}): Response {

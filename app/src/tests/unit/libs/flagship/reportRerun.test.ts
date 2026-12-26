@@ -19,7 +19,6 @@ const REPORT: FlagshipReportRecord = {
   apiReportId: '70',
   title: 'Bigger CTC',
   sourceNote: 'Hand-built',
-  provisions: [],
   year: '2027',
   createdAt: '2026-10-14T00:00:00Z',
   reformId: 'rf-1',
@@ -67,7 +66,6 @@ describe('rerunSettings', () => {
     saveReportMeta('70', {
       title: 'Bigger CTC',
       sourceNote: 'Hand-built',
-      provisions: [],
       createdAt: '2026-10-14T00:00:00Z',
       budgetWindow: { startYear: 2027, windowSize: 10 },
       baseline: { reformId: 'rf-plan-b', policyId: '88', label: 'Plan B' },
@@ -171,7 +169,6 @@ describe('rerunSettings', () => {
       saveReportMeta(REPORT_ROW_ID, {
         title: 'Bigger CTC',
         sourceNote: 'Hand-built',
-        provisions: [],
         createdAt: '2026-10-14T00:00:00Z',
         budgetWindow: { startYear: 2028, windowSize: 3 },
         baseline: { reformId: 'rf-plan-c', policyId: '90', label: 'Plan C' },

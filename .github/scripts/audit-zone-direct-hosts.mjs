@@ -118,8 +118,12 @@ const PAGE_HEADERS = [
  * so a zone can't silently go back to serving its pages off the site.
  */
 export const DIRECT_HOST_REDIRECTS = [
+  "/uk/marriage",
   "/us/ballot-measures-2026",
   "/us/cliffwatch",
+  "/us/marriage",
+  "/us/salternative",
+  "/us/tanf-calculator",
 ];
 
 /**

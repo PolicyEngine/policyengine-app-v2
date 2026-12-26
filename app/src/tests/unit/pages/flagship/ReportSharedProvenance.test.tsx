@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportData } from '@/hooks/useFlagshipReport';
+import { saveReportMeta, type FlagshipReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata, fetchMetadataThunk } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -14,6 +15,12 @@ import {
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { Simulation } from '@/types/ingredients/Simulation';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockUseFlagshipReport = vi.fn();
 const mockCalcStatus = vi.fn();
@@ -164,7 +171,7 @@ describe('FlagshipReportPage opened from a shared link', () => {
     });
   });
 
-  test('given a 2030 report then the policy changes read current law and the reform in 2030', () => {
+  test("given a 2030 report then the policy changes read each of the reform's dated values against current law where it starts", () => {
     // Given
     mockUseFlagshipReport.mockReturnValue(sharedReport('2030'));
 
@@ -173,13 +180,48 @@ describe('FlagshipReportPage opened from a shared link', () => {
 
     // Then
     const changes = screen.getByRole('region', { name: 'Policy changes' });
-    const [row] = within(changes).getAllByRole('row').slice(1);
-    const cells = within(row).getAllByRole('cell');
-    expect(cells.map((cell) => cell.textContent)).toEqual([
-      '$550',
-      '$643',
-      'Jan 1, 2027',
-      'No end date',
+    const rows = within(changes).getAllByRole('row').slice(1);
+    expect(
+      rows.map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent)
+      )
+    ).toEqual([
+      ['$500', '$600', 'Jan 1, 2027', 'Dec 31, 2027'],
+      ['$500', '$614', 'Jan 1, 2028', 'Dec 31, 2029'],
+      ['$550', '$643', 'Jan 1, 2030', 'No end date'],
     ]);
+  });
+
+  test("given this browser's run details keeping a copy of the changes then the policy changes come from the reform policy", () => {
+    // Given: the details a run kept before the copy was dropped say $700 from 2027
+    saveReportMeta(EXISTING_REPORT_ID, {
+      title: 'MD CTC Increase',
+      sourceNote: '',
+      createdAt: '2026-10-14T10:00:00Z',
+      provisions: [
+        {
+          path: MD_CTC_PATH,
+          breadcrumb: 'Maryland Child Tax Credit amount per eligible child',
+          unit: 'currency-USD',
+          baselineValue: 550,
+          value: 700,
+          intervals: [{ startDate: '2027-01-01', endDate: '2100-12-31', value: 700 }],
+        },
+      ],
+    } as FlagshipReportMeta);
+    mockUseFlagshipReport.mockReturnValue(sharedReport('2030'));
+
+    // When
+    renderPage();
+
+    // Then
+    const changes = screen.getByRole('region', { name: 'Policy changes' });
+    const reformValues = within(changes)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => within(row).getAllByRole('cell')[1].textContent);
+    expect(reformValues).toEqual(['$600', '$614', '$643']);
   });
 });

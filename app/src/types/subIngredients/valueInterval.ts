@@ -312,7 +312,12 @@ export class ValueIntervalCollection {
       const dayAfterCurrentEnd = this.getDayAfter(this.parseDate(currentInterval.endDate));
       const isAdjacent =
         this.parseDate(nextInterval.startDate) === this.parseDate(dayAfterCurrentEnd);
-      const hasSameValue = currentInterval.value === nextInterval.value;
+      // By content: two intervals can hold equal lists as separate arrays.
+      const hasSameValue =
+        currentInterval.value === nextInterval.value ||
+        (Array.isArray(currentInterval.value) &&
+          Array.isArray(nextInterval.value) &&
+          JSON.stringify(currentInterval.value) === JSON.stringify(nextInterval.value));
 
       if (isAdjacent && hasSameValue) {
         // Merge: extend current interval's end date to include next interval

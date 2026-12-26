@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from 'react';
+import { useContext, useId, useState, type CSSProperties } from 'react';
 import HouseholdBreakdowns, {
   HOUSEHOLD_BREAKDOWN_VIEWS,
   type HouseholdBreakdownSource,
@@ -9,8 +9,15 @@ import {
   money,
   signedMoney,
 } from '@/components/flagship/report/household/householdMoney';
+import {
+  householdHeadlineFigureStyle,
+  householdHeadlineLabelStyle,
+  HouseholdOutputTabs,
+} from '@/components/flagship/report/household/householdResultParts';
+import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
 import VariableInfoTip from '@/components/household/VariableInfoTip';
 import { Text } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgrammeChanges';
@@ -69,52 +76,61 @@ function ChangeTable({
   countryId: CountryId;
   describe?: DescribeVariable;
 }) {
+  const tableStyles = useReportTableStyles();
+  const numberCell = tableStyles.article ? undefined : NUMBER_CELL;
   const rows = total ? [...lines, total] : lines;
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <ReportTableScroll>
       <table
         aria-label={label}
-        style={{
+        style={tableStyles.table({
           width: '100%',
           borderCollapse: 'collapse',
           fontSize: typography.fontSize.sm,
           fontFamily: typography.fontFamily.primary,
-        }}
+        })}
       >
         <thead>
           <tr>
-            <th scope="col" style={{ ...headerCell, textAlign: 'left', paddingLeft: 0 }}>
+            <th
+              scope="col"
+              style={tableStyles.head({ ...headerCell, textAlign: 'left', paddingLeft: 0 })}
+            >
               {label}
             </th>
-            <th scope="col" className={NUMBER_CELL} style={headerCell}>
+            <th scope="col" className={numberCell} style={tableStyles.head(headerCell)}>
               Baseline
             </th>
-            <th scope="col" className={NUMBER_CELL} style={headerCell}>
+            <th scope="col" className={numberCell} style={tableStyles.head(headerCell)}>
               Reform
             </th>
-            <th scope="col" className={NUMBER_CELL} style={headerCell}>
+            <th scope="col" className={numberCell} style={tableStyles.head(headerCell)}>
               Change
             </th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((line) => {
+          {rows.map((line, index) => {
             const isTotal = line === total;
             return (
               <tr
                 key={line.id}
                 style={{
-                  borderTop: `1px solid ${isTotal ? colors.border.medium : colors.border.light}`,
+                  ...tableStyles.row(index, {
+                    borderTop: `1px solid ${isTotal ? colors.border.medium : colors.border.light}`,
+                  }),
                   fontWeight: isTotal ? typography.fontWeight.semibold : undefined,
                 }}
               >
                 <th
                   scope="row"
                   style={{
-                    ...bodyCell,
-                    textAlign: 'left',
-                    paddingLeft: 0,
-                    whiteSpace: 'normal',
+                    ...tableStyles.rowName({
+                      ...bodyCell,
+                      textAlign: 'left',
+                      paddingLeft: 0,
+                      whiteSpace: 'normal',
+                    }),
                     fontWeight: isTotal
                       ? typography.fontWeight.semibold
                       : typography.fontWeight.normal,
@@ -122,15 +138,15 @@ function ChangeTable({
                 >
                   <LineName line={line} describe={describe} />
                 </th>
-                <td className={NUMBER_CELL} style={bodyCell}>
+                <td className={numberCell} style={tableStyles.cell(bodyCell)}>
                   {line.baseline === null ? '—' : money(line.baseline, countryId)}
                 </td>
-                <td className={NUMBER_CELL} style={bodyCell}>
+                <td className={numberCell} style={tableStyles.cell(bodyCell)}>
                   {line.reform === null ? '—' : money(line.reform, countryId)}
                 </td>
                 <td
-                  className={NUMBER_CELL}
-                  style={{ ...bodyCell, color: effectColor(line.effect) }}
+                  className={numberCell}
+                  style={{ ...tableStyles.cell(bodyCell), color: effectColor(line.effect) }}
                 >
                   {signedMoney(line.change, countryId)}
                 </td>
@@ -139,7 +155,7 @@ function ChangeTable({
           })}
         </tbody>
       </table>
-    </div>
+    </ReportTableScroll>
   );
 }
 
@@ -193,7 +209,10 @@ function SummaryTables({
   );
 }
 
-const VIEW_OPTIONS = [{ value: 'summary', label: 'Summary' }, ...HOUSEHOLD_BREAKDOWN_VIEWS];
+const VIEW_OPTIONS: ReadonlyArray<{ value: 'summary' | HouseholdBreakdownView; label: string }> = [
+  { value: 'summary', label: 'Summary' },
+  ...HOUSEHOLD_BREAKDOWN_VIEWS,
+];
 
 /** Each output tab as analytics names it. */
 const VIEW_ANALYTICS_NAMES: Record<'summary' | HouseholdBreakdownView, HouseholdOutputTab> = {
@@ -217,7 +236,7 @@ export default function HouseholdImpactResult({
   programmes,
   variationStartedAt,
   onVariationOpen,
-  countryId = 'us',
+  countryId,
   describe,
 }: {
   impact: FlagshipHouseholdImpact;
@@ -229,8 +248,8 @@ export default function HouseholdImpactResult({
   variationStartedAt?: number;
   /** Called when a variation output opens. */
   onVariationOpen?: () => void;
-  /** The report's country: its currency. */
-  countryId?: CountryId;
+  /** The household's country: its currency. */
+  countryId: CountryId;
   /** A model variable's description, for the tip beside each line. */
   describe?: DescribeVariable;
   /**
@@ -241,6 +260,7 @@ export default function HouseholdImpactResult({
   programmes?: HouseholdProgrammeChange[];
 }) {
   const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
+  const { look } = useContext(ReportLookContext);
   const { netIncome, components, programs } = impact;
   const change = Math.round(netIncome.change);
   const percent =
@@ -293,7 +313,7 @@ export default function HouseholdImpactResult({
 
       {/* The headline beside what drives it, so the result reads at a glance. */}
       <div
-        className="tw:grid tw:gap-4 tw:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+        className="tw:grid tw:gap-4 tw:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] tw:@max-[62rem]/article:grid-cols-none"
         style={{ alignItems: 'stretch' }}
       >
         <div
@@ -308,25 +328,10 @@ export default function HouseholdImpactResult({
             background: change > 0 ? colors.primary[50] : colors.gray[50],
           }}
         >
-          <span
-            id={`${id}-net`}
-            style={{
-              fontSize: typography.fontSize.xs,
-              fontWeight: typography.fontWeight.medium,
-              color: colors.text.secondary,
-            }}
-          >
+          <span id={`${id}-net`} style={householdHeadlineLabelStyle}>
             Change in annual net income
           </span>
-          <span
-            style={{
-              fontSize: typography.fontSize['4xl'],
-              lineHeight: 1.1,
-              fontWeight: typography.fontWeight.semibold,
-              fontVariantNumeric: 'tabular-nums',
-              color: effectColor(change),
-            }}
-          >
+          <span style={{ ...householdHeadlineFigureStyle, color: effectColor(change) }}>
             {signedMoney(change, countryId)}
           </span>
           <span
@@ -379,6 +384,8 @@ export default function HouseholdImpactResult({
                     fontVariantNumeric: 'tabular-nums',
                     fontWeight: typography.fontWeight.medium,
                     color: effectColor(effect),
+                    // On a published report's narrower card, a sign stays with its amount.
+                    whiteSpace: look === 'article' ? 'nowrap' : undefined,
                   }}
                 >
                   {signedMoney(amount, countryId)}
@@ -430,53 +437,17 @@ export default function HouseholdImpactResult({
 
       {breakdowns && (
         // A tab per output: the summary, then the v2 household report's breakdowns.
-        <div
-          role="tablist"
-          aria-label="Household outputs"
-          style={{
-            display: 'flex',
-            gap: spacing.lg,
-            overflowX: 'auto',
-            borderBottom: `1px solid ${colors.border.light}`,
+        <HouseholdOutputTabs
+          options={VIEW_OPTIONS}
+          selected={view}
+          onSelect={(next) => {
+            // Sent per tab opened: a click on the open tab sends nothing.
+            if (next !== view) {
+              trackHouseholdOutputViewed({ countryId, tab: VIEW_ANALYTICS_NAMES[next] });
+            }
+            setView(next);
           }}
-        >
-          {VIEW_OPTIONS.map((option) => {
-            const selected = view === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => {
-                  const next = option.value as typeof view;
-                  // Sent per tab opened: a click on the open tab sends nothing.
-                  if (next !== view) {
-                    trackHouseholdOutputViewed({ countryId, tab: VIEW_ANALYTICS_NAMES[next] });
-                  }
-                  setView(next);
-                }}
-                className="tw:cursor-pointer tw:hover:text-gray-900"
-                style={{
-                  border: 'none',
-                  background: 'none',
-                  padding: `${spacing.sm} 0`,
-                  marginBottom: -1,
-                  borderBottom: `2px solid ${selected ? colors.primary[600] : 'transparent'}`,
-                  whiteSpace: 'nowrap',
-                  fontSize: typography.fontSize.sm,
-                  fontFamily: typography.fontFamily.primary,
-                  fontWeight: selected
-                    ? typography.fontWeight.semibold
-                    : typography.fontWeight.normal,
-                  color: selected ? colors.text.primary : colors.text.secondary,
-                }}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
+        />
       )}
 
       {breakdowns && view !== 'summary' ? (

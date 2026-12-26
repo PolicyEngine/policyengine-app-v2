@@ -14,7 +14,7 @@ interface AdminCardProps {
 
 /**
  * One block of an admin page, laid out like the account settings' cards
- * (the account page's details and "Delete my account", "Download my data"):
+ * (the account page's details and "Delete my account", "Download all of my account data"):
  * a title, an optional description, and the block's content. The card is a
  * region named by its title, which is a level-2 heading under the page's
  * level-1 title.

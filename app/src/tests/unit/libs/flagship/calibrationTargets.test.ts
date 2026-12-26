@@ -20,6 +20,8 @@ import {
   mockDcIncomeTaxRow,
   rawDcIncomeTaxTarget,
   rawDcPopulationTarget,
+  rawLocalAreaDistrictTarget,
+  rawLocalAreaNyTarget,
 } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import {
   mockGbCarersAllowanceRow,
@@ -51,6 +53,50 @@ describe('normalizeCalibrationTarget', () => {
 
   test('given no name then no row', () => {
     expect(normalizeCalibrationTarget({ target_role: 'state_income_tax' })).toBeNull();
+  });
+});
+
+describe('normalizeCalibrationTarget on the ACS local-area release', () => {
+  test('given a state target then its code comes from the Census GEOID', () => {
+    const row = normalizeCalibrationTarget(rawLocalAreaNyTarget)!;
+
+    expect(row.level).toBe('state');
+    expect(row.geography).toBe('NY');
+    expect(row.policyengineVariables).toEqual(['tax_unit_partnership_s_corp_income']);
+  });
+
+  test('given only the state name then the name gives the code', () => {
+    const { hierarchy: _hierarchy, ...withoutHierarchy } = rawLocalAreaNyTarget;
+
+    expect(normalizeCalibrationTarget(withoutHierarchy)!.geography).toBe('NY');
+    expect(
+      normalizeCalibrationTarget({ ...withoutHierarchy, geography: 'District of Columbia' })!
+        .geography
+    ).toBe('DC');
+  });
+
+  test('given only the state code then the code is kept', () => {
+    const { hierarchy: _hierarchy, ...withoutHierarchy } = rawLocalAreaNyTarget;
+
+    expect(normalizeCalibrationTarget({ ...withoutHierarchy, geography: 'MN' })!.geography).toBe(
+      'MN'
+    );
+  });
+
+  test('given a congressional district target then no row', () => {
+    expect(normalizeCalibrationTarget(rawLocalAreaDistrictTarget)).toBeNull();
+  });
+
+  test('given a state report geography then the local-area targets of it come back', () => {
+    const rows = [rawLocalAreaNyTarget, rawLocalAreaDistrictTarget]
+      .map((raw) => normalizeCalibrationTarget(raw))
+      .filter((row) => row !== null);
+
+    expect(
+      targetsForVariables(rows, ['tax_unit_partnership_s_corp_income'], 'NY', 10).map(
+        (row) => row.name
+      )
+    ).toEqual([rawLocalAreaNyTarget.name]);
   });
 });
 

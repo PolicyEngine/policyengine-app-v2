@@ -23,6 +23,13 @@ export type PublicApiMethod =
   | "PATCH"
   | "DELETE";
 
+/** A request body sent byte for byte, such as a picture. */
+export interface PublicApiBinaryBody {
+  readonly bytes: ArrayBuffer;
+  /** Its media type, sent as Content-Type, such as "image/png". */
+  readonly contentType: string;
+}
+
 export interface PublicApiRequest {
   readonly method: PublicApiMethod;
   /**
@@ -31,8 +38,8 @@ export interface PublicApiRequest {
    */
   readonly path: string;
   readonly query?: URLSearchParams;
-  /** A JSON request body. */
-  readonly body?: string;
+  /** A JSON request body as text, or bytes with their media type. */
+  readonly body?: string | PublicApiBinaryBody;
 }
 
 export interface ForwardOptions {
@@ -47,6 +54,11 @@ export interface ForwardOptions {
   readonly responseHeadersTimeoutMilliseconds?: number;
   /** Headers added to every response, such as CORS headers. */
   readonly responseHeaders?: HeadersInit;
+  /**
+   * The dashboard the request came from, from the route's own list and never
+   * from the request: API v1 records it with the request.
+   */
+  readonly dashboardName?: string;
 }
 
 export interface ServerRequestOptions {
@@ -57,23 +69,98 @@ export interface ServerRequestOptions {
   };
   /** How long to wait for the whole request. */
   readonly timeoutMilliseconds?: number;
+  /**
+   * The caller's signal. When it aborts, the request stops and
+   * fetchFromServer rejects with the signal's reason.
+   */
+  readonly signal?: AbortSignal;
+  /** The dashboard the request is for, as in ForwardOptions. */
+  readonly dashboardName?: string;
 }
+
+/**
+ * Why API v1 cannot be called:
+ * - "unknown_route": the path is not one a route may name;
+ * - "not_configured": the deployment has no API v1 URL, or a partial
+ *   credential;
+ * - "credential_unavailable": the server credential could not be obtained;
+ * - "unreachable": fetch rejected, so API v1 could not be reached;
+ * - "timed_out": API v1 did not answer in time;
+ * - "answer_lost": API v1 answered, but the answer was lost while it arrived.
+ * The first three are found before anything is sent.
+ */
+export type PublicApiUnavailableReason =
+  | "unknown_route"
+  | "not_configured"
+  | "credential_unavailable"
+  | "unreachable"
+  | "timed_out"
+  | "answer_lost";
+
+const REASONS_AFTER_SENDING: ReadonlySet<PublicApiUnavailableReason> = new Set([
+  "unreachable",
+  "timed_out",
+  "answer_lost",
+]);
 
 /**
  * The Public API cannot be called: it is not configured, the server
  * credential cannot be obtained, or the path is not one a route may name.
- * The message is safe to show; details go to the server's log.
+ * Or, from fetchFromServer, API v1 could not be reached or did not answer in
+ * time. The message is safe to show; details go to the server's log.
  */
 export class PublicApiUnavailableError extends Error {
   override name = "PublicApiUnavailableError";
+  /**
+   * False when the request was never sent (an unknown route, no
+   * configuration, or no credential), so sending it again cannot repeat
+   * it. True otherwise: API v1 may have received the request and acted on
+   * it. Fetch doesn't say whether anything was sent, so this is true even
+   * for a connection refused before sending.
+   */
+  readonly requestMayHaveArrived: boolean;
 
   constructor(
     message: string,
     /** The status a route would answer with for this failure. */
     readonly statusCode: number,
+    readonly reason: PublicApiUnavailableReason,
   ) {
     super(message);
+    this.requestMayHaveArrived = REASONS_AFTER_SENDING.has(reason);
   }
+}
+
+/**
+ * Resolves or rejects as `promise` does, but rejects with the signal's
+ * reason as soon as the signal aborts. `promise` keeps running: a token
+ * request it waits on may be serving other requests too.
+ */
+function untilAborted<Value>(
+  promise: Promise<Value>,
+  signal: AbortSignal | undefined,
+): Promise<Value> {
+  if (signal === undefined) {
+    return promise;
+  }
+  return new Promise<Value>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 export interface PublicApiForwarder {
@@ -112,19 +199,39 @@ export const DEFAULT_SERVER_REQUEST_TIMEOUT_MILLISECONDS = 30_000;
 
 export const USER_AUTHORIZATION_HEADER = "PolicyEngine-User-Authorization";
 export const UNAUTHENTICATED_USER_HEADER = "PolicyEngine-Unauthenticated-User";
+export const DASHBOARD_NAME_HEADER = "PolicyEngine-Dashboard";
 
 // The only Public API response headers a browser sees. Content-Encoding and
 // Content-Length are left out on purpose: fetch has already decompressed the
 // body, so the Public API's values no longer describe it.
+// X-Content-Type-Options (nosniff) and Content-Security-Policy are passed on
+// for every answer. API v2 sends them with a published report's picture, so
+// that a browser uses its bytes only as an image of its stated type: never as
+// a script or a page.
 const FORWARDED_RESPONSE_HEADERS = [
   "content-type",
   "etag",
   "last-modified",
   "retry-after",
   "www-authenticate",
+  "x-content-type-options",
+  "content-security-policy",
   "x-policyengine-request-id",
   "x-policyengine-observability-id",
 ] as const;
+
+/** The Content-Type a request body is sent with, if it has one. */
+function bodyContentType(body: PublicApiRequest["body"]): string | undefined {
+  if (body === undefined) {
+    return undefined;
+  }
+  return typeof body === "string" ? "application/json" : body.contentType;
+}
+
+/** What fetch sends: JSON text, or the bytes unchanged. */
+function bodyToSend(body: PublicApiRequest["body"]): BodyInit | undefined {
+  return body === undefined || typeof body === "string" ? body : body.bytes;
+}
 
 // Path segments are letters, digits, "-", "_", "." and "~", and never "." or
 // "..", so a path can only name a route on the configured Public API.
@@ -151,14 +258,16 @@ function upstreamHeaders(
   serverToken: string | null,
   callerName: string,
   clientAddress: string | undefined,
+  dashboardName: string | undefined,
 ): Headers {
   // Built from nothing: the browser's cookies, Origin, Referer and every
   // other header stay behind.
   const headers = new Headers();
   headers.set("Accept", "application/json");
   headers.set("User-Agent", callerName);
-  if (publicApiRequest.body !== undefined) {
-    headers.set("Content-Type", "application/json");
+  const contentType = bodyContentType(publicApiRequest.body);
+  if (contentType !== undefined) {
+    headers.set("Content-Type", contentType);
   }
 
   const userAuthorization = incomingRequest.headers.get("authorization");
@@ -192,6 +301,9 @@ function upstreamHeaders(
   const address = clientAddress?.trim();
   if (address) {
     headers.set("X-Forwarded-For", address);
+  }
+  if (dashboardName !== undefined) {
+    headers.set(DASHBOARD_NAME_HEADER, dashboardName);
   }
   return headers;
 }
@@ -307,7 +419,11 @@ export function createPublicApiForwarder(
     if (!isForwardablePath(publicApiRequest.path)) {
       return {
         ok: false,
-        error: new PublicApiUnavailableError("Unknown route.", 404),
+        error: new PublicApiUnavailableError(
+          "Unknown route.",
+          404,
+          "unknown_route",
+        ),
       };
     }
 
@@ -321,6 +437,7 @@ export function createPublicApiForwarder(
         error: new PublicApiUnavailableError(
           "The Public API is not configured on this deployment.",
           503,
+          "not_configured",
         ),
       };
     }
@@ -340,6 +457,7 @@ export function createPublicApiForwarder(
           error: new PublicApiUnavailableError(
             "Could not obtain a credential for the Public API.",
             502,
+            "credential_unavailable",
           ),
         };
       }
@@ -413,8 +531,9 @@ export function createPublicApiForwarder(
           serverToken,
           forwarderOptions.callerName,
           forwarderOptions.clientAddress(incomingRequest),
+          forwardOptions.dashboardName,
         ),
-        body: publicApiRequest.body,
+        body: bodyToSend(publicApiRequest.body),
         signal: abortController.signal,
         // Never followed: a redirect would carry the server credential.
         redirect: "manual",
@@ -466,7 +585,15 @@ export function createPublicApiForwarder(
     publicApiRequest: PublicApiRequest,
     serverOptions: ServerRequestOptions = {},
   ): Promise<Response> {
-    const connection = await connect(publicApiRequest);
+    const callerSignal = serverOptions.signal;
+    callerSignal?.throwIfAborted();
+    // Getting the token can take a while; when the caller leaves meanwhile,
+    // the abort is the answer at once, not whatever the token request
+    // ends with.
+    const connection = await untilAborted(
+      connect(publicApiRequest),
+      callerSignal,
+    );
     if (!connection.ok) {
       throw connection.error;
     }
@@ -476,21 +603,29 @@ export function createPublicApiForwarder(
       Accept: "application/json",
       "User-Agent": forwarderOptions.callerName,
     });
-    if (publicApiRequest.body !== undefined) {
-      headers.set("Content-Type", "application/json");
+    const contentType = bodyContentType(publicApiRequest.body);
+    if (contentType !== undefined) {
+      headers.set("Content-Type", contentType);
     }
     if (serverToken !== null) {
       headers.set("Authorization", `Bearer ${serverToken}`);
     }
+    if (serverOptions.dashboardName !== undefined) {
+      headers.set(DASHBOARD_NAME_HEADER, serverOptions.dashboardName);
+    }
 
+    const timeoutSignal = AbortSignal.timeout(
+      serverOptions.timeoutMilliseconds ??
+        DEFAULT_SERVER_REQUEST_TIMEOUT_MILLISECONDS,
+    );
     const init: RequestInit & { next?: ServerRequestOptions["next"] } = {
       method: publicApiRequest.method,
       headers,
-      body: publicApiRequest.body,
-      signal: AbortSignal.timeout(
-        serverOptions.timeoutMilliseconds ??
-          DEFAULT_SERVER_REQUEST_TIMEOUT_MILLISECONDS,
-      ),
+      body: bodyToSend(publicApiRequest.body),
+      signal:
+        callerSignal === undefined
+          ? timeoutSignal
+          : AbortSignal.any([timeoutSignal, callerSignal]),
       // Never followed: a redirect would carry the server credential.
       redirect: "manual",
     };
@@ -501,6 +636,9 @@ export function createPublicApiForwarder(
     try {
       upstream = await fetchImplementation(upstreamUrl, init);
     } catch (error) {
+      if (callerSignal?.aborted) {
+        throw callerSignal.reason;
+      }
       const timedOut =
         error instanceof DOMException && error.name === "TimeoutError";
       logger.error(
@@ -509,14 +647,17 @@ export function createPublicApiForwarder(
           : `Could not reach the Public API for ${publicApiRequest.method} ${publicApiRequest.path}:`,
         error instanceof Error ? error.message : error,
       );
+      // The request was sent, so API v1 may have received it.
       throw timedOut
         ? new PublicApiUnavailableError(
             "The Public API did not answer in time.",
             504,
+            "timed_out",
           )
         : new PublicApiUnavailableError(
             "The Public API could not be reached.",
             502,
+            "unreachable",
           );
     }
     warnIfCredentialRefused(publicApiRequest, serverToken, upstream);

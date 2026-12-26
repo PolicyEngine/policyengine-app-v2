@@ -9,7 +9,18 @@ import {
 import { getDurationForCountry, getDurationForRegion } from '@/constants/calculationDurations';
 import { CalcMetadata, CalcParams, CalcStatus, RunStage } from '@/types/calculation';
 import { MAX_FAILED_POLLS } from '../polledRun';
+import {
+  hasServerTime,
+  highestProgressAtPoll,
+  isLaterJob,
+  runProgressStateOf,
+  runStageAtPoll,
+  serverRunTimingOf,
+} from '../runProgress';
 import { CalcExecutionStrategy, RefetchConfig } from '../strategies/types';
+
+/** How often a society-wide run that is still computing is polled. */
+export const SOCIETY_WIDE_POLL_INTERVAL_MS = 1000;
 
 /** How a caller wants the run's duration estimated. */
 export interface DurationEstimateOptions {
@@ -79,10 +90,13 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
       );
 
       // Transform to unified status with provided metadata
-      return this.transformResponseWithMetadata(response, metadata, params.countryId, {
-        estimateByRegion: params.estimateByRegion,
-        region: apiRegion,
-      });
+      return this.transformResponseWithMetadata(
+        response,
+        metadata,
+        params.countryId,
+        { estimateByRegion: params.estimateByRegion, region: apiRegion },
+        previous
+      );
     } catch (error) {
       const failedPolls = (previous?.failedPolls ?? 0) + 1;
       if (
@@ -122,7 +136,7 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
         const data = query.state.data as CalcStatus | undefined;
 
         // Continue polling only if status is computing
-        return data?.status === 'pending' ? 1000 : false;
+        return data?.status === 'pending' ? SOCIETY_WIDE_POLL_INTERVAL_MS : false;
       },
       staleTime: Infinity, // Results don't go stale
     };
@@ -130,26 +144,62 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
 
   /**
    * Transform society-wide API response with provided metadata
+   *
+   * A computing run's progress is the highest value its bar has reached by
+   * this poll (highestProgressAtPoll): its stage's progress over the
+   * stage's typical length when the server measured it, else the clock
+   * since the run started, held inside the stage the API reports; never
+   * below the value `previous` kept for the same run. With
+   * estimateByRegion (app v3), it is 0 until the server's time arrives.
+   *
    * @param estimate - Opt-in (v3): with estimateByRegion, progress follows the
    *   region estimate and pending statuses carry estimatedDurationMs. Without
    *   it, the country estimate applies and no estimatedDurationMs is set.
+   * @param previous - The run's status from its last poll, as the query
+   *   cache holds it; none for a run's first request.
    */
   transformResponseWithMetadata(
     apiResponse: unknown,
     metadata: CalcMetadata,
     countryId?: string,
-    estimate: DurationEstimateOptions = {}
+    estimate: DurationEstimateOptions = {},
+    previous?: CalcStatus
   ): CalcStatus {
     const response = apiResponse as SocietyWideCalculationResponse;
 
     // Map computing status from API to pending status in CalcStatus
     if (response.status === 'computing') {
-      // Calculate synthetic progress based on elapsed time (mimicking household calculations)
-      const elapsed = Date.now() - metadata.startedAt;
+      const receivedAt = Date.now();
       const estimatedDuration = this.getEstimatedDuration(countryId, estimate);
-      const progress = Math.min((elapsed / estimatedDuration) * 100, 95); // Cap at 95%
-
-      const runStage = estimate.estimateByRegion ? this.getRunStage(response) : undefined;
+      const previousRun = runProgressStateOf(previous);
+      // The stage this poll reports, completed from the same run's last poll.
+      const runStage = estimate.estimateByRegion
+        ? runStageAtPoll(
+            this.getRunStage(response, receivedAt),
+            previousRun?.startedAt === metadata.startedAt ? previousRun.runStage : undefined
+          )
+        : undefined;
+      // App v3's bars (v3 is estimateByRegion's caller) wait for the server's
+      // time. Before it, nothing counts from the browser's clock, whose start,
+      // such as a report's saved request time, can be stale: the progress is
+      // 0. The last poll counts toward the highest value only for the same
+      // job: not one from before the server's time, nor an earlier job the
+      // server replaced (isLaterJob).
+      const waitsForServerTime = estimate.estimateByRegion === true;
+      const previousOfThisJob =
+        (waitsForServerTime && !hasServerTime(previousRun?.runStage)) ||
+        isLaterJob(runStage?.submittedAt, previousRun?.runStage?.submittedAt)
+          ? undefined
+          : previousRun;
+      const progress =
+        waitsForServerTime && !hasServerTime(runStage)
+          ? 0
+          : highestProgressAtPoll(
+              { startedAt: metadata.startedAt, runStage },
+              previousOfThisJob,
+              receivedAt,
+              { expectedMs: estimatedDuration }
+            );
 
       return {
         status: 'pending',
@@ -197,10 +247,14 @@ export class SocietyWideCalcStrategy implements CalcExecutionStrategy {
   }
 
   /**
-   * The API's stage fields, when it reports any
+   * The API's stage fields and the server's measured times, when it reports
+   * any, for an answer that arrived at `receivedAt`
    */
-  private getRunStage(response: SocietyWideCalculationResponse): RunStage | undefined {
-    const runStage: RunStage = {};
+  private getRunStage(
+    response: SocietyWideCalculationResponse,
+    receivedAt: number
+  ): RunStage | undefined {
+    const runStage: RunStage = serverRunTimingOf(response, receivedAt);
     if (typeof response.stage === 'string') {
       runStage.stage = response.stage;
     }

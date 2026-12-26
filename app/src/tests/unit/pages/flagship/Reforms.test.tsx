@@ -3,11 +3,15 @@ import { render, renderWithCountry, screen, userEvent, waitFor, within } from '@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CURRENT_YEAR } from '@/constants';
 import { clearDraftReform, draftYear, getDraftReform } from '@/libs/draftReform';
-import { saveReportMeta } from '@/libs/flagship/runReport';
+import { REPORT_META_KEY, saveReportMeta } from '@/libs/flagship/runReport';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import {
+  seedDeductionMetadata,
+  seedModelYears,
+  US_REGIONS,
+} from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataStatusMocks';
 import {
   FEDERAL_ENACTED,
@@ -26,9 +30,15 @@ import {
   KEPT_PARAMETER_CHANGE,
   REFORM_WITH_ONLY_REMOVED_PARAMETERS,
   REFORM_WITH_REMOVED_PARAMETER,
-  REMOVED_PROVISION,
 } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
+import { CPI_U_GROWTH } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import type { Reform } from '@/types/ingredients/Reform';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockFindMine = vi.fn();
 const mockDelete = vi.fn();
@@ -47,6 +57,9 @@ vi.mock('@/api/reformStore', async (importOriginal) => {
     }),
   };
 });
+
+/** The saved reform page's run, in its box: "Run 2026 report", or "Run 2026–2028 report" with a window. */
+const RUN_REPORT_BUTTON = /^Run \d{4}(–\d{4})? report$/;
 
 const mockRun = vi.fn();
 
@@ -85,13 +98,14 @@ vi.mock('@/api/policy', async (importOriginal) => ({
   fetchPolicyById: (...args: unknown[]) => mockFetchPolicyById(...args),
 }));
 
-// Every report's baseline simulation: Maryland, run against policy 88.
+// Every report's simulations, in Maryland: its baseline (9) runs policy 88,
+// and its reform (10) runs policy 89, whose changes are the report's.
 vi.mock('@/api/simulation', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/simulation')>()),
-  fetchSimulationById: async () => ({
+  fetchSimulationById: async (_countryId: string, simulationId: string) => ({
     population_type: 'geography',
     population_id: 'state/md',
-    policy_id: '88',
+    policy_id: simulationId === '10' ? '89' : '88',
   }),
 }));
 
@@ -314,6 +328,61 @@ describe('ReformsPage', () => {
     expect(screen.queryByRole('button', { name: /open as draft reform/i })).not.toBeInTheDocument();
   });
 
+  test("given the bill feed then its menus take the last card's column wherever two cards fit, and the search the one before it, or both where three fit (audit 32; second audit, card 27)", async () => {
+    // Given
+    const user = userEvent.setup();
+    const searchBox = () => screen.getByRole('textbox', { name: 'Search reforms' }).parentElement!;
+
+    // When
+    renderReforms();
+    await screen.findByText(/HB 106/);
+
+    // Then
+    const level = screen.getByRole('combobox', { name: 'Level' });
+    const menusCell = level.parentElement!.parentElement!;
+    expect(menusCell).toHaveClass('tw:col-span-full', 'tw:@min-[612px]:col-[-2/-1]');
+    expect(menusCell.className).not.toContain('col-[3/-1]');
+    expect(searchBox()).toHaveClass('tw:@min-[924px]:col-span-2');
+    expect(searchBox()).not.toHaveClass('tw:@min-[612px]:col-span-2');
+
+    // When: a list with no menus
+    await user.click(screen.getByRole('button', { name: 'Your library' }));
+
+    // Then: the search keeps two cards' width
+    expect(screen.queryByRole('combobox', { name: 'Level' })).not.toBeInTheDocument();
+    expect(searchBox()).toHaveClass('tw:@min-[612px]:col-span-2');
+  });
+
+  test('given the bill feed then its search, menus and state picker leave their border colour to classes, so their hover borders show (review round 10)', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFetchTrackerBills.mockResolvedValue(FILTER_BILLS);
+    renderReforms();
+    await screen.findByText(UTAH_ENACTED.title);
+
+    // Then: an inline border colour would override the hover class
+    const search = screen.getByRole('textbox', { name: 'Search reforms' }).parentElement!;
+    expect(search).toHaveClass('tw:border-border-light');
+    expect(search.style.borderColor).toBe('');
+    // The border itself stays: 1px and solid.
+    expect(search).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
+    for (const menu of ['Level', 'Stage']) {
+      const trigger = screen.getByRole('combobox', { name: menu });
+      expect(trigger).toHaveClass('tw:border-input', 'tw:hover:border-primary-500');
+      expect(trigger.style.borderColor).toBe('');
+      expect(trigger).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
+    }
+
+    // When
+    await chooseFilter(user, 'Level', 'State');
+
+    // Then
+    const statePicker = screen.getByRole('button', { name: 'State: All states' });
+    expect(statePicker).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
+    expect(statePicker.style.borderColor).toBe('');
+    expect(statePicker).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
+  });
+
   test('given US reforms then the header links to the bill tracker home', async () => {
     renderReforms();
 
@@ -410,7 +479,7 @@ describe('ReformsPage', () => {
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
     // Then
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeEnabled();
     expect(screen.queryByText('Could not load the parameters')).not.toBeInTheDocument();
   });
 
@@ -713,16 +782,16 @@ describe('ReformsPage', () => {
     for (const name of [/save changes/i, /duplicate/i, /add parameters in build/i]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeInTheDocument();
     expect(screen.queryByText('From a question')).not.toBeInTheDocument();
   });
-  test('given view full impact report in the reform detail then the run links the saved reform', async () => {
+  test('given the run in the reform detail then it links the saved reform', async () => {
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
-    await user.click(screen.getByRole('button', { name: /view full impact report/i }));
+    await user.click(screen.getByRole('button', { name: RUN_REPORT_BUTTON }));
 
     expect(mockRun).toHaveBeenCalledTimes(1);
     const [runTitle, , , reformId] = mockRun.mock.calls[0];
@@ -737,9 +806,9 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
-    const table = screen.getByRole('table', { name: 'Parameters' });
-    expect(within(table).getByRole('status', { name: 'Loading parameters' })).toBeInTheDocument();
-    expect(table).not.toHaveTextContent('3600');
+    expect(screen.getByRole('status', { name: 'Loading parameter names' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Parameters' })).not.toBeInTheDocument();
+    expect(screen.queryByText('3600')).not.toBeInTheDocument();
   });
 
   test('given a value that starts later then the detail says when', async () => {
@@ -749,7 +818,14 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
-    expect(screen.getByText('from 2028')).toBeInTheDocument();
+    const [row] = within(screen.getByRole('table', { name: 'Parameters' }))
+      .getAllByRole('row')
+      .slice(1);
+    expect(
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+    ).toEqual(['—', '1000', 'Jan 1, 2028', 'No end date']);
   });
   test('given a value that starts later then its report runs in that year, from that date', async () => {
     mockFindMine.mockResolvedValue([LATER_REFORM]);
@@ -757,7 +833,7 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
-    await user.click(screen.getByRole('button', { name: /view full impact report/i }));
+    await user.click(screen.getByRole('button', { name: RUN_REPORT_BUTTON }));
 
     expect(mockRun).toHaveBeenCalledTimes(1);
     const [, , provisions, reformId, year] = mockRun.mock.calls[0];
@@ -776,14 +852,21 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC indexed'));
 
-    // Each period on its own line, read across: the reform's value, then its dates.
-    const [row] = within(screen.getByRole('table', { name: 'Parameters' }))
+    // Each period is a row, read across: current law, the reform's value, then its dates.
+    const rows = within(screen.getByRole('table', { name: 'Parameters' }))
       .getAllByRole('row')
       .slice(1);
-    const [, , reform, when] = within(row).getAllByRole('cell');
-    const lines = (cell: HTMLElement) => [...cell.children].map((line) => line.textContent);
-    expect(lines(reform)).toEqual(['2500', '2550', '2600']);
-    expect(lines(when)).toEqual(['2026 only', '2027 only', 'from 2028']);
+    expect(
+      rows.map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent)
+      )
+    ).toEqual([
+      ['—', '2500', 'Jan 1, 2026', 'Dec 31, 2026'],
+      ['—', '2550', 'Jan 1, 2027', 'Dec 31, 2027'],
+      ['—', '2600', 'Jan 1, 2028', 'No end date'],
+    ]);
   });
   test('given reports run from a reform then its card shows the last run and its status, and its detail lists them', async () => {
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
@@ -830,7 +913,7 @@ describe('ReformsPage', () => {
     expect(await screen.findByText('In progress')).toBeInTheDocument();
     await user.click(screen.getByText('CTC to $3,600 for children under 6'));
 
-    const list = screen.getByRole('region', { name: 'Reports' });
+    const list = screen.getByRole('region', { name: 'Reports that include this reform' });
     // Newest first; the finished one says so.
     const rows = within(list)
       .getAllByText(/^\d{4} report$/)
@@ -863,7 +946,7 @@ describe('ReformsPage', () => {
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
     // Then
-    const list = screen.getByRole('region', { name: 'Reports' });
+    const list = screen.getByRole('region', { name: 'Reports that include this reform' });
     expect(await within(list).findByText('2028 report')).toBeInTheDocument();
   });
 
@@ -875,8 +958,83 @@ describe('ReformsPage', () => {
     expect(await screen.findByText('No reports yet')).toBeInTheDocument();
     await user.click(screen.getByText('CTC to $3,600 for children under 6'));
     expect(
-      within(screen.getByRole('region', { name: 'Reports' })).getByText(/No reports yet\. Run one/)
+      within(screen.getByRole('region', { name: 'Reports that include this reform' })).getByText(
+        'No reports yet.'
+      )
     ).toBeInTheDocument();
+  });
+
+  describe("the saved reform's run box and Delete (audit 43)", () => {
+    test("given a reform with no reports then a box offers its run in the reform's year, nationwide", async () => {
+      // Given
+      mockFindMine.mockResolvedValue([LATER_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText('CTC to $1,000 from 2028'));
+
+      // Then
+      const box = screen.getByRole('region', { name: 'Run a report for this reform' });
+      expect(
+        within(box).getByText('Choose the years and the population to simulate.')
+      ).toBeInTheDocument();
+      expect(within(box).getByRole('button', { name: 'Year: 2028' })).toBeInTheDocument();
+      expect(
+        within(box).getByRole('button', { name: 'Population: Nationwide' })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /view full impact report/i })
+      ).not.toBeInTheDocument();
+
+      // When
+      await user.click(within(box).getByRole('button', { name: 'Run 2028 report' }));
+
+      // Then: one year, the whole country
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      const [, , , reformId, year, settings] = mockRun.mock.calls[0];
+      expect({ reformId, year }).toEqual({ reformId: 'rf-2', year: 2028 });
+      expect(settings).toEqual({});
+    });
+
+    test('given a state and three years chosen in the box then the run takes both', async () => {
+      // Given: a model that covers 2025 to 2035, with states
+      Element.prototype.scrollIntoView ??= vi.fn();
+      seedModelYears({ countryId: 'us', firstYear: 2025, lastYear: 2035, regions: US_REGIONS });
+      mockFindMine.mockResolvedValue([LATER_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText('CTC to $1,000 from 2028'));
+      const box = screen.getByRole('region', { name: 'Run a report for this reform' });
+
+      // When
+      await user.click(within(box).getByRole('button', { name: 'Year: 2028' }));
+      await user.click(await screen.findByRole('tab', { name: '3 years' }));
+      await user.keyboard('{Escape}');
+      await user.click(within(box).getByRole('button', { name: 'Population: Nationwide' }));
+      await user.click(await screen.findByRole('option', { name: /California/ }));
+      await user.click(within(box).getByRole('button', { name: 'Run 2028–2030 report' }));
+
+      // Then
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      const [, , , , year, settings] = mockRun.mock.calls[0];
+      expect(year).toBe(2028);
+      expect(settings).toEqual({ region: 'state/ca', windowYears: 3 });
+    });
+
+    test('given a reform\'s page then "Delete this reform" comes last, under the reports, at the left', async () => {
+      // Given
+      mockFindMine.mockResolvedValue([CHAT_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+
+      // Then
+      const remove = screen.getByRole('button', { name: 'Delete this reform' });
+      const reports = screen.getByRole('region', { name: 'Reports that include this reform' });
+      expect(
+        reports.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(remove.parentElement).toHaveStyle({ justifyContent: 'flex-start' });
+    });
   });
 
   test('given delete in the reform detail then it asks first and deletes nothing yet', async () => {
@@ -1064,7 +1222,7 @@ describe('ReformsPage', () => {
     await user.click(screen.getByText('Unloadable reform'));
 
     expect(screen.getByRole('alert')).toHaveTextContent(/changes could not be loaded/i);
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
     expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
   });
 
@@ -1095,7 +1253,7 @@ describe('ReformsPage', () => {
     const notice = screen.getByRole('alert');
     expect(notice).toHaveTextContent(/cannot be run/i);
     expect(within(notice).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
     expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
   });
 
@@ -1200,7 +1358,7 @@ describe('ReformsPage', () => {
       // Then
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(within(screen.getByRole('alert')).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
       expect(mockUpdate).not.toHaveBeenCalled();
     });
 
@@ -1240,7 +1398,7 @@ describe('ReformsPage', () => {
       expect(screen.getByRole('table', { name: 'Parameters' })).toHaveTextContent('3600')
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeEnabled();
   });
 
   test('given a saved reform that changes nothing then its report cannot run, and it says why', async () => {
@@ -1265,7 +1423,7 @@ describe('ReformsPage', () => {
       await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
       // Then
-      expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
       expect(
         screen.getByText(/nothing in this reform differs from current law/i)
       ).toBeInTheDocument();
@@ -1289,6 +1447,9 @@ describe('ReformsPage', () => {
       policyId: '87',
     };
 
+    /** The reform policy every report ran (its reform simulation's, 89). */
+    const RUN_POLICY_ID = '89';
+
     /** CHAT_REFORM's provision, as its report ran it. */
     const RUN_PROVISION = {
       path: 'gov.irs.credits.ctc.amount.base[0].amount',
@@ -1309,12 +1470,31 @@ describe('ReformsPage', () => {
       apiReportId: '904',
       title: 'CTC',
       sourceNote: 'Hand-built',
-      provisions: [RUN_PROVISION],
       createdAt: '2026-10-14T09:00:00Z',
       reformId: 'rf-1',
       budgetWindowYears: 10,
       baselineReformId: 'rf-plan-b',
     };
+
+    /** CHAT_REFORM's change as the report's reform policy (89) sets it, with what else it sets. */
+    const runPolicy = (otherChanges: Record<string, Record<string, number>> = {}) =>
+      v1PolicyContent(
+        { [RUN_PROVISION.path]: { '2026-01-01.2100-12-31': 3600 }, ...otherChanges },
+        Object.keys(otherChanges).filter((path) => path === REMOVED_US_PARAMETER)
+      );
+
+    /** The run's provision as the re-run builds it from the reform policy, in the report's year. */
+    const RUN_FROM_POLICY = expect.objectContaining({
+      path: RUN_PROVISION.path,
+      value: 3600,
+      intervals: RUN_PROVISION.intervals,
+    });
+
+    /** Policies by ID: the reform policy (89) and the comparison (88). */
+    const policiesById =
+      (reformPolicy: unknown, comparisonPolicy: unknown) =>
+      async (_countryId: string, policyId: string) =>
+        policyId === RUN_POLICY_ID ? reformPolicy : comparisonPolicy;
 
     /** A report kept in this browser: its link is the v1 report's number. */
     const BROWSER_REPORT = {
@@ -1323,14 +1503,13 @@ describe('ReformsPage', () => {
       apiReportId: '902',
       title: 'CTC',
       sourceNote: 'Hand-built',
-      provisions: [RUN_PROVISION],
       year: '2026',
       createdAt: '2026-10-14T09:00:00Z',
       reformId: 'rf-1',
     };
 
     beforeEach(() => {
-      mockFetchPolicyById.mockResolvedValue(v1PolicyContent({}, []));
+      mockFetchPolicyById.mockImplementation(policiesById(runPolicy(), v1PolicyContent({}, [])));
       mockFetchReportByIdOverride.current = null;
     });
 
@@ -1362,7 +1541,7 @@ describe('ReformsPage', () => {
       const user = userEvent.setup();
       renderReforms('/us/reforms?filter=yours');
       await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-      const list = screen.getByRole('region', { name: 'Reports' });
+      const list = screen.getByRole('region', { name: 'Reports that include this reform' });
       expect(within(list).getByText('Compared with Plan B')).toBeInTheDocument();
 
       // When
@@ -1374,153 +1553,54 @@ describe('ReformsPage', () => {
       expect(mockRun).not.toHaveBeenCalled();
     });
 
-    test('given the report cannot be read and its saved comparison sets removed parameters then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the report is unreadable, so a re-run would compare with Plan B's policy
-      mockFindMine.mockResolvedValue([
-        CHAT_REFORM,
-        {
-          ...PLAN_B_REFORM,
-          parameters: [...CHAT_REFORM.parameters, REMOVED_PARAMETER_CHANGE],
-          missingParameters: [REMOVED_US_PARAMETER],
-        },
-      ]);
-      mockFindReports.mockResolvedValue([ACCOUNT_REPORT]);
+    test('given the report cannot be read then Re-run says so and runs nothing, as what it ran is unknown', async () => {
+      // Given
       mockFetchReportByIdOverride.current = () => Promise.reject(new Error('Not found'));
-      const user = userEvent.setup();
-      renderReforms('/us/reforms?filter=yours');
-      await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+      const user = await openReform([ACCOUNT_REPORT]);
 
       // When
       await user.click(screen.getByRole('button', { name: /re-run/i }));
 
       // Then
-      const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-      expect(within(dialog).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      expect(mockRun).not.toHaveBeenCalled();
-    });
-
-    /**
-     * Opens rf-1, whose saved reform sets the removed parameter, past its
-     * own transfer dialog, with its report unreadable and no metadata loaded.
-     */
-    async function openUnreadableReportOfAffectedReform(report: object) {
-      mockFindMine.mockResolvedValue([
-        { ...CHAT_REFORM, missingParameters: [REMOVED_US_PARAMETER] },
-        PLAN_B_REFORM,
-      ]);
-      mockFindReports.mockResolvedValue([report]);
-      mockFetchReportByIdOverride.current = () => Promise.reject(new Error('Not found'));
-      const user = userEvent.setup();
-      renderReforms('/us/reforms?filter=yours');
-      await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-      const reformDialog = await screen.findByRole('dialog', { name: REFORM_DIALOG_NAME });
-      await user.click(within(reformDialog).getByRole('button', { name: 'Not now' }));
-      return user;
-    }
-
-    test('given the report cannot be read and its own saved reform sets removed parameters it changes then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the report changes the removed parameter that rf-1 still sets
-      const user = await openUnreadableReportOfAffectedReform({
-        ...BROWSER_REPORT,
-        provisions: [RUN_PROVISION, REMOVED_PROVISION],
-      });
-
-      // When
-      await user.click(screen.getByRole('button', { name: /re-run/i }));
-
-      // Then
-      const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-      expect(within(dialog).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      expect(mockRun).not.toHaveBeenCalled();
-    });
-
-    test('given the report cannot be read and its own saved reform sets a removed parameter the report does not change then Re-run runs', async () => {
-      // Given: rf-1 was edited after the report ran, so the report never set it
-      const user = await openUnreadableReportOfAffectedReform(BROWSER_REPORT);
-
-      // When
-      await user.click(screen.getByRole('button', { name: /re-run/i }));
-
-      // Then
-      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(
+        await screen.findByText('Could not re-run the report. Try again.')
+      ).toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: REPORT_DIALOG_NAME })).not.toBeInTheDocument();
+      expect(mockRun).not.toHaveBeenCalled();
     });
 
-    test('given the report cannot be read and a change it ran is to a parameter the model no longer lists then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the saved reforms are fine, but the report's own changes include a removed parameter
-      seedDeductionMetadata();
-      try {
-        mockFetchReportByIdOverride.current = () => Promise.reject(new Error('Not found'));
-        const user = await openReform([
-          {
-            ...BROWSER_REPORT,
-            provisions: [
-              { ...RUN_PROVISION, path: 'gov.irs.credits.ctc.amount.base' },
-              REMOVED_PROVISION,
-            ],
-          },
-        ]);
+    test('given the reform policy the report ran cannot be read then Re-run says so and runs nothing', async () => {
+      // Given
+      mockFetchPolicyById.mockRejectedValue(new Error('Failed to fetch policy 89'));
+      const user = await openReform([BROWSER_REPORT]);
 
-        // When
-        await user.click(screen.getByRole('button', { name: /re-run/i }));
+      // When
+      await user.click(screen.getByRole('button', { name: /re-run/i }));
 
-        // Then: only the parameter the model no longer lists is named
-        const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-        expect(
-          within(dialog)
-            .getAllByRole('listitem')
-            .map((item) => item.textContent)
-        ).toEqual([REMOVED_US_PARAMETER]);
-        expect(mockRun).not.toHaveBeenCalled();
-      } finally {
-        store.dispatch(clearMetadata());
-      }
-    });
-
-    test("given the report's policies cannot be read and a change it ran is to a parameter the model no longer lists then Re-run opens its transfer dialog and runs nothing", async () => {
-      // Given: the report reads, but none of its policies does, so the API says nothing
-      seedDeductionMetadata();
-      try {
-        mockFetchPolicyById.mockRejectedValue(new Error('Failed to fetch policy 88'));
-        const user = await openReform([
-          {
-            ...BROWSER_REPORT,
-            provisions: [
-              { ...RUN_PROVISION, path: 'gov.irs.credits.ctc.amount.base' },
-              REMOVED_PROVISION,
-            ],
-          },
-        ]);
-
-        // When
-        await user.click(screen.getByRole('button', { name: /re-run/i }));
-
-        // Then
-        const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-        expect(
-          within(dialog)
-            .getAllByRole('listitem')
-            .map((item) => item.textContent)
-        ).toEqual([REMOVED_US_PARAMETER]);
-        expect(mockRun).not.toHaveBeenCalled();
-      } finally {
-        store.dispatch(clearMetadata());
-      }
+      // Then
+      expect(
+        await screen.findByText('Could not re-run the report. Try again.')
+      ).toBeInTheDocument();
+      expect(mockRun).not.toHaveBeenCalled();
     });
 
     test('given the report and its policies read with nothing missing but a change it ran is to a parameter the model no longer lists then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the API finds nothing in the policies it read, which do not hold the change
+      // Given: the API lists nothing missing in the reform policy, which changes a removed parameter
       seedDeductionMetadata();
       try {
-        const user = await openReform([
-          {
-            ...BROWSER_REPORT,
-            provisions: [
-              { ...RUN_PROVISION, path: 'gov.irs.credits.ctc.amount.base' },
-              REMOVED_PROVISION,
-            ],
-          },
-        ]);
+        mockFetchPolicyById.mockImplementation(
+          policiesById(
+            v1PolicyContent(
+              {
+                'gov.irs.credits.ctc.amount.base': { '2026-01-01.2100-12-31': 3600 },
+                [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 },
+              },
+              []
+            ),
+            v1PolicyContent({}, [])
+          )
+        );
+        const user = await openReform([BROWSER_REPORT]);
 
         // When
         await user.click(screen.getByRole('button', { name: /re-run/i }));
@@ -1538,9 +1618,14 @@ describe('ReformsPage', () => {
       }
     });
 
-    test("given the report's policies cannot be checked then Re-run runs as before", async () => {
-      // Given
-      mockFetchPolicyById.mockRejectedValue(new Error('Failed to fetch policy 88'));
+    test('given the comparison policy cannot be checked then Re-run runs as before', async () => {
+      // Given: the reform policy reads; the comparison (88) does not
+      mockFetchPolicyById.mockImplementation(async (_countryId: string, policyId: string) => {
+        if (policyId === RUN_POLICY_ID) {
+          return runPolicy();
+        }
+        throw new Error('Failed to fetch policy 88');
+      });
       const user = await openReform([BROWSER_REPORT]);
 
       // When
@@ -1564,11 +1649,12 @@ describe('ReformsPage', () => {
     });
 
     test('given a report whose own policies set parameters the model no longer has then Re-run opens its transfer dialog and runs nothing', async () => {
-      // Given: the saved reforms are fine, but the report ran a policy (88) with a removed parameter
-      mockFetchPolicyById.mockResolvedValue(
-        v1PolicyContent({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }, [
-          REMOVED_US_PARAMETER,
-        ])
+      // Given: the saved reforms are fine, but the report's reform policy (89) sets a removed parameter
+      mockFetchPolicyById.mockImplementation(
+        policiesById(
+          runPolicy({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }),
+          v1PolicyContent({}, [])
+        )
       );
       const user = await openReform([BROWSER_REPORT]);
 
@@ -1585,7 +1671,7 @@ describe('ReformsPage', () => {
     test('given an account report then Re-run keeps its year, window and comparison, linked to the same reform', async () => {
       // Given: no run details in this page session, only the row
       const user = await openReform([ACCOUNT_REPORT]);
-      const list = screen.getByRole('region', { name: 'Reports' });
+      const list = screen.getByRole('region', { name: 'Reports that include this reform' });
       expect(within(list).getByText('Compared with Plan B')).toBeInTheDocument();
 
       // When
@@ -1597,7 +1683,8 @@ describe('ReformsPage', () => {
       expect({ title, sourceNote, provisions, reformId, year }).toEqual({
         title: 'CTC',
         sourceNote: 'Hand-built',
-        provisions: [RUN_PROVISION],
+        // The changes the report ran: its reform policy's, read from the API.
+        provisions: [RUN_FROM_POLICY],
         reformId: 'rf-1',
         year: 2028,
       });
@@ -1608,12 +1695,28 @@ describe('ReformsPage', () => {
       });
     });
 
+    test("given an account report that keeps its indexed change's growth settings then Re-run runs the change indexed as it was", async () => {
+      // Given: the row keeps how Build indexed the Child Tax Credit's amount
+      const user = await openReform([
+        { ...ACCOUNT_REPORT, growthSettings: { [RUN_PROVISION.path]: CPI_U_GROWTH } },
+      ]);
+      const list = screen.getByRole('region', { name: 'Reports that include this reform' });
+
+      // When
+      await user.click(within(list).getByRole('button', { name: /re-run/i }));
+
+      // Then: the policy's yearly values, with the settings that worked them out
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][2]).toEqual([
+        expect.objectContaining({ path: RUN_PROVISION.path, value: 3600, ...CPI_U_GROWTH }),
+      ]);
+    });
+
     test('given a report kept in this browser then Re-run keeps the details stored under its v1 report', async () => {
       // Given
       saveReportMeta('902', {
         title: 'CTC',
         sourceNote: 'Hand-built',
-        provisions: [RUN_PROVISION],
         createdAt: '2026-10-14T09:00:00Z',
         budgetWindow: { startYear: 2026, windowSize: 3 },
         baseline: { reformId: 'rf-plan-b', policyId: '88', label: 'Plan B' },
@@ -1634,15 +1737,39 @@ describe('ReformsPage', () => {
       });
     });
 
+    test('given a report kept in this browser without growth settings whose details kept a copy of the changes then Re-run runs the change indexed as it was', async () => {
+      // Given: a build that kept no settings rewrote the record without its
+      // copy; the details under its link (its v1 report, 902) still hold it.
+      localStorage.setItem(
+        REPORT_META_KEY,
+        JSON.stringify({
+          '902': {
+            schemaVersion: 2,
+            title: 'CTC',
+            sourceNote: 'Hand-built',
+            createdAt: '2026-10-14T09:00:00Z',
+            provisions: [{ ...RUN_PROVISION, ...CPI_U_GROWTH }],
+          },
+        })
+      );
+      const user = await openReform([BROWSER_REPORT]);
+
+      // When
+      await user.click(screen.getByRole('button', { name: /re-run/i }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][2]).toEqual([
+        expect.objectContaining({ path: RUN_PROVISION.path, value: 3600, ...CPI_U_GROWTH }),
+      ]);
+    });
+
     describe('given Re-run finds parameters the model no longer has', () => {
-      /** The account report, with a provision for the removed parameter too. */
-      const REPORT_WITH_REMOVED_PARAMETER = {
-        ...ACCOUNT_REPORT,
-        provisions: [RUN_PROVISION, REMOVED_PROVISION],
-      };
+      /** The account report: its reform policy changes the removed parameter too. */
+      const REPORT_WITH_REMOVED_PARAMETER = ACCOUNT_REPORT;
 
       beforeEach(() => {
-        // Every policy the report ran (88) sets the kept and the removed parameter.
+        // Every policy the report ran (88 and 89) sets the kept and the removed parameter.
         mockFetchPolicyById.mockResolvedValue(
           v1PolicyContent(
             {
@@ -1675,7 +1802,7 @@ describe('ReformsPage', () => {
         expect({ title, sourceNote, provisions, reformId, year }).toEqual({
           title: 'CTC',
           sourceNote: 'Hand-built',
-          provisions: [RUN_PROVISION],
+          provisions: [RUN_FROM_POLICY],
           reformId: 'rf-1',
           year: 2028,
         });
@@ -1734,11 +1861,18 @@ describe('ReformsPage', () => {
       });
 
       test('then with nothing left to run, Transfer and run again is off and says why', async () => {
+        // Given: the reform policy (89) changes the removed parameter alone
+        mockFetchPolicyById.mockImplementation(
+          policiesById(
+            v1PolicyContent({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }, [
+              REMOVED_US_PARAMETER,
+            ]),
+            runPolicy({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } })
+          )
+        );
+
         // When
-        const { dialog } = await openTransferDialog({
-          ...ACCOUNT_REPORT,
-          provisions: [REMOVED_PROVISION],
-        });
+        const { dialog } = await openTransferDialog(ACCOUNT_REPORT);
 
         // Then
         expect(
@@ -1749,40 +1883,15 @@ describe('ReformsPage', () => {
         );
       });
 
-      test('then a report that cannot be read is not transferred, and the dialog says so', async () => {
-        // Given: Re-run falls back to Plan B's parameters, but nothing says what year or population ran
-        mockFindMine.mockResolvedValue([
-          CHAT_REFORM,
-          {
-            ...PLAN_B_REFORM,
-            parameters: [...CHAT_REFORM.parameters, REMOVED_PARAMETER_CHANGE],
-            missingParameters: [REMOVED_US_PARAMETER],
-          },
-        ]);
-        mockFindReports.mockResolvedValue([REPORT_WITH_REMOVED_PARAMETER]);
-        mockFetchReportByIdOverride.current = () => Promise.reject(new Error('Not found'));
-        const user = userEvent.setup();
-        renderReforms('/us/reforms?filter=yours');
-        await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-        await user.click(screen.getByRole('button', { name: /re-run/i }));
-        const dialog = await screen.findByRole('dialog', { name: REPORT_DIALOG_NAME });
-
-        // When
-        await user.click(within(dialog).getByRole('button', { name: 'Transfer and run again' }));
-
-        // Then: the saved report keeps its run rather than take one in another year or place
-        expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-          'Could not transfer the report. Try again.'
-        );
-        expect(mockRun).not.toHaveBeenCalled();
-      });
-
       test('then a comparison left with no changes is not transferred, and the dialog says why', async () => {
         // Given: the comparison policy (88) sets only the removed parameter
-        mockFetchPolicyById.mockResolvedValue(
-          v1PolicyContent({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }, [
-            REMOVED_US_PARAMETER,
-          ])
+        mockFetchPolicyById.mockImplementation(
+          policiesById(
+            runPolicy({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }),
+            v1PolicyContent({ [REMOVED_US_PARAMETER]: { '2026-01-01.2100-12-31': 0 } }, [
+              REMOVED_US_PARAMETER,
+            ])
+          )
         );
         const { user, dialog } = await openTransferDialog(REPORT_WITH_REMOVED_PARAMETER);
 
@@ -1823,20 +1932,21 @@ describe('ReformsPage', () => {
       expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${ACCOUNT_REPORT_ROW_ID}`);
     });
 
-    test('given an account report of the same values then View full impact report opens its link', async () => {
-      // Given: against current law, in the reform's year (its v1 report's: 2026)
-      const user = await openReform([
+    test('given the reform has a report then neither the run box nor its run button is drawn', async () => {
+      // When: against current law, in the reform's year (its v1 report's: 2026)
+      await openReform([
         { ...ACCOUNT_REPORT, apiReportId: '905', budgetWindowYears: null, baselineReformId: null },
       ]);
 
-      // When
-      await user.click(screen.getByRole('button', { name: /view full impact report/i }));
-
-      // Then
-      await waitFor(() =>
-        expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${ACCOUNT_REPORT_ROW_ID}`)
-      );
-      expect(mockRun).not.toHaveBeenCalled();
+      // Then: once its reports are in, the list holds one
+      const reports = await screen.findByRole('region', {
+        name: 'Reports that include this reform',
+      });
+      await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
+      expect(screen.queryByRole('button', { name: RUN_REPORT_BUTTON })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('region', { name: 'Run a report for this reform' })
+      ).not.toBeInTheDocument();
     });
   });
 });

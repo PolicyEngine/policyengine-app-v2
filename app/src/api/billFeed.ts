@@ -45,7 +45,7 @@ export interface BillChange {
   section?: string;
   /**
    * The model parameter the change sets, when the tracker named it; it
-   * can hold a placeholder ("main.{filing_status}.brackets[7].rate").
+   * can hold a placeholder ("main.{filing_status}[7].rate").
    */
   parameter?: string;
 }
@@ -98,6 +98,16 @@ export interface BillValidation {
   };
 }
 
+/** A bill sponsor as the tracker's OpenStates import stores it. */
+export interface BillSponsor {
+  name: string;
+  primary: boolean;
+  party?: string;
+  district?: string;
+  /** OpenStates' entity type: "organization" for a committee sponsor. */
+  entityType?: 'person' | 'organization';
+}
+
 export interface TrackedBill {
   id: string;
   countryId: CountryId;
@@ -123,6 +133,22 @@ export interface TrackedBill {
   trackerUrl?: string;
   /** Analysis date (ISO), for newest-first ordering. */
   date?: string;
+  /**
+   * Sponsors, primary first, from the tracker's OpenStates import (2027
+   * sessions on). Absent for older analyses: the tracker's author field is
+   * a post's author as often as a sponsor, so it is never read as one.
+   */
+  sponsors?: BillSponsor[];
+  /** The date the bill was introduced (ISO), when the import recorded it. */
+  introducedDate?: string;
+  /** The bill's legislative session, when the tracker recorded it. */
+  session?: { name?: string; year?: number };
+  /** A link to the bill's text from the import; preferred over sourceUrl. */
+  billTextUrl?: string;
+  /** The saved App v3 report the review approved, when there is one. */
+  appReportUrl?: string;
+  /** When the bill-review PR merged (ISO). */
+  approvedAt?: string;
   /** Model and data versions behind the stored analysis. */
   provenance?: {
     modelVersion?: string;
@@ -315,9 +341,6 @@ export function billRunYear(provisions: Array<Pick<TrackedBillProvision, 'interv
   return Math.max(Number(CURRENT_YEAR), starts.length > 0 ? Math.min(...starts) : 0);
 }
 
-/** A parameter path as the model's metadata and the API name it. */
-const modelPath = (path: string) => path.replace(/\.brackets\[/g, '[');
-
 /** A tracker params value ({"date.date": value} or a bare value) as dated values. */
 function datedValues(raw: unknown): ValueInterval[] | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -330,11 +353,11 @@ function datedValues(raw: unknown): ValueInterval[] | undefined {
 
 /**
  * Reform-params dict ({path: {"date.date": value}} or {path: value}) →
- * provisions, each with every dated value it sets. Keys starting with "_"
- * are the tracker's run settings ("_use_reform"), not parameters, and
- * scale paths lose the tracker's ".brackets" ("rates.brackets[0].rate"
- * is "rates[0].rate" in the model's metadata and the API). The baseline
- * params, in the same shape, are the law the tracker compared with.
+ * provisions, each with every dated value it sets. The tracker stores each
+ * parameter under the model's own name, so the names pass through as
+ * stored. Keys starting with "_" are the tracker's run settings
+ * ("_use_reform"), not parameters. The baseline params, in the same
+ * shape, are the law the tracker compared with.
  */
 export function provisionsFromReformParams(
   reformParams: unknown,
@@ -347,7 +370,7 @@ export function provisionsFromReformParams(
   const baselines = new Map(
     baselineParams && typeof baselineParams === 'object'
       ? Object.entries(baselineParams as Record<string, unknown>).map(([path, raw]) => [
-          modelPath(path),
+          path,
           datedValues(raw) ?? [
             { startDate: `${CURRENT_YEAR}-01-01`, endDate: FOREVER, value: raw as any },
           ],
@@ -358,31 +381,14 @@ export function provisionsFromReformParams(
     .filter(([path]) => !path.startsWith('_'))
     .map(([path, raw]) => {
       const intervals = datedValues(raw);
-      const baselineIntervals = baselines.get(modelPath(path));
+      const baselineIntervals = baselines.get(path);
       return {
-        path: modelPath(path),
+        path,
         value: intervals ? intervals[0]?.value : raw,
         ...(intervals ? { intervals } : {}),
         ...(baselineIntervals ? { baselineIntervals } : {}),
       };
     });
-  // The tracker can turn a bill's model change on by name ("_use_reform":
-  // "ut_hb210"); the API turns it on with its switch, so add the switch
-  // when the reform leaves it out.
-  const reformName = typeof params._use_reform === 'string' ? params._use_reform : '';
-  const [, state, bill] = reformName.match(/^([a-z]{2})_([a-z0-9_]+)$/) ?? [];
-  if (state && !parsed.some((provision) => provision.path.endsWith('.in_effect'))) {
-    const starts = parsed.flatMap((provision) => provision.intervals ?? []);
-    const startDate = starts.reduce(
-      (earliest, interval) => (interval.startDate < earliest ? interval.startDate : earliest),
-      `${CURRENT_YEAR}-01-01`
-    );
-    parsed.push({
-      path: `gov.contrib.states.${state}.${bill}.in_effect`,
-      value: true,
-      intervals: [{ startDate, endDate: FOREVER, value: true }],
-    });
-  }
   const runStart = `${billRunYear(parsed)}-01-01`;
   return parsed.map((provision) => {
     if (!provision.intervals) {
@@ -429,7 +435,7 @@ export function changesFromTrackerProvisions(raw: unknown): BillChange[] {
         after,
         ...(explanation ? { explanation } : {}),
         ...(section ? { section } : {}),
-        ...(parameter ? { parameter: modelPath(parameter) } : {}),
+        ...(parameter ? { parameter } : {}),
       },
     ];
   });
@@ -745,6 +751,7 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
         sourceUrl: record.url ?? undefined,
         trackerUrl: trackerBillUrl(record),
         date: record.date ?? undefined,
+        ...intakeFields(record),
         provenance: impact
           ? {
               modelVersion: impact.policyengine_us_version ?? undefined,
@@ -758,6 +765,60 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
         impactData: extractImpactData(impact),
       };
     });
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+/**
+ * The 2027 intake fields on a research row (the tracker's
+ * docs/APP_V3_BILL_CONTRACT.md). Each is left out when the row lacks it, so
+ * older analyses read exactly as before.
+ */
+export function intakeFields(
+  record: any
+): Pick<
+  TrackedBill,
+  'sponsors' | 'introducedDate' | 'session' | 'billTextUrl' | 'appReportUrl' | 'approvedAt'
+> {
+  const sponsors: BillSponsor[] = (Array.isArray(record?.sponsors) ? record.sponsors : [])
+    .filter((sponsor: any) => text(sponsor?.name))
+    .map((sponsor: any) => ({
+      name: text(sponsor.name)!,
+      primary: sponsor.primary === true,
+      ...(text(sponsor.party) ? { party: text(sponsor.party) } : {}),
+      ...(text(sponsor.district) ? { district: text(sponsor.district) } : {}),
+      ...(sponsor.entity_type === 'person' || sponsor.entity_type === 'organization'
+        ? { entityType: sponsor.entity_type }
+        : {}),
+    }))
+    .sort((a: BillSponsor, b: BillSponsor) => Number(b.primary) - Number(a.primary));
+  const sessionName = text(record?.session_name);
+  const sessionYear = Number.isInteger(record?.session_year) ? record.session_year : undefined;
+  const fields: ReturnType<typeof intakeFields> = {};
+  if (sponsors.length) {
+    fields.sponsors = sponsors;
+  }
+  if (text(record?.introduced_date)) {
+    fields.introducedDate = text(record.introduced_date);
+  }
+  if (sessionName || sessionYear) {
+    fields.session = {
+      ...(sessionName ? { name: sessionName } : {}),
+      ...(sessionYear ? { year: sessionYear } : {}),
+    };
+  }
+  if (text(record?.bill_text_url)) {
+    fields.billTextUrl = text(record.bill_text_url);
+  }
+  if (text(record?.app_report_url)) {
+    fields.appReportUrl = text(record.app_report_url);
+  }
+  if (text(record?.approved_at)) {
+    fields.approvedAt = text(record.approved_at);
+  }
+  return fields;
 }
 
 /**

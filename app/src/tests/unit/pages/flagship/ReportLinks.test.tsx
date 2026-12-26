@@ -18,8 +18,22 @@ import {
   EXISTING_REPORT,
   EXISTING_SIMULATIONS,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
-import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
+import {
+  AuthTestProvider,
+  makeAuthValue,
+  signedInAuthValue,
+} from '@/tests/fixtures/libs/auth/authMocks';
+import {
+  metaFromRunBridge,
+  REPORT_META_KEY,
+} from '@/tests/fixtures/libs/flagship/reportSchemaMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockUseFlagshipReport = vi.fn();
 const mockCalcStatus = vi.fn();
@@ -172,8 +186,53 @@ describe('FlagshipReportPage links', () => {
     renderPage(String(LEGACY_IDS.REPORT), makeAuthValue());
 
     // Then
+    expect(screen.getByText('Report not found.')).toBeInTheDocument();
     expect(screen.getByText(/old report link, which no longer opens/i)).toBeInTheDocument();
     expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(String(LEGACY_IDS.REPORT));
+  });
+
+  test('given an old v1 report link opened by a signed-in reader then it no longer opens', () => {
+    // When
+    renderPage(String(LEGACY_IDS.REPORT), signedInAuthValue());
+
+    // Then
+    expect(screen.getByText('Report not found.')).toBeInTheDocument();
+    expect(screen.getByText(/old report link, which no longer opens/i)).toBeInTheDocument();
+    expect(mockUseFlagshipReport).not.toHaveBeenCalledWith(String(LEGACY_IDS.REPORT));
+  });
+
+  test("given an old v1 report link then its message sits on the page's default background, inside its padding", () => {
+    // When
+    renderPage(String(LEGACY_IDS.REPORT), makeAuthValue());
+
+    // Then: the title and message stand in a plain column, as the page's
+    // other errors do, with no background or margins of their own
+    const messageColumn = screen.getByRole('heading', { name: 'Impact report' }).parentElement!;
+    expect(messageColumn).toContainElement(screen.getByText('Report not found.'));
+    expect(messageColumn.style.width).toBe('100%');
+    expect(messageColumn.style.background).toBe('');
+    expect(messageColumn.style.backgroundImage).toBe('');
+    expect(messageColumn.style.margin).toBe('');
+    expect(messageColumn.style.padding).toBe('');
+    expect(messageColumn.style.minHeight).toBe('');
+  });
+
+  test("given an old v1 report link whose details this browser stored but can't read then it still no longer opens", () => {
+    // Given: this browser ran the report before accounts existed, and the
+    // details it stored for the report's number are damaged
+    localStorage.setItem(
+      REPORT_META_KEY,
+      JSON.stringify({ [String(LEGACY_IDS.REPORT)]: { ...metaFromRunBridge, title: 42 } })
+    );
+
+    // When
+    renderPage(String(LEGACY_IDS.REPORT), signedInAuthValue());
+
+    // Then: no offer to open the report without its details, as it doesn't open
+    expect(screen.getByText(/old report link, which no longer opens/i)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: "Could not read this report's saved details" })
+    ).not.toBeInTheDocument();
   });
 
   test('given a v1 report link with sign-in off then it opens, as nothing is shared', () => {

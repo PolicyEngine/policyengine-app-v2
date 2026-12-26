@@ -1,19 +1,15 @@
 import { useSelector } from 'react-redux';
-import {
-  displayValue,
-  PARAMETER_HEADING,
-  PARAMETER_ROW,
-  PARAMETER_VALUE,
-} from '@/components/flagship/ReformParameterTable';
 import { savedOn } from '@/components/flagship/SavedReformView';
 import { Stack, Text, Title } from '@/components/ui';
-import { spacing, typography } from '@/designTokens';
+import { colors, spacing, typography } from '@/designTokens';
 import { useAdminSavedHousehold, type AdminSavedHousehold } from '@/hooks/useAdminSavedHousehold';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
+import { isCountryId, type CountryId } from '@/libs/countries';
 import type { Household, HouseholdVariableEntry } from '@/models/Household';
 import { flattenForYear } from '@/models/household/utils';
 import type { RootState } from '@/store';
-import { formatValue } from '@/utils/parameterValues';
+import { displayValue, formatValue } from '@/utils/parameterValues';
 import {
   OtherCountryNote,
   SavedItemHeader,
@@ -22,7 +18,30 @@ import {
   SECONDARY_TEXT,
 } from './AdminSavedItemDialog';
 
-/** A row of a household table, an input and its value, in the parameter table's style. */
+/** A table row in the saved items' style: a name, then its values. */
+const PARAMETER_ROW: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) minmax(88px, 140px) minmax(120px, 180px) minmax(64px, 96px)',
+  alignItems: 'center',
+  columnGap: spacing.md,
+  padding: `${spacing.sm} 0`,
+  borderBottom: `1px solid ${colors.border.light}`,
+};
+
+const PARAMETER_HEADING: React.CSSProperties = {
+  fontSize: typography.fontSize.xs,
+  fontWeight: typography.fontWeight.medium,
+  color: colors.text.secondary,
+};
+
+const PARAMETER_VALUE: React.CSSProperties = {
+  fontSize: typography.fontSize.sm,
+  fontWeight: typography.fontWeight.medium,
+  color: colors.text.primary,
+  fontVariantNumeric: 'tabular-nums',
+};
+
+/** A row of a household table: an input and its value. */
 const VALUE_ROW: React.CSSProperties = {
   ...PARAMETER_ROW,
   gridTemplateColumns: 'minmax(0, 1fr) minmax(120px, 220px)',
@@ -164,16 +183,24 @@ function ValueTable({ valueSet }: { valueSet: ValueSet }) {
   );
 }
 
-/** "4 people · 2026 · saved Oct 12, 2026"; the date alone until read. */
-function householdDescription(createdAt: string, household: Household | undefined) {
+/**
+ * "4 people · 2026 · saved Oct 12, 2026"; the date alone until read. The date
+ * is written as the household's own country writes dates, as a saved
+ * policy's is.
+ */
+function householdDescription(
+  createdAt: string,
+  household: Household | undefined,
+  countryId: CountryId
+) {
   if (household === undefined) {
-    return `Saved ${savedOn(createdAt)}`;
+    return `Saved ${savedOn(createdAt, countryId)}`;
   }
   const count = household.personNames.length;
   return [
     `${count} ${count === 1 ? 'person' : 'people'}`,
     ...(household.year === null ? [] : [String(household.year)]),
-    `saved ${savedOn(createdAt)}`,
+    `saved ${savedOn(createdAt, countryId)}`,
   ].join(' · ');
 }
 
@@ -203,9 +230,12 @@ function HouseholdValues({
  * the inputs set for each person and for each group, in its year. Labels,
  * units and options come from the page's country's model, so a household
  * saved in another country shows its inputs by their names in the model,
- * and says so.
+ * and says so. On API v2 the model's variables load in the background once
+ * the dialog opens; until they are in, and if they fail to load, the inputs
+ * show the same way.
  */
 export default function SavedHouseholdDetails({ household }: { household: AdminSavedHousehold }) {
+  useV3VariablesInBackground();
   const countryId = useCurrentCountry();
   const pageVariables = useSelector((state: RootState) => state.metadata.variables);
   const inThisCountry = household.country_id === countryId;
@@ -214,7 +244,11 @@ export default function SavedHouseholdDetails({ household }: { household: AdminS
     <>
       <SavedItemHeader
         name={household.name}
-        summary={householdDescription(household.created_at, read.data)}
+        summary={householdDescription(
+          household.created_at,
+          read.data,
+          isCountryId(household.country_id) ? household.country_id : countryId
+        )}
       />
       {!inThisCountry && (
         <OtherCountryNote

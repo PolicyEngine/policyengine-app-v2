@@ -3,7 +3,6 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
-import { useReportProgressDisplay } from '@/hooks/useReportProgressDisplay';
 import { useSyntheticProgress } from '@/hooks/useSyntheticProgress';
 import { calculationKeys } from '@/libs/queryKeys';
 import {
@@ -57,34 +56,6 @@ describe('useCalculationStatus', () => {
   );
 
   describe('cache-only reading', () => {
-    test('given the progress hook shares the key then subscribing never fetches its placeholder', async () => {
-      // Given: the report page mounts both hooks on the same calculation key.
-      // The progress hook registers a disabled placeholder query function
-      // that returns undefined; the status observer must not fetch through it.
-      const reportId = HOOK_TEST_CONSTANTS.TEST_REPORT_ID;
-      const { result } = renderHook(
-        () => {
-          useReportProgressDisplay(reportId);
-          return useCalculationStatus(reportId, 'report');
-        },
-        { wrapper }
-      );
-
-      // When: React Query has had a chance to run any mount-time fetch
-      await new Promise((resolve) => setTimeout(resolve, 20));
-
-      // Then: nothing fetched, nothing errored, still the initializing placeholder
-      const state = queryClient.getQueryState(calculationKeys.byReportId(reportId));
-      expect(state?.fetchStatus).toBe('idle');
-      expect(state?.status).not.toBe('error');
-      expect(state?.dataUpdateCount).toBe(0);
-      expect(result.current.status).toBe('initializing');
-
-      // And: a cache write from the orchestrator still reaches the subscriber
-      queryClient.setQueryData(calculationKeys.byReportId(reportId), mockCalcStatusComplete);
-      await waitFor(() => expect(result.current.isComplete).toBe(true));
-    });
-
     test('given no data in cache then returns idle status', () => {
       // When
       const { result } = renderHook(
@@ -126,10 +97,9 @@ describe('useCalculationStatus', () => {
         expect(result.current.isPending).toBe(true);
         expect(result.current.isComplete).toBe(false);
         expect(result.current.isError).toBe(false);
-        // Synthetic progress overrides server progress (mocked to return 12 for economy)
-        expect(result.current.progress).toBe(12);
-        expect(result.current.message).toBe('Loading population data...');
-        // Server data still available
+        // An economy run's progress and message are its cached ones
+        expect(result.current.progress).toBe(calcStatus.progress);
+        expect(result.current.message).toBe(calcStatus.message);
         expect(result.current.queuePosition).toBe(calcStatus.queuePosition);
         expect(result.current.estimatedTimeRemaining).toBe(calcStatus.estimatedTimeRemaining);
       });
@@ -331,7 +301,7 @@ describe('useCalculationStatus', () => {
       });
     });
 
-    test('given economy pending status then uses synthetic progress', async () => {
+    test('given economy pending status then the progress and message are the cached ones', async () => {
       // Given
       const calcStatus = mockCalcStatusComputing({
         metadata: {
@@ -353,17 +323,16 @@ describe('useCalculationStatus', () => {
         { wrapper }
       );
 
-      // Then - synthetic progress overrides server progress
+      // Then - the run's highest value at a poll, which its bar computes from
       await waitFor(() => {
         expect(result.current.isPending).toBe(true);
-        expect(result.current.progress).toBe(12); // Mocked synthetic progress for economy
-        expect(result.current.message).toBe('Loading population data...'); // Mocked synthetic message
-        // Server data still available
+        expect(result.current.progress).toBe(calcStatus.progress);
+        expect(result.current.message).toBe(calcStatus.message);
         expect(result.current.queuePosition).toBe(3);
       });
     });
 
-    test('given a pending status with a region estimate then the bar follows it', async () => {
+    test('given economy pending status then no synthetic timer runs', async () => {
       // Given
       vi.mocked(useSyntheticProgress).mockClear();
       queryClient.setQueryData<CalcStatus>(
@@ -380,50 +349,17 @@ describe('useCalculationStatus', () => {
       );
 
       // When
-      renderHook(() => useCalculationStatus(HOOK_TEST_CONSTANTS.TEST_REPORT_ID, 'report'), {
-        wrapper,
-      });
-
-      // Then
-      await waitFor(() => {
-        expect(useSyntheticProgress).toHaveBeenCalledWith(
-          true,
-          'societyWide',
-          expect.objectContaining({ estimatedDurationMs: TEST_ESTIMATED_DURATIONS_MS.US_STATE })
-        );
-      });
-    });
-
-    test('given a pending status without an estimate then the default applies', async () => {
-      // Given
-      vi.mocked(useSyntheticProgress).mockClear();
-      queryClient.setQueryData<CalcStatus>(
-        calculationKeys.byReportId(HOOK_TEST_CONSTANTS.TEST_REPORT_ID),
-        mockCalcStatusComputing({
-          metadata: {
-            calcId: HOOK_TEST_CONSTANTS.TEST_REPORT_ID,
-            calcType: 'societyWide',
-            targetType: 'report',
-            startedAt: Date.now(),
-          },
-        })
-      );
-
-      // When
       const { result } = renderHook(
         () => useCalculationStatus(HOOK_TEST_CONSTANTS.TEST_REPORT_ID, 'report'),
         { wrapper }
       );
 
-      // Then - every active call leaves the estimate unset
+      // Then
       await waitFor(() => expect(result.current.isPending).toBe(true));
       const activeCalls = vi
         .mocked(useSyntheticProgress)
         .mock.calls.filter(([isActive]) => isActive);
-      expect(activeCalls.length).toBeGreaterThan(0);
-      activeCalls.forEach(([, , serverProgress]) => {
-        expect(serverProgress?.estimatedDurationMs).toBeUndefined();
-      });
+      expect(activeCalls).toHaveLength(0);
     });
 
     test('given household pending status then uses synthetic progress', async () => {

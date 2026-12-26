@@ -88,10 +88,3 @@ export const WALES_LISTED_WITHHELD_LOCAL_AUTHORITIES = {
   total: WALES_LOCAL_AUTHORITY_COUNT,
   listedCodes: LISTED_WITHHELD_WELSH_LOCAL_AUTHORITY_CODES,
 };
-
-/** A Wales breakdown's withheld local authorities when its list is empty. */
-export const WALES_EMPTY_LIST_WITHHELD_LOCAL_AUTHORITIES = {
-  withheld: 0,
-  total: WALES_LOCAL_AUTHORITY_COUNT,
-  listedCodes: [],
-};

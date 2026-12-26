@@ -4,11 +4,9 @@ import { CTC_PATH, scorecardClaim } from '@/tests/fixtures/libs/flagship/scoreca
 
 beforeEach(() => {
   vi.resetModules();
-  vi.stubEnv('NEXT_PUBLIC_FLAGSHIP_SHELL', 'true');
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });
 const request = (body: unknown) =>
   new Request('http://localhost/api/scorecard-comparisons', {
@@ -45,14 +43,5 @@ describe('published scorecard route', () => {
     const { POST } =
       await import('../../../../../calculator-app/src/app/api/scorecard-comparisons/route');
     expect((await POST(request({ country: 'us', paths: [CTC_PATH] }))).status).toBe(502);
-  });
-  test('given the flagship is disabled then does not fetch external data', async () => {
-    vi.stubEnv('NEXT_PUBLIC_FLAGSHIP_SHELL', 'false');
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
-    const { POST } =
-      await import('../../../../../calculator-app/src/app/api/scorecard-comparisons/route');
-    expect((await POST(request({ country: 'us', paths: [CTC_PATH] }))).status).toBe(404);
-    expect(fetch).not.toHaveBeenCalled();
   });
 });

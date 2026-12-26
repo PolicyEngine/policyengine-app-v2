@@ -25,7 +25,7 @@ const MAP_TYPE_OPTIONS = [
  * const [mapType, setMapType] = useState<MapVisualizationType>('geographic');
  *
  * <MapTypeToggle value={mapType} onChange={setMapType} />
- * <USDistrictChoroplethMap data={data} visualizationType={mapType} />
+ * <DistrictChoroplethMap data={data} visualizationType={mapType} />
  * ```
  */
 export function MapTypeToggle({ value, onChange }: MapTypeToggleProps) {

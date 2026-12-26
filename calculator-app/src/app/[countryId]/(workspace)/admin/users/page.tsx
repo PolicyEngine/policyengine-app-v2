@@ -2,7 +2,6 @@
 
 import AdminSettingsLayout from "@/components/settings/AdminSettingsLayout";
 import AdminUsersPage from "@/pages/flagship/AdminUsers.page";
-import FlagshipGate from "../../FlagshipGate";
 
 /**
  * The admin users page (`/{countryId}/admin/users`), in the workspace
@@ -12,10 +11,8 @@ import FlagshipGate from "../../FlagshipGate";
  */
 export default function AdminUsersRoute() {
   return (
-    <FlagshipGate>
-      <AdminSettingsLayout>
-        <AdminUsersPage />
-      </AdminSettingsLayout>
-    </FlagshipGate>
+    <AdminSettingsLayout>
+      <AdminUsersPage />
+    </AdminSettingsLayout>
   );
 }

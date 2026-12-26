@@ -4,13 +4,14 @@ import {
   IconCheck,
   IconChevronRight,
   IconFolder,
-  IconInfoCircle,
   IconSearch,
 } from '@tabler/icons-react';
+import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import { EmptyState } from '@/components/flagship/states';
-import { Button, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { useParameterSearch } from '@/hooks/useParameterSearch';
+import { cn } from '@/lib/utils';
 import {
   createParameterSearchIndex,
   DEFAULT_SEARCH_FILTERS,
@@ -42,6 +43,13 @@ interface ParameterSearchBoxProps {
   placeholder?: string;
   /** Formatted current value for a result row, e.g. "$2,000" */
   currentValueFor?: (entry: ParameterSearchEntry) => string | null;
+  /**
+   * Told which parameters have rows on screen, so a page that holds only
+   * some parameters' values can load theirs. Called after every render
+   * whose list of rows is a new array, which can hold the same rows as
+   * before (results narrowed by a filter): compare before acting on it.
+   */
+  onShownEntriesChange?: (entries: readonly ParameterSearchEntry[]) => void;
   /** Derived concept clusters for variant-aware matching */
   clusters?: string[][];
   /** State code → name, so the scope filter reads "California", not "CA only" */
@@ -82,6 +90,15 @@ interface ParameterSearchBoxProps {
   /** Extra controls at the end of the filter row, e.g. a Browse toggle. */
   filterActions?: React.ReactNode;
   autoFocus?: boolean;
+  /** What the search box is called to assistive tech. */
+  searchLabel?: string;
+  /** What a result is, plural, for the empty states: "parameters" or "assumptions". */
+  resultsNoun?: string;
+  /**
+   * Offer the "Include contributed" filter. Only policy parameters have
+   * contributed ones; model assumptions have none to include.
+   */
+  contributedFilter?: boolean;
 }
 
 /**
@@ -141,6 +158,8 @@ const CONTRIB_EXPLANATION =
   'experimental provisions that are not current law.';
 
 const RESULT_LIMIT = 20;
+/** No rows on screen: one array, so an unchanged empty list is not news. */
+const NO_SHOWN_ENTRIES: readonly ParameterSearchEntry[] = [];
 
 const badgeStyle: React.CSSProperties = {
   fontSize: 10,
@@ -151,18 +170,24 @@ const badgeStyle: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+/**
+ * The filters under the bar: as tall as the run bar's year, population and
+ * comparison controls, in their text size, on every screen.
+ */
 const controlShell: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: spacing.xs,
-  padding: `0 ${spacing.sm}`,
-  border: `1px solid ${colors.border.light}`,
+  padding: `0 ${spacing.md}`,
+  // The colour is a class on each control, as an inline one would override its hover class.
+  borderWidth: 1,
+  borderStyle: 'solid',
   borderRadius: spacing.radius.container,
   background: colors.background.primary,
-  fontSize: typography.fontSize.xs,
+  fontSize: typography.fontSize.sm,
   fontFamily: typography.fontFamily.primary,
   color: colors.text.secondary,
-  height: 30,
+  height: 44,
 };
 
 const sectionLabel: React.CSSProperties = {
@@ -332,6 +357,7 @@ export default function ParameterSearchBox({
   onSelect,
   placeholder = 'Search any parameter, e.g. child tax credit amount',
   currentValueFor,
+  onShownEntriesChange,
   clusters = [],
   stateLabels = {},
   resultsInFlow = false,
@@ -346,6 +372,9 @@ export default function ParameterSearchBox({
   hideResults = false,
   filterActions,
   autoFocus = false,
+  searchLabel = 'Search parameters',
+  resultsNoun = 'parameters',
+  contributedFilter = true,
 }: ParameterSearchBoxProps) {
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -353,6 +382,8 @@ export default function ParameterSearchBox({
   // Option ids, so the input can name the highlighted row while focus stays in it.
   const optionIdPrefix = useId();
   const optionId = (index: number) => `${optionIdPrefix}-option-${index}`;
+  // Two boxes can share a page (Build's reform and its model assumptions).
+  const resultsId = `${optionIdPrefix}-results`;
   const [hoveredFolder, setHoveredFolder] = useState<string | null>(null);
   /**
    * A folder opened from the results: the dropdown shows everything the
@@ -581,6 +612,14 @@ export default function ParameterSearchBox({
     onActiveChange?.(active);
   }, [active, onActiveChange]);
 
+  // The rows on screen: a folder's parameters, or the results once the
+  // search has caught up with the query.
+  const shownEntries =
+    resultsShown && (browsing !== null || !search.stale) ? flatEntries : NO_SHOWN_ENTRIES;
+  useEffect(() => {
+    onShownEntriesChange?.(shownEntries);
+  }, [shownEntries, onShownEntriesChange]);
+
   return (
     <div style={{ position: 'relative' }}>
       <div
@@ -608,13 +647,14 @@ export default function ParameterSearchBox({
           }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          aria-label="Search parameters"
-          // A fingertip tall on a phone, in the bar's own height.
-          className="tw:max-sm:-my-1.5 tw:max-sm:min-h-10"
+          aria-label={searchLabel}
+          // A fingertip tall on a phone, in the bar's own height. A box too
+          // narrow for its placeholder ends it with "…".
+          className="tw:text-ellipsis tw:max-sm:-my-1.5 tw:max-sm:min-h-10"
           autoFocus={autoFocus}
           role="combobox"
           aria-expanded={Boolean(browsing) || flatEntries.length > 0}
-          aria-controls="parameter-search-results"
+          aria-controls={resultsId}
           aria-autocomplete="list"
           aria-activedescendant={activeOptionId}
           style={{
@@ -631,15 +671,12 @@ export default function ParameterSearchBox({
       </div>
 
       {/* Filters sit under the bar: they refine a search, so they read
-          after it rather than competing with it for first glance. */}
+          after it rather than competing with it for first glance. On a
+          phone they are rows of two, each half the row, and the page's
+          own actions take a whole row under them. */}
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: spacing.sm,
-          marginTop: spacing.sm,
-          flexWrap: 'wrap',
-        }}
+        className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2"
+        style={{ gap: spacing.sm, marginTop: spacing.sm }}
       >
         {stateOptions.length > 0 && (
           <ScopePicker
@@ -652,62 +689,57 @@ export default function ParameterSearchBox({
             triggerStyle={controlShell}
           />
         )}
-        {/* A fingertip tall on a phone, the whole height a tap on the label. */}
-        <div className="tw:max-sm:min-h-10" style={controlShell}>
-          <label
-            className="tw:max-sm:self-stretch"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: spacing.xs,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
+        {/* The whole height a tap on the label. On a phone its text wraps
+            within its half of the row, as the run bar's buttons do, and the
+            box keeps little padding on its right and around the icon, so
+            the words fit on one line from a 390px screen. With no list of
+            states beside it, as in the UK, it takes the whole row. */}
+        {contributedFilter && (
+          <div
+            className={cn(
+              'tw:gap-xs tw:border-border-light tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs',
+              stateOptions.length === 0 && 'tw:max-sm:col-span-2'
+            )}
+            style={{ ...controlShell, padding: undefined, gap: undefined, minWidth: 0 }}
           >
-            <input
-              type="checkbox"
-              checked={filters.includeContrib}
-              onChange={(event) => {
-                setFilters({ ...filters, includeContrib: event.target.checked });
-                setHighlighted(0);
+            <label
+              className="tw:whitespace-nowrap tw:max-sm:self-stretch tw:max-sm:whitespace-normal tw:max-sm:leading-tight"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: spacing.xs,
+                cursor: 'pointer',
+                minWidth: 0,
               }}
-              aria-label="Include contributed parameters"
-              style={{ accentColor: colors.primary[500], width: 13, height: 13, margin: 0 }}
-            />
-            Include contributed
-          </label>
-          {/* Outside the label: a control inside it would toggle the filter. */}
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={CONTRIB_EXPLANATION}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: 0,
-                  border: 'none',
-                  background: 'transparent',
-                  cursor: 'help',
-                  color: colors.text.secondary,
+            >
+              <input
+                type="checkbox"
+                checked={filters.includeContrib}
+                onChange={(event) => {
+                  setFilters({ ...filters, includeContrib: event.target.checked });
+                  setHighlighted(0);
                 }}
-              >
-                <IconInfoCircle size={13} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="top" style={{ maxWidth: 240 }}>
-              {CONTRIB_EXPLANATION}
-            </TooltipContent>
-          </Tooltip>
-        </div>
+                aria-label="Include contributed parameters"
+                style={{
+                  accentColor: colors.primary[500],
+                  width: 14,
+                  height: 14,
+                  margin: 0,
+                  flexShrink: 0,
+                }}
+              />
+              Include contributed
+            </label>
+            {/* Outside the label: a control inside it would toggle the filter. */}
+            <InfoIconButton explanation={CONTRIB_EXPLANATION} />
+          </div>
+        )}
         {backgroundSearch && (
           <div
             role="status"
-            style={{
-              marginLeft: 'auto',
-              fontSize: typography.fontSize.xs,
-              color: colors.text.secondary,
-            }}
+            // On a phone it says so under the filters, across the row.
+            className="tw:sm:ml-auto tw:max-sm:order-last tw:max-sm:col-span-2"
+            style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
           >
             {!browsing &&
               query.trim().length >= 2 &&
@@ -715,14 +747,20 @@ export default function ParameterSearchBox({
                 'Searching…'
               ) : flatEntries.length === 0 ? (
                 // Announced here; the empty state below says it visibly.
-                <span className="tw:sr-only">No matching parameters</span>
+                <span className="tw:sr-only">No matching {resultsNoun}</span>
               ) : (
                 ''
               ))}
           </div>
         )}
         {filterActions && (
-          <div style={{ marginLeft: backgroundSearch ? undefined : 'auto' }}>{filterActions}</div>
+          <div
+            className={
+              backgroundSearch ? 'tw:max-sm:col-span-2' : 'tw:sm:ml-auto tw:max-sm:col-span-2'
+            }
+          >
+            {filterActions}
+          </div>
         )}
       </div>
 
@@ -732,7 +770,7 @@ export default function ParameterSearchBox({
             compact
             title={
               <>
-                No parameters match{' '}
+                No {resultsNoun} match{' '}
                 <strong style={{ color: colors.text.primary }}>“{query.trim()}”</strong>
                 {scopePhrase}.
               </>
@@ -796,7 +834,7 @@ export default function ParameterSearchBox({
 
       {resultsShown && (
         <div
-          id="parameter-search-results"
+          id={resultsId}
           role="listbox"
           aria-busy={!browsing && search.pending}
           inert={!browsing && search.stale ? true : undefined}
@@ -1094,7 +1132,9 @@ export default function ParameterSearchBox({
           )}
           {!browsing &&
             groups.map((group, groupIndex) => {
-              const isFolder = group.entries.length > 1 && group.folder;
+              // A folder's only result sits under its heading too, so every
+              // result reads the same way: its folder, then its own name.
+              const isFolder = Boolean(group.folder);
               return (
                 <div key={group.schedule ?? (group.folder || group.entries[0].path)}>
                   {isFolder &&

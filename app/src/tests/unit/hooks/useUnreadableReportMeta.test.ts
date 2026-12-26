@@ -11,7 +11,7 @@ import {
 
 const REPORT_ID = '4512';
 const OTHER_REPORT_ID = '4513';
-const DAMAGED_META = { provisions: 'oops' };
+const DAMAGED_META = { title: 42 };
 const NEWER_META = { ...metaFromRunBridge, schemaVersion: NEWER_SCHEMA_VERSION };
 
 function seedMeta(byReportId: Record<string, unknown>): void {
@@ -47,7 +47,7 @@ describe('useUnreadableReportMeta', () => {
     const { result } = renderHook(() => useUnreadableReportMeta(REPORT_ID));
 
     expect(result.current.error).toBeInstanceOf(ReportSchemaError);
-    expect(result.current.error?.field).toBe('provisions');
+    expect(result.current.error?.field).toBe('title');
     expect(readReportMeta(REPORT_ID)).toBeNull();
   });
 

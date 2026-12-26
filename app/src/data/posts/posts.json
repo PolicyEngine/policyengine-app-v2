@@ -1,5 +1,82 @@
 [
   {
+    "title": "Who would pay the £150 national media licence?",
+    "description": "The government plans to replace the £180 TV licence with a £150 national media licence paid by every household. We estimate that 22.4 million households would pay £30 less and 5.9 million would pay for the first time.",
+    "date": "2026-12-22 09:00:00",
+    "tags": ["uk", "policy"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-national-media-licence.md",
+    "image": "uk-national-media-licence/cover.webp"
+  },
+  {
+    "title": "Scotland plans to extend the £100 energy payment beyond council tax bands A to D",
+    "description": "The Scottish Budget 2027-28 plans a one-off £100 for energy costs for all households in council tax bands A to D. Beyond England's core scheme, it adds about 23,300 households on Council Tax Reduction in bands E to H.",
+    "date": "2026-12-04 09:00:00",
+    "tags": ["uk", "policy", "benefit"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-energy-payment.md",
+    "image": "uk-scottish-budget-2027-28-energy-payment/cover.webp",
+    "imageCredit": "Former council houses, Upper Constitution Street, Dundee: Bill Harrison on Geograph (CC BY-SA 2.0)"
+  },
+  {
+    "title": "Scotland proposes its own income tax rates on property income",
+    "description": "Scotland's Budget proposes property income rates of 25% to 54%, six points above its main rates. A Scottish employee on £30,000 with £10,000 of rental profit would pay £2,699 on it, against £2,400 in England.",
+    "date": "2026-12-04 09:00:00",
+    "tags": ["uk", "policy", "tax"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-property-income-rates.md",
+    "image": "uk-scottish-budget-2027-28-property-income-rates/cover.webp",
+    "imageCredit": "Glasgow tenements: John Mason on Wikimedia Commons (CC BY 2.0)"
+  },
+  {
+    "title": "Scottish Child Payment to be £40 a week for children under one from October 2027",
+    "description": "From October 2027, the Scottish Child Payment for children under one rises to £40 a week, against £29.20 for older children. An example family with a baby gains £281 in 2027-28 and £562 over a full year.",
+    "date": "2026-12-04 09:00:00",
+    "tags": ["uk", "policy", "benefit"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-scottish-child-payment.md",
+    "image": "uk-scottish-budget-2027-28-scottish-child-payment/cover.webp",
+    "imageCredit": "Deputy First Minister Jenny Gilruth with the Big Noise Fallin orchestra, Stirling: Scottish Government on Flickr (CC BY 4.0)"
+  },
+  {
+    "title": "Scottish income tax in 2027-28: how bills compare with the rest of the UK",
+    "description": "A single employee in Scotland pays up to £41 a year less income tax than in the rest of the UK on £12,570 to £34,223, and £1,489 more on £50,000. We estimate 57% of Scottish taxpayers pay less; the Scottish Government expects over 52%.",
+    "date": "2026-12-04 09:00:00",
+    "tags": ["uk", "policy", "tax"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-scottish-budget-2027-28-income-tax-rest-of-uk.md",
+    "image": "uk-scottish-budget-2027-28-income-tax-rest-of-uk/cover.webp",
+    "imageCredit": "Scottish Parliament Building, Holyrood: Allie_Caulfield on Wikimedia Commons (CC BY 2.0)"
+  },
+  {
+    "title": "The Timms Review of PIP and making PIP the route to the UC health element",
+    "description": "PolicyEngine's static estimates show that making PIP daily living the only route to the UC health element would raise UC spending by £0.5 billion in 2029-30 if existing awards are protected, or cut it by £3.2 billion if applied to every award.",
+    "date": "2026-11-29 09:00:00",
+    "tags": ["uk", "policy"],
+    "authors": ["vahid-ahmadi", "maria-juaristi"],
+    "filename": "uk-timms-review-pip.md",
+    "image": "pip_and_freeze.webp"
+  },
+  {
+    "title": "How much a 2026 gift to charity saves in taxes",
+    "description": "From 2026, filers who take the standard deduction can deduct up to $1,000 of cash gifts ($2,000 joint). Itemizers deduct only the part of the year's gifts above 0.5% of adjusted gross income, and the highest-income itemizers cut their itemized deductions by up to 2/37. GiveCalc applies all three rules and shows what your gift saves.",
+    "date": "2026-11-27 19:00:00",
+    "tags": ["us", "featured", "giving"],
+    "authors": ["max-ghenis"],
+    "filename": "us-givecalc-2026-rules.md",
+    "image": "us-giving-tuesday-2025/cover.webp"
+  },
+  {
+    "title": "Ofgem's January 2027 energy price cap: what it means for household energy bills",
+    "description": "Ofgem's January to March 2027 cap is £2,166 a year for typical use, +25.7% on October to December. Holding energy use fixed, we estimate average household energy spending in Great Britain changes by +£415 a year.",
+    "date": "2026-11-25 09:00:00",
+    "tags": ["uk", "policy"],
+    "authors": ["vahid-ahmadi", "maria-juaristi"],
+    "filename": "uk-energy-price-cap-january-2027.md",
+    "image": "uk-energy-price-cap-january-2027/cover.webp",
+    "imageCredit": "Nick Kane on Unsplash"
+  },
+  {
     "title": "How much would the adjusted Triple Lock save? A forecast with its uncertainty",
     "description": "A new PolicyEngine working paper forecasts that the adjusted Triple Lock would cut State Pension spending by about £9 billion in 2039-40, at the median.",
     "date": "2026-11-24",
@@ -146,7 +223,7 @@
   },
   {
     "title": "Who bears the AI shock? Distributional and fiscal incidence in the UK",
-    "description": "PolicyEngine traces AI employment, wage and capital shocks through the UK tax-benefit system, estimating the budgetary and distributional impacts across incidence scenarios.",
+    "description": "If AI displaced 7% of UK employees in 2027-28 and most returned to work within the year, the Exchequer cost would be £8.7 billion if AI were free to firms and £18.0 billion if it took 70% of their savings. Absolute poverty would rise by 0.7 percentage points.",
     "date": "2026-11-16",
     "tags": ["uk", "ai", "featured"],
     "authors": ["vahid-ahmadi"],

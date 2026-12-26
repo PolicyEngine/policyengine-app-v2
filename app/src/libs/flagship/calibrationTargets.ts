@@ -19,6 +19,98 @@ export function nationalGeography(country: CalibrationCountry): string {
   return country === 'uk' ? 'United Kingdom' : 'US';
 }
 
+/**
+ * The calibration release a US state's targets come from: the ACS
+ * local-area release the API runs state reports on, which the
+ * PolicyEngine.py bundle names in `data_releases.us.region_datasets.state`
+ * (.py 6.20.0 to 6.20.4). Change it with that bundle. A national report
+ * keeps the dashboard's default, the national release it runs on.
+ */
+export const US_LOCAL_AREA_CALIBRATION_RELEASE =
+  'microcosm-us-2024-local/populace-us-2024-buildo-acs-local-766b7c7-20261017T030317Z';
+
+/** Each state's and DC's FIPS code, postal code and name. */
+const US_STATES: ReadonlyArray<readonly [string, string, string]> = [
+  ['01', 'AL', 'Alabama'],
+  ['02', 'AK', 'Alaska'],
+  ['04', 'AZ', 'Arizona'],
+  ['05', 'AR', 'Arkansas'],
+  ['06', 'CA', 'California'],
+  ['08', 'CO', 'Colorado'],
+  ['09', 'CT', 'Connecticut'],
+  ['10', 'DE', 'Delaware'],
+  ['11', 'DC', 'District of Columbia'],
+  ['12', 'FL', 'Florida'],
+  ['13', 'GA', 'Georgia'],
+  ['15', 'HI', 'Hawaii'],
+  ['16', 'ID', 'Idaho'],
+  ['17', 'IL', 'Illinois'],
+  ['18', 'IN', 'Indiana'],
+  ['19', 'IA', 'Iowa'],
+  ['20', 'KS', 'Kansas'],
+  ['21', 'KY', 'Kentucky'],
+  ['22', 'LA', 'Louisiana'],
+  ['23', 'ME', 'Maine'],
+  ['24', 'MD', 'Maryland'],
+  ['25', 'MA', 'Massachusetts'],
+  ['26', 'MI', 'Michigan'],
+  ['27', 'MN', 'Minnesota'],
+  ['28', 'MS', 'Mississippi'],
+  ['29', 'MO', 'Missouri'],
+  ['30', 'MT', 'Montana'],
+  ['31', 'NE', 'Nebraska'],
+  ['32', 'NV', 'Nevada'],
+  ['33', 'NH', 'New Hampshire'],
+  ['34', 'NJ', 'New Jersey'],
+  ['35', 'NM', 'New Mexico'],
+  ['36', 'NY', 'New York'],
+  ['37', 'NC', 'North Carolina'],
+  ['38', 'ND', 'North Dakota'],
+  ['39', 'OH', 'Ohio'],
+  ['40', 'OK', 'Oklahoma'],
+  ['41', 'OR', 'Oregon'],
+  ['42', 'PA', 'Pennsylvania'],
+  ['44', 'RI', 'Rhode Island'],
+  ['45', 'SC', 'South Carolina'],
+  ['46', 'SD', 'South Dakota'],
+  ['47', 'TN', 'Tennessee'],
+  ['48', 'TX', 'Texas'],
+  ['49', 'UT', 'Utah'],
+  ['50', 'VT', 'Vermont'],
+  ['51', 'VA', 'Virginia'],
+  ['53', 'WA', 'Washington'],
+  ['54', 'WV', 'West Virginia'],
+  ['55', 'WI', 'Wisconsin'],
+  ['56', 'WY', 'Wyoming'],
+];
+const STATE_BY_FIPS = new Map(US_STATES.map(([fips, code]) => [fips, code]));
+const STATE_CODES = new Set(US_STATES.map(([, code]) => code));
+const STATE_BY_NAME = new Map(US_STATES.map(([, code, name]) => [name.toLowerCase(), code]));
+// A state's Census GEOID, as the local-area release's target hierarchy gives it.
+const STATE_GEOID = /^0400000US(\d{2})$/;
+
+/**
+ * A US state target's postal code. The national release names it in
+ * `state`. The local-area release leaves `state` empty and gives the code
+ * or the name in `geography` ("NY", "New York"), and the Census GEOID in
+ * `hierarchy.geography.id` ("0400000US36"), which is read first.
+ */
+function usStateCode(raw: any): string {
+  if (typeof raw.state === 'string' && raw.state) {
+    return raw.state;
+  }
+  const geoid = STATE_GEOID.exec(String(raw.hierarchy?.geography?.id ?? ''));
+  const fromGeoid = geoid ? STATE_BY_FIPS.get(geoid[1]) : undefined;
+  if (fromGeoid) {
+    return fromGeoid;
+  }
+  const geography = String(raw.geography ?? '').trim();
+  if (STATE_CODES.has(geography.toUpperCase())) {
+    return geography.toUpperCase();
+  }
+  return STATE_BY_NAME.get(geography.toLowerCase()) ?? geography;
+}
+
 export interface CalibrationTargetRow {
   name: string;
   source: string;
@@ -62,6 +154,11 @@ export function normalizeCalibrationTarget(
   if (country === 'uk') {
     return normalizeUkCalibrationTarget(raw);
   }
+  // The app reads the US and its states; the local-area release also has
+  // congressional district targets, which no report reads yet.
+  if (typeof raw.level === 'string' && raw.level !== 'national' && raw.level !== 'state') {
+    return null;
+  }
   const level = raw.level === 'national' ? 'national' : 'state';
   const listed: string[] = Array.isArray(raw.policyengine_variables)
     ? raw.policyengine_variables.filter((v: unknown): v is string => typeof v === 'string')
@@ -78,7 +175,7 @@ export function normalizeCalibrationTarget(
     sourceMeasureId: typeof raw.source_measure_id === 'string' ? raw.source_measure_id : null,
     breakdown: typeof raw.breakdown === 'string' ? raw.breakdown : null,
     level,
-    geography: level === 'national' ? 'US' : String(raw.state ?? raw.geography ?? ''),
+    geography: level === 'national' ? 'US' : usStateCode(raw),
     period: raw.period ?? null,
     target: typeof raw.target === 'number' ? raw.target : null,
     estimate: typeof raw.final_estimate === 'number' ? raw.final_estimate : null,

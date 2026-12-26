@@ -1,15 +1,17 @@
-import dayjs from 'dayjs';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
-import ReformParameterTable from '@/components/flagship/ReformParameterTable';
+import PolicyValuesTable from '@/components/flagship/PolicyValuesTable';
 import ReformReports from '@/components/flagship/ReformReports';
 import { Stack, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import type { CountryId } from '@/libs/countries';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
+import { formatLocalDate } from '@/utils/dateUtils';
 
-/** "Oct 12, 2026", as a saved item's summary says when it was saved. */
-export function savedOn(createdAt: string): string {
-  return dayjs(createdAt).format('MMM D, YYYY');
+/** "Oct 12, 2026" ("12 Oct 2026" in the UK), as a saved item's summary says when it was saved. */
+export function savedOn(createdAt: string, countryId: CountryId = 'us'): string {
+  return formatLocalDate(createdAt, 'short-month-day-year', countryId);
 }
 
 /**
@@ -26,7 +28,8 @@ export type SavedReformChangesSummary = { count: number } | 'unavailable' | 'rea
  */
 export function savedReformSummary(
   changes: SavedReformChangesSummary,
-  savedAt: string | null | undefined
+  savedAt: string | null | undefined,
+  countryId: CountryId = 'us'
 ): string {
   const changesText =
     changes === 'unavailable'
@@ -34,7 +37,7 @@ export function savedReformSummary(
       : changes === 'reading'
         ? null
         : `${changes.count} ${changes.count === 1 ? 'provision' : 'provisions'}`;
-  const saved = savedAt ? savedOn(savedAt) : null;
+  const saved = savedAt ? savedOn(savedAt, countryId) : null;
   if (changesText === null) {
     return saved ? `Saved ${saved}` : '';
   }
@@ -82,6 +85,9 @@ export function SavedItemHeading({
   );
 }
 
+/** No parameters' metadata, for a reform shown without it: its parameters by their paths. */
+const NO_PARAMETER_METADATA: ParameterMetadataCollection = {};
+
 /**
  * A saved reform's changes: read, so its parameters show, or not (still
  * being read, or unreadable), so `placeholder` shows in their place.
@@ -100,6 +106,8 @@ export type SavedReformChanges =
       onRetryMetadata: () => void;
       /** Shows the parameters by their paths, without current law. */
       withoutMetadata?: boolean;
+      /** The country it was saved in, whose dates its values follow; the page's when unset. */
+      countryId?: string;
     }
   | { read: false; unavailable: boolean; placeholder: ReactNode };
 
@@ -124,6 +132,7 @@ export default function SavedReformView({
   notes,
   actions,
   reports,
+  footer,
 }: {
   /** Above the heading, such as the reforms page's way back to its list. */
   lead?: ReactNode;
@@ -141,6 +150,8 @@ export default function SavedReformView({
   /** After the parameters: what can be done with the reform, and how that went. */
   actions?: ReactNode;
   reports: ComponentProps<typeof ReformReports>;
+  /** Last, under the reports, such as the reforms page's Delete. */
+  footer?: ReactNode;
 }) {
   const summary = savedReformSummary(
     changes.unavailable
@@ -148,7 +159,8 @@ export default function SavedReformView({
       : changes.read
         ? { count: changes.parameters.length }
         : 'reading',
-    savedAt
+    savedAt,
+    reports.countryId
   );
   return (
     <Stack style={{ gap: spacing.xl }}>
@@ -164,19 +176,19 @@ export default function SavedReformView({
       )}
       {notes}
       {changes.read ? (
-        <ReformParameterTable
-          reformParameters={changes.parameters}
-          reformHeading={reformHeading}
-          metadataReady={changes.metadataReady}
-          metadataFailed={changes.metadataFailed}
-          onRetryMetadata={changes.onRetryMetadata}
-          withoutMetadata={changes.withoutMetadata}
+        <PolicyValuesTable
+          columns={[{ heading: reformHeading, parameters: changes.parameters }]}
+          parameters={changes.withoutMetadata ? NO_PARAMETER_METADATA : undefined}
+          status={changes.metadataFailed ? 'error' : changes.metadataReady ? 'ready' : 'loading'}
+          onRetry={changes.onRetryMetadata}
+          countryId={changes.countryId}
         />
       ) : (
         changes.placeholder
       )}
       {actions}
       <ReformReports {...reports} />
+      {footer}
     </Stack>
   );
 }

@@ -33,16 +33,6 @@ export const RUN_ROW: UserReportItem = reportItem({
   budget_window_years: 10,
   name: 'CTC expansion',
   source_note: 'Hand-built draft',
-  provisions: [
-    {
-      path: 'gov.irs.credits.ctc.amount.base[0].amount',
-      breadcrumb: 'IRS → Credits → CTC → Base amount',
-      unit: 'currency-USD',
-      baseline_value: 2000,
-      value: 2500,
-      intervals: null,
-    },
-  ],
   last_run_at: '2026-11-17T10:00:00+00:00',
 });
 
@@ -82,7 +72,6 @@ export function sharedItemOf(
     legacy_report_id: row.legacy_report_id,
     name: row.name,
     source_note: row.source_note,
-    provisions: row.provisions,
     validation: row.validation,
     budget_window_years: row.budget_window_years,
     baseline_reform: baselineReform,

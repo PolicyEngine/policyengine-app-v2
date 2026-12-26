@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, userEvent } from '@test-utils';
+import { act, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   addDraftProvision,
@@ -16,6 +16,12 @@ import {
   SINGLE_PATH,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataStatusMocks';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockFetchMetadata = vi.fn();
 
@@ -71,6 +77,22 @@ describe('BuildPage', () => {
     expect(screen.getByRole('heading', { name: 'Build a reform' })).toBeInTheDocument();
     expect(screen.getAllByRole('status', { name: 'Loading parameters' })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Rename the reform' })).not.toBeInTheDocument();
+  });
+
+  test('given the page then nothing caps its width: it fills the workspace content area', () => {
+    // When
+    renderPage();
+
+    // Then: only the side margins, a share of the width, narrow it.
+    const cappedAncestors: string[] = [];
+    let element: HTMLElement | null = screen.getByRole('heading', { name: 'Build a reform' });
+    while (element) {
+      if (element.style.maxWidth) {
+        cappedAncestors.push(element.style.maxWidth);
+      }
+      element = element.parentElement;
+    }
+    expect(cappedAncestors).toEqual([]);
   });
 
   test('given a draft then the reform is the page: its header, its table, and the add row at its foot', () => {
@@ -131,8 +153,8 @@ describe('BuildPage', () => {
     }
     renderPage();
     const placeholder = screen.getByRole('status', { name: 'Loading parameters' });
-    // The header, a row per table row, and the add bar at the foot.
-    const placeholderRows = placeholder.firstElementChild!.children.length - 2;
+    // The headings, then a row per table row.
+    const placeholderRows = within(placeholder).getAllByRole('row').length - 1;
 
     // When
     act(() => seedDeductionMetadata());

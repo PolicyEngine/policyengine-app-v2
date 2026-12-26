@@ -2,7 +2,6 @@
 
 import AccountSettingsLayout from "@/components/settings/AccountSettingsLayout";
 import AccountPage from "@/pages/flagship/Account.page";
-import FlagshipGate from "../FlagshipGate";
 
 /**
  * The v3 account page (`/{countryId}/account`), in the workspace shell:
@@ -10,10 +9,8 @@ import FlagshipGate from "../FlagshipGate";
  */
 export default function AccountRoute() {
   return (
-    <FlagshipGate>
-      <AccountSettingsLayout>
-        <AccountPage />
-      </AccountSettingsLayout>
-    </FlagshipGate>
+    <AccountSettingsLayout>
+      <AccountPage />
+    </AccountSettingsLayout>
   );
 }

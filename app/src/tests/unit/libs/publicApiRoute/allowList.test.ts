@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   ALLOWED_OPERATIONS,
   CACHE_CONTROL,
+  FORWARDED_METHODS,
   matchAllowedOperation,
 } from '@/libs/publicApiRoute/allowList';
 
@@ -29,11 +30,19 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
   ['GET', '/us/economy/98765/over/2/budget-window', 'budget-window economy comparison'],
   ['GET', '/v2/model-catalog', 'model catalog'],
   ['GET', '/v2/model-catalog/parameters', 'catalog parameters'],
+  ['GET', '/v2/model-catalog/dynamic-parameters', 'catalog dynamic parameters'],
   ['GET', '/v2/model-catalog/variables', 'catalog variables'],
   ['GET', '/v2/parameters/children', 'parameter children'],
   ['GET', '/v2/parameters/search-file', 'parameter search file'],
   ['POST', '/v2/policies', 'v2 policy creation'],
   ['GET', `/v2/policies/${SAVED_RECORD_ID}`, 'v2 policy'],
+  ['POST', '/v2/dynamics', 'dynamic creation'],
+  ['GET', `/v2/dynamics/${SAVED_RECORD_ID}`, 'dynamic'],
+  ['GET', '/v2/reports', 'v2 reports'],
+  ['POST', '/v2/reports', 'v2 reports'],
+  ['GET', `/v2/reports/${SAVED_RECORD_ID}`, 'v2 report'],
+  ['GET', `/v2/reports/${SAVED_RECORD_ID}/runs`, 'v2 report runs'],
+  ['POST', `/v2/reports/${SAVED_RECORD_ID}/runs`, 'v2 report runs'],
   ['GET', '/v2/me', 'account'],
   ['DELETE', '/v2/me', 'account'],
   ['GET', '/v2/me/export', 'account export'],
@@ -48,8 +57,47 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
   ['POST', '/v2/user-reports', 'saved reports'],
   ['GET', `/v2/user-reports/${SAVED_RECORD_ID}`, 'saved report'],
   ['PATCH', `/v2/user-reports/${SAVED_RECORD_ID}`, 'saved report'],
+  ['GET', `/v2/user-reports/${SAVED_RECORD_ID}/households`, 'saved report households'],
+  ['POST', `/v2/user-reports/${SAVED_RECORD_ID}/households`, 'saved report households'],
+  [
+    'PATCH',
+    `/v2/user-reports/${SAVED_RECORD_ID}/households/${SAVED_RECORD_ID}`,
+    'saved report household',
+  ],
+  [
+    'DELETE',
+    `/v2/user-reports/${SAVED_RECORD_ID}/households/${SAVED_RECORD_ID}`,
+    'saved report household',
+  ],
+  ['GET', `/v2/user-reports/${SAVED_RECORD_ID}/publication`, 'publication'],
+  ['POST', `/v2/user-reports/${SAVED_RECORD_ID}/publication`, 'publication'],
+  ['PATCH', `/v2/user-reports/${SAVED_RECORD_ID}/publication`, 'publication'],
+  ['DELETE', `/v2/user-reports/${SAVED_RECORD_ID}/publication`, 'publication'],
+  ['POST', `/v2/user-reports/${SAVED_RECORD_ID}/publication/versions`, 'publication versions'],
+  ['PUT', `/v2/user-reports/${SAVED_RECORD_ID}/publication/image`, 'publication image'],
+  ['DELETE', `/v2/user-reports/${SAVED_RECORD_ID}/publication/image`, 'publication image'],
+  // The picture on a published report's card and page, which anyone reads.
+  ['GET', `/v2/published-reports/${SAVED_RECORD_ID}/image`, 'published report image'],
   ['GET', '/v2/user-households', 'saved households'],
   ['POST', '/v2/user-households', 'saved households'],
+  ['GET', `/v2/user-households/${SAVED_RECORD_ID}`, 'saved household'],
+  ['PATCH', `/v2/user-households/${SAVED_RECORD_ID}`, 'saved household'],
+  ['DELETE', `/v2/user-households/${SAVED_RECORD_ID}`, 'saved household'],
+  ['GET', '/v2/user-dynamics', 'saved dynamics'],
+  ['POST', '/v2/user-dynamics', 'saved dynamics'],
+  ['GET', `/v2/user-dynamics/${SAVED_RECORD_ID}`, 'saved dynamic'],
+  ['PATCH', `/v2/user-dynamics/${SAVED_RECORD_ID}`, 'saved dynamic'],
+  ['DELETE', `/v2/user-dynamics/${SAVED_RECORD_ID}`, 'saved dynamic'],
+  ['POST', '/v2/households', 'stored household creation'],
+  ['GET', `/v2/households/${SAVED_RECORD_ID}`, 'stored household'],
+  ['POST', '/v2/household-calculations', 'household calculation submission'],
+  ['GET', `/v2/household-calculations/${SAVED_RECORD_ID}`, 'household calculation'],
+  [
+    'POST',
+    `/v2/reports/${SAVED_RECORD_ID}/runs/${SAVED_RECORD_ID}/household-calculations`,
+    'household report run calculations',
+  ],
+  ['GET', `/v2/household-run-calculations/${SAVED_RECORD_ID}`, 'household report run calculation'],
   ['GET', '/v2/admin/users', 'admin users'],
   ['GET', `/v2/admin/users/${SAVED_RECORD_ID}`, 'admin user'],
   ['PATCH', `/v2/admin/users/${SAVED_RECORD_ID}`, 'admin user'],
@@ -87,10 +135,43 @@ const REFUSED_REQUESTS: ReadonlyArray<[string, string]> = [
   ['GET', '/v2/variables'],
   ['GET', '/v2/parameters'],
   ['GET', '/v2/policies'],
+  ['PATCH', '/v2/reports'],
+  ['DELETE', `/v2/reports/${SAVED_RECORD_ID}`],
+  ['GET', '/v2/reports/not-a-uuid'],
+  ['GET', '/v2/reports/by-legacy-number/9001'],
+  ['DELETE', `/v2/reports/${SAVED_RECORD_ID}/runs`],
+  ['GET', '/v2/reports/not-a-uuid/runs'],
+  ['POST', `/v2/reports/${SAVED_RECORD_ID}/runs/extra`],
   ['GET', '/v2/user-simulations'],
   ['PATCH', '/v2/me'],
   ['DELETE', `/v2/user-reports/${SAVED_RECORD_ID}`],
-  ['GET', `/v2/user-households/${SAVED_RECORD_ID}`],
+  ['GET', '/v2/user-households/not-a-uuid'],
+  ['GET', '/v2/dynamics'],
+  ['GET', '/v2/dynamics/not-a-uuid'],
+  ['PATCH', `/v2/dynamics/${SAVED_RECORD_ID}`],
+  ['DELETE', `/v2/dynamics/${SAVED_RECORD_ID}`],
+  ['GET', '/v2/user-dynamics/not-a-uuid'],
+  ['PUT', `/v2/user-dynamics/${SAVED_RECORD_ID}`],
+  ['GET', '/v2/households'],
+  ['GET', '/v2/households/not-a-uuid'],
+  ['PUT', `/v2/user-reports/${SAVED_RECORD_ID}/publication`],
+  ['GET', '/v2/user-reports/not-a-uuid/publication'],
+  ['GET', `/v2/user-reports/${SAVED_RECORD_ID}/publication/versions`],
+  ['DELETE', `/v2/user-reports/${SAVED_RECORD_ID}/publication/versions`],
+  ['POST', `/v2/user-reports/${SAVED_RECORD_ID}/publication/image`],
+  ['GET', `/v2/user-reports/${SAVED_RECORD_ID}/publication/image`],
+  ['PATCH', `/v2/user-reports/${SAVED_RECORD_ID}/publication/image`],
+  ['PUT', `/v2/user-reports/not-a-uuid/publication/image`],
+  ['PUT', `/v2/published-reports/${SAVED_RECORD_ID}/image`],
+  ['DELETE', `/v2/published-reports/${SAVED_RECORD_ID}/image`],
+  ['GET', '/v2/published-reports/not-a-uuid/image'],
+  // The website reads the list on its own server, never through this route.
+  ['GET', '/v2/published-reports'],
+  ['PATCH', `/v2/households/${SAVED_RECORD_ID}`],
+  ['DELETE', `/v2/households/${SAVED_RECORD_ID}`],
+  ['GET', '/v2/household-calculations'],
+  ['GET', '/v2/household-calculations/not-a-uuid'],
+  ['DELETE', `/v2/household-calculations/${SAVED_RECORD_ID}`],
   ['GET', '/v2/shared-reports/not-a-uuid'],
   ['GET', '/v2/user-policies/'],
   ['GET', '/us/metadata/'],
@@ -162,6 +243,33 @@ describe('matchAllowedOperation', () => {
   });
 });
 
+// The paths that policyengine.org passes to the app for a published report's
+// page: the sources of `appZoneApiRewrites` in website/src/data/appZoneRoutes.ts.
+const PATHS_READ_BY_PUBLISHED_REPORTS = [
+  ...['policies', 'dynamics', 'households', 'reports'].map(
+    (resource) => `/v2/${resource}/${SAVED_RECORD_ID}`
+  ),
+  '/v2/model-catalog',
+  ...['parameters', 'variables', 'dynamic-parameters'].map((part) => `/v2/model-catalog/${part}`),
+  // The picture on a published report's card, on the research page, and on its page.
+  `/v2/published-reports/${SAVED_RECORD_ID}/image`,
+];
+
+describe("a published report's reads", () => {
+  test.each(PATHS_READ_BY_PUBLISHED_REPORTS)(
+    'given %s then the app answers GET and no other method',
+    (path) => {
+      const methods = new Set(
+        ALLOWED_OPERATIONS.filter((operation) => operation.pathPattern.test(path)).flatMap(
+          (operation) => operation.methods
+        )
+      );
+
+      expect([...methods]).toEqual(['GET']);
+    }
+  );
+});
+
 describe('CACHE_CONTROL', () => {
   test('given a saved record, a calculation or an economy comparison then no cache may keep it', () => {
     // When
@@ -172,13 +280,45 @@ describe('CACHE_CONTROL', () => {
     // Then
     expect(cachedNames.sort()).toEqual(
       [
+        'catalog dynamic parameters',
         'catalog parameters',
         'catalog variables',
         'metadata',
         'model catalog',
         'parameter children',
         'parameter search file',
+        'published report image',
       ].sort()
     );
+  });
+
+  test("given a published report's picture then any cache may keep it for 5 minutes, as API v2 allows", () => {
+    // When
+    const operation = matchAllowedOperation(
+      'GET',
+      `/v2/published-reports/${SAVED_RECORD_ID}/image`
+    );
+
+    // Then
+    expect(CACHE_CONTROL[operation!.cache]).toBe('public, max-age=300');
+  });
+});
+
+describe('request bodies', () => {
+  test('given the operations then only the upload of a picture takes a picture, and every other takes JSON', () => {
+    // When
+    const bodies = Object.fromEntries(
+      ALLOWED_OPERATIONS.map((operation) => [operation.name, operation.body])
+    );
+
+    // Then
+    expect(Object.entries(bodies).filter(([, body]) => body !== 'json')).toEqual([
+      ['publication image', 'image'],
+    ]);
+  });
+
+  test('given the methods some operation allows then PUT is among them', () => {
+    // Then
+    expect(FORWARDED_METHODS).toContain('PUT');
   });
 });

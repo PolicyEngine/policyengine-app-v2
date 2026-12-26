@@ -17,6 +17,19 @@ describe('ReportCalculationError', () => {
     expect(screen.getByRole('button', { name: 'Back to Build' })).toBeInTheDocument();
   });
 
+  test('given a retry of its own then Try again runs it rather than reloading the page', async () => {
+    // Given
+    const user = userEvent.setup();
+    const retry = vi.fn();
+    render(<ReportCalculationError message={SERVER_FAILURE} onRetry={retry} />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
   test('given the reform can come back then editing restores it first', async () => {
     const user = userEvent.setup();
     const onEdit = vi.fn();
@@ -25,5 +38,16 @@ describe('ReportCalculationError', () => {
     await user.click(screen.getByRole('button', { name: 'Edit the reform' }));
 
     expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+
+  test('given a reference then its copy button has its resting background as a class, so its hover background shows (found by E9 · 3)', () => {
+    // When
+    render(<ReportCalculationError message={SERVER_FAILURE} />);
+
+    // Then
+    const copy = screen.getByRole('button', { name: 'Copy reference' });
+    // An inline background would override the hover class.
+    expect(copy).toHaveClass('tw:bg-transparent', 'tw:hover:bg-gray-100');
+    expect(copy.style.background).toBe('');
   });
 });

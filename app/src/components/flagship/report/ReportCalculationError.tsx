@@ -15,6 +15,7 @@ import { describeCalculationError } from '@/libs/flagship/calculationError';
 export default function ReportCalculationError({
   message,
   onEdit,
+  onRetry,
   scope,
 }: {
   message?: string | null;
@@ -22,11 +23,18 @@ export default function ReportCalculationError({
   scope?: string;
   /** Puts the report's reform back in the draft; absent, Build opens blank. */
   onEdit?: () => void;
+  /**
+   * Calculates the report again (on an API v2 report page, its re-run),
+   * for a failure that trying again may fix. Absent, trying again reloads
+   * the page.
+   */
+  onRetry?: () => unknown;
 }) {
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const [copied, setCopied] = useState(false);
   const summary = describeCalculationError(message, scope);
+  const retry = summary.retryable ? (onRetry ?? (() => window.location.reload())) : undefined;
 
   const copyReference = async () => {
     if (!summary.reference) {
@@ -44,10 +52,10 @@ export default function ReportCalculationError({
     <ErrorState
       title={summary.title}
       description={summary.body}
-      onRetry={summary.retryable ? () => window.location.reload() : undefined}
+      onRetry={retry}
       actions={
         <Button
-          variant={summary.retryable ? 'outline' : 'default'}
+          variant={retry ? 'outline' : 'default'}
           onClick={() => {
             onEdit?.();
             nav.push(`/${countryId}/build`);
@@ -81,13 +89,12 @@ export default function ReportCalculationError({
             type="button"
             onClick={copyReference}
             aria-label={copied ? 'Reference copied' : 'Copy reference'}
-            className="tw:cursor-pointer tw:hover:bg-gray-100"
+            className="tw:cursor-pointer tw:bg-transparent tw:hover:bg-gray-100"
             style={{
               display: 'inline-flex',
               padding: 2,
               border: 'none',
               borderRadius: spacing.radius.element,
-              background: 'transparent',
               color: copied ? colors.primary[600] : colors.text.tertiary,
             }}
           >

@@ -5,7 +5,7 @@ import type { Reform } from '@/types/ingredients/Reform';
 /**
  * Which parameters a v3 view needs from the metadata store, so that on the
  * v2 routes, where the store holds only what has been loaded, the view can
- * load them in one request before it shows (see useEnsureV3Parameters).
+ * load them together before it shows (see useEnsureV3Parameters).
  */
 
 const pathsByGroupKey = new WeakMap<Set<string>, Map<string, string[]>>();

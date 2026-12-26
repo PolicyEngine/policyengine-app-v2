@@ -8,24 +8,24 @@ const BANNER_DISMISSED_KEY = "featured-research-banner-dismissed";
 
 const cards = [
   {
+    href: "/uk/budgets/scottish-2027-28",
+    title: "Scottish Budget 2027-28",
+    desc: "What its property income rates and energy payment mean, and how Scottish income tax compares with the rest of the UK",
+  },
+  {
     href: "/uk/milburn-review",
     title: "The Milburn review of young people and work",
     desc: "What its benefit and employer National Insurance proposals would change, by age and household",
   },
   {
-    href: "/uk/research/uk-energy-price-cap-january-2027-forecast",
-    title: "The January 2027 energy price cap forecast",
-    desc: "What Cornwall Insight's forecast would mean for household energy bills",
+    href: "/uk/research/uk-energy-price-cap-january-2027",
+    title: "The January 2027 energy price cap",
+    desc: "What Ofgem's cap means for household energy bills",
   },
   {
     href: "/uk/budgets/autumn-2026",
     title: "Autumn Budget 2026",
     desc: "What the Budget's measures mean for the public finances and household incomes",
-  },
-  {
-    href: "/uk/triple-lock",
-    title: "Replacing the triple lock",
-    desc: "What the Burnham plan would save, and which households would have less income",
   },
 ];
 

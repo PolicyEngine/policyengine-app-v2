@@ -1,7 +1,6 @@
 import { QueryClient } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
 import { useFlagshipReport } from '@/hooks/useFlagshipReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -18,6 +17,7 @@ import {
 import {
   CURRENT_LAW_POLICY_METADATA,
   REFORM_POLICY_METADATA,
+  REFORM_WITH_REMOVED_PARAMETER_METADATA,
   SAVED_BASELINE_POLICY_METADATA,
 } from '@/tests/fixtures/api/publicApi/v2ReportPolicyMocks';
 import {
@@ -29,6 +29,7 @@ import {
   REFORM_SIMULATION_ID,
 } from '@/tests/fixtures/hooks/useFlagshipReportMocks';
 import { seedV2ModelCatalog, v3Wrapper } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import { REMOVED_US_PARAMETER } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -212,6 +213,38 @@ describe('useFlagshipReport with v3 on the v2 routes', () => {
     expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2);
   });
 
+  test('given a reform that sets a parameter the catalog lacks then it keeps every change', async () => {
+    // Given
+    mockFetchPolicyById.mockImplementation(async (_country: string, policyId: string) =>
+      policyId === REFORM_WITH_REMOVED_PARAMETER_METADATA.id
+        ? REFORM_WITH_REMOVED_PARAMETER_METADATA
+        : POLICIES.get(policyId)
+    );
+
+    // When
+    const { result } = renderHook(() => useFlagshipReport(EXISTING_REPORT_ID), {
+      wrapper: v3Wrapper(),
+    });
+
+    // Then
+    await waitFor(() => expect(result.current.policies).toHaveLength(2));
+    expect(result.current.failedPolicyIds).toEqual([]);
+    const reform = result.current.policies.find(
+      (policy) => policy.id === REFORM_WITH_REMOVED_PARAMETER_METADATA.id
+    );
+    expect(reform?.parameters).toEqual([
+      {
+        name: STANDARD_DEDUCTION_SINGLE,
+        values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 20000 }],
+      },
+      {
+        name: REMOVED_US_PARAMETER,
+        values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 5000 }],
+      },
+    ]);
+    expect(result.current.missingParameters).toEqual([REMOVED_US_PARAMETER]);
+  });
+
   test('given the policies are in then another render keeps the same policies', async () => {
     // Given
     const { result, rerender } = renderHook(() => useFlagshipReport(EXISTING_REPORT_ID), {
@@ -225,33 +258,5 @@ describe('useFlagshipReport with v3 on the v2 routes', () => {
 
     // Then
     expect(result.current.policies).toBe(policies);
-  });
-});
-
-describe('useFlagshipHouseholdPolicies with v3 on the v2 routes', () => {
-  const policyIds = [CURRENT_LAW_POLICY_METADATA.id, REFORM_POLICY_METADATA.id];
-
-  afterEach(() => {
-    store.dispatch(clearMetadata());
-    vi.unstubAllGlobals();
-  });
-
-  test('given the parameters a policy names fail to load then it reports an error, and retry loads it', async () => {
-    // Given
-    stubParametersFailingOnce();
-    await seedV2ModelCatalog();
-    const { result } = renderHook(
-      () => useFlagshipHouseholdPolicies({ countryId: 'us', policyIds, enabled: true }),
-      { wrapper: v3Wrapper() }
-    );
-    await waitFor(() => expect(result.current.error).not.toBeNull());
-    expect(result.current.isLoading).toBe(false);
-
-    // When
-    await act(() => result.current.retry());
-
-    // Then
-    await waitFor(() => expect(result.current.policies).toHaveLength(2));
-    expect(result.current.error).toBeNull();
   });
 });

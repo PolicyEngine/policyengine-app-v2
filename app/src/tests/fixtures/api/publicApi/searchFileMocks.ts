@@ -14,7 +14,7 @@ export const CTC_ARPA_AMOUNT = 'gov.irs.credits.ctc.amount.arpa';
 
 /** A small US search file, as `GET /v2/parameters/search-file` returns it. */
 export const US_SEARCH_FILE: SearchFile = {
-  format: 1,
+  format: 2,
   country_id: 'us',
   policyengine_version: TEST_POLICYENGINE_VERSION,
   parameters: [

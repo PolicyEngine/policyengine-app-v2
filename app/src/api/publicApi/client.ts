@@ -23,7 +23,7 @@ export type PublicApiCountryId =
 /** Every country the v2 routes serve: the type requires each one, and no other. */
 const PUBLIC_API_COUNTRIES: Record<PublicApiCountryId, true> = { us: true, uk: true };
 
-function isPublicApiCountryId(countryId: string): countryId is PublicApiCountryId {
+export function isPublicApiCountryId(countryId: string): countryId is PublicApiCountryId {
   return Object.hasOwn(PUBLIC_API_COUNTRIES, countryId);
 }
 

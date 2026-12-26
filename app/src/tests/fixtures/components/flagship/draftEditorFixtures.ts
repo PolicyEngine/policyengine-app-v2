@@ -144,7 +144,7 @@ type MetadataRegion = { name: string; label: string; type: string };
  * listing every year from firstYear to lastYear, as the Public API's
  * metadata lists the years its model and data cover.
  */
-function seedMetadata({
+export function seedMetadata({
   countryId,
   parameters,
   variables = {},

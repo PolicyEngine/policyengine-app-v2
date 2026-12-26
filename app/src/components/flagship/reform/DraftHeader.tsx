@@ -22,33 +22,44 @@ import {
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   clearDraftReform,
   DraftReform,
   draftToReform,
   draftYear,
+  getDraftReform,
   provisionAdjusts,
   provisionsToRun,
   setDraftBaseline,
   setDraftEditingReform,
   setDraftLabel,
   setDraftPopulation,
+  setDraftSavedDynamic,
   setDraftWindowYears,
   setDraftYear,
 } from '@/libs/draftReform';
 import { UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
+import { dynamicValues, holdsDynamicValues } from '@/libs/flagship/dynamicMatch';
 import {
   catalogMissingNamesForRoutes,
   pathsMissingFromModel,
 } from '@/libs/flagship/missingParameters';
 import { findMatchingReform } from '@/libs/flagship/reformMatch';
+import { dynamicsFromPolicy } from '@/libs/flagship/reportProvenance';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
+import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
+import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
+import AddAssumptionsButton from './AddAssumptionsButton';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
 import PopulationPicker from './PopulationPicker';
 
@@ -73,7 +84,7 @@ const SOURCE_NOTES: Record<string, string> = {
 };
 
 /** Budget spans offered: the year alone, or the common scoring windows. */
-const WINDOW_YEARS = [1, 3, 5, 10];
+export const WINDOW_YEARS = [1, 3, 5, 10];
 
 /** "2026", or "2026–2035" for a window of years. */
 export function yearsLabel(year: number, windowYears: number): string {
@@ -91,9 +102,10 @@ const fieldLabel: React.CSSProperties = {
  * and how many years of budget it adds from there. It reads "Year 2026",
  * or "Years 2026–2035" with a window; a click opens both choices, and a
  * window keeps its length when the year moves, up to the last year the
- * model covers.
+ * model covers. A report's Modify reform panel keeps the report's year, so
+ * it gives no years to choose from, and a click opens the window alone.
  */
-function YearsPicker({
+export function YearsPicker({
   year,
   windowYears,
   yearOptions,
@@ -103,10 +115,11 @@ function YearsPicker({
 }: {
   year: number;
   windowYears: number;
-  yearOptions: number[];
+  /** The years to choose from; without them, or without `onYearChange`, `year` stands. */
+  yearOptions?: number[];
   /** The window lengths offered from `year`, none past the last year the model covers. */
   windowOptions: number[];
-  onYearChange: (year: number) => void;
+  onYearChange?: (year: number) => void;
   onWindowChange: (windowYears: number) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -152,31 +165,33 @@ function YearsPicker({
         style={{ width: 320, padding: spacing.lg, fontFamily: typography.fontFamily.primary }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
+          {yearOptions && onYearChange && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
+              {/* The report's year, or with a window the year it starts. */}
+              <span style={fieldLabel}>{yearLabel}</span>
+              <Select value={String(year)} onValueChange={(next) => onYearChange(Number(next))}>
+                <SelectTrigger
+                  aria-label={yearLabel}
+                  className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:max-sm:min-h-10"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" align="start">
+                  {yearOptions.map((option) => (
+                    <SelectItem
+                      key={option}
+                      value={String(option)}
+                      className="tw:cursor-pointer tw:max-sm:min-h-10"
+                    >
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            {/* The report's year, or with a window the year it starts. */}
-            <span style={fieldLabel}>{yearLabel}</span>
-            <Select value={String(year)} onValueChange={(next) => onYearChange(Number(next))}>
-              <SelectTrigger
-                aria-label={yearLabel}
-                className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:max-sm:min-h-10"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="start">
-                {yearOptions.map((option) => (
-                  <SelectItem
-                    key={option}
-                    value={String(option)}
-                    className="tw:cursor-pointer tw:max-sm:min-h-10"
-                  >
-                    {option}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-            <span style={fieldLabel}>Budget</span>
+            <span style={fieldLabel}>View budgetary impacts over:</span>
             <SegmentedControl
               animated
               value={String(windowYears)}
@@ -260,7 +275,8 @@ export default function DraftHeader({ draft }: { draft: DraftReform }) {
           }}
         >
           <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-            {named ? draft.label : 'Name your reform'}
+            {/* Unnamed, it reads as the report will be called. */}
+            {named ? draft.label : UNTITLED_REFORM}
           </span>
           <IconPencil
             size={18}
@@ -291,11 +307,26 @@ interface DraftRunRequest {
   runParameters: RootState['metadata']['parameters'];
 }
 
+/** What Save saves for, fixed when the button is pressed. */
+interface SaveRequest {
+  /** The saved assumptions the draft came from. */
+  startedWith: DraftReform['savedDynamic'];
+  /** When the draft was started: which draft it is. */
+  startedAt: DraftReform['startedAt'];
+}
+
 export function DraftRunBar({
   draft,
   currentLawUnavailable = false,
+  onAddAssumptions,
 }: {
   draft: DraftReform;
+  /**
+   * Opens Build's model assumptions panel. Given while it is closed, the
+   * bar offers "Add model assumptions" while the draft has none (on the
+   * API v2 routes, which keep them apart from the reform).
+   */
+  onAddAssumptions?: () => void;
   /**
    * The draft's current-law values are still loading, or failed to (on the
    * v2 routes). Saving keeps only the values that differ from current law,
@@ -305,14 +336,22 @@ export function DraftRunBar({
 }) {
   const nav = useAppNavigate();
   const queryClient = useQueryClient();
+  const phone = useMediaQuery(PHONE_QUERY);
   const runReport = useRunFlagshipReport();
   const reformStore = useReformStore();
+  const saveDynamics = useSaveDynamics();
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
   const catalogMissingNames = useSelector(
     (state: RootState) => state.metadata.v2MissingParameterNames
   );
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const taxYears = useSelector(getTaxYears);
+  // On the API v2 routes a draft kept from before dynamics had their own
+  // control can hold one among its changes until the category loads and
+  // Build moves it: until then the draft is neither saved nor run, so no
+  // saved reform keeps a dynamic parameter. (On v1 it is always ready.)
+  const modelAssumptions = useV3ModelAssumptions();
+  const dynamicsLoading = modelAssumptions.status === 'loading';
   // Saving keeps what the run models: the values that differ from current law.
   const currentLawValues = (path: string) => parameters?.[path]?.values;
   const year = draftYear(draft);
@@ -355,10 +394,17 @@ export function DraftRunBar({
   // A run keeps its reform: it saves the draft first (updating the saved
   // reform it edits, or reusing a saved one that sets the same values),
   // so the report links to it and both can be found again. A reused
-  // reform stays as it is, its name too. A save that fails runs nothing.
+  // reform stays as it is, its name too. Its dynamics are saved first the
+  // same way, as a saved dynamic. A save that fails runs nothing.
   const saveForRun = async (
     runDraft: DraftReform
-  ): Promise<{ reform: Reform; reused: boolean }> => {
+  ): Promise<{ reform: Reform; reused: boolean; dynamicSave: DynamicSave | null }> => {
+    const dynamicSave = await saveDynamics({
+      countryId: runDraft.countryId,
+      year: draftYear(runDraft),
+      dynamics: runDraft.dynamics ?? [],
+      savedDynamic: runDraft.savedDynamic,
+    });
     if (!runDraft.editingReformId) {
       const payload = draftToReform(runDraft, currentLawValues);
       const match = findMatchingReform(
@@ -366,20 +412,11 @@ export function DraftRunBar({
         payload.parameters
       );
       if (match?.id) {
-        return { reform: match, reused: true };
+        return { reform: match, reused: true, dynamicSave };
       }
     }
-    return { reform: await saveReform(runDraft), reused: false };
+    return { reform: await saveReform(runDraft), reused: false, dynamicSave };
   };
-
-  const saveMutation = useMutation({
-    mutationFn: () => saveReform(draft),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['reforms'] });
-      clearDraftReform();
-      nav.push(`/${draft.countryId}/reforms?filter=yours`);
-    },
-  });
 
   // A reform the run saved becomes the one the draft edits, so trying
   // again after a failed run changes it rather than saving another. The
@@ -387,10 +424,20 @@ export function DraftRunBar({
   // that was saved, whatever is edited while the save is in flight.
   const saveAndRunMutation = useMutation({
     mutationFn: ({ runDraft }: DraftRunRequest) => saveForRun(runDraft),
-    onSuccess: ({ reform: saved, reused }, { runDraft, runBaseline, runParameters }) => {
+    onSuccess: (
+      { reform: saved, reused, dynamicSave },
+      { runDraft, runBaseline, runParameters }
+    ) => {
       queryClient.invalidateQueries({ queryKey: ['reforms'] });
       if (!reused) {
         setDraftEditingReform(saved.id!);
+      }
+      // Likewise a saved dynamic the run saved: trying again changes it.
+      if (dynamicSave?.saved && dynamicSave.savedDynamic.id) {
+        setDraftSavedDynamic({
+          id: dynamicSave.savedDynamic.id,
+          label: dynamicSave.savedDynamic.label ?? '',
+        });
       }
       const runYear = draftYear(runDraft);
       // The window as the bar showed it: ending by the last year the model covers.
@@ -408,7 +455,7 @@ export function DraftRunBar({
         runYear,
         {
           fromDraft: true,
-          // The run reuses the v1 policy this save made, if it made one. A
+          // The run reuses the policy this save made, if it made one. A
           // reused reform's policy may predate typed saves, and parameters
           // that loaded during the save describe the reform differently
           // from it: in both cases the run makes its own.
@@ -416,16 +463,15 @@ export function DraftRunBar({
           region: runDraft.population?.region,
           windowYears: runWindowYears > 1 ? runWindowYears : undefined,
           baseline: runBaseline,
+          dynamics: runDraft.dynamics?.length ? runDraft.dynamics : undefined,
+          // Both sides name the saved dynamic's dynamic; none without one.
+          dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
         }
       );
     },
   });
-  const saveError = saveMutation.error ?? saveAndRunMutation.error;
-  const starting = saveAndRunMutation.isPending || runReport.isRunning;
 
   const empty = draft.provisions.length === 0;
-  // The quick name box under the run bar, open while the reader types.
-  const [naming, setNaming] = useState(false);
   // The report models what the reform changes: a parameter added but
   // left at current law stays in the draft, out of the run.
   const adjusted = draft.provisions.filter((provision) =>
@@ -434,7 +480,88 @@ export function DraftRunBar({
   // Saving keeps only those values, so a new reform that changes nothing
   // has nothing to save. A saved reform being edited can still go back to
   // current law.
-  const nothingToSave = empty || (!draft.editingReformId && adjusted.length === 0);
+  const reformToSave = !empty && (!!draft.editingReformId || adjusted.length > 0);
+  // Model assumptions are saved for the values that differ from theirs.
+  const dynamics = draft.dynamics ?? [];
+  const assumptionsToSave = dynamics.some((dynamic) =>
+    provisionAdjusts(dynamic, modelAssumptions.catalog.parameters[dynamic.path]?.values)
+  );
+  const nothingToSave = !reformToSave && !assumptionsToSave;
+
+  /**
+   * The draft Save saved records the saved assumptions it just saved,
+   * unless others were chosen while it saved. A draft started since (its
+   * own `startedAt`) keeps its own.
+   */
+  const recordSavedAssumptions = (saved: SavedDynamic, { startedWith, startedAt }: SaveRequest) => {
+    const nowDraft = getDraftReform();
+    const now = nowDraft?.savedDynamic;
+    if (nowDraft && nowDraft.startedAt === startedAt && saved.id && now?.id === startedWith?.id) {
+      // A name typed while it saved is kept, to be saved next.
+      const next = { id: saved.id, label: now?.label ?? saved.label ?? '' };
+      // The values take the saved assumptions' dates, so a later change
+      // of year leaves them their own; unless they changed while it saved.
+      const catalog = modelAssumptions.catalog;
+      const currentLaw = (path: string) => catalog.parameters[path]?.values;
+      const nowYear = draftYear(nowDraft);
+      const nowDynamics = nowDraft.dynamics ?? [];
+      if (holdsDynamicValues(saved, dynamicValues(nowDynamics, currentLaw, nowYear), currentLaw)) {
+        const dated = dynamicsFromPolicy(
+          saved.parameters,
+          catalog,
+          String(nowYear),
+          nowDraft.countryId
+        );
+        setDraftSavedDynamic(
+          next,
+          nowDynamics.map((dynamic) => {
+            const savedValue = dated.find((value) => value.path === dynamic.path);
+            // The same values, dated: a list keeps the lists it came in with.
+            return savedValue
+              ? { ...savedValue, ...(dynamic.listOrigin ? { listOrigin: dynamic.listOrigin } : {}) }
+              : dynamic;
+          })
+        );
+      } else {
+        setDraftSavedDynamic(next);
+      }
+    }
+  };
+
+  // Save saves what has something to save, the model assumptions first,
+  // as a run does: each updates the saved one it came from, or is saved
+  // as a new one (as a reform is). A saved reform leaves Build for the
+  // reforms list; model assumptions saved alone stay, now saved.
+  const saveMutation = useMutation({
+    // Given the draft's start and the saved assumptions it came from, so a
+    // draft started, or others chosen, while it saves keeps its own.
+    mutationFn: async (request: SaveRequest) => {
+      if (assumptionsToSave) {
+        const dynamicSave = await saveDynamics({
+          countryId: draft.countryId,
+          year,
+          dynamics: draft.dynamics ?? [],
+          savedDynamic: draft.savedDynamic,
+          asNew: !draft.savedDynamic?.id,
+        });
+        // Recorded at once: should the reform's save fail, the next Save
+        // updates these rather than saving them again.
+        if (dynamicSave) {
+          recordSavedAssumptions(dynamicSave.savedDynamic, request);
+        }
+      }
+      return reformToSave ? await saveReform(draft) : null;
+    },
+    onSuccess: (reform) => {
+      if (reform) {
+        queryClient.invalidateQueries({ queryKey: ['reforms'] });
+        clearDraftReform();
+        nav.push(`/${draft.countryId}/reforms?filter=yours`);
+      }
+    },
+  });
+  const saveError = saveMutation.error ?? saveAndRunMutation.error;
+  const starting = saveAndRunMutation.isPending || runReport.isRunning;
   // A draft kept across a model update can change a parameter the model
   // has since dropped. Saving and running would both send it, and the API
   // refuses a policy that sets it, so it stops both.
@@ -467,16 +594,15 @@ export function DraftRunBar({
         background: colors.gray[50],
       }}
     >
+      {/* On a phone the controls are two to a row, and the run takes the last row. */}
       <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: spacing.sm,
-        }}
+        className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:max-sm:flex-col tw:max-sm:items-stretch"
+        style={{ gap: spacing.sm }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
+        <div
+          className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
+          style={{ gap: spacing.sm }}
+        >
           <YearsPicker
             year={year}
             windowYears={windowYears}
@@ -496,70 +622,30 @@ export function DraftRunBar({
             onChange={setDraftBaseline}
             reforms={baseline.options}
           />
+          {/* On API v2 the run's model assumptions have their own panel, under the reform. */}
+          {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
+            <AddAssumptionsButton onClick={onAddAssumptions} />
+          )}
         </div>
         <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: spacing.sm,
-            marginLeft: 'auto',
-          }}
+          className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
+          style={{ gap: spacing.sm }}
         >
-          {/* An unnamed reform runs as "Untitled reform": said in the bar's own row, with a quick way to name it. */}
-          {adjusted.length > 0 &&
-            (!draft.label.trim() || naming) &&
-            (naming ? (
-              <input
-                autoFocus
-                value={draft.label}
-                onChange={(event) => setDraftLabel(event.target.value)}
-                onBlur={() => setNaming(false)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === 'Escape') {
-                    setNaming(false);
-                  }
-                }}
-                placeholder="Name your reform"
-                aria-label="Reform name"
-                style={{
-                  width: 220,
-                  maxWidth: '100%',
-                  height: 36,
-                  padding: `0 ${spacing.sm}`,
-                  border: `1px solid ${colors.border.light}`,
-                  borderRadius: 6,
-                  background: colors.background.primary,
-                  fontSize: typography.fontSize.sm,
-                  fontFamily: typography.fontFamily.primary,
-                  color: colors.text.primary,
-                }}
-              />
-            ) : (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: spacing.xs,
-                  fontSize: typography.fontSize.sm,
-                  color: colors.text.secondary,
-                }}
-              >
-                <span>No name yet. The report will be called “{UNTITLED_REFORM}”.</span>
-                <Button size="sm" variant="ghost" onClick={() => setNaming(true)}>
-                  <IconPencil size={14} aria-hidden />
-                  Name it
-                </Button>
-              </span>
-            ))}
-          <Button variant="ghost" onClick={() => clearDraftReform()}>
+          {/* On a phone, boxed like Save beside it; wider, a text button. */}
+          <Button variant={phone ? 'outline' : 'ghost'} onClick={() => clearDraftReform()}>
             Discard
           </Button>
           <Button
             variant="outline"
-            onClick={() => saveMutation.mutate()}
+            onClick={() =>
+              saveMutation.mutate({
+                startedWith: draft.savedDynamic,
+                startedAt: draft.startedAt,
+              })
+            }
             disabled={
               nothingToSave ||
+              dynamicsLoading ||
               saveMutation.isPending ||
               starting ||
               currentLawUnavailable ||
@@ -569,6 +655,7 @@ export function DraftRunBar({
             {draft.editingReformId ? 'Save changes' : 'Save'}
           </Button>
           <Button
+            className="tw:max-sm:col-span-2"
             onClick={() => {
               trackReportRunStarted({
                 countryId: draft.countryId,
@@ -585,6 +672,7 @@ export function DraftRunBar({
             }}
             disabled={
               adjusted.length === 0 ||
+              dynamicsLoading ||
               starting ||
               saveMutation.isPending ||
               baseline.pending ||
@@ -663,7 +751,11 @@ export function DraftRunBar({
           role="alert"
           style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
         >
-          {saveError ? 'Could not save the reform. Try again.' : runReport.error}
+          {saveError instanceof DynamicSaveError
+            ? 'Could not save the model assumptions. Try again.'
+            : saveError
+              ? 'Could not save the reform. Try again.'
+              : runReport.error}
         </p>
       )}
     </section>

@@ -276,9 +276,10 @@ describe('ApiReformStore', () => {
     'given a reform saved only in this browser, when %s through the API, then it is refused',
     async (_, operate) => {
       // Given
-      const local = await new LocalStorageReformStore({
-        materializePolicy: async () => MATERIALIZED_POLICY_ID,
-      }).create(mockReformInput);
+      const local = await new LocalStorageReformStore(
+        { materializePolicy: async () => MATERIALIZED_POLICY_ID },
+        'v1'
+      ).create(mockReformInput);
       const { store, fetchMock, materializePolicy } = apiReformStore();
 
       // When / Then: refused before any v1 policy is made for it
@@ -287,7 +288,7 @@ describe('ApiReformStore', () => {
       );
       expect(fetchMock).not.toHaveBeenCalled();
       expect(materializePolicy).not.toHaveBeenCalled();
-      expect(await new LocalStorageReformStore().findById(local.id!)).not.toBeNull();
+      expect(await new LocalStorageReformStore({}, 'v1').findById(local.id!)).not.toBeNull();
     }
   );
 
@@ -418,18 +419,21 @@ describe('getReformStore', () => {
     expect(getReformStore(null)).toBeInstanceOf(LocalStorageReformStore);
   });
 
-  it('given an account, then reforms go to the account', () => {
-    expect(getReformStore(createTestApiContext().context)).toBeInstanceOf(ApiReformStore);
+  it('given an account on the v1 routes, then reforms are v1 policy rows', () => {
+    expect(getReformStore(createTestApiContext().context, undefined, 'v1')).toBeInstanceOf(
+      ApiReformStore
+    );
   });
 });
 
+/** The browser store on the API v1 routes, named so the tests keep covering them after the switch. */
 describe('LocalStorageReformStore', () => {
   let store: LocalStorageReformStore;
   let materializePolicy: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     materializePolicy = vi.fn().mockResolvedValue(MATERIALIZED_POLICY_ID);
-    store = new LocalStorageReformStore({ materializePolicy });
+    store = new LocalStorageReformStore({ materializePolicy }, 'v1');
     localStorage.clear();
   });
 
@@ -438,7 +442,7 @@ describe('LocalStorageReformStore', () => {
     const fetchPolicy = vi
       .fn()
       .mockResolvedValue(v1PolicyContent(POLICY_JSON, [REMOVED_US_PARAMETER]));
-    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy });
+    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy }, 'v1');
     await checkedStore.create(mockReformInput);
 
     // When
@@ -455,7 +459,7 @@ describe('LocalStorageReformStore', () => {
     const fetchPolicy = vi
       .fn()
       .mockResolvedValue(v1PolicyContent(POLICY_JSON, [REMOVED_US_PARAMETER]));
-    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy });
+    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy }, 'v1');
     const created = await checkedStore.create(mockReformInput);
 
     // When
@@ -468,7 +472,7 @@ describe('LocalStorageReformStore', () => {
   it('given a saved reform, when renamed, then its v1 policy is not read', async () => {
     // Given
     const fetchPolicy = vi.fn().mockResolvedValue(v1PolicyContent(POLICY_JSON));
-    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy });
+    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy }, 'v1');
     const created = await checkedStore.create(mockReformInput);
 
     // When
@@ -481,7 +485,7 @@ describe('LocalStorageReformStore', () => {
   it('given a saved reform whose v1 policy cannot be read, when listed, then it lists as saved', async () => {
     // Given
     const fetchPolicy = vi.fn().mockRejectedValue(new Error('Failed to fetch policy 95762'));
-    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy });
+    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy }, 'v1');
     await checkedStore.create(mockReformInput);
 
     // When
@@ -571,7 +575,7 @@ describe('LocalStorageReformStore', () => {
         ? v1PolicyContent(POLICY_JSON, [REMOVED_US_PARAMETER])
         : v1PolicyContent(POLICY_JSON, [])
     );
-    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy });
+    const checkedStore = new LocalStorageReformStore({ materializePolicy, fetchPolicy }, 'v1');
     const created = await checkedStore.create({ ...mockReformInput, baseline: 'current-policy' });
     materializePolicy.mockResolvedValue(REPLACEMENT_POLICY_ID);
 

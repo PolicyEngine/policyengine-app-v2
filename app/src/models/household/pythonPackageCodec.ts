@@ -1,5 +1,5 @@
 import type { CountryId } from '@/libs/countries';
-import { cloneAppHouseholdInputData } from './appCodec';
+import { canonicalizeGeographyIdYearMap, cloneAppHouseholdInputData } from './appCodec';
 import type {
   AppHouseholdInputData,
   AppHouseholdInputGroup,
@@ -53,14 +53,18 @@ function buildPythonPackageGroupMapFromAppInput(
       const groupData: PythonPackageHouseholdGroupData = {
         members: cloneValue(members),
         ...Object.fromEntries(
-          Object.entries(rawValues).map(([fieldKey, fieldValue]) => [
-            fieldKey,
-            buildPythonPackageFieldValueFromAppInput(
-              fieldValue,
-              year,
-              `${context}.${groupName}.${fieldKey}`
-            ),
-          ])
+          Object.entries(rawValues).map(([fieldKey, fieldValue]) => {
+            const fieldContext = `${context}.${groupName}.${fieldKey}`;
+
+            return [
+              fieldKey,
+              canonicalizeGeographyIdYearMap(
+                fieldKey,
+                buildPythonPackageFieldValueFromAppInput(fieldValue, year, fieldContext),
+                fieldContext
+              ),
+            ];
+          })
         ),
       };
 

@@ -9,8 +9,18 @@ import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draf
 import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataStatusMocks';
 import { CALCULATOR_ROUTES_NOT_SERVED } from '@/tests/fixtures/libs/flagship/calculatorRouteMocks';
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
-import { TRACKED_BILL, UNLISTED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
+import {
+  INTAKE_TRACKED_BILL,
+  TRACKED_BILL,
+  UNLISTED_BILL,
+} from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockCalibrationMatchesForPaths = vi.fn();
 
@@ -221,6 +231,21 @@ describe('BillReportPage', () => {
     ).toBeGreaterThanOrEqual(1);
   });
 
+  test('given a 2027 bill then the overview says who introduced it and links its text', async () => {
+    mockFetchTrackerBills.mockResolvedValue([INTAKE_TRACKED_BILL]);
+    renderReport();
+
+    expect(
+      await screen.findByText(
+        'Introduced January 12, 2027 by Primary Name (R-7) and 1 other · 2027 session'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /bill text/i })).toHaveAttribute(
+      'href',
+      INTAKE_TRACKED_BILL.billTextUrl
+    );
+  });
+
   test('given a tracked bill then the overview links to its tracker page', async () => {
     renderReport();
 
@@ -250,7 +275,12 @@ describe('BillReportPage', () => {
 
   test('given the full run is calculating then economic impacts show its progress', async () => {
     const user = userEvent.setup();
-    mockUseBillEconomy.mockReturnValue(economy({ message: 'In queue (position 2)...' }));
+    mockUseBillEconomy.mockReturnValue(
+      economy({
+        message: 'In queue (position 2)...',
+        runStage: { stage: 'queued', floor: 0, max: 1, submittedAt: Date.now() },
+      })
+    );
     renderReport();
 
     await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
@@ -268,8 +298,47 @@ describe('BillReportPage', () => {
     expect(screen.getByText('Winners and losers')).toBeInTheDocument();
     expect(screen.getByText('Poverty rate change')).toBeInTheDocument();
     // The change only: the rates before and after (16.9% → 14.5%) stay out.
-    expect(screen.queryByText('16.9%')).not.toBeInTheDocument();
-    expect(screen.queryByText('Current law')).not.toBeInTheDocument();
+    // (The overview, mounted but hidden, keeps its table's "Current law" heading.)
+    const impacts = screen.getByRole('tabpanel');
+    expect(within(impacts).queryByText('16.9%')).not.toBeInTheDocument();
+    expect(within(impacts).queryByText('Current law')).not.toBeInTheDocument();
+  });
+
+  test('given the full run is calculating then its bar follows the clock from the job’s submission', async () => {
+    // Given - the server received the job half of a typical US nationwide run (6 minutes) ago
+    const user = userEvent.setup();
+    mockUseBillEconomy.mockReturnValue(
+      economy({
+        progress: 1,
+        runStage: { submittedAt: Date.now() - 3 * 60_000 },
+        startedAt: Date.now(),
+      })
+    );
+    renderReport();
+
+    // When
+    await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
+    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+
+    // Then - 85% at the typical time, so about 43% at half of it
+    expect(
+      screen.getByRole('progressbar', { name: 'Calculating the full results, about 43%' })
+    ).toBeInTheDocument();
+  });
+
+  test('given the full run waiting for the server’s time then its card shows no bar yet', async () => {
+    // Given - the bar appears before the reform policy is created and the run requested
+    const user = userEvent.setup();
+    mockUseBillEconomy.mockReturnValue(economy({ progress: 0 }));
+    renderReport();
+
+    // When
+    await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
+    await user.click(screen.getByRole('button', { name: 'Load full results' }));
+
+    // Then
+    expect(screen.getByText('Calculating the full results')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   test('given the full results then the overview and charts use them', async () => {
@@ -483,7 +552,7 @@ describe('BillReportPage', () => {
       within(list)
         .getAllByRole('columnheader')
         .map((cell) => cell.textContent)
-    ).toEqual(['Change', 'Before', 'After', 'Start', 'End']);
+    ).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
     // The top box keeps the title only.
     const cover = screen.getByRole('heading', { level: 1 }).closest('header')!;
     expect(cover).not.toHaveTextContent('→');

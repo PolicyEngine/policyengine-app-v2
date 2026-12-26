@@ -84,7 +84,6 @@ export const RUN_SAVED_REPORT: FlagshipReportRecord = {
   apiReportId: String(RUN_REPORT.id),
   title: 'CTC expansion',
   sourceNote: null,
-  provisions: [],
   createdAt: '2026-11-17T10:00:00+00:00',
   reformId: null,
   validation: null,

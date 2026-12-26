@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import {
-  EXPECTED_COMPACT_LABELS,
   EXPECTED_FORMATTED_STRINGS,
   EXPECTED_HIERARCHICAL_LABELS,
   MOCK_PARAMETER_METADATA,
@@ -9,7 +8,6 @@ import {
   TEST_PARAM_NAMES,
 } from '@/tests/fixtures/utils/parameterLabelsMocks';
 import {
-  buildCompactLabel,
   formatCompactBreadcrumb,
   formatLabelParts,
   getHierarchicalLabels,
@@ -115,85 +113,6 @@ describe('getHierarchicalLabels', () => {
   });
 });
 
-describe('buildCompactLabel', () => {
-  test('given empty array then returns empty array with hasMore false', () => {
-    // Given
-    const labels = TEST_LABEL_ARRAYS.EMPTY;
-
-    // When
-    const result = buildCompactLabel(labels);
-
-    // Then
-    expect(result).toEqual(EXPECTED_COMPACT_LABELS.ZERO_ITEMS);
-  });
-
-  test('given one item then returns all items with hasMore false', () => {
-    // Given
-    const labels = TEST_LABEL_ARRAYS.ONE_ITEM;
-
-    // When
-    const result = buildCompactLabel(labels);
-
-    // Then
-    expect(result).toEqual(EXPECTED_COMPACT_LABELS.ONE_ITEM);
-  });
-
-  test('given two items then returns all items with hasMore false', () => {
-    // Given
-    const labels = TEST_LABEL_ARRAYS.TWO_ITEMS;
-
-    // When
-    const result = buildCompactLabel(labels);
-
-    // Then
-    expect(result).toEqual(EXPECTED_COMPACT_LABELS.TWO_ITEMS);
-  });
-
-  test('given three items then returns all items with hasMore false', () => {
-    // Given
-    const labels = TEST_LABEL_ARRAYS.THREE_ITEMS;
-
-    // When
-    const result = buildCompactLabel(labels);
-
-    // Then
-    expect(result).toEqual(EXPECTED_COMPACT_LABELS.THREE_ITEMS);
-  });
-
-  test('given four items then returns first and last two with ellipsis and hasMore true', () => {
-    // Given
-    const labels = TEST_LABEL_ARRAYS.FOUR_ITEMS;
-
-    // When
-    const result = buildCompactLabel(labels);
-
-    // Then
-    expect(result).toEqual(EXPECTED_COMPACT_LABELS.FOUR_ITEMS);
-  });
-
-  test('given five items then returns first and last two with ellipsis and hasMore true', () => {
-    // Given
-    const labels = TEST_LABEL_ARRAYS.FIVE_ITEMS;
-
-    // When
-    const result = buildCompactLabel(labels);
-
-    // Then
-    expect(result).toEqual(EXPECTED_COMPACT_LABELS.FIVE_ITEMS);
-  });
-
-  test('given six items then returns first and last two with ellipsis and hasMore true', () => {
-    // Given
-    const labels = TEST_LABEL_ARRAYS.SIX_ITEMS;
-
-    // When
-    const result = buildCompactLabel(labels);
-
-    // Then
-    expect(result).toEqual(EXPECTED_COMPACT_LABELS.SIX_ITEMS);
-  });
-});
-
 describe('formatLabelParts', () => {
   test('given empty array then returns empty string', () => {
     // Given
@@ -239,37 +158,37 @@ describe('formatLabelParts', () => {
     expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.THREE_ITEMS);
   });
 
-  test('given compact four items then formats with ellipsis correctly', () => {
+  test('given four items then returns items joined with arrow separators', () => {
     // Given
-    const parts = EXPECTED_COMPACT_LABELS.FOUR_ITEMS.displayParts;
+    const parts = TEST_LABEL_ARRAYS.FOUR_ITEMS;
 
     // When
     const result = formatLabelParts(parts);
 
     // Then
-    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.FOUR_ITEMS_COMPACT);
+    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.FOUR_ITEMS);
   });
 
-  test('given compact five items then formats with ellipsis correctly', () => {
+  test('given five items then returns items joined with arrow separators', () => {
     // Given
-    const parts = EXPECTED_COMPACT_LABELS.FIVE_ITEMS.displayParts;
+    const parts = TEST_LABEL_ARRAYS.FIVE_ITEMS;
 
     // When
     const result = formatLabelParts(parts);
 
     // Then
-    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.FIVE_ITEMS_COMPACT);
+    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.FIVE_ITEMS);
   });
 
-  test('given compact six items then formats with ellipsis correctly', () => {
+  test('given six items then returns items joined with arrow separators', () => {
     // Given
-    const parts = EXPECTED_COMPACT_LABELS.SIX_ITEMS.displayParts;
+    const parts = TEST_LABEL_ARRAYS.SIX_ITEMS;
 
     // When
     const result = formatLabelParts(parts);
 
     // Then
-    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.SIX_ITEMS_COMPACT);
+    expect(result).toEqual(EXPECTED_FORMATTED_STRINGS.SIX_ITEMS);
   });
 });
 

@@ -11,16 +11,32 @@ import HouseholdImpactSection from '@/components/flagship/report/household/House
 import {
   BASELINE_POLICY_ID,
   BASELINE_RESULT,
+  calculationResponse,
   CREATED_HOUSEHOLD_ID,
   HOUSEHOLD_YEAR,
   LOW_EARNER_BASELINE_RESULT,
   LOW_EARNER_REFORM_RESULT,
+  NATIONAL_SPM_CONFIG,
   REFORM_POLICY_ID,
   REFORM_RESULT,
   REFORM_RESULT_LOSS,
   UK_BASELINE_RESULT,
   UK_REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import { chooseCounty, chooseThreshold } from '@/tests/fixtures/spm/spmChoiceActions';
+import {
+  LOCAL_THRESHOLD,
+  LOS_ANGELES_COUNTY,
+  NATIONAL_THRESHOLD,
+  SPM_RECEIPT,
+  SPM_THRESHOLD_LIST_LABEL,
+} from '@/tests/fixtures/spm/spmMocks';
+
+/** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v1',
+}));
 
 const mockCreateHousehold = vi.fn();
 const mockFetchHouseholdCalculation = vi.fn();
@@ -28,8 +44,14 @@ const mockFetchHouseholdCalculation = vi.fn();
 vi.mock('@/api/household', () => ({
   createHousehold: (...args: unknown[]) => mockCreateHousehold(...args),
 }));
+/** How each policy's calculation was made, as its response says it: nothing unless a test sets it. */
+const mockCalculationProvenance = vi.fn();
 vi.mock('@/api/householdCalculation', () => ({
-  fetchHouseholdCalculation: (...args: unknown[]) => mockFetchHouseholdCalculation(...args),
+  fetchHouseholdCalculationWithBundle: async (...args: unknown[]) =>
+    calculationResponse(
+      await mockFetchHouseholdCalculation(...args),
+      mockCalculationProvenance(...args)
+    ),
 }));
 
 // Saving a calculated household to the user is tested on its own: here only
@@ -42,19 +64,40 @@ vi.mock('@/hooks/useFlagshipHousehold', async (importOriginal) => ({
 
 // The household builder is the v2 builder, tested on its own: here a stand-in
 // makes the same calls it makes, so the section's own work is what is tested.
-vi.mock('@/components/household/HouseholdBuilderForm', () => ({
-  default: ({
-    household,
-    year,
-    maritalStatus,
-    numChildren,
-    onChange,
-    onMaritalStatusChange,
-    onNumChildrenChange,
-    variablePickerCommon,
-    personDisplayNameOf,
-    labelInputs,
-  }: any) => (
+vi.mock('@/components/household/HouseholdBuilderForm', async () => {
+  const { default: SPMGeographyChoice } = await import('@/components/household/SPMGeographyChoice');
+  const { RESOLVED_CANONICAL_METADATA } = await import('@/tests/fixtures/spm/spmMocks');
+  return {
+    default: (props: any) => (
+      <HouseholdBuilderStandIn
+        {...props}
+        SPMGeographyChoice={SPMGeographyChoice}
+        // Model information loaded for the household's country, with SPM available.
+        spmMetadata={{
+          ...RESOLVED_CANONICAL_METADATA,
+          currentCountry: props.household.countryId,
+        }}
+      />
+    ),
+  };
+});
+
+/** The builder's stand-in: the real SPM choice, as the builder shows it, and the builder's own calls. */
+function HouseholdBuilderStandIn({
+  household,
+  year,
+  maritalStatus,
+  numChildren,
+  onChange,
+  onMaritalStatusChange,
+  onNumChildrenChange,
+  variablePickerCommon,
+  personDisplayNameOf,
+  labelInputs,
+  SPMGeographyChoice,
+  spmMetadata,
+}: any) {
+  return (
     <div
       aria-label="Household builder"
       data-featured={variablePickerCommon.map((input: any) => input.name).join(' ')}
@@ -68,6 +111,12 @@ vi.mock('@/components/household/HouseholdBuilderForm', () => ({
         )
         .join(' ')}
     >
+      <SPMGeographyChoice
+        household={household}
+        year={year}
+        metadata={spmMetadata}
+        onChange={onChange}
+      />
       <span>{`${maritalStatus} · ${numChildren}`}</span>
       <span data-testid="state">
         {String(
@@ -80,6 +129,23 @@ vi.mock('@/components/household/HouseholdBuilderForm', () => ({
       </button>
       <button type="button" onClick={() => onNumChildrenChange(2)}>
         Two children
+      </button>
+      {/* Like the builder's State field. */}
+      <button
+        type="button"
+        onClick={() =>
+          onChange(
+            household.setGroupVariableAtYear(
+              'households',
+              'your household',
+              'state_name',
+              year,
+              'CA'
+            )
+          )
+        }
+      >
+        Live in California
       </button>
       <button
         type="button"
@@ -107,8 +173,8 @@ vi.mock('@/components/household/HouseholdBuilderForm', () => ({
         }
       />
     </div>
-  ),
-}));
+  );
+}
 // The v2 breakdowns, tested on their own: a stand-in shows what each is given.
 vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (importOriginal) => ({
   ...(await importOriginal<
@@ -168,7 +234,7 @@ function renderSection({
   );
   // Most tests start from a household already added.
   if (added && (countryId === 'us' || countryId === 'uk')) {
-    act(() => screen.getByRole('button', { name: 'Add a household' }).click());
+    act(() => screen.getByRole('button', { name: 'Create and simulate a new household' }).click());
   }
   return view;
 }
@@ -191,11 +257,14 @@ async function openTile(user: ReturnType<typeof userEvent.setup>, name: RegExp) 
 describe('HouseholdImpactSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCalculationProvenance.mockReset();
     mockCreateHousehold.mockResolvedValue({ result: { household_id: CREATED_HOUSEHOLD_ID } });
     calculateWith(REFORM_RESULT);
     // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
     Element.prototype.scrollIntoView ??= vi.fn();
     Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+    Element.prototype.setPointerCapture ??= vi.fn();
+    Element.prototype.releasePointerCapture ??= vi.fn();
   });
 
   afterEach(() => {
@@ -206,13 +275,15 @@ describe('HouseholdImpactSection', () => {
   test('given the section then only a button to add a household shows', () => {
     renderSection({ added: false });
 
-    expect(screen.getByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create and simulate a new household' })
+    ).toBeInTheDocument();
     expect(screen.queryByRole('generic', { name: 'Household builder' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Calculate' })).not.toBeInTheDocument();
     expect(mockCreateHousehold).not.toHaveBeenCalled();
   });
 
-  test('given Add a household then the builder opens with nothing filled in', async () => {
+  test('given Create and simulate a new household then the builder opens with nothing filled in', async () => {
     renderSection({ region: 'state/ny' });
 
     expect(screen.getByRole('generic', { name: 'Household builder' })).toHaveTextContent(
@@ -461,7 +532,9 @@ describe('HouseholdImpactSection', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove Household 2' }));
 
-    expect(screen.getByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create and simulate a new household' })
+    ).toBeInTheDocument();
   });
 
   test('given the new household then it earns nothing, on national poverty thresholds', async () => {
@@ -474,6 +547,49 @@ describe('HouseholdImpactSection', () => {
     const sent = mockCreateHousehold.mock.calls[0][0];
     expect(sent.data.people.you.employment_income).toEqual({ [HOUSEHOLD_YEAR]: 0 });
     expect(JSON.stringify(sent)).toContain('national');
+  });
+
+  test('given a US household then the SPM geography choice shows, on national thresholds', () => {
+    renderSection();
+
+    expect(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })).toHaveTextContent(
+      NATIONAL_THRESHOLD
+    );
+  });
+
+  test('given local thresholds and a county then the household is sent with them', async () => {
+    const user = userEvent.setup();
+    renderSection();
+
+    await user.click(screen.getByRole('button', { name: 'Live in California' }));
+    await chooseThreshold(user, LOCAL_THRESHOLD);
+    await chooseCounty(user, LOS_ANGELES_COUNTY.name);
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    await waitFor(() => expect(mockCreateHousehold).toHaveBeenCalledTimes(1));
+    const sent = mockCreateHousehold.mock.calls[0][0];
+    expect(sent.spm).toEqual({ geography_kind: 'county' });
+    expect(sent.data.households['your household'].county_fips).toEqual({
+      [HOUSEHOLD_YEAR]: LOS_ANGELES_COUNTY.fips,
+    });
+  });
+
+  test('given a calculation with SPM settings then no SPM methodology shows under the result', async () => {
+    const user = userEvent.setup();
+    mockCalculationProvenance.mockReturnValue({
+      spm_config: NATIONAL_SPM_CONFIG,
+      spm_provenance: SPM_RECEIPT,
+    });
+    renderSection();
+
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    const result = await screen.findByRole('region', { name: 'Household impact' });
+    const pointMethodology = () =>
+      within(result).queryByRole('region', { name: 'SPM point calculation methodology' });
+    expect(pointMethodology()).not.toBeInTheDocument();
+    await user.click(within(result).getByRole('tab', { name: 'Net income' }));
+    expect(pointMethodology()).not.toBeInTheDocument();
   });
 
   test('given Calculate then the run shows its progress, then the change in net income', async () => {
@@ -794,7 +910,9 @@ describe('HouseholdImpactSection', () => {
     expect(
       screen.getByText('Household impacts are available for US and UK reports.')
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add a household' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Create and simulate a new household' })
+    ).not.toBeInTheDocument();
   });
 
   test('given a US report then a dependent keeps its name', () => {
@@ -847,6 +965,14 @@ describe('HouseholdImpactSection', () => {
         '£3,486£2,986−£500'
       );
       expect(result).not.toHaveTextContent('$');
+    });
+
+    test('then no SPM geography choice shows', () => {
+      renderSection({ countryId: 'uk' });
+
+      expect(
+        screen.queryByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })
+      ).not.toBeInTheDocument();
     });
 
     test("then the picker features the UK's inputs", () => {

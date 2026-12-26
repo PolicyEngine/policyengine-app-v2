@@ -1,0 +1,92 @@
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@test-utils';
+import { describe, expect, test } from 'vitest';
+import ReportView from '@/components/flagship/report/ReportView';
+import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
+
+/** Each line of text in a cover: its box runs from the top of its capitals to its baseline. */
+const TRIMMED_TO_LETTERS = 'trim-both cap alphabetic';
+
+/** The `text-box` an element's own style sets (jsdom keeps the value as set). */
+function textBoxOf(element: Element) {
+  return (element as HTMLElement).style.getPropertyValue('text-box');
+}
+
+/**
+ * A report's cover: with nothing under its title, as a tracked bill's has,
+ * or with every detail ReportView writes itself, in a UK report; with
+ * actions or without.
+ */
+function renderCover({
+  withDetails,
+  coverActions,
+}: {
+  withDetails: boolean;
+  coverActions?: ReactNode;
+}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ReportView
+        title="Bigger CTC"
+        sourceNote="Hand-built"
+        provisions={[]}
+        year="2026"
+        output={createMockSocietyWideOutput()}
+        calibration={null}
+        trackRecord={null}
+        populationLabel={withDetails ? 'Nationwide' : undefined}
+        customBaselineLabel={withDetails ? 'Prior law' : undefined}
+        coverActions={coverActions}
+      />
+    </QueryClientProvider>,
+    withDetails ? 'uk' : 'us'
+  );
+}
+
+describe('ReportView cover', () => {
+  test('given nothing to show under the title then the cover holds the title alone, with no empty details under it', () => {
+    // When
+    renderCover({ withDetails: false });
+
+    // Then
+    const title = screen.getByRole('heading', { level: 1, name: 'Bigger CTC' });
+    const titleAndDetails = title.closest('header')?.firstElementChild;
+    expect(titleAndDetails?.children).toHaveLength(1);
+    expect(titleAndDetails?.firstElementChild).toBe(title);
+  });
+
+  test('given a title and details then each is trimmed to its letters, so the gaps between them are the space between the letters', () => {
+    // When
+    renderCover({ withDetails: true });
+
+    // Then
+    const title = screen.getByRole('heading', { level: 1, name: 'Bigger CTC' });
+    const lines = Array.from(title.closest('header')?.firstElementChild?.children ?? []);
+    // The title, "Compared with Prior law", "Nationwide · 2026–27" and the UK fiscal year note.
+    expect(lines).toHaveLength(4);
+    expect(lines.map(textBoxOf)).toEqual(lines.map(() => TRIMMED_TO_LETTERS));
+  });
+
+  test("given no actions then the cover keeps their row, at a small button's height, so it is as tall as a cover with them", () => {
+    // Given
+    const { unmount } = renderCover({
+      withDetails: true,
+      coverActions: <button type="button">Save to my reports</button>,
+    });
+    const withActions = screen.getByRole('heading', { level: 1 }).closest('header');
+    const rowsWithActions = withActions?.style.gridTemplateRows;
+    const gapWithActions = withActions?.style.rowGap;
+    unmount();
+
+    // When
+    renderCover({ withDetails: true });
+
+    // Then
+    const withoutActions = screen.getByRole('heading', { level: 1 }).closest('header');
+    expect(rowsWithActions).toBe('1fr minmax(32px, min-content)');
+    expect(withoutActions?.style.gridTemplateRows).toBe(rowsWithActions);
+    expect(withoutActions?.style.rowGap).toBe(gapWithActions);
+  });
+});

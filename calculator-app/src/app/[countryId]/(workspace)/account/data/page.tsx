@@ -2,7 +2,6 @@
 
 import AccountSettingsLayout from "@/components/settings/AccountSettingsLayout";
 import AccountDataPage from "@/pages/flagship/AccountData.page";
-import FlagshipGate from "../../FlagshipGate";
 
 /**
  * The v3 account settings' My data page (`/{countryId}/account/data`), in
@@ -10,10 +9,8 @@ import FlagshipGate from "../../FlagshipGate";
  */
 export default function AccountDataRoute() {
   return (
-    <FlagshipGate>
-      <AccountSettingsLayout>
-        <AccountDataPage />
-      </AccountSettingsLayout>
-    </FlagshipGate>
+    <AccountSettingsLayout>
+      <AccountDataPage />
+    </AccountSettingsLayout>
   );
 }

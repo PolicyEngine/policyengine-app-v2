@@ -9,6 +9,8 @@ interface EntityInstanceDisplayProps {
   baselineLabel: string;
   reformLabel: string;
   isSameHousehold: boolean;
+  /** The level of the instance's heading: one below its entity type's. Default 4. */
+  headingLevel?: 4 | 5;
 }
 
 /**
@@ -25,7 +27,9 @@ export default function EntityInstanceDisplay({
   baselineLabel,
   reformLabel,
   isSameHousehold,
+  headingLevel = 4,
 }: EntityInstanceDisplayProps) {
+  const InstanceHeading = `h${headingLevel}` as const;
   const instanceName = baselineInstance?.name || reformInstance?.name || '';
 
   // Get all members for this instance (used for people entities)
@@ -42,7 +46,9 @@ export default function EntityInstanceDisplay({
     <div className={showInstanceHeader ? 'tw:mt-lg' : ''}>
       {/* Instance header - shown when there are multiple instances */}
       {showInstanceHeader && (
-        <h4 className="tw:text-lg tw:font-semibold tw:text-gray-900 tw:mb-md">{instanceName}</h4>
+        <InstanceHeading className="tw:text-lg tw:font-semibold tw:text-gray-900 tw:mb-md">
+          {instanceName}
+        </InstanceHeading>
       )}
 
       {/* For non-people entities: Display entity-level variables */}

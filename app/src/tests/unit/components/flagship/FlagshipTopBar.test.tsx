@@ -138,6 +138,27 @@ describe('FlagshipTopBar', () => {
     expect(screen.queryByRole('button', { name: /draft ·/i })).not.toBeInTheDocument();
   });
 
+  test('given a draft away from Build then its Draft button has its resting background as a class, so its hover background shows (review round 9)', () => {
+    // Given
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', {
+      path: 'gov.irs.credits.ctc.amount.base',
+      breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
+      unit: 'currency-USD',
+      baselineValue: 2000,
+      value: 2500,
+    });
+    mockPathname = '/us/reforms';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then: an inline background would override the hover class
+    const draftButton = screen.getByRole('button', { name: /draft ·/i });
+    expect(draftButton).toHaveClass('tw:bg-primary-50', 'tw:hover:bg-primary-100');
+    expect(draftButton.style.background).toBe('');
+  });
+
   test("given a phone's menu is opened then it offers both sections and the website links", async () => {
     // Given — the menu button a phone shows in place of the sections
     const user = userEvent.setup();
@@ -273,7 +294,7 @@ describe('FlagshipTopBar', () => {
       );
     });
 
-    // The UK calculator uses this bar once NEXT_PUBLIC_FLAGSHIP_SHELL_UK is "true".
+    // The UK calculator uses this bar too.
     test('given the UK then UK CliffWatch links its page on the website', async () => {
       // Given
       renderTopBar('uk');

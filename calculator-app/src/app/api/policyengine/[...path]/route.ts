@@ -19,7 +19,13 @@ import {
   isLocalDevelopmentOrigin,
   preflightResponse,
   type CorsPolicy,
+  type PublicApiRequest,
 } from "@policyengine/public-api-forwarding";
+
+import {
+  MAXIMUM_PUBLICATION_IMAGE_BYTES,
+  publicationImageMediaType,
+} from "@/libs/flagship/publishedReportImage";
 
 import {
   CACHE_CONTROL,
@@ -27,6 +33,7 @@ import {
   PUBLIC_API_WAIT_MILLISECONDS,
   PUBLIC_API_ROUTE_PREFIX,
   matchAllowedOperation,
+  type AllowedOperation,
 } from "@/libs/publicApiRoute/allowList";
 
 import { calculatorPublicApi } from "../../calculatorPublicApi";
@@ -65,6 +72,99 @@ const LOCAL_DEVELOPMENT_CORS_POLICY: CorsPolicy = {
   preflightMaxAgeSeconds: 600,
 };
 
+/**
+ * The request's bytes, or null once they pass `maximumBytes`, in which case
+ * the rest is never read.
+ */
+async function readAtMost(
+  request: Request,
+  maximumBytes: number,
+): Promise<ArrayBuffer | null> {
+  if (request.body === null) {
+    return new ArrayBuffer(0);
+  }
+  const reader = request.body.getReader();
+  const parts: Uint8Array[] = [];
+  let byteCount = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    byteCount += value.byteLength;
+    if (byteCount > maximumBytes) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  const bytes = new Uint8Array(byteCount);
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.byteLength;
+  }
+  return bytes.buffer;
+}
+
+const PICTURE_TOO_LARGE = `A picture can be at most 1 MiB (${MAXIMUM_PUBLICATION_IMAGE_BYTES.toLocaleString("en-US")} bytes).`;
+
+/**
+ * The body to forward, or the answer refusing it: a picture's bytes, as API
+ * v2 takes them (PNG, JPEG or WebP, at most 1 MiB), or JSON text. Methods
+ * without a body forward none.
+ */
+async function requestBody(
+  request: Request,
+  operation: AllowedOperation,
+  corsHeaders: HeadersInit,
+): Promise<PublicApiRequest["body"] | Response> {
+  if (
+    request.method !== "POST" &&
+    request.method !== "PUT" &&
+    request.method !== "PATCH"
+  ) {
+    return undefined;
+  }
+
+  if (operation.body === "image") {
+    // Refused before it is read: API v2 would refuse it too.
+    const mediaType = publicationImageMediaType(
+      request.headers.get("content-type"),
+    );
+    if (mediaType === null) {
+      return errorResponse(
+        415,
+        "Send the picture as image/png, image/jpeg or image/webp.",
+        corsHeaders,
+      );
+    }
+    const statedLength = Number(request.headers.get("content-length"));
+    if (statedLength > MAXIMUM_PUBLICATION_IMAGE_BYTES) {
+      return errorResponse(413, PICTURE_TOO_LARGE, corsHeaders);
+    }
+    // A browser may send it in parts without stating its length.
+    const bytes = await readAtMost(request, MAXIMUM_PUBLICATION_IMAGE_BYTES);
+    if (bytes === null) {
+      return errorResponse(413, PICTURE_TOO_LARGE, corsHeaders);
+    }
+    return { bytes, contentType: mediaType };
+  }
+
+  const bodyText = await request.text();
+  if (bodyText === "") {
+    return undefined;
+  }
+  if (!isJsonMediaType(request.headers.get("content-type"))) {
+    return errorResponse(
+      415,
+      "Send the request body as application/json.",
+      corsHeaders,
+    );
+  }
+  return bodyText;
+}
+
 async function forwardAllowedOperation(request: Request): Promise<Response> {
   const originCheck = checkOrigin(request, LOCAL_DEVELOPMENT_CORS_POLICY);
   if (originCheck.kind === "refused") {
@@ -91,19 +191,9 @@ async function forwardAllowedOperation(request: Request): Promise<Response> {
     return errorResponse(404, "Unknown route.", corsHeaders);
   }
 
-  let body: string | undefined;
-  if (request.method === "POST" || request.method === "PATCH") {
-    const bodyText = await request.text();
-    if (bodyText !== "") {
-      if (!isJsonMediaType(request.headers.get("content-type"))) {
-        return errorResponse(
-          415,
-          "Send the request body as application/json.",
-          corsHeaders,
-        );
-      }
-      body = bodyText;
-    }
+  const body = await requestBody(request, operation, corsHeaders);
+  if (body instanceof Response) {
+    return body;
   }
 
   return calculatorPublicApi.forward(
@@ -128,5 +218,6 @@ export function OPTIONS(request: Request): Response {
 
 export const GET = forwardAllowedOperation;
 export const POST = forwardAllowedOperation;
+export const PUT = forwardAllowedOperation;
 export const PATCH = forwardAllowedOperation;
 export const DELETE = forwardAllowedOperation;
