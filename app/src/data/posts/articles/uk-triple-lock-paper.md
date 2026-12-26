@@ -16,9 +16,9 @@ The forecast's shares hold under the forecast model, its priors and forecast err
 
 From April 2030, the adjusted Triple Lock still raises the State Pension each year by at least inflation and 2.5%. It drops earnings growth as a minimum and instead returns the pension towards its April 2029 value relative to earnings.
 
-The two rules pay the same rise whenever earnings growth is highest. They part only after a year in which inflation or 2.5% exceeds earnings growth. Suppose inflation is 6% and earnings growth 2% in one year, then 2% and 4% in the next. The Triple Lock rises 6% and then 4%. The adjusted Triple Lock rises 6% and then the 2.5% minimum, and ends 1.4% below the Triple Lock.
+The two rules pay the same rise until inflation or 2.5% exceeds earnings growth in some year. They part when earnings growth next leads. Suppose inflation is 6% and earnings growth 2% in one year, then 2% and 4% in the next. The Triple Lock rises 6% and then 4%. The adjusted Triple Lock rises 6% and then the 2.5% minimum, and ends 1.4% below the Triple Lock.
 
-The rule therefore saves only when earnings outgrow prices after trailing them, so the order of years sets the saving, as well as average growth.
+The rule therefore saves only when earnings outgrow both prices and 2.5% after trailing one of them, so the order of years sets the saving, as well as average growth.
 
 ## The rule on past data
 
@@ -43,6 +43,7 @@ Source: PolicyEngine working paper, Figure 3 (PolicyEngine/uk-triple-lock, data/
 In 2034-35 the median gross saving is £1.5 billion, and 95% of paths save £9.4 billion or less. In 2039-40 the median is £9.2 billion, half of the paths lie between £4.0 billion and £15.9 billion, and 95% save £28.2 billion or less. The spread widens each year because a gap between the rules never closes once it opens.
 
 The dashed line is the OBR central path, on which the rule saves £0.5 billion in 2039-40. The paths are centred on that path, so the forecast's saving comes from year-to-year movement in which index leads. A path on which the Triple Lock rises faster also has a larger pension to save on. The dotted line removes that effect, and its median is £8.2 billion.
+
 ![Share of simulated paths in each £1 billion band of gross saving in 2039-40, with the median and the 25th and 75th percentiles. The diamond marks the share of paths with no saving.](/assets/posts/uk-triple-lock-paper/forecast-distribution.png)
 
 Source: PolicyEngine working paper, Figure 4. Conditional on the model, its priors and forecast errors over 2027–38 as large as those of 2011–26.
