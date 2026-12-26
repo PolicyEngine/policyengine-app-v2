@@ -275,7 +275,7 @@ describe('PolicyBrowser', () => {
     await user.click(close);
 
     // Then
-    expect(close.parentElement).toBe(location().parentElement);
+    expect(location().nextElementSibling).toBe(close);
     expect(close.parentElement).toHaveStyle({ display: 'flex' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });

@@ -264,6 +264,7 @@ export default function AddParameterBar({
 
       {browseOpen && (
         <div
+          // PolicyBrowser's PANEL_PADDING_PX is this padding.
           className="tw:p-lg"
           style={{
             ...(inTable

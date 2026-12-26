@@ -37,9 +37,11 @@ const ADDABLE = new Set([
 /** The browser as the add bar holds it: the open folder is the bar's state. */
 function Browser({
   onAdd,
+  onClose = vi.fn(),
   initialPath = null,
 }: {
   onAdd: (path: string) => void;
+  onClose?: () => void;
   /** A folder opened from search. */
   initialPath?: string | null;
 }) {
@@ -55,7 +57,7 @@ function Browser({
       path={path}
       onNavigate={setPath}
       onAdd={onAdd}
-      onClose={vi.fn()}
+      onClose={onClose}
       closeLabel="Close the policy tree"
       valueFor={valueFor}
     />
@@ -154,6 +156,25 @@ describe('V3PolicyBrowser with v3 on the v2 routes', () => {
       '$30,000'
     );
     expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1);
+  });
+
+  test('given an open folder then the X beside its breadcrumb closes the tree', async () => {
+    // Given
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    releaseFirstLevel();
+    render(
+      <QueryClientProvider client={testQueryClient()}>
+        <Browser onAdd={vi.fn()} onClose={onClose} />
+      </QueryClientProvider>
+    );
+    await user.click(await screen.findByRole('button', { name: 'Open IRS' }));
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Close the policy tree' }));
+
+    // Then
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   test('given folders then each counts what a draft can add at or below it, and one with none is hidden', async () => {
