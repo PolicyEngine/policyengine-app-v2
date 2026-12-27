@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   V2HouseholdReportFailedError,
   type V2HouseholdReportRequest,
@@ -10,6 +10,7 @@ import HouseholdImpactSection, {
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
+import { DISABLED_AUTH, type AuthContextValue } from '@/libs/auth/AuthContext';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
 import { Household } from '@/models/Household';
 import { store } from '@/store';
@@ -44,6 +45,12 @@ import {
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
 import { COPY_DIALOG_TEXT } from '@/tests/fixtures/components/flagship/household/copyHouseholdIntoYearDialogMocks';
+import {
+  LINK_HOUSEHOLDS_LABEL,
+  ownersReportItem,
+  stubOwnersReport,
+} from '@/tests/fixtures/components/flagship/report/linkHouseholdsSwitchMocks';
+import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import { HOUSEHOLD_YEAR } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import {
   STORED_V2_HOUSEHOLD_ID,
@@ -290,22 +297,29 @@ function ownerAccount(routes: Parameters<typeof routeRequests>[1]) {
 /**
  * The section on the owner's saved report. Returns `showWith`, which
  * renders it again with another source, as the report page does when a
- * re-run of the report has moved its households to new runs.
+ * re-run of the report has moved its households to new runs. The session
+ * is signed in only when a test gives one: the section's own requests go
+ * through the source's account.
  */
-function renderSection(savedHouseholds: ReportHouseholdsSource) {
+function renderSection(
+  savedHouseholds: ReportHouseholdsSource,
+  session: AuthContextValue = DISABLED_AUTH
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // On an API v2 report's page, whose households calculate on API v2.
   const sectionWith = (source: ReportHouseholdsSource) => (
     <QueryClientProvider client={queryClient}>
-      <ReportCalculationRoutesContext.Provider value="v2">
-        <HouseholdImpactSection
-          countryId="us"
-          year={HOUSEHOLD_YEAR}
-          baselinePolicyId={String(store.getState().metadata.currentLawId)}
-          reformPolicyId={V2_REFORM_POLICY_ID}
-          savedHouseholds={source}
-        />
-      </ReportCalculationRoutesContext.Provider>
+      <AuthTestProvider value={session}>
+        <ReportCalculationRoutesContext.Provider value="v2">
+          <HouseholdImpactSection
+            countryId="us"
+            year={HOUSEHOLD_YEAR}
+            baselinePolicyId={String(store.getState().metadata.currentLawId)}
+            reformPolicyId={V2_REFORM_POLICY_ID}
+            savedHouseholds={source}
+          />
+        </ReportCalculationRoutesContext.Provider>
+      </AuthTestProvider>
     </QueryClientProvider>
   );
   const view = render(sectionWith(savedHouseholds));
@@ -446,6 +460,27 @@ describe('HouseholdImpactSection on a saved report', () => {
     // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
     Element.prototype.scrollIntoView ??= vi.fn();
     Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("given the owner's report without a household then the switch is on the tab already", async () => {
+    // Given
+    const user = userEvent.setup();
+    stubOwnersReport(ownersReportItem({ id: USER_REPORT_ID }));
+    const { source } = ownerAccount({ [`GET ${LINKS_PATH}`]: () => listResponse([]) });
+
+    // When
+    renderSection(source, signedInAuthValue());
+
+    // Then
+    const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+    expect(linkSwitch).not.toBeChecked();
+    // It is the same control, still where it was, once the report has a household.
+    await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
+    expect(screen.getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })).toBe(linkSwitch);
   });
 
   test("given the owner's saved report then its households in the report's year open with their names and their reports' runs, read rather than run again", async () => {
@@ -1582,6 +1617,8 @@ describe('HouseholdImpactSection on a shared link', () => {
     expect(
       screen.queryByRole('button', { name: 'View impacts on a saved household' })
     ).not.toBeInTheDocument();
+    // Only the owner chooses whether the link shows the households.
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
 
     // When
     await user.click(screen.getByRole('button', { name: 'Add another household' }));
