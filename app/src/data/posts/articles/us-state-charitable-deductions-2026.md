@@ -1,4 +1,6 @@
-A homeowner who earns $100,000 and gives $5,000 to charity in 2026 saves $423 in California income tax, or 8.5 cents per $1 given, more than in any other state. The same homeowner would save 5.2 cents per $1 in Virginia, 1.8 cents in North Dakota and nothing in 20 states. Wherever they live, they also save 19.8 cents per $1 in federal income tax, more than they would save on state income tax anywhere. A renter who earns and gives the same saves nothing in California income tax and $250 in Massachusetts.[^open]
+A homeowner who earns $100,000 and gives $5,000 to charity in 2026 saves $423 in state income tax in California and nothing in 20 states. Wherever they live, they also save $990 in federal income tax. A renter who earns and gives the same saves no state income tax in California and $250 in Massachusetts.[^open]
+
+A gift counts for 2026 if you make it by December 31. Our calculator, [GiveCalc](https://www.policyengine.org/us/givecalc), shows what yours would save you.
 
 ```chart
 {"type": "stateMap", "title": "State income tax saved per $1 given, 2026", "subtitle": "Single filer earning $100,000 who gives $5,000 in cash", "stateKey": "state", "select": {"label": "Filer", "default": "homeowner"}, "views": [{"key": "homeowner", "name": "Homeowner"},
@@ -57,7 +59,7 @@ A homeowner who earns $100,000 and gives $5,000 to charity in 2026 saves $423 in
 
 Both filers are single, 45 and without dependents, and earn all their income from a job that provides their health insurance. Each gives money, not stock or goods, directly to a charity rather than through a donor-advised fund. The homeowner pays $15,000 of mortgage interest and $8,000 of property tax, so they itemize on their federal return, listing those costs and the gift as deductions. The renter pays neither and takes the federal standard deduction instead, a flat $16,100.
 
-The [federal rules for 2026](https://www.policyengine.org/us/research/us-givecalc-2026-rules) let the renter deduct only $1,000 of the gift on top of the standard deduction, which saves them 4.4 cents per $1 in federal income tax in every state. In California, for example, the homeowner saves [28.3 cents per $1](https://www.policyengine.org/us/givecalc?amount=5000&income=100000&state=CA&year=2026&age=45&mortgage=15000&property_tax=8000) on federal and state income tax together, and the renter saves only the federal 4.4 cents.
+The [federal rules for 2026](https://www.policyengine.org/us/research/us-givecalc-2026-rules) let the renter deduct only $1,000 of the gift on top of the standard deduction, which saves them $220 in federal income tax in every state. In California, for example, the homeowner saves $1,413 on federal and state income tax together, or [28.3 cents per $1](https://www.policyengine.org/us/givecalc?amount=5000&income=100000&state=CA&year=2026&age=45&mortgage=15000&property_tax=8000), and the renter saves only the federal $220.
 
 ## Why the homeowner saves more in some states
 
@@ -150,9 +152,7 @@ From $50,000 to $150,000 of earnings, the homeowner's savings vary by 1 cent per
 
 ## How we calculated the savings
 
-We calculated each filer's 2026 state income tax with and without the gift and divided the difference by $5,000. We used each state's rate schedule. Some states print tax tables that round, so a return can differ by a few dollars. We left out local income taxes and the extra deductions and credits some states give for gifts to particular organizations or causes. The figures come from version 2.239.23 of PolicyEngine's US model, the version our giving calculator, [GiveCalc](https://www.policyengine.org/us/givecalc), ran on December 23, 2026. We publish the [code and results](https://github.com/PolicyEngine/state-charitable-deductions-2026), with a page on [each state's law](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/main/law) and its sources.
-
-GiveCalc shows what a gift you make by December 31 would save you on your 2026 taxes, given your state, income and expenses.
+We calculated each filer's 2026 state income tax with and without the gift and divided the difference by $5,000. We used each state's rate schedule. Some states print tax tables that round, so a return can differ by a few dollars. We left out local income taxes and the extra deductions and credits some states give for gifts to particular organizations or causes. The figures come from version 2.239.23 of PolicyEngine's US model, the version GiveCalc ran on December 23, 2026. We publish the [code and results](https://github.com/PolicyEngine/state-charitable-deductions-2026), with a page on [each state's law](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/main/law) and its sources.
 
 <div style="text-align: center; margin: 24px 0;"><a class="cta-button" href="https://www.policyengine.org/us/givecalc">Try GiveCalc →</a></div>
 
