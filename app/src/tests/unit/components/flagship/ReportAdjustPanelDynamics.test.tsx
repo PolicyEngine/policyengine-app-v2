@@ -392,7 +392,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const box = button.parentElement!;
     expect(box.parentElement).toHaveTextContent(/^Add model assumptions$/);
     expect(box).toHaveClass('tw:w-full', 'tw:h-11');
-    expect(box).toHaveAttribute('data-variant', 'ghost');
+    expect(box).toHaveAttribute('data-variant', 'outline');
   });
 
   test('given an assumption removed then a recompute runs without it, and it can be restored', async () => {

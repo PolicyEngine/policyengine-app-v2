@@ -207,7 +207,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(onAddAssumptions).toHaveBeenCalledTimes(1);
   });
 
-  test('given the bar offers model assumptions then its button is styled as Discard, with a plus sign (visual review)', () => {
+  test('given the bar offers model assumptions then its button is boxed as Save is, with a plus sign (visual review)', () => {
     // When
     renderRunBar({ onAddAssumptions: vi.fn() });
 
@@ -216,7 +216,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(add.querySelector('.tabler-icon-plus')).toBeInTheDocument();
     expect(add.parentElement).toHaveAttribute(
       'data-variant',
-      screen.getByRole('button', { name: 'Discard' }).dataset.variant
+      screen.getByRole('button', { name: 'Save' }).dataset.variant
     );
   });
 

@@ -3,7 +3,6 @@ import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import { buttonVariants } from '@/components/ui';
 import { typography } from '@/designTokens';
 import { cn } from '@/lib/utils';
-import { useQuietButtonVariant } from './useQuietButtonVariant';
 
 /** What model assumptions are, beside the words that add them. */
 const MODEL_ASSUMPTIONS_EXPLANATION =
@@ -18,8 +17,9 @@ interface AddAssumptionsButtonProps {
 
 /**
  * "Add model assumptions", in Build's run bar and in a report's Modify
- * reform panel: styled as Discard, as tall as the controls beside it, and
- * from 768px an information icon that says what model assumptions are.
+ * reform panel: a white box with a border at every width, as tall as the
+ * controls beside it, and from 768px an information icon that says what model
+ * assumptions are.
  *
  * The icon is a button of its own, so the two share a box drawn as one
  * button. The words' button covers all of the box but the icon.
@@ -29,12 +29,11 @@ export default function AddAssumptionsButton({
   disabled = false,
   fillsRow = false,
 }: AddAssumptionsButtonProps) {
-  const variant = useQuietButtonVariant();
   return (
     <div
-      data-variant={variant}
+      data-variant="outline"
       className={cn(
-        buttonVariants({ variant }),
+        buttonVariants({ variant: 'outline' }),
         // Half a phone's row is narrower than the words, which wrap there.
         'tw:relative tw:h-11 tw:min-w-0 tw:shrink tw:px-3 tw:whitespace-normal',
         'tw:has-[:disabled]:pointer-events-none tw:has-[:disabled]:opacity-50',
@@ -45,7 +44,7 @@ export default function AddAssumptionsButton({
         type="button"
         onClick={onClick}
         disabled={disabled}
-        className="tw:min-w-0 tw:cursor-pointer tw:border-none tw:bg-transparent tw:p-0 tw:text-center tw:text-sm tw:leading-tight tw:outline-none tw:after:absolute tw:after:inset-0 tw:after:rounded-md tw:focus-visible:after:ring-[3px] tw:focus-visible:after:ring-ring/50"
+        className="tw:min-w-0 tw:cursor-pointer tw:border-none tw:bg-transparent tw:p-0 tw:text-center tw:text-sm tw:leading-tight tw:outline-none tw:after:absolute tw:after:-inset-px tw:after:rounded-md tw:focus-visible:after:ring-[3px] tw:focus-visible:after:ring-ring/50"
         style={{
           fontFamily: typography.fontFamily.primary,
           fontWeight: typography.fontWeight.medium,
