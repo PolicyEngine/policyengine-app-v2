@@ -7,9 +7,17 @@ import { v2EconomyReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { InArticle } from '@/tests/fixtures/contexts/reportLookMocks';
 import { InPicture, InSharedReport } from '@/tests/fixtures/contexts/sharedChartMocks';
 
-const { mockDownloadCsv, mockDownloadChartAsSvg } = vi.hoisted(() => ({
+const { mockDownloadCsv, mockDownloadChartAsSvg, mockTrackCsv, mockTrackSvg } = vi.hoisted(() => ({
   mockDownloadCsv: vi.fn(),
   mockDownloadChartAsSvg: vi.fn(),
+  mockTrackCsv: vi.fn(),
+  mockTrackSvg: vi.fn(),
+}));
+
+vi.mock('@/utils/analytics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/analytics')>()),
+  trackChartCsvDownloaded: mockTrackCsv,
+  trackChartSvgDownload: mockTrackSvg,
 }));
 
 vi.mock('@/utils/chartUtils', async (importOriginal) => ({
@@ -180,8 +188,9 @@ describe('ReportChartCard with downloads', () => {
   );
 
   beforeEach(() => {
-    mockDownloadCsv.mockClear();
-    mockDownloadChartAsSvg.mockClear();
+    [mockDownloadCsv, mockDownloadChartAsSvg, mockTrackCsv, mockTrackSvg].forEach((mock) =>
+      mock.mockClear()
+    );
   });
 
   test('given a chart with a CSV and an SVG then the card has one "Download" button, after "Expand"', () => {
@@ -192,7 +201,7 @@ describe('ReportChartCard with downloads', () => {
     ).toEqual(['Expand Winners and losers', 'Download']);
   });
 
-  test('given the reader picks each download then the card saves that file', async () => {
+  test('given the reader picks each download then the card saves that file, and counts it once', async () => {
     const user = userEvent.setup();
     render(card);
 
@@ -206,6 +215,8 @@ describe('ReportChartCard with downloads', () => {
     const [exported, options] = mockDownloadChartAsSvg.mock.calls[0];
     expect(exported).toContainElement(screen.getByText('Compact chart'));
     expect(options).toEqual({ title: 'Winners and losers', filename: 'winners.svg' });
+    expect(mockTrackCsv).toHaveBeenCalledTimes(1);
+    expect(mockTrackSvg).toHaveBeenCalledTimes(1);
   });
 
   test('given the enlarged chart then it has the same "Download" menu', async () => {

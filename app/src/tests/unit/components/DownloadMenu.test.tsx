@@ -33,6 +33,19 @@ describe('DownloadMenu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  test("given the button's tooltip then it is above it, not over the buttons to its left", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<DownloadMenu label="Download" downloads={[]} />);
+
+    // When
+    await user.hover(screen.getByRole('button', { name: 'Download' }));
+
+    // Then
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.closest('[data-slot="tooltip-content"]')).toHaveAttribute('data-side', 'top');
+  });
+
   test('given a download that is not ready then its item says why, and starts nothing', async () => {
     // Given
     const user = userEvent.setup();

@@ -301,6 +301,40 @@ describe('sharing a chart of a report', () => {
     expect(revealed).toEqual([]);
   });
 
+  test('given the reader comes back to the link’s year from another then the page doesn’t scroll', async () => {
+    // Given
+    const user = userEvent.setup();
+    const windowPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
+    let answerLinkedYear = () => {};
+    const linkedYearAnswered = new Promise<void>((resolve) => {
+      answerLinkedYear = resolve;
+    });
+    stubPublicApiFetch({
+      ...WINDOW_ROUTES,
+      [windowPath]: async (url, request) => {
+        if (url.searchParams.get('year') === '2028') {
+          await linkedYearAnswered;
+        }
+        return WINDOW_ROUTES[windowPath](url, request);
+      },
+    });
+    renderReport('?tab=economy&chart=budget_by_year.2028');
+    await screen.findByText(OUTPUT_CARD_TITLES.budget_by_year);
+    await user.click(screen.getByRole('tab', { name: /^2027/ }));
+    await screen.findByText(OUTPUT_CARD_TITLES.poverty_impact);
+
+    // When
+    await user.click(screen.getByRole('tab', { name: /^2028/ }));
+    answerLinkedYear();
+
+    // Then
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /^2028/ })).toHaveAttribute('aria-selected', 'true')
+    );
+    expect(await screen.findByText(OUTPUT_CARD_TITLES.poverty_impact)).toBeInTheDocument();
+    expect(revealed).toEqual([]);
+  });
+
   test('given a chart shared from a year of the report then the link names the year, and no run', async () => {
     // Given
     const user = userEvent.setup();
