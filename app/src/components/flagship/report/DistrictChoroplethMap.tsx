@@ -3,7 +3,7 @@
  * height, zoom buttons, reset, and trackpad pinch (Ctrl+wheel) support.
  */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
 import { ChartWatermark } from '@/components/charts';
 import { Button, Spinner, Stack, Text } from '@/components/ui';
@@ -19,6 +19,7 @@ import {
   mergeConfig,
   STATE_ABBREV_TO_FIPS,
 } from '@/components/visualization/choropleth/utils';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 
 /** GeoJSON cache to avoid re-fetching (keyed by path) */
@@ -320,6 +321,7 @@ export function DistrictChoroplethMap({
   selectedDistrict,
   onDistrictClick,
 }: DistrictChoroplethMapProps) {
+  const { look } = useContext(ReportLookContext);
   const uniqueId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const isHexMap = visualizationType === 'hex';
@@ -506,48 +508,50 @@ export function DistrictChoroplethMap({
         position: 'relative',
       }}
     >
-      {/* On a phone the buttons keep their size on wider screens, not the
-          shell's 40px phone minimum. */}
-      <div
-        className="tw:max-sm:[&_[data-slot=button]]:min-h-0! tw:max-sm:[&_[data-slot=button]]:min-w-0!"
-        style={{
-          position: 'absolute',
-          top: spacing.sm,
-          left: spacing.sm,
-          zIndex: 1,
-          display: 'flex',
-          gap: spacing.xs,
-          background: colors.background.primary,
-          borderRadius: spacing.radius.container,
-          padding: spacing.xs,
-        }}
-      >
-        <Button
-          variant="outline"
-          size="icon-xs"
-          aria-label="Zoom in"
-          disabled={view.zoom >= 20}
-          onClick={() =>
-            setView((current) => ({ ...current, zoom: Math.min(20, current.zoom * 1.5) }))
-          }
+      {look !== 'picture' && (
+        // On a phone the buttons keep their size on wider screens, not the
+        // shell's 40px phone minimum.
+        <div
+          className="tw:max-sm:[&_[data-slot=button]]:min-h-0! tw:max-sm:[&_[data-slot=button]]:min-w-0!"
+          style={{
+            position: 'absolute',
+            top: spacing.sm,
+            left: spacing.sm,
+            zIndex: 1,
+            display: 'flex',
+            gap: spacing.xs,
+            background: colors.background.primary,
+            borderRadius: spacing.radius.container,
+            padding: spacing.xs,
+          }}
         >
-          +
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-xs"
-          aria-label="Zoom out"
-          disabled={view.zoom <= 0.5}
-          onClick={() =>
-            setView((current) => ({ ...current, zoom: Math.max(0.5, current.zoom / 1.5) }))
-          }
-        >
-          −
-        </Button>
-        <Button variant="outline" size="xs" onClick={() => setView(initialView)}>
-          Reset view
-        </Button>
-      </div>
+          <Button
+            variant="outline"
+            size="icon-xs"
+            aria-label="Zoom in"
+            disabled={view.zoom >= 20}
+            onClick={() =>
+              setView((current) => ({ ...current, zoom: Math.min(20, current.zoom * 1.5) }))
+            }
+          >
+            +
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-xs"
+            aria-label="Zoom out"
+            disabled={view.zoom <= 0.5}
+            onClick={() =>
+              setView((current) => ({ ...current, zoom: Math.max(0.5, current.zoom / 1.5) }))
+            }
+          >
+            −
+          </Button>
+          <Button variant="outline" size="xs" onClick={() => setView(initialView)}>
+            Reset view
+          </Button>
+        </div>
+      )}
       {/* Map */}
       <div style={{ flex: 1, minWidth: 0 }}>
         <ComposableMap

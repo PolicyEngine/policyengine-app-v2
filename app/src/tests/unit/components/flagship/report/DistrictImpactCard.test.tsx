@@ -369,7 +369,11 @@ describe('DistrictImpactCard shared from a report', () => {
     // When
     render(
       <InSharedReport report={report} search="?tab=districts&chart=districts_map.hex.loser-pct">
-        <DistrictImpactCard output={output as any} />
+        <DistrictImpactCard
+          districts={[
+            { district: 'AL-01', average_household_income_change: -120, loser_percentage: 0.2 },
+          ]}
+        />
       </InSharedReport>
     );
 

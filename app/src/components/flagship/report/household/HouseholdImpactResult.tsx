@@ -1,4 +1,4 @@
-import { useContext, useId, useState, type CSSProperties } from 'react';
+import { useContext, useId, type CSSProperties } from 'react';
 import HouseholdBreakdowns, {
   HOUSEHOLD_BREAKDOWN_VIEWS,
   type HouseholdBreakdownSource,
@@ -14,6 +14,7 @@ import {
   householdHeadlineLabelStyle,
   HouseholdOutputTabs,
 } from '@/components/flagship/report/household/householdResultParts';
+import { useHouseholdResultSwitch } from '@/components/flagship/report/household/householdResultSwitches';
 import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
 import VariableInfoTip from '@/components/household/VariableInfoTip';
 import { Text } from '@/components/ui';
@@ -259,7 +260,7 @@ export default function HouseholdImpactResult({
    */
   programmes?: HouseholdProgrammeChange[];
 }) {
-  const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
+  const [view, setView] = useHouseholdResultSwitch('view', 'summary');
   const { look } = useContext(ReportLookContext);
   const { netIncome, components, programs } = impact;
   const change = Math.round(netIncome.change);
@@ -300,6 +301,20 @@ export default function HouseholdImpactResult({
   const drivers = changed.slice(0, shownCount);
   const moreCount = changed.length - drivers.length;
 
+  const openBreakdown = breakdowns && view !== 'summary' && (
+    <div style={{ minWidth: 0 }}>
+      <HouseholdBreakdowns
+        view={view}
+        source={breakdowns}
+        variationStartedAt={variationStartedAt}
+        onVariationOpen={onVariationOpen}
+      />
+    </div>
+  );
+  if (look === 'picture' && openBreakdown) {
+    return openBreakdown;
+  }
+
   return (
     // No frame or title of its own: the household's panel names it, and the
     // result, its tables and its charts take the panel's full width.
@@ -307,9 +322,11 @@ export default function HouseholdImpactResult({
       aria-label="Household impact"
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg, minWidth: 0 }}
     >
-      <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-        {summary}
-      </Text>
+      {look !== 'picture' && (
+        <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
+          {summary}
+        </Text>
+      )}
 
       {/* The headline beside what drives it, so the result reads at a glance. */}
       <div
@@ -393,7 +410,7 @@ export default function HouseholdImpactResult({
               </div>
             ))}
             {moreCount > 0 &&
-              (breakdowns ? (
+              (breakdowns && look !== 'picture' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -435,7 +452,7 @@ export default function HouseholdImpactResult({
         )}
       </div>
 
-      {breakdowns && (
+      {breakdowns && look !== 'picture' && (
         // A tab per output: the summary, then the v2 household report's breakdowns.
         <HouseholdOutputTabs
           options={VIEW_OPTIONS}
@@ -450,16 +467,7 @@ export default function HouseholdImpactResult({
         />
       )}
 
-      {breakdowns && view !== 'summary' ? (
-        <div style={{ minWidth: 0 }}>
-          <HouseholdBreakdowns
-            view={view}
-            source={breakdowns}
-            variationStartedAt={variationStartedAt}
-            onVariationOpen={onVariationOpen}
-          />
-        </div>
-      ) : (
+      {openBreakdown || (
         <SummaryTables
           impact={impact}
           noChange={noChange}

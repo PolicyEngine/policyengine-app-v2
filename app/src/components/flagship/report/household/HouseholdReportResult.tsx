@@ -1,20 +1,34 @@
-import { useContext } from 'react';
+import { useContext, type ComponentProps } from 'react';
 import HouseholdNetIncomeResult from '@/components/flagship/household/HouseholdNetIncomeResult';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
+import {
+  HouseholdResultSwitchesProvider,
+  ShareHouseholdResult,
+} from '@/components/flagship/report/household/householdResultSwitches';
 import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
-import { Title } from '@/components/ui';
+import { Group, Title } from '@/components/ui';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { spacing } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
 
 /**
  * A household report's result: the change in the household's net income
- * with a reform, or its net income under the one policy the report runs.
+ * with a reform, or its net income under the one policy the report runs. Its
+ * "Share" posts the output that is open, with its switches where they are.
  */
-export default function HouseholdReportResult({
+export default function HouseholdReportResult(props: ComponentProps<typeof ReportResult>) {
+  return (
+    <HouseholdResultSwitchesProvider usualView={props.runsReform ? 'summary' : 'net-income'}>
+      <ReportResult {...props} />
+    </HouseholdResultSwitchesProvider>
+  );
+}
+
+function ReportResult({
   run,
   countryId,
   summary,
@@ -30,6 +44,7 @@ export default function HouseholdReportResult({
   breakdowns?: HouseholdBreakdownSource;
 }) {
   const { look } = useContext(ReportLookContext);
+  const { ref: linkedCardRef } = useSharedChart('household_result');
   if (!runsReform) {
     return (
       <HouseholdNetIncomeResult
@@ -48,14 +63,17 @@ export default function HouseholdReportResult({
       breakdowns={breakdowns}
     />
   );
-  if (look === 'article') {
+  if (look !== 'app') {
     return <ReportFigure title="Household impact">{impact}</ReportFigure>;
   }
   return (
-    <div style={{ ...householdResultCardStyle, gap: spacing.xs, minWidth: 0 }}>
-      <Title order={3} style={{ margin: 0 }}>
-        Household impact
-      </Title>
+    <div ref={linkedCardRef} style={{ ...householdResultCardStyle, gap: spacing.xs, minWidth: 0 }}>
+      <Group justify="space-between" align="center" wrap="nowrap">
+        <Title order={3} style={{ margin: 0 }}>
+          Household impact
+        </Title>
+        <ShareHouseholdResult />
+      </Group>
       {impact}
     </div>
   );

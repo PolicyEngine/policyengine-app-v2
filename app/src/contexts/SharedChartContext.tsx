@@ -1,0 +1,118 @@
+import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from 'react';
+import type { V2ReportItem } from '@/api/v2Reports';
+import { useAppLocation } from '@/contexts/LocationContext';
+import type { CountryId } from '@/libs/countries';
+import {
+  offersSharedChart,
+  parseSharedChart,
+  type SharedChart,
+  type SharedChartCard,
+} from '@/libs/flagship/sharedCharts';
+
+/** The query parameter of a report's link that names one of its charts. */
+export const REPORT_CHART_PARAM = 'chart';
+
+/** The report on the page, as a chart's link and picture name it. */
+export interface SharedChartPage {
+  countryId: CountryId;
+  /** The ID in the page's own link. */
+  link: string;
+  /** The run that a chart's link names; null when the link alone opens the run on the page. */
+  linkRunId: string | null;
+  /** The run on the page, whose results the pictures show. */
+  runId: string;
+  /**
+   * The report as API v2 answered it at that run: for a report over several
+   * years, the report itself and then its year on the page, once read.
+   */
+  reports: readonly V2ReportItem[];
+  /** The year on the page of a report over several years; null for any other report. */
+  shownYear: number | null;
+  /** The report's name. */
+  reportName: string;
+  /** The place and the year, such as "California · 2026". */
+  details: string;
+}
+
+interface SharedChartValue {
+  /** The report whose charts can be shared; null where a page only draws one of its charts. */
+  page: SharedChartPage | null;
+  /** The chart that the page's address names; null for none, or for one the report doesn't have. */
+  named: SharedChart | null;
+  /** Scrolls the named chart's card into view, the first time it is drawn. */
+  revealNamed: (card: HTMLElement | null) => void;
+}
+
+const NOTHING_NAMED: SharedChartValue = { page: null, named: null, revealNamed: () => undefined };
+
+const SharedChartContext = createContext<SharedChartValue>(NOTHING_NAMED);
+
+/** The report of `page` that has this chart; undefined when none does. */
+export function reportOffering(
+  { reports, countryId, shownYear }: SharedChartPage,
+  chart: SharedChart
+): V2ReportItem | undefined {
+  // Only the link of a report over several years names a year.
+  return (chart.year === null) === (shownYear === null)
+    ? reports.find((report) => offersSharedChart(report, countryId, chart))
+    : undefined;
+}
+
+/** Lets the charts below be shared, and opens the one that the page's address names. */
+export function SharedChartProvider({
+  page,
+  children,
+}: {
+  page: SharedChartPage;
+  children: ReactNode;
+}) {
+  const { search } = useAppLocation();
+  const revealed = useRef<string | null>(null);
+  const chartInAddress = new URLSearchParams(search).get(REPORT_CHART_PARAM);
+  const revealNamed = useCallback(
+    (card: HTMLElement | null) => {
+      if (card && chartInAddress && revealed.current !== chartInAddress) {
+        revealed.current = chartInAddress;
+        card.scrollIntoView({ block: 'start' });
+      }
+    },
+    [chartInAddress]
+  );
+  const value = useMemo((): SharedChartValue => {
+    const named = parseSharedChart(chartInAddress);
+    return { page, named: named && reportOffering(page, named) ? named : null, revealNamed };
+  }, [page, chartInAddress, revealNamed]);
+  return <SharedChartContext.Provider value={value}>{children}</SharedChartContext.Provider>;
+}
+
+/** Draws one chart in the positions that `chart` gives, with nothing to share. */
+export function NamedChartProvider({
+  chart,
+  children,
+}: {
+  chart: SharedChart;
+  children: ReactNode;
+}) {
+  const value = useMemo((): SharedChartValue => ({ ...NOTHING_NAMED, named: chart }), [chart]);
+  return <SharedChartContext.Provider value={value}>{children}</SharedChartContext.Provider>;
+}
+
+/** The report whose charts the page can share; null on any other page. */
+export function useSharedChartPage(): SharedChartPage | null {
+  return useContext(SharedChartContext).page;
+}
+
+/**
+ * A card's part in sharing: the positions its switches start at when the
+ * address names this card's chart (none otherwise), and the `ref` that then
+ * scrolls the card into view, once.
+ */
+export function useSharedChart(card: SharedChartCard | undefined): {
+  positions: readonly string[];
+  ref: ((element: HTMLElement | null) => void) | undefined;
+} {
+  const { named, revealNamed } = useContext(SharedChartContext);
+  return named && named.card === card
+    ? { positions: named.positions, ref: revealNamed }
+    : { positions: [], ref: undefined };
+}

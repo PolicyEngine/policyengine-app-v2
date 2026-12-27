@@ -13,14 +13,11 @@ import {
   YAxis,
 } from 'recharts';
 import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
-import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
 import { colors, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useViewportSize } from '@/hooks/useViewportSize';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import {
-  getClampedChartHeight,
   getNiceTicks,
   getYAxisLayout,
   householdChartLabelDx,
@@ -37,6 +34,7 @@ import {
   getHouseholdVariationMaxEarnings,
   valueAtOwnEarnings,
 } from '@/utils/householdVariationAxes';
+import { useHouseholdChartHeight } from './useHouseholdChartHeight';
 
 interface Props {
   baseline: HouseholdCalculationOutput;
@@ -82,11 +80,9 @@ export default function BaselineOnlyChart({
   year,
   tidyChart = false,
 }: Props) {
-  const mobile = useMobileChartLayout();
-  const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
-  const chartHeight = getClampedChartHeight(viewportHeight, mobile);
+  const chartHeight = useHouseholdChartHeight();
   const variable = metadata.variables[variableName];
 
   const chartSeries = useMemo(() => {
@@ -126,11 +122,11 @@ export default function BaselineOnlyChart({
   }, [baseline, baselineVariation, metadata, variableName, year]);
 
   if (!variable) {
-    return <div>Variable not found</div>;
+    return <div role="alert">Variable not found</div>;
   }
 
   if (!chartSeries) {
-    return <div>No variation data available</div>;
+    return <div role="alert">No variation data available</div>;
   }
 
   const symbol = currencySymbol(countryId);

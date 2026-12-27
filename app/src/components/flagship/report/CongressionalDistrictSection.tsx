@@ -1,9 +1,12 @@
+import { useContext } from 'react';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import { PictureWithoutChart } from '@/components/flagship/chartPicture/PictureFrame';
 import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
 import SectionPanel, { SECTION_NOTE_STYLE } from '@/components/flagship/report/SectionPanel';
 import StateDistrictComputePanel from '@/components/flagship/report/StateDistrictComputePanel';
 import { Button, Stack, Text } from '@/components/ui';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { spacing } from '@/designTokens';
 import { useCongressionalDistrictImpacts } from '@/hooks/useCongressionalDistrictImpacts';
 
@@ -36,8 +39,18 @@ export default function CongressionalDistrictSection({
   open?: boolean;
 }) {
   const routes = useReportCalculationRoutes();
+  const { look } = useContext(ReportLookContext);
   const { scope, districts, runs, pendingStates, failedStates, blocked } =
     useCongressionalDistrictImpacts(output, { open });
+
+  if (look === 'picture' && (blocked || (runs && runs.status !== 'complete'))) {
+    return (
+      <PictureWithoutChart
+        title="Congressional districts"
+        failed={!!blocked || runs?.status === 'error' || runs?.status === 'partial'}
+      />
+    );
+  }
 
   if (blocked?.reason === 'older_versions') {
     return (

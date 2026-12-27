@@ -3,6 +3,11 @@ import { PolicyEngineWatermark } from '@policyengine/ui-kit/display';
 import { IconArrowsMaximize, IconDownload } from '@tabler/icons-react';
 import { ArticleFigure } from '@/components/article/ArticleFigure';
 import {
+  PICTURE_CHART_HEIGHT,
+  PictureFrame,
+} from '@/components/flagship/chartPicture/PictureFrame';
+import ShareChartButton, { type ShownChart } from '@/components/flagship/report/ShareChartButton';
+import {
   Button,
   Group,
   Stack,
@@ -13,6 +18,7 @@ import {
 } from '@/components/ui';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { spacing, typography } from '@/designTokens';
 import { trackChartCsvDownloaded, trackChartSvgDownload } from '@/utils/analytics';
 import { downloadChartAsSvg, downloadCsv, type CsvData } from '@/utils/chartUtils';
@@ -38,6 +44,8 @@ interface ReportChartCardProps {
    * to): the button shows, disabled, with this as its tooltip.
    */
   csvUnavailableReason?: string;
+  /** The chart as a link names it, with its switches where they are; the card has "Share" with it. */
+  share?: ShownChart;
 }
 
 /** A chart's height on a published report's page: that of a full-width card in the app. */
@@ -46,10 +54,14 @@ const ARTICLE_CHART_HEIGHT = 280;
 /**
  * A card of a report as a research post draws a figure, for a published
  * report's page: its title, the chart or table, PolicyEngine's mark, and the
- * caption that the page's author wrote.
+ * caption that the page's author wrote. In a link's picture, the picture's
+ * frame.
  */
 export function ReportFigure({ title, children }: { title: string; children: ReactNode }) {
-  const { caption } = useContext(ReportLookContext);
+  const { look, caption } = useContext(ReportLookContext);
+  if (look === 'picture') {
+    return <PictureFrame title={title}>{children}</PictureFrame>;
+  }
   return (
     <ArticleFigure
       title={title}
@@ -68,7 +80,8 @@ export function ReportFigure({ title, children }: { title: string; children: Rea
 /**
  * Always-open chart card for the flagship report's economic impacts grid.
  * An expand button opens the chart, or its full-detail variant, in a dialog.
- * On a published report's page it is a figure instead, without the buttons.
+ * On a published report's page it is a figure instead, without the buttons,
+ * and in a link's picture the chart alone.
  */
 export default function ReportChartCard({
   title,
@@ -81,14 +94,23 @@ export default function ReportChartCard({
   csvData,
   csvFilename,
   csvUnavailableReason,
+  share,
 }: ReportChartCardProps) {
   const { look } = useContext(ReportLookContext);
   const [focused, setFocused] = useState(false);
+  const { ref: linkedCardRef } = useSharedChart(share?.card);
   const controlsRow = controls && (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm }}>
       {controls}
     </div>
   );
+  if (look === 'picture') {
+    return (
+      <ReportFigure title={title}>
+        <div style={{ height: PICTURE_CHART_HEIGHT, minWidth: 0 }}>{children}</div>
+      </ReportFigure>
+    );
+  }
   if (look === 'article') {
     return (
       <ReportFigure title={title}>
@@ -106,19 +128,22 @@ export default function ReportChartCard({
       csvUnavailableReason={csvUnavailableReason}
       headerActions={
         !enlarged && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Expand ${title}`}
-                onClick={() => setFocused(true)}
-              >
-                <IconArrowsMaximize size={18} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Expand chart</TooltipContent>
-          </Tooltip>
+          <>
+            {share && <ShareChartButton {...share} />}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Expand ${title}`}
+                  onClick={() => setFocused(true)}
+                >
+                  <IconArrowsMaximize size={18} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Expand chart</TooltipContent>
+            </Tooltip>
+          </>
         )
       }
     >
@@ -149,6 +174,7 @@ export default function ReportChartCard({
   );
   return (
     <section
+      ref={linkedCardRef}
       style={{
         minWidth: 0,
         gridColumn: fullWidth ? '1 / -1' : undefined,

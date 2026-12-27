@@ -20,6 +20,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
+import { shareLinks } from '@/libs/shareLinks';
 import { colors, spacing, typography } from '../../designTokens';
 import { articleFigureVariables, blogSpacing } from './articleStyles';
 import { useDisplayCategory, type DisplayCategory } from './useDisplayCategory';
@@ -591,27 +592,12 @@ function ShareLinks({
   const currentUrl = usePageAddress();
   const desktop = displayCategory === 'desktop';
 
+  const addresses = shareLinks({ url: currentUrl, title, summary: description });
   const links = [
-    {
-      name: 'Twitter',
-      icon: '\u{1D54F}',
-      url: `https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(currentUrl)}`,
-    },
-    {
-      name: 'Facebook',
-      icon: 'f',
-      url: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(currentUrl)}`,
-    },
-    {
-      name: 'LinkedIn',
-      icon: 'in',
-      url: `https://www.linkedin.com/shareArticle?mini=true&url=${encodeURIComponent(currentUrl)}&title=${encodeURIComponent(title)}&summary=${encodeURIComponent(description)}`,
-    },
-    {
-      name: 'Email',
-      icon: '\u2709',
-      url: `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(currentUrl)}`,
-    },
+    { name: 'Twitter', icon: '\u{1D54F}', url: addresses.x },
+    { name: 'Facebook', icon: 'f', url: addresses.facebook },
+    { name: 'LinkedIn', icon: 'in', url: addresses.linkedin },
+    { name: 'Email', icon: '\u2709', url: addresses.email },
   ];
 
   return (

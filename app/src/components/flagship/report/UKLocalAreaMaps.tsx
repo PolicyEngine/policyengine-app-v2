@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconChevronDown, IconSearch } from '@tabler/icons-react';
 import { areaEstimateFields } from '@/adapters/ukAreaEstimateFields';
 import {
@@ -9,12 +9,18 @@ import {
 } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import {
+  PICTURE_CHART_HEIGHT,
+  PictureFrame,
+  PictureWithoutChart,
+} from '@/components/flagship/chartPicture/PictureFrame';
+import {
   AreaDetails,
   DistrictRankColumn,
   formatPercentShare,
   percentDecimals,
   rankedEnds,
 } from '@/components/flagship/report/DistrictImpactCard';
+import ShareChartButton from '@/components/flagship/report/ShareChartButton';
 import { MapDownloadMenu } from '@/components/MapDownloadMenu';
 import UKAreaDisclosureNotes from '@/components/report/UKAreaDisclosureNotes';
 import {
@@ -41,6 +47,8 @@ import {
 import { UKAreaChoroplethMap } from '@/components/visualization/choropleth/UKAreaChoroplethMap';
 import { placeUKHexMap } from '@/components/visualization/choropleth/ukHexLayout';
 import { HexagonalMap } from '@/components/visualization/HexagonalMap';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { ReportOutputSocietyWideByConstituency } from '@/types/metadata/ReportOutputSocietyWideByConstituency';
 import type { ReportOutputSocietyWideUK } from '@/types/metadata/ReportOutputSocietyWideUK';
@@ -230,9 +238,18 @@ export default function UKLocalAreaMaps({
    */
   missingLevelContent?: ReactNode;
 }) {
-  const [areaKind, setAreaKind] = useState<UKAreaKind>('constituencies');
-  const [mapType, setMapType] = useState<MapVisualizationType>('geographic');
-  const [mode, setMode] = useState<UKChangeMode>('absolute');
+  const { look } = useContext(ReportLookContext);
+  const {
+    positions: [linkedAreaKind, linkedMapType, linkedMode],
+    ref: linkedCardRef,
+  } = useSharedChart('local_areas_map');
+  const [areaKind, setAreaKind] = useState(
+    (linkedAreaKind as UKAreaKind | undefined) ?? 'constituencies'
+  );
+  const [mapType, setMapType] = useState(
+    (linkedMapType as MapVisualizationType | undefined) ?? 'geographic'
+  );
+  const [mode, setMode] = useState((linkedMode as UKChangeMode | undefined) ?? 'absolute');
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const mapRef = useRef<HTMLDivElement>(null);
   const level = AREA_LEVELS[areaKind];
@@ -328,8 +345,57 @@ export default function UKLocalAreaMaps({
     formatValue,
   };
 
+  const map = (pictureHeight?: number) =>
+    mapType === 'geographic' ? (
+      <UKAreaChoroplethMap
+        data={mapData}
+        level={level}
+        config={{ ...mapConfig, height: pictureHeight ?? GEOGRAPHIC_MAP_HEIGHT }}
+        focusNation={ukNationFromRegion(region)}
+        exportRef={mapRef}
+        // A breakdown level's missing areas are the ones disclosure control
+        // withheld, or only the listed ones when it lists them; a saved
+        // level's have no data.
+        missingAreaText={levelWithheld ? UK_WITHHELD_AREA_TEXT : undefined}
+        missingAreaTextCodes={listedWithheldCodes}
+        navigable
+        selectedId={selectedArea ? selectedName : null}
+        onAreaClick={toggleSelected}
+        ariaLabel={`${capitalize(noun.one)} map, coloured by the change. The lists of ${noun.many} give the values.`}
+      />
+    ) : (
+      <HexagonalMap
+        data={hexMap.points}
+        missingAreas={hexMap.withheldAreas}
+        missingAreaText={UK_WITHHELD_AREA_TEXT}
+        noDataAreas={hexMap.noDataAreas}
+        config={{
+          ...mapConfig,
+          ...(pictureHeight !== undefined && { height: pictureHeight }),
+          // The legend reads in the rankings' units: pounds or percentages.
+          formatColorBarTick: formatValue,
+        }}
+        exportRef={mapRef}
+        selectedId={selectedArea ? selectedName : null}
+        onSelect={toggleSelected}
+        insetWatermark
+        zoomable
+        centered
+        fillWidth
+      />
+    );
+
+  if (look === 'picture') {
+    const title = capitalize(noun.many);
+    return areas ? (
+      <PictureFrame title={title}>{map(PICTURE_CHART_HEIGHT)}</PictureFrame>
+    ) : (
+      <PictureWithoutChart title={title} failed />
+    );
+  }
   return (
     <Stack
+      ref={linkedCardRef}
       style={{
         gap: spacing.lg,
         minWidth: 0,
@@ -392,6 +458,9 @@ export default function UKLocalAreaMaps({
               filename={`${mode}-change-by-${areaKind === 'constituencies' ? 'constituency' : 'local-authority'}`}
             />
           )}
+          {areas && (
+            <ShareChartButton card="local_areas_map" positions={[areaKind, mapType, mode]} />
+          )}
         </div>
       </div>
       {areas ? (
@@ -405,43 +474,7 @@ export default function UKLocalAreaMaps({
             <Text size="sm" c={colors.text.secondary} style={{ marginBottom: spacing.sm }}>
               {mode === 'absolute' ? 'Absolute' : 'Relative'} household income change by {noun.one}
             </Text>
-            {mapType === 'geographic' ? (
-              <UKAreaChoroplethMap
-                data={mapData}
-                level={level}
-                config={{ ...mapConfig, height: GEOGRAPHIC_MAP_HEIGHT }}
-                focusNation={ukNationFromRegion(region)}
-                exportRef={mapRef}
-                // A breakdown level's missing areas are the ones disclosure control
-                // withheld, or only the listed ones when it lists them; a saved
-                // level's have no data.
-                missingAreaText={levelWithheld ? UK_WITHHELD_AREA_TEXT : undefined}
-                missingAreaTextCodes={listedWithheldCodes}
-                navigable
-                selectedId={selectedArea ? selectedName : null}
-                onAreaClick={toggleSelected}
-                ariaLabel={`${capitalize(noun.one)} map, coloured by the change. The lists of ${noun.many} give the values.`}
-              />
-            ) : (
-              <HexagonalMap
-                data={hexMap.points}
-                missingAreas={hexMap.withheldAreas}
-                missingAreaText={UK_WITHHELD_AREA_TEXT}
-                noDataAreas={hexMap.noDataAreas}
-                config={{
-                  ...mapConfig,
-                  // The legend reads in the rankings' units: pounds or percentages.
-                  formatColorBarTick: formatValue,
-                }}
-                exportRef={mapRef}
-                selectedId={selectedArea ? selectedName : null}
-                onSelect={toggleSelected}
-                insetWatermark
-                zoomable
-                centered
-                fillWidth
-              />
-            )}
+            {map()}
             <div style={{ marginTop: spacing.sm }}>
               <UKAreaDisclosureNotes level={level} areas={areas} withheld={withheld?.[level]} />
             </div>
