@@ -46,6 +46,7 @@ import { Group, Stack, Tabs, Text, Title } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
+import { SharedChartProvider } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   useFlagshipReportStore,
@@ -569,13 +570,27 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
             ? `Reform compared with ${baseline?.policy_id ? 'its baseline policy' : 'current law'}`
             : 'Under one policy'}
         </Text>
-        <HouseholdReportResult
-          run={run}
-          countryId={countryId as CountryId}
-          summary={summary}
-          runsReform={runsReform}
-          breakdowns={breakdowns}
-        />
+        <SharedChartProvider
+          page={{
+            countryId: countryId as CountryId,
+            link,
+            // The saved report's own link opens its current run; any other run is named.
+            linkRunId: isAccount && reportRunId === currentRunId ? null : reportRunId,
+            runId: reportRunId,
+            reports: [report.data],
+            shownYear: null,
+            reportName: name,
+            details: summary,
+          }}
+        >
+          <HouseholdReportResult
+            run={run}
+            countryId={countryId as CountryId}
+            summary={summary}
+            runsReform={runsReform}
+            breakdowns={breakdowns}
+          />
+        </SharedChartProvider>
         <ReportSection label="Household inputs">
           <HouseholdSubPage baselineHousehold={household} />
         </ReportSection>

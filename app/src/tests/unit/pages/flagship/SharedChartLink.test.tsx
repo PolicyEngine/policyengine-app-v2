@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi, type MockInstance } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
@@ -167,6 +167,7 @@ const isSelected = (tab: HTMLElement) => tab.getAttribute('aria-selected') === '
 
 describe('sharing a chart of a report', () => {
   const revealed: Element[] = [];
+  let scrollIntoView: MockInstance;
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -175,15 +176,15 @@ describe('sharing a chart of a report', () => {
     stubPublicApiFetch();
     await seedV2ModelCatalog();
     revealed.length = 0;
-    vi.spyOn(window.HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
-      this: HTMLElement
-    ) {
-      revealed.push(this);
-    });
+    scrollIntoView = vi
+      .spyOn(window.HTMLElement.prototype, 'scrollIntoView')
+      .mockImplementation(function (this: HTMLElement) {
+        revealed.push(this);
+      });
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    scrollIntoView.mockRestore();
     vi.unstubAllGlobals();
   });
 

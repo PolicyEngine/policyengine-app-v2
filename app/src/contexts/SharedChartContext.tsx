@@ -58,12 +58,15 @@ export function reportOffering(
     : undefined;
 }
 
-/** Lets the charts below be shared, and opens the one that the page's address names. */
+/**
+ * Lets the charts below be shared, and opens the one that the page's address
+ * names. `page` is null until the page's run has finished.
+ */
 export function SharedChartProvider({
   page,
   children,
 }: {
-  page: SharedChartPage;
+  page: SharedChartPage | null;
   children: ReactNode;
 }) {
   const { search } = useAppLocation();
@@ -80,7 +83,11 @@ export function SharedChartProvider({
   );
   const value = useMemo((): SharedChartValue => {
     const named = parseSharedChart(chartInAddress);
-    return { page, named: named && reportOffering(page, named) ? named : null, revealNamed };
+    return {
+      page,
+      named: page && named && reportOffering(page, named) ? named : null,
+      revealNamed,
+    };
   }, [page, chartInAddress, revealNamed]);
   return <SharedChartContext.Provider value={value}>{children}</SharedChartContext.Provider>;
 }
