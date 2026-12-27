@@ -15,6 +15,7 @@ import {
 import { TOOLTIP_STYLE } from '@/components/charts';
 import HouseholdChartBody, {
   HOUSEHOLD_CHART_BOTTOM,
+  InPlaceOfChart,
 } from '@/components/flagship/report/household/HouseholdChartBody';
 import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import { colors, typography } from '@/designTokens';
@@ -50,6 +51,8 @@ interface Props {
   tidyChart?: boolean;
   /** Chooses the variable charted. */
   variablePicker?: ReactNode;
+  /** What the card shows where its chart would be, while there is no chart to draw. */
+  inPlaceOfChart?: ReactNode;
 }
 
 function EarningsTooltip({ active, payload, label, formatValue, symbol }: any) {
@@ -86,6 +89,7 @@ export default function BaselineOnlyChart({
   year,
   tidyChart = false,
   variablePicker,
+  inPlaceOfChart,
 }: Props) {
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
@@ -131,8 +135,18 @@ export default function BaselineOnlyChart({
     return <div>Variable not found</div>;
   }
 
-  if (!chartSeries) {
-    return <div>No variation data available</div>;
+  // The card stays, with its menu, so the reader can pick another variable.
+  if (inPlaceOfChart || !chartSeries) {
+    return (
+      <ReportChartCard
+        title="Varying earnings"
+        fullWidth
+        contentHeight="alone"
+        controls={variablePicker}
+      >
+        <InPlaceOfChart>{inPlaceOfChart}</InPlaceOfChart>
+      </ReportChartCard>
+    );
   }
 
   const symbol = currencySymbol(countryId);

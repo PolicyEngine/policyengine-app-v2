@@ -168,7 +168,8 @@ export default function HouseholdInputsTable({
           isFirst={groupIndex === 0}
         >
           {group.rows.map((input, index) => {
-            const underLabel = [input.unit, input.year].filter(Boolean).join(' · ');
+            const otherYear = input.year && reportYearLabel(input.year, household.countryId);
+            const underLabel = [input.unit, otherYear].filter(Boolean).join(' · ');
             return (
               <GroupedTableRow
                 key={input.key}

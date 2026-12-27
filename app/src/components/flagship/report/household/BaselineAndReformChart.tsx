@@ -17,6 +17,7 @@ import {
 import { TOOLTIP_STYLE } from '@/components/charts';
 import HouseholdChartBody, {
   HOUSEHOLD_CHART_BOTTOM,
+  InPlaceOfChart,
 } from '@/components/flagship/report/household/HouseholdChartBody';
 import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import { SegmentedControl } from '@/components/ui';
@@ -55,6 +56,8 @@ interface Props {
   tidyChart?: boolean;
   /** Chooses the variable charted, before the view switch. */
   variablePicker?: ReactNode;
+  /** What the card shows where its chart would be, while there is no chart to draw. */
+  inPlaceOfChart?: ReactNode;
 }
 
 type ViewMode = 'both' | 'absolute' | 'relative';
@@ -125,6 +128,7 @@ export default function BaselineAndReformChart({
   year,
   tidyChart = false,
   variablePicker,
+  inPlaceOfChart,
 }: Props) {
   const [viewMode, setViewMode] = useState<ViewMode>('both');
   const countryId = useCurrentCountry();
@@ -213,8 +217,26 @@ export default function BaselineAndReformChart({
     return <div>Variable not found</div>;
   }
 
-  if (!chartSeries) {
-    return <div>No variation data available</div>;
+  const controls = (
+    <>
+      {variablePicker}
+      <SegmentedControl
+        animated
+        value={viewMode}
+        onValueChange={(value) => setViewMode(value as ViewMode)}
+        size="xs"
+        options={VIEW_MODE_OPTIONS}
+      />
+    </>
+  );
+
+  // The card stays, with its menu, so the reader can pick another variable.
+  if (inPlaceOfChart || !chartSeries) {
+    return (
+      <ReportChartCard title="Varying earnings" fullWidth contentHeight="alone" controls={controls}>
+        <InPlaceOfChart>{inPlaceOfChart}</InPlaceOfChart>
+      </ReportChartCard>
+    );
   }
 
   const symbol = currencySymbol(countryId);
@@ -436,18 +458,7 @@ export default function BaselineAndReformChart({
       title="Varying earnings"
       fullWidth
       contentHeight="alone"
-      controls={
-        <>
-          {variablePicker}
-          <SegmentedControl
-            animated
-            value={viewMode}
-            onValueChange={(value) => setViewMode(value as ViewMode)}
-            size="xs"
-            options={VIEW_MODE_OPTIONS}
-          />
-        </>
-      }
+      controls={controls}
       downloadFilename={`varying-earnings-${variableName}.svg`}
       csvFilename={`varying-earnings-${variableName}.csv`}
       csvData={[

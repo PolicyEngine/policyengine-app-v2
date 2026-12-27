@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { ChartWatermark } from '@/components/charts';
+import { Text } from '@/components/ui';
+import { colors, typography } from '@/designTokens';
 
 /** The room under a household chart's plot, for its ticks and its axis title. */
 export const HOUSEHOLD_CHART_BOTTOM = 40;
@@ -25,6 +27,23 @@ export default function HouseholdChartBody({
       <div style={{ flex: '1 1 auto', minHeight: 0 }}>{children}</div>
       <ChartWatermark />
       {footer}
+    </div>
+  );
+}
+
+/** What a chart's card shows where its chart would be: its progress, or why there is none. */
+export function InPlaceOfChart({ children }: { children?: ReactNode }) {
+  return (
+    <div style={{ display: 'flex', height: '100%', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'center', width: '100%', margin: 'auto' }}>
+        {children ?? (
+          <Text
+            style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
+          >
+            No variation data available
+          </Text>
+        )}
+      </div>
     </div>
   );
 }

@@ -430,9 +430,9 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     baselinePolicyId,
     knownReport?.reform_simulation?.policy_id ?? undefined,
   ]);
-  // What the results are compared with, when it isn't current law, named
-  // as an economy report's page names it: by the saved report's baseline
-  // reform, else as a policy without a name.
+  // The baseline's name, when it isn't current law, as an economy report's
+  // page names it: by the saved report's baseline reform, else as a policy
+  // without a name.
   const sharedBaseline = shared.data?.baselineReform;
   const customBaselineLabel =
     baselinePolicyId === V2_CURRENT_LAW_POLICY_ID
@@ -716,7 +716,8 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   const cover = (
     <ReportCover
       title={name}
-      customBaselineLabel={customBaselineLabel}
+      // A report on one policy alone compares nothing: "Policy changes" names that policy.
+      customBaselineLabel={knownReport?.reform_simulation ? customBaselineLabel : null}
       details={[coverSummary]}
       runDetails={knownReport?.run ? runDetailsParts(knownReport.run, countryId) : undefined}
       actions={
@@ -756,7 +757,8 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
           onRetryOwner={() => void recordQuery.refetch()}
           saveCurrentRun={saveCurrentRun}
           shownRunId={reportRunId ?? undefined}
-          missingParameters={missingParameters}
+          // Their notice speaks of the results stored, so it waits for them.
+          missingParameters={report.data ? missingParameters : []}
           mayRerun={mayRerun}
           // No earlier results are on show: the first run, before it is
           // named or once it is, or a failed run being run again.

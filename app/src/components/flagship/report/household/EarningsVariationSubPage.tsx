@@ -62,6 +62,12 @@ interface Props {
   selectedVariable?: string;
   /** Called with the variable a reader picks. */
   onSelectedVariableChange?: (variable: string) => void;
+  /**
+   * What the card shows where its chart would be, while the owner calculates
+   * the variable picked or could not: the card, its menu and the enlarged
+   * chart stay as the reader left them.
+   */
+  inPlaceOfChart?: ReactNode;
 }
 
 interface VariableOption {
@@ -243,6 +249,7 @@ export default function EarningsVariationSubPage({
   offerUncalculatedVariables = false,
   selectedVariable: ownerSelectedVariable,
   onSelectedVariableChange,
+  inPlaceOfChart,
 }: Props) {
   const [ownSelectedVariable, setOwnSelectedVariable] = useState('household_net_income');
   const selectedVariable = ownerSelectedVariable ?? ownSelectedVariable;
@@ -456,6 +463,7 @@ export default function EarningsVariationSubPage({
           year={normalizedReportYear}
           tidyChart={tidyChart}
           variablePicker={variablePicker}
+          inPlaceOfChart={inPlaceOfChart}
         />
       ) : (
         <BaselineOnlyChart
@@ -466,6 +474,7 @@ export default function EarningsVariationSubPage({
           year={normalizedReportYear}
           tidyChart={tidyChart}
           variablePicker={variablePicker}
+          inPlaceOfChart={inPlaceOfChart}
         />
       )}
       {!hideSpmFootnote && (
