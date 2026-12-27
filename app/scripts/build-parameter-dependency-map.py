@@ -58,7 +58,9 @@ OUTPUTS = {
 PACKAGES = {"us": "policyengine-us", "uk": "policyengine-uk"}
 
 # Neutralisation switches mirror every variable 1:1 and carry no reform meaning.
-IGNORED_PARAMETER_PREFIXES = ("gov.abolitions.",)
+# The folder itself is left out too: policyengine-uk's tree has none unless a
+# reform adds it, and core also records a look-up that finds nothing.
+IGNORED_PARAMETER_FOLDERS = ("gov.abolitions",)
 
 
 def patch_tracer() -> None:
@@ -116,6 +118,13 @@ def calculate_everything(simulation, year: int) -> dict[str, int]:
     return outcomes
 
 
+def is_ignored(parameter_path: str) -> bool:
+    return any(
+        parameter_path == folder or parameter_path.startswith(f"{folder}.")
+        for folder in IGNORED_PARAMETER_FOLDERS
+    )
+
+
 def collect_edges(simulation):
     readers: dict[str, set[str]] = defaultdict(set)
     consumers: dict[str, set[str]] = defaultdict(set)
@@ -126,7 +135,7 @@ def collect_edges(simulation):
             return
         seen.add(id(node))
         for parameter in node.parameters:
-            if not parameter.name.startswith(IGNORED_PARAMETER_PREFIXES):
+            if not is_ignored(parameter.name):
                 readers[parameter.name].add(node.name)
         for child in node.children:
             if child.name != node.name:
