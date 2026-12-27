@@ -27,17 +27,15 @@ Run from a Python environment with the country's package installed:
 
     python app/scripts/build-parameter-dependency-map.py [--country us|uk] [--households N] [--year YYYY]
 
-Two core quirks are handled here rather than upstream:
-  * core caches the yearly ParameterNodeAtInstant before its own tracing
-    recast runs, so the cached node is untraced; we flag the parameter root
-    for tracing and clear the at-instant caches before any calculation.
-  * a formula can call a node below the root with its period
-    (parameters.gov.usda.snap.emergency_allotment(period)), which core does
-    not trace at all; we record the call as a read of that node, so a
-    parameter under it maps to the formula through its nearest ancestor.
-  * TracingParameterNodeAtInstant only records scalar/array leaves, so
-    scale/bracket objects (p.base.calc(age), p.max[children]) are invisible;
-    we record every non-node child access.
+The environment needs policyengine-core 3.49.22 or later, whose tracer records
+the parameters, tax scales and folders of the tree that a formula reads through
+its own `parameters` argument.
+
+Some formulas read parameters around that argument, through
+`simulation.tax_benefit_system.parameters`, as several policyengine-uk helpers
+do. The tracer doesn't see those reads, so this script also sets the parameter
+root to trace itself. The root keeps the tree it last built for each date, so
+the caches are cleared first: a tree built before then would come back untraced.
 """
 
 from __future__ import annotations
@@ -59,54 +57,15 @@ OUTPUTS = {
 }
 PACKAGES = {"us": "policyengine-us", "uk": "policyengine-uk"}
 
-# The simulation's tracer, once tracing is on (see patch_tracer).
-TRACING: dict = {}
-
 # Neutralisation switches mirror every variable 1:1 and carry no reform meaning.
 IGNORED_PARAMETER_PREFIXES = ("gov.abolitions.",)
 
 
 def patch_tracer() -> None:
-    from policyengine_core import parameters as P
     from policyengine_core import tracers
 
-    original = tracers.TracingParameterNodeAtInstant.get_traced_child
-
-    def get_traced_child(self, child, key):
-        is_node = isinstance(
-            child, (P.ParameterNodeAtInstant, P.VectorialParameterNodeAtInstant)
-        )
-        is_leaf = isinstance(child, P.ALLOWED_PARAM_TYPES) or hasattr(child, "shape")
-        if not is_node and not is_leaf:
-            name = (
-                self.parameter_node_at_instant._name
-                if not isinstance(key, str)
-                else ".".join([self.parameter_node_at_instant._name, key])
-            )
-            self.tracer.record_parameter_access(
-                name, self.parameter_node_at_instant._instant_str, self.branch_name, None
-            )
-        return original(self, child, key)
-
-    tracers.TracingParameterNodeAtInstant.get_traced_child = get_traced_child
-
-    original_at_instant = P.ParameterNode._get_at_instant
-
-    def _get_at_instant(self, instant):
-        tracer = TRACING.get("tracer")
-        # The root's own call is traced by core; any other node's is not.
-        # A node builds its children at the instant too: only the outer
-        # call is the formula's read.
-        outer = not TRACING.get("building")
-        if tracer is not None and outer and not self.trace and "." in (self.name or ""):
-            tracer.record_parameter_access(self.name, str(instant), TRACING["branch"], None)
-        TRACING["building"] = True
-        try:
-            return original_at_instant(self, instant)
-        finally:
-            TRACING["building"] = not outer
-
-    P.ParameterNode._get_at_instant = _get_at_instant
+    if not hasattr(tracers, "TracingParameterNode"):
+        sys.exit("This script needs policyengine-core 3.49.22 or later")
     # Values are never read back; dropping them keeps the trace in memory.
     tracers.FullTracer.record_calculation_result = lambda self, value: None
 
@@ -116,8 +75,6 @@ def enable_parameter_tracing(simulation) -> None:
     root.trace = True
     root.tracer = simulation.tracer
     root.branch_name = simulation.branch_name
-    TRACING["tracer"] = simulation.tracer
-    TRACING["branch"] = simulation.branch_name
 
     def clear(node) -> None:
         cache = getattr(node, "_at_instant_cache", None)
