@@ -45,7 +45,9 @@ do. The tracer doesn't see those reads, so this script does two things:
 
 The map holds the reads of one run under current law. A formula that returns
 early there, such as that of a reform that is switched off, or that does not run
-because no household is eligible, leaves its other reads out.
+because no household is eligible, leaves its other reads out. The UK model also
+calculates some variables for other years while it is being built, and the map
+holds those reads too.
 """
 
 from __future__ import annotations
@@ -72,6 +74,20 @@ PACKAGES = {"us": "policyengine-us", "uk": "policyengine-uk"}
 # The folder itself is left out too: policyengine-uk's tree has none unless a
 # reform adds it, and core also records a look-up that finds nothing.
 IGNORED_PARAMETER_FOLDERS = ("gov.abolitions",)
+
+# Parameters that the model reads outside any formula, so that no trace shows them,
+# with the variable whose values they set. policyengine-uk replaces the health
+# element from 2026 while it builds a simulation (scenarios/uc_reform.py).
+READ_OUTSIDE_FORMULAS = {
+    "us": {},
+    "uk": {
+        "gov.dwp.universal_credit.rebalancing.protected_health_element": "uc_LCWRA_element",
+        "gov.dwp.universal_credit.rebalancing.new_claimant_health_element": "uc_LCWRA_element",
+    },
+}
+
+# More failures than this share of the variables means that the script is at fault.
+MOST_FAILED = 0.05
 
 
 # The first release whose tracer records tax scales.
@@ -127,18 +143,15 @@ def record_undated_reads(simulation, package: str) -> None:
     system = simulation.tax_benefit_system
 
     class RecordingSystem(type(system)):
-        @property
-        def parameters(self):
-            tree = self.__dict__["parameters"]
-            caller = sys._getframe(1).f_code.co_filename
+        def __getattribute__(self, name):
+            # policyengine-uk stores the tree in this attribute; policyengine-us has a property.
+            value = super().__getattribute__(name)
             # A clone of the system, such as the current-law simulation's, keeps this class.
-            if self is not system or not caller.startswith(package_folder):
-                return tree
-            return RecordingTree(tree, simulation.tracer, simulation.branch_name)
-
-        @parameters.setter
-        def parameters(self, tree) -> None:
-            self.__dict__["parameters"] = tree
+            if name != "parameters" or self is not system:
+                return value
+            if not sys._getframe(1).f_code.co_filename.startswith(package_folder):
+                return value
+            return RecordingTree(value, simulation.tracer, simulation.branch_name)
 
     system.__class__ = RecordingSystem
 
@@ -179,6 +192,14 @@ def is_ignored(parameter_path: str) -> bool:
     )
 
 
+def add_reads_outside_formulas(readers, system, country: str) -> None:
+    for path, variable_name in READ_OUTSIDE_FORMULAS[country].items():
+        system.parameters.get_child(path)  # raises if the model no longer has it
+        if variable_name not in system.variables:
+            sys.exit(f"{variable_name} is no longer a variable: update READ_OUTSIDE_FORMULAS")
+        readers[path].add(variable_name)
+
+
 def collect_edges(simulation):
     readers: dict[str, set[str]] = defaultdict(set)
     consumers: dict[str, set[str]] = defaultdict(set)
@@ -215,7 +236,10 @@ UK_PERSON_AMOUNTS = {
     "hours_worked": (0.6, 2_400),
 }
 UK_PERSON_FLAGS = {"is_disabled_for_benefits": 0.15, "is_blind": 0.03}
-UK_PERSON_ENUMS = ("pip_dl_category", "pip_m_category", "dla_sc_category", "dla_m_category")
+# Assessment points, not the award they lead to: with an award given, the formulas
+# skip the points thresholds.
+UK_PERSON_POINTS = {"pip_dl_points": (0.15, 20), "pip_m_points": (0.15, 20)}
+UK_PERSON_ENUMS = ("dla_sc_category", "dla_m_category")
 UK_HOUSEHOLD_AMOUNTS = {"rent": (0.4, 18_000)}
 UK_HOUSEHOLD_ENUMS = ("region", "tenure_type", "council_tax_band")
 
@@ -248,6 +272,9 @@ def uk_situation(system, households: int, year: int, seed: int) -> dict:
                     person[variable_name] = {period: round(draw.uniform(0, ceiling))}
             for variable_name, share in UK_PERSON_FLAGS.items():
                 person[variable_name] = {period: draw.random() < share}
+            for variable_name, (share, highest) in UK_PERSON_POINTS.items():
+                if draw.random() < share:
+                    person[variable_name] = {period: draw.randint(0, highest)}
             for variable_name in UK_PERSON_ENUMS:
                 if draw.random() < 0.15:
                     person[variable_name] = {
@@ -316,7 +343,11 @@ def main() -> None:
         file=sys.stderr,
     )
 
+    if outcomes["failed"] > MOST_FAILED * sum(outcomes.values()):
+        sys.exit(f"too many variables failed: {output} is unchanged")
+
     readers, consumers = collect_edges(simulation)
+    add_reads_outside_formulas(readers, simulation.tax_benefit_system, args.country)
     payload = {
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "model": {
