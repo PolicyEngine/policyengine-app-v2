@@ -52,7 +52,7 @@ function NotFound() {
  *   UUID that is no saved report's is not found.
  *   A run `?run=` names that isn't one of that v2 report's runs is one from
  *   before the owner changed the report (useRecomputeReport): the page
- *   shows the current run, and says that the report has changed.
+ *   shows the current run instead.
  * - A UUID where accounts don't exist (sign-in off, or outside the US and
  *   UK) is a v2 report's own ID, as a report saved only in this browser
  *   links it, at the run `?run=` names; without one, at the report's

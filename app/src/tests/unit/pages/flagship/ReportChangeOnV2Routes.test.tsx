@@ -78,8 +78,6 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
 
 const UPDATE_REPORT = 'Update existing report';
 const CREATE_REPORT = 'Create new report';
-const CHANGED_SINCE_LINK =
-  'This report has changed since this link was made. These are its current results.';
 
 /** How long the page may take to load its report, its policy and their parameters. */
 const PAGE_TIMEOUT = { timeout: 5000 };
@@ -339,7 +337,7 @@ describe('FlagshipReportPage on the v2 routes, a change of the report', () => {
     expect(requestsTo(fetchStub, reportPath(CHANGED_BASE_REPORT_ID))).toEqual([]);
   });
 
-  test('given a link to a run of the report before the change then the current results show, with a notice', async () => {
+  test('given a link to a run of the report before the change then the current results show, with no message about it', async () => {
     // Given: the association names another base report since the link was made
     const fetchStub = stubPublicApiFetch(changeableReportRoutes({ alreadyChanged: true }));
 
@@ -347,11 +345,11 @@ describe('FlagshipReportPage on the v2 routes, a change of the report', () => {
     renderPage(CHANGED_ROW_ID, { search: `?run=${V2_REPORT_RUN_ID}` });
 
     // Then
-    expect(await screen.findByText(CHANGED_SINCE_LINK)).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 1, name: CHANGED_REPORT_NAME })
+      await screen.findByRole('heading', { level: 1, name: CHANGED_REPORT_NAME })
     ).toBeInTheDocument();
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(screen.queryByText(/report has changed/i)).not.toBeInTheDocument();
     expect(screen.queryByText('This report could not be found')).not.toBeInTheDocument();
     expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toEqual([]);
   });
@@ -377,23 +375,11 @@ describe('FlagshipReportPage on the v2 routes, a change of the report', () => {
     focusManager.setFocused(undefined);
 
     // Then: the run that isn't there isn't asked for again
-    expect(screen.getByText(CHANGED_SINCE_LINK)).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     expect(screen.getByLabelText(/^new value for maximum credit per child/i)).toHaveValue(
       CHANGED_VALUE
     );
     expect(missingRunReads()).toBe(readsBefore);
-  });
-
-  test("given a link to the report's current run then no notice shows", async () => {
-    // Given
-    stubPublicApiFetch(changeableReportRoutes({ alreadyChanged: true }));
-
-    // When
-    renderPage(CHANGED_ROW_ID, { search: `?run=${CHANGED_RUN_ID}` });
-
-    // Then
-    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    expect(screen.queryByText(CHANGED_SINCE_LINK)).not.toBeInTheDocument();
   });
 
   test('given a browser-only record then it moves to the new report, and its link names the new report and run', async () => {

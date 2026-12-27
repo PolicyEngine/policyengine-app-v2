@@ -17,7 +17,6 @@ import LeadError from '@/components/flagship/report/LeadError';
 import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
 import RecalculateButton from '@/components/flagship/report/RecalculateButton';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
-import ReportChangedNotice from '@/components/flagship/report/ReportChangedNotice';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
@@ -108,7 +107,7 @@ interface V2EconomyReportPageProps {
   shared?: SharedReport | null;
   /**
    * The address names a run (`?run=`) of the report before its owner
-   * changed it, so the page is opened at the current one and says so.
+   * changed it, so the page is opened at the current one.
    */
   linkRunReplaced?: boolean;
 }
@@ -1100,12 +1099,7 @@ export default function V2EconomyReportPage({
                 }
                 notice={
                   <ReportRunNotices
-                    leadingNotice={
-                      <>
-                        <ReportCopySavedNotice link={link} />
-                        {linkRunReplaced && <ReportChangedNotice />}
-                      </>
-                    }
+                    leadingNotice={<ReportCopySavedNotice link={link} />}
                     countryId={countryId}
                     // While the page asks about a re-run's new run, it also
                     // links back to the current results, and the question's

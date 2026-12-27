@@ -28,7 +28,6 @@ import {
 import { HOUSEHOLD_RUN_EXPECTED_MS } from '@/components/flagship/report/household/householdRunParts';
 import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
 import RecalculateButton from '@/components/flagship/report/RecalculateButton';
-import ReportChangedNotice from '@/components/flagship/report/ReportChangedNotice';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
@@ -81,7 +80,7 @@ export interface SavedHouseholdReportPageProps {
   runId: string | null;
   /**
    * The address names a run (`?run=`) of the report before its owner
-   * changed it: `runId` is null, and the page says so.
+   * changed it: `runId` is null, so the page opens the current one.
    */
   linkRunReplaced?: boolean;
 }
@@ -648,7 +647,6 @@ function SavedHouseholdReportContent({
         {heading}
         {showNotices && (
           <ReportRunNotices
-            leadingNotice={linkRunReplaced && <ReportChangedNotice />}
             countryId={countryId}
             currentRunHref={
               ownerRunChoice.notices.linksBack
