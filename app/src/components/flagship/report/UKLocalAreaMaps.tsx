@@ -453,13 +453,13 @@ export default function UKLocalAreaMaps({
             />
           </div>
           {areas && (
+            <ShareChartButton card="local_areas_map" positions={[areaKind, mapType, mode]} />
+          )}
+          {areas && (
             <MapDownloadMenu
               mapRef={mapRef}
               filename={`${mode}-change-by-${areaKind === 'constituencies' ? 'constituency' : 'local-authority'}`}
             />
-          )}
-          {areas && (
-            <ShareChartButton card="local_areas_map" positions={[areaKind, mapType, mode]} />
           )}
         </div>
       </div>
