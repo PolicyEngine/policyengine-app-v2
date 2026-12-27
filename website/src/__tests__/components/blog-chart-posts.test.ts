@@ -321,6 +321,20 @@ describe("state charitable giving post figures", () => {
     expect(mapped.get("TX")).toMatchObject({ homeowner: 0, renter: 0 });
   });
 
+  test("sets apart the nine states that don't tax wages from the other zeros", () => {
+    const spec = map?.type === "stateMap" ? map : undefined;
+    expect(spec?.setApart?.label).toBe("No income tax on wages");
+    const states = spec?.setApart?.states ?? [];
+    expect([...states].sort()).toEqual("AK FL NH NV SD TN TX WA WY".split(" "));
+    for (const state of states) {
+      expect(mapped.get(state)).toMatchObject({ homeowner: 0, renter: 0 });
+    }
+    const taxed = [...mapped.values()]
+      .filter((r) => r.homeowner === 0 && !states.includes(String(r.state)))
+      .map((r) => r.state);
+    expect(taxed.sort()).toEqual("CT IL IN LA MI NJ OH PA RI SC WV".split(" "));
+  });
+
   test("charts exactly the states that save a filer something, and agrees with the map at $100,000", () => {
     const saving = [...mapped.values()].filter((r) => r.homeowner !== 0);
     expect(new Set(views.map((v) => v.key))).toEqual(

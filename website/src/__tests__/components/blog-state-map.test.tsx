@@ -39,6 +39,23 @@ const SPEC = {
 const parse = (spec: unknown) =>
   parseStateMapSpec(JSON.parse(JSON.stringify(spec)));
 
+beforeAll(() => {
+  // jsdom has no PointerEvent, so fired pointer events lose pointerType.
+  if (!("PointerEvent" in window)) {
+    class PointerEvent extends MouseEvent {
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? "";
+      }
+    }
+    Object.defineProperty(window, "PointerEvent", {
+      value: PointerEvent,
+      configurable: true,
+    });
+  }
+});
+
 describe("US_STATE_TILES", () => {
   test("places the 50 states and DC on distinct cells of the 11 by 8 grid", () => {
     const tiles = Object.values(US_STATE_TILES);
@@ -221,14 +238,16 @@ describe("states set apart", () => {
       ...VIEWS_SPEC.data,
       { state: "OH", renter: 0, owner: 0 },
       { state: "TX", renter: 0, owner: 0 },
+      { state: "WA", renter: 0, owner: 0 },
     ],
-    setApart: { label: LABEL, states: ["TX"] },
+    setApart: { label: LABEL, states: ["TX", "WA"] },
   };
-  const background = (name: RegExp) =>
-    screen.getByRole("listitem", { name }).style.background;
+  const tile = (name: RegExp) => screen.getByRole("listitem", { name });
+  const swatch = (label: string) =>
+    screen.getByText(label).querySelector("span")?.style.background;
 
   test("rejects a malformed group", () => {
-    expect(parse(APART_SPEC)?.setApart?.states).toEqual(["TX"]);
+    expect(parse(APART_SPEC)?.setApart?.states).toEqual(["TX", "WA"]);
     for (const setApart of [
       null,
       [],
@@ -246,51 +265,49 @@ describe("states set apart", () => {
     }
   });
 
-  test("shades them alike in every view, apart from a taxed state at zero", () => {
+  test("shades all of them, and only them, like their legend entry in every view", () => {
     render(<BlogChart data={JSON.stringify(APART_SPEC)} />);
-    const gray = background(/^Texas/);
+    const gray = swatch(LABEL);
+    const palest = binShade(0, 2).fill;
     expect(gray).toContain("var(--foreground)");
-    expect(background(/^Ohio/)).toBe(binShade(0, 2).fill);
-    fireEvent.click(screen.getByRole("radio", { name: "Renter" }));
-    expect(background(/^Texas/)).toBe(gray);
-    // California saves nothing in this view but taxes wages.
-    expect(background(/^California/)).toBe(binShade(0, 2).fill);
+    expect(swatch(VIEWS_SPEC.bins[0].label)).toBe(palest);
+    for (const view of ["Homeowner", "Renter"]) {
+      fireEvent.click(screen.getByRole("radio", { name: view }));
+      expect(tile(/^Texas/).style.background).toBe(gray);
+      expect(tile(/^Washington/).style.background).toBe(gray);
+      expect(tile(/^Ohio/).style.background).toBe(palest);
+    }
+    // California saves the renter nothing but is not set apart.
+    expect(tile(/^California/).style.background).toBe(palest);
   });
 
-  test("says why in the legend, the tile's name and the tooltip", () => {
+  test("says why in the tile's name and the tooltip, on hover and on tap", () => {
     render(<BlogChart data={JSON.stringify(APART_SPEC)} />);
-    expect(screen.getAllByText(LABEL)).toHaveLength(1);
-    const texas = screen.getByRole("listitem", {
-      name: `Texas: 0.0¢ (${LABEL})`,
+    const washington = screen.getByRole("listitem", {
+      name: `Washington: 0.0¢ (${LABEL})`,
     });
-    expect(texas).toHaveTextContent("TX0.0");
-    fireEvent.pointerDown(texas, { pointerType: "touch" });
-    fireEvent.click(texas);
-    expect(screen.getByRole("tooltip")).toHaveTextContent(`Texas0.0¢${LABEL}`);
-    expect(
-      screen.getByRole("listitem", { name: "Ohio: 0.0¢" }),
-    ).toBeInTheDocument();
+    expect(washington).toHaveTextContent("WA0.0");
+    const tip = `Washington0.0¢${LABEL}`;
+    const mouse = { pointerType: "mouse" };
+    fireEvent.pointerEnter(washington, mouse);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(tip);
+    fireEvent.pointerLeave(washington, mouse);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    const touch = { pointerType: "touch" };
+    fireEvent.pointerEnter(washington, touch);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.pointerDown(washington, touch);
+    fireEvent.click(washington);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(tip);
+    fireEvent.pointerDown(document.body, touch);
+
+    const ohio = screen.getByRole("listitem", { name: "Ohio: 0.0¢" });
+    fireEvent.pointerEnter(ohio, mouse);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/^Ohio0\.0¢$/);
   });
 });
 
 describe("BlogChart state map", () => {
-  beforeAll(() => {
-    // jsdom has no PointerEvent, so fired pointer events lose pointerType.
-    if (!("PointerEvent" in window)) {
-      class PointerEvent extends MouseEvent {
-        pointerType: string;
-        constructor(type: string, init: PointerEventInit = {}) {
-          super(type, init);
-          this.pointerType = init.pointerType ?? "";
-        }
-      }
-      Object.defineProperty(window, "PointerEvent", {
-        value: PointerEvent,
-        configurable: true,
-      });
-    }
-  });
-
   test("renders every state tile, the legend, summary and note", () => {
     render(<BlogChart data={JSON.stringify(SPEC)} />);
     const map = screen.getByRole("list", { name: SPEC.title });
