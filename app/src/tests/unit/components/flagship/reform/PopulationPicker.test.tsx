@@ -61,6 +61,29 @@ describe('populationLabel for the UK', () => {
 });
 
 describe('PopulationPicker', () => {
+  test("given a congressional district too long for the button then the state's name is shortened and the district's number stays whole (review round 5)", () => {
+    // Given / When
+    render(
+      <PopulationPicker
+        value="congressional_district/CA-12"
+        onChange={vi.fn()}
+        regions={[
+          {
+            name: 'congressional_district/CA-12',
+            label: "California's 12th congressional district",
+          },
+        ]}
+      />
+    );
+
+    // Then
+    expect(screen.getByRole('button', { name: "Population: California's 12th" })).toHaveTextContent(
+      "California's 12th"
+    );
+    expect(screen.getByText("California's")).toHaveClass('tw:truncate');
+    expect(screen.getByText('12th')).toHaveClass('tw:shrink-0');
+  });
+
   test('given states in the order of their codes, as the model catalog sends them, then the picker lists them by name, after the whole country and a household', async () => {
     // Given
     const user = userEvent.setup();

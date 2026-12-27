@@ -2,10 +2,18 @@ import type { ComponentProps, ReactNode } from 'react';
 import { IconChevronDown } from '@tabler/icons-react';
 import { colors, typography } from '@/designTokens';
 
-interface PickerButtonProps extends Omit<ComponentProps<'button'>, 'aria-label' | 'children'> {
+interface PickerButtonProps extends Omit<
+  ComponentProps<'button'>,
+  'aria-label' | 'children' | 'className' | 'style'
+> {
   icon: ReactNode;
   label: string;
   choice: string;
+  /**
+   * The end of the choice that shows whole when the rest is shortened, where
+   * the end is what tells one choice from another: " 12th" of "California's 12th".
+   */
+  choiceEnd?: string;
   /** The widest the choice gets, in px, where the button has room for more. */
   choiceMaxWidth?: number;
   open: boolean;
@@ -20,18 +28,20 @@ export default function PickerButton({
   icon,
   label,
   choice,
+  choiceEnd = '',
   choiceMaxWidth,
   open,
   ...trigger
 }: PickerButtonProps) {
+  const choiceStart = choice.slice(0, choice.length - choiceEnd.length);
   return (
     <button
       type="button"
       {...trigger}
       aria-label={`${label}: ${choice}`}
-      // On a phone narrower than 384px, half a row is too narrow for the
-      // words with 12px at each side.
-      className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:gap-xs tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-[24rem]:px-sm"
+      // On a phone, half a row is too narrow for many choices with 12px at
+      // each side.
+      className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:gap-xs tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:px-sm"
       style={{ fontFamily: typography.fontFamily.primary, maxWidth: '100%' }}
     >
       <span
@@ -48,14 +58,15 @@ export default function PickerButton({
           {label}
         </span>
         <span
-          className="tw:truncate"
+          className="tw:flex tw:min-w-0"
           style={{
             maxWidth: choiceMaxWidth,
             fontWeight: typography.fontWeight.medium,
             color: colors.text.primary,
           }}
         >
-          {choice}
+          <span className="tw:truncate">{choiceStart}</span>
+          {choiceEnd && <span className="tw:shrink-0 tw:whitespace-pre">{choiceEnd}</span>}
         </span>
       </span>
       <IconChevronDown
