@@ -467,15 +467,17 @@ export default function HouseholdImpactResult({
         />
       )}
 
-      {openBreakdown || (
-        <SummaryTables
-          impact={impact}
-          noChange={noChange}
-          change={change}
-          countryId={countryId}
-          describe={describe}
-        />
-      )}
+      {openBreakdown ||
+        // In a picture, a household's many rows would be too small to read.
+        (look !== 'picture' && (
+          <SummaryTables
+            impact={impact}
+            noChange={noChange}
+            change={change}
+            countryId={countryId}
+            describe={describe}
+          />
+        ))}
     </section>
   );
 }

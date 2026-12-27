@@ -49,7 +49,7 @@ describe('HouseholdImpactResult', () => {
     tables.forEach(expectPostTable);
   });
 
-  test("given a link's picture then it is the result alone, without its switch of views", () => {
+  test("given a link's picture then it is the change in net income and what changes, without the tables or the switch of views", () => {
     render(
       <InPicture>
         <HouseholdImpactResult
@@ -64,6 +64,8 @@ describe('HouseholdImpactResult', () => {
     expect(screen.getByRole('group', { name: 'Change in annual net income' })).toHaveTextContent(
       '£'
     );
+    expect(screen.getByText('What changes')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });

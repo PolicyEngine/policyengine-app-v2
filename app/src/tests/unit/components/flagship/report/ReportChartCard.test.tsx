@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import { ChartWatermark } from '@/components/charts';
+import ChartExplanation from '@/components/flagship/report/ChartExplanation';
 import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import { v2EconomyReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { InArticle } from '@/tests/fixtures/contexts/reportLookMocks';
@@ -195,5 +196,17 @@ describe('ReportChartCard with a chart that can be shared', () => {
     expect(screen.getByText('Compact chart')).toBeInTheDocument();
     expect(container.querySelectorAll('img, svg')).toHaveLength(1);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test("given a link's picture then a chart's note on what it shows isn't in it", () => {
+    render(
+      <InPicture>
+        <ChartExplanation compact>What the chart shows</ChartExplanation>
+        <ChartExplanation>What the full chart shows</ChartExplanation>
+      </InPicture>
+    );
+
+    expect(screen.queryByText('About this chart')).not.toBeInTheDocument();
+    expect(screen.queryByText('What the full chart shows')).not.toBeInTheDocument();
   });
 });
