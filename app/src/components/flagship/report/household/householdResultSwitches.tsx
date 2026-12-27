@@ -29,11 +29,14 @@ const ACROSS_EARNINGS: HouseholdResultSwitches['view'][] = [
   'marginal-tax-rates',
 ];
 
-/** Another output opened: the one left goes back to how it starts. */
+/** The switches once `view` is open: an output that was left for it goes back to how it starts. */
 function switchesOnOpening(
   view: HouseholdResultSwitches['view'],
   current: HouseholdResultSwitches
 ): HouseholdResultSwitches {
+  if (view === current.view) {
+    return current;
+  }
   const keepsVariable = [view, current.view].every((output) => ACROSS_EARNINGS.includes(output));
   return {
     ...USUAL_SWITCHES,

@@ -72,23 +72,21 @@ export function SharedChartProvider({
   const { search } = useAppLocation();
   const revealed = useRef<string | null>(null);
   const chartInAddress = new URLSearchParams(search).get(REPORT_CHART_PARAM);
+  // Until the year on the page is read, its charts would still push a card under them away.
+  const isYearRead = !!page && (page.shownYear === null || page.reports.length > 1);
   const revealNamed = useCallback(
     (card: HTMLElement | null) => {
-      if (card && chartInAddress && revealed.current !== chartInAddress) {
+      if (card && isYearRead && chartInAddress && revealed.current !== chartInAddress) {
         revealed.current = chartInAddress;
         card.scrollIntoView({ block: 'start' });
       }
     },
-    [chartInAddress]
+    [chartInAddress, isYearRead]
   );
-  const value = useMemo((): SharedChartValue => {
-    const named = parseSharedChart(chartInAddress);
-    return {
-      page,
-      named: page && named && reportOffering(page, named) ? named : null,
-      revealNamed,
-    };
-  }, [page, chartInAddress, revealNamed]);
+  const chart = parseSharedChart(chartInAddress);
+  const named = page && chart && reportOffering(page, chart) ? chart : null;
+  // A report's page makes `page` anew each time it draws, so there is nothing to keep here.
+  const value: SharedChartValue = { page, named, revealNamed };
   return <SharedChartContext.Provider value={value}>{children}</SharedChartContext.Provider>;
 }
 

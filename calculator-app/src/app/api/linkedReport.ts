@@ -4,6 +4,7 @@
 // Not a route: Next.js serves only route.ts files in this directory.
 
 import type { components } from "@/api/publicApi/schema";
+import { UUID_PATTERN } from "@/api/v2Associations";
 import type { V2ReportItem } from "@/api/v2Reports";
 import { isCountryId, type CountryId } from "@/libs/countries";
 import {
@@ -19,8 +20,6 @@ import { calculatorPublicApi } from "./calculatorPublicApi";
 type SharedReport = components["schemas"]["SharedUserReportItem"];
 type VariablePage =
   components["schemas"]["MetadataPageResult_MetadataVariable_"];
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The most variables API v2 gives in one answer. */
 const VARIABLES_PER_PAGE = 500;
@@ -84,7 +83,7 @@ export async function readReportRun(
   runId: string,
   year: number | null,
 ): Promise<V2ReportItem | null> {
-  if (!UUID.test(reportId) || !UUID.test(runId)) {
+  if (!UUID_PATTERN.test(reportId) || !UUID_PATTERN.test(runId)) {
     return null;
   }
   return readItem<V2ReportItem>(`/v2/reports/${reportId}`, {
@@ -113,7 +112,7 @@ export async function readLinkedReport(
   runId: string | null,
   year: number | null,
 ): Promise<LinkedReport | null> {
-  if (!UUID.test(link)) {
+  if (!UUID_PATTERN.test(link)) {
     return null;
   }
   const shared = await readItem<SharedReport>(`/v2/shared-reports/${link}`, {
@@ -131,6 +130,26 @@ export async function readLinkedReport(
     }
   }
   return null;
+}
+
+/**
+ * Whether the report has this chart (`offersSharedChart`), and the model the
+ * variable that it shows, which is looked up only when a reader picked it.
+ */
+export async function hasSharedChart(
+  report: V2ReportItem,
+  countryId: string,
+  chart: SharedChart,
+): Promise<boolean> {
+  if (!offersSharedChart(report, countryId, chart)) {
+    return false;
+  }
+  const variable = sharedChartVariable(chart);
+  return (
+    variable === null ||
+    HOUSEHOLD_VARIATION_VARIABLES.includes(variable) ||
+    modelHasVariable(countryId, report, variable)
+  );
 }
 
 /** The parts of a picture's address, and of the address of the page it is taken of. */
@@ -175,13 +194,7 @@ export async function readPicturedChart({
   if (report.status !== "succeeded") {
     throw new Error(`Run ${runId} hasn't finished: ${report.status}`);
   }
-  if (!offersSharedChart(report, countryId, chart)) {
-    return null;
-  }
-  const variable = sharedChartVariable(chart);
-  return variable === null ||
-    HOUSEHOLD_VARIATION_VARIABLES.includes(variable) ||
-    (await modelHasVariable(countryId, report, variable))
+  return (await hasSharedChart(report, countryId, chart))
     ? { countryId, report, chart }
     : null;
 }

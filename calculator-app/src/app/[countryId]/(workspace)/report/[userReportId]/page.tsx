@@ -2,12 +2,11 @@ import type { Metadata } from "next";
 import {
   CHART_PICTURE_SIZE,
   chartPicturePath,
-  offersSharedChart,
   parseSharedChart,
   sharedChartReportYear,
   sharedChartTitle,
 } from "@/libs/flagship/sharedCharts";
-import { readLinkedReport } from "../../../../api/linkedReport";
+import { hasSharedChart, readLinkedReport } from "../../../../api/linkedReport";
 import { ownOrigin } from "../../../../ownOrigin";
 import { ReportLoader } from "./ReportLoader";
 
@@ -45,7 +44,7 @@ export async function generateMetadata({
       firstOf(run) || null,
       sharedChartReportYear(chart),
     );
-    if (!linked || !offersSharedChart(linked.report, countryId, chart)) {
+    if (!linked || !(await hasSharedChart(linked.report, countryId, chart))) {
       return {};
     }
     const { name, report, runId } = linked;

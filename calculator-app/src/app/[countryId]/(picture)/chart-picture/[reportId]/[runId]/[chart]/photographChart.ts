@@ -7,9 +7,13 @@ import {
   CHART_PICTURE_PIXEL_RATIO,
 } from "@/libs/flagship/sharedCharts";
 
+/** How long a browser has to close before nothing waits for it any longer. */
+const CLOSING_LIMIT_MILLISECONDS = 5_000;
 /** How long the page has to stay unchanged before it counts as drawn. */
 const UNCHANGED_MILLISECONDS = 400;
 const REQUEST_CHECK_MILLISECONDS = 50;
+
+const OUT_OF_TIME = "The chart could not be drawn in time";
 
 /** Where the page's fonts come from. Every other file is the app's own. */
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
@@ -18,9 +22,28 @@ const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 function timeLeft(deadline: number): number {
   const left = deadline - Date.now();
   if (left <= 0) {
-    throw new Error("The chart could not be drawn in time");
+    throw new Error(OUT_OF_TIME);
   }
   return left;
+}
+
+/** What `work` gives, or a rejection at `deadline`: a browser that hangs never answers. */
+async function finishBy<Result>(
+  deadline: number,
+  work: Promise<Result>,
+): Promise<Result> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const outOfTime = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(OUT_OF_TIME)),
+      Math.max(0, deadline - Date.now()),
+    );
+  });
+  try {
+    return await Promise.race([work, outOfTime]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Chromium for Vercel's functions, or the Google Chrome installed on this computer. */
@@ -163,6 +186,42 @@ async function waitUntilDrawn(
   } while (requestsUnderWay.size > 0);
 }
 
+async function photographPage(
+  browser: Browser,
+  address: string,
+  deadline: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const page = await browser.newPage({
+    viewport: CHART_PICTURE_FRAME,
+    deviceScaleFactor: CHART_PICTURE_PIXEL_RATIO,
+    reducedMotion: "reduce",
+  });
+  const requestsUnderWay = new Set<PageRequest>();
+  const ended = (request: PageRequest) => requestsUnderWay.delete(request);
+  page.on("request", (request) => requestsUnderWay.add(request));
+  page.on("requestfinished", ended);
+  page.on("requestfailed", ended);
+  await page.route("**/*", (route) =>
+    mayLoad(route.request().url(), address) ? route.continue() : route.abort(),
+  );
+  const answer = await page.goto(address, { timeout: timeLeft(deadline) });
+  if (!answer?.ok()) {
+    throw new Error(`The chart's page answered ${answer?.status()}`);
+  }
+  await waitUntilDrawn(page, requestsUnderWay, deadline);
+  while (
+    await page.evaluate(shrinkToFit, {
+      attribute: CHART_PICTURE_ATTRIBUTE,
+      ...CHART_PICTURE_FRAME,
+    })
+  ) {
+    await waitUntilDrawn(page, requestsUnderWay, deadline);
+  }
+  return new Uint8Array(
+    await page.screenshot({ type: "png", timeout: timeLeft(deadline) }),
+  );
+}
+
 async function takePicture(
   address: string,
   deadline: number,
@@ -170,39 +229,12 @@ async function takePicture(
   timeLeft(deadline);
   const browser = await openBrowser(deadline);
   try {
-    const page = await browser.newPage({
-      viewport: CHART_PICTURE_FRAME,
-      deviceScaleFactor: CHART_PICTURE_PIXEL_RATIO,
-      reducedMotion: "reduce",
-    });
-    const requestsUnderWay = new Set<PageRequest>();
-    const ended = (request: PageRequest) => requestsUnderWay.delete(request);
-    page.on("request", (request) => requestsUnderWay.add(request));
-    page.on("requestfinished", ended);
-    page.on("requestfailed", ended);
-    await page.route("**/*", (route) =>
-      mayLoad(route.request().url(), address)
-        ? route.continue()
-        : route.abort(),
-    );
-    const answer = await page.goto(address, { timeout: timeLeft(deadline) });
-    if (!answer?.ok()) {
-      throw new Error(`The chart's page answered ${answer?.status()}`);
-    }
-    await waitUntilDrawn(page, requestsUnderWay, deadline);
-    while (
-      await page.evaluate(shrinkToFit, {
-        attribute: CHART_PICTURE_ATTRIBUTE,
-        ...CHART_PICTURE_FRAME,
-      })
-    ) {
-      await waitUntilDrawn(page, requestsUnderWay, deadline);
-    }
-    return new Uint8Array(
-      await page.screenshot({ type: "png", timeout: timeLeft(deadline) }),
-    );
+    return await finishBy(deadline, photographPage(browser, address, deadline));
   } finally {
-    await browser.close();
+    await finishBy(
+      Date.now() + CLOSING_LIMIT_MILLISECONDS,
+      browser.close(),
+    ).catch(() => undefined);
   }
 }
 

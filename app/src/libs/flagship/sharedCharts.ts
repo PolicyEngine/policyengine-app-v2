@@ -149,7 +149,8 @@ export const CHART_PICTURE_SIZE = { width: 1200, height: 630 };
 /** Marks the element that is the picture. */
 export const CHART_PICTURE_ATTRIBUTE = 'data-chart-picture';
 
-const VARIABLE_NAME = /^[a-z][a-z0-9_]*$/;
+/** The UK model has names in capital letters, such as `CB_HITC`. */
+const VARIABLE_NAME = /^[a-z][a-z0-9_]*$/i;
 const YEAR = /^[1-9][0-9]{3}$/;
 
 /** Whether the object has this property itself: `constructor` is no chart's name. */
