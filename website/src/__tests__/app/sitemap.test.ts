@@ -20,8 +20,10 @@ vi.mock("@/lib/publishedReports", async (importOriginal) => ({
 //      and doesn't ask not to be indexed;
 //   3. every URL is a concrete path, with no route token left in it;
 //   4. no URL is listed twice, and none but the homepage redirects.
+// A page whose app is offline for now (OFFLINE) is the exception to 1 and 2.
 
 const SITE = "https://www.policyengine.org";
+const OFFLINE = new Set(["/us/bill-tracker"]);
 
 interface AppEntry {
   slug: string;
@@ -102,11 +104,9 @@ describe("sitemap", () => {
     for (const app of apps) {
       const path = `/${app.countryId}/${app.slug}`;
       expect(paths.includes(path), path).toBe(
-        zoneServes(path) && !noindex.has(path),
+        zoneServes(path) && !noindex.has(path) && !OFFLINE.has(path),
       );
     }
-    // A zone shared by every country, listed under the app's own country
-    expect(paths).toContain("/us/bill-tracker");
     // Old slugs that redirect to their app's current one
     expect(paths).not.toContain("/us/aca-reforms-calculator");
     expect(paths).not.toContain("/us/obbba-scatter");
@@ -122,10 +122,9 @@ describe("sitemap", () => {
     expect(entryFor("/uk/autumn-budget-2025")?.lastModified).toBe("2025-12-09");
   });
 
-  test("lists the bill tracker as changing daily, with no date", () => {
-    const entry = entryFor("/us/bill-tracker");
-    expect(entry?.changeFrequency).toBe("daily");
-    expect(entry?.lastModified).toBeUndefined();
+  test("leaves out the bill tracker while it's offline, though its route stays", () => {
+    expect(zoneServes("/us/bill-tracker")).toBe(true);
+    expect(paths.filter((path) => path.includes("bill-tracker"))).toEqual([]);
   });
 
   test("lists TAXSIM, which the site serves from its own deployment", () => {

@@ -3,8 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 
 // MOCK_APPS stands in for apps.json, so these tests show the homepage reads
 // its tools and featured research from the registry: a new flagged tool gets
-// a card in label order, copy comes from the entry, and a missing featured
-// entry is skipped.
+// a card in label order, and copy comes from the entry.
 vi.mock("@/data/apps.json", () => ({
   default: [
     {
@@ -28,16 +27,16 @@ vi.mock("@/data/apps.json", () => ({
       description: "Mocked unflagged copy.",
     },
     {
-      slug: "bill-tracker",
+      slug: "obbba-households",
       countryId: "us",
-      title: "Mocked tracker title",
-      description: "Mocked tracker copy.",
-      image: "mocked-tracker.webp",
+      title: "Mocked explorer title",
+      description: "Mocked explorer copy.",
+      image: "mocked-explorer.webp",
     },
     // Slugs repeat across countries (both have a "marriage" app), so a UK
     // entry may share a featured US slug without being featured itself.
     {
-      slug: "bill-tracker",
+      slug: "obbba-households",
       countryId: "uk",
       title: "Mocked UK twin",
       description: "Mocked UK twin copy.",
@@ -65,21 +64,21 @@ describe("homepage sections over mocked apps.json", () => {
     expect(within(cards[2]).getByText("Mocked zeta copy.")).toBeInTheDocument();
   });
 
-  test("features only the entries apps.json has, with their copy and image", () => {
+  test("features the listed entry, with its copy and image", () => {
     const { container } = render(<HomeFeaturedResearch countryId="us" />);
     const cards = screen.getAllByRole("link");
 
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toHaveAttribute("href", "/us/bill-tracker");
+    expect(cards[0]).toHaveAttribute("href", "/us/obbba-households");
     expect(
-      within(cards[0]).getByText("Mocked tracker title"),
+      within(cards[0]).getByText("Mocked explorer title"),
     ).toBeInTheDocument();
     expect(
-      within(cards[0]).getByText("Mocked tracker copy."),
+      within(cards[0]).getByText("Mocked explorer copy."),
     ).toBeInTheDocument();
     expect(container.querySelector("img")).toHaveAttribute(
       "src",
-      "/assets/posts/mocked-tracker.webp",
+      "/assets/posts/mocked-explorer.webp",
     );
   });
 

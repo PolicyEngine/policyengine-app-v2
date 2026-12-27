@@ -35,7 +35,7 @@ function ResearchCard({ item }: { item: FeaturedResearchItem }) {
   );
 }
 
-/** Interactive research pinned to the homepage (the US tracker and OBBBA explorer). */
+/** Interactive research pinned to the homepage (see featuredResearch.ts). */
 export default function HomeFeaturedResearch({
   countryId,
 }: {
