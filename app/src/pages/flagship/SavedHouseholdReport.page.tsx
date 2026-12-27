@@ -579,6 +579,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
             runId: reportRunId,
             reports: [report.data],
             shownYear: null,
+            isYearLoading: false,
             reportName: name,
             details: summary,
           }}

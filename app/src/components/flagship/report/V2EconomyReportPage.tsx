@@ -874,6 +874,7 @@ export default function V2EconomyReportPage({
     ])
   );
   const selectView = (next: string) => setView(next);
+  const yearFailed = !!yearEconomy?.readError || (yearEconomy?.status === 'error' && !rerunning);
   const yearPending =
     otherYear && yearEconomy?.status !== 'complete' ? (
       yearEconomy?.readError ? (
@@ -883,7 +884,7 @@ export default function V2EconomyReportPage({
           description={yearEconomy.readError.message}
           onRetry={yearEconomy.retry}
         />
-      ) : yearEconomy?.status === 'error' && !rerunning ? (
+      ) : yearFailed ? (
         <ErrorState
           compact
           title={`Could not calculate ${reportYearLabel(shownYear, countryId)}`}
@@ -971,6 +972,7 @@ export default function V2EconomyReportPage({
           runId: shownRunId,
           reports: [report, ...(windowReport && shownReport ? [shownReport] : [])],
           shownYear: windowReport ? Number(shownYear) : null,
+          isYearLoading: !!yearPending && !yearFailed,
           reportName: title,
           details: `${placeLabel} · ${coverYear}`,
         }

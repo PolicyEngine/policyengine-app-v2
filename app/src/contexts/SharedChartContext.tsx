@@ -28,6 +28,8 @@ export interface SharedChartPage {
   reports: readonly V2ReportItem[];
   /** The year on the page of a report over several years; null for any other report. */
   shownYear: number | null;
+  /** Whether that year is still being read, so that its charts aren't drawn yet. */
+  isYearLoading: boolean;
   /** The report's name. */
   reportName: string;
   /** The place and the year, such as "California · 2026". */
@@ -52,8 +54,8 @@ export function reportOffering(
   { reports, countryId, shownYear }: SharedChartPage,
   chart: SharedChart
 ): V2ReportItem | undefined {
-  // Only the link of a report over several years names a year.
-  return (chart.year === null) === (shownYear === null)
+  // Only the link of a report over several years names a year: the one on the page.
+  return chart.year === shownYear
     ? reports.find((report) => offersSharedChart(report, countryId, chart))
     : undefined;
 }
@@ -72,16 +74,16 @@ export function SharedChartProvider({
   const { search } = useAppLocation();
   const revealed = useRef<string | null>(null);
   const chartInAddress = new URLSearchParams(search).get(REPORT_CHART_PARAM);
-  // Until the year on the page is read, its charts would still push a card under them away.
-  const isYearRead = !!page && (page.shownYear === null || page.reports.length > 1);
+  // Once drawn, the charts of the year on the page push a card under them away.
+  const isSettled = !!page && !page.isYearLoading;
   const revealNamed = useCallback(
     (card: HTMLElement | null) => {
-      if (card && isYearRead && chartInAddress && revealed.current !== chartInAddress) {
+      if (card && isSettled && chartInAddress && revealed.current !== chartInAddress) {
         revealed.current = chartInAddress;
         card.scrollIntoView({ block: 'start' });
       }
     },
-    [chartInAddress, isYearRead]
+    [chartInAddress, isSettled]
   );
   const chart = parseSharedChart(chartInAddress);
   const named = page && chart && reportOffering(page, chart) ? chart : null;

@@ -20,8 +20,8 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
-import { shareLinks } from '@/libs/shareLinks';
 import { colors, spacing, typography } from '../../designTokens';
+import { shareLinks } from '../../libs/shareLinks';
 import { articleFigureVariables, blogSpacing } from './articleStyles';
 import { useDisplayCategory, type DisplayCategory } from './useDisplayCategory';
 
