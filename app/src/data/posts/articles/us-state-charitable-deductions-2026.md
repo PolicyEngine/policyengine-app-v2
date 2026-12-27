@@ -71,7 +71,7 @@ In most other states, the homeowner saves the amount they can deduct times the s
 
 The renter saves nothing in the 20 states where the homeowner saves nothing, and also in DC and 12 more. DC and nine of the 12 let people claim a gift like this one only if they itemize on the federal return. California, New York and North Carolina let the renter itemize on the state return alone, but each offers a standard deduction larger than the $5,000 gift.
 
-In the other 18 states, the renter's savings depend mostly on how much of the gift lowers their tax. Idaho follows the federal rule and lets them deduct $1,000, while Massachusetts lets them deduct all $5,000. In six states, including Oregon, the renter must give up the state's standard deduction to claim the gift, so only the amount above that deduction lowers their tax.
+In the other 18 states, the renter's savings depend mostly on how much of the gift lowers their tax. Idaho follows the federal rule and lets them deduct $1,000, while Massachusetts lets them deduct all $5,000. In six states, including Oregon, the renter gives up the state's standard deduction to claim the gift, so only the amount above that deduction lowers their tax.
 
 In two states, the renter saves more on state income tax than the homeowner does. In Colorado, the renter's federal and state deductions for the gift add up to $5,000, while the homeowner deducts $4,500. In Alabama, both can deduct $4,500 of the gift and also the federal income tax they owe. A gift that lowers federal tax shrinks that second deduction, and it shrinks more for the homeowner.
 
