@@ -12,6 +12,7 @@ import {
   useFlagshipReportStore,
   useResolveV2ParameterIds,
 } from '@/hooks/useFlagshipStores';
+import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { fetchModelAssumptionCatalog } from '@/hooks/useV3ModelAssumptions';
 import { markDraftRun } from '@/libs/draftReform';
 import {
@@ -112,6 +113,7 @@ export function useRunFlagshipReport() {
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const reduxStore = useStore<RootState>();
   const resolveParameterIds = useResolveV2ParameterIds();
+  const v2Client = useV2ReportClient();
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -229,6 +231,9 @@ export function useRunFlagshipReport() {
           catalog: selectV2Catalog(reduxStore.getState()),
           regions,
           resolveParameterIds,
+          // Asked as the session's user, so API v2 records whose run it is and
+          // dates it on the saved report, which a change of it keeps.
+          client: v2Client,
           // Loaded only when the run makes a dynamic, at the version it runs on.
           loadDynamicParameters: () =>
             fetchModelAssumptionCatalog(
