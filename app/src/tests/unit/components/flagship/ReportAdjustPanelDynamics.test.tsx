@@ -3,7 +3,7 @@ import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
-import { colors, typography } from '@/designTokens';
+import { colors } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { takeAssumptionsPanelRequest } from '@/libs/flagship/assumptionsPanelRequest';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
@@ -83,7 +83,18 @@ const CTC_PROVISION: RunReportProvision = {
   value: 2500,
 };
 
-async function renderPanel(provisions: RunReportProvision[], dynamics?: RunReportProvision[]) {
+async function renderPanel(
+  provisions: RunReportProvision[],
+  dynamics?: RunReportProvision[],
+  {
+    dynamicsUnknown,
+    ownRecordUnknown,
+  }: {
+    dynamicsUnknown?: boolean;
+    /** The read of the reader's own record of the report hasn't answered, or failed. */
+    ownRecordUnknown?: boolean;
+  } = {}
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
@@ -92,6 +103,8 @@ async function renderPanel(provisions: RunReportProvision[], dynamics?: RunRepor
         sourceNote="Hand-built"
         provisions={provisions}
         dynamics={dynamics}
+        dynamicsUnknown={dynamicsUnknown}
+        ownRecordUnknown={ownRecordUnknown}
         year="2026"
       />
     </QueryClientProvider>
@@ -99,6 +112,12 @@ async function renderPanel(provisions: RunReportProvision[], dynamics?: RunRepor
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: /open modify reform/i }));
   return user;
+}
+
+/** Types a name for the report's model assumptions in their "Assumptions name" field. */
+async function typeAssumptionsName(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const section = screen.getByRole('region', { name: 'Model assumptions' });
+  await user.type(within(section).getByRole('textbox', { name: 'Assumptions name' }), name);
 }
 
 /** Changes the child tax credit's value, so the panel has something to recompute. */
@@ -141,19 +160,58 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(within(section).getByText('1 changed')).toBeInTheDocument();
   });
 
-  test("given an assumption whose value differs from the model's own then the section shows that as the default assumption, as the reform's rows show their current law", async () => {
+  test("given an assumption whose value differs from the model's own then the section shows that as the default value, as the reform's rows show their current law", async () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
     // Then
     const section = screen.getByRole('region', { name: 'Model assumptions' });
-    expect(within(section).getByText(/^Default assumption: 0/)).toBeInTheDocument();
-    expect(within(section).queryByText(/^Baseline:/)).not.toBeInTheDocument();
+    expect(
+      within(section).getByRole('columnheader', { name: 'Default value' })
+    ).toBeInTheDocument();
+    const box = within(section).getByLabelText(`New value for ${INCOME_ELASTICITY_LABEL}`);
+    const row = box.closest('[role="row"]') as HTMLElement;
+    expect(within(row).getAllByRole('cell')[0]).toHaveTextContent(/^0/);
     expect(within(section).queryByText('Current law')).not.toBeInTheDocument();
     // The reform's rows give theirs in Build's Current law column.
     const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
     expect(within(adjustParameters).getByText('Current law')).toBeInTheDocument();
     expect(within(adjustParameters).getByText('$2,000')).toBeInTheDocument();
+  });
+
+  test("given model assumptions then their rows are the reform's own, under Assumption, Default value, New value and Effective", async () => {
+    // When
+    await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+
+    // Then
+    const rowsIn = (section: string) =>
+      within(screen.getByRole('region', { name: section })).getAllByRole('row');
+    const headingsOf = (row: HTMLElement) =>
+      within(row)
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent);
+    const [reformHeadings, reformRow] = rowsIn('Adjust parameters');
+    const [assumptionHeadings, assumptionRow] = rowsIn('Adjust assumptions');
+    expect(headingsOf(reformHeadings)).toEqual([
+      'Parameter',
+      'Current law',
+      'New value',
+      'Effective',
+    ]);
+    expect(headingsOf(assumptionHeadings)).toEqual([
+      'Assumption',
+      'Default value',
+      'New value',
+      'Effective',
+    ]);
+    // Only the words differ: the same columns, spacing and borders.
+    for (const [assumption, reform] of [
+      [assumptionHeadings, reformHeadings],
+      [assumptionRow, reformRow],
+    ]) {
+      expect(assumption.className).toBe(reform.className);
+      expect(assumption.getAttribute('style')).toBe(reform.getAttribute('style'));
+    }
   });
 
   test('given the Model assumptions section collapsed then its rows hide', async () => {
@@ -183,7 +241,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(takeAssumptionsPanelRequest()).toBe(true);
   });
 
-  test('given a report with model assumptions then the order is Modify reform’s fields, its Adjust parameters subsection, the Model assumptions section with its name and its Adjust assumptions subsection, then Recompute and Edit in Build last', async () => {
+  test('given a report with model assumptions then the order is Modify reform’s fields, its Adjust parameters subsection, the Model assumptions section with its name and its Adjust assumptions subsection, then Save and Edit in Build last', async () => {
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
@@ -194,17 +252,17 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const assumptionValue = within(adjustAssumptions).getByRole('spinbutton', {
       name: `New value for ${INCOME_ELASTICITY_LABEL}`,
     });
-    const recompute = screen.getByRole('button', { name: /recompute/i });
+    const save = screen.getByRole('button', { name: 'Save' });
     const editInBuild = screen.getByRole('button', { name: /edit in build/i });
     expectEachAfterThePrevious([
-      screen.getByRole('combobox', { name: 'Years' }),
+      screen.getByRole('button', { name: /^Years?: / }),
       within(adjustParameters).getByText('Adjust parameters'),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       screen.getByRole('button', { name: 'Collapse model assumptions' }),
       within(assumptions).getByLabelText('Assumptions name'),
       within(adjustAssumptions).getByText('Adjust assumptions'),
       assumptionValue,
-      recompute,
+      save,
       editInBuild,
     ]);
     expect(assumptions).toContainElement(adjustAssumptions);
@@ -212,7 +270,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
       within(assumptions).getByLabelText('Assumptions name')
     );
     expect(adjustParameters).not.toContainElement(assumptions);
-    expect(assumptions).not.toContainElement(recompute);
+    expect(assumptions).not.toContainElement(save);
     expect(within(adjustParameters).queryByText(INCOME_ELASTICITY_LABEL)).not.toBeInTheDocument();
     expect(
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i)
@@ -220,7 +278,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(screen.queryByRole('button', { name: 'Add model assumptions' })).not.toBeInTheDocument();
   });
 
-  test('given a report with model assumptions then nothing closes their Adjust assumptions subsection, whose heading looks like Adjust parameters’, and its restore button sits there', async () => {
+  test('given a report with model assumptions then nothing closes their Adjust assumptions subsection, whose title names it for screen readers only, as Adjust parameters’ does, and its restore button sits there', async () => {
     // Given
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
     const adjustAssumptions = screen.getByRole('region', { name: 'Adjust assumptions' });
@@ -229,11 +287,13 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(screen.queryByRole('button', { name: /adjust assumptions/i })).not.toBeInTheDocument();
     const heading = within(adjustAssumptions).getByText('Adjust assumptions');
     expect(heading.closest('button')).toBeNull();
-    expect(heading).toHaveStyle({
-      fontSize: typography.fontSize.xs,
-      textTransform: 'uppercase',
-      color: colors.text.secondary,
-    });
+    expect(heading).toHaveClass('tw:sr-only');
+    const reformHeading = within(
+      screen.getByRole('region', { name: 'Adjust parameters' })
+    ).getByText('Adjust parameters');
+    expect(heading.outerHTML.replace(/ id="[^"]*"|Adjust \w+/g, '')).toBe(
+      reformHeading.outerHTML.replace(/ id="[^"]*"|Adjust \w+/g, '')
+    );
 
     // When
     await user.click(
@@ -246,15 +306,22 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     ).toBeInTheDocument();
   });
 
-  test('given Model assumptions ending in a row then only the row draws the border under them, and given them closed or ending in the restore button then the section does', async () => {
-    // Given: ending in a row, which draws the border itself.
+  test('given Model assumptions then their borders are the reform rows’: an inset one under their name and the subsection’s under the rows, and given them closed the section’s', async () => {
+    // Given
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
     const modelAssumptions = screen.getByRole('region', { name: 'Model assumptions' });
-    const adjustAssumptions = screen.getByRole('region', { name: 'Adjust assumptions' });
+    const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
+    const adjustAssumptions = () => screen.getByRole('region', { name: 'Adjust assumptions' });
     const border = `1px solid ${colors.border.light}`;
+    expect(adjustParameters).toHaveStyle({ borderBottom: border });
+    expect(adjustAssumptions()).toHaveStyle({ borderBottom: border });
     expect(modelAssumptions).not.toHaveStyle({ borderBottom: border });
-    // One border separates the assumptions' name from the subsection.
-    expect(adjustAssumptions).toHaveStyle({ borderTop: border });
+    // One border separates the assumptions' name from their rows, inset as the
+    // one between the reform's fields and its rows.
+    const dividerAbove = adjustAssumptions().previousElementSibling as HTMLElement;
+    expect(dividerAbove).toHaveStyle({ borderTop: border });
+    expect(dividerAbove.outerHTML).toBe(adjustParameters.previousElementSibling?.outerHTML);
+    expect(adjustAssumptions()).not.toHaveStyle({ borderTop: border });
 
     // When
     await user.click(screen.getByRole('button', { name: 'Collapse model assumptions' }));
@@ -262,12 +329,13 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     // Then
     expect(modelAssumptions).toHaveStyle({ borderBottom: border });
 
-    // When
+    // When: ending in the restore button
     await user.click(screen.getByRole('button', { name: 'Expand model assumptions' }));
     await user.click(screen.getByRole('button', { name: `Remove ${INCOME_ELASTICITY_LABEL}` }));
 
     // Then
-    expect(modelAssumptions).toHaveStyle({ borderBottom: border });
+    expect(adjustAssumptions()).toHaveStyle({ borderBottom: border });
+    expect(modelAssumptions).not.toHaveStyle({ borderBottom: border });
   });
 
   test('given the Model assumptions heading then its resting background is a class, so its hover background shows (found by E9 · 3)', async () => {
@@ -280,21 +348,31 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(heading.style.background).toBe('');
   });
 
-  test('given the rows still loading then Adjust parameters and Model assumptions each draw the border under their placeholders', async () => {
+  test('given the rows still loading then Adjust parameters and Adjust assumptions each draw the border under their placeholders', async () => {
     // Given
     mockModelAssumptions.loading = true;
 
     // When
     await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
 
-    // Then
+    // Then: the rows' own headings stand over them, and a screen reader hears what loads
     expect(screen.queryByLabelText(/^new value for/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('status', { name: 'Loading parameter names' })).toHaveLength(2);
+    for (const [section, baseline] of [
+      ['Adjust parameters', 'Current law'],
+      ['Model assumptions', 'Default value'],
+    ]) {
+      const rows = within(screen.getByRole('region', { name: section }));
+      expect(rows.getByRole('columnheader', { name: baseline })).toBeInTheDocument();
+    }
     const border = { borderBottom: `1px solid ${colors.border.light}` };
     expect(screen.getByRole('region', { name: 'Adjust parameters' })).toHaveStyle(border);
-    expect(screen.getByRole('region', { name: 'Model assumptions' })).toHaveStyle(border);
+    expect(screen.getByRole('region', { name: 'Adjust assumptions' })).toHaveStyle(border);
+    // Open, the section leaves it to its subsection, as Modify reform does.
+    expect(screen.getByRole('region', { name: 'Model assumptions' })).not.toHaveStyle(border);
   });
 
-  test('given a report with no model assumptions then Add model assumptions is a full-width secondary button in its own part, after Adjust parameters and before Recompute and Edit in Build (audit 74, visual review)', async () => {
+  test('given a report with no model assumptions then Add model assumptions is a full-width secondary button in its own part, after Adjust parameters and before Save and Edit in Build (audit 74, visual review)', async () => {
     // When
     await renderPanel([CTC_PROVISION]);
 
@@ -303,17 +381,18 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const adjustParameters = screen.getByRole('region', { name: 'Adjust parameters' });
     expect(adjustParameters).not.toContainElement(button);
     expectEachAfterThePrevious([
-      screen.getByRole('combobox', { name: 'Years' }),
+      screen.getByRole('button', { name: /^Years?: / }),
       within(adjustParameters).getByText('Adjust parameters'),
       within(adjustParameters).getByLabelText(/^new value for maximum credit per child/i),
       button,
-      screen.getByRole('button', { name: /recompute/i }),
+      screen.getByRole('button', { name: 'Save' }),
       screen.getByRole('button', { name: /edit in build/i }),
     ]);
     // Its own part: the block holds the button alone, apart from the name, population and years.
-    expect(button.parentElement).toHaveTextContent(/^Add model assumptions$/);
-    expect(button).toHaveClass('tw:w-full', 'tw:h-11');
-    expect(button).toHaveAttribute('data-variant', 'secondary');
+    const box = button.parentElement!;
+    expect(box.parentElement).toHaveTextContent(/^Add model assumptions$/);
+    expect(box).toHaveClass('tw:w-full', 'tw:h-11');
+    expect(box).toHaveAttribute('data-variant', 'secondary');
   });
 
   test('given an assumption removed then a recompute runs without it, and it can be restored', async () => {
@@ -406,26 +485,131 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     ]);
   });
 
-  test('given a name typed for the model assumptions then a recompute saves them under it', async () => {
+  test('given a name typed for the model assumptions then Save saves them under it and runs nothing', async () => {
     // Given
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
-    const section = screen.getByRole('region', { name: 'Model assumptions' });
-    await user.type(
-      within(section).getByRole('textbox', { name: 'Assumptions name' }),
-      'Labour supply'
-    );
+    await typeAssumptionsName(user, 'Labour supply');
 
     // When
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    await waitFor(() =>
+      expect(mockCreateDynamic).toHaveBeenCalledWith(
+        expect.objectContaining({ label: 'Labour supply' })
+      )
+    );
+    expect(mockRun).not.toHaveBeenCalled();
+    expect(mockFindMine).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  test("given the dynamics' name saved then the field keeps it and the button is disabled again", async () => {
+    // Given
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
+    expect(
+      within(screen.getByRole('region', { name: 'Model assumptions' })).getByRole('textbox', {
+        name: 'Assumptions name',
+      })
+    ).toHaveValue('Labour supply');
+    expect(mockCreateDynamic).toHaveBeenCalledTimes(1);
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test('given a name typed for model assumptions whose values are all the defaults then Save says there is nothing to save, and the name is not kept as saved', async () => {
+    // Given: the report's elasticity is the model's own default
+    const user = await renderPanel([CTC_PROVISION], [{ ...US_INCOME_ELASTICITY_SET, value: 0 }]);
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    // Then
+    expect(
+      await screen.findByText(
+        'These are all the default values, so there is nothing to save under this name.'
+      )
+    ).toBeInTheDocument();
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockUpdateDynamic).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test("given the report's dynamics could not be read and a name typed for the model assumptions then Save stays disabled and saves nothing", async () => {
+    // Given: the reform's policy sets an elasticity, but the report's own dynamic could not be read
+    const user = await renderPanel([CTC_PROVISION, US_INCOME_ELASTICITY_SET], undefined, {
+      dynamicsUnknown: true,
+    });
+
+    // When
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // Then: the elasticity alone is not the report's dynamics
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(mockFindMineDynamics).not.toHaveBeenCalled();
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+  });
+
+  test("given the read of the reader's own record not answered and both names typed then Save waits for it and saves nothing", async () => {
+    // Given
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET], {
+      ownRecordUnknown: true,
+    });
+    const reformName = screen.getByRole('textbox', { name: 'Reform name' });
+    await user.clear(reformName);
+    await user.type(reformName, 'Bigger CTC');
+
+    // When
+    await typeAssumptionsName(user, 'Labour supply');
+
+    // Then: the report's name would be left unsaved, so neither is saved yet
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(mockCreateDynamic).not.toHaveBeenCalled();
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test("given an assumption's value changed and a name typed then Save and recompute saves them under the name and runs with them", async () => {
+    // Given
+    mockCreateDynamic.mockResolvedValue(
+      savedDynamic({
+        id: 'dy-new',
+        label: 'Labour supply',
+        parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE],
+        dynamicId: REPLACEMENT_V2_DYNAMIC_ID,
+      })
+    );
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+    await typeAssumptionsName(user, 'Labour supply');
+    const input = within(screen.getByRole('region', { name: 'Model assumptions' })).getByRole(
+      'spinbutton',
+      { name: `New value for ${INCOME_ELASTICITY_LABEL}` }
+    );
+    await user.clear(input);
+    await user.type(input, '-20');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save and recompute' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
     expect(mockCreateDynamic).toHaveBeenCalledWith(
       expect.objectContaining({ label: 'Labour supply' })
     );
+    expect(mockRun.mock.calls[0][5].dynamicId).toBe(REPLACEMENT_V2_DYNAMIC_ID);
+    expect(mockRun.mock.calls[0][5].dynamics).toEqual([
+      expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.2 }),
+    ]);
   });
 
-  test('given a name typed and unnamed saved model assumptions with the same values then a recompute names those and runs with them', async () => {
+  test('given a name typed and unnamed saved model assumptions with the same values then Save names those and runs nothing', async () => {
     // Given: "Save and run" saved the report's values unnamed.
     const unnamed = savedDynamic({
       label: null,
@@ -435,45 +619,40 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     mockFindMineDynamics.mockResolvedValue([unnamed]);
     mockUpdateDynamic.mockResolvedValue({ ...unnamed, label: 'Labour supply' });
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
-    const section = screen.getByRole('region', { name: 'Model assumptions' });
-    await user.type(
-      within(section).getByRole('textbox', { name: 'Assumptions name' }),
-      'Labour supply'
-    );
+    await typeAssumptionsName(user, 'Labour supply');
 
     // When
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(mockUpdateDynamic).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
-      label: 'Labour supply',
-    });
+    await waitFor(() =>
+      expect(mockUpdateDynamic).toHaveBeenCalledWith(SAVED_DYNAMIC_ROW_ID, {
+        label: 'Labour supply',
+      })
+    );
     expect(mockCreateDynamic).not.toHaveBeenCalled();
-    expect(mockRun.mock.calls[0][5].dynamicId).toBe(REPLACEMENT_V2_DYNAMIC_ID);
+    expect(mockRun).not.toHaveBeenCalled();
   });
 
-  test('given a name typed and saved model assumptions with the same values under another name then a recompute saves new ones under the typed name', async () => {
+  test('given a name typed and saved model assumptions with the same values under another name then Save saves new ones under the typed name and runs nothing', async () => {
     // Given
     mockFindMineDynamics.mockResolvedValue([
       savedDynamic({ parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE] }),
     ]);
     const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
-    const section = screen.getByRole('region', { name: 'Model assumptions' });
-    await user.type(
-      within(section).getByRole('textbox', { name: 'Assumptions name' }),
-      'Labour supply'
-    );
+    await typeAssumptionsName(user, 'Labour supply');
 
     // When
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(mockCreateDynamic).toHaveBeenCalledWith(
-      expect.objectContaining({ label: 'Labour supply' })
+    await waitFor(() =>
+      expect(mockCreateDynamic).toHaveBeenCalledWith(
+        expect.objectContaining({ label: 'Labour supply' })
+      )
     );
     expect(mockUpdateDynamic).not.toHaveBeenCalled();
+    expect(mockRun).not.toHaveBeenCalled();
   });
 
   test("given a report's reform holding a dynamic parameter then the panel moves it into its Model assumptions section", async () => {

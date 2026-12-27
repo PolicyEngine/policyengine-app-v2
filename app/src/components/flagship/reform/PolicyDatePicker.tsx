@@ -31,6 +31,8 @@ interface PolicyDatePickerProps {
   rangeEnd: string;
   /** The dates policies most often turn on, a click away. */
   presets: DatePreset[];
+  /** What the box reads in place of `value`: what is set is no date. */
+  text?: string;
 }
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -125,8 +127,10 @@ export default function PolicyDatePicker({
   rangeStart,
   rangeEnd,
   presets,
+  text,
 }: PolicyDatePickerProps) {
   const countryId = useCurrentCountry();
+  const shownText = text ?? formatPolicyDate(value, countryId);
   const [open, setOpen] = useState(false);
   const anchor = value === FOREVER ? rangeStart : value;
   const [view, setView] = useState<Dayjs>(dayjs(anchor).startOf('month'));
@@ -165,17 +169,16 @@ export default function PolicyDatePicker({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`${label}: ${formatPolicyDate(value, countryId)}`}
-          // Its height a class, so a row of taller boxes can match it.
+          aria-label={`${label}: ${shownText}`}
+          // Its height a class, so a row of taller boxes can match it; its space inside
+          // too, as a phone's box is only just as wide as a date.
           data-slot="date-picker"
           // Resting colours are classes, as inline ones would override the hover class.
-          className={`tw:h-9 tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 ${open ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
+          className={`tw:h-9 tw:gap-2 tw:px-3 tw:@max-[480px]:gap-1 tw:@max-[480px]:px-1.5 tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 ${open ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: spacing.sm,
             width: '100%',
-            padding: `0 ${spacing.md}`,
             borderWidth: 1,
             borderStyle: 'solid',
             borderRadius: spacing.radius.container,
@@ -187,7 +190,7 @@ export default function PolicyDatePicker({
           }}
         >
           <IconCalendarEvent size={16} color={colors.text.tertiary} aria-hidden />
-          <span style={{ flex: 1 }}>{formatPolicyDate(value, countryId)}</span>
+          <span style={{ flex: 1 }}>{shownText}</span>
           <IconChevronDown size={14} color={colors.text.tertiary} aria-hidden />
         </button>
       </PopoverTrigger>

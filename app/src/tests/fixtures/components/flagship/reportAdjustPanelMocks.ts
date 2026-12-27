@@ -1,8 +1,39 @@
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 
 export const CTC_BASE_PATH = 'gov.irs.credits.ctc.amount.base[0].amount';
+
+/** The report's name in the panel tests, as its user-report association holds it. */
+export const OWN_REPORT_TITLE = 'CTC expansion';
+
+/** The name the reader gives the report in "Reform name". */
+export const RENAMED_REPORT_TITLE = 'Bigger CTC';
+
+/**
+ * The reader's own record of the report the panel adjusts: their
+ * user-report association, which a name-only Save renames.
+ */
+export const OWN_REPORT_RECORD: FlagshipReportRecord = {
+  id: '7a7a7a7a-7a7a-4a7a-8a7a-7a7a7a7a7a7a',
+  countryId: 'us',
+  apiReportId: null,
+  reportId: '8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b',
+  reportRunId: '9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c9c',
+  title: OWN_REPORT_TITLE,
+  sourceNote: 'Federal · Introduced',
+  createdAt: '2026-12-01T12:00:00.000Z',
+  reformId: null,
+};
+
+/** Another of the reader's records, of another report, which a rename of the first leaves alone. */
+export const OTHER_REPORT_RECORD: FlagshipReportRecord = {
+  ...OWN_REPORT_RECORD,
+  id: '6d6d6d6d-6d6d-4d6d-8d6d-6d6d6d6d6d6d',
+  reportId: '5e5e5e5e-5e5e-4e5e-8e5e-5e5e5e5e5e5e',
+  title: 'SNAP expansion',
+};
 
 /** A report year before the current one: the year picker offers it. */
 export const PAST_REPORT_YEAR = '2024';
@@ -104,12 +135,7 @@ export const SNAP_LIST_PROVISION_2029: RunReportProvision = {
  * The years choices for a UK report from 2026 while the UK model covers
  * 2024 to 2032: every window ends by 2032, so ten years become seven.
  */
-export const UK_WINDOW_CHOICES_TO_2032 = [
-  '2026 only',
-  '2026–2028 · 3 years',
-  '2026–2030 · 5 years',
-  '2026–2032 · 7 years',
-];
+export const UK_WINDOW_CHOICES_TO_2032 = ['1 year', '3 years', '5 years', '7 years'];
 
 /** A ten-year window from 2026, as a report run before the cap could keep it. */
 export const TEN_YEAR_WINDOW_FROM_2026 = { startYear: 2026, windowSize: 10 };

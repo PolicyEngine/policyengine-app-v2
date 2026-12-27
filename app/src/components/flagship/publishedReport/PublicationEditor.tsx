@@ -70,11 +70,8 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { buildAuthorFilterOptions } from '@/data/posts/authorFilterOptions';
 import { getTopicLabel, locationLabels, topicLabels } from '@/data/posts/tagLabels';
 import { colors, spacing, typography } from '@/designTokens';
-import {
-  savedReportQueryKeys,
-  useFlagshipReportStore,
-  type SharedReport,
-} from '@/hooks/useFlagshipStores';
+import type { SharedReport } from '@/hooks/useFlagshipStores';
+import { useRenameReport } from '@/hooks/useRenameReport';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { outputCardsFor, type OutputCard } from '@/libs/flagship/outputCards';
 import {
@@ -90,7 +87,6 @@ import {
   slugIsTaken,
 } from '@/libs/flagship/publishedReportAddress';
 import { validationToWire } from '@/libs/flagship/reportValidation';
-import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 
 /** API v2's limits on what a public page has beside its blocks. */
@@ -241,7 +237,7 @@ export default function PublicationEditor({
   const nav = useAppNavigate();
   const queryClient = useQueryClient();
   const client = useV2ReportClient();
-  const { store } = useFlagshipReportStore();
+  const renameReport = useRenameReport();
   const userReportId = record.id;
   const [fullPreview, setFullPreview] = useState(false);
   const [settingsShown, setSettingsShown] = useState(true);
@@ -315,16 +311,9 @@ export default function PublicationEditor({
     if (newTitle === savedTitle) {
       return;
     }
-    await store.update(userReportId, { title: newTitle });
-    setSavedTitle(newTitle);
     // The report's page and the list of reports show the new title.
-    for (const queryKey of [
-      savedReportQueryKeys.record,
-      savedReportQueryKeys.shared,
-      flagshipReportQueryKeys.all,
-    ]) {
-      void queryClient.invalidateQueries({ queryKey });
-    }
+    await renameReport(userReportId, newTitle);
+    setSavedTitle(newTitle);
   };
 
   const publicationKey = publicationKeys.one(countryId, userReportId);
