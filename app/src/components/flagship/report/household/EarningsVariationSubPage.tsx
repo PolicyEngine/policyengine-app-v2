@@ -26,6 +26,7 @@ import type { Simulation } from '@/types/ingredients/Simulation';
 import type { UserPolicy } from '@/types/ingredients/UserPolicy';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
+import { capitalizeFirst } from '@/utils/parameterLabels';
 import { normalizeVariableValueType } from '@/utils/variableMetadata';
 import BaselineAndReformChart from './BaselineAndReformChart';
 import BaselineOnlyChart from './BaselineOnlyChart';
@@ -201,7 +202,7 @@ export default function EarningsVariationSubPage({
       })
       .map((varName) => ({
         value: varName,
-        label: metadata.variables[varName]?.label || varName,
+        label: capitalizeFirst(metadata.variables[varName]?.label || varName),
       }));
   }, [
     metadata,
@@ -223,7 +224,7 @@ export default function EarningsVariationSubPage({
     () =>
       sortedVariableOptions.find((option) => option.value === selectedVariable) ?? {
         value: selectedVariable,
-        label: metadata.variables[selectedVariable]?.label || selectedVariable,
+        label: capitalizeFirst(metadata.variables[selectedVariable]?.label || selectedVariable),
       },
     [metadata, selectedVariable, sortedVariableOptions]
   );
@@ -322,99 +323,99 @@ export default function EarningsVariationSubPage({
     setSearchOpen(false);
   };
 
-  return (
-    <Stack gap="lg">
-      <div className="tw:flex tw:items-end tw:gap-md">
-        <Text className="tw:font-medium tw:text-sm tw:whitespace-nowrap tw:pb-2">
-          Select variable to display:
-        </Text>
-        <Popover
-          open={searchOpen}
-          onOpenChange={(nextOpen) => {
-            setSearchOpen(nextOpen);
-            if (!nextOpen) {
-              setSearchQuery('');
-            }
-          }}
+  const variablePicker = (
+    <Popover
+      open={searchOpen}
+      onOpenChange={(nextOpen) => {
+        setSearchOpen(nextOpen);
+        if (!nextOpen) {
+          setSearchQuery('');
+        }
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`Variable: ${selectedVariableOption.label}`}
+          className="tw:justify-between tw:font-normal tw:min-w-0"
+          style={{ width: 'min(100%, 320px)' }}
         >
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              className="tw:flex-1 tw:justify-between tw:font-normal tw:min-w-0"
-            >
-              <span className="tw:truncate">{selectedVariableOption.label}</span>
-              <IconChevronDown size={16} />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            className="tw:p-0"
-            style={{ width: 'var(--radix-popover-trigger-width)' }}
-            align="start"
-            onOpenAutoFocus={(event) => event.preventDefault()}
-          >
-            <div className="tw:p-sm tw:border-b tw:border-gray-200">
-              <div className="tw:relative">
-                <IconSearch
-                  size={14}
-                  className="tw:absolute tw:left-2.5 tw:top-1/2 tw:-translate-y-1/2"
-                  color={colors.gray[400]}
-                />
-                <Input
-                  placeholder="Search variables..."
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  className="tw:pl-8 tw:h-8"
-                  style={{ fontSize: typography.fontSize.sm }}
-                  autoFocus
-                />
-              </div>
-              <Text className="tw:text-xs tw:mt-xs" style={{ color: colors.text.secondary }}>
-                {resultSummary}
+          <span className="tw:truncate">{selectedVariableOption.label}</span>
+          <IconChevronDown size={16} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="tw:p-0"
+        style={{ width: 'var(--radix-popover-trigger-width)' }}
+        align="start"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <div className="tw:p-sm tw:border-b tw:border-gray-200">
+          <div className="tw:relative">
+            <IconSearch
+              size={14}
+              className="tw:absolute tw:left-2.5 tw:top-1/2 tw:-translate-y-1/2"
+              color={colors.gray[400]}
+            />
+            <Input
+              placeholder="Search variables..."
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              className="tw:pl-8 tw:h-8"
+              style={{ fontSize: typography.fontSize.sm }}
+              autoFocus
+            />
+          </div>
+          <Text className="tw:text-xs tw:mt-xs" style={{ color: colors.text.secondary }}>
+            {resultSummary}
+          </Text>
+        </div>
+        <div className="tw:max-h-[280px] tw:overflow-y-auto">
+          {visibleVariableOptions.length > 0 ? (
+            visibleVariableOptions.map((option) => {
+              const isSelected = option.value === selectedVariable;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => handleVariableSelect(option.value)}
+                  className="tw:w-full tw:flex tw:items-start tw:justify-between tw:gap-sm tw:px-sm tw:py-sm tw:text-left tw:border-none tw:bg-transparent tw:hover:bg-gray-50"
+                >
+                  <div className="tw:min-w-0">
+                    <Text className="tw:text-sm tw:truncate">{option.label}</Text>
+                    <Text
+                      className="tw:text-xs tw:truncate"
+                      style={{ color: colors.text.secondary }}
+                    >
+                      {option.value}
+                    </Text>
+                  </div>
+                  {isSelected ? (
+                    <IconCheck
+                      size={16}
+                      color={colors.primary[500]}
+                      className="tw:shrink-0 tw:mt-1"
+                    />
+                  ) : null}
+                </button>
+              );
+            })
+          ) : (
+            <div className="tw:px-sm tw:py-md">
+              <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
+                No matching variables
               </Text>
             </div>
-            <div className="tw:max-h-[280px] tw:overflow-y-auto">
-              {visibleVariableOptions.length > 0 ? (
-                visibleVariableOptions.map((option) => {
-                  const isSelected = option.value === selectedVariable;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => handleVariableSelect(option.value)}
-                      className="tw:w-full tw:flex tw:items-start tw:justify-between tw:gap-sm tw:px-sm tw:py-sm tw:text-left tw:border-none tw:bg-transparent tw:hover:bg-gray-50"
-                    >
-                      <div className="tw:min-w-0">
-                        <Text className="tw:text-sm tw:truncate">{option.label}</Text>
-                        <Text
-                          className="tw:text-xs tw:truncate"
-                          style={{ color: colors.text.secondary }}
-                        >
-                          {option.value}
-                        </Text>
-                      </div>
-                      {isSelected ? (
-                        <IconCheck
-                          size={16}
-                          color={colors.primary[500]}
-                          className="tw:shrink-0 tw:mt-1"
-                        />
-                      ) : null}
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="tw:px-sm tw:py-md">
-                  <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
-                    No matching variables
-                  </Text>
-                </div>
-              )}
-            </div>
-          </PopoverContent>
-        </Popover>
-      </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 
+  return (
+    <Stack gap="lg">
       {reform && resolvedReformVariation ? (
         <BaselineAndReformChart
           baseline={baseline}
@@ -425,6 +426,7 @@ export default function EarningsVariationSubPage({
           variableName={selectedVariable}
           year={normalizedReportYear}
           tidyChart={tidyChart}
+          variablePicker={variablePicker}
         />
       ) : (
         <BaselineOnlyChart
@@ -434,6 +436,7 @@ export default function EarningsVariationSubPage({
           variableName={selectedVariable}
           year={normalizedReportYear}
           tidyChart={tidyChart}
+          variablePicker={variablePicker}
         />
       )}
       {!hideSpmFootnote && (

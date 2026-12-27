@@ -179,7 +179,7 @@ export default function V2HouseholdVariation({
     return (
       <>
         {shownPick
-          ? renderLoading({ startedAt: shownPick.at, forOneView: true })
+          ? renderLoading({ startedAt: shownPick.at })
           : renderLoading({ startedAt: sharedRetriedAt ?? undefined })}
       </>
     );

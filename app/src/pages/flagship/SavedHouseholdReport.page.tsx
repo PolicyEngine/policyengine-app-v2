@@ -1,5 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { IconChartLine, IconHome, IconPercentage } from '@tabler/icons-react';
+import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import { isAccountId } from '@/api/v2Associations';
@@ -14,23 +15,37 @@ import {
   type V2HouseholdReportItem,
 } from '@/api/v2HouseholdReports';
 import { fetchV2Household } from '@/api/v2Households';
-import { fetchNewestV2ReportRun, type V2ReportItem } from '@/api/v2Reports';
+import {
+  fetchNewestV2ReportRun,
+  NOT_RUN_MESSAGE,
+  V2_CURRENT_LAW_POLICY_ID,
+  type V2ReportItem,
+} from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
+import HouseholdInputsTable from '@/components/flagship/household/HouseholdInputsTable';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
-import { householdReportDetails } from '@/components/flagship/report/household/householdReportDetails';
+import HouseholdBreakdowns, {
+  HOUSEHOLD_BREAKDOWN_ANALYTICS_NAMES,
+  HOUSEHOLD_BREAKDOWN_VIEWS,
+} from '@/components/flagship/report/household/HouseholdBreakdowns';
+import {
+  householdReportDetails,
+  householdReportSummary,
+} from '@/components/flagship/report/household/householdReportDetails';
 import HouseholdReportPolicies from '@/components/flagship/report/household/HouseholdReportPolicies';
 import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
-import {
-  householdResultCardStyle,
-  LoadingStatus,
-} from '@/components/flagship/report/household/householdResultParts';
 import { HOUSEHOLD_RUN_EXPECTED_MS } from '@/components/flagship/report/household/householdRunParts';
-import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
 import RecalculateButton from '@/components/flagship/report/RecalculateButton';
+import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
+import ReportCard from '@/components/flagship/report/ReportCard';
+import ReportCover from '@/components/flagship/report/ReportCover';
+import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
-import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
+import ReportSectionCard, {
+  reportCardColumns,
+} from '@/components/flagship/report/ReportSectionCard';
 import {
   OVERVIEW_SECTION,
   ReportRunHistorySection,
@@ -38,11 +53,11 @@ import {
   ReportTabPanel,
   RUN_HISTORY_SECTION,
   useReportTabs,
+  type ReportTabSection,
 } from '@/components/flagship/report/ReportTabs';
-import RunProgress from '@/components/flagship/report/RunProgress';
-import { ErrorState } from '@/components/flagship/states';
-import V3VariablesGate from '@/components/flagship/V3VariablesGate';
-import { Group, Stack, Tabs, Text, Title } from '@/components/ui';
+import RunProgress, { RunLoading, RunWait } from '@/components/flagship/report/RunProgress';
+import { EmptyState, ErrorState } from '@/components/flagship/states';
+import { Group, Stack, Tabs, Text } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
@@ -60,12 +75,16 @@ import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import type { CountryId } from '@/libs/countries';
+import { reportYearLabel, UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
+import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
+import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
 import type { RootState } from '@/store';
 import type { MetadataState } from '@/types/metadata';
+import { trackHouseholdOutputViewed } from '@/utils/analytics';
 
 export interface SavedHouseholdReportPageProps {
   countryId: string;
@@ -79,21 +98,7 @@ export interface SavedHouseholdReportPageProps {
   runId: string | null;
 }
 
-/** One section of the report, named for assistive technology. */
-function ReportSection({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <section aria-label={label} style={{ ...householdResultCardStyle, minWidth: 0 }}>
-      {children}
-    </section>
-  );
-}
-
-const NOT_CALCULATED = (
-  <ErrorState
-    title="This household report has not been calculated"
-    description="Its calculation has not run, so there is no result to show."
-  />
-);
+const NOT_CALCULATED = <EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />;
 
 const NOT_HOUSEHOLD = (
   <ErrorState
@@ -102,22 +107,36 @@ const NOT_HOUSEHOLD = (
   />
 );
 
-const NOT_FOUND = (
-  <ErrorState
-    title="This report could not be found"
-    description="It may have been deleted, or the link may be incomplete."
-  />
-);
-
 /** A household report has no years of its own to read before a re-run switches. */
 const NO_YEARS: readonly string[] = [];
 
 /**
- * The page's tabs for a report with more than one run: everything else it
- * shows under Overview, its runs under Run history.
+ * The page's tabs once its results are read: the Overview, then a tab for
+ * each of the household's outputs, as an economy report has one for each
+ * kind of its results.
  */
-const TABS_WITH_RUN_HISTORY = [OVERVIEW_SECTION, RUN_HISTORY_SECTION];
-const OVERVIEW_ONLY = [OVERVIEW_SECTION];
+const RESULT_SECTIONS: readonly ReportTabSection[] = [
+  OVERVIEW_SECTION,
+  ...HOUSEHOLD_BREAKDOWN_VIEWS.map(({ value, label }) => ({ id: value, label })),
+];
+
+/** The outputs the Overview's cards open, beside the net income's own card. */
+const VARIATION_CARDS = [
+  {
+    id: 'earnings-variation',
+    title: 'Varying earnings',
+    icon: IconChartLine,
+    action: 'Explore varying earnings',
+    tone: 'teal',
+  },
+  {
+    id: 'marginal-tax-rates',
+    title: 'Marginal tax rates',
+    icon: IconPercentage,
+    action: 'Explore marginal tax rates',
+    tone: 'blue',
+  },
+] as const;
 
 /**
  * The household report at a run that has succeeded, as already read under
@@ -152,11 +171,12 @@ function succeededHouseholdRead(
  * its status. The run is read until it finishes; the household it names
  * (`/v2/households`) gives the people's names and the inputs.
  *
- * It shows the saved report's name, the versions and date of the run shown,
- * the net income headline (the change in it when the report has a reform),
- * the breakdowns, the household's inputs and the report's policies, read
- * from the policies the report links (`/v2/policies`), with no SPM
- * methodology footnote.
+ * It has an economy report page's cover, tabs and cards, from the same
+ * components: the saved report's name, who the household is, and the version
+ * and date of the run shown on the cover; the report's policies, read from
+ * those it links (`/v2/policies`), its headline numbers, what the reform
+ * changes and the household's inputs in the Overview; and a tab for each of
+ * the household's outputs, with no SPM methodology footnote.
  *
  * It runs again as an economy report's page does (useV2ReportPageRerun),
  * with the same notices (ReportRunNotices): only the saved report's owner
@@ -273,6 +293,15 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   // one included, whose versions show and from which it runs again.
   const failedRun = report.error instanceof V2HouseholdReportFailedError ? report.error : null;
   const shownReport = report.data ?? failedRun?.report;
+  // What the link page has read of the report while its run calculates
+  // (V2ReportLinkPage's own read, not sent again): the household, the year
+  // and the run's version, which the cover names before there are results.
+  const linkRead = useQuery<V2ReportItem>({
+    queryKey: v2ReportQueryKeys.report(countryId, reportId ?? '', reportRunId),
+    queryFn: skipToken,
+  });
+  const knownReport =
+    shownReport ?? (linkRead.data?.kind === 'household' ? linkRead.data : undefined);
   // The variables the page reads, for the year the report calculates
   // (else the saved report's, before its first run): a re-run's new run
   // calculates them, and those a run read did not calculate (an older run)
@@ -282,8 +311,8 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   const variablesStatus = useV3Variables();
   const variablesReady = variablesStatus.status === 'ready';
   const pageYear =
-    shownReport?.year !== undefined && shownReport.year !== null
-      ? String(shownReport.year)
+    knownReport?.year !== undefined && knownReport.year !== null
+      ? String(knownReport.year)
       : (ownRecord?.year ?? null);
   const pageVariables = useMemo(
     () =>
@@ -331,7 +360,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     refetchOnWindowFocus: false,
   });
   const completedReport = completion.data?.report;
-  const householdId = report.data?.household_id ?? null;
+  const householdId = knownReport?.household_id ?? null;
   const stored = useQuery({
     queryKey: v2StoredHouseholdKeys.byId(countryId, householdId ?? ''),
     queryFn: () => fetchV2Household(countryId, householdId!),
@@ -367,12 +396,50 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
         : null,
     [countryId, opened, report.data, stored.data, metadata]
   );
+  const coverSummary = useMemo(() => {
+    if (details) {
+      return details.summary;
+    }
+    const year = pageYear ?? (stored.data ? String(stored.data.default_year) : null);
+    if (!year) {
+      return null;
+    }
+    try {
+      return stored.data
+        ? householdReportSummary(
+            householdFromV2Item(stored.data),
+            year,
+            countryId,
+            metadata.variables
+          )
+        : reportYearLabel(year, countryId);
+    } catch {
+      // A household that can't be read says so in place of the results.
+      return reportYearLabel(year, countryId);
+    }
+  }, [details, pageYear, stored.data, countryId, metadata.variables]);
   // The policies the report links (`/v2/policies`), checked against the
-  // current model; its Policy section reads them too.
+  // current model; its "Policy changes" reads them too.
+  const baselinePolicyId = shownReport?.baseline_simulation?.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
   const reportPolicies = useV2ReportPolicies(countryId, [
-    shownReport?.baseline_simulation?.policy_id ?? undefined,
+    baselinePolicyId,
     shownReport?.reform_simulation?.policy_id ?? undefined,
   ]);
+  // What the results are compared with, when it isn't current law, named
+  // as an economy report's page names it: by the saved report's baseline
+  // reform, else as a policy without a name.
+  const sharedBaseline = shared.data?.baselineReform;
+  const customBaselineLabel =
+    baselinePolicyId === V2_CURRENT_LAW_POLICY_ID
+      ? null
+      : sharedBaseline
+        ? sharedBaseline.name || UNTITLED_REFORM
+        : reportPolicies.failedPolicyIds.includes(baselinePolicyId)
+          ? UNKNOWN_BASELINE_LABEL
+          : reportBaselineLabel(
+              null,
+              reportPolicies.policies.find((policy) => policy.id === baselinePolicyId)
+            );
 
   // A report whose policies set parameters the current model no longer has
   // cannot be run again, and until its policies are read, none is offered;
@@ -439,10 +506,11 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   // A refusal shows in the page's notices, from the re-run's state.
   const runAgain = () => void reportRerun.rerun({ force: false }).catch(() => undefined);
 
-  // A report with more than one run has "Overview" and "Run history" tabs,
-  // as an economy report's page does. Until its runs are read, or when
-  // they could not be, only an address opening Run history keeps the tabs,
-  // so the tab says so rather than the Overview opening.
+  // The page has the tabs an economy report's page has: its sections once
+  // its results are read, and "Run history" for a report with more than one
+  // run. Until its runs are read, or when they could not be, only an address
+  // opening Run history has that tab, so the tab says so rather than the
+  // Overview opening.
   const listedRuns = runList.data?.items;
   const shownRun = shownReport?.run;
   const hasRunHistory =
@@ -450,7 +518,29 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     (listedRuns
       ? listedRuns.length > 1
       : new URLSearchParams(search).get(REPORT_TAB_PARAM) === REPORT_RUN_HISTORY_TAB);
-  const reportTabs = useReportTabs(hasRunHistory ? TABS_WITH_RUN_HISTORY : OVERVIEW_ONLY);
+  const resultsRead = variablesReady && !!opened?.run && !!opened.household && !!details;
+  const sections = [
+    ...(resultsRead ? RESULT_SECTIONS : [OVERVIEW_SECTION]),
+    ...(hasRunHistory ? [RUN_HISTORY_SECTION] : []),
+  ];
+  const reportTabs = useReportTabs(sections, {
+    onOpened: (tab) => {
+      const output = HOUSEHOLD_BREAKDOWN_VIEWS.find(({ value }) => value === tab);
+      if (output) {
+        trackHouseholdOutputViewed({
+          countryId,
+          tab: HOUSEHOLD_BREAKDOWN_ANALYTICS_NAMES[output.value],
+        });
+      }
+    },
+  });
+  // When the reader first opened either chart across earnings: both tabs
+  // show the one calculation's progress from then.
+  const [variationStartedAt, setVariationStartedAt] = useState<number>();
+  const startVariation = useCallback(
+    () => setVariationStartedAt((startedAt) => startedAt ?? Date.now()),
+    []
+  );
   // The run history's links open each run on its Overview: they keep the
   // page's other parameters, but not the open tab.
   const overviewSearch = useMemo(() => {
@@ -465,7 +555,9 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   // A read that failed with nothing to show. A background re-read that fails
   // keeps what is on screen.
   const linkQuery = isAccount ? shared : newestRun;
-  const failedQuery = [linkQuery, report, completion, stored].find(
+  // The household is read for the cover too: only once the run has succeeded
+  // does a failure to read it take the results' place.
+  const failedQuery = [linkQuery, report, completion, ...(report.data ? [stored] : [])].find(
     (query) => query.isError && query.data === undefined
   );
   const reportOutcome = report.data === undefined ? report.error : opened?.error;
@@ -484,7 +576,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
   let body: ReactNode;
   if ((isAccount && shared.data === null) || (!isAccount && isV2ApiError(newestRun.error, 404))) {
     showNotices = false;
-    body = NOT_FOUND;
+    body = <ReportLoadError notFound onRetry={() => linkQuery.refetch()} />;
   } else if (otherKind || failedQuery?.error instanceof V2NotHouseholdReportError) {
     // Reading it again cannot change its kind.
     showNotices = false;
@@ -502,11 +594,11 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
       <MissingParametersNotice subject="This household report" parameterPaths={missingParameters} />
     ) : (
       <Stack style={{ gap: spacing.md }}>
-        <ErrorState
-          title="This household report's calculation failed"
-          description={
-            reason ? <span style={{ overflowWrap: 'anywhere' }}>{reason}</span> : undefined
-          }
+        <ReportCalculationError
+          message={reason}
+          messageIsPlain
+          scope="for this household"
+          // A reader who may not run the report again can only reload it.
           onRetry={mayRerun ? runAgain : undefined}
         />
         {canRerun && variablesError}
@@ -527,7 +619,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
       />
     );
   } else if (!linkResolved || (!reportRunId && recordQuery.isLoading)) {
-    body = <LoadingStatus>Opening the saved report</LoadingStatus>;
+    body = <RunLoading label="Loading report" />;
   } else if (!reportRunId) {
     // A saved report with no current run, or a report with no run at all.
     // Its owner's page starts the first run, whose progress or failure
@@ -537,84 +629,75 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     ) : variablesError ? (
       variablesError
     ) : rerunState.status === 'idle' ? (
-      <LoadingStatus>Starting the calculation</LoadingStatus>
+      <RunLoading label="Starting the calculation" />
     ) : null;
   } else if (!report.data) {
     // The first run the page started shows its progress in the notices.
     body =
       firstRunShown && rerunRunning ? null : (
-        <RunProgress
-          title="Calculating this household report"
-          expectedMs={HOUSEHOLD_RUN_EXPECTED_MS}
-        />
+        <RunWait>
+          <RunProgress
+            title="Calculating this household report"
+            expectedMs={HOUSEHOLD_RUN_EXPECTED_MS}
+          />
+        </RunWait>
       );
   } else if (variablesError) {
     body = variablesError;
   } else if (!opened?.run || !opened.household || !details) {
-    body = <LoadingStatus>Reading the household</LoadingStatus>;
+    body = <RunLoading label="Loading report" />;
   } else {
     const { run, household } = opened;
-    const { year, runsReform, summary, breakdowns } = details;
+    const { runsReform, summary } = details;
     const { baseline_simulation: baseline, reform_simulation: reform } = report.data;
     body = (
-      <V3VariablesGate label="Loading the household report">
+      <>
         {completion.data && completion.data.lacking.length > 0 && (
           <Text role="status" style={quietText}>
             This report was calculated on an older version of the model, so some of its figures are
             missing here.{mayRerun && !rerunRunning ? ' Re-run it to see every figure.' : ''}
           </Text>
         )}
-        <Text style={quietText}>
-          {runsReform
-            ? `Reform compared with ${baseline?.policy_id ? 'its baseline policy' : 'current law'}`
-            : 'Under one policy'}
-        </Text>
+        <HouseholdReportPolicies
+          countryId={countryId}
+          baselinePolicyId={baseline?.policy_id ?? null}
+          reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
+          baselineName={customBaselineLabel}
+        />
         <HouseholdReportResult
           run={run}
           countryId={countryId as CountryId}
           summary={summary}
           runsReform={runsReform}
-          breakdowns={breakdowns}
+          onOpenNetIncome={() => reportTabs.selectTab('net-income')}
         />
-        <ReportSection label="Household inputs">
-          <HouseholdSubPage baselineHousehold={household} />
-        </ReportSection>
-        <ReportSection label="Policy">
-          <HouseholdReportPolicies
-            countryId={countryId}
-            year={year}
-            baselinePolicyId={baseline?.policy_id ?? null}
-            reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
-          />
-        </ReportSection>
-      </V3VariablesGate>
+        <div style={reportCardColumns(VARIATION_CARDS.length)}>
+          {VARIATION_CARDS.map(({ id, ...card }) => (
+            <ReportSectionCard key={id} {...card} onOpen={() => reportTabs.selectTab(id)} />
+          ))}
+        </div>
+        <ReportCard title="Household inputs" icon={IconHome}>
+          <HouseholdInputsTable household={household} variables={metadata.variables} />
+        </ReportCard>
+      </>
     );
   }
 
-  // After the notices' choice above: an admin's recalculation sits beside
-  // the title only where the notices that show its progress and error do.
-  const heading = (
-    <Stack style={{ gap: spacing.xs }}>
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: spacing.md,
-        }}
-      >
-        <Title order={1} style={{ margin: 0 }}>
-          {name}
-        </Title>
-        {/* Hidden while neither button shows, so that a title filling the
-            row leaves no empty item to wrap under it, with a gap above. */}
-        <Group gap="sm" wrap="wrap" className="tw:empty:hidden">
+  const cover = (
+    <ReportCover
+      title={name}
+      customBaselineLabel={customBaselineLabel}
+      details={[coverSummary]}
+      runDetails={knownReport?.run ? runDetailsParts(knownReport.run, countryId) : undefined}
+      actions={
+        <Group gap="sm" wrap="wrap">
           <PublishReportButton
             countryId={countryId}
             userReportId={link}
             ownRecord={recordQuery.data ?? null}
           />
+          {/* An admin's recalculation is offered only where the notices
+              that show its progress and error are. */}
           <RecalculateButton
             canRerun={showNotices && mayRerun}
             offer={offer}
@@ -623,78 +706,88 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
             onRerun={(options) => void reportRerun.rerun(options).catch(() => undefined)}
           />
         </Group>
-      </div>
-      {shownRun && <ReportRunVersions countryId={countryId} shownRun={shownRun} />}
-    </Stack>
+      }
+    />
   );
 
   return (
     <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
-      <Stack style={{ gap: spacing.md }}>
-        {heading}
-        {showNotices && (
-          <ReportRunNotices
-            countryId={countryId}
-            currentRunHref={
-              ownerRunChoice.notices.linksBack
-                ? pathWithReportRun(linkPath, search, isAccount ? null : currentRunId)
-                : null
-            }
-            onOpenRun={nav.push}
-            ownerUnknown={ownerUnknown}
-            onRetryOwner={() => void recordQuery.refetch()}
-            saveCurrentRun={saveCurrentRun}
-            shownRunId={reportRunId ?? undefined}
-            missingParameters={missingParameters}
-            mayRerun={mayRerun}
-            // No earlier results are on show: the first run, before it is
-            // named or once it is, or a failed run being run again.
-            firstRun={firstRunShown || !reportRunId || !!failedRun}
-            openedOtherRun={openedOtherRun}
-            offer={offer}
-            reportRerun={reportRerun}
-            expectedMs={HOUSEHOLD_RUN_EXPECTED_MS}
-            ownerChoosesCurrentRun={ownerRunChoice.notices.ownerChoosesCurrentRun}
-            newRunQuestion={ownerRunChoice.notices.newRunQuestion}
-            showOnLink={ownerRunChoice.notices.showOnLink}
-          />
-        )}
-      </Stack>
-      {shownRun && hasRunHistory ? (
+      {cover}
+      {showNotices && (
+        <ReportRunNotices
+          countryId={countryId}
+          currentRunHref={
+            ownerRunChoice.notices.linksBack
+              ? pathWithReportRun(linkPath, search, isAccount ? null : currentRunId)
+              : null
+          }
+          onOpenRun={nav.push}
+          ownerUnknown={ownerUnknown}
+          onRetryOwner={() => void recordQuery.refetch()}
+          saveCurrentRun={saveCurrentRun}
+          shownRunId={reportRunId ?? undefined}
+          missingParameters={missingParameters}
+          mayRerun={mayRerun}
+          // No earlier results are on show: the first run, before it is
+          // named or once it is, or a failed run being run again.
+          firstRun={firstRunShown || !reportRunId || !!failedRun}
+          openedOtherRun={openedOtherRun}
+          offer={offer}
+          reportRerun={reportRerun}
+          expectedMs={HOUSEHOLD_RUN_EXPECTED_MS}
+          ownerChoosesCurrentRun={ownerRunChoice.notices.ownerChoosesCurrentRun}
+          newRunQuestion={ownerRunChoice.notices.newRunQuestion}
+          showOnLink={ownerRunChoice.notices.showOnLink}
+        />
+      )}
+      {resultsRead || (shownRun && hasRunHistory) ? (
         <Tabs
           value={reportTabs.activeTab}
           onValueChange={reportTabs.selectTab}
           style={{ gap: spacing.xl }}
         >
-          <ReportTabList sections={TABS_WITH_RUN_HISTORY} onTabFocus={reportTabs.markTabFocused} />
+          <ReportTabList sections={sections} onTabFocus={reportTabs.markTabFocused} />
           <ReportTabPanel id={OVERVIEW_SECTION.id} tabs={reportTabs}>
             <Stack style={{ gap: spacing.xl }}>{body}</Stack>
           </ReportTabPanel>
-          <ReportTabPanel id={RUN_HISTORY_SECTION.id} tabs={reportTabs}>
-            <ReportRunHistorySection>
-              <ReportRunHistory
-                countryId={countryId}
-                shownRunId={shownRun.id}
-                runs={listedRuns}
-                runsFailed={runList.isError}
-                onRetryRuns={() => void runList.refetch()}
-                currentRunId={currentRunId}
-                // Each other run that succeeded opens on its Overview by its
-                // link: the current one at the saved report's own, any other
-                // by `?run=`.
-                runHref={(run) =>
-                  run.status !== 'succeeded' || run.id === shownRun.id
-                    ? undefined
-                    : pathWithReportRun(
-                        linkPath,
-                        overviewSearch,
-                        run.id === currentRunId && isAccount ? null : run.id
-                      )
-                }
-                onOpenRun={nav.push}
-              />
-            </ReportRunHistorySection>
-          </ReportTabPanel>
+          {resultsRead &&
+            HOUSEHOLD_BREAKDOWN_VIEWS.map(({ value }) => (
+              <ReportTabPanel key={value} id={value} tabs={reportTabs}>
+                <HouseholdBreakdowns
+                  view={value}
+                  source={details.breakdowns}
+                  variationStartedAt={variationStartedAt}
+                  onVariationOpen={startVariation}
+                />
+              </ReportTabPanel>
+            ))}
+          {shownRun && hasRunHistory && (
+            <ReportTabPanel id={RUN_HISTORY_SECTION.id} tabs={reportTabs}>
+              <ReportRunHistorySection>
+                <ReportRunHistory
+                  countryId={countryId}
+                  shownRunId={shownRun.id}
+                  runs={listedRuns}
+                  runsFailed={runList.isError}
+                  onRetryRuns={() => void runList.refetch()}
+                  currentRunId={currentRunId}
+                  // Each other run that succeeded opens on its Overview by its
+                  // link: the current one at the saved report's own, any other
+                  // by `?run=`.
+                  runHref={(run) =>
+                    run.status !== 'succeeded' || run.id === shownRun.id
+                      ? undefined
+                      : pathWithReportRun(
+                          linkPath,
+                          overviewSearch,
+                          run.id === currentRunId && isAccount ? null : run.id
+                        )
+                  }
+                  onOpenRun={nav.push}
+                />
+              </ReportRunHistorySection>
+            </ReportTabPanel>
+          )}
         </Tabs>
       ) : (
         body

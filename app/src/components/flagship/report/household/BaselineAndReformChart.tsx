@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import {
   Area,
@@ -14,16 +14,17 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
-import { RadioGroup, RadioGroupItem, Stack } from '@/components/ui';
-import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
+import { TOOLTIP_STYLE } from '@/components/charts';
+import HouseholdChartBody, {
+  HOUSEHOLD_CHART_BOTTOM,
+} from '@/components/flagship/report/household/HouseholdChartBody';
+import ReportChartCard from '@/components/flagship/report/ReportChartCard';
+import { SegmentedControl } from '@/components/ui';
 import { colors, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useViewportSize } from '@/hooks/useViewportSize';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import {
-  getClampedChartHeight,
   getNiceTicks,
   getYAxisLayout,
   householdChartLabelDx,
@@ -40,6 +41,7 @@ import {
   getHouseholdVariationMaxEarnings,
   valueAtOwnEarnings,
 } from '@/utils/householdVariationAxes';
+import { capitalizeFirst } from '@/utils/parameterLabels';
 
 interface Props {
   baseline: HouseholdCalculationOutput;
@@ -51,9 +53,18 @@ interface Props {
   year: string;
   /** The legend above the plot on the right, in the ticks' size, and the axis title closer (the v3 report). */
   tidyChart?: boolean;
+  /** Chooses the variable charted, before the view switch. */
+  variablePicker?: ReactNode;
 }
 
 type ViewMode = 'both' | 'absolute' | 'relative';
+
+const VIEW_MODE_OPTIONS = [
+  { value: 'both', label: 'Both' },
+  { value: 'absolute', label: 'Absolute' },
+  { value: 'relative', label: 'Relative' },
+];
+
 function EarningsTooltip({ active, payload, label, formatValue, symbol }: any) {
   if (!active || !payload?.length) {
     return null;
@@ -113,13 +124,11 @@ export default function BaselineAndReformChart({
   variableName,
   year,
   tidyChart = false,
+  variablePicker,
 }: Props) {
   const [viewMode, setViewMode] = useState<ViewMode>('both');
-  const mobile = useMobileChartLayout();
-  const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
-  const chartHeight = getClampedChartHeight(viewportHeight, mobile);
   const variable = metadata.variables[variableName];
 
   const chartSeries = useMemo(() => {
@@ -209,6 +218,7 @@ export default function BaselineAndReformChart({
   }
 
   const symbol = currencySymbol(countryId);
+  const variableLabel = capitalizeFirst(variable.label);
   const formatValue = (value: number) => formatChartValueForVariable(value, variable, countryId);
   const bothYAxis = getYAxisLayout(chartSeries.bothYTicks, true, formatValue);
   const absoluteYAxis = getYAxisLayout(chartSeries.absDiffTicks, true, formatValue);
@@ -217,24 +227,29 @@ export default function BaselineAndReformChart({
     true,
     (value: number) => `${(value * 100).toFixed(1)}%`
   );
-  const bothChartMargin = { top: 20, right: 20, bottom: 80, left: bothYAxis.marginLeft };
+  const bothChartMargin = {
+    top: 20,
+    right: 20,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
+    left: bothYAxis.marginLeft,
+  };
   const absoluteChartMargin = {
     top: 20,
     right: 20,
-    bottom: 80,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
     left: absoluteYAxis.marginLeft,
   };
   const relativeChartMargin = {
     top: 20,
     right: 20,
-    bottom: 80,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
     left: relativeYAxis.marginLeft,
   };
 
   const renderChart = () => {
     if (viewMode === 'both') {
       return (
-        <ResponsiveContainer width="100%" height={chartHeight}>
+        <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartSeries.chartData} margin={bothChartMargin}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
@@ -263,7 +278,7 @@ export default function BaselineAndReformChart({
               width={bothYAxis.yAxisWidth}
             >
               <Label
-                value={variable.label}
+                value={variableLabel}
                 angle={-90}
                 position="center"
                 dx={householdChartLabelDx(bothYAxis.labelDx, tidyChart)}
@@ -313,7 +328,7 @@ export default function BaselineAndReformChart({
 
     if (viewMode === 'absolute') {
       return (
-        <ResponsiveContainer width="100%" height={chartHeight}>
+        <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartSeries.chartData} margin={absoluteChartMargin}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
@@ -365,7 +380,7 @@ export default function BaselineAndReformChart({
     }
 
     return (
-      <ResponsiveContainer width="100%" height={chartHeight}>
+      <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={chartSeries.chartData} margin={relativeChartMargin}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis
@@ -417,28 +432,36 @@ export default function BaselineAndReformChart({
   };
 
   return (
-    <Stack gap="md">
-      <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
-        <div className="tw:flex tw:gap-md tw:items-center">
-          <div className="tw:flex tw:items-center tw:gap-xs">
-            <RadioGroupItem value="both" id="ev-both" />
-            <label htmlFor="ev-both">Baseline and reform</label>
-          </div>
-          <div className="tw:flex tw:items-center tw:gap-xs">
-            <RadioGroupItem value="absolute" id="ev-absolute" />
-            <label htmlFor="ev-absolute">Absolute change</label>
-          </div>
-          <div className="tw:flex tw:items-center tw:gap-xs">
-            <RadioGroupItem value="relative" id="ev-relative" />
-            <label htmlFor="ev-relative">Relative change</label>
-          </div>
-        </div>
-      </RadioGroup>
-
-      <div style={{ width: '100%', position: 'relative' }}>
-        {renderChart()}
-        <ChartWatermark />
-      </div>
-    </Stack>
+    <ReportChartCard
+      title="Varying earnings"
+      fullWidth
+      contentHeight="alone"
+      controls={
+        <>
+          {variablePicker}
+          <SegmentedControl
+            animated
+            value={viewMode}
+            onValueChange={(value) => setViewMode(value as ViewMode)}
+            size="xs"
+            options={VIEW_MODE_OPTIONS}
+          />
+        </>
+      }
+      downloadFilename={`varying-earnings-${variableName}.svg`}
+      csvFilename={`varying-earnings-${variableName}.csv`}
+      csvData={[
+        ['Employment income', 'Baseline', 'Reform', 'Absolute change', 'Relative change'],
+        ...chartSeries.chartData.map((point) => [
+          point.earnings,
+          point.baseline,
+          point.reform,
+          point.absoluteDiff,
+          point.relativeDiff,
+        ]),
+      ]}
+    >
+      <HouseholdChartBody key={viewMode}>{renderChart()}</HouseholdChartBody>
+    </ReportChartCard>
   );
 }

@@ -28,6 +28,12 @@ interface ReportChartCardProps {
   controls?: ReactNode;
   /** Span every grid column. */
   fullWidth?: boolean;
+  /**
+   * How tall the content is: a chart that shares its page with others, a
+   * chart alone in its tab, or content such as a tree of amounts, which is
+   * as tall as it is long and has no enlarged copy.
+   */
+  contentHeight?: 'shared' | 'alone' | 'own';
   /** SVG download filename; renders a download button when set. */
   downloadFilename?: string;
   csvData?: CsvData;
@@ -77,6 +83,7 @@ export default function ReportChartCard({
   focusedChartHeight = 440,
   controls,
   fullWidth = false,
+  contentHeight = 'shared',
   downloadFilename,
   csvData,
   csvFilename,
@@ -93,7 +100,14 @@ export default function ReportChartCard({
     return (
       <ReportFigure title={title}>
         {controlsRow}
-        <div style={{ height: ARTICLE_CHART_HEIGHT, minWidth: 0 }}>{children}</div>
+        <div
+          style={{
+            height: contentHeight === 'own' ? undefined : ARTICLE_CHART_HEIGHT,
+            minWidth: 0,
+          }}
+        >
+          {children}
+        </div>
       </ReportFigure>
     );
   }
@@ -105,7 +119,8 @@ export default function ReportChartCard({
       csvData={csvData}
       csvUnavailableReason={csvUnavailableReason}
       headerActions={
-        !enlarged && (
+        !enlarged &&
+        contentHeight !== 'own' && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -123,7 +138,9 @@ export default function ReportChartCard({
       }
     >
       {controlsRow}
-      {enlarged ? (
+      {contentHeight === 'own' ? (
+        <div style={{ minWidth: 0 }}>{children}</div>
+      ) : enlarged ? (
         <div style={{ height: `min(55dvh, ${focusedChartHeight}px)`, minWidth: 0 }}>
           {focusedContent ?? children}
         </div>
@@ -136,7 +153,12 @@ export default function ReportChartCard({
           style={{
             position: 'relative',
             flex: '1 1 auto',
-            minHeight: fullWidth ? '280px' : 'clamp(210px, calc((100vh - 620px) / 2), 280px)',
+            minHeight:
+              contentHeight === 'alone'
+                ? 'clamp(320px, 50vh, 480px)'
+                : fullWidth
+                  ? '280px'
+                  : 'clamp(210px, calc((100vh - 620px) / 2), 280px)',
             minWidth: 0,
           }}
         >

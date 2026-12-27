@@ -15,23 +15,25 @@ import {
   YAxis,
 } from 'recharts';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
-import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
+import { TOOLTIP_STYLE } from '@/components/charts';
+import ChartExplanation from '@/components/flagship/report/ChartExplanation';
+import HouseholdChartBody, {
+  HOUSEHOLD_CHART_BOTTOM,
+} from '@/components/flagship/report/household/HouseholdChartBody';
+import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import HouseholdVariationError from '@/components/household/HouseholdVariationError';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
-import { Group, RadioGroup, RadioGroupItem, Spinner, Stack, Text } from '@/components/ui';
-import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
+import { Group, SegmentedControl, Spinner, Stack, Text } from '@/components/ui';
 import { colors, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
 import { useReportYear } from '@/hooks/useReportYear';
-import { useViewportSize } from '@/hooks/useViewportSize';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import type { UserPolicy } from '@/types/ingredients/UserPolicy';
 import {
-  getClampedChartHeight,
   getNiceTicks,
   getYAxisLayout,
   householdChartLabelDx,
@@ -71,6 +73,11 @@ interface Props {
 }
 
 type ViewMode = 'both' | 'difference';
+
+const VIEW_MODE_OPTIONS = [
+  { value: 'both', label: 'Both' },
+  { value: 'difference', label: 'Difference' },
+];
 
 /**
  * Rate ticks that fit the rates shown, with a little room above and below,
@@ -138,13 +145,10 @@ export default function MarginalTaxRatesSubPage({
   tidyChart = false,
 }: Props) {
   const [viewMode, setViewMode] = useState<ViewMode>('both');
-  const mobile = useMobileChartLayout();
-  const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
   const reportYear = useReportYear();
   const normalizedReportYear = reportYear ?? '';
   const metadata = useSelector((state: RootState) => state.metadata);
-  const chartHeight = getClampedChartHeight(viewportHeight, mobile);
   const baselineFocusPersonName = useMemo(
     () => getHeadOfHouseholdPersonName(baseline, normalizedReportYear),
     [baseline, normalizedReportYear]
@@ -371,15 +375,25 @@ export default function MarginalTaxRatesSubPage({
   const formatMTRTick = (value: number) => `${(value * 100).toFixed(0)}%`;
   const mtrYAxis = getYAxisLayout(chartSeries.mtrTicks, true, formatMTRTick);
   const diffYAxis = getYAxisLayout(chartSeries.diffTicks, true, formatMTR);
-  const bothChartMargin = { top: 20, right: 20, bottom: 80, left: mtrYAxis.marginLeft };
-  const diffChartMargin = { top: 20, right: 20, bottom: 80, left: diffYAxis.marginLeft };
+  const bothChartMargin = {
+    top: 20,
+    right: 20,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
+    left: mtrYAxis.marginLeft,
+  };
+  const diffChartMargin = {
+    top: 20,
+    right: 20,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
+    left: diffYAxis.marginLeft,
+  };
 
   const renderChart = () => {
     if (!reform || !chartSeries.reformMTRClipped || viewMode === 'both') {
       const baselineStroke =
         reform && chartSeries.reformMTRClipped ? colors.gray[600] : colors.primary[500];
       return (
-        <ResponsiveContainer width="100%" height={chartHeight}>
+        <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartSeries.chartData} margin={bothChartMargin}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
@@ -466,7 +480,7 @@ export default function MarginalTaxRatesSubPage({
     }
 
     return (
-      <ResponsiveContainer width="100%" height={chartHeight}>
+      <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={chartSeries.chartData} margin={diffChartMargin}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis
@@ -519,29 +533,45 @@ export default function MarginalTaxRatesSubPage({
 
   return (
     <Stack gap="lg">
-      <Text size="sm" c="dimmed">
-        {marginalTaxRateExplainer(countryId, currencyAwareText)}
-      </Text>
-
-      {reform && (
-        <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
-          <div className="tw:flex tw:gap-md tw:items-center">
-            <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="both" id="mtr-both" />
-              <label htmlFor="mtr-both">Baseline and reform</label>
-            </div>
-            <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="difference" id="mtr-difference" />
-              <label htmlFor="mtr-difference">Difference</label>
-            </div>
-          </div>
-        </RadioGroup>
-      )}
-
-      <div style={{ width: '100%', position: 'relative' }}>
-        {renderChart()}
-        <ChartWatermark />
-      </div>
+      <ReportChartCard
+        title="Marginal tax rates"
+        fullWidth
+        contentHeight="alone"
+        controls={
+          reform && (
+            <SegmentedControl
+              animated
+              value={viewMode}
+              onValueChange={(value) => setViewMode(value as ViewMode)}
+              size="xs"
+              options={VIEW_MODE_OPTIONS}
+            />
+          )
+        }
+        downloadFilename="marginal-tax-rates.svg"
+        csvFilename="marginal-tax-rates.csv"
+        csvData={[
+          chartSeries.mtrDifference
+            ? ['Employment income', 'Baseline', 'Reform', 'Difference']
+            : ['Employment income', 'Baseline'],
+          ...chartSeries.chartData.map((point) =>
+            point.reform === undefined || point.difference === undefined
+              ? [point.earnings, point.baseline]
+              : [point.earnings, point.baseline, point.reform, point.difference]
+          ),
+        ]}
+      >
+        <HouseholdChartBody
+          key={viewMode}
+          footer={
+            <ChartExplanation compact>
+              {marginalTaxRateExplainer(countryId, currencyAwareText)}
+            </ChartExplanation>
+          }
+        >
+          {renderChart()}
+        </HouseholdChartBody>
+      </ReportChartCard>
       {!hideSpmFootnote && (
         <SPMMethodologyFootnote
           output={[resolvedBaselineVariation, reform ? resolvedReformVariation : null]}

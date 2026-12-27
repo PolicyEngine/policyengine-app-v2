@@ -19,15 +19,20 @@ import RecalculateButton from '@/components/flagship/report/RecalculateButton';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
+import ReportCover from '@/components/flagship/report/ReportCover';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
-import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
+import RunProgress, {
+  RunLoading,
+  runStartedAt,
+  RunWait,
+} from '@/components/flagship/report/RunProgress';
 import { leadsWithStateRevenue } from '@/components/flagship/ReportContents';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
-import { Group, Stack, Title } from '@/components/ui';
+import { Group, Stack } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -689,23 +694,25 @@ export default function V2EconomyReportPage({
       ownRecord={recordQuery.data ?? null}
     />
   );
-  const withTitle = (content: React.ReactNode) =>
+  // The report's cover, before its results and in place of them.
+  const withCover = (content: React.ReactNode) =>
     layout(
       <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.md,
-          }}
-        >
-          <Title order={1} style={{ margin: 0 }}>
-            {title}
-          </Title>
-          {publishButton}
-        </div>
+        <ReportCover
+          title={title}
+          customBaselineLabel={customBaselineLabel}
+          details={[
+            // Neither is known until the report is read.
+            report ? (regionLabel ?? nationalPopulationLabel(countryId)) : null,
+            year ? reportYearLabel(year, countryId) : null,
+          ]}
+          runDetails={report?.run ? runDetailsParts(report.run, countryId) : undefined}
+          actions={
+            <Group gap="sm" wrap="wrap">
+              {publishButton}
+            </Group>
+          }
+        />
         {content}
       </Stack>
     );
@@ -724,7 +731,7 @@ export default function V2EconomyReportPage({
       // Whether the reader owns the saved report is unknown: its first run
       // waits until its record can be read.
       if (ownerUnknown) {
-        return withTitle(
+        return withCover(
           <ReportLoadError notFound={false} onRetry={() => void recordQuery.refetch()} />
         );
       }
@@ -736,7 +743,7 @@ export default function V2EconomyReportPage({
         );
       }
       if (!canRerun) {
-        return withTitle(
+        return withCover(
           <EmptyState
             title="Not calculated yet"
             description={link === reportId ? NOT_RUN_MESSAGE : NO_CURRENT_RUN_MESSAGE}
@@ -744,7 +751,7 @@ export default function V2EconomyReportPage({
         );
       }
       return rerunState.status === 'failed'
-        ? withTitle(
+        ? withCover(
             <ReportCalculationError
               message={rerunState.message}
               scope={scopeLabel}
@@ -758,18 +765,18 @@ export default function V2EconomyReportPage({
           );
     }
     if (reportRead.error || reportRead.notFound) {
-      return withTitle(
+      return withCover(
         <ReportLoadError notFound={reportRead.notFound} onRetry={() => reportRead.refetch()} />
       );
     }
     // A window's first year calculated, but its result could not be read.
     if (firstYear?.readError) {
-      return withTitle(<ReportLoadError notFound={false} onRetry={firstYear.retry} />);
+      return withCover(<ReportLoadError notFound={false} onRetry={firstYear.retry} />);
     }
     // A report with no run (one the one-time migration created) has not
     // been calculated: nothing failed, and trying again would change nothing.
     if (report?.status === 'not_run') {
-      return withTitle(<EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />);
+      return withCover(<EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />);
     }
     // A run that failed with nothing earlier to show: "Try again" re-runs
     // the report, and its progress shows here until it switches. A report
@@ -781,11 +788,11 @@ export default function V2EconomyReportPage({
       !reportPolicies.firstAnswerPending
     ) {
       if (runsBlocked) {
-        return withTitle(
+        return withCover(
           <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
         );
       }
-      return withTitle(
+      return withCover(
         <>
           {dynamicsLoadError(
             'The reform can be edited in Build with the dynamic parameter values it ran with once they load.'
@@ -816,17 +823,8 @@ export default function V2EconomyReportPage({
         </>
       );
     }
-    return layout(
-      <Stack
-        style={{
-          maxWidth: 1080,
-          margin: '0 auto',
-          padding: spacing['2xl'],
-          gap: spacing.md,
-          alignItems: 'center',
-        }}
-      >
-        {publishButton}
+    return withCover(
+      <RunWait>
         {!firstYearUnread &&
         (state?.status === 'pending' || (rerunState.status === 'running' && !!report)) ? (
           <RunProgress
@@ -849,7 +847,7 @@ export default function V2EconomyReportPage({
         ) : (
           <RunLoading label="Loading report" />
         )}
-      </Stack>
+      </RunWait>
     );
   }
 
