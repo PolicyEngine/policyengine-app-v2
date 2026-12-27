@@ -690,7 +690,11 @@ export function DraftRunBar({
           />
           <BaselinePicker
             value={baseline.reform?.id}
-            onChange={setDraftBaseline}
+            onChange={(reformId) =>
+              setDraftBaseline(reformId, {
+                asSaved: baseline.options.some((option) => option.id === reformId),
+              })
+            }
             reforms={baseline.options}
             reportComparison={baseline.reportComparison}
           />

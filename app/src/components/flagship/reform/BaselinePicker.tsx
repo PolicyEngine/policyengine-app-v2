@@ -91,17 +91,20 @@ export function useDraftBaseline(draft: DraftReform) {
         ),
     [saved, catalog, draft.editingReformId]
   );
-  // What the draft's report is compared with, once no saved reform has it:
-  // the report's own policy, under the name the report's page shows.
+  // What the draft's report is compared with: the report's own policy and
+  // values, under the name its saved reform has now, or, once no saved
+  // reform has it, the name the report's page shows.
   const { comparison } = draft;
   const comparisonId = comparison && draftComparisonId(comparison);
-  const reportComparison = useMemo<Reform | undefined>(() => {
+  const savedComparison = options.find((option) => option.id === comparisonId);
+  const savedComparisonName = savedComparison && savedReformName(savedComparison);
+  const ownComparison = useMemo<Reform | undefined>(() => {
     const parameters = comparison?.parameters ?? [];
-    return comparison && !isPending && !options.some((option) => option.id === comparisonId)
+    return comparison && !isPending
       ? {
           id: comparisonId,
           countryId: draft.countryId,
-          label: comparison.label,
+          label: savedComparisonName ?? comparison.label,
           parameters,
           missingParameters: pathsMissingFromModel(
             parameters.map((parameter) => parameter.name),
@@ -116,15 +119,15 @@ export function useDraftBaseline(draft: DraftReform) {
     comparison,
     comparisonId,
     isPending,
-    options,
+    savedComparisonName,
     draft.countryId,
     currentLaw,
     catalogMissingNames,
   ]);
-  const comparesAsReport = !!reportComparison && draft.baselineReformId === comparisonId;
+  const comparesAsReport = !!ownComparison && draft.baselineReformId === comparisonId;
   // Any other comparison no longer saved reads, and runs, as current law.
   const reform = comparesAsReport
-    ? reportComparison
+    ? ownComparison
     : draft.baselineReformId
       ? options.find((option) => option.id === draft.baselineReformId)
       : undefined;
@@ -133,7 +136,11 @@ export function useDraftBaseline(draft: DraftReform) {
   const baselineNames = useMemo(() => (reform ? reformParameterNames([reform]) : []), [reform]);
   const baselineParameters = useEnsureV3Parameters(baselineNames);
   const forRun: RunReportBaseline | undefined = comparesAsReport
-    ? { ...comparison!, reformId: null }
+    ? {
+        ...comparison!,
+        label: savedReformName(ownComparison),
+        reformId: savedComparison?.id ?? null,
+      }
     : reform && {
         reformId: reform.id,
         label: savedReformName(reform),
@@ -154,8 +161,8 @@ export function useDraftBaseline(draft: DraftReform) {
     options,
     reform,
     forRun,
-    /** The comparison of the report the draft came from, on offer beside the saved reforms. */
-    reportComparison,
+    /** The comparison of the report the draft came from, on offer once no saved reform has it. */
+    reportComparison: savedComparison ? undefined : ownComparison,
     /** The draft still compares with it, so an update leaves the report's own record of it. */
     comparesAsReport,
     /**

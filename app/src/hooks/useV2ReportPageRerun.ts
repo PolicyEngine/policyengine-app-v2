@@ -65,10 +65,11 @@ export interface UseV2ReportPageRerunInput {
    */
   canRerun: boolean;
   /**
-   * The owner's saved report (its record's ID), which this session keeps
-   * the page's re-run under: two saved reports of one report each have
-   * their own. None for a reader who isn't the owner, whose page keeps
-   * and takes up no re-run.
+   * The owner's saved report with the report it names
+   * (savedReportSessionKey), which this session keeps the page's re-run
+   * under: two saved reports of one report each have their own, and one
+   * its owner has changed starts with none. None for a reader who isn't
+   * the owner, whose page keeps and takes up no re-run.
    */
   sessionKey: string | undefined;
   /**

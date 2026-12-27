@@ -375,6 +375,7 @@ function AdjustPanel({
         provisions,
         baseline,
         baselineProvisions,
+        baselineStatus,
         ownRecord,
       },
       {

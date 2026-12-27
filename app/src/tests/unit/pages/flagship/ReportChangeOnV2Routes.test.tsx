@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
@@ -354,6 +354,34 @@ describe('FlagshipReportPage on the v2 routes, a change of the report', () => {
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     expect(screen.queryByText('This report could not be found')).not.toBeInTheDocument();
     expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toEqual([]);
+  });
+
+  test('given that link and the window gets the focus again then the results and what was typed stay', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch(changeableReportRoutes({ alreadyChanged: true }));
+    const user = userEvent.setup();
+    renderPage(CHANGED_ROW_ID, { search: `?run=${V2_REPORT_RUN_ID}` });
+    await openPanel(user);
+    await typeCreditValue(user);
+    const missingRunReads = () =>
+      requestsTo(fetchStub, reportPath(CHANGED_BASE_REPORT_ID)).filter(
+        (url) => url.searchParams.get('run_id') === V2_REPORT_RUN_ID
+      ).length;
+    const readsBefore = missingRunReads();
+
+    // When
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    focusManager.setFocused(undefined);
+
+    // Then: the run that isn't there isn't asked for again
+    expect(screen.getByText(CHANGED_SINCE_LINK)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^new value for maximum credit per child/i)).toHaveValue(
+      CHANGED_VALUE
+    );
+    expect(missingRunReads()).toBe(readsBefore);
   });
 
   test("given a link to the report's current run then no notice shows", async () => {

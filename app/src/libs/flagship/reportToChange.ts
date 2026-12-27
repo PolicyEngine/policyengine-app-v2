@@ -6,6 +6,7 @@ import {
   type DraftSavedDynamic,
 } from '@/libs/draftReform';
 import { isUntitledReform } from '@/libs/flagship/draftLabels';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import {
   provisionParameters,
   type RunReportBaseline,
@@ -70,9 +71,13 @@ export interface ReportForBuild {
   baseline?: RunReportBaseline;
   /** What that comparison changes, against current law. */
   baselineProvisions?: ReportProvisions;
+  /** Whether the policy it is compared with is read (see ownRecord). */
+  baselineStatus: ReportBaselineStatus;
   /**
    * The reader's own record of the report, which Build can then update, as
-   * it can the saved reform it was run from; none for anyone else's.
+   * it can the saved reform it was run from; none for anyone else's. Build
+   * can't update a report whose comparison isn't read, which the draft
+   * lacks: it would compare the report with something else.
    */
   ownRecord: FlagshipReportRecord | null | undefined;
   /** Whether a parameter is a dynamic parameter (see loadProvisionsIntoDraft). */
@@ -100,7 +105,7 @@ export function loadReportIntoDraft(
   report: ReportForBuild,
   { name, dynamics, savedDynamic, changed }: ReportDraftStart
 ): void {
-  const { countryId, title, region, provisions, baseline, ownRecord } = report;
+  const { countryId, title, region, provisions, baseline, baselineStatus, ownRecord } = report;
   const settings = changed ?? report;
   const comparisonParameters = provisionParameters(report.baselineProvisions ?? []);
   loadProvisionsIntoDraft(countryId, settings.provisions, {
@@ -109,7 +114,10 @@ export function loadReportIntoDraft(
     region: settings.region,
     windowYears: settings.windowYears,
     reformId: ownRecord?.reformId,
-    report: ownRecord && reportToChange(ownRecord, { name: title, region, provisions }),
+    report:
+      ownRecord && baselineStatus === 'ready'
+        ? reportToChange(ownRecord, { name: title, region, provisions })
+        : undefined,
     baselineReformId: baseline?.reformId,
     // Without its values it can't be checked against the model or the draft.
     ...(baseline &&

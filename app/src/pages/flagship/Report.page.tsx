@@ -574,6 +574,7 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
                         provisions,
                         baseline: runBaseline,
                         baselineProvisions,
+                        baselineStatus,
                         ownRecord: reportRecord,
                         isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
                       },

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { isAccountId } from '@/api/v2Associations';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
@@ -90,17 +90,29 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
       : link;
   const currentRunId = isAccount ? (sharedRecord?.reportRunId ?? null) : null;
   const readRunId = runId ?? currentRunId;
-  const linkedRead = useV2Report(countryId, readRunId ? readReportId : undefined, {
-    runId: readRunId,
-  });
   // The link names a run the saved report's v2 report doesn't have: the
-  // owner has changed the report since. (A household report was read.)
-  const linkRunReplaced =
+  // owner has changed the report since. Once that read has said so it isn't
+  // sent again, as it would be, without an answer to show meanwhile, each
+  // time the window gets the focus.
+  const linkedRun = `${readReportId}/${runId}`;
+  const [replacedRun, setReplacedRun] = useState<string | null>(null);
+  const linkRunReplaced = replacedRun === linkedRun;
+  const linkedRead = useV2Report(
+    countryId,
+    readRunId && !linkRunReplaced ? readReportId : undefined,
+    { runId: readRunId }
+  );
+  if (
+    !linkRunReplaced &&
     !!runId &&
     !!currentRunId &&
     runId !== currentRunId &&
     linkedRead.notFound &&
-    linkedRead.kind === null;
+    // With a kind, the read answered: it is a household report.
+    linkedRead.kind === null
+  ) {
+    setReplacedRun(linkedRun);
+  }
   const currentRead = useV2Report(countryId, linkRunReplaced ? readReportId : undefined, {
     runId: currentRunId,
   });

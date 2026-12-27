@@ -340,7 +340,7 @@ export function useRecomputeReport(): {
           }
         }
         if (link) {
-          setDraftReport({
+          setDraftReport(countryId, {
             id: report.id,
             link,
             name: request.name ?? report.name,

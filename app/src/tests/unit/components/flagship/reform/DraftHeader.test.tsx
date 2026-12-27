@@ -310,6 +310,85 @@ describe('DraftHeader', () => {
       });
     });
 
+    describe("given the report's comparison was edited after the report ran", () => {
+      const comparisonAt = (value: number) => [
+        {
+          name: SEEDED_CHANGE.path,
+          values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value }],
+        },
+      ];
+      const EDITED_COMPARISON = {
+        id: 'rf-plan-b',
+        countryId: 'us',
+        label: 'Plan B',
+        parameters: comparisonAt(5200),
+        baseline: 'current-law',
+        provenance: { source: 'manual' },
+      } as Reform;
+
+      beforeEach(() => {
+        mockFindMine.mockResolvedValue([REPORT_REFORM, EDITED_COMPARISON]);
+        clearDraftReform();
+        loadProvisionsIntoDraft('us', [SEEDED_CHANGE], {
+          label: REPORT.name,
+          year: 2026,
+          reformId: REPORT.reformId,
+          baselineReformId: EDITED_COMPARISON.id,
+          comparison: {
+            reformId: EDITED_COMPARISON.id!,
+            label: 'Plan B',
+            policyId: 77,
+            parameters: comparisonAt(5500),
+          },
+          report: { ...REPORT, parameters: REPORT_REFORM.parameters },
+        });
+      });
+
+      test('then an update of the year keeps the values the report was compared with', async () => {
+        // Given
+        const user = userEvent.setup();
+        setDraftYear(2027);
+        renderHeader();
+        await screen.findByRole('button', { name: 'Compared with: Plan B' });
+
+        // When
+        await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+        // Then
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        const { baseline, savedReportChanges } = mockRun.mock.calls[0][5];
+        expect(baseline).toEqual({
+          reformId: EDITED_COMPARISON.id,
+          label: 'Plan B',
+          policyId: 77,
+          parameters: comparisonAt(5500),
+        });
+        expect(savedReportChanges).not.toHaveProperty('baselineReformId');
+      });
+
+      test('then it is offered once, and choosing it takes its values as they are now', async () => {
+        // Given
+        const user = userEvent.setup();
+        renderHeader();
+        await user.click(await screen.findByRole('button', { name: 'Compared with: Plan B' }));
+        expect(await screen.findAllByRole('option', { name: 'Plan B' })).toHaveLength(1);
+
+        // When
+        await user.click(screen.getByRole('option', { name: 'Plan B' }));
+        await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+        // Then
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        const { baseline, savedReportChanges } = mockRun.mock.calls[0][5];
+        expect(baseline).toEqual({
+          reformId: EDITED_COMPARISON.id,
+          label: 'Plan B',
+          parameters: comparisonAt(5200),
+        });
+        expect(savedReportChanges).toEqual({ baselineReformId: EDITED_COMPARISON.id });
+      });
+    });
+
     test('given Discard and a new draft then the bar offers Create new report', async () => {
       // Given
       const user = userEvent.setup();

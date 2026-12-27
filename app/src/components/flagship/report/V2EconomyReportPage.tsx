@@ -803,6 +803,7 @@ export default function V2EconomyReportPage({
                         provisions,
                         baseline: runBaseline,
                         baselineProvisions,
+                        baselineStatus,
                         ownRecord,
                         isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
                       },

@@ -110,8 +110,8 @@ export interface DraftReform {
   baselineReformId?: string;
   /**
    * What the report the draft was opened from is compared with, by its
-   * policy and with its values, for when no saved reform of the person's
-   * has it: one deleted since, or someone else's. It is what the run
+   * policy and with its values: a saved reform it names can have been
+   * edited or deleted since, or be someone else's. It is what the run
    * compares with while `baselineReformId` is its ID (draftComparisonId).
    */
   comparison?: RunReportBaseline;
@@ -938,22 +938,52 @@ export function setDraftSavedAs(reformId: string, startedAt: number | undefined)
 /**
  * The report a draft was opened from has changed since, in its Modify
  * reform panel: Build then tells what the draft changes from the report as
- * it is now. A draft of anything else stays as it is.
+ * it is now, also when the country's draft is set aside for another's. A
+ * draft of anything else stays as it is.
  */
-export function setDraftReport(report: ReportToChange): void {
+export function setDraftReport(countryId: CountryId, report: ReportToChange): void {
+  const follow = (draft: DraftReform): DraftReform => ({
+    ...draft,
+    // A draft still under the report's name takes its new one; a name
+    // typed for the draft stays.
+    label: draft.label === draft.report?.name ? report.name : draft.label,
+    report: { ...report },
+  });
   const draft = getSnapshot();
   if (draft?.report?.id === report.id) {
-    writeDraft({ ...draft, report: { ...report } });
+    writeDraft(follow(draft));
+    return;
+  }
+  const setAside = readDraft(setAsideKey(countryId));
+  if (setAside?.report?.id === report.id) {
+    try {
+      localStorage.setItem(setAsideKey(countryId), JSON.stringify(follow(setAside)));
+    } catch {
+      // localStorage unavailable — no draft persists
+    }
   }
 }
 
-/** What the run compares the reform with: a saved reform, or current law when unset. */
-export function setDraftBaseline(reformId: string | undefined): void {
+/**
+ * What the run compares the reform with: a saved reform, or current law when
+ * unset. A saved reform chosen (`asSaved`) is compared with as it is now,
+ * also when the draft's report was compared with it as it was then.
+ */
+export function setDraftBaseline(
+  reformId: string | undefined,
+  { asSaved = false }: { asSaved?: boolean } = {}
+): void {
   const draft = getSnapshot();
   if (!draft) {
     return;
   }
-  writeDraft({ ...draft, baselineReformId: reformId || undefined });
+  const { comparison, ...rest } = draft;
+  const replacesComparison = asSaved && !!comparison && draftComparisonId(comparison) === reformId;
+  writeDraft({
+    ...rest,
+    ...(comparison && !replacesComparison && { comparison }),
+    baselineReformId: reformId || undefined,
+  });
 }
 
 export function setDraftPopulation(population: DraftPopulation): void {
