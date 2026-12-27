@@ -90,6 +90,13 @@ export const REPORT_TO_CHANGE: ReportToChange = {
 
 /** API v2's refusals of a change, in its own words. */
 export const PUBLISHED_REFUSAL = `Saved report ${CHANGED_REPORT_RECORD.id} is published, so it can't name another report; withdraw its published page first`;
-export const HOUSEHOLD_YEARS_REFUSAL = `User-report association ${CHANGED_REPORT_RECORD.id} has linked households for 2026, 2027, which report ${NEW_REPORT_LINK}, an economy report of 2028, doesn't calculate; unlink them first`;
+/** Why a household can't be copied into the report's new year (policyengine-api's `user_report_households`). */
+export const HOUSEHOLD_COPY_REFUSALS = {
+  severalYears:
+    "The household has inputs for more than one year (2025, 2026): changing the year can't choose which values to copy",
+  otherPeriod:
+    "The household's value of 'employment_income' is set by a period other than a year or ETERNITY: changing the year would leave it in the old year, so the household can't be copied",
+  notStored: "The household's copy into 2027 can't be stored: benunits is not a US collection",
+};
 export const HOUSEHOLD_KIND_REFUSAL = `User-report association ${CHANGED_REPORT_RECORD.id} has linked households, so it can name only an economy or budget-window report; report ${NEW_REPORT_LINK} is a household report`;
 export const NO_REPORT_REFUSAL = `User-report association ${CHANGED_REPORT_RECORD.id} not found`;

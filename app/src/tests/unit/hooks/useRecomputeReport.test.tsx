@@ -21,8 +21,8 @@ import {
   CHANGED_PROVISION,
   CHANGED_REPORT_RECORD,
   COMPARED_REPORT_RECORD,
+  HOUSEHOLD_COPY_REFUSALS,
   HOUSEHOLD_KIND_REFUSAL,
-  HOUSEHOLD_YEARS_REFUSAL,
   MATCHING_REFORM,
   MATCHING_REFORM_ID,
   NEW_REFORM_ID,
@@ -315,12 +315,6 @@ describe('useRecomputeReport', () => {
         'Take down the public page to change this report.',
       ],
       [
-        "409 for a household's year",
-        409,
-        HOUSEHOLD_YEARS_REFUSAL,
-        "This report has households for 2026 and 2027, so its years can't change. Create a new report instead.",
-      ],
-      [
         '409 for a report with households',
         409,
         HOUSEHOLD_KIND_REFUSAL,
@@ -343,6 +337,42 @@ describe('useRecomputeReport', () => {
 
       // Then
       expect(result.current.error).toBe(message);
+    });
+
+    test.each(Object.entries(HOUSEHOLD_COPY_REFUSALS))(
+      "given 422 for a household that can't be copied (%s) then the message names the report's new first year",
+      async (_reason, refusal) => {
+        // Given
+        refuseTheMove(422, refusal);
+        const { result } = renderRecompute();
+
+        // When
+        await act(() =>
+          result.current.recompute({
+            ...VALUE_CHANGE,
+            year: 2027,
+            windowYears: 3,
+            report: REPORT_TO_CHANGE,
+          })
+        );
+
+        // Then
+        expect(result.current.error).toBe(
+          "A household on this report can't be copied into 2027. Create a new report instead."
+        );
+      }
+    );
+
+    test('given 422 for anything else then the message does not blame a household', async () => {
+      // Given
+      refuseTheMove(422, 'The simulation service cannot run this household report.');
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+      // Then
+      expect(result.current.error).toBe('Could not update the report. Try again.');
     });
 
     test('given a report deleted from this browser meanwhile then the message says it no longer exists', async () => {

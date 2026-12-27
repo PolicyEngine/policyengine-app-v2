@@ -58,16 +58,12 @@ export interface RecomputeRequest {
   onDynamicsSaved?: (dynamicSave: DynamicSave) => void;
 }
 
-/** "2026", "2026 and 2027" or "2026, 2027 and 2028". */
-function joinedYears(years: string[]): string {
-  return years.length < 2
-    ? years.join('')
-    : `${years.slice(0, -1).join(', ')} and ${years[years.length - 1]}`;
-}
+/** The first year a request calculates. */
+const firstYear = (request: RecomputeRequest): number => request.year ?? Number(CURRENT_YEAR);
 
 /**
  * Whether API v2 refused to move the report because it has a public page.
- * API v2 gives its refusals (409) no code, so they are told apart by their
+ * API v2 gives these refusals no code, so they are told apart by their
  * words (policyengine-api's `user_reports/validators.py`).
  */
 function refusedAsPublished(refusal: unknown): boolean {
@@ -75,11 +71,24 @@ function refusedAsPublished(refusal: unknown): boolean {
 }
 
 /**
- * What to say of a change of a saved report that failed. Only the refusal
- * to move the report itself says something of its own: a 404 for one of
- * the run's policies isn't a report that no longer exists.
+ * Whether API v2 refused to move the report because one of its households
+ * can't be copied into the new first year: each of its reasons names the
+ * copy (`copy_household_into_year` and `store_household_copy`). Its other
+ * 422s are about the household's calculation.
  */
-function updateFailureMessage(error: unknown): string {
+function refusedHouseholdCopy(refusal: unknown): boolean {
+  return (
+    isV2ApiError(refusal, 422) &&
+    /changing the year (can't|would)|copy into \d{4} can't be stored/.test(refusal.message)
+  );
+}
+
+/**
+ * What to say of a change of a saved report to `year` that failed. Only
+ * the refusal to move the report itself says something of its own: a 404
+ * for one of the run's policies isn't a report that no longer exists.
+ */
+function updateFailureMessage(error: unknown, year: number): string {
   if (error instanceof DynamicSaveError) {
     return DYNAMICS_SAVE_FAILED;
   }
@@ -90,15 +99,15 @@ function updateFailureMessage(error: unknown): string {
   if (refusedAsPublished(refusal)) {
     return PUBLISHED_REPORT_REASON;
   }
-  if (isV2ApiError(refusal, 409)) {
-    // The words are `user_report_households/moves/validators.py`'s.
-    const householdYears = refusal.message.match(/has linked households for ([\d, ]+),/)?.[1];
-    if (householdYears) {
-      return `This report has households for ${joinedYears(householdYears.split(/,\s*/))}, so its years can't change. Create a new report instead.`;
-    }
-    if (/has linked households, so it can name only/.test(refusal.message)) {
-      return "This report has households, so it can't become a household report. Create a new report instead.";
-    }
+  if (refusedHouseholdCopy(refusal)) {
+    return `A household on this report can't be copied into ${year}. Create a new report instead.`;
+  }
+  // The words are `user_report_households/moves/validators.py`'s.
+  if (
+    isV2ApiError(refusal, 409) &&
+    /has linked households, so it can name only/.test(refusal.message)
+  ) {
+    return "This report has households, so it can't become a household report. Create a new report instead.";
   }
   return UPDATE_FAILED;
 }
@@ -185,20 +194,15 @@ export function useRecomputeReport(): {
   };
 
   /** The run's dynamics, saved first: nothing runs when that fails. */
-  const saveRunDynamics = async ({
-    dynamics,
-    savedDynamic,
-    year,
-    onDynamicsSaved,
-  }: RecomputeRequest) => {
+  const saveRunDynamics = async (request: RecomputeRequest) => {
     const dynamicSave = await saveDynamics({
       countryId,
-      year: year ?? Number(CURRENT_YEAR),
-      dynamics,
-      savedDynamic,
+      year: firstYear(request),
+      dynamics: request.dynamics,
+      savedDynamic: request.savedDynamic,
     });
     if (dynamicSave) {
-      onDynamicsSaved?.(dynamicSave);
+      request.onDynamicsSaved?.(dynamicSave);
     }
     return dynamicSave;
   };
@@ -273,8 +277,9 @@ export function useRecomputeReport(): {
   };
 
   return {
-    recompute: ({ report, currentLink, ...request }) =>
-      press('update', updateFailureMessage, async () => {
+    recompute: ({ report, currentLink, ...request }) => {
+      const failureMessage = (error: unknown) => updateFailureMessage(error, firstYear(request));
+      return press('update', failureMessage, async () => {
         const dynamicSave = await saveRunDynamics(request);
         const filed = request.valuesChanged ? await reformAfterChange(report, request) : null;
         const savedReportChanges: SavedReportChanges = {
@@ -303,7 +308,7 @@ export function useRecomputeReport(): {
             failureMessage: (error) => {
               publishedMeanwhile =
                 error instanceof SavedReportMoveError && refusedAsPublished(error.cause);
-              return updateFailureMessage(error);
+              return failureMessage(error);
             },
           }
         );
@@ -318,7 +323,8 @@ export function useRecomputeReport(): {
         }
         setIsOpening(!!link && link !== currentLink);
         return link;
-      }),
+      });
+    },
     createReport: ({ title, sourceNote, ...request }) =>
       press(
         'create',
