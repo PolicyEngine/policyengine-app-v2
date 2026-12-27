@@ -30,9 +30,10 @@ const zoneSources = new Set(appZoneRoutes.map((route) => route.source));
 const publicDir = path.resolve(__dirname, "../../../public");
 
 describe("featured research", () => {
-  test("given the US then features the OBBBA explorer", () => {
+  test("given the US then features the OBBBA explorer, then the SNAP error simulator", () => {
     expect(getFeaturedResearch("us").map((item) => item.href)).toEqual([
       "/us/obbba-households",
+      "/us/snap-payment-error-simulator",
     ]);
   });
 

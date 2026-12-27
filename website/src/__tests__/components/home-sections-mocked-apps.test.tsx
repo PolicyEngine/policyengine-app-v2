@@ -3,7 +3,8 @@ import { describe, expect, test, vi } from "vitest";
 
 // MOCK_APPS stands in for apps.json, so these tests show the homepage reads
 // its tools and featured research from the registry: a new flagged tool gets
-// a card in label order, and copy comes from the entry.
+// a card in label order, copy comes from the entry, and a missing featured
+// entry is skipped.
 vi.mock("@/data/apps.json", () => ({
   default: [
     {
@@ -64,7 +65,7 @@ describe("homepage sections over mocked apps.json", () => {
     expect(within(cards[2]).getByText("Mocked zeta copy.")).toBeInTheDocument();
   });
 
-  test("features the listed entry, with its copy and image", () => {
+  test("features only the entries apps.json has, with their copy and image", () => {
     const { container } = render(<HomeFeaturedResearch countryId="us" />);
     const cards = screen.getAllByRole("link");
 

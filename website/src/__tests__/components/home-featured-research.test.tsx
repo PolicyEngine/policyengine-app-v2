@@ -22,7 +22,7 @@ import HomeFeaturedResearch from "@/components/home/HomeFeaturedResearch";
 import { getFeaturedResearch } from "@/lib/featuredResearch";
 
 describe("HomeFeaturedResearch", () => {
-  test("given the US then features the OBBBA explorer", () => {
+  test("given the US then features the OBBBA explorer, then the SNAP error simulator", () => {
     render(<HomeFeaturedResearch countryId="us" />);
 
     expect(
@@ -30,7 +30,7 @@ describe("HomeFeaturedResearch", () => {
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("link").map((card) => card.getAttribute("href")),
-    ).toEqual(["/us/obbba-households"]);
+    ).toEqual(["/us/obbba-households", "/us/snap-payment-error-simulator"]);
   });
 
   test("given the US then each card shows its item's copy and image, as a full page load", () => {
