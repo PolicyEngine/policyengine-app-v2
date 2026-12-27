@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
@@ -19,19 +19,25 @@ import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/
 
 const API_REFUSAL = 'The report could not be changed.';
 
+/** What the browser's `fetch` throws when no answer arrives. */
+const noAnswer = () => new TypeError('Failed to fetch');
+
 /** Where the report page keeps the shared read of the owner's link. */
 const SHARED_READ_KEY = [...savedReportQueryKeys.shared, 'us', ASSOCIATION_IDS.REPORT];
 
 function renderSwitch(userReportId: string, auth: AuthContextValue = signedInAuthValue()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const switchFor = (year: string) => (
     <QueryClientProvider client={queryClient}>
       <AuthTestProvider value={auth}>
-        <LinkHouseholdsSwitch userReportId={userReportId} />
+        <LinkHouseholdsSwitch key={year} userReportId={userReportId} />
       </AuthTestProvider>
     </QueryClientProvider>
   );
-  return queryClient;
+  const { rerender } = render(switchFor('2026'));
+  /** The report page draws its Household tab anew for each year it shows. */
+  const showYear = (year: string) => rerender(switchFor(year));
+  return { queryClient, showYear };
 }
 
 /** The records of saved reports that the page has read. */
@@ -46,6 +52,7 @@ describe('LinkHouseholdsSwitch', () => {
   });
 
   afterEach(() => {
+    onlineManager.setOnline(true);
     vi.unstubAllGlobals();
   });
 
@@ -56,8 +63,11 @@ describe('LinkHouseholdsSwitch', () => {
     const changeHeld = new Promise<void>((resolve) => {
       letChangeThrough = resolve;
     });
-    const requests = stubOwnersReport(ownersReportItem(), () => changeHeld);
-    const queryClient = renderSwitch(ASSOCIATION_IDS.REPORT);
+    const requests = stubOwnersReport(ownersReportItem(), async (storeChange) => {
+      await changeHeld;
+      return storeChange();
+    });
+    const { queryClient } = renderSwitch(ASSOCIATION_IDS.REPORT);
     queryClient.setQueryData(SHARED_READ_KEY, null);
     const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
     expect(linkSwitch).not.toBeChecked();
@@ -65,14 +75,16 @@ describe('LinkHouseholdsSwitch', () => {
     // When: its label is part of the control
     await user.click(screen.getByText(LINK_HOUSEHOLDS_LABEL));
 
-    // Then: while it saves, it shows the new position and can't be pressed again
+    // Then: while it saves, it shows the new position and a press does nothing.
+    // It isn't disabled, which would take the keyboard's focus from it.
     await waitFor(() => expect(linkSwitch).toBeChecked());
-    expect(linkSwitch).toBeDisabled();
+    expect(linkSwitch).toHaveAttribute('aria-disabled', 'true');
+    expect(linkSwitch).toBeEnabled();
     await user.click(linkSwitch);
 
     // Then: once saved, it shows what API v2 stored
     letChangeThrough();
-    await waitFor(() => expect(linkSwitch).toBeEnabled());
+    await waitFor(() => expect(linkSwitch).toHaveAttribute('aria-disabled', 'false'));
     expect(linkSwitch).toBeChecked();
     expect(requests.filter(({ method }) => method === 'PATCH')).toEqual([
       { method: 'PATCH', query: { country_id: 'us' }, body: { show_households: true } },
@@ -99,7 +111,73 @@ describe('LinkHouseholdsSwitch', () => {
       `The change was not saved: ${API_REFUSAL}`
     );
     expect(linkSwitch).toBeChecked();
-    expect(linkSwitch).toBeEnabled();
+    expect(linkSwitch).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  test('given no network connection then the change fails at once and the switch says why', async () => {
+    // Given
+    const user = userEvent.setup();
+    stubOwnersReport(ownersReportItem({ show_households: true }), () => {
+      throw noAnswer();
+    });
+    renderSwitch(ASSOCIATION_IDS.REPORT);
+    const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+    onlineManager.setOnline(false);
+
+    // When
+    await user.click(linkSwitch);
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent('The change was not saved: ');
+    expect(linkSwitch).toBeChecked();
+  });
+
+  test('given the change is stored but its answer is lost then the switch shows what is stored', async () => {
+    // Given
+    const user = userEvent.setup();
+    const requests = stubOwnersReport(ownersReportItem(), (storeChange) => {
+      storeChange();
+      throw noAnswer();
+    });
+    renderSwitch(ASSOCIATION_IDS.REPORT);
+    const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+
+    // When
+    await user.click(linkSwitch);
+
+    // Then: the record is read again, and the change turns out to be saved
+    await waitFor(() =>
+      expect(requests.map(({ method }) => method)).toEqual(['GET', 'PATCH', 'GET'])
+    );
+    await waitFor(() => expect(linkSwitch).toHaveAttribute('aria-disabled', 'false'));
+    await waitFor(() => expect(linkSwitch).toBeChecked());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('given another year is shown while the change saves then the switch still follows the change', async () => {
+    // Given
+    const user = userEvent.setup();
+    let refuseChange: () => void = () => {};
+    const changeHeld = new Promise<void>((resolve) => {
+      refuseChange = resolve;
+    });
+    stubOwnersReport(ownersReportItem(), async () => {
+      await changeHeld;
+      return errorResponse(503, API_REFUSAL);
+    });
+    const { showYear } = renderSwitch(ASSOCIATION_IDS.REPORT);
+    await user.click(await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL }));
+
+    // When
+    showYear('2027');
+
+    // Then
+    const linkSwitch = screen.getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+    await waitFor(() => expect(linkSwitch).toBeChecked());
+    expect(linkSwitch).toHaveAttribute('aria-disabled', 'true');
+    refuseChange();
+    expect(await screen.findByRole('alert')).toHaveTextContent(API_REFUSAL);
+    expect(linkSwitch).not.toBeChecked();
   });
 
   test('given a report saved only in this browser then there is no switch', async () => {
@@ -114,7 +192,7 @@ describe('LinkHouseholdsSwitch', () => {
     });
 
     // When
-    const queryClient = renderSwitch(V2_ECONOMY_REPORT_ID, DISABLED_AUTH);
+    const { queryClient } = renderSwitch(V2_ECONOMY_REPORT_ID, DISABLED_AUTH);
 
     // Then
     await waitFor(() =>
