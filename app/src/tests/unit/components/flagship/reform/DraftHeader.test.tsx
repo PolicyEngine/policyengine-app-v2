@@ -13,6 +13,7 @@ import {
   loadReformIntoDraft,
   setDraftBaseline,
   setDraftLabel,
+  setDraftPopulation,
   setDraftWindowYears,
   setDraftYear,
   startDraftReform,
@@ -227,6 +228,86 @@ describe('DraftHeader', () => {
       expect(mockRun.mock.calls[0][5].savedReportChanges).toEqual({ baselineReformId: null });
       expect(mockUpdate).not.toHaveBeenCalled();
       expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    test('then a new report on another population alone is named as adjusted', async () => {
+      // Given: no saved reform has the report's values any more
+      mockFindMine.mockResolvedValue([]);
+      const user = userEvent.setup();
+      setDraftPopulation({ scope: 'national', region: 'state/ca' });
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][0]).toBe(`${REPORT.name} (adjusted)`);
+    });
+
+    describe("given the report's comparison is no longer a saved reform", () => {
+      const COMPARISON = {
+        reformId: 'rf-deleted',
+        label: 'Plan B',
+        policyId: 77,
+        parameters: [
+          {
+            name: SEEDED_CHANGE.path,
+            values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 5500 }],
+          },
+        ],
+      };
+
+      beforeEach(() => {
+        clearDraftReform();
+        loadProvisionsIntoDraft('us', [SEEDED_CHANGE], {
+          label: REPORT.name,
+          year: 2026,
+          reformId: REPORT.reformId,
+          comparison: COMPARISON,
+          report: { ...REPORT, parameters: REPORT_REFORM.parameters },
+        });
+      });
+
+      test('then Build shows it and an update keeps it', async () => {
+        // Given
+        const user = userEvent.setup();
+        setDraftYear(2027);
+        renderHeader();
+        expect(
+          await screen.findByRole('button', { name: 'Compared with: Plan B' })
+        ).toBeInTheDocument();
+
+        // When
+        await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+        // Then: its policy, and nothing written about the comparison
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        expect(mockRun.mock.calls[0][5]).toMatchObject({
+          baseline: { label: 'Plan B', policyId: 77, reformId: null },
+          savedReportChanges: {},
+        });
+        expect(mockRun.mock.calls[0][5].savedReportChanges).not.toHaveProperty('baselineReformId');
+      });
+
+      test('then choosing current law changes the comparison, and it can be chosen again', async () => {
+        // Given
+        const user = userEvent.setup();
+        renderHeader();
+        await user.click(await screen.findByRole('button', { name: 'Compared with: Plan B' }));
+        await user.click(await screen.findByRole('option', { name: 'Current law' }));
+        await user.click(screen.getByRole('button', { name: 'Compared with: Current law' }));
+        expect(await screen.findByRole('option', { name: 'Plan B' })).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+
+        // When
+        await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+        // Then
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        expect(mockRun.mock.calls[0][5].baseline).toBeUndefined();
+        expect(mockRun.mock.calls[0][5].savedReportChanges).toEqual({ baselineReformId: null });
+      });
     });
 
     test('given Discard and a new draft then the bar offers Create new report', async () => {

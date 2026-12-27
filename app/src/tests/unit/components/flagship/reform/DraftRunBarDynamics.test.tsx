@@ -195,6 +195,21 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     store.dispatch(clearMetadata());
   });
 
+  test('given a parameter left at current law beside a model assumption then Save names the assumptions it saves', () => {
+    // Given
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', { ...EXEMPTION_CHANGE, value: EXEMPTION_CHANGE.baselineValue });
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+
+    // When
+    renderRunBar();
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Save assumptions' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Save reform' })).not.toBeInTheDocument();
+  });
+
   test('given a draft with no model assumptions then the bar offers to add them', async () => {
     // Given
     const user = userEvent.setup();

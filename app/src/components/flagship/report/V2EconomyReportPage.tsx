@@ -52,15 +52,11 @@ import { useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
 import { useV2ReportSideValues } from '@/hooks/useV2ReportSideValues';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
-import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import { clearDraftAfterRun } from '@/libs/draftReform';
 import { budgetWindowYears, v2WindowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
-import {
-  isUntitledReform,
-  reportYearLabel,
-  reportYearSpanLabel,
-} from '@/libs/flagship/draftLabels';
+import { reportYearLabel, reportYearSpanLabel } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
   baselineLoadErrorDescription,
@@ -75,8 +71,9 @@ import {
   withHouseholdRunMoves,
   type HouseholdRunMoves,
 } from '@/libs/flagship/reportHouseholdRunMoves';
+import { savedReportSessionKey } from '@/libs/flagship/reportPageSession';
 import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
-import { draftReport } from '@/libs/flagship/reportToChange';
+import { loadReportIntoDraft } from '@/libs/flagship/reportToChange';
 import {
   readReportMeta,
   readReportMetaCopyGrowthSettings,
@@ -169,6 +166,7 @@ export default function V2EconomyReportPage({
   // link doesn't (Anthony's decision of 2026-12-02).
   const ownRecord = reportRecord?.reportId === reportId ? reportRecord : null;
   const canRerun = !!ownRecord;
+  const sessionKey = ownRecord ? savedReportSessionKey(ownRecord) : undefined;
   // The reader's saved report could not be read, and never has been: the
   // page can't tell whether they own it. (A failed re-read keeps the record.)
   const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
@@ -363,7 +361,7 @@ export default function V2EconomyReportPage({
   // closed (a reload, or another page and back), choosing its new run later
   // moves only the report's run, a gap Anthony accepted.
   const heldHouseholds = useV2HeldHouseholdRuns({
-    sessionKey: ownRecord?.id,
+    sessionKey,
     saveHouseholdRuns: writeHouseholdRuns,
   });
   const failedHeldReportRun = heldHouseholds.failedReportRunId;
@@ -529,7 +527,7 @@ export default function V2EconomyReportPage({
     readYears,
     setShownRuns,
     canRerun: mayRerun,
-    sessionKey: ownRecord?.id,
+    sessionKey,
     // The owner's saved report with no current run starts its first run,
     // shown as soon as API v2 names it while the page shows no other.
     startFirstRun: canRerun && !runId && !shownRuns[reportId],
@@ -795,17 +793,21 @@ export default function V2EconomyReportPage({
               provisions.length &&
               (reportDynamic.status === 'ready' || reportDynamic.status === 'none')
                 ? () =>
-                    loadProvisionsIntoDraft(countryId, provisions, {
-                      label: draftLabel && !isUntitledReform(draftLabel) ? draftLabel : '',
-                      year: Number(year) || undefined,
-                      region: region && region !== nationalRegion ? region : undefined,
-                      reformId: reportRecord?.reformId,
-                      // Its owner's change in Build updates this report.
-                      report: ownRecord && draftReport(ownRecord, title, provisions),
-                      baselineReformId: meta?.baseline?.reformId,
-                      dynamics: reportDynamic.dynamics,
-                      isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
-                    })
+                    loadReportIntoDraft(
+                      {
+                        countryId,
+                        title,
+                        year: Number(year) || undefined,
+                        region: region && region !== nationalRegion ? region : undefined,
+                        windowYears: budgetWindow?.windowSize,
+                        provisions,
+                        baseline: runBaseline,
+                        baselineProvisions,
+                        ownRecord,
+                        isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
+                      },
+                      { name: draftLabel, dynamics: reportDynamic.dynamics }
+                    )
                 : undefined
             }
           />

@@ -47,14 +47,10 @@ import { useUnreadableReportMeta } from '@/hooks/useUnreadableReportMeta';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
-import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import { clearDraftAfterRun } from '@/libs/draftReform';
 import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
-import {
-  isUntitledReform,
-  reportYearLabel,
-  reportYearSpanLabel,
-} from '@/libs/flagship/draftLabels';
+import { reportYearLabel, reportYearSpanLabel } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
   baselineLoadErrorDescription,
@@ -67,7 +63,7 @@ import {
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
-import { draftReport } from '@/libs/flagship/reportToChange';
+import { loadReportIntoDraft } from '@/libs/flagship/reportToChange';
 import {
   readReportMeta,
   readReportMetaCopyGrowthSettings,
@@ -567,20 +563,22 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
             onEdit={
               provisions.length && report
                 ? () =>
-                    loadProvisionsIntoDraft(report.countryId, provisions, {
-                      label: isUntitledReform(savedTitle || reformLabel)
-                        ? ''
-                        : savedTitle || reformLabel,
-                      year: Number(report.year) || undefined,
-                      // Back in Build on the population it ran on.
-                      region: region && region !== report.countryId ? region : undefined,
-                      // Saving the edit changes the reform it was run from.
-                      reformId: reportRecord?.reformId,
-                      // Its owner's change in Build updates this report.
-                      report: reportRecord && draftReport(reportRecord, title, provisions),
-                      baselineReformId: meta?.baseline?.reformId,
-                      isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
-                    })
+                    loadReportIntoDraft(
+                      {
+                        countryId: report.countryId,
+                        title,
+                        year: Number(report.year) || undefined,
+                        // Back in Build on the population it ran on.
+                        region: region && region !== report.countryId ? region : undefined,
+                        windowYears: meta?.budgetWindow?.windowSize,
+                        provisions,
+                        baseline: runBaseline,
+                        baselineProvisions,
+                        ownRecord: reportRecord,
+                        isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
+                      },
+                      { name: savedTitle || reformLabel }
+                    )
                 : undefined
             }
           />

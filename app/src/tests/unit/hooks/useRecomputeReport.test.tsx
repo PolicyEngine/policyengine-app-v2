@@ -7,6 +7,7 @@ import { V2ApiError } from '@/api/v2UserClient';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { useRecomputeReport, type RecomputeRequest } from '@/hooks/useRecomputeReport';
+import { clearDraftReform, getDraftReform, loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { SavedReportMoveError } from '@/libs/flagship/runReport';
 import { store } from '@/store';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
@@ -29,6 +30,7 @@ import {
   NEW_REPORT_LINK,
   NO_REPORT_REFUSAL,
   PUBLISHED_REFUSAL,
+  REFORM_EDITED_SINCE,
   REPORT_REFORM,
   REPORT_REFORM_ID,
   REPORT_REFORM_NAME,
@@ -106,6 +108,7 @@ const refuseTheMove = (status: number, message: string) =>
 describe('useRecomputeReport', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearDraftReform();
     seedDeductionMetadata();
     mockRunFlagshipReport.mockImplementation(async ({ savedReportId }) =>
       savedReportId ? savedReportId : NEW_REPORT_LINK
@@ -156,7 +159,7 @@ describe('useRecomputeReport', () => {
       ['as its reform', SAME_REFORM_REPORT_RECORD],
       ['as its comparison', COMPARED_REPORT_RECORD],
     ])(
-      'given another report names it, archived or %s, then it stays and this report names another reform',
+      'given another report names it %s then it stays and this report names another reform',
       async (_use, otherReport) => {
         // Given
         mockReportStore.findMine.mockResolvedValue([CHANGED_REPORT_RECORD, otherReport]);
@@ -197,6 +200,71 @@ describe('useRecomputeReport', () => {
       expect(runArguments().savedReportChanges).toEqual({ reformId: MATCHING_REFORM_ID });
       expect(mockReformStore.create).not.toHaveBeenCalled();
       expect(mockReformStore.update).not.toHaveBeenCalled();
+    });
+
+    test('given the saved reform was edited after the report ran then the edit stays and the report names a new reform', async () => {
+      // Given: no other report names it
+      mockReformStore.findMine.mockResolvedValue([REFORM_EDITED_SINCE]);
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+      // Then
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+      expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          label: `${REPORT_REFORM_NAME} (adjusted)`,
+          parameters: CHANGED_PARAMETERS,
+        })
+      );
+      expect(runArguments().savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
+    });
+
+    test('given the saved reform already has the new values then the report keeps it and no reform is written', async () => {
+      // Given: another report names it too, and another reform has the same values
+      mockReformStore.findMine.mockResolvedValue([
+        MATCHING_REFORM,
+        { ...REPORT_REFORM, parameters: CHANGED_PARAMETERS },
+      ]);
+      mockReportStore.findMine.mockResolvedValue([
+        CHANGED_REPORT_RECORD,
+        SAME_REFORM_REPORT_RECORD,
+      ]);
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+      // Then
+      expect(runArguments().savedReportChanges).toEqual({ reformId: REPORT_REFORM_ID });
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+    });
+
+    test('given a draft of the same report left in Build then the draft compares with the changed report', async () => {
+      // Given: Build holds the report as it was before this change
+      loadProvisionsIntoDraft('us', [FLAT_CTC_PROVISION], { report: REPORT_TO_CHANGE });
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...VALUE_CHANGE,
+          region: 'state/ca',
+          name: RENAMED_REPORT_TITLE,
+          report: REPORT_TO_CHANGE,
+        })
+      );
+
+      // Then: what it was opened with is the report as it is now, and its own changes stay
+      expect(getDraftReform()?.report).toEqual({
+        ...REPORT_TO_CHANGE,
+        name: RENAMED_REPORT_TITLE,
+        region: 'state/ca',
+        parameters: CHANGED_PARAMETERS,
+      });
+      expect(getDraftReform()?.provisions).toEqual([FLAT_CTC_PROVISION]);
     });
 
     test('given only the years or the population change then no reform is written', async () => {

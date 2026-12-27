@@ -86,6 +86,19 @@ export const REPORT_TO_CHANGE: ReportToChange = {
   link: CHANGED_REPORT_RECORD.id,
   name: OWN_REPORT_TITLE,
   reformId: REPORT_REFORM_ID,
+  parameters: REPORT_REFORM.parameters,
+};
+
+/** The report's saved reform after its owner added a parameter to it, which the report never ran. */
+export const REFORM_EDITED_SINCE: Reform = {
+  ...REPORT_REFORM,
+  parameters: [
+    ...REPORT_REFORM.parameters,
+    {
+      name: 'gov.irs.credits.eitc.max[0].amount',
+      values: [{ startDate: '2026-01-01', endDate: FOREVER, value: 900 }],
+    },
+  ],
 };
 
 /** API v2's refusals of a change, in its own words. */

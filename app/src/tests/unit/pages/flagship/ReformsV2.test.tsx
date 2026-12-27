@@ -2,7 +2,11 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { NavigationProvider } from '@/contexts/NavigationContext';
-import { forgetReportPageSessions, sessionPageReruns } from '@/libs/flagship/reportPageSession';
+import {
+  forgetReportPageSessions,
+  savedReportSessionKey,
+  sessionPageReruns,
+} from '@/libs/flagship/reportPageSession';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -486,7 +490,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
       )
     );
     expect(reruns).toEqual([{ force: false, include_cliffs: false }]);
-    expect(sessionPageReruns.get(OUT_OF_DATE_REPORT.id)).toMatchObject({
+    expect(sessionPageReruns.get(savedReportSessionKey(OUT_OF_DATE_REPORT))).toMatchObject({
       kind: 'followed',
       runs: { [V2_ECONOMY_REPORT_ID]: RERUN_ID },
       fromLink: V2_REPORT_RUN_ID,
@@ -521,7 +525,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
 
     // Then
     expect(await screen.findByText('Could not re-run the report. Try again.')).toBeInTheDocument();
-    expect(sessionPageReruns.get(OUT_OF_DATE_REPORT.id)).toBeUndefined();
+    expect(sessionPageReruns.get(savedReportSessionKey(OUT_OF_DATE_REPORT))).toBeUndefined();
     expect(screen.getByRole('button', { name: /re-run/i })).toBeEnabled();
   });
 

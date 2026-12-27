@@ -413,6 +413,24 @@ describe('ReportAdjustPanel', () => {
       expect(getDraftReform()?.baselineReformId).toBe('rf-plan-b');
       clearDraftReform();
     });
+
+    test("then Edit in Build takes the comparison's policy and values too, for when no saved reform has them", async () => {
+      clearDraftReform();
+      const user = userEvent.setup();
+      await renderPanel({
+        baseline: { ...PLAN_B, reformId: null },
+        baselineProvisions: [PROVISIONS[1]],
+      });
+
+      await user.click(screen.getByRole('button', { name: /edit in build/i }));
+
+      expect(getDraftReform()?.comparison).toEqual({
+        ...PLAN_B,
+        reformId: null,
+        parameters: [expect.objectContaining({ name: PROVISIONS[1].path })],
+      });
+      clearDraftReform();
+    });
   });
 
   test('given a dated provision is edited then recompute runs the new value, not its dates', async () => {

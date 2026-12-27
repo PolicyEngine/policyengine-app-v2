@@ -62,6 +62,7 @@ import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import type { CountryId } from '@/libs/countries';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
+import { savedReportSessionKey } from '@/libs/flagship/reportPageSession';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
@@ -423,7 +424,7 @@ function SavedHouseholdReportContent({
     readYears: NO_YEARS,
     setShownRuns,
     canRerun: mayRerun,
-    sessionKey: ownRecord?.id,
+    sessionKey: ownRecord ? savedReportSessionKey(ownRecord) : undefined,
     // The owner's saved report with no current run starts its first run,
     // shown as soon as API v2 names it, once the variables it lists load.
     startFirstRun: canRerun && variablesReady && linkResolved && !openedRunId && !switchedRunId,

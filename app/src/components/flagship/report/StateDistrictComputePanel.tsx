@@ -76,8 +76,8 @@ function intro(runs: StateDistrictRuns): string {
   const rest = runs.totalStates - runs.completedCount;
   const saved = `${runs.completedCount} of ${runs.totalStates} states are saved.`;
   return rest === 1
-    ? `${saved} Compute the last one to fill in the map; it takes a few minutes.`
-    : `${saved} Compute the other ${rest} to fill in the map; they take a few minutes.`;
+    ? `${saved} Calculate the last one to fill in the map; it takes a few minutes.`
+    : `${saved} Calculate the other ${rest} to fill in the map; they take a few minutes.`;
 }
 
 /**

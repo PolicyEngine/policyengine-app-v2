@@ -32,7 +32,7 @@ import {
   reportGrowthSettingsOf,
   type ReportGrowthSettings,
 } from '@/libs/flagship/reportGrowthSettings';
-import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
+import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -941,10 +941,10 @@ async function runV2FlagshipReport(
   if (!reportRunId) {
     throw new Error('API v2 answered the report without a run to show.');
   }
-  // A saved report moved onto this run shows it: its page drops the
-  // re-run it kept, by the saved report it was kept for.
+  // A saved report moved onto this run shows it: its page drops the re-run
+  // it kept of this report, from before or from a time it named it earlier.
   if (savedReportId) {
-    sessionPageReruns.forget(savedReportId);
+    sessionPageReruns.forget(savedReportSessionKey({ id: savedReportId, reportId: report.id }));
   }
 
   const meta: FlagshipReportMeta = {

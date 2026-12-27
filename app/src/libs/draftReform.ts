@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { nameListOrigin } from '@/libs/flagship/nameList';
-import type { DraftReport } from '@/libs/flagship/reportToChange';
+import type { ReportToChange } from '@/libs/flagship/reportToChange';
+import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -105,8 +106,15 @@ export interface DraftReform {
    * one year (the report alone) when unset.
    */
   windowYears?: number;
-  /** The saved reform the run compares with; current law when unset. */
+  /** The saved reform the run compares with, or `comparison`'s ID; current law when unset. */
   baselineReformId?: string;
+  /**
+   * What the report the draft was opened from is compared with, by its
+   * policy and with its values, for when no saved reform of the person's
+   * has it: one deleted since, or someone else's. It is what the run
+   * compares with while `baselineReformId` is its ID (draftComparisonId).
+   */
+  comparison?: RunReportBaseline;
   /**
    * The dynamic parameters set for the run (model assumptions such as
    * labour supply elasticities), kept apart from the reform's changes: a
@@ -121,7 +129,12 @@ export interface DraftReform {
    * update; none for a draft that came from anything else, a new draft, or
    * one started after Discard.
    */
-  report?: DraftReport;
+  report?: ReportToChange;
+}
+
+/** The ID `baselineReformId` holds for a draft's `comparison`: its saved reform's, if it names one. */
+export function draftComparisonId(comparison: RunReportBaseline): string {
+  return comparison.reformId ?? 'report-comparison';
 }
 
 /** The year a draft's report simulates. */
@@ -554,6 +567,8 @@ export function loadProvisionsIntoDraft(
     region?: string;
     reformId?: string | null;
     baselineReformId?: string | null;
+    /** What a report is compared with, chosen unless `baselineReformId` is (DraftReform's `comparison`). */
+    comparison?: RunReportBaseline;
     /** Years of budget to score with the run, e.g. 3. */
     windowYears?: number;
     /** Where the reform came from; hand-built when unset. */
@@ -564,7 +579,7 @@ export function loadProvisionsIntoDraft(
     /** The saved dynamic those dynamic parameters came from, and their name. */
     savedDynamic?: DraftSavedDynamic;
     /** The person's own report the changes came from; none for anyone else's, or for a bill. */
-    report?: DraftReport | null;
+    report?: ReportToChange | null;
     /**
      * Whether a parameter is a dynamic parameter: those among `provisions`
      * (a report or reform from before dynamics had their own control) move
@@ -577,6 +592,9 @@ export function loadProvisionsIntoDraft(
     ? separateDynamics(provisions, options.isDynamic)
     : { policy: provisions, dynamics: [] };
   const dynamics = withDynamics(options.dynamics ?? [], separated.dynamics);
+  const { comparison } = options;
+  const baselineReformId =
+    options.baselineReformId || (comparison && draftComparisonId(comparison));
   writeDraft({
     countryId,
     label: options.label ?? '',
@@ -588,7 +606,8 @@ export function loadProvisionsIntoDraft(
     startedAt: Date.now(),
     ...(options.year ? { year: options.year } : {}),
     ...(options.reformId ? { editingReformId: options.reformId } : {}),
-    ...(options.baselineReformId ? { baselineReformId: options.baselineReformId } : {}),
+    ...(baselineReformId ? { baselineReformId } : {}),
+    ...(comparison ? { comparison: { ...comparison } } : {}),
     ...(options.windowYears && options.windowYears > 1 ? { windowYears: options.windowYears } : {}),
     ...(options.savedDynamic ? { savedDynamic: { ...options.savedDynamic } } : {}),
     ...(options.report ? { report: { ...options.report } } : {}),
@@ -914,6 +933,18 @@ export function setDraftSavedAs(reformId: string, startedAt: number | undefined)
     return;
   }
   writeDraft({ ...draft, editingReformId: reformId });
+}
+
+/**
+ * The report a draft was opened from has changed since, in its Modify
+ * reform panel: Build then tells what the draft changes from the report as
+ * it is now. A draft of anything else stays as it is.
+ */
+export function setDraftReport(report: ReportToChange): void {
+  const draft = getSnapshot();
+  if (draft?.report?.id === report.id) {
+    writeDraft({ ...draft, report: { ...report } });
+  }
 }
 
 /** What the run compares the reform with: a saved reform, or current law when unset. */

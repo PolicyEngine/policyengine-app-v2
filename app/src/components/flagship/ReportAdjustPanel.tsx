@@ -18,22 +18,17 @@ import { useRenameReport } from '@/hooks/useRenameReport';
 import { useSaveDynamics } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
-  loadProvisionsIntoDraft,
   provisionAdjusts,
   separateDynamics,
   type DraftProvision,
   type DraftSavedDynamic,
 } from '@/libs/draftReform';
 import { requestAssumptionsPanel } from '@/libs/flagship/assumptionsPanelRequest';
-import {
-  isUntitledReform,
-  SAVED_DYNAMIC_NAME_MAX_LENGTH,
-  UNTITLED_ASSUMPTIONS,
-} from '@/libs/flagship/draftLabels';
+import { SAVED_DYNAMIC_NAME_MAX_LENGTH, UNTITLED_ASSUMPTIONS } from '@/libs/flagship/draftLabels';
 import { pathsMissingFromModel } from '@/libs/flagship/missingParameters';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
-import { draftReport, reportToChange } from '@/libs/flagship/reportToChange';
+import { loadReportIntoDraft, reportToChange } from '@/libs/flagship/reportToChange';
 import {
   provisionParameters,
   type RunReportBaseline,
@@ -364,25 +359,31 @@ function AdjustPanel({
   );
 
   // The reader's own report, as its change and Build name it.
-  const ownReport = ownRecord && reportToChange(ownRecord, title);
+  const ownReport =
+    ownRecord && reportToChange(ownRecord, { name: title, region: reportRegion, provisions });
 
   // Back to Build with the reform as the panel has it, to add to it there.
   // The reader's own report goes with it, so Build can update it.
   const editInBuild = () => {
-    const label = name.trim() || title;
-    loadProvisionsIntoDraft(countryId, adjustedProvisions(), {
-      label: isUntitledReform(label) ? '' : label,
-      year: runYear,
-      region: population,
-      reformId: ownReport?.reformId,
-      // With the report's own values, so that Build can tell a change made
-      // here, or there, from none.
-      report: ownRecord && draftReport(ownRecord, title, provisions),
-      baselineReformId: baseline?.reformId,
-      windowYears: windowYears > 1 ? windowYears : undefined,
-      dynamics,
-      savedDynamic,
-    });
+    loadReportIntoDraft(
+      {
+        countryId,
+        title,
+        year: runYear,
+        region: reportRegion,
+        windowYears: reportWindow,
+        provisions,
+        baseline,
+        baselineProvisions,
+        ownRecord,
+      },
+      {
+        name: name.trim() || title,
+        dynamics,
+        savedDynamic,
+        changed: { provisions: adjustedProvisions(), region: population, windowYears },
+      }
+    );
     nav.push(`/${countryId}/build`);
   };
   // With none, model assumptions are added in Build: the reform goes there,

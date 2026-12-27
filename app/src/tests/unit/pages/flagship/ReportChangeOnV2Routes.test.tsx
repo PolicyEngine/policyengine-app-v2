@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
@@ -7,6 +7,7 @@ import { NavigationProvider } from '@/contexts/NavigationContext';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -265,6 +266,39 @@ describe('FlagshipReportPage on the v2 routes, a change of the report', () => {
     expect(navigation.push).not.toHaveBeenCalled();
   });
 
+  test('given a re-run of the earlier report fails after the change then the changed report does not show it', async () => {
+    // Given: a re-run API v2 hasn't answered as the report changes
+    const writes = noWrites();
+    const fetchStub = stubPublicApiFetch(changeableReportRoutes({ writes }));
+    const earlierReport = savedReportSessionKey({
+      id: CHANGED_ROW_ID,
+      reportId: V2_ECONOMY_REPORT_ID,
+    });
+    const request = sessionPageReruns.startRequest(earlierReport);
+    const user = userEvent.setup();
+    renderPage(CHANGED_ROW_ID);
+    await openPanel(user);
+    await typeCreditValue(user);
+    await user.click(screen.getByRole('button', { name: UPDATE_REPORT }));
+    await waitFor(() => expect(writes.reformPatches).toHaveLength(1));
+    await waitFor(() =>
+      expect(requestsTo(fetchStub, reportPath(CHANGED_BASE_REPORT_ID)).length).toBeGreaterThan(0)
+    );
+
+    // When
+    act(() =>
+      sessionPageReruns.setFromRequest(earlierReport, request, {
+        kind: 'failed',
+        message: 'The worker was lost.',
+        force: false,
+      })
+    );
+
+    // Then
+    expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
+    expect(screen.queryByText(/the re-run failed/i)).not.toBeInTheDocument();
+  });
+
   test('given the new run starts then the same link shows its progress', async () => {
     // Given
     stubPublicApiFetch(changeableReportRoutes({ calculating: true }));
@@ -453,6 +487,20 @@ describe('FlagshipReportPage on the v2 routes, a change of the report', () => {
         report: { id: CHANGED_ROW_ID, link: CHANGED_ROW_ID, name: CHANGED_REPORT_NAME },
       })
     );
+  });
+
+  test('given a report of three years whose run failed then its Edit in Build keeps the three years', async () => {
+    // Given
+    stubPublicApiFetch(changeableReportRoutes({ failed: true, windowYears: 3 }));
+    const user = userEvent.setup();
+    renderPage(CHANGED_ROW_ID);
+    await screen.findByText(new RegExp(EARLIER_RUN_FAILURE), undefined, PAGE_TIMEOUT);
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Edit in Build' }));
+
+    // Then
+    await waitFor(() => expect(getDraftReform()).toMatchObject({ year: 2026, windowYears: 3 }));
   });
 
   test("given a reader who doesn't own the failed report then its draft names no report to change", async () => {

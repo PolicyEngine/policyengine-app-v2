@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useStore } from 'react-redux';
 import { ReportNotFoundError } from '@/api/flagshipReportStore';
 import { publicationKeys } from '@/api/v2Publications';
 import { isV2ApiError } from '@/api/v2UserClient';
@@ -8,8 +9,10 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipReportStore, useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
-import type { DraftProvision, DraftSavedDynamic } from '@/libs/draftReform';
-import { findMatchingReform } from '@/libs/flagship/reformMatch';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
+import { setDraftReport, type DraftProvision, type DraftSavedDynamic } from '@/libs/draftReform';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
+import { findMatchingReform, sameReformChanges } from '@/libs/flagship/reformMatch';
 import type { ReportToChange } from '@/libs/flagship/reportToChange';
 import {
   SavedReportMoveError,
@@ -17,6 +20,7 @@ import {
   type RunReportProvision,
   type SavedReportChanges,
 } from '@/libs/flagship/runReport';
+import type { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 
 /** Why a published report can't be changed: beside the button that is off, and from API v2's refusal. */
@@ -125,13 +129,16 @@ function updateFailureMessage(error: unknown, year: number): string {
  * the saved reform when its values changed (Anthony, 2026-12-26):
  *
  * - The report's own saved reform takes the new values, under its ID and
- *   name, when no other report of the reader's uses it, as its reform or as
- *   its comparison.
- * - Otherwise it stays as it is, and the report is filed under a saved
- *   reform that already has the new values, or under a new one, saved
- *   before the record names it.
+ *   name, when it still has the report's and no other report of the
+ *   reader's uses it, as its reform or as its comparison.
+ * - Otherwise it stays as it is: another report runs its values, or it was
+ *   edited after this one ran. The report is then filed under a saved
+ *   reform that already has the new values (its own, if edited to them), or
+ *   under a new one, saved before the record names it.
  *
  * A change of the years, the population or the dynamics writes no reform.
+ * A draft of the same report left in Build keeps its own changes, and
+ * tells them from the report as it is now.
  *
  * `working` is what is under way, until a page it opens has replaced this
  * one; `error` is why the last press didn't finish.
@@ -162,6 +169,8 @@ export function useRecomputeReport(): {
   const saveDynamics = useSaveDynamics();
   const reformStore = useReformStore();
   const { store: reportStore } = useFlagshipReportStore();
+  const { catalog: modelAssumptions } = useV3ModelAssumptions();
+  const appStore = useStore<RootState>();
   const [action, setAction] = useState<'update' | 'create'>('update');
   const [isPreparing, setIsPreparing] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
@@ -250,12 +259,21 @@ export function useRecomputeReport(): {
     const ownReform = report.reformId
       ? reforms.find((reform) => reform.id === report.reformId)
       : undefined;
+    const ownReformHas = (changes: Reform['parameters']) =>
+      !!ownReform &&
+      sameReformChanges(ownReform.parameters, changes, {
+        currentLaw: appStore.getState().metadata.parameters,
+        isDynamic: (path) => isDynamicParameter(modelAssumptions, path),
+      });
+    if (ownReform?.id && ownReformHas(parameters)) {
+      return { reformId: ownReform.id };
+    }
     const usedByAnotherReport = reports.some(
       (other) =>
         other.id !== report.id &&
         (other.reformId === report.reformId || other.baselineReformId === report.reformId)
     );
-    if (ownReform?.id && !usedByAnotherReport) {
+    if (ownReform?.id && !usedByAnotherReport && ownReformHas(report.parameters)) {
       const reformId = ownReform.id;
       return {
         reformId,
@@ -320,6 +338,16 @@ export function useRecomputeReport(): {
           if (queryClient.getQueryData(publication)) {
             setRunErrorShown(false);
           }
+        }
+        if (link) {
+          setDraftReport({
+            id: report.id,
+            link,
+            name: request.name ?? report.name,
+            reformId: filed?.reformId ?? report.reformId,
+            region: request.region,
+            parameters: request.parameters,
+          });
         }
         setIsOpening(!!link && link !== currentLink);
         return link;

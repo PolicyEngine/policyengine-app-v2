@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import type { FlagshipReportData } from '@/hooks/useFlagshipReport';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
-import { provisionPeriods, REPORT_META_KEY } from '@/libs/flagship/runReport';
+import { provisionPeriods, REPORT_META_KEY, saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -186,6 +186,26 @@ describe('FlagshipReportPage from a shared link', () => {
     const draft = getDraftReform();
     expect(draft?.year).toBe(Number(REPORT_YEAR_2028));
     expect(draft?.provisions[0].intervals).toEqual(EXEMPTION_SCHEDULE);
+    clearDraftReform();
+  });
+
+  test('given a failed run of three years then Edit in Build keeps them', async () => {
+    // Given
+    saveReportMeta(EXISTING_REPORT_ID, {
+      title: 'Phased exemption',
+      sourceNote: 'Hand-built draft',
+      createdAt: '2026-11-20T09:00:00.000Z',
+      budgetWindow: { startYear: Number(REPORT_YEAR_2028), windowSize: 3 },
+    });
+    const user = userEvent.setup();
+    mockCalcStatus.mockReturnValue(ERROR_STATUS);
+    renderPage();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
+
+    // Then
+    expect(getDraftReform()?.windowYears).toBe(3);
     clearDraftReform();
   });
 

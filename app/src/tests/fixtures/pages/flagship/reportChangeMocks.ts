@@ -10,6 +10,7 @@ import {
   V2_REPORT_RUN_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
+  v2BudgetWindowYear,
   v2EconomyReport,
   v2EconomyRun,
   v2ErrorBody,
@@ -63,10 +64,36 @@ export const EARLIER_RUN_FAILURE = 'The simulation ran out of memory';
 
 /**
  * The report before the change: its two sides ran with a dynamic when
- * `withDynamic`, and its run failed when `failed`.
+ * `withDynamic`, its run failed when `failed`, and it is a budget window
+ * of `windowYears` years when that is more than one.
  */
-const earlierReport = ({ withDynamic, failed }: { withDynamic: boolean; failed: boolean }) =>
-  v2EconomyReport({
+function earlierReport({
+  withDynamic,
+  failed,
+  windowYears,
+}: {
+  withDynamic: boolean;
+  failed: boolean;
+  windowYears: number;
+}) {
+  if (windowYears > 1) {
+    const runStatus = failed ? 'failed' : 'running';
+    const failure = failed ? EARLIER_RUN_FAILURE : null;
+    return v2BudgetWindowReport({
+      id: V2_ECONOMY_REPORT_ID,
+      budget_window_size: windowYears,
+      status: runStatus,
+      run: v2BudgetWindowRun({
+        id: V2_REPORT_RUN_ID,
+        status: runStatus,
+        error_message: failure,
+        years: Array.from({ length: windowYears }, (_, index) =>
+          v2BudgetWindowYear(2026 + index, { status: runStatus, error_message: failure })
+        ),
+      }),
+    });
+  }
+  return v2EconomyReport({
     ...(withDynamic && {
       baseline_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
       reform_simulation: v2Simulation({
@@ -81,6 +108,7 @@ const earlierReport = ({ withDynamic, failed }: { withDynamic: boolean; failed: 
       run: v2EconomyRun({ status: 'failed', error_message: EARLIER_RUN_FAILURE }),
     }),
   });
+}
 
 interface SubmittedReport {
   kind: 'economy' | 'budget_window';
@@ -140,6 +168,7 @@ export function changeableReportRoutes({
   owner = true,
   withDynamic = false,
   failed = false,
+  windowYears = 1,
   calculating = false,
   failSubmission = false,
   households = [],
@@ -149,6 +178,7 @@ export function changeableReportRoutes({
   owner?: boolean;
   withDynamic?: boolean;
   failed?: boolean;
+  windowYears?: number;
   calculating?: boolean;
   failSubmission?: boolean;
   households?: UserReportHouseholdItem[];
@@ -218,7 +248,7 @@ export function changeableReportRoutes({
       return jsonResponse(v2ItemEnvelope(changedReport(lastSubmitted(), true)), 202);
     },
     [reportPath(V2_ECONOMY_REPORT_ID)]: readAtRun(V2_REPORT_RUN_ID, () =>
-      earlierReport({ withDynamic, failed })
+      earlierReport({ withDynamic, failed, windowYears })
     ),
     [reportPath(CHANGED_BASE_REPORT_ID)]: readAtRun(CHANGED_RUN_ID, () =>
       changedReport(lastSubmitted(), calculating)

@@ -7,7 +7,11 @@ import { isAccountId } from '@/api/v2Associations';
 import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
-import { sessionPageReruns, sessionRerunHouseholds } from '@/libs/flagship/reportPageSession';
+import {
+  savedReportSessionKey,
+  sessionPageReruns,
+  sessionRerunHouseholds,
+} from '@/libs/flagship/reportPageSession';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import { linkedHouseholdReports, startV2Rerun } from '@/libs/flagship/v2ReportRerun';
 import type { RootState } from '@/store';
@@ -34,7 +38,8 @@ export function useV2LibraryRerun(): (
       const { id: savedReportId, countryId, reportId } = record;
       // Numbered as the page numbers its own, so that an older request's
       // answer doesn't replace this one's.
-      const request = sessionPageReruns.startRequest(savedReportId);
+      const sessionKey = savedReportSessionKey(record);
+      const request = sessionPageReruns.startRequest(sessionKey);
       const households =
         account?.countryId === countryId && isAccountId(savedReportId)
           ? await new ApiReportHouseholdStore(account, savedReportId).list()
@@ -54,10 +59,10 @@ export function useV2LibraryRerun(): (
         });
         // The households at their saved runs, which the page moves to the new ones.
         sessionRerunHouseholds.set(
-          savedReportId,
+          sessionKey,
           households.map((household) => ({ reportId: household.reportId, runId: household.runId }))
         );
-        sessionPageReruns.setFromRequest(savedReportId, request, {
+        sessionPageReruns.setFromRequest(sessionKey, request, {
           kind: 'followed',
           runs,
           force: false,

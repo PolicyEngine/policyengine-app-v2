@@ -34,7 +34,6 @@ import {
   draftToReform,
   draftYear,
   getDraftReform,
-  intervalsDifferFromCurrentLaw,
   provisionAdjusts,
   provisionsToRun,
   setDraftBaseline,
@@ -52,9 +51,9 @@ import {
   pathsMissingFromModel,
 } from '@/libs/flagship/missingParameters';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
-import { findMatchingReform, sameReformParameters } from '@/libs/flagship/reformMatch';
+import { findMatchingReform, sameReformChanges } from '@/libs/flagship/reformMatch';
 import { dynamicsFromPolicy } from '@/libs/flagship/reportProvenance';
-import type { DraftReport } from '@/libs/flagship/reportToChange';
+import type { ReportToChange } from '@/libs/flagship/reportToChange';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
@@ -496,10 +495,12 @@ export function DraftRunBar({
   );
   const nothingToSave = !reformToSave && !assumptionsToSave;
   // Save names what it saves: never a report.
-  const saveLabel = draft.editingReformId
-    ? 'Update reform'
-    : empty && dynamics.length > 0
-      ? 'Save assumptions'
+  const savesAssumptionsAlone =
+    !reformToSave && (assumptionsToSave || (empty && dynamics.length > 0));
+  const saveLabel = savesAssumptionsAlone
+    ? 'Save assumptions'
+    : draft.editingReformId
+      ? 'Update reform'
       : 'Save reform';
 
   /**
@@ -593,18 +594,11 @@ export function DraftRunBar({
    * again, under its link, or a new one, which leaves that report and the
    * reform it was run from as they are.
    */
-  const calculateFromReport = (action: 'update' | 'create', report: DraftReport) => {
+  const calculateFromReport = (action: 'update' | 'create', report: ReportToChange) => {
     saveMutation.reset();
     countRun();
     const runDraft = structuredClone(draft);
     const { parameters: draftParameters } = draftToReform(runDraft, currentLawValues);
-    // Both as a saved reform keeps them: what differs from current law,
-    // without the dynamic parameters an older report's policy can hold.
-    const reportParameters = report.parameters.filter(
-      ({ name, values }) =>
-        !isDynamicParameter(modelAssumptions.catalog, name) &&
-        intervalsDifferFromCurrentLaw(values, currentLawValues(name))
-    );
     const typedName = runDraft.label.trim();
     const request = {
       provisions: provisionsToRun(runDraft.provisions, year, parameters, runDraft.countryId),
@@ -613,11 +607,16 @@ export function DraftRunBar({
       region,
       windowYears,
       baseline: baseline.forRun,
-      baselineReformId: baseline.forRun?.reformId ?? null,
+      // The report's own comparison, unchanged, is left as its record has it.
+      baselineReformId: baseline.comparesAsReport ? undefined : (baseline.forRun?.reformId ?? null),
       dynamics: runDraft.dynamics ?? [],
       savedDynamic: runDraft.savedDynamic,
       name: typedName && typedName !== report.name ? typedName : null,
-      valuesChanged: !sameReformParameters(reportParameters, draftParameters),
+      valuesChanged: !sameReformChanges(report.parameters, draftParameters, {
+        currentLaw: parameters,
+        isDynamic: (path) => isDynamicParameter(modelAssumptions.catalog, path),
+      }),
+      regionChanged: region !== report.region,
       fromDraft: true,
       // Trying again after a failure changes what this press saved.
       onDynamicsSaved: ({ saved, savedDynamic }: DynamicSave) => {
@@ -693,6 +692,7 @@ export function DraftRunBar({
             value={baseline.reform?.id}
             onChange={setDraftBaseline}
             reforms={baseline.options}
+            reportComparison={baseline.reportComparison}
           />
           {/* On API v2 the run's model assumptions have their own panel, under the reform. */}
           {V3_API_ROUTES === 'v2' && onAddAssumptions && dynamics.length === 0 && (
