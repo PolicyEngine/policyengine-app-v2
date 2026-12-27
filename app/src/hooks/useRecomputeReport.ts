@@ -10,6 +10,7 @@ import { useFlagshipReportStore, useReformStore } from '@/hooks/useFlagshipStore
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
+import { useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import { setDraftReport, type DraftProvision, type DraftSavedDynamic } from '@/libs/draftReform';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform, sameReformChanges } from '@/libs/flagship/reformMatch';
@@ -170,6 +171,7 @@ export function useRecomputeReport(): {
   const reformStore = useReformStore();
   const { store: reportStore } = useFlagshipReportStore();
   const { catalog: modelAssumptions } = useV3ModelAssumptions();
+  const loadParameters = useLoadV3Parameters();
   const appStore = useStore<RootState>();
   const [action, setAction] = useState<'update' | 'create'>('update');
   const [isPreparing, setIsPreparing] = useState(false);
@@ -259,11 +261,19 @@ export function useRecomputeReport(): {
     const ownReform = report.reformId
       ? reforms.find((reform) => reform.id === report.reformId)
       : undefined;
+    if (ownReform?.parametersUnavailable) {
+      throw new Error("The report's saved reform could not be read.");
+    }
+    // It can hold a parameter that the report doesn't run, whose current law
+    // the page then hasn't loaded: a value set back to current law.
+    await loadParameters(ownReform?.parameters.map(({ name }) => name) ?? []);
+    const { parameters: currentLaw, v2MissingParameterNames } = appStore.getState().metadata;
     const ownReformHas = (changes: Reform['parameters']) =>
       !!ownReform &&
       sameReformChanges(ownReform.parameters, changes, {
-        currentLaw: appStore.getState().metadata.parameters,
+        currentLaw,
         isDynamic: (path) => isDynamicParameter(modelAssumptions, path),
+        missingFromModel: v2MissingParameterNames,
       });
     if (ownReform?.id && ownReformHas(parameters)) {
       return { reformId: ownReform.id };

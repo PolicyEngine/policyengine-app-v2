@@ -61,6 +61,20 @@ describe('sameReformChanges', () => {
     ).toBe(true);
   });
 
+  test('given one also holds a parameter the model no longer has then they are the same', () => {
+    const credit = sets(CREDIT, from2026(3000));
+    const removed = sets('gov.example.removed', from2026(1));
+
+    expect(
+      sameReformChanges([credit], [credit, removed], {
+        currentLaw: CURRENT_LAW,
+        isDynamic: () => false,
+        missingFromModel: ['gov.example.removed'],
+      })
+    ).toBe(true);
+    expect(same([credit], [credit, removed])).toBe(false);
+  });
+
   test('given a value held where current law moves on then it counts as a change', () => {
     expect(same([], [sets(CREDIT, from2026(2200))])).toBe(false);
   });

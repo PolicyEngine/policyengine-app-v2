@@ -2,6 +2,7 @@ import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { FOREVER } from '@/constants';
 import type { ReportToChange } from '@/libs/flagship/reportToChange';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
   CTC_BASE_PATH,
   FLAT_CTC_PROVISION,
@@ -89,17 +90,39 @@ export const REPORT_TO_CHANGE: ReportToChange = {
   parameters: REPORT_REFORM.parameters,
 };
 
-/** The report's saved reform after its owner added a parameter to it, which the report never ran. */
-export const REFORM_EDITED_SINCE: Reform = {
+/** A parameter that isn't among the report's own changes. */
+export const CREDIT_MAXIMUM_PATH = 'gov.irs.credits.eitc.max[0].amount';
+const CURRENT_CREDIT_MAXIMUM = 664;
+
+const withCreditMaximum = (value: number): Reform => ({
   ...REPORT_REFORM,
   parameters: [
     ...REPORT_REFORM.parameters,
     {
-      name: 'gov.irs.credits.eitc.max[0].amount',
-      values: [{ startDate: '2026-01-01', endDate: FOREVER, value: 900 }],
+      name: CREDIT_MAXIMUM_PATH,
+      values: [{ startDate: '2026-01-01', endDate: FOREVER, value }],
     },
   ],
-};
+});
+
+/** The report's saved reform after its owner added a parameter to it, which the report never ran. */
+export const REFORM_EDITED_SINCE = withCreditMaximum(900);
+
+/** The report's saved reform with a value its owner set back to current law. */
+export const REFORM_WITH_CURRENT_LAW_VALUE = withCreditMaximum(CURRENT_CREDIT_MAXIMUM);
+
+/** Puts current law for that parameter in the store, beside no other. */
+export function seedCreditMaximumMetadata(): void {
+  seedMetadata({
+    countryId: 'us',
+    parameters: {
+      [CREDIT_MAXIMUM_PATH]: { values: { '2026-01-01': CURRENT_CREDIT_MAXIMUM } },
+    },
+    regions: [],
+    firstYear: 2025,
+    lastYear: 2027,
+  });
+}
 
 /** API v2's refusals of a change, in its own words. */
 export const PUBLISHED_REFUSAL = `Saved report ${CHANGED_REPORT_RECORD.id} is published, so it can't name another report; withdraw its published page first`;

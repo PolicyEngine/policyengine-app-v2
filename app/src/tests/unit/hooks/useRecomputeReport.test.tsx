@@ -22,6 +22,7 @@ import {
   CHANGED_PROVISION,
   CHANGED_REPORT_RECORD,
   COMPARED_REPORT_RECORD,
+  CREDIT_MAXIMUM_PATH,
   HOUSEHOLD_COPY_REFUSALS,
   HOUSEHOLD_KIND_REFUSAL,
   MATCHING_REFORM,
@@ -31,11 +32,13 @@ import {
   NO_REPORT_REFUSAL,
   PUBLISHED_REFUSAL,
   REFORM_EDITED_SINCE,
+  REFORM_WITH_CURRENT_LAW_VALUE,
   REPORT_REFORM,
   REPORT_REFORM_ID,
   REPORT_REFORM_NAME,
   REPORT_TO_CHANGE,
   SAME_REFORM_REPORT_RECORD,
+  seedCreditMaximumMetadata,
 } from '@/tests/fixtures/hooks/useRecomputeReportMocks';
 
 const mockRunFlagshipReport = vi.fn();
@@ -58,6 +61,12 @@ vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
   useReformStore: () => mockReformStore,
   useFlagshipReportStore: () => ({ store: mockReportStore, isAccount: true, scope: 'test' }),
+}));
+
+const mockLoadParameters = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/useV3Parameters', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV3Parameters')>()),
+  useLoadV3Parameters: () => mockLoadParameters,
 }));
 
 /** The owner's change of the credit's value, with nothing else changed. */
@@ -110,6 +119,8 @@ describe('useRecomputeReport', () => {
     vi.clearAllMocks();
     clearDraftReform();
     seedDeductionMetadata();
+    // Every parameter is in the store.
+    mockLoadParameters.mockReturnValue(null);
     mockRunFlagshipReport.mockImplementation(async ({ savedReportId }) =>
       savedReportId ? savedReportId : NEW_REPORT_LINK
     );
@@ -219,6 +230,69 @@ describe('useRecomputeReport', () => {
         })
       );
       expect(runArguments().savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
+    });
+
+    test("given the saved reform also holds a value of current law, which the page hadn't loaded, then it takes the new values", async () => {
+      // Given: the owner set it back to current law, so the report no longer runs it
+      mockReformStore.findMine.mockResolvedValue([REFORM_WITH_CURRENT_LAW_VALUE]);
+      mockLoadParameters.mockImplementation(async () => seedCreditMaximumMetadata());
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+      // Then
+      expect(mockLoadParameters).toHaveBeenCalledWith(
+        REFORM_WITH_CURRENT_LAW_VALUE.parameters.map(({ name }) => name)
+      );
+      expect(mockReformStore.update).toHaveBeenCalledExactlyOnceWith(REPORT_REFORM_ID, {
+        parameters: CHANGED_PARAMETERS,
+      });
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+    });
+
+    test('given the saved reform also holds a parameter the model no longer has then it takes the new values', async () => {
+      // Given: the report was transferred without it, which leaves the reform as it was
+      mockReformStore.findMine.mockResolvedValue([REFORM_EDITED_SINCE]);
+      const state = store.getState();
+      const { result } = renderRecompute();
+      const getState = vi.spyOn(store, 'getState').mockReturnValue({
+        ...state,
+        metadata: { ...state.metadata, v2MissingParameterNames: [CREDIT_MAXIMUM_PATH] },
+      });
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+      getState.mockRestore();
+
+      // Then
+      expect(mockReformStore.update).toHaveBeenCalledExactlyOnceWith(REPORT_REFORM_ID, {
+        parameters: CHANGED_PARAMETERS,
+      });
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+    });
+
+    test("given the saved reform's values can't be read then nothing is written, and pressing again finishes it", async () => {
+      // Given
+      mockReformStore.findMine.mockResolvedValueOnce([
+        { ...REPORT_REFORM, parameters: [], parametersUnavailable: true },
+      ]);
+      const { result } = renderRecompute();
+      const change = { ...VALUE_CHANGE, report: REPORT_TO_CHANGE };
+
+      // When
+      await act(() => result.current.recompute(change));
+
+      // Then
+      expect(result.current.error).toBe('Could not update the report. Try again.');
+      expect(mockRunFlagshipReport).not.toHaveBeenCalled();
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+
+      await act(() => result.current.recompute(change));
+      expect(result.current.error).toBeNull();
+      expect(mockReformStore.update).toHaveBeenCalledExactlyOnceWith(REPORT_REFORM_ID, {
+        parameters: CHANGED_PARAMETERS,
+      });
     });
 
     test('given the saved reform already has the new values then the report keeps it and no reform is written', async () => {

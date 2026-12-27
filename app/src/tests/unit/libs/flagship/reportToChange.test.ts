@@ -50,10 +50,14 @@ describe('loadReportIntoDraft', () => {
     });
   });
 
-  test("given what it is compared with couldn't be read then Build can't update it", () => {
-    openInBuild('error');
+  test.each(['error', 'loading'] as const)(
+    "given the comparison's status is %s then Build changes neither the report nor its saved reform",
+    (baselineStatus) => {
+      openInBuild(baselineStatus);
 
-    expect(getDraftReform()?.provisions).toHaveLength(1);
-    expect(getDraftReform()?.report).toBeUndefined();
-  });
+      expect(getDraftReform()?.provisions).toHaveLength(1);
+      expect(getDraftReform()?.report).toBeUndefined();
+      expect(getDraftReform()?.editingReformId).toBeUndefined();
+    }
+  );
 });
