@@ -176,6 +176,24 @@ describe('householdInputGroups', () => {
     ]);
   });
 
+  test("given a UK household's input of another year then its year is the tax year too", () => {
+    // Given
+    const { people, ...groups } = Household.starter('uk', YEAR).toV1CreationPayload().data;
+    const household = Household.fromAppInput({
+      ...Household.fromV1CreationPayload({
+        country_id: 'uk',
+        data: { ...groups, people: { ...people, you: { ...people.you, rent: { 2025: 9000 } } } },
+      }).toJSON(),
+      year: Number(YEAR),
+    });
+
+    // When
+    render(<HouseholdInputsTable household={household} />);
+
+    // Then
+    expect(screen.getByRole('rowheader', { name: /Rent/ })).toHaveTextContent('2025-26');
+  });
+
   test('given a person with no inputs then that person has no group', () => {
     // Given
     const { people, ...groups } = COUPLE.toV1CreationPayload().data;

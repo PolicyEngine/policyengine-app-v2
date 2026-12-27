@@ -1,10 +1,13 @@
+import type { ReactElement } from 'react';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import EarningsVariationSubPage from '@/components/flagship/report/household/EarningsVariationSubPage';
+import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import MarginalTaxRatesSubPage from '@/components/flagship/report/household/MarginalTaxRatesSubPage';
+import V2HouseholdVariation from '@/components/flagship/report/household/V2HouseholdVariation';
 import metadataReducer from '@/reducers/metadataReducer';
 import {
   REPORT_YEAR,
@@ -20,6 +23,10 @@ vi.mock('@/utils/chartUtils', async (importOriginal) => ({
   downloadCsv: (...args: unknown[]) => mockDownloadCsv(...args),
 }));
 vi.mock('@/hooks/useReportYear', () => ({ useReportYear: () => REPORT_YEAR }));
+const mockVariation = vi.fn();
+vi.mock('@/hooks/useV2HouseholdVariation', () => ({
+  useV2HouseholdRunVariation: (request: unknown) => mockVariation(request),
+}));
 
 const VARIABLES = {
   ...VARIATION_METADATA_VARIABLES,
@@ -41,13 +48,8 @@ function acrossEarnings(variable: string, values: number[]): HouseholdCalculatio
 
 type SubPage = typeof EarningsVariationSubPage | typeof MarginalTaxRatesSubPage;
 
-function renderChart(
-  Chart: SubPage,
-  variations: {
-    baselineVariation: HouseholdCalculationOutput;
-    reformVariation?: HouseholdCalculationOutput;
-  }
-) {
+/** Draws one of the pages with the model it reads; draws another in its place when told to. */
+function renderWithModel(page: ReactElement) {
   const store = configureStore({
     reducer: { metadata: metadataReducer },
     preloadedState: {
@@ -60,19 +62,77 @@ function renderChart(
       },
     },
   });
-  render(
+  const queryClient = new QueryClient();
+  const withModel = (shown: ReactElement) => (
     <Provider store={store}>
-      <QueryClientProvider client={new QueryClient()}>
-        <Chart
-          baseline={TIPS_POINT_OUTPUT}
-          reform={variations.reformVariation ? TIPS_POINT_OUTPUT : null}
-          simulations={[]}
-          {...variations}
-        />
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{shown}</QueryClientProvider>
     </Provider>
   );
+  const { rerender } = render(withModel(page));
+  return { show: (next: ReactElement) => rerender(withModel(next)) };
 }
+
+function renderChart(
+  Chart: SubPage,
+  variations: {
+    baselineVariation: HouseholdCalculationOutput;
+    reformVariation?: HouseholdCalculationOutput;
+    selectedVariable?: string;
+  }
+) {
+  renderWithModel(
+    <Chart
+      baseline={TIPS_POINT_OUTPUT}
+      reform={variations.reformVariation ? TIPS_POINT_OUTPUT : null}
+      simulations={[]}
+      {...variations}
+    />
+  );
+}
+
+/** A household report's run on API v2, whose variation API v2 calculates. */
+const RUN_SOURCE = {
+  countryId: 'us',
+  year: REPORT_YEAR,
+  householdId: 'stored-household',
+  householdInputs: [],
+} as unknown as HouseholdBreakdownSource;
+
+/** Varying earnings of that run; its calculations are what `mockVariation` answers. */
+const varyingEarningsOnApiV2 = () => (
+  <V2HouseholdVariation
+    view="earnings-variation"
+    source={RUN_SOURCE}
+    baseline={TIPS_POINT_OUTPUT}
+    reform={null}
+    simulations={[]}
+    renderLoading={() => <p>Calculating the household across earnings</p>}
+  />
+);
+
+/** The answer to each variation asked for: the pick's, or the one every chart shares. */
+function answerVariations(pickAnswer: { data?: HouseholdCalculationOutput; error?: Error }) {
+  mockVariation.mockImplementation(({ variables, enabled }) => {
+    const answer = variables.includes('household_tax') ? pickAnswer : { data: TIPS_VARIATION };
+    return {
+      data: enabled && answer.data ? { baseline: answer.data, reform: null } : undefined,
+      error: (enabled && answer.error) || null,
+      refetch: vi.fn(),
+    };
+  });
+}
+
+/** Opens the enlarged chart and picks a variable the shared variation lacks. */
+async function pickHouseholdTaxEnlarged() {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Expand Varying earnings' }));
+  const enlarged = await screen.findByRole('dialog', { name: 'Varying earnings' });
+  await user.click(within(enlarged).getByRole('button', { name: 'Variable: Net income' }));
+  await user.click(await screen.findByText('household_tax'));
+}
+
+/** The enlarged chart, still open. */
+const enlargedChart = () => within(screen.getByRole('dialog', { name: 'Varying earnings' }));
 
 /** The rows of the CSV file that the chart's button downloads. */
 async function downloadedRows(): Promise<unknown[][]> {
@@ -99,9 +159,12 @@ describe("the household's charts across earnings", () => {
     // Then
     const search = await screen.findByPlaceholderText('Search variables...');
     await waitFor(() => expect(search).toHaveFocus());
+    // The open menu has the keyboard and the wheel to itself, so that its list
+    // scrolls: the enlarged chart behind it takes neither.
+    expect(enlarged.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
-  test('given a variable picked in the enlarged chart then it is charted there, still enlarged', async () => {
+  test('given a calculated variable picked in the enlarged chart then it is charted there, still enlarged', async () => {
     // Given
     const user = userEvent.setup();
     renderChart(EarningsVariationSubPage, {
@@ -121,6 +184,66 @@ describe("the household's charts across earnings", () => {
       })
     ).toBeInTheDocument();
   });
+
+  test('given a variable picked in the enlarged chart that has to be calculated then its progress and its chart show there, still enlarged', async () => {
+    // Given
+    answerVariations({});
+    const { show } = renderWithModel(varyingEarningsOnApiV2());
+
+    // When
+    await pickHouseholdTaxEnlarged();
+
+    // Then
+    expect(
+      enlargedChart().getByText('Calculating the household across earnings')
+    ).toBeInTheDocument();
+    expect(
+      enlargedChart().getByRole('button', { name: 'Variable: Household tax' })
+    ).toBeInTheDocument();
+    expect(enlargedChart().queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+
+    // When
+    answerVariations({ data: acrossEarnings('household_tax', [0, 100]) });
+    show(varyingEarningsOnApiV2());
+
+    // Then
+    expect(
+      enlargedChart().queryByText('Calculating the household across earnings')
+    ).not.toBeInTheDocument();
+    expect(enlargedChart().getByRole('button', { name: /CSV/ })).toBeInTheDocument();
+  });
+
+  test('given a picked variable whose calculation fails then the reason shows in the enlarged chart, under its menu', async () => {
+    // Given
+    answerVariations({ error: new Error('The simulation service is unavailable.') });
+    renderWithModel(varyingEarningsOnApiV2());
+
+    // When
+    await pickHouseholdTaxEnlarged();
+
+    // Then
+    expect(enlargedChart().getByText('The simulation service is unavailable.')).toBeInTheDocument();
+    expect(
+      enlargedChart().getByRole('button', { name: 'Variable: Household tax' })
+    ).toBeInTheDocument();
+  });
+
+  test.each([
+    ['one policy', undefined],
+    ['a reform', TIPS_VARIATION],
+  ])(
+    'given a variable with no amounts across earnings under %s then the card keeps its menu',
+    (_policies, reformVariation) => {
+      renderChart(EarningsVariationSubPage, {
+        baselineVariation: TIPS_VARIATION,
+        reformVariation,
+        selectedVariable: 'household_tax',
+      });
+
+      expect(screen.getByText('No variation data available')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Variable: Household tax' })).toBeInTheDocument();
+    }
+  );
 
   test('given marginal tax rates beyond what the chart draws then the CSV file has them as calculated', async () => {
     // Given

@@ -652,6 +652,24 @@ describe('SavedHouseholdReportPage', () => {
     expect(missing.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  test('given a calculating report whose policy sets a parameter the model no longer has then nothing speaks of its stored results', async () => {
+    // Given
+    mockWaitForReport.mockReturnValue(new Promise(() => {}));
+    mockFetchPolicy.mockResolvedValue({
+      ...reformPolicyItem,
+      missing_parameters: [REMOVED_PARAMETER],
+    });
+
+    // When
+    renderSavedReport({ link: SAVED_REPORT_ID, linkPageRead: householdReportItem('running') });
+
+    // Then
+    expect(await screen.findByText('Calculating this household report')).toBeInTheDocument();
+    await waitFor(() => expect(mockFetchPolicy).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   test('given an older run whose policy sets a parameter the model no longer has then the older-version notice does not ask for a re-run', async () => {
     // Given
     mockCompleteReport.mockRejectedValue(
@@ -1724,6 +1742,29 @@ describe('SavedHouseholdReportPage', () => {
       expect(
         within(reportCover()).getByText(`Compared with ${BASELINE_REFORM_NAME}`)
       ).toBeInTheDocument();
+    });
+
+    test('given a report on one policy other than current law then its cover compares it with nothing', async () => {
+      // Given
+      compareWithSavedReform(BASELINE_REFORM_NAME);
+      const onePolicy = householdReportItem('succeeded', { reform: false });
+      mockWaitForReport.mockResolvedValue({
+        ...onePolicy,
+        baseline_simulation: { ...onePolicy.baseline_simulation!, policy_id: BASELINE_POLICY_ID },
+      });
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await policyColumnHeadings()).toEqual([
+        'Change',
+        'Current law',
+        BASELINE_REFORM_NAME,
+        'Start',
+        'End',
+      ]);
+      expect(reportCover()).not.toHaveTextContent('Compared with');
     });
 
     test('given a baseline policy that could not be read then the cover says so', async () => {

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
@@ -59,7 +60,8 @@ vi.mock('@/api/policy', () => ({
 // The variation pages, tested on their own: stand-ins show the variations they
 // are given, whether they were asked to leave out the SPM methodology footnote
 // and to offer variables before they are calculated, and the variable their
-// owner charts; their buttons pick a variable, as the page's menu does.
+// owner charts; their buttons pick a variable, as the page's menu does. They
+// draw what the page draws in place of its chart.
 function variationStandIn(label: string) {
   return function VariationPageStandIn({
     baselineVariation,
@@ -68,6 +70,7 @@ function variationStandIn(label: string) {
     offerUncalculatedVariables,
     selectedVariable,
     onSelectedVariableChange,
+    inPlaceOfChart,
   }: {
     baselineVariation?: { householdData?: { people?: Record<string, unknown> } } | null;
     reformVariation?: unknown;
@@ -75,6 +78,7 @@ function variationStandIn(label: string) {
     offerUncalculatedVariables?: boolean;
     selectedVariable?: string;
     onSelectedVariableChange?: (variable: string) => void;
+    inPlaceOfChart?: ReactNode;
   }) {
     return (
       <div
@@ -93,6 +97,7 @@ function variationStandIn(label: string) {
         <button type="button" onClick={() => onSelectedVariableChange?.('self_employment_income')}>
           Chart self-employment income
         </button>
+        {inPlaceOfChart}
       </div>
     );
   };
@@ -287,6 +292,11 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
         'data-charted-variable',
         'snap'
       )
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Calculating the household across earnings')
+      ).not.toBeInTheDocument()
     );
     expect(requestsMade().slice(1)).toEqual([
       expect.objectContaining({

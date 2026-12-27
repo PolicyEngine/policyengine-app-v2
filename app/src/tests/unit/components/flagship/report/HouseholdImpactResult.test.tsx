@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { render, screen } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
+import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
 import { compareHouseholds } from '@/libs/flagship/householdRun';
 import {
   expectAppTable,
@@ -13,6 +14,7 @@ import {
   UK_BASELINE_RESULT,
   UK_REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import { V2_RUN } from '@/tests/fixtures/pages/flagship/householdReportPagePoliciesV2Mocks';
 
 const UK_IMPACT = compareHouseholds(UK_BASELINE_RESULT, UK_REFORM_RESULT, HOUSEHOLD_YEAR, 'uk');
 const UK_SUMMARY = 'Single · no children · £30,000 earnings · 2026';
@@ -51,7 +53,12 @@ describe('HouseholdImpactResult', () => {
   test('given a published report then its tables are those of a research post', () => {
     render(
       <InArticle>
-        <HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />
+        <HouseholdReportResult
+          run={{ ...V2_RUN, ...UK_IMPACT }}
+          summary={UK_SUMMARY}
+          countryId="uk"
+          runsReform
+        />
       </InArticle>
     );
 
