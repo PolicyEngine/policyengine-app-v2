@@ -21,6 +21,7 @@ import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnot
 import { Group, RadioGroup, RadioGroupItem, Spinner, Stack, Text } from '@/components/ui';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, typography } from '@/designTokens';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
 import { useReportYear } from '@/hooks/useReportYear';
@@ -144,6 +145,7 @@ export default function MarginalTaxRatesSubPage({
   const normalizedReportYear = reportYear ?? '';
   const metadata = useSelector((state: RootState) => state.metadata);
   const chartHeight = useHouseholdChartHeight();
+  const isAnimationActive = useChartAnimation();
   const baselineFocusPersonName = useMemo(
     () => getHeadOfHouseholdPersonName(baseline, normalizedReportYear),
     [baseline, normalizedReportYear]
@@ -418,6 +420,7 @@ export default function MarginalTaxRatesSubPage({
             <Tooltip content={<MTRTooltip symbol={symbol} />} />
             <Legend {...householdChartLegendProps(tidyChart)} />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="baseline"
               name="Baseline"
@@ -427,6 +430,7 @@ export default function MarginalTaxRatesSubPage({
             />
             {reform && chartSeries.reformMTRClipped && (
               <Line
+                isAnimationActive={isAnimationActive}
                 type="monotone"
                 dataKey="reform"
                 name="Reform"
@@ -503,6 +507,7 @@ export default function MarginalTaxRatesSubPage({
           </YAxis>
           <Tooltip content={<MTRTooltip symbol={symbol} />} />
           <Area
+            isAnimationActive={isAnimationActive}
             type="monotone"
             dataKey="difference"
             name="MTR difference"

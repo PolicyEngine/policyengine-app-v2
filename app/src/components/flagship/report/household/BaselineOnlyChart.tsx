@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
 import { colors, typography } from '@/designTokens';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
@@ -83,6 +84,7 @@ export default function BaselineOnlyChart({
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
   const chartHeight = useHouseholdChartHeight();
+  const isAnimationActive = useChartAnimation();
   const variable = metadata.variables[variableName];
 
   const chartSeries = useMemo(() => {
@@ -172,6 +174,7 @@ export default function BaselineOnlyChart({
           <Tooltip content={<EarningsTooltip symbol={symbol} formatValue={formatValue} />} />
           <Legend {...householdChartLegendProps(tidyChart)} />
           <Line
+            isAnimationActive={isAnimationActive}
             type="monotone"
             dataKey="value"
             name="Baseline"

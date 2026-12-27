@@ -18,6 +18,7 @@ import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
 import { RadioGroup, RadioGroupItem, Stack } from '@/components/ui';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, typography } from '@/designTokens';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
@@ -119,6 +120,7 @@ export default function BaselineAndReformChart({
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
   const chartHeight = useHouseholdChartHeight();
+  const isAnimationActive = useChartAnimation();
   const variable = metadata.variables[variableName];
 
   const chartSeries = useMemo(() => {
@@ -272,6 +274,7 @@ export default function BaselineAndReformChart({
             <Tooltip content={<EarningsTooltip symbol={symbol} formatValue={formatValue} />} />
             <Legend {...householdChartLegendProps(tidyChart)} />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="baseline"
               name="Baseline"
@@ -280,6 +283,7 @@ export default function BaselineAndReformChart({
               dot={false}
             />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="reform"
               name="Reform"
@@ -350,6 +354,7 @@ export default function BaselineAndReformChart({
             </YAxis>
             <Tooltip content={<EarningsTooltip symbol={symbol} formatValue={formatValue} />} />
             <Area
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="absoluteDiff"
               name="Absolute change"
@@ -402,6 +407,7 @@ export default function BaselineAndReformChart({
           </YAxis>
           <Tooltip content={<PercentTooltip symbol={symbol} />} />
           <Area
+            isAnimationActive={isAnimationActive}
             type="monotone"
             dataKey="relativeDiff"
             name="Relative change"
