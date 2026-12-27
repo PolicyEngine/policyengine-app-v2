@@ -164,14 +164,14 @@ describe('ApiV2FlagshipReportStore', () => {
       year: '2026',
     });
 
-    // Then: API v2 refuses a row naming both, so the v1 report is cleared,
-    // and the row names no run of the new report until one is given
+    // Then: API v2 refuses a null API v1 report number and drops the row's
+    // own once it names a v2 report, so none is sent, and the row names no
+    // run of the new report until one is given
     const call = fetchCall(fetchMock);
     expect(call.method).toBe('PATCH');
     expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
     expect(call.body).toEqual({
       report_id: V2_ECONOMY_REPORT_ID,
-      legacy_report_id: null,
       current_run_id: null,
       validation: null,
       last_run_at: expect.any(String),
