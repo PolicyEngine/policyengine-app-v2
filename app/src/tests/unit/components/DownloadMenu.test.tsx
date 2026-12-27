@@ -53,13 +53,40 @@ describe('DownloadMenu', () => {
     // When
     await user.click(screen.getByRole('button', { name: 'Download' }));
     const item = screen.getByRole('menuitem', { name: 'Download CSV' });
+    await user.hover(item);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Loading programme names');
     await user.click(item);
 
     // Then
     expect(item).toHaveAttribute('aria-disabled', 'true');
     expect(item).toHaveAccessibleDescription('Loading programme names');
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Loading programme names');
     expect(downloadCsv).not.toHaveBeenCalled();
     expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  test('given a download becomes ready while the menu is open then its item keeps the focus and starts it', async () => {
+    // Given
+    const user = userEvent.setup();
+    const downloadCsv = vi.fn();
+    const menu = (unavailableReason?: string) => (
+      <DownloadMenu
+        label="Download"
+        downloads={[{ label: 'Download CSV', onDownload: downloadCsv, unavailableReason }]}
+      />
+    );
+    const { rerender } = render(menu('Loading programme names'));
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    await user.keyboard('{ArrowDown}');
+    const item = screen.getByRole('menuitem', { name: 'Download CSV' });
+    expect(item).toHaveFocus();
+
+    // When
+    rerender(menu());
+
+    // Then
+    expect(item).toHaveFocus();
+    expect(item).not.toHaveAttribute('aria-disabled');
+    await user.keyboard('{Enter}');
+    expect(downloadCsv).toHaveBeenCalledTimes(1);
   });
 });

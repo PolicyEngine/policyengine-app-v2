@@ -1,7 +1,8 @@
-import { useContext, useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
 import { PolicyEngineWatermark } from '@policyengine/ui-kit/display';
-import { IconArrowsMaximize, IconDownload } from '@tabler/icons-react';
+import { IconArrowsMaximize } from '@tabler/icons-react';
 import { ArticleFigure } from '@/components/article/ArticleFigure';
+import { DownloadMenu, type Download } from '@/components/DownloadMenu';
 import {
   PICTURE_CHART_HEIGHT,
   PictureFrame,
@@ -34,14 +35,14 @@ interface ReportChartCardProps {
   controls?: ReactNode;
   /** Span every grid column. */
   fullWidth?: boolean;
-  /** SVG download filename; renders a download button when set. */
+  /** SVG download filename; "Download" offers the chart as an SVG when set. */
   downloadFilename?: string;
   csvData?: CsvData;
-  /** CSV download filename; renders a CSV download button when csvData is provided. */
+  /** CSV download filename; "Download" offers csvData as a CSV when both are set. */
   csvFilename?: string;
   /**
    * Why the CSV cannot be downloaded yet (its labels are loading, or failed
-   * to): the button shows, disabled, with this as its tooltip.
+   * to): its item in the menu shows, greyed, with this as its tooltip.
    */
   csvUnavailableReason?: string;
   /** The chart as a link names it, with its switches where they are; the card has "Share" with it. */
@@ -203,7 +204,7 @@ export default function ReportChartCard({
   );
 }
 
-/** Title row with download actions above a bordered chart body. */
+/** Title row with the card's buttons above a bordered chart body. */
 function ChartFrame({
   children,
   headerActions,
@@ -222,9 +223,30 @@ function ChartFrame({
   csvUnavailableReason?: string;
 }) {
   const contentRef = useRef<HTMLDivElement>(null);
-  const csvReasonId = useId();
-  const csvUnavailable = !!csvFilename && !!csvUnavailableReason;
-  const hasCsvDownload = !!csvFilename && (!!csvData || csvUnavailable);
+  const downloads: Download[] = [];
+  if (csvFilename && (csvData || csvUnavailableReason)) {
+    downloads.push({
+      label: 'Download CSV',
+      unavailableReason: csvUnavailableReason,
+      onDownload: () => {
+        if (csvData) {
+          trackChartCsvDownloaded();
+          downloadCsv(csvData, csvFilename);
+        }
+      },
+    });
+  }
+  if (downloadFilename) {
+    downloads.push({
+      label: 'Download SVG',
+      onDownload: () => {
+        if (contentRef.current) {
+          trackChartSvgDownload();
+          downloadChartAsSvg(contentRef.current, { title, filename: downloadFilename });
+        }
+      },
+    });
+  }
 
   return (
     // Fills the card, so the bordered body below can take the rest of its height.
@@ -235,63 +257,7 @@ function ChartFrame({
         </Text>
         <Group gap="xs" wrap="nowrap" className="tw:shrink-0">
           {headerActions}
-          {hasCsvDownload && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                {/* While unavailable it stays focusable (aria-disabled, not disabled), so its
-                    tooltip opens, and the reason is also its description. */}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="tw:shrink-0"
-                  aria-disabled={csvUnavailable || undefined}
-                  aria-describedby={csvUnavailable ? csvReasonId : undefined}
-                  onClick={() => {
-                    if (csvUnavailable) {
-                      return;
-                    }
-                    trackChartCsvDownloaded();
-                    downloadCsv(csvData!, csvFilename!);
-                  }}
-                  aria-label="Download CSV"
-                >
-                  <IconDownload size={18} />
-                  {csvUnavailable && (
-                    <span id={csvReasonId} className="tw:sr-only">
-                      {csvUnavailableReason}
-                    </span>
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="left">
-                {csvUnavailable ? csvUnavailableReason : 'Download CSV'}
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {downloadFilename && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="tw:shrink-0"
-                  onClick={() => {
-                    if (contentRef.current) {
-                      trackChartSvgDownload();
-                      downloadChartAsSvg(contentRef.current, {
-                        title,
-                        filename: downloadFilename,
-                      });
-                    }
-                  }}
-                  aria-label="Download as SVG"
-                >
-                  <IconDownload size={18} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="left">Download as SVG</TooltipContent>
-            </Tooltip>
-          )}
+          {downloads.length > 0 && <DownloadMenu label="Download" downloads={downloads} />}
         </Group>
       </Group>
 
