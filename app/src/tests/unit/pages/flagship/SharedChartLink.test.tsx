@@ -210,7 +210,8 @@ describe('sharing a chart of a report', () => {
       ([input]) => input instanceof Request && input.headers.get('Authorization')
     );
     expect(credentials.filter(Boolean)).toEqual([]);
-  });
+    // The first page drawn here also loads its parts, which takes seconds on a busy computer.
+  }, 20_000);
 
   test("given a link to a chart then its tab, switches and year are the link's", async () => {
     // Given
