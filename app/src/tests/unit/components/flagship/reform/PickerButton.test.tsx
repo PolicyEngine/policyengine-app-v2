@@ -73,15 +73,4 @@ describe('PickerButton', () => {
     expect(choice).toHaveClass('tw:truncate');
     expect(choice).toHaveStyle({ maxWidth: '200px' });
   });
-
-  test('given a phone then the button has less space inside, so half a row holds its words', () => {
-    // Given / When
-    render(<PickerButton icon={<IconUsers size={16} />} label="Year" choice="2026" open={false} />);
-
-    // Then
-    expect(screen.getByRole('button', { name: 'Year: 2026' })).toHaveClass(
-      'tw:gap-xs',
-      'tw:max-sm:px-sm'
-    );
-  });
 });

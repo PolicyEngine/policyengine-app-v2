@@ -557,8 +557,7 @@ export function DraftRunBar({
       aria-label="Reform actions"
       // Stuck to the scroll area's very bottom, over the page's own padding
       // (a sticky bar stops at the padding), so nothing shows under it.
-      // Its buttons sit as far in as the policy tree's folders above it.
-      className="tw:-bottom-lg tw:p-lg tw:sm:-bottom-2xl tw:sm:pb-2xl"
+      className="tw:-bottom-lg tw:pb-lg tw:sm:-bottom-2xl tw:sm:pb-2xl"
       style={{
         position: 'sticky',
         // Over the reform scrolling under it, but under the add bar (10),
@@ -567,11 +566,10 @@ export function DraftRunBar({
         display: 'flex',
         flexDirection: 'column',
         gap: spacing.xs,
+        paddingTop: spacing.md,
         // The page's own grey, so the bar reads as part of the page: only a
         // hairline above it parts the reform scrolling underneath.
         borderTop: `1px solid ${colors.border.light}`,
-        // As wide as the policy tree panel's own border.
-        borderInline: '1px solid transparent',
         background: colors.gray[50],
       }}
     >

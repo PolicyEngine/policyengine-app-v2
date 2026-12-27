@@ -43,15 +43,17 @@ export default function AddAssumptionsButton({
         type="button"
         onClick={onClick}
         disabled={disabled}
-        className="tw:flex tw:min-w-0 tw:cursor-pointer tw:items-center tw:gap-2 tw:border-none tw:bg-transparent tw:p-0 tw:text-left tw:text-sm tw:leading-tight tw:outline-none tw:after:absolute tw:after:inset-0 tw:after:rounded-md tw:focus-visible:after:ring-[3px] tw:focus-visible:after:ring-ring/50"
+        className="tw:min-w-0 tw:cursor-pointer tw:border-none tw:bg-transparent tw:p-0 tw:text-center tw:text-sm tw:leading-tight tw:outline-none tw:after:absolute tw:after:inset-0 tw:after:rounded-md tw:focus-visible:after:ring-[3px] tw:focus-visible:after:ring-ring/50"
         style={{
           fontFamily: typography.fontFamily.primary,
           fontWeight: typography.fontWeight.medium,
           color: colors.text.secondary,
         }}
       >
-        Add model assumptions
-        <IconPlus size={16} aria-hidden />
+        {/* The plus sign is part of the text, on one line with the last word,
+            so where the words wrap all of it stays in the middle. */}
+        Add model assumptions&nbsp;
+        <IconPlus size={16} aria-hidden className="tw:ml-xs tw:inline tw:align-[-3px]" />
       </button>
       {/* Over the words' button, so a click on the icon reaches the icon. */}
       <span className="tw:relative tw:hidden tw:sm:flex">

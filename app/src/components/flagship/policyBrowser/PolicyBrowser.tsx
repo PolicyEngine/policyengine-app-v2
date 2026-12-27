@@ -174,11 +174,13 @@ export function PolicyBrowserView({
                   display: 'flex',
                   alignItems: 'center',
                   flexWrap: 'wrap',
-                  gap: 4,
-                  // As tall as the close button, so the two line up.
+                  gap: '2px 4px',
+                  lineHeight: 1.4,
+                  // The first row is as tall as the close button, so the two
+                  // line up.
                   minHeight: 24,
                   margin: 0,
-                  padding: 0,
+                  padding: '2px 0',
                   listStyle: 'none',
                   fontSize: typography.fontSize.sm,
                 }}
@@ -321,12 +323,20 @@ export default function PolicyBrowser({
   );
 }
 
+/** The abbreviation that ends a folder's name: "IRS" of "Internal Revenue Service (IRS)". */
+export function folderAbbreviation(label: string): string | undefined {
+  // One word with two capitals or more, so "(extended)" is not one.
+  return label.match(/\(([^\s()]*[A-Z][^\s()]*[A-Z][^\s()]*)\)$/)?.[1];
+}
+
 function Crumb({ label, onOpen }: { label: string; onOpen: () => void }) {
+  const abbreviation = folderAbbreviation(label);
   return (
     <li style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
       <button
         type="button"
         onClick={onOpen}
+        aria-label={abbreviation && label}
         className="tw:cursor-pointer tw:text-gray-500 tw:underline-offset-2 tw:hover:text-primary-700 tw:hover:underline"
         style={{
           padding: 0,
@@ -336,7 +346,15 @@ function Crumb({ label, onOpen }: { label: string; onOpen: () => void }) {
           textAlign: 'left',
         }}
       >
-        {label}
+        {/* On a phone, where long names wrap, only the abbreviation. */}
+        {abbreviation ? (
+          <>
+            <span className="tw:max-sm:hidden">{label}</span>
+            <span className="tw:sm:hidden">{abbreviation}</span>
+          </>
+        ) : (
+          label
+        )}
       </button>
       <IconChevronRight
         size={13}

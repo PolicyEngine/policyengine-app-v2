@@ -273,8 +273,9 @@ export default function PopulationPicker({
             value={search}
             onValueChange={setSearch}
           />
-          {/* No higher than the room beside the button, less the 44px of the
-              search field, so the field stays in view in a short window. */}
+          {/* No higher than the room beside the button, less 44px for
+              the search field and the borders, so the field stays in view in
+              a short window. */}
           <CommandList className="tw:max-h-[min(300px,calc(var(--radix-popover-content-available-height)-44px))]">
             <CommandEmpty>No matching {nouns}</CommandEmpty>
             <CommandGroup>

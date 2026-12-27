@@ -33,9 +33,7 @@ export default function PickerButton({
       type="button"
       {...trigger}
       aria-label={`${label}: ${choice}`}
-      // On a phone, half a row is too narrow for many choices with 12px at
-      // each side.
-      className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-xs tw:self-stretch tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:py-xs tw:text-left tw:text-sm tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:px-sm"
+      className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-sm tw:self-stretch tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:py-xs tw:text-left tw:text-sm tw:shadow-xs tw:transition-colors tw:hover:border-primary-500"
       style={{
         fontFamily: typography.fontFamily.primary,
         maxWidth: '100%',

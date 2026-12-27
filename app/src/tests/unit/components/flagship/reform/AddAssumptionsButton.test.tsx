@@ -33,6 +33,17 @@ describe('AddAssumptionsButton', () => {
     }
   );
 
+  test("given half a phone's row then the words wrap in the button's middle, with the plus sign after the last one (visual review)", () => {
+    // When
+    render(<AddAssumptionsButton onClick={vi.fn()} />);
+
+    // Then: the plus sign is part of the centred text, not a column beside it
+    expect(addButton()).toHaveClass('tw:text-center');
+    expect(addButton()).not.toHaveClass('tw:flex');
+    expect(addButton().textContent).toBe('Add model assumptions\u00a0');
+    expect(addButton().lastElementChild).toHaveClass('tw:inline');
+  });
+
   test('given its row to fill then the box is as wide as the row', () => {
     // When
     render(<AddAssumptionsButton onClick={vi.fn()} fillsRow />);

@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
-import PolicyBrowser from '@/components/flagship/policyBrowser/PolicyBrowser';
+import PolicyBrowser, {
+  folderAbbreviation,
+} from '@/components/flagship/policyBrowser/PolicyBrowser';
 import { DRAFTABLE, POLICY_TREE } from '@/tests/fixtures/components/flagship/policyTreeFixtures';
 
 const CLOSE_LABEL = 'Close the policy tree';
@@ -302,13 +304,14 @@ describe('PolicyBrowser', () => {
     }
   });
 
-  test('given a breadcrumb that wraps on a phone then its rows are a quarter of a text line apart at most (visual review)', () => {
+  test('given a breadcrumb that wraps on a phone then its rows are 2px apart in tight lines (visual review)', () => {
     // Given / When
     render(<Harness initialPath="gov.irs.credits" />);
 
-    // Then: 4px, under a quarter of the 14px text's line, and no folder is
-    // taller than its text
-    expect(within(location()).getByRole('list')).toHaveStyle({ gap: '4px' });
+    // Then
+    const { style } = within(location()).getByRole('list');
+    expect(style.gap).toBe('2px 4px');
+    expect(style.lineHeight).toBe('1.4');
     for (const folder of within(location()).getAllByRole('button')) {
       expect(folder.className).not.toMatch(/min-h-/);
     }
@@ -317,6 +320,34 @@ describe('PolicyBrowser', () => {
       'tw:max-sm:size-10',
       'tw:max-sm:-m-sm'
     );
+  });
+
+  test('given a folder name with its abbreviation then the breadcrumb shows only the abbreviation on a phone (visual review)', () => {
+    // Given / When
+    render(<Harness initialPath="gov.irs.credits" />);
+
+    // Then
+    const folder = within(location()).getByRole('button', {
+      name: 'Internal Revenue Service (IRS)',
+    });
+    expect(within(folder).getByText('Internal Revenue Service (IRS)')).toHaveClass(
+      'tw:max-sm:hidden'
+    );
+    expect(within(folder).getByText('IRS')).toHaveClass('tw:sm:hidden');
+    // A name without one is the same at every width.
+    expect(within(location()).getByRole('button', { name: 'All programs' })).toHaveTextContent(
+      /^All programs$/
+    );
+  });
+
+  test.each([
+    ['Low Income Home Energy Assistance Program (LIHEAP)', 'LIHEAP'],
+    ['Massachusetts Department of Transportation (MassDoT)', 'MassDoT'],
+    ['Streamlined EITC maximum (single/HOH filers)', undefined],
+    ['ACA PTC income eligibility conditions (extended)', undefined],
+    ['Department of Energy & Environment', undefined],
+  ])('given the folder name %s then its abbreviation is %s', (label, abbreviation) => {
+    expect(folderAbbreviation(label)).toBe(abbreviation);
   });
 
   test('given the top level then it has no close button of its own', () => {
