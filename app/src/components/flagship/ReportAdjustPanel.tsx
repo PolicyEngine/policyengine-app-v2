@@ -579,7 +579,6 @@ function AdjustPanel({
             borderBottom: `1px solid ${colors.border.light}`,
           }}
         >
-          {/* Secondary: Save, below, is the panel's main action. */}
           <AddAssumptionsButton
             onClick={addAssumptionsInBuild}
             disabled={buildUnavailable || busy}

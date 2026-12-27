@@ -1,8 +1,9 @@
 import { IconPlus } from '@tabler/icons-react';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import { buttonVariants } from '@/components/ui';
-import { colors, typography } from '@/designTokens';
+import { typography } from '@/designTokens';
 import { cn } from '@/lib/utils';
+import { useQuietButtonVariant } from './useQuietButtonVariant';
 
 /** What model assumptions are, beside the words that add them. */
 const MODEL_ASSUMPTIONS_EXPLANATION =
@@ -17,22 +18,23 @@ interface AddAssumptionsButtonProps {
 
 /**
  * "Add model assumptions", in Build's run bar and in a report's Modify
- * reform panel: the secondary button, as tall as the controls beside it,
- * and from 768px an information icon that says what model assumptions are.
+ * reform panel: styled as Discard, as tall as the controls beside it, and
+ * from 768px an information icon that says what model assumptions are.
  *
- * The icon is a button of its own, so the two share a box drawn as the
- * secondary button. The words' button covers all of the box but the icon.
+ * The icon is a button of its own, so the two share a box drawn as one
+ * button. The words' button covers all of the box but the icon.
  */
 export default function AddAssumptionsButton({
   onClick,
   disabled = false,
   fillsRow = false,
 }: AddAssumptionsButtonProps) {
+  const variant = useQuietButtonVariant();
   return (
     <div
-      data-variant="secondary"
+      data-variant={variant}
       className={cn(
-        buttonVariants({ variant: 'secondary' }),
+        buttonVariants({ variant }),
         // Half a phone's row is narrower than the words, which wrap there.
         'tw:relative tw:h-11 tw:min-w-0 tw:shrink tw:px-3 tw:whitespace-normal',
         'tw:has-[:disabled]:pointer-events-none tw:has-[:disabled]:opacity-50',
@@ -47,7 +49,7 @@ export default function AddAssumptionsButton({
         style={{
           fontFamily: typography.fontFamily.primary,
           fontWeight: typography.fontWeight.medium,
-          color: colors.text.secondary,
+          color: 'inherit',
         }}
       >
         {/* The plus sign is part of the text, on one line with the last word,

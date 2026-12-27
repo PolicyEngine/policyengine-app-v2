@@ -22,7 +22,6 @@ import {
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore } from '@/hooks/useFlagshipStores';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
@@ -53,7 +52,6 @@ import { dynamicsFromPolicy } from '@/libs/flagship/reportProvenance';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
-import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -63,6 +61,7 @@ import AddAssumptionsButton from './AddAssumptionsButton';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
 import PickerButton from './PickerButton';
 import PopulationPicker from './PopulationPicker';
+import { useQuietButtonVariant } from './useQuietButtonVariant';
 
 /** The reform the draft edits is not in this session's store. */
 function isMissingFromStore(error: unknown): boolean {
@@ -315,7 +314,7 @@ export function DraftRunBar({
 }) {
   const nav = useAppNavigate();
   const queryClient = useQueryClient();
-  const phone = useMediaQuery(PHONE_QUERY);
+  const discardVariant = useQuietButtonVariant();
   const runReport = useRunFlagshipReport();
   const reformStore = useReformStore();
   const saveDynamics = useSaveDynamics();
@@ -610,8 +609,7 @@ export function DraftRunBar({
           className="tw:ml-auto tw:flex tw:flex-wrap tw:items-center tw:max-sm:ml-0 tw:max-sm:grid tw:max-sm:grid-cols-2 tw:max-sm:[&>*]:w-full"
           style={{ gap: spacing.sm }}
         >
-          {/* On a phone, boxed like Save beside it; wider, a text button. */}
-          <Button variant={phone ? 'outline' : 'ghost'} onClick={() => clearDraftReform()}>
+          <Button variant={discardVariant} onClick={() => clearDraftReform()}>
             Discard
           </Button>
           <Button

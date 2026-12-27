@@ -1,37 +1,74 @@
 import { render, screen, userEvent } from '@test-utils';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AddAssumptionsButton from '@/components/flagship/reform/AddAssumptionsButton';
-import { colors, typography } from '@/designTokens';
+import { mockScreenWidth, SCREEN_WIDTHS } from '@/tests/fixtures/hooks/useMediaQueryMocks';
 
 const EXPLANATION =
   'Optional settings for how the model simulates the reform, such as how much people change their work hours in response to it.';
 const addButton = () => screen.getByRole('button', { name: 'Add model assumptions' });
 
 describe('AddAssumptionsButton', () => {
-  test.each([
-    ["beside Build's pickers", {}],
-    ["filling the report panel's row", { fillsRow: true }],
-  ])(
-    'given the button %s then it is the same grey box, 44px high, with the same grey words and plus sign at every width',
-    (_place, props) => {
-      // When
-      render(<AddAssumptionsButton onClick={vi.fn()} {...props} />);
+  describe('styled as Discard (visual review)', () => {
+    // The test setup's matchMedia is already a mock, so spying on it changes
+    // that mock itself: keep its implementation to put it back.
+    let setupMatchMedia: typeof window.matchMedia | undefined;
 
-      // Then
-      const add = addButton();
-      expect(add).toHaveTextContent(/^Add model assumptions$/);
-      expect(add).toHaveStyle({
-        color: colors.text.secondary,
-        fontWeight: String(typography.fontWeight.medium),
-      });
-      expect(add.querySelector('.tabler-icon-plus')).toBeInTheDocument();
-      expect(add.className).not.toMatch(/sm:/);
-      const box = add.parentElement!;
-      expect(box).toHaveAttribute('data-variant', 'secondary');
-      expect(box).toHaveClass('tw:bg-secondary', 'tw:h-11');
-      expect(box.className).not.toMatch(/sm:/);
-    }
-  );
+    beforeEach(() => {
+      setupMatchMedia = vi.mocked(window.matchMedia).getMockImplementation();
+    });
+
+    afterEach(() => {
+      vi.mocked(window.matchMedia).mockImplementation(setupMatchMedia!);
+    });
+
+    test.each([
+      ['a phone', "beside Build's pickers", SCREEN_WIDTHS.PHONE, {}, 'outline', 'tw:bg-background'],
+      [
+        'a phone',
+        "filling the report panel's row",
+        SCREEN_WIDTHS.PHONE,
+        { fillsRow: true },
+        'outline',
+        'tw:bg-background',
+      ],
+      [
+        'a wider window',
+        "beside Build's pickers",
+        SCREEN_WIDTHS.DESKTOP,
+        {},
+        'ghost',
+        'tw:bg-transparent',
+      ],
+      [
+        'a wider window',
+        "filling the report panel's row",
+        SCREEN_WIDTHS.DESKTOP,
+        { fillsRow: true },
+        'ghost',
+        'tw:bg-transparent',
+      ],
+    ])(
+      'given %s and the button %s then it looks as Discard does there, with a plus sign, 44px high',
+      (_window, _place, screenWidth, props, variant, background) => {
+        // Given
+        mockScreenWidth(screenWidth);
+
+        // When
+        render(<AddAssumptionsButton onClick={vi.fn()} {...props} />);
+
+        // Then
+        const add = addButton();
+        expect(add).toHaveTextContent(/^Add model assumptions$/);
+        expect(add.querySelector('.tabler-icon-plus')).toBeInTheDocument();
+        // The words take the box's own colour, so they read as Discard's.
+        expect(add).toHaveStyle({ color: 'inherit' });
+        const box = add.parentElement!;
+        expect(box).toHaveAttribute('data-variant', variant);
+        expect(box).toHaveClass(background, 'tw:h-11');
+        expect(box).not.toHaveClass('tw:bg-secondary');
+      }
+    );
+  });
 
   test("given half a phone's row then the words wrap in the button's middle, with the plus sign after the last one (visual review)", () => {
     // When
