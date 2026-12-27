@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
 import type { V2ReportItem } from '@/api/v2Reports';
 import { useAppLocation } from '@/contexts/LocationContext';
 import type { CountryId } from '@/libs/countries';
@@ -41,7 +49,7 @@ interface SharedChartValue {
   page: SharedChartPage | null;
   /** The chart that the page's address names; null for none, or for one the report doesn't have. */
   named: SharedChart | null;
-  /** Scrolls the named chart's card into view, the first time it is drawn. */
+  /** Scrolls the named chart's card into view, once, unless the reader has opened another year. */
   revealNamed: (card: HTMLElement | null) => void;
 }
 
@@ -86,6 +94,13 @@ export function SharedChartProvider({
     [chartInAddress, isSettled]
   );
   const chart = parseSharedChart(chartInAddress);
+  // A reader who opens another year has moved on from the link, also once they come back.
+  const hasLeftLinkedYear = !!page && !!chart && chart.year !== page.shownYear;
+  useEffect(() => {
+    if (hasLeftLinkedYear) {
+      revealed.current = chartInAddress;
+    }
+  }, [chartInAddress, hasLeftLinkedYear]);
   const named = page && chart && reportOffering(page, chart) ? chart : null;
   // A report's page makes `page` anew each time it draws, so there is nothing to keep here.
   const value: SharedChartValue = { page, named, revealNamed };

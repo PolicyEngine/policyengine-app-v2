@@ -46,7 +46,8 @@ export function DownloadMenu({ label, downloads, disabled }: DownloadMenuProps) 
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="left">{label}</TooltipContent>
+        {/* Above, because it opens again once the menu closes, and other buttons are to its left. */}
+        <TooltipContent side="top">{label}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="tw:w-40">
         {downloads.map((download) => (
