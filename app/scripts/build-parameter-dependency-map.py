@@ -48,6 +48,9 @@ early there, such as that of a reform that is switched off, or that does not run
 because no household is eligible, leaves its other reads out. The UK model also
 calculates some variables for other years while it is being built, and the map
 holds those reads too.
+
+A few reads happen outside any formula, where no trace shows them. The map holds
+those that READ_OUTSIDE_FORMULAS lists, and no others.
 """
 
 from __future__ import annotations
@@ -75,14 +78,15 @@ PACKAGES = {"us": "policyengine-us", "uk": "policyengine-uk"}
 # reform adds it, and core also records a look-up that finds nothing.
 IGNORED_PARAMETER_FOLDERS = ("gov.abolitions",)
 
-# Parameters that the model reads outside any formula, so that no trace shows them,
-# with the variable whose values they set. policyengine-uk replaces the health
-# element from 2026 while it builds a simulation (scenarios/uc_reform.py).
+# Parameters and variables that the model reads outside any formula, so that no trace
+# shows them, each with the variable whose values they set. policyengine-uk replaces
+# the health element from 2026 while it builds a simulation (scenarios/uc_reform.py).
 READ_OUTSIDE_FORMULAS = {
     "us": {},
     "uk": {
         "gov.dwp.universal_credit.rebalancing.protected_health_element": "uc_LCWRA_element",
         "gov.dwp.universal_credit.rebalancing.new_claimant_health_element": "uc_LCWRA_element",
+        "uc_receives_new_claimant_health_element": "uc_LCWRA_element",
     },
 }
 
@@ -192,12 +196,15 @@ def is_ignored(parameter_path: str) -> bool:
     )
 
 
-def add_reads_outside_formulas(readers, system, country: str) -> None:
-    for path, variable_name in READ_OUTSIDE_FORMULAS[country].items():
-        system.parameters.get_child(path)  # raises if the model no longer has it
+def add_reads_outside_formulas(readers, consumers, system, country: str) -> None:
+    for name, variable_name in READ_OUTSIDE_FORMULAS[country].items():
         if variable_name not in system.variables:
             sys.exit(f"{variable_name} is no longer a variable: update READ_OUTSIDE_FORMULAS")
-        readers[path].add(variable_name)
+        if name in system.variables:
+            consumers[name].add(variable_name)
+        else:
+            system.parameters.get_child(name)  # raises if the model no longer has it
+            readers[name].add(variable_name)
 
 
 def collect_edges(simulation):
@@ -347,7 +354,7 @@ def main() -> None:
         sys.exit(f"too many variables failed: {output} is unchanged")
 
     readers, consumers = collect_edges(simulation)
-    add_reads_outside_formulas(readers, simulation.tax_benefit_system, args.country)
+    add_reads_outside_formulas(readers, consumers, simulation.tax_benefit_system, args.country)
     payload = {
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "model": {
