@@ -310,7 +310,6 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(
       await screen.findByText('Calculating the household across earnings')
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Both views use this one calculation/)).not.toBeInTheDocument();
   });
 
   test('given a picked variable still calculating then leaving for marginal tax rates and coming back keeps its calculation', async () => {

@@ -99,6 +99,8 @@ function renderPage(
 
 /** Opens Modify reform once its rows have loaded, and types a new name in "Reform name". */
 async function renameInAdjustPanel(user: ReturnType<typeof userEvent.setup>) {
+  // The cover shows before the results, so its title doesn't say they have loaded.
+  await screen.findByRole('table', { name: 'Policy changes' });
   await user.click(await screen.findByRole('button', { name: /open modify reform/i }));
   await screen.findByRole('button', { name: /^remove /i });
   const field = screen.getByRole('textbox', { name: 'Reform name' });

@@ -17,6 +17,10 @@ import {
 const UK_IMPACT = compareHouseholds(UK_BASELINE_RESULT, UK_REFORM_RESULT, HOUSEHOLD_YEAR, 'uk');
 const UK_SUMMARY = 'Single · no children · £30,000 earnings · 2026';
 
+/** The headline number over a label. */
+const headlineNumber = (label: string) =>
+  screen.getByText(label).previousElementSibling?.textContent;
+
 describe('HouseholdImpactResult', () => {
   test('given no country then the props do not type-check, so no result reads as the US', () => {
     // @ts-expect-error The household's country is required: it sets the currency.
@@ -28,12 +32,20 @@ describe('HouseholdImpactResult', () => {
     expect(propsWithoutCountry).not.toHaveProperty('countryId');
   });
 
-  test('given a UK household then its change in net income reads in pounds', () => {
+  test("given a UK household then the report's three headline numbers lead, in pounds", () => {
     render(<HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />);
 
-    expect(screen.getByRole('group', { name: 'Change in annual net income' })).toHaveTextContent(
-      '£'
-    );
+    expect(headlineNumber('Annual net income gain')).toBe('£500');
+    expect(headlineNumber('Annual net income after the reform')).toBe('£25,440');
+    expect(headlineNumber('Net income · relative change')).toBe('2.0% increase');
+  });
+
+  test('given a result then every amount it lists is in one table', () => {
+    render(<HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />);
+
+    expect(screen.getAllByRole('table')).toEqual([
+      screen.getByRole('table', { name: 'What changes' }),
+    ]);
   });
 
   test('given a published report then its tables are those of a research post', () => {
@@ -62,19 +74,6 @@ describe('HouseholdImpactResult', () => {
     );
 
     changedAmounts().forEach((amount) => expect(amount).toHaveStyle({ whiteSpace: 'nowrap' }));
-  });
-
-  test("given the publish page's preview, a column narrower than the window, then the result and what drives it stack by the column's width", () => {
-    const { container } = render(
-      <InArticle>
-        <HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />
-      </InArticle>
-    );
-
-    const sideBySide = container.querySelector(
-      '[class~="tw:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"]'
-    );
-    expect(sideBySide).toHaveClass('tw:@max-[62rem]/article:grid-cols-none');
   });
 
   test("given the app's own page then the amounts of what changes wrap as before", () => {

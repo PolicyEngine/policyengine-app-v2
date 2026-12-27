@@ -159,19 +159,12 @@ describe('runDetailsParts', () => {
     ]);
   });
 
-  test('given a run not yet finished then the day it was calculated is the day it started', () => {
-    // Given
-    const run = reportRunItem({
-      status: 'running',
-      created_at: '2026-12-15T12:00:00Z',
-      completed_at: null,
-    });
-
+  test.each([
+    ['still calculating', { status: 'running', completed_at: null }],
+    ['that failed', { status: 'failed', completed_at: '2026-12-15T12:05:00Z' }],
+  ] as const)('given a run that has not succeeded, one %s, then it gives no day', (_state, run) => {
     // Then
-    expect(runDetailsParts(run, 'us')).toEqual([
-      'policyengine.py v. 4.18.11',
-      'Calculated Dec. 15, 2026',
-    ]);
+    expect(runDetailsParts(reportRunItem(run), 'us')).toEqual(['policyengine.py v. 4.18.11']);
   });
 
   test('given a run that names no .py version then only the day is given', () => {

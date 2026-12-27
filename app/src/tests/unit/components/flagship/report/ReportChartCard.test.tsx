@@ -69,6 +69,20 @@ describe('ReportChartCard', () => {
     expect(chartArea.style.height).toBe('');
   });
 
+  test('given content as tall as it is long then the card has no fixed height and no enlarged copy', () => {
+    render(
+      <ReportChartCard title="Net income" fullWidth contentHeight="own">
+        <div>Tree of amounts</div>
+      </ReportChartCard>
+    );
+
+    const content = screen.getByText('Tree of amounts').parentElement!;
+    expect(content.style.position).toBe('');
+    expect(content.style.height).toBe('');
+    expect(content.style.minHeight).toBe('');
+    expect(screen.queryByRole('button', { name: /^Expand/ })).not.toBeInTheDocument();
+  });
+
   test('given a full-width card then its chart area grows from 280px', () => {
     render(
       <ReportChartCard title="Budgetary impact" fullWidth>

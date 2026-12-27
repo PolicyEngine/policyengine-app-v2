@@ -108,11 +108,9 @@ describe("FlagshipReportPage's cover on the API v2 routes", () => {
     renderPage();
 
     // Then
-    const cover = await screen.findByRole('banner');
-    expect(
-      await within(cover).findByRole('heading', { level: 1, name: SAVED_REPORT_NAME })
-    ).toBeInTheDocument();
-    expect(within(cover).queryByText('The title the run was given')).not.toBeInTheDocument();
+    const title = await screen.findByRole('heading', { level: 1, name: SAVED_REPORT_NAME });
+    expect(screen.getByRole('banner')).toContainElement(title);
+    expect(screen.queryByText('The title the run was given')).not.toBeInTheDocument();
   });
 
   test("given the run shown then the cover's place and year go on to its .py version and the day it was calculated, without the country package's version", async () => {
@@ -120,8 +118,8 @@ describe("FlagshipReportPage's cover on the API v2 routes", () => {
     renderPage();
 
     // Then
-    const cover = await screen.findByRole('banner');
-    const runDetails = await within(cover).findByText(OLD_LINE);
+    const runDetails = await screen.findByText(OLD_LINE);
+    const cover = screen.getByRole('banner');
     expect(runDetails.parentElement).toHaveTextContent(
       'California · 2026 · policyengine.py v. 4.18.11 · Calculated Oct. 29, 2026'
     );

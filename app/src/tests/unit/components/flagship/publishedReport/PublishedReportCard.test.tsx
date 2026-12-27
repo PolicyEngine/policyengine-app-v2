@@ -265,7 +265,7 @@ describe('PublishedReportCard', () => {
     ['household_result', 'Household impact'],
     ['household_net_income', 'Net income'],
     ['household_inputs', 'Household inputs'],
-    ['reform_changes', 'Policy'],
+    ['reform_changes', 'Policy changes'],
   ])('given the household card %s then it is the figure "%s"', async (cardKey, title) => {
     renderCard(cardKey, householdReportItem());
 
@@ -280,43 +280,97 @@ describe('PublishedReportCard', () => {
     renderCard('household_inputs', householdReportItem());
 
     const figure = await screen.findByRole('figure', { name: 'Household inputs' });
-    expect(await within(figure).findByRole('heading', { name: 'People' })).toBeInTheDocument();
     expect(
-      within(figure).queryByRole('heading', { name: 'Population information' })
-    ).not.toBeInTheDocument();
+      await within(figure).findByRole('table', { name: 'Household inputs' })
+    ).toBeInTheDocument();
+    expect(within(figure).getAllByRole('heading')).toHaveLength(1);
   });
 
   test("given the household's inputs then their headings come under the card's title", async () => {
     renderCard('household_inputs', householdReportItem());
 
     const figure = await screen.findByRole('figure', { name: 'Household inputs' });
-    await within(figure).findByRole('heading', { name: 'People' });
-    const headingLevels = within(figure)
-      .getAllByRole('heading')
-      .map((heading) => [heading.textContent, Number(heading.tagName.slice(1))]);
-    expect(headingLevels[0]).toEqual(['Household inputs', 3]);
-    for (const [, level] of headingLevels.slice(1)) {
-      expect(level).toBeGreaterThan(3);
-    }
-    expect(within(figure).getByRole('heading', { name: 'People' })).toHaveProperty('tagName', 'H4');
+    const table = await within(figure).findByRole('table', { name: 'Household inputs' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Household details', '2026', 'You', '2026', 'Your first dependent', '2026']);
   });
 
-  test("given a household report without a year then its policy is shown in the stored household's year", async () => {
-    const { unmount } = renderCard('reform_changes', householdReportItem());
-    const withYear = await within(await screen.findByRole('figure', { name: 'Policy' })).findByRole(
-      'table'
-    );
-    await waitFor(() => expect(withYear).toHaveTextContent('$2,500'));
-    const shownWithYear = withYear.textContent;
-    unmount();
+  test('given a household report without a year then its policy card shows each period, and reads no household', async () => {
+    // Given: the credit rises in 2026, and again in 2028
+    const [creditIncrease] = V2_REFORM_POLICY.parameter_values;
+    fetchStub = stubPublicApiFetch({
+      ...READS,
+      [`/v2/policies/${HOUSEHOLD_REFORM_POLICY_ID}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: HOUSEHOLD_REFORM_POLICY_ID,
+            parameter_values: [
+              { ...creditIncrease, end_date: '2027-12-31T00:00:00Z' },
+              {
+                ...creditIncrease,
+                id: 'b0000000-0000-4000-8000-000000000002',
+                value: 3000,
+                start_date: '2028-01-01T00:00:00Z',
+              },
+            ],
+          })
+        ),
+    });
 
+    // When
     renderCard('reform_changes', { ...householdReportItem(), year: null });
 
-    const withoutYear = await within(
-      await screen.findByRole('figure', { name: 'Policy' })
+    // Then
+    const figure = await screen.findByRole('figure', { name: 'Policy changes' });
+    const table = await within(figure).findByRole('table');
+    await waitFor(() => expect(table).toHaveTextContent('$2,500'));
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
+    expect(within(table).getAllByRole('row')[2]).toHaveTextContent('$3,000Jan 1, 2028');
+    expect(requestsSent(fetchStub)).not.toContain(`GET /v2/households/${STORED_V2_HOUSEHOLD_ID}`);
+  });
+
+  test('given a household report compared with a reform then its policy card names that reform', async () => {
+    // Given
+    const baselinePolicyId = 'f0000000-0000-4000-8000-000000000001';
+    fetchStub = stubPublicApiFetch({
+      ...READS,
+      [`/v2/policies/${baselinePolicyId}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: baselinePolicyId,
+            parameter_values: [{ ...V2_REFORM_POLICY.parameter_values[0], value: 2250 }],
+          })
+        ),
+    });
+    const report = householdReportItem();
+
+    // When
+    renderCard(
+      'reform_changes',
+      {
+        ...report,
+        baseline_simulation: { ...report.baseline_simulation!, policy_id: baselinePolicyId },
+      },
+      { baselineName: 'A smaller credit' }
+    );
+
+    // Then
+    const table = await within(
+      await screen.findByRole('figure', { name: 'Policy changes' })
     ).findByRole('table');
-    await waitFor(() => expect(withoutYear.textContent).toBe(shownWithYear));
-    expect(requestsSent(fetchStub)).toContain(`GET /v2/households/${STORED_V2_HOUSEHOLD_ID}`);
+    expect(
+      within(table).getByRole('columnheader', { name: 'A smaller credit' })
+    ).toBeInTheDocument();
+    await waitFor(() => expect(table).toHaveTextContent('$2,250'));
   });
 
   test("given a household report without a year then its dynamics are shown in the stored household's year", async () => {
@@ -344,9 +398,8 @@ describe('PublishedReportCard', () => {
     renderCard('household_result', householdReportItem('succeeded', { reform: false }));
 
     const figure = await screen.findByRole('figure', { name: 'Household net income' });
-    expect(
-      await within(figure).findByRole('group', { name: 'Annual net income' })
-    ).toBeInTheDocument();
+    expect(await within(figure).findByText('Annual net income')).toBeInTheDocument();
+    expect(within(figure).queryByRole('table')).not.toBeInTheDocument();
     expect(within(figure).queryByRole('tab')).not.toBeInTheDocument();
   });
 });

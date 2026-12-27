@@ -17,6 +17,19 @@ describe('ReportCalculationError', () => {
     expect(screen.getByRole('button', { name: 'Back to Build' })).toBeInTheDocument();
   });
 
+  test("given a plain message about the report's inputs then it shows as it is, with no technical details", () => {
+    // Given
+    const reason = 'The model has no input named eitc_bonus.';
+
+    // When
+    render(<ReportCalculationError message={reason} messageIsPlain />);
+
+    // Then
+    expect(screen.getByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText('Technical details')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
   test('given a retry of its own then Try again runs it rather than reloading the page', async () => {
     // Given
     const user = userEvent.setup();

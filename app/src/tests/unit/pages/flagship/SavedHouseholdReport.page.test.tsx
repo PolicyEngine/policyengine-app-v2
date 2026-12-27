@@ -2,17 +2,19 @@ import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { Provider } from 'react-redux';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import {
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
   V2HouseholdReportOutOfDateError,
   V2NotHouseholdReportError,
+  type V2HouseholdReportItem,
 } from '@/api/v2HouseholdReports';
 import { V2ApiError } from '@/api/v2UserClient';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
@@ -54,6 +56,17 @@ import {
 
 const SAVED_REPORT_ID = 'abababab-abab-4bab-8bab-abababababab';
 const SAVED_REPORT_NAME = 'Our family under the EITC bill';
+/** The card of the report's headline numbers, the first of its results: it opens the Net income tab. */
+const RESULT_CARD = 'Explore net income';
+/** The `?tab=` value of the Net income tab. */
+const NET_INCOME_TAB = 'net-income';
+/** Who the report's household is and its year, as its cover says it. */
+const HOUSEHOLD_SUMMARY = `Single · 1 child · California · ${V2_CODEC_YEAR}`;
+/** The .py version of the report's run, as its cover says it. */
+const RUN_VERSION = `policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION}`;
+/** A saved reform the report is compared with, in place of current law. */
+const BASELINE_POLICY_ID = 'f0000000-0000-4000-8000-000000000001';
+const BASELINE_REFORM_NAME = 'A smaller credit';
 /** A run of the report other than the saved report's current one. */
 const OTHER_RUN_ID = 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
 /** The report's reform policy (`/v2/policies`); its baseline is current law, which has none. */
@@ -78,7 +91,7 @@ const mockFetchPolicy = vi.fn();
 
 /**
  * App v3 on API v1's routes: V3_API_ROUTES is 'v1', so the parameters the
- * Policy section names are the store's, not loaded from API v2's catalog.
+ * Policy changes card names are the store's, not loaded from API v2's catalog.
  * The page itself says its sections calculate on API v2 at either setting.
  */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -173,10 +186,16 @@ function savedReportRecord(
   };
 }
 
-/** The saved report as anyone holding its link reads it, naming the report and its current run. */
-function sharedReport(reportRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN) {
+/**
+ * The saved report as anyone holding its link reads it, naming the report,
+ * its current run and, when it has one, the saved reform it is compared with.
+ */
+function sharedReport(
+  reportRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN,
+  baselineReform: { name: string | null } | null = null
+) {
   return {
-    data: { record: savedReportRecord(reportRunId), baselineReform: null },
+    data: { record: savedReportRecord(reportRunId), baselineReform },
     isLoading: false,
     isError: false,
   };
@@ -209,10 +228,13 @@ function renderSavedReport({
   link,
   runId = null,
   search = '',
+  linkPageRead,
 }: {
   link: string;
   runId?: string | null;
   search?: string;
+  /** The report as the link page read it before it drew this page. */
+  linkPageRead?: V2HouseholdReportItem;
 }) {
   const store = configureStore({
     reducer: { metadata: metadataReducer },
@@ -225,6 +247,12 @@ function renderSavedReport({
     },
   });
   const queryClient = testQueryClient();
+  if (linkPageRead) {
+    queryClient.setQueryData(
+      v2ReportQueryKeys.report('us', linkPageRead.id, linkPageRead.run!.id),
+      linkPageRead
+    );
+  }
   const navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
   const pageAtRun = (pageSearch: string, pageRunId: string | null) => (
     <Provider store={store}>
@@ -252,7 +280,51 @@ function runsRead(): (string | null)[] {
   return mockWaitForReport.mock.calls.map(([, , runId]) => runId as string | null);
 }
 
+/** The page's cover: the report's name, its household and run, and the reader's buttons. */
+function reportCover(): HTMLElement {
+  return screen.getByRole('heading', { level: 1, name: SAVED_REPORT_NAME }).closest('header')!;
+}
+
+/** Whether `later` comes after `earlier` on the page. */
+function comesAfter(later: Element, earlier: Element): boolean {
+  return !!(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+/** The report compared with a saved reform, whose policy sets the reform's own credit to $2,250. */
+function compareWithSavedReform(name: string | null) {
+  const report = householdReportItem();
+  mockSharedReport.mockReturnValue(
+    sharedReport(V2_HOUSEHOLD_REPORT_IDS.RUN, name ? { name } : null)
+  );
+  mockWaitForReport.mockResolvedValue({
+    ...report,
+    baseline_simulation: { ...report.baseline_simulation!, policy_id: BASELINE_POLICY_ID },
+  });
+  const [creditIncrease] = reformPolicyItem.parameter_values;
+  mockFetchPolicy.mockImplementation(async (_countryId: string, policyId: string) =>
+    policyId === BASELINE_POLICY_ID
+      ? {
+          ...reformPolicyItem,
+          id: BASELINE_POLICY_ID,
+          parameter_values: [{ ...creditIncrease, value: 2250 }],
+        }
+      : reformPolicyItem
+  );
+}
+
+/** The headings of the "Policy changes" table's columns. */
+async function policyColumnHeadings(): Promise<(string | null)[]> {
+  const table = await screen.findByRole('table', { name: 'Policy changes' });
+  return within(table)
+    .getAllByRole('columnheader')
+    .map((heading) => heading.textContent);
+}
+
 describe('SavedHouseholdReportPage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockIsAccount = true;
@@ -286,10 +358,8 @@ describe('SavedHouseholdReportPage', () => {
 
     // Then
     expect(await screen.findByRole('heading', { name: SAVED_REPORT_NAME })).toBeInTheDocument();
-    const result = await screen.findByRole('region', { name: 'Household impact' });
-    expect(
-      within(result).getByRole('group', { name: 'Change in annual net income' })
-    ).toBeInTheDocument();
+    const result = await screen.findByRole('button', { name: RESULT_CARD });
+    expect(result).toHaveTextContent('Annual net income after the reform');
     expect(mockSharedReport).toHaveBeenCalledWith(SAVED_REPORT_ID);
     expect(runsRead()).toEqual([V2_HOUSEHOLD_REPORT_IDS.RUN]);
     expect(mockWaitForReport.mock.calls[0][1]).toBe(V2_HOUSEHOLD_REPORT_IDS.REPORT);
@@ -300,7 +370,7 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: SAVED_REPORT_ID, runId: OTHER_RUN_ID });
 
     // Then
-    await screen.findByRole('region', { name: 'Household impact' });
+    await screen.findByRole('button', { name: RESULT_CARD });
     expect(runsRead()).toEqual([OTHER_RUN_ID]);
   });
 
@@ -312,7 +382,7 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: V2_HOUSEHOLD_REPORT_IDS.REPORT });
 
     // Then
-    await screen.findByRole('region', { name: 'Household impact' });
+    await screen.findByRole('button', { name: RESULT_CARD });
     expect(mockFetchNewestRun).toHaveBeenCalledWith('us', V2_HOUSEHOLD_REPORT_IDS.REPORT);
     expect(runsRead()).toEqual([OTHER_RUN_ID]);
     expect(mockSharedReport).not.toHaveBeenCalledWith(V2_HOUSEHOLD_REPORT_IDS.REPORT);
@@ -326,7 +396,7 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN });
 
     // Then
-    await screen.findByRole('region', { name: 'Household impact' });
+    await screen.findByRole('button', { name: RESULT_CARD });
     expect(runsRead()).toEqual([V2_HOUSEHOLD_REPORT_IDS.RUN]);
     expect(mockFetchNewestRun).not.toHaveBeenCalled();
   });
@@ -339,9 +409,7 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: SAVED_REPORT_ID });
 
     // Then
-    expect(
-      await screen.findByText('This household report has not been calculated')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
     expect(mockWaitForReport).not.toHaveBeenCalled();
   });
 
@@ -353,7 +421,7 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: SAVED_REPORT_ID });
 
     // Then
-    expect(await screen.findByText('This report could not be found')).toBeInTheDocument();
+    expect(await screen.findByText('Report not found')).toBeInTheDocument();
   });
 
   test('given a link without accounts to a report of another kind then it says it is not a household report', async () => {
@@ -369,21 +437,25 @@ describe('SavedHouseholdReportPage', () => {
     expect(mockWaitForReport).not.toHaveBeenCalled();
   });
 
-  test("given a report whose run failed, opened by a reader who isn't its owner, then it says so, with the reason, and offers no Try again", async () => {
+  test("given a report whose run failed, opened by a reader who isn't its owner, then it says why, and Try again only reloads the page", async () => {
     // Given
+    const reason = 'The model has no input named eitc_bonus.';
     mockWaitForReport.mockRejectedValue(
-      new V2HouseholdReportFailedError('The model has no input named eitc_bonus.')
+      new V2HouseholdReportFailedError(reason, householdReportItem('failed'))
     );
+    const reload = vi.fn();
+    vi.stubGlobal('location', { ...window.location, reload });
+    const user = userEvent.setup();
+    renderSavedReport({ link: SAVED_REPORT_ID });
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+    expect(screen.queryByText('Technical details')).not.toBeInTheDocument();
 
     // When
-    renderSavedReport({ link: SAVED_REPORT_ID });
+    await user.click(screen.getByRole('button', { name: /Try again/ }));
 
     // Then
-    expect(
-      await screen.findByText("This household report's calculation failed")
-    ).toBeInTheDocument();
-    expect(screen.getByText('The model has no input named eitc_bonus.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
+    expect(reload).toHaveBeenCalledOnce();
+    expect(mockRerunReport).not.toHaveBeenCalled();
   });
 
   test('given a report read with no run then it says the report has not been calculated', async () => {
@@ -394,9 +466,7 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: SAVED_REPORT_ID });
 
     // Then
-    expect(
-      await screen.findByText('This household report has not been calculated')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
   });
 
   test('given a saved report naming a report of another kind then it says it is not a household report', async () => {
@@ -422,7 +492,7 @@ describe('SavedHouseholdReportPage', () => {
     await user.click(await screen.findByRole('button', { name: /Try again/ }));
 
     // Then
-    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
   });
 
   test('given a calculated report then no SPM methodology footnote shows', async () => {
@@ -430,72 +500,60 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: SAVED_REPORT_ID });
 
     // Then
-    await screen.findByRole('region', { name: 'Household impact' });
+    await screen.findByRole('button', { name: RESULT_CARD });
     expect(screen.queryByLabelText(/SPM .* methodology/)).not.toBeInTheDocument();
     expect(screen.queryByText('Supplemental Poverty Measure methodology')).not.toBeInTheDocument();
   });
 
   test("given a report of current law against a reform then the breakdowns compare the report's own policies", async () => {
-    // Given
-    const user = userEvent.setup();
-    renderSavedReport({ link: SAVED_REPORT_ID });
-    const result = await screen.findByRole('region', { name: 'Household impact' });
-
     // When
-    await user.click(within(result).getByRole('tab', { name: 'Net income' }));
+    renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${NET_INCOME_TAB}` });
 
     // Then
-    expect(screen.getByLabelText('Breakdown')).toHaveTextContent(
+    expect(await screen.findByLabelText('Breakdown')).toHaveTextContent(
       `${TEST_CURRENT_LAW_ID} · ${householdReportItem().reform_simulation?.policy_id}`
     );
   });
 
   test("given a saved report then its breakdowns are told the report's policies are on API v2, whatever V3_API_ROUTES is", async () => {
-    // Given
-    const user = userEvent.setup();
-    renderSavedReport({ link: SAVED_REPORT_ID });
-    const result = await screen.findByRole('region', { name: 'Household impact' });
-
     // When
-    await user.click(within(result).getByRole('tab', { name: 'Net income' }));
+    renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${NET_INCOME_TAB}` });
 
     // Then
-    expect(screen.getByText(/^Breakdowns calculate on API v[12]$/)).toHaveTextContent(
+    expect(await screen.findByText(/^Breakdowns calculate on API v[12]$/)).toHaveTextContent(
       'Breakdowns calculate on API v2'
     );
   });
 
-  test("given a saved report then its Policy section shows the reform's changes, read from the report's own policy", async () => {
+  test("given a saved report then its Policy changes card shows the reform's changes, read from the report's own policy", async () => {
     // When
     renderSavedReport({ link: SAVED_REPORT_ID });
 
     // Then
-    const policy = await screen.findByRole('region', { name: 'Policy' });
+    const policy = await screen.findByRole('region', { name: 'Policy changes' });
     expect(await within(policy).findByText(CTC_AMOUNT)).toBeInTheDocument();
     // Current law has no policy to read.
     expect(mockFetchPolicy.mock.calls).toEqual([['us', REFORM_POLICY_ID]]);
   });
 
-  test('given a saved report then its Policy section has the heading Policy', async () => {
+  test('given a saved report then its Policy changes card has that heading', async () => {
     // When
     renderSavedReport({ link: SAVED_REPORT_ID });
 
     // Then
-    const policy = await screen.findByRole('region', { name: 'Policy' });
-    expect(within(policy).getByRole('heading', { level: 2, name: 'Policy' })).toBeVisible();
+    const policy = await screen.findByRole('region', { name: 'Policy changes' });
+    expect(within(policy).getByRole('heading', { level: 2, name: 'Policy changes' })).toBeVisible();
   });
 
-  test("given the report's policy could not be read then the Policy section says so, and Try again reads it again", async () => {
+  test("given the report's policy could not be read then the Policy changes card says so, and Try again reads it again", async () => {
     // Given
     mockFetchPolicy
       .mockRejectedValueOnce(new V2ApiError(503, 'API v2 is unavailable.'))
       .mockResolvedValue(reformPolicyItem);
     const user = userEvent.setup();
     renderSavedReport({ link: SAVED_REPORT_ID });
-    const policy = await screen.findByRole('region', { name: 'Policy' });
-    expect(
-      await within(policy).findByText("The report's policies could not be loaded")
-    ).toBeInTheDocument();
+    const policy = await screen.findByRole('region', { name: 'Policy changes' });
+    expect(await within(policy).findByText('Could not load the parameters')).toBeInTheDocument();
 
     // When
     await user.click(within(policy).getByRole('button', { name: /Try again/ }));
@@ -509,7 +567,7 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: SAVED_REPORT_ID });
 
     // Then
-    await screen.findByRole('region', { name: 'Household impact' });
+    await screen.findByRole('button', { name: RESULT_CARD });
     expect(mockCompleteReport).toHaveBeenCalledWith(
       householdReportItem(),
       expect.any(Array),
@@ -528,7 +586,7 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: SAVED_REPORT_ID });
 
     // Then
-    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
     expect(
       screen.getByText(/calculated on an older version of the model, so some of its figures/)
     ).toHaveTextContent('Re-run it to see every figure.');
@@ -566,7 +624,7 @@ describe('SavedHouseholdReportPage', () => {
     );
     expect(within(missing).getByText(REMOVED_PARAMETER)).toBeInTheDocument();
     expect(missing).toHaveTextContent('Its stored results are shown as they were calculated.');
-    const result = screen.getByRole('region', { name: 'Household impact' });
+    const result = screen.getByRole('button', { name: RESULT_CARD });
     expect(missing.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -626,7 +684,7 @@ describe('SavedHouseholdReportPage', () => {
     renderSavedReport({ link: SAVED_REPORT_ID });
 
     // Then
-    const policy = await screen.findByRole('region', { name: 'Policy' });
+    const policy = await screen.findByRole('region', { name: 'Policy changes' });
     expect(await within(policy).findByText(CTC_AMOUNT)).toBeInTheDocument();
     expect(screen.queryByText(/cannot be run/)).not.toBeInTheDocument();
   });
@@ -642,7 +700,7 @@ describe('SavedHouseholdReportPage', () => {
     await waitFor(() => expect(mockWaitForReport).toHaveBeenCalled());
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(mockCompleteReport).not.toHaveBeenCalled();
-    expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: RESULT_CARD })).not.toBeInTheDocument();
   });
 
   describe('re-running', () => {
@@ -651,7 +709,7 @@ describe('SavedHouseholdReportPage', () => {
     const RECALCULATE_BUTTON = 'Recalculate on the same version';
     const CURRENT_VERSIONS_TEXT = `PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}`;
     const OLDER_VERSIONS_LINE = `policyengine.py v. ${V2_OLDER_HOUSEHOLD_VERSIONS.policyengine_version} · Calculated Dec. 3, 2026`;
-    const RERUN_VERSIONS_LINE = `policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION} · Calculated Dec. 10, 2026`;
+    const RERUN_VERSIONS_LINE = `${RUN_VERSION} · Calculated Dec. 10, 2026`;
     /** How long a followed run's reads take to see a change: they repeat every 3 seconds. */
     const FOLLOW_TIMEOUT = { timeout: 6000 };
 
@@ -671,18 +729,6 @@ describe('SavedHouseholdReportPage', () => {
       );
     }
 
-    test('given a calculated report then the .py version and the day its run was calculated show under its heading', async () => {
-      // When
-      renderSavedReport({ link: SAVED_REPORT_ID });
-
-      // Then
-      expect(
-        await screen.findByText(
-          `policyengine.py v. ${V2_CALCULATION_POLICYENGINE_VERSION} · Calculated Dec. 3, 2026`
-        )
-      ).toBeInTheDocument();
-    });
-
     test("given the owner's report calculated on older versions then it is out of date, and its re-run sends the Summary's variables and shows its progress over the stored results", async () => {
       // Given
       mockOwnRecord = savedReportRecord();
@@ -690,7 +736,7 @@ describe('SavedHouseholdReportPage', () => {
       const user = userEvent.setup();
       renderSavedReport({ link: SAVED_REPORT_ID });
       expect(await screen.findByText(OUT_OF_DATE)).toBeInTheDocument();
-      expect(screen.getByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
+      expect(await screen.findByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
 
       // When
       await user.click(screen.getByRole('button', { name: RERUN_BUTTON }));
@@ -708,7 +754,7 @@ describe('SavedHouseholdReportPage', () => {
       expect(
         screen.getByText('The results below are from the earlier run until the new one finishes.')
       ).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
       expect(screen.getByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
     });
 
@@ -725,7 +771,7 @@ describe('SavedHouseholdReportPage', () => {
 
       // Then
       expect(await screen.findByText(RERUN_VERSIONS_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
       expect(screen.queryByText(OUT_OF_DATE)).not.toBeInTheDocument();
       await waitFor(() =>
         expect(mockUpdateRecord).toHaveBeenCalledWith(SAVED_REPORT_ID, {
@@ -755,7 +801,7 @@ describe('SavedHouseholdReportPage', () => {
           /The simulation service is unavailable\. The results below are from the earlier run\./
         )
       ).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
       expect(mockRerunReport).toHaveBeenCalledTimes(2);
     });
 
@@ -790,7 +836,7 @@ describe('SavedHouseholdReportPage', () => {
       );
     });
 
-    test("given an admin owner's report on the current versions then the recalculation sits in the title's row, not under it", async () => {
+    test("given an admin owner's report on the current versions then the recalculation is in the cover", async () => {
       // Given
       mockOwnRecord = savedReportRecord();
       mockIsAdmin = true;
@@ -800,21 +846,16 @@ describe('SavedHouseholdReportPage', () => {
 
       // Then
       const recalculate = await screen.findByRole('button', { name: RECALCULATE_BUTTON });
-      const titleRow = screen.getByRole('heading', { level: 1 }).parentElement;
-      expect(titleRow).toContainElement(recalculate);
+      expect(reportCover()).toContainElement(recalculate);
     });
 
-    test("given a reader who sees neither Publish nor the recalculation then the title row's empty button group takes no room", async () => {
+    test('given a reader who sees neither Publish nor the recalculation then the cover has no button', async () => {
       // When
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
-      await screen.findByRole('region', { name: 'Household impact' });
-      const buttonGroup = screen.getByRole('heading', { level: 1 }).nextElementSibling;
-      expect(buttonGroup).toBeEmptyDOMElement();
-      // Hidden while empty (CSS :empty), so a long title that fills the row
-      // doesn't leave the group on a second row, with a gap above it.
-      expect(buttonGroup).toHaveClass('tw:empty:hidden');
+      await screen.findByRole('button', { name: RESULT_CARD });
+      expect(within(reportCover()).queryByRole('button')).not.toBeInTheDocument();
     });
 
     test("given an owner who isn't an admin with a report on the current versions then nothing is offered", async () => {
@@ -825,7 +866,7 @@ describe('SavedHouseholdReportPage', () => {
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
-      await screen.findByRole('region', { name: 'Household impact' });
+      await screen.findByRole('button', { name: RESULT_CARD });
       expect(screen.queryByRole('button', { name: RECALCULATE_BUTTON })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
       expect(screen.queryByText(OUT_OF_DATE)).not.toBeInTheDocument();
@@ -881,7 +922,7 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
     });
 
-    test("given the owner's report whose run failed and the model's variables could not be loaded then it says both, with the variables' Try again", async () => {
+    test("given the owner's report whose run failed and the model's variables could not be loaded then it says both, each with its Try again", async () => {
       // Given
       mockOwnRecord = savedReportRecord();
       mockVariablesStatus = 'error';
@@ -897,10 +938,10 @@ describe('SavedHouseholdReportPage', () => {
 
       // Then
       expect(
-        await screen.findByText("This household report's calculation failed")
+        await screen.findByText('The model has no input named eitc_bonus.')
       ).toBeInTheDocument();
       expect(screen.getByText("The model's variables could not be loaded")).toBeInTheDocument();
-      expect(screen.getAllByRole('button', { name: /Try again/ })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: /Try again/ })).toHaveLength(2);
     });
 
     test("given the owner's saved report with no current run and the model's variables could not be loaded then it says so, and starts no run", async () => {
@@ -932,7 +973,7 @@ describe('SavedHouseholdReportPage', () => {
 
       // Then
       expect(await screen.findByText(RERUN_VERSIONS_LINE)).toBeInTheDocument();
-      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
       expect(mockRerunReport).toHaveBeenCalledTimes(1);
       expect(mockRerunReport).toHaveBeenCalledWith(
         'us',
@@ -985,7 +1026,7 @@ describe('SavedHouseholdReportPage', () => {
             /The results below are from the earlier run until the new one finishes\./
           )
         ).toBeInTheDocument();
-        expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
         expect(screen.getByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
       });
 
@@ -1037,14 +1078,14 @@ describe('SavedHouseholdReportPage', () => {
         );
         renderSavedReport({ link: SAVED_REPORT_ID });
         expect(await screen.findByText('The re-run failed')).toBeInTheDocument();
-        expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
 
         // When
         cleanup();
         renderSavedReport({ link: SAVED_REPORT_ID });
 
         // Then
-        expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
         await settle();
         expect(mockRerunReport).toHaveBeenCalledTimes(1);
       });
@@ -1333,6 +1374,11 @@ describe('SavedHouseholdReportPage', () => {
     const SHOWN_RUN_ENTRY = `December 3, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · Shown · Current`;
     const OTHER_RUN_ENTRY = `December 10, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · View`;
 
+    /** The tabs of a report whose results are read. */
+    const OUTPUT_TABS = ['Overview', 'Net income', 'Varying earnings', 'Marginal tax rates'];
+
+    const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
+
     /** The report's runs, newest first: a later run, then the one the saved report shows. */
     function listTwoRuns() {
       mockListRuns.mockResolvedValue({
@@ -1343,7 +1389,7 @@ describe('SavedHouseholdReportPage', () => {
       });
     }
 
-    test('given a report with more than one run then it has Overview and Run history tabs, and opening Run history adds it to the address', async () => {
+    test('given a report with more than one run then its last tab is Run history, and opening it adds it to the address', async () => {
       // Given
       listTwoRuns();
       const user = userEvent.setup();
@@ -1352,7 +1398,8 @@ describe('SavedHouseholdReportPage', () => {
         'aria-selected',
         'true'
       );
-      expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
+      expect(tabNames()).toEqual([...OUTPUT_TABS, 'Run history']);
 
       // When
       await user.click(screen.getByRole('tab', { name: 'Run history' }));
@@ -1386,7 +1433,7 @@ describe('SavedHouseholdReportPage', () => {
         'aria-selected',
         'true'
       );
-      expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RESULT_CARD })).not.toBeInTheDocument();
     });
 
     test('given the Run history tab then going back to Overview shows the results again', async () => {
@@ -1402,21 +1449,255 @@ describe('SavedHouseholdReportPage', () => {
       openAt('');
 
       // Then
-      expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
       expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
         'aria-selected',
         'true'
       );
     });
 
-    test('given a report with one run then it has no page tabs, and shows its results under its heading', async () => {
+    test("given a report with one run then its outputs are the page's tabs", async () => {
       // When
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
-      expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
-      expect(screen.queryByRole('tab', { name: 'Run history' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('tab', { name: 'Overview' })).not.toBeInTheDocument();
+      await screen.findByRole('button', { name: RESULT_CARD });
+      expect(screen.getAllByRole('tablist')).toHaveLength(1);
+      expect(tabNames()).toEqual(OUTPUT_TABS);
+    });
+
+    test('given Explore net income then the Net income tab opens and is in the address', async () => {
+      // Given
+      const user = userEvent.setup();
+      const { navigation, openAt } = renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // When
+      await user.click(await screen.findByRole('button', { name: RESULT_CARD }));
+
+      // Then
+      const netIncomeSearch = `?tab=${NET_INCOME_TAB}`;
+      expect(navigation.push).toHaveBeenCalledWith(
+        `/us/report/${SAVED_REPORT_ID}${netIncomeSearch}`
+      );
+      openAt(netIncomeSearch);
+      expect(screen.getByRole('tab', { name: 'Net income' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.getByLabelText('Breakdown')).toBeVisible();
+    });
+
+    test('given an output tab opened then one event names it, and the Overview sends nothing', async () => {
+      // Given
+      const gtag = vi.fn();
+      vi.stubGlobal('gtag', gtag);
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // When
+      await user.click(await screen.findByRole('tab', { name: 'Varying earnings' }));
+      await user.click(screen.getByRole('tab', { name: 'Overview' }));
+
+      // Then
+      const outputsViewed = gtag.mock.calls.filter(
+        ([, eventName]) => eventName === 'household_output_viewed'
+      );
+      expect(outputsViewed.map(([, , parameters]) => parameters)).toEqual([
+        { country_id: 'us', tab: 'varying_earnings' },
+      ]);
+    });
+
+    test("given a run still calculating at the Net income tab's address then its progress shows, and the tab opens once it has succeeded", async () => {
+      // Given
+      let finishRun: (report: V2HouseholdReportItem) => void = () => {};
+      mockWaitForReport.mockReturnValue(
+        new Promise((resolve) => {
+          finishRun = resolve;
+        })
+      );
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${NET_INCOME_TAB}` });
+      expect(await screen.findByText('Calculating this household report')).toBeVisible();
+
+      // When
+      await act(async () => finishRun(householdReportItem()));
+
+      // Then
+      expect(await screen.findByLabelText('Breakdown')).toBeVisible();
+      expect(screen.queryByText('Calculating this household report')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('cover', () => {
+    test('given a calculated household report then its cover names the household, its year, the .py version and the day', async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('button', { name: RESULT_CARD });
+      expect(reportCover()).toHaveTextContent(
+        `${HOUSEHOLD_SUMMARY} · ${RUN_VERSION} · Calculated Dec. 3, 2026`
+      );
+    });
+
+    test('given a calculating household report then its cover names the household, with no day', async () => {
+      // Given
+      mockWaitForReport.mockReturnValue(new Promise(() => {}));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, linkPageRead: householdReportItem('running') });
+
+      // Then
+      const progress = await screen.findByText('Calculating this household report');
+      await waitFor(() =>
+        expect(reportCover()).toHaveTextContent(`${HOUSEHOLD_SUMMARY} · ${RUN_VERSION}`)
+      );
+      expect(reportCover()).not.toHaveTextContent('Calculated');
+      expect(comesAfter(progress, reportCover())).toBe(true);
+    });
+
+    test('given a failed household report then its cover shows above the reason', async () => {
+      // Given
+      const reason = 'The model has no input named eitc_bonus.';
+      mockWaitForReport.mockRejectedValue(
+        new V2HouseholdReportFailedError(reason, householdReportItem('failed'))
+      );
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const shownReason = await screen.findByText(reason);
+      await waitFor(() =>
+        expect(reportCover()).toHaveTextContent(`${HOUSEHOLD_SUMMARY} · ${RUN_VERSION}`)
+      );
+      expect(reportCover()).not.toHaveTextContent('Calculated');
+      expect(comesAfter(shownReason, reportCover())).toBe(true);
+    });
+
+    test('given a report compared with a saved reform then its cover and its policy table name that reform', async () => {
+      // Given
+      compareWithSavedReform(BASELINE_REFORM_NAME);
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await policyColumnHeadings()).toEqual([
+        'Change',
+        'Current law',
+        BASELINE_REFORM_NAME,
+        'After',
+        'Start',
+        'End',
+      ]);
+      expect(
+        within(reportCover()).getByText(`Compared with ${BASELINE_REFORM_NAME}`)
+      ).toBeInTheDocument();
+    });
+
+    test('given a baseline policy that could not be read then the cover says so', async () => {
+      // Given
+      compareWithSavedReform(null);
+      mockFetchPolicy.mockRejectedValue(new V2ApiError(503, 'API v2 is unavailable.'));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(
+        await screen.findByText('Compared with a baseline policy that could not be loaded')
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('Overview', () => {
+    test('given a report of current law alone then it has no Policy changes card, and one figure', async () => {
+      // Given
+      mockWaitForReport.mockResolvedValue(householdReportItem('succeeded', { reform: false }));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const result = await screen.findByRole('button', { name: RESULT_CARD });
+      expect(within(result).getByText('Annual net income')).toBeInTheDocument();
+      expect(within(result).getAllByText(/^\$/)).toHaveLength(1);
+      expect(screen.queryByRole('region', { name: 'Policy changes' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'What changes' })).not.toBeInTheDocument();
+    });
+
+    test('given a calculated report then Household inputs is one table', async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const inputs = await screen.findByRole('region', { name: 'Household inputs' });
+      expect(within(inputs).getAllByRole('table')).toHaveLength(1);
+      expect(
+        within(inputs)
+          .getAllByRole('columnheader')
+          .map((heading) => heading.textContent)
+      ).toEqual([
+        'Household details',
+        V2_CODEC_YEAR,
+        'You',
+        V2_CODEC_YEAR,
+        'Your first dependent',
+        V2_CODEC_YEAR,
+      ]);
+    });
+
+    test("given a policy with a period after the report's year then Policy changes lists each period with its start and end", async () => {
+      // Given
+      const [creditIncrease] = reformPolicyItem.parameter_values;
+      mockFetchPolicy.mockResolvedValue({
+        ...reformPolicyItem,
+        parameter_values: [
+          { ...creditIncrease, end_date: '2027-12-31T00:00:00Z' },
+          {
+            ...creditIncrease,
+            id: 'b0000000-0000-4000-8000-000000000002',
+            value: 3000,
+            start_date: '2028-01-01T00:00:00Z',
+          },
+        ],
+      });
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await policyColumnHeadings()).toEqual([
+        'Change',
+        'Current law',
+        'After',
+        'Start',
+        'End',
+      ]);
+      const periods = within(screen.getByRole('table', { name: 'Policy changes' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) =>
+          within(row)
+            .getAllByRole('cell')
+            .slice(1)
+            .map((cell) => cell.textContent)
+        );
+      expect(periods).toEqual([
+        ['2500', 'Jan 1, 2026', 'Dec 31, 2027'],
+        ['3000', 'Jan 1, 2028', 'No end date'],
+      ]);
+    });
+
+    test('given a baseline policy without a name then the table heads its column Custom baseline policy', async () => {
+      // Given
+      compareWithSavedReform(null);
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await policyColumnHeadings()).toContain('Custom baseline policy');
     });
   });
 });
