@@ -166,7 +166,8 @@ function renderBreakdowns(
   view: HouseholdBreakdownView,
   source = V2_SOURCE,
   queryClient: QueryClient = testQueryClient(),
-  variationStartedAt?: number
+  variationStartedAt?: number,
+  onVariationRestart?: () => void
 ) {
   const store = storeWithCurrentLaw();
   const Harness = ({
@@ -184,6 +185,7 @@ function renderBreakdowns(
             view={current}
             source={shownSource}
             variationStartedAt={variationStartedAt}
+            onVariationRestart={onVariationRestart}
           />
         </ReportCalculationRoutesContext.Provider>
       </QueryClientProvider>
@@ -460,6 +462,28 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(
       screen.queryByText('Taking longer than usual; still calculating')
     ).not.toBeInTheDocument();
+  });
+
+  test('given the page keeps when the calculation started then Try again tells it, so that its other chart counts from then too', async () => {
+    // Given
+    const user = userEvent.setup();
+    const onVariationRestart = vi.fn();
+    mockCalculate
+      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
+      .mockReturnValue(new Promise(() => {}));
+    renderBreakdowns(
+      'earnings-variation',
+      V2_SOURCE,
+      testQueryClient(),
+      undefined,
+      onVariationRestart
+    );
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /try again/i }));
+
+    // Then
+    expect(onVariationRestart).toHaveBeenCalledTimes(1);
   });
 
   test('given a variable picked for one household then another household opens on the chart of net income', async () => {

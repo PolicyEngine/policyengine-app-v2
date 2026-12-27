@@ -20,6 +20,8 @@ describe('ReportSectionCard', () => {
     );
     const card = screen.getByRole('button', { name: 'Explore net income' });
     expect(card).toHaveTextContent('Household impact$1,000Explore net income →');
+    // Its name replaces its text for a screen reader, so its figures describe it.
+    expect(card).toHaveAccessibleDescription('$1,000');
 
     // When
     await user.click(screen.getByText('$1,000'));

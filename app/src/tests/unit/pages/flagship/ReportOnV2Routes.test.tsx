@@ -1100,6 +1100,20 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
 
+  test('given a budget window still calculating its first year then its cover names every year, as with results', async () => {
+    // Given
+    stubPublicApiFetch(budgetWindowPageRoutes(windowStartedAgain));
+
+    // When
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(NEW_WINDOW_RUN_ID) });
+
+    // Then
+    await waitFor(() =>
+      expect(screen.getByRole('banner')).toHaveTextContent('California · 2026–2028')
+    );
+    expect(screen.queryByText('People gaining income')).not.toBeInTheDocument();
+  });
+
   test('given a budget window with no run then it says it has not been calculated', async () => {
     // Given
     stubPublicApiFetch(

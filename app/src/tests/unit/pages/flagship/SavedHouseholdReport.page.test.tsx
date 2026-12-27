@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, userEvent, waitFor, within } from '@test-utils';
@@ -147,7 +148,9 @@ vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   useV3Variables: () => ({ status: mockVariablesStatus, message: null, retry: vi.fn() }),
 }));
 // The breakdowns, tested on their own: a stand-in shows the policies they
-// are given, and the API it is told the report's policies are on.
+// are given, the API it is told the report's policies are on, and when the
+// calculation of the charts across earnings started. Like them, it says when
+// one of the charts opens.
 vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (importOriginal) => {
   const { useReportCalculationRoutes } = await import('@/contexts/ReportCalculationRoutesContext');
   return {
@@ -155,12 +158,31 @@ vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (imp
       typeof import('@/components/flagship/report/household/HouseholdBreakdowns')
     >()),
     default: function BreakdownStandIn({
+      view,
       source,
+      variationStartedAt,
+      onVariationOpen,
+      onVariationRestart,
     }: {
+      view: string;
       source: { baselinePolicyId: string; reformPolicyId: string };
+      variationStartedAt?: number;
+      onVariationOpen?: () => void;
+      onVariationRestart?: () => void;
     }) {
+      const isChart = view !== 'net-income';
+      useEffect(() => {
+        if (isChart) {
+          onVariationOpen?.();
+        }
+      }, [isChart, onVariationOpen]);
       return (
         <>
+          {isChart && (
+            <button type="button" onClick={onVariationRestart}>
+              {`${view} calculating since ${variationStartedAt}`}
+            </button>
+          )}
           <div aria-label="Breakdown">{`${source.baselinePolicyId} · ${source.reformPolicyId}`}</div>
           <div>{`Breakdowns calculate on API ${useReportCalculationRoutes()}`}</div>
         </>
@@ -323,6 +345,7 @@ async function policyColumnHeadings(): Promise<(string | null)[]> {
 describe('SavedHouseholdReportPage', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   beforeEach(() => {
@@ -401,7 +424,7 @@ describe('SavedHouseholdReportPage', () => {
     expect(mockFetchNewestRun).not.toHaveBeenCalled();
   });
 
-  test('given a saved report with no current run then it says the report has not been calculated, and reads nothing', async () => {
+  test('given a saved report with no current run then it says it has no results yet, not that the report was never calculated, and reads nothing', async () => {
     // Given
     mockSharedReport.mockReturnValue(sharedReport(null));
 
@@ -410,6 +433,7 @@ describe('SavedHouseholdReportPage', () => {
 
     // Then
     expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    expect(screen.getByText('This saved report has no results yet.')).toBeInTheDocument();
     expect(mockWaitForReport).not.toHaveBeenCalled();
   });
 
@@ -780,6 +804,31 @@ describe('SavedHouseholdReportPage', () => {
       );
     }, 10_000);
 
+    test("given a chart across earnings opened before a re-run then the new run's progress counts from when the page switched to it", async () => {
+      // Given
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const openedAt = Date.now();
+      mockOwnRecord = savedReportRecord();
+      readOutOfDateRuns();
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID, search: '?tab=earnings-variation' });
+      expect(
+        await screen.findByText(`earnings-variation calculating since ${openedAt}`)
+      ).toBeInTheDocument();
+      const rerunAt = openedAt + 3 * 60_000;
+      vi.setSystemTime(rerunAt);
+      mockFetchReport.mockResolvedValue(rerunHouseholdReportItem('succeeded'));
+
+      // When
+      await user.click(screen.getByRole('button', { name: RERUN_BUTTON }));
+
+      // Then
+      expect(await screen.findByText(RERUN_VERSIONS_LINE, {}, FOLLOW_TIMEOUT)).toBeInTheDocument();
+      expect(
+        await screen.findByText(`earnings-variation calculating since ${rerunAt}`)
+      ).toBeInTheDocument();
+    }, 10_000);
+
     test("given the owner's re-run that is refused then the stored results stay, with the error and Try again", async () => {
       // Given
       mockOwnRecord = savedReportRecord();
@@ -896,6 +945,32 @@ describe('SavedHouseholdReportPage', () => {
       );
     });
 
+    test("given the owner's report whose run failed and whose policies are still being read then the page offers nothing yet, since Try again would only reload it", async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      let answerPolicy: (policy: typeof reformPolicyItem) => void = () => undefined;
+      mockFetchPolicy.mockReturnValue(
+        new Promise((resolve) => {
+          answerPolicy = resolve;
+        })
+      );
+      const reason = 'The model has no input named eitc_bonus.';
+      mockWaitForReport.mockRejectedValue(
+        new V2HouseholdReportFailedError(reason, householdReportItem('failed'))
+      );
+      renderSavedReport({ link: SAVED_REPORT_ID });
+      await waitFor(() => expect(mockFetchPolicy).toHaveBeenCalled());
+      expect(screen.queryByRole('button', { name: /Try again/ })).not.toBeInTheDocument();
+      expect(screen.getByText('Loading report…')).toBeInTheDocument();
+
+      // When
+      act(() => answerPolicy(reformPolicyItem));
+
+      // Then
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Try again/ })).toBeInTheDocument();
+    });
+
     test("given the owner's report whose run failed and whose policy changes a parameter the model no longer has then it names the parameter, and offers no Try again", async () => {
       // Given
       const REMOVED_PARAMETER = 'gov.irs.credits.removed_credit.amount';
@@ -973,7 +1048,7 @@ describe('SavedHouseholdReportPage', () => {
 
       // Then
       expect(await screen.findByText(RERUN_VERSIONS_LINE)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: RESULT_CARD })).toBeInTheDocument();
       expect(mockRerunReport).toHaveBeenCalledTimes(1);
       expect(mockRerunReport).toHaveBeenCalledWith(
         'us',
@@ -1487,6 +1562,36 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.getByLabelText('Breakdown')).toBeVisible();
     });
 
+    test("given both charts across earnings opened then trying one's calculation again counts the other's progress from then too", async () => {
+      // Given
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const openedAt = Date.now();
+      const user = userEvent.setup();
+      const { openAt } = renderSavedReport({
+        link: SAVED_REPORT_ID,
+        search: '?tab=earnings-variation',
+      });
+      await screen.findByText(`earnings-variation calculating since ${openedAt}`);
+      openAt('?tab=marginal-tax-rates');
+      const triedAgainAt = openedAt + 60_000;
+      vi.setSystemTime(triedAgainAt);
+
+      // When
+      await user.click(
+        await screen.findByRole('button', {
+          name: `marginal-tax-rates calculating since ${openedAt}`,
+        })
+      );
+
+      // Then
+      expect(
+        screen.getByText(`marginal-tax-rates calculating since ${triedAgainAt}`)
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(`earnings-variation calculating since ${triedAgainAt}`)
+      ).toBeInTheDocument();
+    });
+
     test('given an output tab opened then one event names it, and the Overview sends nothing', async () => {
       // Given
       const gtag = vi.fn();
@@ -1553,6 +1658,28 @@ describe('SavedHouseholdReportPage', () => {
       );
       expect(reportCover()).not.toHaveTextContent('Calculated');
       expect(comesAfter(progress, reportCover())).toBe(true);
+    });
+
+    test('given a report compared with a saved reform then its cover names that reform while it calculates', async () => {
+      // Given
+      compareWithSavedReform(BASELINE_REFORM_NAME);
+      mockWaitForReport.mockReturnValue(new Promise(() => {}));
+      const running = householdReportItem('running');
+
+      // When
+      renderSavedReport({
+        link: SAVED_REPORT_ID,
+        linkPageRead: {
+          ...running,
+          baseline_simulation: { ...running.baseline_simulation!, policy_id: BASELINE_POLICY_ID },
+        },
+      });
+
+      // Then
+      expect(await screen.findByText('Calculating this household report')).toBeInTheDocument();
+      expect(
+        within(reportCover()).getByText(`Compared with ${BASELINE_REFORM_NAME}`)
+      ).toBeInTheDocument();
     });
 
     test('given a failed household report then its cover shows above the reason', async () => {

@@ -30,6 +30,19 @@ describe('ReportCalculationError', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
+  test("given a plain message with a number that reads as a server's answer then trying again is still offered, and a long name in it breaks", () => {
+    // Given
+    const reason = `The household could not be calculated (422): no parameter ${'gov.irs.credits.'.repeat(6)}ctc.`;
+
+    // When
+    render(<ReportCalculationError message={reason} messageIsPlain onRetry={vi.fn()} />);
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('The reform could not be run')).not.toBeInTheDocument();
+    expect(screen.getByText(reason)).toHaveStyle({ overflowWrap: 'anywhere' });
+  });
+
   test('given a retry of its own then Try again runs it rather than reloading the page', async () => {
     // Given
     const user = userEvent.setup();

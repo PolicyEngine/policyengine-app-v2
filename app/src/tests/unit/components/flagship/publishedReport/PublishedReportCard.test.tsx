@@ -286,7 +286,7 @@ describe('PublishedReportCard', () => {
     expect(within(figure).getAllByRole('heading')).toHaveLength(1);
   });
 
-  test("given the household's inputs then their headings come under the card's title", async () => {
+  test("given the household's inputs then the household's own come first, then each person's, each group with its year", async () => {
     renderCard('household_inputs', householdReportItem());
 
     const figure = await screen.findByRole('figure', { name: 'Household inputs' });

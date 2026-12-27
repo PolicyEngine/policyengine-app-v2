@@ -141,6 +141,41 @@ describe('householdInputGroups', () => {
     expect(headings).not.toContain('Your first dependent');
   });
 
+  test("given inputs stored without a year, or only for other years, then they are listed too, an other year's with that year", () => {
+    // Given
+    const { people, ...groups } = COUPLE.toV1CreationPayload().data;
+    const stored = Household.fromAppInput({
+      ...Household.fromV1CreationPayload({
+        country_id: 'us',
+        data: {
+          ...groups,
+          people: {
+            ...people,
+            you: {
+              ...people.you,
+              // API v2 can hold a value without a year, which the app's own type leaves out.
+              is_disabled: true as unknown as Record<string, boolean>,
+              rent: { 2024: 9000, 2025: 12000 },
+            },
+          },
+        },
+      }).toJSON(),
+      year: Number(YEAR),
+    });
+
+    // Then
+    const rows = rowsUnder(stored, 'You');
+    expect(rows).toContainEqual(expect.objectContaining({ label: 'Is_disabled', value: 'Yes' }));
+    expect(rows?.filter(({ label }) => label === 'Rent')).toEqual([
+      expect.objectContaining({ value: '9000', year: '2024' }),
+      expect.objectContaining({ value: '12000', year: '2025' }),
+    ]);
+    // An input with a value in the household's own year lists that one alone.
+    expect(rows?.filter(({ label }) => label === 'Employment income')).toEqual([
+      expect.not.objectContaining({ year: expect.anything() }),
+    ]);
+  });
+
   test('given a person with no inputs then that person has no group', () => {
     // Given
     const { people, ...groups } = COUPLE.toV1CreationPayload().data;
@@ -200,5 +235,11 @@ describe('HouseholdInputsTable', () => {
         .getAllByRole('columnheader')
         .map((heading) => heading.textContent)
     ).toEqual(['You', YEAR, 'Your partner', YEAR]);
+  });
+
+  test('given a UK household then the year over its values is the tax year', () => {
+    render(<HouseholdInputsTable household={Household.starter('uk', YEAR)} />);
+
+    expect(screen.getByRole('columnheader', { name: '2026-27' })).toBeInTheDocument();
   });
 });
