@@ -10,6 +10,9 @@ import { photographChart } from "./photographChart";
 export const dynamic = "force-static";
 export const maxDuration = 60;
 
+/** How long an answer may take: `maxDuration`, less the time to close the browser and answer. */
+const ANSWER_LIMIT_MILLISECONDS = 50_000;
+
 /** No picture is drawn while the app is built. */
 export function generateStaticParams(): PicturedChartAddress[] {
   return [];
@@ -24,6 +27,7 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<PicturedChartAddress> },
 ): Promise<Response> {
+  const deadline = Date.now() + ANSWER_LIMIT_MILLISECONDS;
   const address = await params;
   const origin = ownOrigin();
   if (!origin || !(await readPicturedChart(address))) {
@@ -32,6 +36,7 @@ export async function GET(
   const { countryId, reportId, runId, chart } = address;
   const picture = await photographChart(
     `${origin}/${countryId}/chart-picture-page/${reportId}/${runId}/${chart}`,
+    deadline,
   );
   return new Response(picture, { headers: { "Content-Type": "image/png" } });
 }

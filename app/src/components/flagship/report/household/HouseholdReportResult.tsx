@@ -21,8 +21,13 @@ import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
  * "Share" posts the output that is open, with its switches where they are.
  */
 export default function HouseholdReportResult(props: ComponentProps<typeof ReportResult>) {
+  const { householdId, baselinePolicyId, reformPolicyId } = props.breakdowns ?? {};
   return (
-    <HouseholdResultSwitchesProvider usualView={props.runsReform ? 'summary' : 'net-income'}>
+    <HouseholdResultSwitchesProvider
+      // A picked variable belongs to one household under one pair of policies.
+      key={`${householdId} ${baselinePolicyId} ${reformPolicyId}`}
+      usualView={props.runsReform ? 'summary' : 'net-income'}
+    >
       <ReportResult {...props} />
     </HouseholdResultSwitchesProvider>
   );

@@ -748,7 +748,7 @@ export default function DistrictImpactCard({
           So every option of both is one width. (The column is a fraction of
           the card, not an automatic width, which the desktop layout's
           space-between would leave at the widest control's own width.)
-          "Share" ends the row, and on a phone the map type's. */}
+          "Share" follows the measures, and on a phone ends the map type's row. */}
       <div
         className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:max-sm:grid tw:max-sm:grid-cols-1 tw:max-sm:[&_[data-slot=segmented-control]]:grid tw:max-sm:[&_[data-slot=segmented-control]]:grid-flow-col tw:max-sm:[&_[data-slot=segmented-control]]:auto-cols-fr tw:max-sm:[&_[data-slot=segmented-control]]:h-7!"
         style={{ gap: spacing.md }}
@@ -756,22 +756,27 @@ export default function DistrictImpactCard({
         <div className="tw:min-w-0 tw:max-sm:col-start-1 tw:max-sm:row-start-1 tw:max-sm:w-[calc(50%+2px)]">
           <MapTypeToggle value={mapVisualizationType} onChange={setMapVisualizationType} />
         </div>
-        <div className="tw:min-w-0 tw:sm:ml-auto">
-          <SegmentedControl
-            animated
-            value={congressionalMode}
-            onValueChange={(value) => setCongressionalMode(value as CongressionalMode)}
-            size="xs"
-            options={modeOptions}
-          />
+        <div
+          className="tw:flex tw:min-w-0 tw:items-center tw:max-sm:contents"
+          style={{ gap: spacing.md }}
+        >
+          <div className="tw:min-w-0">
+            <SegmentedControl
+              animated
+              value={congressionalMode}
+              onValueChange={(value) => setCongressionalMode(value as CongressionalMode)}
+              size="xs"
+              options={modeOptions}
+            />
+          </div>
+          {complete && mapData.length > 0 && (
+            <ShareChartButton
+              card="districts_map"
+              positions={[mapVisualizationType, congressionalMode]}
+              className="tw:max-sm:col-start-1 tw:max-sm:row-start-1 tw:max-sm:justify-self-end"
+            />
+          )}
         </div>
-        {complete && mapData.length > 0 && (
-          <ShareChartButton
-            card="districts_map"
-            positions={[mapVisualizationType, congressionalMode]}
-            className="tw:max-sm:col-start-1 tw:max-sm:row-start-1 tw:max-sm:justify-self-end"
-          />
-        )}
       </div>
       {visibleErrorCount > 0 && (
         <Text size="sm" c={colors.text.secondary}>

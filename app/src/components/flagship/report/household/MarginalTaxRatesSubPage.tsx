@@ -317,7 +317,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!reportYear) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Error: Report year not available</Text>
       </Stack>
     );
@@ -345,7 +345,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!resolvedBaselineVariation || !resolvedBaselineVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">No baseline variation data available</Text>
       </Stack>
     );
@@ -353,7 +353,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (reform && resolvedReformVariation && !resolvedReformVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Invalid reform variation data</Text>
       </Stack>
     );

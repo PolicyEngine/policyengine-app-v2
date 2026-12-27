@@ -16,6 +16,7 @@ import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistr
 import { ReportLookContext, type ReportLook } from '@/contexts/ReportLookContext';
 import { NamedChartProvider } from '@/contexts/SharedChartContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
+import { useFlagshipMetadataStatus } from '@/hooks/useFlagshipMetadataStatus';
 import type { CountryId } from '@/libs/countries';
 import { reportYearLabel, reportYearSpanLabel } from '@/libs/flagship/draftLabels';
 import { sharedChartTitle, type SharedChart } from '@/libs/flagship/sharedCharts';
@@ -92,10 +93,15 @@ function EconomyPicture({
   chart,
 }: Pick<ChartPictureProperties, 'countryId' | 'chart'> & { report: EconomyReport }) {
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
+  // The place's name comes with the model's metadata; without it only its code is known.
+  const { status: metadataStatus } = useFlagshipMetadataStatus();
   const place = reportPlaceLabel(report.region_code, countryId, regions);
   const { card } = chart;
   const Card =
     card === 'districts_map' || card === 'local_areas_map' ? undefined : economyOutputCards[card];
+  if (metadataStatus !== 'ready') {
+    return <PictureWithoutChart title="" failed={metadataStatus === 'error'} />;
+  }
   return (
     <PictureLook
       title={sharedChartTitle(report, chart)}

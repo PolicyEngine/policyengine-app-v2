@@ -273,7 +273,7 @@ export default function EarningsVariationSubPage({
 
   if (!reportYear) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Error: Report year not available</Text>
       </Stack>
     );
@@ -302,7 +302,7 @@ export default function EarningsVariationSubPage({
   // Verify baseline data exists and has required structure
   if (!resolvedBaselineVariation || !resolvedBaselineVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">No baseline variation data available</Text>
       </Stack>
     );
@@ -311,7 +311,7 @@ export default function EarningsVariationSubPage({
   // If reform exists, verify reform data has required structure
   if (reform && resolvedReformVariation && !resolvedReformVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Invalid reform variation data</Text>
       </Stack>
     );

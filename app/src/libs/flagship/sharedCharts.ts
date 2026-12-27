@@ -266,6 +266,12 @@ export function offersSharedChart(
   );
 }
 
+/** The variable that a household's chart across earnings shows; null for any other chart. */
+export function sharedChartVariable({ card, positions }: SharedChart): string | null {
+  const [output, , variable] = positions;
+  return card === 'household_result' && output === 'earnings-variation' ? variable : null;
+}
+
 /** What each map's title starts with: the areas it shows. */
 function mapTitle({ card, positions }: SharedChart): string | undefined {
   if (card === 'districts_map') {
@@ -320,7 +326,8 @@ export function sharedChartLink({
 
 /**
  * The address of the chart's picture. It names the base report and its run,
- * which never change, so it always gives the same picture.
+ * which never change, so it always gives the same picture. A picture has this
+ * one address, with the IDs in lower case, whichever way the link has them.
  */
 export function chartPicturePath({
   countryId,
@@ -333,5 +340,6 @@ export function chartPicturePath({
   runId: string;
   chart: SharedChart;
 }): string {
-  return `/${countryId}/chart-picture/${reportId}/${runId}/${sharedChartValue(chart)}`;
+  const ids = `${reportId}/${runId}`.toLowerCase();
+  return `/${countryId}/chart-picture/${ids}/${sharedChartValue(chart)}`;
 }

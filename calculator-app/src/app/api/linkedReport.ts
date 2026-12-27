@@ -10,24 +10,31 @@ import {
   offersSharedChart,
   parseSharedChart,
   sharedChartReportYear,
+  sharedChartVariable,
   type SharedChart,
 } from "@/libs/flagship/sharedCharts";
+import { HOUSEHOLD_VARIATION_VARIABLES } from "@/libs/flagship/householdTabVariables";
 import { calculatorPublicApi } from "./calculatorPublicApi";
 
 type SharedReport = components["schemas"]["SharedUserReportItem"];
+type VariablePage =
+  components["schemas"]["MetadataPageResult_MetadataVariable_"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The most variables API v2 gives in one answer. */
+const VARIABLES_PER_PAGE = 500;
+
 /**
- * One item of API v2's; null when it doesn't exist, which API v2 says with a
- * 404, or with a 422 for a year that the report doesn't have. Next.js keeps no
- * copy of the answer: a report's run may still be calculating. Throws when
- * API v2 gives any other answer, or none.
+ * API v2's `result`; null when what the address names doesn't exist, which
+ * API v2 says with a 404, or with a 422 for a year that the report doesn't
+ * have. Next.js keeps no copy of the answer: a report's run may still be
+ * calculating. Throws when API v2 gives any other answer, or none.
  */
-async function readItem<Item>(
+async function readResult<Result>(
   path: string,
   query: Record<string, string>,
-): Promise<Item | null> {
+): Promise<Result | null> {
   const response = await calculatorPublicApi.fetchFromServer(
     { method: "GET", path, query: new URLSearchParams(query) },
     { next: { revalidate: 0 } },
@@ -38,8 +45,36 @@ async function readItem<Item>(
   if (!response.ok) {
     throw new Error(`GET ${path} answered ${response.status}`);
   }
-  const { result } = (await response.json()) as { result: { item: Item } };
-  return result.item;
+  return ((await response.json()) as { result: Result }).result;
+}
+
+const readItem = async <Item>(path: string, query: Record<string, string>) =>
+  (await readResult<{ item: Item }>(path, query))?.item ?? null;
+
+/** Whether the model that the report's run used has this variable. */
+async function modelHasVariable(
+  countryId: string,
+  report: V2ReportItem,
+  variable: string,
+): Promise<boolean> {
+  const version = report.run?.policyengine_version;
+  let page: VariablePage | null = null;
+  let offset = 0;
+  do {
+    page = await readResult<VariablePage>("/v2/variables", {
+      country_id: countryId,
+      // Any part of a name, label or description, so the name is looked for below.
+      search: variable,
+      limit: String(VARIABLES_PER_PAGE),
+      offset: String(offset),
+      ...(version ? { policyengine_version: version } : {}),
+    });
+    if (page?.items.some(({ name }) => name === variable)) {
+      return true;
+    }
+    offset += VARIABLES_PER_PAGE;
+  } while (page?.has_more);
+  return false;
 }
 
 /** The base report at one of its runs, for one of its years when given one; null when there is none. */
@@ -122,7 +157,10 @@ export async function readPicturedChart({
   chart: SharedChart;
 } | null> {
   const chart = parseSharedChart(value);
-  if (!chart || !isCountryId(countryId)) {
+  // `chartPicturePath` has the IDs in lower case. Another spelling would be a second copy.
+  const isOwnAddress =
+    `${reportId}${runId}` === `${reportId}${runId}`.toLowerCase();
+  if (!chart || !isCountryId(countryId) || !isOwnAddress) {
     return null;
   }
   const report = await readReportRun(
@@ -137,7 +175,13 @@ export async function readPicturedChart({
   if (report.status !== "succeeded") {
     throw new Error(`Run ${runId} hasn't finished: ${report.status}`);
   }
-  return offersSharedChart(report, countryId, chart)
+  if (!offersSharedChart(report, countryId, chart)) {
+    return null;
+  }
+  const variable = sharedChartVariable(chart);
+  return variable === null ||
+    HOUSEHOLD_VARIATION_VARIABLES.includes(variable) ||
+    (await modelHasVariable(countryId, report, variable))
     ? { countryId, report, chart }
     : null;
 }

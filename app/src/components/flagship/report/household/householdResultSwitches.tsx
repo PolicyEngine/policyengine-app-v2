@@ -23,6 +23,25 @@ const USUAL_SWITCHES: Omit<HouseholdResultSwitches, 'view'> = {
   taxRatesChart: 'both',
 };
 
+/** The outputs that share one calculation across earnings, a picked variable's included. */
+const ACROSS_EARNINGS: HouseholdResultSwitches['view'][] = [
+  'earnings-variation',
+  'marginal-tax-rates',
+];
+
+/** Another output opened: the one left goes back to how it starts. */
+function switchesOnOpening(
+  view: HouseholdResultSwitches['view'],
+  current: HouseholdResultSwitches
+): HouseholdResultSwitches {
+  const keepsVariable = [view, current.view].every((output) => ACROSS_EARNINGS.includes(output));
+  return {
+    ...USUAL_SWITCHES,
+    earningsVariable: keepsVariable ? current.earningsVariable : null,
+    view,
+  };
+}
+
 type SetSwitch = <Name extends keyof HouseholdResultSwitches>(
   name: Name,
   position: HouseholdResultSwitches[Name]
@@ -86,7 +105,12 @@ export function HouseholdResultSwitchesProvider({
     ...switchesOfLink(positions),
   }));
   const setSwitch = useCallback<SetSwitch>(
-    (name, position) => setSwitches((current) => ({ ...current, [name]: position })),
+    (name, position) =>
+      setSwitches((current) =>
+        name === 'view'
+          ? switchesOnOpening(position as HouseholdResultSwitches['view'], current)
+          : { ...current, [name]: position }
+      ),
     []
   );
   const value = useMemo(() => ({ switches, setSwitch }), [switches, setSwitch]);

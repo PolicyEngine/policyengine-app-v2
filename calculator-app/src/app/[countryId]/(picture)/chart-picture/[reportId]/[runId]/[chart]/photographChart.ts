@@ -7,8 +7,6 @@ import {
   CHART_PICTURE_PIXEL_RATIO,
 } from "@/libs/flagship/sharedCharts";
 
-/** How long the page has to draw the chart. The address itself has 60 seconds. */
-const DRAWING_LIMIT_MILLISECONDS = 45_000;
 /** How long the page has to stay unchanged before it counts as drawn. */
 const UNCHANGED_MILLISECONDS = 400;
 const REQUEST_CHECK_MILLISECONDS = 50;
@@ -16,19 +14,33 @@ const REQUEST_CHECK_MILLISECONDS = 50;
 /** Where the page's fonts come from. Every other file is the app's own. */
 const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
+/** The milliseconds until `deadline`; throws once it has passed. */
+function timeLeft(deadline: number): number {
+  const left = deadline - Date.now();
+  if (left <= 0) {
+    throw new Error("The chart could not be drawn in time");
+  }
+  return left;
+}
+
 /** Chromium for Vercel's functions, or the Google Chrome installed on this computer. */
-async function openBrowser(): Promise<Browser> {
+async function openBrowser(deadline: number): Promise<Browser> {
   const { chromium } = await import("playwright-core");
   if (process.env.VERCEL_ENV !== "production") {
-    return chromium.launch({ channel: "chrome" });
+    return chromium.launch({
+      channel: "chrome",
+      timeout: timeLeft(deadline),
+    });
   }
   const { default: serverChromium } = await import("@sparticuz/chromium");
   // Nothing here is drawn with WebGL, whose files take time to unpack.
   serverChromium.setGraphicsMode = false;
+  const executablePath = await serverChromium.executablePath();
   return chromium.launch({
     args: serverChromium.args,
-    executablePath: await serverChromium.executablePath(),
+    executablePath,
     headless: true,
+    timeout: timeLeft(deadline),
   });
 }
 
@@ -133,10 +145,7 @@ async function waitUntilDrawn(
 ): Promise<void> {
   do {
     while (requestsUnderWay.size > 0) {
-      if (Date.now() > deadline) {
-        throw new Error("The chart was still loading");
-      }
-      await wait(REQUEST_CHECK_MILLISECONDS);
+      await wait(Math.min(REQUEST_CHECK_MILLISECONDS, timeLeft(deadline)));
     }
     await page.waitForFunction(
       hasSettled,
@@ -145,7 +154,7 @@ async function waitUntilDrawn(
         attribute: CHART_PICTURE_ATTRIBUTE,
         unchangedMilliseconds: UNCHANGED_MILLISECONDS,
       },
-      { timeout: Math.max(1, deadline - Date.now()) },
+      { timeout: timeLeft(deadline) },
     );
     const failure = await page.evaluate(errorShown);
     if (failure !== null) {
@@ -154,16 +163,18 @@ async function waitUntilDrawn(
   } while (requestsUnderWay.size > 0);
 }
 
-async function takePicture(address: string): Promise<Uint8Array<ArrayBuffer>> {
-  const deadline = Date.now() + DRAWING_LIMIT_MILLISECONDS;
-  const browser = await openBrowser();
+async function takePicture(
+  address: string,
+  deadline: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  timeLeft(deadline);
+  const browser = await openBrowser(deadline);
   try {
     const page = await browser.newPage({
       viewport: CHART_PICTURE_FRAME,
       deviceScaleFactor: CHART_PICTURE_PIXEL_RATIO,
       reducedMotion: "reduce",
     });
-    page.setDefaultTimeout(DRAWING_LIMIT_MILLISECONDS);
     const requestsUnderWay = new Set<PageRequest>();
     const ended = (request: PageRequest) => requestsUnderWay.delete(request);
     page.on("request", (request) => requestsUnderWay.add(request));
@@ -174,7 +185,7 @@ async function takePicture(address: string): Promise<Uint8Array<ArrayBuffer>> {
         ? route.continue()
         : route.abort(),
     );
-    const answer = await page.goto(address);
+    const answer = await page.goto(address, { timeout: timeLeft(deadline) });
     if (!answer?.ok()) {
       throw new Error(`The chart's page answered ${answer?.status()}`);
     }
@@ -187,7 +198,9 @@ async function takePicture(address: string): Promise<Uint8Array<ArrayBuffer>> {
     ) {
       await waitUntilDrawn(page, requestsUnderWay, deadline);
     }
-    return new Uint8Array(await page.screenshot({ type: "png" }));
+    return new Uint8Array(
+      await page.screenshot({ type: "png", timeout: timeLeft(deadline) }),
+    );
   } finally {
     await browser.close();
   }
@@ -198,12 +211,14 @@ let pictureBefore: Promise<unknown> = Promise.resolve();
 /**
  * A PNG of the chart on the page at `address`, once it is drawn. A function
  * takes one picture at a time, because each needs a browser of its own.
- * Throws when the page shows an error, or can't be drawn in time.
+ * Throws when the page shows an error, or when the picture isn't taken by
+ * `deadline`, the wait for the pictures before it included.
  */
 export function photographChart(
   address: string,
+  deadline: number,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const picture = pictureBefore.then(() => takePicture(address));
+  const picture = pictureBefore.then(() => takePicture(address, deadline));
   pictureBefore = picture.catch(() => undefined);
   return picture;
 }

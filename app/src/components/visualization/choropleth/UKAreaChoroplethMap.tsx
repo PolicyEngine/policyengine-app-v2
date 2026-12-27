@@ -243,7 +243,9 @@ export function UKAreaChoroplethMap({
         className="tw:flex tw:items-center tw:justify-center"
         style={{ height: fullConfig.height }}
       >
-        <Text style={{ color: colors.error }}>{error}</Text>
+        <Text role="alert" style={{ color: colors.error }}>
+          {error}
+        </Text>
       </div>
     );
   }
