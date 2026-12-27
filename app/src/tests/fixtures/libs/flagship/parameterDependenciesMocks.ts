@@ -13,6 +13,16 @@ export const SNAP_MAX_ALLOTMENT_PATH = 'gov.usda.snap.max_allotment.main.CONTIGU
 export const UNTRACED_BRACKET_PATH = 'gov.irs.income.bracket.rates[3].rate';
 export const STANDARD_DEDUCTION_PATH = 'gov.irs.deductions.standard';
 
+/** UK parameters whose formulas take them from the tax-benefit system, not from their own argument. */
+export const UK_PARAMETERS_READ_THROUGH_THE_SYSTEM = [
+  'gov.dwp.LHA.freeze',
+  'gov.dwp.housing_benefit.means_test.income_disregard.specified_or_temporary_accommodation.single.older',
+  'gov.boe.base_rate',
+];
+
+/** Universal Credit's health element: the UK model calculates it while a simulation is being built. */
+export const UK_UC_HEALTH_ELEMENT_PATH = 'gov.dwp.universal_credit.elements.disabled.amount';
+
 /** The switch that abolishes one UK variable: every variable has one, and the map lists none. */
 export const UK_ABOLITION_SWITCH_PATH = 'gov.abolitions.child_benefit';
 

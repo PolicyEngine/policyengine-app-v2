@@ -128,6 +128,8 @@ describe('suggestedHouseholdInputs for the UK', () => {
     );
 
     expect(suggested).toContain('employment_income');
+    // policyengine-uk's own input for earnings, which employment_income adds up.
+    expect(suggested).toContain('employment_income_before_lsr');
     expect(suggested).toContain('age');
   });
 });

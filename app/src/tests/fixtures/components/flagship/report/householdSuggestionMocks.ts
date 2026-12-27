@@ -33,6 +33,7 @@ function ukInput(name: string, entity: string, documentation?: string): Variable
 export const UK_INPUT_VARIABLES: VariableInfo[] = [
   ukInput('age', 'person'),
   ukInput('employment_income', 'person'),
+  ukInput('employment_income_before_lsr', 'person'),
   ukInput('childcare_expenses', 'person'),
   ukInput('is_disabled_for_benefits', 'person'),
   ukInput('rent', 'household'),

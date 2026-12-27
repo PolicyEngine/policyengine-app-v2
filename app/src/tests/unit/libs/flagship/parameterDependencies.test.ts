@@ -17,6 +17,8 @@ import {
   STANDARD_DEDUCTION_PATH,
   UK_ABOLITION_SWITCH_PATH,
   UK_NATIONAL_INSURANCE_SCALE_PATHS,
+  UK_PARAMETERS_READ_THROUGH_THE_SYSTEM,
+  UK_UC_HEALTH_ELEMENT_PATH,
   UNTRACED_BRACKET_PATH,
 } from '@/tests/fixtures/libs/flagship/parameterDependenciesMocks';
 
@@ -132,6 +134,20 @@ describe('each country has its own traced map', () => {
     const folders = paths.filter((path) => paths.some((other) => other.startsWith(`${path}.`)));
 
     expect(folders.length, folders.join(', ')).toBeLessThan(10);
+  });
+
+  test('given the UK then parameters read through the tax-benefit system have readers', async () => {
+    const map = await loadParameterDependencies('uk');
+
+    for (const path of UK_PARAMETERS_READ_THROUGH_THE_SYSTEM) {
+      expect(readersOfPath(path, map), path).not.toEqual([]);
+    }
+  });
+
+  test('given the UK then the Universal Credit health element has a reader', async () => {
+    const map = await loadParameterDependencies('uk');
+
+    expect(readersOfPath(UK_UC_HEALTH_ELEMENT_PATH, map)).toContain('uc_LCWRA_element');
   });
 
   test('given the UK then abolishing a variable reaches no reader', async () => {
