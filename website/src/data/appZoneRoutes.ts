@@ -199,6 +199,8 @@ export const appZoneRoutes: AppZoneRoute[] = [
   {
     source: "/economy-tracker/us",
     destination: "https://country-diagnostic.vercel.app/economy-tracker/us",
+    // The US page still sends noindex. Remove both together to launch it.
+    noindex: true,
   },
   {
     source: "/ai-beliefs",
