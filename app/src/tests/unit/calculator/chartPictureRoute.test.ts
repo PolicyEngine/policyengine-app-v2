@@ -219,6 +219,23 @@ describe('GET /{country}/chart-picture/{base report ID}/{run ID}/{chart}', () =>
     clock.mockRestore();
   });
 
+  test('given a browser that hangs then its address throws in time, and the next picture is taken', async () => {
+    const { browser, page } = browserDrawing();
+    page.evaluate.mockReturnValueOnce(new Promise(() => {}));
+    browser.close.mockReturnValueOnce(new Promise(() => {}));
+    vi.useFakeTimers();
+    const failure = vi.fn();
+    void read('winners_and_losers').catch(failure);
+
+    await vi.advanceTimersByTimeAsync(maxDuration * 1000 - 1);
+    vi.useRealTimers();
+
+    expect(failure).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('in time') })
+    );
+    expect((await read('inequality_impact')).status).toBe(200);
+  });
+
   test('given a browser to start then it has less time than the address has to answer', async () => {
     await read('winners_and_losers');
 

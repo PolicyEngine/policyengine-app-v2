@@ -84,6 +84,12 @@ describe('sharedCharts', () => {
     ],
     ['household_result.summary', 'household_result', ['summary'], null],
     [
+      'household_result.earnings-variation.both.CB_HITC',
+      'household_result',
+      ['earnings-variation', 'both', 'CB_HITC'],
+      null,
+    ],
+    [
       'household_result.earnings-variation.absolute.household_net_income',
       'household_result',
       ['earnings-variation', 'absolute', 'household_net_income'],

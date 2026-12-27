@@ -203,7 +203,7 @@ describe('sharing a chart of a report', () => {
       OUTPUT_CARD_TITLES.poverty_impact,
       OUTPUT_CARD_TITLES.inequality_impact,
     ]) {
-      expect(within(await cardTitled(title)).getAllByRole('button', SHARE)).toHaveLength(1);
+      expect(within(await cardTitled(title)).getAllByLabelText('Share')).toHaveLength(1);
     }
     // No request says who is reading.
     const credentials = fetchStub.mock.calls.map(
@@ -226,6 +226,35 @@ describe('sharing a chart of a report', () => {
     expect(isSelected(within(card).getByRole('tab', { name: 'Deep poverty' }))).toBe(true);
     expect(isSelected(within(card).getByRole('tab', { name: 'By gender' }))).toBe(true);
     await waitFor(() => expect(revealed).toEqual([card]));
+  });
+
+  test("given a link to the budget window then it scrolls there once the linked year's charts are above it", async () => {
+    // Given
+    let answerYear!: () => void;
+    const yearAsked = new Promise<void>((resolve) => {
+      answerYear = resolve;
+    });
+    const windowPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
+    stubPublicApiFetch({
+      ...WINDOW_ROUTES,
+      [windowPath]: async (url, request) => {
+        if (url.searchParams.get('year') === '2028') {
+          await yearAsked;
+        }
+        return WINDOW_ROUTES[windowPath](url, request);
+      },
+    });
+    renderReport('?tab=economy&chart=budget_by_year.2028');
+    const card = await screen.findByText(OUTPUT_CARD_TITLES.budget_by_year);
+    expect(revealed).toEqual([]);
+
+    // When
+    answerYear();
+
+    // Then
+    await waitFor(() => expect(revealed).toHaveLength(1));
+    expect(revealed[0]).toContainElement(card);
+    expect(screen.getByText(OUTPUT_CARD_TITLES.poverty_impact)).toBeInTheDocument();
   });
 
   test('given a chart shared from a year of the report then the link names the year, and no run', async () => {

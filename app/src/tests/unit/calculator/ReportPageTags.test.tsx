@@ -11,6 +11,7 @@ import {
   v2ItemEnvelope,
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { householdReportItem } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { ASSOCIATION_IDS, sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
 import ReportPage, {
   generateMetadata,
@@ -200,6 +201,23 @@ describe("the report page's tags", () => {
     const page = (await ReportPage(address)) as ReactElement<{ userReportId: string }>;
     expect(page.type).toBe(ReportLoader);
     expect(page.props.userReportId).toBe(LINK);
+  });
+
+  test("given a variable the model doesn't have then there are no tags", async () => {
+    mocks.fetchFromServer.mockImplementation(async ({ path }) =>
+      Response.json(
+        path === '/v2/variables'
+          ? { status: 'ok', message: null, result: { items: [], has_more: false } }
+          : v2ItemEnvelope(path === `/v2/shared-reports/${LINK}` ? SHARED : householdReportItem())
+      )
+    );
+    const tagsFor = (variable: string) =>
+      generateMetadata(
+        addressOf({ chart: `household_result.earnings-variation.both.${variable}` })
+      );
+
+    expect(await tagsFor('no_such_variable')).toEqual({});
+    expect(await tagsFor('household_net_income')).toHaveProperty('twitter.images');
   });
 
   test('given a preview deployment, which draws no pictures, then there are no tags', async () => {

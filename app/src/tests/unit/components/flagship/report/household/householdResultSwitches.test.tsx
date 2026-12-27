@@ -53,6 +53,8 @@ describe("a household result's switches", () => {
     await press('earnings-variation');
     await press('Relative');
     await press('Income tax');
+    // Pressing the tab of the open output leaves it as it is.
+    await press('earnings-variation');
     expect(shown()).toBe('earnings-variation relative income_tax both');
 
     // The two outputs across earnings share the picked variable's calculation.
