@@ -7,6 +7,7 @@ import { colors, spacing, typography } from '@/designTokens';
 import { PUBLISHED_REPORT_REASON } from '@/hooks/useRecomputeReport';
 import { cn } from '@/lib/utils';
 import { useAuthStatus } from '@/libs/auth/AuthContext';
+import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 
 interface ReportRunButtonsProps {
   countryId: string;
@@ -21,9 +22,9 @@ interface ReportRunButtonsProps {
   onUpdate: () => void;
   onCreate: () => void;
   /**
-   * In Modify reform ('panel') "Update existing report" is above "Create
-   * new report"; in Build's bar ('bar') it is the last button of the row,
-   * and on a phone each has a row of its own.
+   * In Modify reform ('panel') "Create new report" is above "Update
+   * existing report"; in Build's bar ('bar') it is the last button of the
+   * row, and on a phone each has a row of its own.
    */
   layout: 'panel' | 'bar';
 }
@@ -32,11 +33,12 @@ interface ReportRunButtonsProps {
  * The buttons that calculate a report with changed settings, wherever they
  * are changed: "Update existing report" changes the reader's own report,
  * under the same link, and "Create new report" makes another one and
- * leaves that one as it is (Anthony, 2026-12-26). Without a report of the
- * reader's own only the second shows, as the main action.
+ * leaves that one as it is (Anthony, 2026-12-26). The second is the main
+ * action (Anthony, 2026-12-28), and the only one without a report of the
+ * reader's own.
  *
- * A published report can't be changed under its readers: its first button
- * is off, with the reason beside it. Only a signed-in owner can have
+ * A published report can't be changed under its readers: "Update existing
+ * report" is off, with the reason beside it. Only a signed-in owner can have
  * published, so nothing is read for anyone else, and the button stays on
  * until the read says otherwise: API v2 refuses the change either way.
  */
@@ -62,6 +64,7 @@ export default function ReportRunButtons({
   const update = reportId ? (
     <Button
       key="update"
+      variant="outline"
       className={className}
       onClick={onUpdate}
       disabled={off || published}
@@ -73,16 +76,9 @@ export default function ReportRunButtons({
     </Button>
   ) : null;
   const create = (
-    <Button
-      key="create"
-      variant={reportId ? 'outline' : 'default'}
-      className={className}
-      onClick={onCreate}
-      disabled={off}
-      title={title}
-    >
+    <Button key="create" className={className} onClick={onCreate} disabled={off} title={title}>
       <IconChartBar size={16} />
-      {working === 'create' ? 'Creating report…' : 'Create new report'}
+      {createReportLabel(working === 'create')}
     </Button>
   );
   const reason = published ? (
@@ -103,15 +99,15 @@ export default function ReportRunButtons({
 
   return layout === 'panel' ? (
     <>
+      {create}
       {update}
       {reason}
-      {create}
     </>
   ) : (
     <>
-      {create}
       {reason}
       {update}
+      {create}
     </>
   );
 }

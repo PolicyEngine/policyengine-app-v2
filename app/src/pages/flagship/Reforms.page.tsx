@@ -72,6 +72,7 @@ import {
   splitDynamicParameters,
 } from '@/libs/flagship/modelAssumptionCatalog';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
+import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
@@ -681,7 +682,7 @@ export default function ReformsPage() {
                 }
               >
                 <IconChartBar size={16} />
-                {runReport.isRunning ? 'Creating report…' : 'Create new report'}
+                {createReportLabel(runReport.isRunning)}
               </Button>
             )}
             <Button

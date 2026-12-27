@@ -23,7 +23,7 @@ function computingDetail(breakdown: UKLocalAreaBreakdownState): string | undefin
 
 /**
  * Where a UK report has no local-area impacts yet: the button that
- * calculates them, the run's progress, or its error with "Try again". Shows
+ * calculates them, the run's progress, or its error with Retry. Shows
  * nothing once the impacts are in, for the maps to take its place.
  */
 export default function UKLocalAreaComputePanel({

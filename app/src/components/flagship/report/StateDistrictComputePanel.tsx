@@ -84,8 +84,8 @@ function intro(runs: StateDistrictRuns): string {
  * Where a nationwide US report's congressional districts are not all in:
  * a spinner while each state's saved result is looked up, then the button
  * (saying how many states are saved already), the states' progress with
- * how many are in, or which states failed and why, with "Try again" when
- * asking again could help. Shows nothing once every state is in.
+ * how many are in, or which states failed and why, with Retry when asking
+ * again could help. Shows nothing once every state is in.
  */
 export default function StateDistrictComputePanel({
   runs,

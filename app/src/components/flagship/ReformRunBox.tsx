@@ -5,6 +5,7 @@ import { WINDOW_YEARS, YearsPicker } from '@/components/flagship/reform/DraftHea
 import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
 import { Button, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
@@ -112,7 +113,7 @@ export default function ReformRunBox({
           title={disabledReason}
         >
           <IconChartBar size={16} aria-hidden />
-          {running ? 'Creating report…' : 'Create new report'}
+          {createReportLabel(running)}
         </Button>
       </div>
     </section>
