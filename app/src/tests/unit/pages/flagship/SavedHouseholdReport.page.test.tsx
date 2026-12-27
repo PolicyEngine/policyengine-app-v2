@@ -208,10 +208,12 @@ const summaryModelVariables = {
 function renderSavedReport({
   link,
   runId = null,
+  linkRunReplaced,
   search = '',
 }: {
   link: string;
   runId?: string | null;
+  linkRunReplaced?: boolean;
   search?: string;
 }) {
   const store = configureStore({
@@ -231,7 +233,12 @@ function renderSavedReport({
       <QueryClientProvider client={queryClient}>
         <NavigationProvider value={navigation}>
           <LocationProvider value={{ pathname: `/us/report/${link}`, search: pageSearch }}>
-            <SavedHouseholdReportPage countryId="us" link={link} runId={pageRunId} />
+            <SavedHouseholdReportPage
+              countryId="us"
+              link={link}
+              runId={pageRunId}
+              linkRunReplaced={linkRunReplaced}
+            />
           </LocationProvider>
         </NavigationProvider>
       </QueryClientProvider>
@@ -987,6 +994,29 @@ describe('SavedHouseholdReportPage', () => {
         ).toBeInTheDocument();
         expect(screen.getByRole('region', { name: 'Household impact' })).toBeInTheDocument();
         expect(screen.getByText(OLDER_VERSIONS_LINE)).toBeInTheDocument();
+      });
+
+      test("given the owner's link names a run of the report before a change then the current one runs again, as at the report's own link", async () => {
+        // Given
+        mockOwnRecord = savedReportRecord();
+        readOutOfDateRuns();
+
+        // When: the link page found that the report has no such run
+        renderSavedReport({
+          link: SAVED_REPORT_ID,
+          linkRunReplaced: true,
+          search: '?run=0d6f2f0e-6f0b-4c53-9a55-3f1d5e0b7a41',
+        });
+
+        // Then
+        await waitFor(() =>
+          expect(mockRerunReport).toHaveBeenCalledWith(
+            'us',
+            V2_HOUSEHOLD_REPORT_IDS.REPORT,
+            { force: false, variables: SUMMARY_VARIABLES },
+            expect.anything()
+          )
+        );
       });
 
       test("given the owner's re-run started by itself that succeeds then the page shows its new run and saves it as the saved report's current run", async () => {
