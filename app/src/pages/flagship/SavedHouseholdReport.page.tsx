@@ -768,6 +768,8 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
           ownerChoosesCurrentRun={ownerRunChoice.notices.ownerChoosesCurrentRun}
           newRunQuestion={ownerRunChoice.notices.newRunQuestion}
           showOnLink={ownerRunChoice.notices.showOnLink}
+          // So the progress sits where a society-wide report's does.
+          collapseWhenEmpty={!resultsRead}
         />
       )}
       {resultsRead || (shownRun && hasRunHistory) ? (
