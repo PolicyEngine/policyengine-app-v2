@@ -31,6 +31,7 @@ export function InSharedReport({
           runId: V2_REPORT_RUN_ID,
           reports: [report],
           shownYear,
+          isYearLoading: false,
           reportName: 'A report',
           details: 'A place · 2026',
         }}

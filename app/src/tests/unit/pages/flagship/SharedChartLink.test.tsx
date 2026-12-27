@@ -24,6 +24,7 @@ import {
   V2_REPORT_RUN_ID,
   v2EconomyReport,
   v2EconomyRun,
+  v2ErrorBody,
   v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
@@ -256,6 +257,48 @@ describe('sharing a chart of a report', () => {
     await waitFor(() => expect(revealed).toHaveLength(1));
     expect(revealed[0]).toContainElement(card);
     expect(screen.getByText(OUTPUT_CARD_TITLES.poverty_impact)).toBeInTheDocument();
+  });
+
+  test('given a link to the budget window at a year that can’t be read then it still scrolls there', async () => {
+    // Given
+    const windowPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
+    stubPublicApiFetch({
+      ...WINDOW_ROUTES,
+      [windowPath]: (url, request) =>
+        url.searchParams.get('year') === '2028'
+          ? jsonResponse(v2ErrorBody('No such year'), 404)
+          : WINDOW_ROUTES[windowPath](url, request),
+    });
+
+    // When
+    renderReport('?tab=economy&chart=budget_by_year.2028');
+
+    // Then
+    expect(await screen.findByText('Could not load 2028')).toBeInTheDocument();
+    await waitFor(() => expect(revealed).toHaveLength(1));
+    expect(revealed[0]).toContainElement(screen.getByText(OUTPUT_CARD_TITLES.budget_by_year));
+  });
+
+  test('given the reader opens another year than the link’s then the page doesn’t scroll', async () => {
+    // Given
+    const user = userEvent.setup();
+    const windowPath = reportPath(V2_BUDGET_WINDOW_REPORT_ID);
+    stubPublicApiFetch({
+      ...WINDOW_ROUTES,
+      [windowPath]: (url, request) =>
+        url.searchParams.get('year') === '2028'
+          ? new Promise<Response>(() => {})
+          : WINDOW_ROUTES[windowPath](url, request),
+    });
+    renderReport('?tab=economy&chart=budget_by_year.2028');
+    await screen.findByText(OUTPUT_CARD_TITLES.budget_by_year);
+
+    // When
+    await user.click(screen.getByRole('tab', { name: /^2027/ }));
+
+    // Then
+    expect(await screen.findByText(OUTPUT_CARD_TITLES.poverty_impact)).toBeInTheDocument();
+    expect(revealed).toEqual([]);
   });
 
   test('given a chart shared from a year of the report then the link names the year, and no run', async () => {
