@@ -10,6 +10,11 @@ import {
   v2ItemEnvelope,
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { V2_CALCULATION_POLICYENGINE_VERSION } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
+import {
+  householdReportItem,
+  V2_HOUSEHOLD_REPORT_IDS,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import {
   dynamic,
   generateStaticParams,
@@ -139,6 +144,8 @@ describe('GET /{country}/chart-picture/{base report ID}/{run ID}/{chart}', () =>
     ['a report', { reportId: 'not-an-id' }],
     ['a run', { runId: '../../reports' }],
     ['a country', { countryId: 'ca' }],
+    ['a report, in capital letters', { reportId: V2_ECONOMY_REPORT_ID.toUpperCase() }],
+    ['a run, in capital letters', { runId: V2_REPORT_RUN_ID.toUpperCase() }],
   ])("given an address that can't name %s then 404 and nothing is read", async (_what, wrong) => {
     expect((await read('winners_and_losers', wrong)).status).toBe(404);
     expect(requestsSent()).toEqual([]);
@@ -187,6 +194,74 @@ describe('GET /{country}/chart-picture/{base report ID}/{run ID}/{chart}', () =>
     expect((await first).status).toBe(200);
     expect((await second).status).toBe(200);
     expect(mocks.launch).toHaveBeenCalledTimes(2);
+  });
+
+  test('given a picture that waited for another until its own time was over then it throws and no browser starts', async () => {
+    const { page } = browserDrawing();
+    let finishFirst!: (picture: Uint8Array) => void;
+    page.screenshot.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishFirst = resolve;
+      })
+    );
+    const first = read('winners_and_losers');
+    await vi.waitFor(() => expect(page.screenshot).toHaveBeenCalledTimes(1));
+    const second = read('inequality_impact');
+    await vi.waitFor(() => expect(requestsSent()).toHaveLength(2));
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + maxDuration * 1000);
+    finishFirst(PNG);
+
+    expect((await first).status).toBe(200);
+    await expect(second).rejects.toThrow('in time');
+    expect(mocks.launch).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+  });
+
+  test('given a browser to start then it has less time than the address has to answer', async () => {
+    await read('winners_and_losers');
+
+    const { timeout } = mocks.launch.mock.calls[0][0];
+    expect(timeout).toBeGreaterThan(0);
+    expect(timeout).toBeLessThan(maxDuration * 1000);
+  });
+
+  test("given a household's variable across earnings then it is drawn only when the model has it", async () => {
+    const household = {
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      runId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+    };
+    const pages: Record<string, string[]> = {
+      '0': ['income_tax_before_credits', 'state_income_tax'],
+      '500': ['income_tax'],
+    };
+    mocks.fetchFromServer.mockImplementation(async ({ path, query }) => {
+      const offset = query?.get('offset') ?? '0';
+      return path === '/v2/variables'
+        ? Response.json({
+            status: 'ok',
+            message: null,
+            result: { items: pages[offset].map((name) => ({ name })), has_more: offset === '0' },
+          })
+        : Response.json(v2ItemEnvelope(householdReportItem()));
+    });
+
+    expect((await read('household_result.earnings-variation.both.income', household)).status).toBe(
+      404
+    );
+    expect(mocks.launch).not.toHaveBeenCalled();
+    expect(
+      (await read('household_result.earnings-variation.both.income_tax', household)).status
+    ).toBe(200);
+    expect(requestsSent().at(-1)).toBe(
+      `/v2/variables?country_id=us&search=income_tax&limit=500&offset=500&policyengine_version=${V2_CALCULATION_POLICYENGINE_VERSION}`
+    );
+
+    // Every report's chart of net income is drawn without asking.
+    mocks.fetchFromServer.mockClear();
+    await read('household_result.earnings-variation.both.household_net_income', household);
+    expect(requestsSent()).toHaveLength(1);
   });
 
   test("given a year of a report over several years then that year is read, and the budget's own card reads them all", async () => {

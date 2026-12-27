@@ -57,7 +57,7 @@ function answerWith(
       path === `/v2/shared-reports/${LINK}`
         ? shared
         : path === `/v2/reports/${V2_ECONOMY_REPORT_ID}`
-          ? runs[query?.get('run_id') ?? '']
+          ? runs[(query?.get('run_id') ?? '').toLowerCase()]
           : undefined;
     return item
       ? Response.json(v2ItemEnvelope(item))
@@ -128,6 +128,16 @@ describe("the report page's tags", () => {
         pictureOf(V2_OTHER_REPORT_RUN_ID, 'winners_and_losers')
       )
     );
+  });
+
+  test("given the link's run in capital letters then the picture has its one address", async () => {
+    const tags = await generateMetadata(
+      addressOf({ chart: 'winners_and_losers', run: V2_OTHER_REPORT_RUN_ID.toUpperCase() })
+    );
+
+    expect(tags.openGraph?.images).toEqual([
+      expect.objectContaining({ url: pictureOf(V2_OTHER_REPORT_RUN_ID, 'winners_and_losers') }),
+    ]);
   });
 
   test("given a run the report no longer has then the tags name the current run's picture and title", async () => {

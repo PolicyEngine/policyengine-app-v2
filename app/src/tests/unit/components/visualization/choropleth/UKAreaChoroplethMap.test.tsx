@@ -26,6 +26,7 @@ import {
   UK_LOCAL_AUTHORITY_BOUNDARY_PATH,
 } from '@/tests/fixtures/components/visualization/choropleth/ukAreaChoroplethMapMocks';
 import { NO_DATA_TEXT } from '@/tests/fixtures/components/visualization/hexMapMocks';
+import { InPicture } from '@/tests/fixtures/contexts/sharedChartMocks';
 
 const NO_DATA_FILL = colors.gray[300];
 
@@ -331,6 +332,25 @@ describe('UKAreaChoroplethMap', () => {
     expect(exportRef.current).toContainElement(
       screen.getByText(UK_BOUNDARY_ATTRIBUTION.constituency)
     );
+  });
+
+  test("given boundaries that fail to load then the map's message is an alert, so no picture is taken of it", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve({ ok: false, status: 503 }))
+    );
+
+    render(
+      <InPicture>
+        <UKAreaChoroplethMap
+          data={MOCK_UK_CONSTITUENCY_POINTS}
+          level="constituency"
+          geoDataPath="/data/geojson/unavailable.geojson"
+        />
+      </InPicture>
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load geo data: 503');
   });
 
   test('given boundaries that fail to load then the map says so', async () => {

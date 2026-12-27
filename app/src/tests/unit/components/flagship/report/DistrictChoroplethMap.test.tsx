@@ -19,6 +19,18 @@ describe('DistrictChoroplethMap', () => {
     });
   });
 
+  test("given boundaries that fail to load then the map's message is an alert, so no picture is taken of it", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 503 });
+
+    render(
+      <InPicture>
+        <DistrictChoroplethMap data={MOCK_DISTRICT_CHOROPLETH_DATA} />
+      </InPicture>
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load geo data: 503');
+  });
+
   test('given a trackpad pinch then the map zooms and reset restores the initial view', async () => {
     const { container } = render(<DistrictChoroplethMap data={MOCK_DISTRICT_CHOROPLETH_DATA} />);
     await screen.findByRole('button', { name: 'Zoom in' });

@@ -100,6 +100,18 @@ describe('DistrictImpactCard', () => {
   });
 });
 
+describe('DistrictImpactCard on a page with nothing to share', () => {
+  test("given the measures don't fit beside the map types then they start their own row, as before", () => {
+    mockUseCongressionalDistrictData.mockReturnValue({ labelLookup: new Map(), stateCode: null });
+    render(<DistrictImpactCard output={output as any} />);
+
+    const measures = screen.getByRole('tab', { name: 'Winner %' }).closest('[role=tablist]')!;
+    for (let cell = measures.parentElement; cell; cell = cell.parentElement) {
+      expect(cell.className).not.toContain('ml-auto');
+    }
+  });
+});
+
 describe('DistrictImpactCard with a small state reform', () => {
   beforeEach(() => {
     mockUseCongressionalDistrictData.mockReturnValue({
