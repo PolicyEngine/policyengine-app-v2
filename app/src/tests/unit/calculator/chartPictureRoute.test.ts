@@ -10,13 +10,13 @@ import {
   v2ItemEnvelope,
   v2RunningEconomyReport,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { ownOrigin } from '../../../../../calculator-app/src/app/[countryId]/(picture)/chart-picture/[reportId]/[runId]/[chart]/photographChart';
 import {
   dynamic,
   generateStaticParams,
   GET,
   maxDuration,
 } from '../../../../../calculator-app/src/app/[countryId]/(picture)/chart-picture/[reportId]/[runId]/[chart]/route';
+import { ownOrigin } from '../../../../../calculator-app/src/app/ownOrigin';
 
 const mocks = vi.hoisted(() => ({
   fetchFromServer: vi.fn<(request: ServerRequest) => Promise<Response>>(),

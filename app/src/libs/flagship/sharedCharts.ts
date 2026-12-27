@@ -141,6 +141,14 @@ export const SHARED_CHARTS: Readonly<Record<SharedChartCard, SharedChartEntry>> 
   },
 };
 
+/** The page that a picture is taken of, in CSS pixels, and how many pixels are photographed for each. */
+export const CHART_PICTURE_FRAME = { width: 800, height: 420 };
+export const CHART_PICTURE_PIXEL_RATIO = 1.5;
+/** A picture's own size in pixels: the one that X and Facebook show in full. */
+export const CHART_PICTURE_SIZE = { width: 1200, height: 630 };
+/** Marks the element that is the picture. */
+export const CHART_PICTURE_ATTRIBUTE = 'data-chart-picture';
+
 const VARIABLE_NAME = /^[a-z][a-z0-9_]*$/;
 const YEAR = /^[1-9][0-9]{3}$/;
 

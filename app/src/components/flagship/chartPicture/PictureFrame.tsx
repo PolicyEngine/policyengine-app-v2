@@ -4,9 +4,8 @@ import { RunLoading } from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { CHART_PICTURE_ATTRIBUTE, CHART_PICTURE_FRAME } from '@/libs/flagship/sharedCharts';
 
-/** A picture's size in CSS pixels; it is photographed at 1.5 times that, 1200 by 630. */
-export const PICTURE_SIZE = { width: 800, height: 420 };
 /** What a chart has of the picture's height under the title. */
 export const PICTURE_CHART_HEIGHT = 310;
 
@@ -15,10 +14,11 @@ export function PictureFrame({ title, children }: { title: string; children: Rea
   const { heading } = useContext(ReportLookContext);
   return (
     <div
+      {...{ [CHART_PICTURE_ATTRIBUTE]: '' }}
       style={{
         boxSizing: 'border-box',
-        width: PICTURE_SIZE.width,
-        minHeight: PICTURE_SIZE.height,
+        width: CHART_PICTURE_FRAME.width,
+        minHeight: CHART_PICTURE_FRAME.height,
         padding: spacing.xl,
         display: 'flex',
         flexDirection: 'column',

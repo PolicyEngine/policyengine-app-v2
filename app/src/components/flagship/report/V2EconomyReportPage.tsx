@@ -7,10 +7,7 @@ import { NOT_RUN_MESSAGE, V2_CURRENT_LAW_POLICY_ID, windowYearRun } from '@/api/
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
-import {
-  nationalPopulationLabel,
-  populationLabel,
-} from '@/components/flagship/reform/PopulationPicker';
+import { populationLabel, reportPlaceLabel } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
@@ -959,7 +956,7 @@ export default function V2EconomyReportPage({
   );
 
   // The place and the year, as the cover has them.
-  const placeLabel = regionLabel ?? nationalPopulationLabel(countryId);
+  const placeLabel = reportPlaceLabel(region, countryId, economyRegions);
   const coverYear = allYears
     ? reportYearSpanLabel(windowYears[0], windowYears[windowYears.length - 1], countryId)
     : reportYearLabel(shownYear, countryId);
