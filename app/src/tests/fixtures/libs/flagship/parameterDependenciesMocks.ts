@@ -13,6 +13,9 @@ export const SNAP_MAX_ALLOTMENT_PATH = 'gov.usda.snap.max_allotment.main.CONTIGU
 export const UNTRACED_BRACKET_PATH = 'gov.irs.income.bracket.rates[3].rate';
 export const STANDARD_DEDUCTION_PATH = 'gov.irs.deductions.standard';
 
+/** The switch that abolishes one UK variable: every variable has one, and the map lists none. */
+export const UK_ABOLITION_SWITCH_PATH = 'gov.abolitions.child_benefit';
+
 /** The three scales that hold the UK's National Insurance rates and thresholds. */
 export const UK_NATIONAL_INSURANCE_SCALE_PATHS = [
   'gov.hmrc.national_insurance.class_1.employee_scale',

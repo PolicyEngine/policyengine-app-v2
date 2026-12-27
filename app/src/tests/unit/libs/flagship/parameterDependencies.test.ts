@@ -15,6 +15,7 @@ import {
   OLD_UK_NATIONAL_INSURANCE_PATHS,
   SNAP_STANDARD_DEDUCTION_PATH,
   STANDARD_DEDUCTION_PATH,
+  UK_ABOLITION_SWITCH_PATH,
   UK_NATIONAL_INSURANCE_SCALE_PATHS,
   UNTRACED_BRACKET_PATH,
 } from '@/tests/fixtures/libs/flagship/parameterDependenciesMocks';
@@ -131,6 +132,12 @@ describe('each country has its own traced map', () => {
     const folders = paths.filter((path) => paths.some((other) => other.startsWith(`${path}.`)));
 
     expect(folders.length, folders.join(', ')).toBeLessThan(10);
+  });
+
+  test('given the UK then abolishing a variable reaches no reader', async () => {
+    const map = await loadParameterDependencies('uk');
+
+    expect(readersOfPath(UK_ABOLITION_SWITCH_PATH, map)).toEqual([]);
   });
 
   test('given the US then the map is traced from policyengine-us, as the validation surfaces read it', async () => {
