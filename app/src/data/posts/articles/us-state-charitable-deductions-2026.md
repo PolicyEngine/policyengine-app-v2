@@ -4,7 +4,7 @@ A gift counts for 2026 if you make it by December 31. Our calculator, [GiveCalc]
 
 ```chart
 {"type": "stateMap", "title": "State income tax saved per $1 given, 2026", "subtitle": "Single filer earning $100,000 who gives $5,000 in cash", "stateKey": "state", "select": {"label": "Filer", "default": "homeowner"}, "views": [{"key": "homeowner", "name": "Homeowner"},
-{"key": "renter", "name": "Renter"}], "bins": [{"below": 0.05, "label": "Nothing"}, {"below": 2, "label": "Under 2¢"}, {"below": 4, "label": "2¢ to 3.9¢"}, {"below": 5, "label": "4¢ to 4.9¢"}, {"below": 6, "label": "5¢ to 5.9¢"}, {"label": "6¢ and up"}], "data": [{"state": "AL", "homeowner": 3.5, "renter": 4.3},
+{"key": "renter", "name": "Renter"}], "bins": [{"below": 0.05, "label": "Nothing"}, {"below": 2, "label": "Under 2¢"}, {"below": 4, "label": "2¢ to 3.9¢"}, {"below": 5, "label": "4¢ to 4.9¢"}, {"below": 6, "label": "5¢ to 5.9¢"}, {"label": "6¢ and up"}], "setApart": {"label": "No income tax on wages", "states": ["AK", "FL", "NH", "NV", "SD", "TN", "TX", "WA", "WY"]}, "data": [{"state": "AL", "homeowner": 3.5, "renter": 4.3},
 {"state": "AK", "homeowner": 0.0, "renter": 0.0},
 {"state": "AZ", "homeowner": 2.3, "renter": 0.5},
 {"state": "AR", "homeowner": 3.6, "renter": 1.8},

@@ -213,6 +213,66 @@ describe("state map views", () => {
   });
 });
 
+describe("states set apart", () => {
+  const LABEL = "No income tax on wages";
+  const APART_SPEC = {
+    ...VIEWS_SPEC,
+    data: [
+      ...VIEWS_SPEC.data,
+      { state: "OH", renter: 0, owner: 0 },
+      { state: "TX", renter: 0, owner: 0 },
+    ],
+    setApart: { label: LABEL, states: ["TX"] },
+  };
+  const background = (name: RegExp) =>
+    screen.getByRole("listitem", { name }).style.background;
+
+  test("rejects a malformed group", () => {
+    expect(parse(APART_SPEC)?.setApart?.states).toEqual(["TX"]);
+    for (const setApart of [
+      null,
+      [],
+      { states: ["TX"] },
+      { label: " ", states: ["TX"] },
+      { label: LABEL },
+      { label: LABEL, states: "TX" },
+      { label: LABEL, states: [] },
+      { label: LABEL, states: ["TX", "TX"] },
+      { label: LABEL, states: ["XX"] },
+      // A state the data leaves out has no value to show.
+      { label: LABEL, states: ["FL"] },
+    ]) {
+      expect(parse({ ...APART_SPEC, setApart })).toBeNull();
+    }
+  });
+
+  test("shades them alike in every view, apart from a taxed state at zero", () => {
+    render(<BlogChart data={JSON.stringify(APART_SPEC)} />);
+    const gray = background(/^Texas/);
+    expect(gray).toContain("var(--foreground)");
+    expect(background(/^Ohio/)).toBe(binShade(0, 2).fill);
+    fireEvent.click(screen.getByRole("radio", { name: "Renter" }));
+    expect(background(/^Texas/)).toBe(gray);
+    // California saves nothing in this view but taxes wages.
+    expect(background(/^California/)).toBe(binShade(0, 2).fill);
+  });
+
+  test("says why in the legend, the tile's name and the tooltip", () => {
+    render(<BlogChart data={JSON.stringify(APART_SPEC)} />);
+    expect(screen.getAllByText(LABEL)).toHaveLength(1);
+    const texas = screen.getByRole("listitem", {
+      name: `Texas: 0.0¢ (${LABEL})`,
+    });
+    expect(texas).toHaveTextContent("TX0.0");
+    fireEvent.pointerDown(texas, { pointerType: "touch" });
+    fireEvent.click(texas);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(`Texas0.0¢${LABEL}`);
+    expect(
+      screen.getByRole("listitem", { name: "Ohio: 0.0¢" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("BlogChart state map", () => {
   beforeAll(() => {
     // jsdom has no PointerEvent, so fired pointer events lose pointerType.

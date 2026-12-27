@@ -257,6 +257,8 @@ its spec.
   without drawing anything inexact. `"step": true` holds a series' value to the next point, for
   marginal rates; `markers` label named x values in a strip above the plot; `xFormat` formats
   the x axis; `"yIncludesZero": false` fits the y axis to levels far from zero.
+- `stateMap` can shade some states gray with a label of their own (`setApart`), such as states
+  whose zero means they have no tax rather than no deduction.
 - `format` and `xFormat` take `"separator": true` to group thousands (£13,036).
 - A `bar` chart with several series can set `"valueLabels": false` when the labels above the
   bars would overlap; the tooltip still gives each value.

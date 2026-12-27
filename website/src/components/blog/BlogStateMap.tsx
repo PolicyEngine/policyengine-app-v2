@@ -31,6 +31,11 @@
  *   "select": { "label": "Filer", "default": "renter" },
  *   "views": [{ "key": "owner", "name": "Homeowner" }, { "key": "renter", "name": "Renter" }]
  * A map with views takes no "summary", which holds one view's value.
+ *
+ * "setApart" shades some states gray instead of by bin, to show why they
+ * differ from others with the same value. They keep their values, and the
+ * label joins the legend, the tooltip and the tile's accessible name:
+ *   "setApart": { "label": "No income tax on wages", "states": ["AK", ...] }
  */
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
@@ -132,6 +137,7 @@ export interface BlogStateMapSpec {
   select?: { label: string; default?: string };
   data: BlogChartRow[];
   bins: BlogStateMapBin[];
+  setApart?: { label: string; states: string[] };
   summary?: { label: string; value: number };
   note?: string;
   format?: BlogChartFormat;
@@ -191,6 +197,20 @@ function valueKeys(s: Record<string, unknown>): string[] | null {
   return valid ? keys : null;
 }
 
+/** Whether "setApart" has a label and names distinct states from the data. */
+function validSetApart(setApart: unknown, inData: Set<string>): boolean {
+  if (!isRecord(setApart)) return false;
+  const { label, states } = setApart;
+  return (
+    typeof label === "string" &&
+    label.trim() !== "" &&
+    Array.isArray(states) &&
+    states.length > 0 &&
+    new Set(states).size === states.length &&
+    states.every((code) => inData.has(code))
+  );
+}
+
 export function parseStateMapSpec(
   s: Record<string, unknown>,
 ): BlogStateMapSpec | null {
@@ -213,6 +233,7 @@ export function parseStateMapSpec(
     }
     seen.add(code);
   }
+  if (s.setApart !== undefined && !validSetApart(s.setApart, seen)) return null;
   if (
     summary !== undefined &&
     !(
@@ -246,6 +267,12 @@ export function binShade(i: number, n: number): { fill: string; text: string } {
         text: "var(--foreground)",
       };
 }
+
+/** A neutral gray, dark enough to tell from the palest bin and from NO_DATA. */
+const SET_APART = {
+  fill: "color-mix(in srgb, var(--foreground) 15%, var(--background))",
+  text: "var(--foreground)",
+};
 
 const NO_DATA = {
   fill: "var(--background-tertiary)",
@@ -328,6 +355,12 @@ function StateTiles({
     ]),
   );
   const shades = spec.bins.map((_, i) => binShade(i, spec.bins.length));
+  const { setApart } = spec;
+  const isApart = (code: string) => setApart?.states.includes(code) ?? false;
+  const legend = [
+    ...(setApart ? [{ label: setApart.label, fill: SET_APART.fill }] : []),
+    ...spec.bins.map((bin, i) => ({ label: bin.label, fill: shades[i].fill })),
+  ];
   const activeTile = active ? US_STATE_TILES[active] : undefined;
   const activeValue = active ? values.get(active) : undefined;
 
@@ -359,7 +392,7 @@ function StateTiles({
             gap: "4px 16px",
           }}
         >
-          {spec.bins.map((bin, i) => (
+          {legend.map(({ label, fill }, i) => (
             <li
               key={i}
               style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
@@ -371,10 +404,10 @@ function StateTiles({
                   height: 12,
                   flexShrink: 0,
                   borderRadius: 2,
-                  background: shades[i].fill,
+                  background: fill,
                 }}
               />
-              {bin.label}
+              {label}
             </li>
           ))}
         </ul>
@@ -400,7 +433,9 @@ function StateTiles({
             const shade =
               value === undefined
                 ? NO_DATA
-                : shades[binIndex(value, spec.bins)];
+                : isApart(code)
+                  ? SET_APART
+                  : shades[binIndex(value, spec.bins)];
             return (
               <div
                 key={code}
@@ -409,7 +444,7 @@ function StateTiles({
                   value === undefined
                     ? "no data"
                     : formatChartValue(value, format)
-                }`}
+                }${isApart(code) ? ` (${setApart?.label})` : ""}`}
                 onPointerEnter={(e) => {
                   if (e.pointerType === "mouse") setActive(code);
                 }}
@@ -477,6 +512,11 @@ function StateTiles({
                 ? "No data"
                 : formatChartValue(activeValue, format)}
             </p>
+            {isApart(active) && (
+              <p style={{ margin: 0, color: "var(--muted-foreground)" }}>
+                {setApart?.label}
+              </p>
+            )}
           </div>
         )}
       </div>
