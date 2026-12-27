@@ -157,4 +157,24 @@ describe('ReportRunButtons', () => {
       ['Create new report', 'default'],
     ]);
   });
+
+  test.each([
+    ['panel', ['Create new report', 'Update existing report', TAKE_DOWN_REASON]],
+    ['bar', [TAKE_DOWN_REASON, 'Update existing report', 'Create new report']],
+  ] as const)(
+    'given a published report (%s) then its reason is beside Update existing report',
+    async (layout, textsInOrder) => {
+      // Given
+      stubPublicApiFetch({ [PUBLICATION_PATH]: publishedRoute });
+
+      // When
+      renderButtons({ layout });
+
+      // Then
+      const reason = await screen.findByText(TAKE_DOWN_REASON);
+      expect([...reason.parentElement!.children].map((child) => child.textContent)).toEqual(
+        textsInOrder
+      );
+    }
+  );
 });

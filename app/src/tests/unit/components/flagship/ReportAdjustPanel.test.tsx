@@ -548,7 +548,7 @@ describe('ReportAdjustPanel', () => {
       expect(mockCreate).not.toHaveBeenCalled();
     });
 
-    test("given the reader's own record and the name and a value changed then two buttons show, the first with the chart icon, and Create new report makes one under the new name", async () => {
+    test("given the reader's own record and the name and a value changed then two buttons show in place of Save, each with the chart icon, and Create new report makes one under the new name", async () => {
       // Given
       mockCreate.mockResolvedValue({ id: 'rf-new', label: RENAMED_REPORT_TITLE });
       const user = userEvent.setup();
@@ -560,8 +560,10 @@ describe('ReportAdjustPanel', () => {
       const update = screen.getByRole('button', { name: 'Update existing report' });
       expect(update).toBeEnabled();
       expect(chartIcon(update)).not.toBeNull();
+      const create = screen.getByRole('button', { name: 'Create new report' });
+      expect(chartIcon(create)).not.toBeNull();
       expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Create new report' }));
+      await user.click(create);
 
       // Then: a new report under the new name
       await waitFor(() => expect(mockRun).toHaveBeenCalled());
