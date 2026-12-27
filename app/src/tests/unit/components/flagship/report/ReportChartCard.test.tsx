@@ -1,11 +1,22 @@
-import { fireEvent, render, screen, within } from '@test-utils';
-import { describe, expect, test } from 'vitest';
+import { fireEvent, render, screen, userEvent, within } from '@test-utils';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { ChartWatermark } from '@/components/charts';
 import ChartExplanation from '@/components/flagship/report/ChartExplanation';
 import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import { v2EconomyReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { InArticle } from '@/tests/fixtures/contexts/reportLookMocks';
 import { InPicture, InSharedReport } from '@/tests/fixtures/contexts/sharedChartMocks';
+
+const { mockDownloadCsv, mockDownloadChartAsSvg } = vi.hoisted(() => ({
+  mockDownloadCsv: vi.fn(),
+  mockDownloadChartAsSvg: vi.fn(),
+}));
+
+vi.mock('@/utils/chartUtils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/chartUtils')>()),
+  downloadCsv: mockDownloadCsv,
+  downloadChartAsSvg: mockDownloadChartAsSvg,
+}));
 
 describe('ReportChartCard', () => {
   test('given expand is clicked then the full-detail chart shows in a bounded dialog', () => {
@@ -152,6 +163,71 @@ describe('ReportChartCard', () => {
     expect(article.querySelectorAll('img, svg')).toHaveLength(1);
     const { container: app } = render(card);
     expect(app.querySelectorAll('img')).toHaveLength(1);
+  });
+});
+
+describe('ReportChartCard with downloads', () => {
+  const csvData = [['Decile'], ['1']];
+  const card = (
+    <ReportChartCard
+      title="Winners and losers"
+      downloadFilename="winners.svg"
+      csvFilename="winners.csv"
+      csvData={csvData}
+    >
+      <div>Compact chart</div>
+    </ReportChartCard>
+  );
+
+  beforeEach(() => {
+    mockDownloadCsv.mockClear();
+    mockDownloadChartAsSvg.mockClear();
+  });
+
+  test('given a chart with a CSV and an SVG then the card has one "Download" button, after "Expand"', () => {
+    render(card);
+
+    expect(
+      screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))
+    ).toEqual(['Expand Winners and losers', 'Download']);
+  });
+
+  test('given the reader picks each download then the card saves that file', async () => {
+    const user = userEvent.setup();
+    render(card);
+
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Download CSV' }));
+    expect(mockDownloadCsv).toHaveBeenCalledWith(csvData, 'winners.csv');
+    expect(mockDownloadChartAsSvg).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Download SVG' }));
+    const [exported, options] = mockDownloadChartAsSvg.mock.calls[0];
+    expect(exported).toContainElement(screen.getByText('Compact chart'));
+    expect(options).toEqual({ title: 'Winners and losers', filename: 'winners.svg' });
+  });
+
+  test('given the enlarged chart then it has the same "Download" menu', async () => {
+    const user = userEvent.setup();
+    render(card);
+    await user.click(screen.getByRole('button', { name: 'Expand Winners and losers' }));
+
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Download' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Download CSV' }));
+
+    expect(mockDownloadCsv).toHaveBeenCalledWith(csvData, 'winners.csv');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  test('given a chart without a file to save then the card has no "Download"', () => {
+    render(
+      <ReportChartCard title="Winners and losers">
+        <div>Compact chart</div>
+      </ReportChartCard>
+    );
+
+    expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument();
   });
 });
 
