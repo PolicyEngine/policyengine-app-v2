@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import type { FlagshipReportData } from '@/hooks/useFlagshipReport';
@@ -120,7 +120,7 @@ function renderPage() {
 }
 
 const openPanel = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+  user.click(screen.getByRole('button', { name: /open modify reform/i }));
 
 describe('FlagshipReportPage from a shared link', () => {
   beforeEach(() => {
@@ -145,9 +145,11 @@ describe('FlagshipReportPage from a shared link', () => {
     await openPanel(user);
 
     // Then
-    expect(screen.getByLabelText(/personal exemption amount, from 2028/i)).toHaveValue(8000);
+    const box = screen.getByLabelText(/personal exemption amount, 2028 onward/i);
+    expect(box).toHaveValue(8000);
+    const row = box.closest('[role="row"]') as HTMLElement;
     expect(
-      screen.getByText(`Baseline: $${EXEMPTION_CURRENT_LAW_2028.toLocaleString('en-US')}`)
+      within(row).getByText(`$${EXEMPTION_CURRENT_LAW_2028.toLocaleString('en-US')}`)
     ).toBeInTheDocument();
   });
 
@@ -215,8 +217,8 @@ describe('FlagshipReportPage from a shared link', () => {
     await openPanel(user);
 
     // Then
-    expect(screen.getByLabelText(/personal exemption amount, from 2028/i)).toHaveValue(8000);
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByLabelText(/personal exemption amount, 2028 onward/i)).toHaveValue(8000);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   test('given the reform policy failed to load then the report shows without it', () => {

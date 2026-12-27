@@ -1,8 +1,13 @@
 import type { ComponentProps } from 'react';
-import { render, screen } from '@test-utils';
+import { render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { compareHouseholds } from '@/libs/flagship/householdRun';
+import {
+  expectAppTable,
+  expectPostTable,
+  InArticle,
+} from '@/tests/fixtures/contexts/reportLookMocks';
 import {
   HOUSEHOLD_YEAR,
   UK_BASELINE_RESULT,
@@ -29,5 +34,58 @@ describe('HouseholdImpactResult', () => {
     expect(screen.getByRole('group', { name: 'Change in annual net income' })).toHaveTextContent(
       '£'
     );
+  });
+
+  test('given a published report then its tables are those of a research post', () => {
+    render(
+      <InArticle>
+        <HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />
+      </InArticle>
+    );
+
+    const tables = screen.getAllByRole('table');
+    expect(tables.length).toBeGreaterThan(0);
+    tables.forEach(expectPostTable);
+  });
+
+  /** The amounts in the box "What changes". */
+  function changedAmounts() {
+    const box = screen.getByText('What changes').parentElement!;
+    return within(box).getAllByText(/£/);
+  }
+
+  test('given a published report then each amount of what changes stays on one line', () => {
+    render(
+      <InArticle>
+        <HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />
+      </InArticle>
+    );
+
+    changedAmounts().forEach((amount) => expect(amount).toHaveStyle({ whiteSpace: 'nowrap' }));
+  });
+
+  test("given the publish page's preview, a column narrower than the window, then the result and what drives it stack by the column's width", () => {
+    const { container } = render(
+      <InArticle>
+        <HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />
+      </InArticle>
+    );
+
+    const sideBySide = container.querySelector(
+      '[class~="tw:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"]'
+    );
+    expect(sideBySide).toHaveClass('tw:@max-[62rem]/article:grid-cols-none');
+  });
+
+  test("given the app's own page then the amounts of what changes wrap as before", () => {
+    render(<HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />);
+
+    changedAmounts().forEach((amount) => expect(amount.style.whiteSpace).toBe(''));
+  });
+
+  test("given the app's own page then its tables keep their look", () => {
+    render(<HouseholdImpactResult impact={UK_IMPACT} summary={UK_SUMMARY} countryId="uk" />);
+
+    screen.getAllByRole('table').forEach(expectAppTable);
   });
 });

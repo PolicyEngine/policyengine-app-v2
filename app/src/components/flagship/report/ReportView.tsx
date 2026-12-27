@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { hasUKLocalAreaImpacts } from '@/adapters/societyWideOutputNormalizer';
 import { outputServesLocalAreaBreakdowns } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import type { BillChange } from '@/api/billFeed';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
 import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
@@ -9,6 +10,7 @@ import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
 import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
+import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
 import HouseholdImpactSection, {
   type ReportHouseholdsSource,
@@ -48,6 +50,7 @@ import { REPORT_OVERVIEW_TAB } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { canShowCongressionalDistrictImpactCard } from '@/libs/flagship/districtOutcomes';
 import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { regionKindOf, trackReportTabViewed } from '@/utils/analytics';
@@ -172,10 +175,10 @@ export interface ReportViewProps {
    */
   baselineProvisions?: RunReportProvision[];
   /**
-   * The baseline policy could not be loaded: the adjust panel cannot
-   * recompute against it.
+   * Whether that baseline's policy is read: until it is, the adjust panel
+   * cannot recompute against it.
    */
-  baselineUnknown?: boolean;
+  baselineStatus?: ReportBaselineStatus;
   /** What the adjust panel's runs compare with; current law when unset. */
   baseline?: RunReportBaseline;
   /**
@@ -184,6 +187,19 @@ export interface ReportViewProps {
    * household, no local-area breakdown, and no recompute.
    */
   runsBlocked?: boolean;
+  /**
+   * The reader's own record of the report (their user-report association,
+   * or this browser's record), which the adjust panel's Save renames when
+   * only the name changed. None for someone else's link, a team report, a
+   * tracked bill or the report page that opens API v1 reports: a new name
+   * is then saved with a recompute.
+   */
+  ownRecord?: FlagshipReportRecord | null;
+  /**
+   * The read of the reader's own record hasn't answered, or failed: the
+   * adjust panel's Save waits for it before a new name alone is saved.
+   */
+  ownRecordUnknown?: boolean;
   year: string;
   region?: string;
   reformPolicyId?: string;
@@ -280,9 +296,11 @@ export default function ReportView({
   provisionsLoading = false,
   customBaselineLabel,
   baselineProvisions,
-  baselineUnknown = false,
+  baselineStatus,
   baseline,
   runsBlocked = false,
+  ownRecord = null,
+  ownRecordUnknown = false,
   year,
   region,
   reformPolicyId,
@@ -581,6 +599,7 @@ export default function ReportView({
                                 : UK_DISTRICTS_CARD_COPY
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
+                              !runsBlocked &&
                               showUSDistricts &&
                               congressionalDistrictScope(region) === 'nationwide'
                             ? calculationRoutes === 'v1'
@@ -655,10 +674,27 @@ export default function ReportView({
                           year={year}
                           region={region}
                         >
-                          <CongressionalDistrictSection
-                            output={output}
-                            open={activeTab === 'districts'}
-                          />
+                          {/* Blocked, a nationwide report starts no state's run. */}
+                          {runsBlocked && congressionalDistrictScope(region) === 'nationwide' ? (
+                            <>
+                              <Text
+                                style={{
+                                  fontSize: typography.fontSize.sm,
+                                  color: colors.text.secondary,
+                                }}
+                              >
+                                District results cannot be calculated for this report, because it
+                                uses parameters the model no longer has. Only results it already
+                                holds are shown.
+                              </Text>
+                              <DistrictImpactCard output={output} />
+                            </>
+                          ) : (
+                            <CongressionalDistrictSection
+                              output={output}
+                              open={activeTab === 'districts'}
+                            />
+                          )}
                         </CongressionalDistrictDataProvider>
                       )}
                       {/* Blocked, the maps show what the stored results hold, with no breakdown to run. */}
@@ -792,9 +828,12 @@ export default function ReportView({
           region={region}
           year={year}
           baseline={baseline}
-          baselineUnknown={baselineUnknown}
+          baselineProvisions={baselineProvisions}
+          baselineStatus={baselineStatus}
           runsBlocked={runsBlocked}
           budgetWindow={budgetWindow}
+          ownRecord={ownRecord}
+          ownRecordUnknown={ownRecordUnknown}
         />
       </div>
     </div>

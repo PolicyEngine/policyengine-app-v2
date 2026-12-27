@@ -44,6 +44,30 @@ describe('BillFeedFilters', () => {
     expect(await optionsOf(user, 'Stage')).toEqual(['All stages', 'Enacted', 'Proposed', 'Failed']);
   });
 
+  test('given a phone then the menus share a row, half each', () => {
+    // When
+    renderFilters();
+
+    // Then
+    const level = screen.getByRole('combobox', { name: 'Level' });
+    expect(level.parentElement).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
+    expect(level).toHaveClass('tw:max-sm:w-full');
+    expect(screen.getByRole('combobox', { name: 'Stage' })).toHaveClass('tw:max-sm:w-full');
+  });
+
+  test("given a filter row as wide as two cards then the menus split its last card's column, half each (audit 32; second audit, card 27)", () => {
+    // When
+    renderFilters();
+
+    // Then: the reforms page's filter row is the container the widths refer to
+    const level = screen.getByRole('combobox', { name: 'Level' });
+    const stage = screen.getByRole('combobox', { name: 'Stage' });
+    expect(level.parentElement).toHaveClass('tw:@min-[612px]:grid', 'tw:@min-[612px]:grid-cols-2');
+    for (const menu of [level, stage]) {
+      expect(menu).toHaveClass('tw:@min-[612px]:w-full', 'tw:@min-[612px]:min-w-0');
+    }
+  });
+
   test('given no bill failed then the stage has no failed option', async () => {
     const user = userEvent.setup();
     renderFilters(NO_BILL_FILTERS, [FEDERAL_PROPOSED, UTAH_ENACTED]);

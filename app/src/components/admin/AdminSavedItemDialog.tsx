@@ -1,6 +1,5 @@
 import type { ReactElement, ReactNode, RefObject } from 'react';
 import { SAVED_ITEM_SUMMARY_STYLE, SavedItemHeading } from '@/components/flagship/SavedReformView';
-import { WORKSPACE_READING_WIDTH } from '@/components/flagship/WorkspaceLayout';
 import {
   Button,
   Dialog,
@@ -113,16 +112,19 @@ export function SavedItemLoading({ subject }: { subject: SavedItemSubject }) {
  */
 const CONTENT_PADDING = `${spacing.xl} ${spacing['3xl']} ${spacing.xl} ${spacing.xl}`;
 
+/** The saved item's reading width, in pixels. */
+const READING_WIDTH = 760;
+
 /**
- * The width the reforms page shows a saved reform at (`WorkspaceLayout`'s
- * reading width), with the content's padding and the dialog's 1px border on
- * each side, and never wider than the window less a margin.
+ * The saved item's reading width, with the content's padding and the
+ * dialog's 1px border on each side, and never wider than the window less a
+ * margin.
  */
-const DIALOG_MAX_WIDTH = `min(calc(${WORKSPACE_READING_WIDTH}px + ${spacing.xl} + ${spacing['3xl']} + 2px), calc(100% - 2rem))`;
+const DIALOG_MAX_WIDTH = `min(calc(${READING_WIDTH}px + ${spacing.xl} + ${spacing['3xl']} + 2px), calc(100% - 2rem))`;
 
 /**
  * A modal dialog over the admin page showing one of a user's saved items,
- * read only, at the width the reforms page shows a saved reform. It is
+ * read only, at a reading width. It is
  * never taller than the window: its content scrolls under the close
  * button, in a region ("Saved policy") that takes keyboard focus, so the
  * keyboard can scroll it though it may hold nothing else to focus.

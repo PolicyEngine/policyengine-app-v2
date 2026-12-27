@@ -101,12 +101,36 @@ const APP_V2_REDIRECTS = [
   },
 ];
 
+/**
+ * A published report's page has one address, on policyengine.org, which
+ * passes it on to this app (the website's `middleware`). A request that came
+ * to this app's own host goes there. Requests through the website, previews
+ * and copies on a developer's computer have other hosts.
+ */
+const PUBLISHED_REPORT_REDIRECT = {
+  source: `/${COUNTRY}/research/:slug`,
+  has: [
+    {
+      type: "header" as const,
+      key: "x-forwarded-host",
+      value: "app\\.policyengine\\.org",
+    },
+  ],
+  destination: "https://www.policyengine.org/:countryId/research/:slug",
+  permanent: true,
+};
+
 const nextConfig: NextConfig = {
   // Workspace packages that ship TypeScript source rather than a build.
   transpilePackages: ["@policyengine/public-api-forwarding"],
 
+  // The script and style files are served under this path, which the website
+  // passes on to this app (`appZoneAssetRoutes`), so that a published
+  // report's page finds them on policyengine.org too.
+  assetPrefix: "/_zones/policyengine-app",
+
   async redirects() {
-    return APP_V2_REDIRECTS;
+    return [...APP_V2_REDIRECTS, PUBLISHED_REPORT_REDIRECT];
   },
 
   // Compile TypeScript files from ../app/src/ (the shared Vite codebase)

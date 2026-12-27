@@ -79,8 +79,8 @@ export function apiV2ReportRunRow(
   const { attributes = {}, ...otherChanges } = changes;
   const row = runsTableRow({
     api: "v2",
-    operationName: "stage12_coordinator_execution",
-    serviceName: "policyengine-stage12-coordinator",
+    operationName: "v2_economy_coordinator_execution",
+    serviceName: "policyengine-v2-economy-coordinator",
     modalAppName: "policyengine-simulation-v2-py6-20-5",
     pyVersion: "6.20.5",
     durationSeconds: 300,

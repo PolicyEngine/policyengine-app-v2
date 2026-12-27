@@ -207,7 +207,8 @@ export default function FlagshipTopBar() {
             onClick={() => nav.push(`/${countryId}/build`)}
             aria-label={`Draft · ${draftCount} ${parameterWord}`}
             // A finger's height on a phone, where the count stands alone.
-            className="tw:h-[30px] tw:cursor-pointer tw:whitespace-nowrap tw:hover:bg-primary-100 tw:max-sm:h-10"
+            // Its resting background is a class, as an inline one would override the hover class.
+            className="tw:h-[30px] tw:cursor-pointer tw:whitespace-nowrap tw:bg-primary-50 tw:hover:bg-primary-100 tw:max-sm:h-10"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -215,7 +216,6 @@ export default function FlagshipTopBar() {
               padding: `0 ${spacing.md}`,
               border: 'none',
               borderRadius: 999,
-              background: colors.primary[50],
               color: colors.primary[700],
               fontSize: typography.fontSize.sm,
               fontWeight: typography.fontWeight.medium,

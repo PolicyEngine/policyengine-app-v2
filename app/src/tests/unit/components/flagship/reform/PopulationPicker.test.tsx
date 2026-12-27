@@ -78,11 +78,11 @@ describe('PopulationPicker', () => {
     // Then
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Nationwide',
-      'A householdSoon',
-      'AlabamaAL',
-      'AlaskaAK',
-      'ArizonaAZ',
-      'ArkansasAR',
+      'A householdIn development',
+      'Alabama',
+      'Alaska',
+      'Arizona',
+      'Arkansas',
     ]);
   });
 
@@ -116,6 +116,14 @@ describe('PopulationPicker', () => {
     await user.click(within(constituencies).getByRole('option', { name: 'Bedford' }));
 
     expect(onChange).toHaveBeenCalledWith('constituency/Bedford');
+  });
+
+  test('given a phone then its caption stands over the choice, as on a computer', () => {
+    // When
+    render(<PopulationPicker value="" onChange={vi.fn()} regions={REGIONS} countryId="us" />);
+
+    // Then
+    expect(screen.getByText('Population').className).not.toMatch(/hidden|sm:/);
   });
 
   test('given the UK then the trigger and the whole-country choice read UK-wide', async () => {

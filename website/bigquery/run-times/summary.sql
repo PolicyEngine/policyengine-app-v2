@@ -38,7 +38,7 @@
 --   * Only calls that finished before the switch to API v2.
 -- What counts for API v2:
 --   * One row per report run. The call that runs a whole report writes a
---     stage12_coordinator_execution record when it ends, which names its row
+--     v2_economy_coordinator_execution record when it ends, which names its row
 --     of report_runs (database_table and database_row_id). Records that name
 --     no report run, such as comparison runs, are left out, and so are
 --     household report runs, which another function records.
@@ -152,7 +152,7 @@ api_v2_report_run_records AS (
     ) AS multi_year_report_year
   FROM `{{run_table}}`
   WHERE api = 'v2'
-    AND operation_name = 'stage12_coordinator_execution'
+    AND operation_name = 'v2_economy_coordinator_execution'
     AND JSON_VALUE(attributes, '$.database_table') = 'report_runs'
 ),
 

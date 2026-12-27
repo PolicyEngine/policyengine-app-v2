@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { render, screen, userEvent, within } from '@test-utils';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import PolicyBrowser from '@/components/flagship/policyBrowser/PolicyBrowser';
 import { DRAFTABLE, POLICY_TREE } from '@/tests/fixtures/components/flagship/policyTreeFixtures';
 
@@ -73,6 +73,38 @@ describe('PolicyBrowser', () => {
       'Open EITC maximum',
       'Add Child tax credit amount to your draft',
     ]);
+  });
+
+  test("given a folder opens with its top above the window then the scroll stops 48px short of it, leaving the close button in the tree panel's top padding in view (review round 13)", async () => {
+    // Given: jsdom has no layout or scrolling, so every element reads as
+    // starting above the window, and scrolling is recorded
+    const user = userEvent.setup();
+    // The test setup gives HTML elements a scrollIntoView that does nothing.
+    const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const boundsSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: -200,
+      top: -200,
+      left: 0,
+      right: 800,
+      bottom: 400,
+      width: 800,
+      height: 600,
+      toJSON: () => ({}),
+    });
+    onTestFinished(() => {
+      scrollSpy.mockRestore();
+      boundsSpy.mockRestore();
+    });
+    render(<Harness />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Open Internal Revenue Service (IRS)' }));
+
+    // Then: the panel's top padding, which holds its close button, is 48px
+    const folder = folderTitle('Internal Revenue Service (IRS)').parentElement!;
+    expect(scrollSpy.mock.contexts).toContain(folder);
+    expect(folder.style.scrollMarginTop).toBe('48px');
   });
 
   test('given a breadcrumb ancestor is clicked then that folder opens', async () => {

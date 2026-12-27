@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   buildV2SearchCatalog,
   editableOn,
+  isNameListInFile,
   searchCollectionFromFile,
 } from '@/libs/flagship/v2ParameterSearch';
 import { DEFAULT_SEARCH_FILTERS, searchParametersWidening } from '@/libs/parameterSearch';
@@ -14,6 +15,39 @@ import {
   STANDARD_DEDUCTION_SINGLE,
   US_SEARCH_FILE,
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+
+const SNAP_CATEGORICAL_ELIGIBILITY = 'gov.usda.snap.categorical_eligibility';
+const SCHEDULE_RATES = 'gov.example.schedule_rate';
+const START_DATE = 'gov.example.start_date';
+const BRACKET_THRESHOLDS = 'gov.example.brackets[0].threshold';
+
+/**
+ * The search file with what it says of parameters a reform can't set as
+ * a number: a list of names (no unit, never editable), and a rate, a date
+ * and a bracket's threshold it marks as not editable.
+ */
+const US_SEARCH_FILE_WITH_LISTS = {
+  ...US_SEARCH_FILE,
+  parameters: [
+    ...US_SEARCH_FILE.parameters,
+    {
+      path: SNAP_CATEGORICAL_ELIGIBILITY,
+      label: 'SNAP categorical eligibility',
+      unit: null,
+      description: 'Programs that make a household eligible for SNAP.',
+      editable: false,
+    },
+    { path: SCHEDULE_RATES, label: 'Rates', unit: '/1', description: null, editable: false },
+    { path: START_DATE, label: 'Start', unit: 'date', description: null, editable: false },
+    {
+      path: BRACKET_THRESHOLDS,
+      label: 'Threshold',
+      unit: 'currency-USD',
+      description: null,
+      editable: false,
+    },
+  ],
+};
 
 const BEFORE_2026 = '2025-06-30';
 const IN_2026 = '2026-03-01';
@@ -111,6 +145,33 @@ describe('buildV2SearchCatalog', () => {
     );
 
     expect(result.entries.map((entry) => entry.path)).toContain(STANDARD_DEDUCTION_SINGLE);
+  });
+
+  test('given a parameter the file never marks as editable then it is a list of names, offered', () => {
+    const catalog = buildV2SearchCatalog(US_SEARCH_FILE_WITH_LISTS, IN_2026);
+
+    expect(catalog.addablePaths.has(SNAP_CATEGORICAL_ELIGIBILITY)).toBe(true);
+    expect(catalog.entriesByPath.get(SNAP_CATEGORICAL_ELIGIBILITY)?.nameList).toBe(true);
+    expect(catalog.entriesByPath.get(STANDARD_DEDUCTION_SINGLE)?.nameList).toBeFalsy();
+  });
+
+  test('given a rate, a date or a bracket the file marks as not editable then it is not offered', () => {
+    const catalog = buildV2SearchCatalog(US_SEARCH_FILE_WITH_LISTS, IN_2026);
+
+    expect(catalog.addablePaths.has(SCHEDULE_RATES)).toBe(false);
+    expect(catalog.addablePaths.has(START_DATE)).toBe(false);
+    expect(catalog.addablePaths.has(BRACKET_THRESHOLDS)).toBe(false);
+  });
+
+  test('given a parameter that becomes editable later then it is not a list of names', () => {
+    const phaseOut = US_SEARCH_FILE.parameters.find(
+      (entry) => entry.path === CTC_PHASE_OUT_SINGLE
+    )!;
+
+    expect(isNameListInFile(phaseOut)).toBe(false);
+    expect(
+      buildV2SearchCatalog(US_SEARCH_FILE, BEFORE_2026).addablePaths.has(CTC_PHASE_OUT_SINGLE)
+    ).toBe(false);
   });
 
   test('given the same file and date twice then the catalog is built once', () => {

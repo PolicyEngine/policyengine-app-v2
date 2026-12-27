@@ -19,11 +19,10 @@ import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
 import HouseholdVariationError from '@/components/household/HouseholdVariationError';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
 import { Group, RadioGroup, RadioGroupItem, Spinner, Stack, Text } from '@/components/ui';
+import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
 import { colors, typography } from '@/designTokens';
-import { MOBILE_BREAKPOINT_QUERY } from '@/hooks/useChartDimensions';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useReportYear } from '@/hooks/useReportYear';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import type { RootState } from '@/store';
@@ -139,7 +138,7 @@ export default function MarginalTaxRatesSubPage({
   tidyChart = false,
 }: Props) {
   const [viewMode, setViewMode] = useState<ViewMode>('both');
-  const mobile = useMediaQuery(MOBILE_BREAKPOINT_QUERY);
+  const mobile = useMobileChartLayout();
   const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
   const reportYear = useReportYear();

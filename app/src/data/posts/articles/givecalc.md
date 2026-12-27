@@ -1,3 +1,5 @@
+*As of December 3, 2024: GiveCalc computed this post's figures with policyengine-us; model version not recorded. GiveCalc may give different figures after that date.*
+
 This Giving Tuesday, we’re launching [**GiveCalc**](https://legacy.policyengine.org/us/givecalc), a free tool that calculates how charitable giving affects your US taxes and net income[^eagx] When you make a tax-deductible donation, you reduce your tax liability — but quantifying that reduction requires modeling complex interactions across federal and state tax systems.
 
 [^eagx]: The concept originated at a hackathon at EAGxBerkeley in December 2022. Rather than rush to release, we prioritized accuracy and comprehensiveness, developing and validating our model of income taxes at the federal level and across all 50 states, DC, and NYC. We are grateful to the collaborators from that session, who regrettably remain unnamed as we lost track of them.

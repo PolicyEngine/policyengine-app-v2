@@ -27,6 +27,16 @@ describe('BreakdownComputePanel', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
+  test('given a phone then the button that starts the run is as wide as its row', () => {
+    // When
+    render(<BreakdownComputePanel {...panelProps()} />);
+
+    // Then
+    expect(screen.getByRole('button', { name: TEST_COPY.computeLabel })).toHaveClass(
+      'tw:max-sm:w-full'
+    );
+  });
+
   test('given a run that cannot start yet then the button is disabled', () => {
     // When
     render(<BreakdownComputePanel {...panelProps({ canStart: false })} />);

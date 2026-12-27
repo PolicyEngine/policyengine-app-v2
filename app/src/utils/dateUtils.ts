@@ -68,6 +68,30 @@ export function formatDate(
 }
 
 /**
+ * Formats a moment, such as when a report finished, as the country writes
+ * dates, on the day it was in the reader's own time zone (`formatDate` reads
+ * a date in UTC). A string that is not a date comes back unchanged.
+ * @param dateStr - ISO timestamp (e.g., "2026-10-14T15:12:00Z")
+ * @param formatType - The desired format type
+ * @param countryId - Country ID for locale formatting
+ * @returns Formatted date string
+ */
+export function formatLocalDate(
+  dateStr: string,
+  formatType: DateFormatType,
+  countryId: (typeof countryIds)[number]
+): string {
+  const date = new Date(dateStr);
+  if (Number.isNaN(date.getTime())) {
+    return dateStr;
+  }
+  return new Intl.DateTimeFormat(
+    `en-${countryId.toUpperCase()}`,
+    getFormatOptions(formatType)
+  ).format(date);
+}
+
+/**
  * Gets the Intl.DateTimeFormat options for a given format type
  * @param formatType - The desired format type
  * @returns DateTimeFormat options

@@ -76,6 +76,8 @@ export interface RunReportProvision {
   growthBase?: number;
   growthRoundTo?: number;
   growthRound?: 'nearest' | 'down' | 'up';
+  /** For a list of names: its dated lists as the report had them (see DraftProvision.listOrigin). */
+  listOrigin?: ValueInterval[];
 }
 
 /**
@@ -352,8 +354,8 @@ export interface RunFlagshipReportArgs {
   parameters?: ParameterMetadataCollection;
   /**
    * Which routes to run on: V3_API_ROUTES unless the caller names them (a
-   * test, or the weekly scheduled report job, which runs each API's
-   * reports on that API's routes).
+   * test, or the weekly scheduled report job, which runs its reports on
+   * API v2's routes).
    */
   routes?: V3ApiRoutes;
   /** On the v2 routes, the loaded catalog the run's policies and region come from. */

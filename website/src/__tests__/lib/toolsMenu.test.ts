@@ -3,6 +3,7 @@ import path from "node:path";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import appsData from "@/data/apps.json";
+import nextConfig from "../../../next.config";
 import { appZoneRoutes } from "@/data/appZoneRoutes";
 import {
   CALCULATOR_URL,
@@ -21,7 +22,8 @@ import { getToolsMenuEntries } from "../../../../app/src/utils/toolsMenu";
 //   1. C's menu is the main app (`<calculator>/C`), then every apps.json entry
 //      for C with a toolsMenu label, sorted by label; nothing else.
 //   2. A country with no tools has no menu, so the main app never stands alone.
-//   3. Each tool links to `/C/<slug>`, a path the website proxies to a zone.
+//   3. Each tool links to `/C/<slug>`, a path the website proxies to a zone,
+//      or redirects to one it proxies.
 //   4. Labels and ids are unique within a menu.
 //   5. The calculator header's lookup returns the same tools in the same order.
 
@@ -69,10 +71,14 @@ describe("tools menu", () => {
     ]);
   });
 
-  test("given the UK then lists the main app, then the current-law calculators by label", () => {
+  // The UK adds its current policy dashboards, which also list with research.
+  test("given the UK then lists the main app, then calculators and policy dashboards by label", () => {
     expect(getToolsMenu("uk").map((tool) => tool.label)).toEqual([
       "PolicyEngine app",
+      "Autumn Budget 2026 dashboard",
       "Marriage calculator",
+      "Milburn review dashboard",
+      "Scottish Budget 2027-28 dashboard",
       "Student loan calculator",
       "UK CliffWatch",
     ]);
@@ -138,10 +144,13 @@ describe("tools menu", () => {
   });
 
   test.each(countriesWithTools)(
-    "every %s tool links to a proxied zone path",
-    (countryId) => {
+    "every %s tool links to a proxied zone path, or redirects to one",
+    async (countryId) => {
+      const redirects = await nextConfig.redirects!();
       for (const tool of getTools(countryId)) {
-        expect(isProxiedZonePath(tool.href)).toBe(true);
+        const redirect = redirects.find((r) => r.source === tool.href);
+        const target = redirect?.destination ?? tool.href;
+        expect(isProxiedZonePath(target), tool.href).toBe(true);
       }
     },
   );

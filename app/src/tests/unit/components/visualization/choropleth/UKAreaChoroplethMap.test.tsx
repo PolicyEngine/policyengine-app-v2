@@ -272,6 +272,21 @@ describe('UKAreaChoroplethMap', () => {
     expect(screen.getByRole('button', { name: 'Reset view' })).toBeInTheDocument();
   });
 
+  test("given a phone then its zoom buttons and Reset view keep their size on wider screens, as the US district map's (visual review)", async () => {
+    // When
+    render(
+      <UKAreaChoroplethMap data={MOCK_UK_CONSTITUENCY_POINTS} level="constituency" navigable />
+    );
+
+    // Then: the shell's 40px phone minimum does not apply to them
+    const controls = (await screen.findByRole('button', { name: 'Zoom in' })).parentElement!;
+    expect(controls).toContainElement(screen.getByRole('button', { name: 'Reset view' }));
+    expect(controls).toHaveClass(
+      'tw:max-sm:[&_[data-slot=button]]:min-h-0!',
+      'tw:max-sm:[&_[data-slot=button]]:min-w-0!'
+    );
+  });
+
   test('given a map that is not navigable then it has no zoom buttons, as the v2 district map', async () => {
     // When
     render(<UKAreaChoroplethMap data={MOCK_UK_CONSTITUENCY_POINTS} level="constituency" />);

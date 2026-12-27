@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
+import { nameListOrigin } from '@/libs/flagship/nameList';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { getCurrentValue } from '@/utils/parameterValues';
+import { getCurrentValue, isEditableValue, isUnlimitedValue } from '@/utils/parameterValues';
 
 /**
  * The draft reform being composed in the flagship shell.
@@ -43,6 +44,16 @@ export interface DraftProvision {
   growthRoundTo?: number;
   /** …up, down, or to the nearest. */
   growthRound?: 'nearest' | 'down' | 'up';
+  /**
+   * For a list of names: its dated lists as it came into the draft, from
+   * wherever it came (a saved reform, a report, a bill, the Ask bridge, a
+   * search). Each year's checklist rebuilds from that year's list, so
+   * unticking a name and ticking it again gives back the year's entries in
+   * their order and count, even after its row has closed; and it keeps
+   * offering every name these lists held. The draft records it whenever it
+   * is read or written, and keeps it while the provision is edited.
+   */
+  listOrigin?: ValueInterval[];
 }
 
 /**
@@ -195,30 +206,14 @@ export function intervalsDifferFromCurrentLaw(
   );
 }
 
-/**
- * No limit: a threshold or cap current law leaves unbounded, which
- * metadata sends as the text "Infinity".
- */
-export function isUnlimitedValue(value: unknown): boolean {
-  return (
-    value === 'Infinity' ||
-    value === '-Infinity' ||
-    value === Number.POSITIVE_INFINITY ||
-    value === Number.NEGATIVE_INFINITY
-  );
-}
-
-/**
- * Numbers and yes/no switches: the values a number box or switch sets.
- * No limit counts as a number: its box sets a limit in its place.
- */
-export function isEditableValue(value: unknown): boolean {
-  return typeof value === 'number' || typeof value === 'boolean' || isUnlimitedValue(value);
-}
+// Defined beside `isNameList`, so parameter search (which runs in a web
+// worker) reads them without the draft's storage code.
+export { isEditableValue, isUnlimitedValue };
 
 /**
  * Whether a box can edit a parameter whose current law is `value`: a
- * number or a switch, or an amount current law leaves to a formula (null).
+ * number, a switch or a list of names, or an amount current law leaves to
+ * a formula (null).
  */
 export function isEditableCurrentLaw(value: unknown): boolean {
   return value === null || isEditableValue(value);
@@ -288,6 +283,34 @@ const CHANGE_EVENT = 'pe-draft-reform-change';
  */
 const setAsideKey = (countryId: string) => `${STORAGE_KEY}:${countryId}`;
 
+/**
+ * A provision with its list's origin recorded (see DraftProvision.listOrigin),
+ * once it differs from current law: a list that is current law's has
+ * nothing to give back that current law doesn't.
+ */
+function withListOrigin(provision: DraftProvision): DraftProvision {
+  if (provision.listOrigin || !provisionChanged(provision)) {
+    return provision;
+  }
+  const listOrigin = nameListOrigin(provision);
+  return listOrigin ? { ...provision, listOrigin } : provision;
+}
+
+/**
+ * The draft with each list's origin recorded, however its changes came in:
+ * a saved reform, a report, a bill, the Ask bridge, a model assumption, or
+ * a draft saved before the draft kept them. It is itself when every list's
+ * is already there.
+ */
+function withDraftListOrigins(draft: DraftReform): DraftReform {
+  const provisions = draft.provisions.map(withListOrigin);
+  const dynamics = draft.dynamics?.map(withListOrigin);
+  const same =
+    provisions.every((provision, index) => provision === draft.provisions[index]) &&
+    (dynamics ?? []).every((dynamic, index) => dynamic === draft.dynamics?.[index]);
+  return same ? draft : { ...draft, provisions, ...(dynamics ? { dynamics } : {}) };
+}
+
 function readDraft(key: string = STORAGE_KEY): DraftReform | null {
   try {
     const stored = localStorage.getItem(key);
@@ -299,7 +322,10 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
       return null;
     }
     // Drafts saved before the population component existed default to national.
-    const draft: DraftReform = { population: { scope: 'national' }, ...parsed };
+    const draft: DraftReform = withDraftListOrigins({
+      population: { scope: 'national' },
+      ...parsed,
+    });
     // A draft kept for "country/ni" runs on "country/northern_ireland".
     return draft.population?.region
       ? {
@@ -312,7 +338,8 @@ function readDraft(key: string = STORAGE_KEY): DraftReform | null {
   }
 }
 
-function writeDraft(draft: DraftReform | null): void {
+function writeDraft(next: DraftReform | null): void {
+  const draft = next && withDraftListOrigins(next);
   try {
     if (draft) {
       // Another country's draft is set aside, not lost; this country's

@@ -1,15 +1,23 @@
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import nextConfig from "../../../next.config";
 import sitemap from "@/app/sitemap";
 import appsData from "@/data/apps.json";
-import { appZoneRewrites } from "@/data/appZoneRoutes";
+import { appZoneRewrites, appZoneRoutes } from "@/data/appZoneRoutes";
+
+// The sitemap also lists the reports published on API v2, which these tests
+// leave out: they never send a request, whatever this machine's settings name.
+vi.mock("@/lib/publishedReports", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/publishedReports")>()),
+  readPublishedReports: async () => [],
+}));
 
 // The sitemap's interactives. Invariants:
-//   1. every page an app zone serves is listed, and every listed interactive
-//      is a page an app zone serves;
-//   2. an apps.json app is listed if and only if an app zone serves its path;
+//   1. every page an app zone serves is listed, except one that asks not to
+//      be indexed, and every listed interactive is a page an app zone serves;
+//   2. an apps.json app is listed if and only if an app zone serves its path
+//      and doesn't ask not to be indexed;
 //   3. every URL is a concrete path, with no route token left in it;
 //   4. no URL is listed twice, and none but the homepage redirects.
 
@@ -36,7 +44,12 @@ const zoneMatchers = appZoneRewrites
 const zoneServes = (path: string) =>
   zoneMatchers.some((match) => match(path) !== false);
 
-const entries = sitemap();
+// Zones that ask search engines not to index them
+const noindex = new Set(
+  appZoneRoutes.filter((route) => route.noindex).map((route) => route.source),
+);
+
+const entries = await sitemap();
 const pathOf = (url: string) => url.slice(SITE.length) || "/";
 const paths = entries.map((entry) => pathOf(entry.url));
 // Interactives share priority 0.8 with the research index pages only
@@ -66,16 +79,31 @@ describe("sitemap", () => {
   test("lists every page an app zone serves, and only those as interactives", () => {
     const concrete = appZoneRewrites
       .map((route) => route.source)
-      .filter((source) => !source.includes(":"));
+      .filter((source) => !source.includes(":") && !noindex.has(source));
     expect(concrete.length).toBeGreaterThan(50);
     for (const source of concrete) expect(paths, source).toContain(source);
     for (const path of interactives) expect(zoneServes(path), path).toBe(true);
   });
 
+  test("serves a zone that asks not to be indexed, but doesn't list it", () => {
+    expect(noindex).toContain("/uk/autumn-budget-2025-in-review");
+    for (const source of noindex) {
+      expect(zoneServes(source), source).toBe(true);
+      expect(
+        paths.filter(
+          (path) => path === source || path.startsWith(`${source}/`),
+        ),
+        source,
+      ).toEqual([]);
+    }
+  });
+
   test("lists an apps.json app if and only if an app zone serves its path", () => {
     for (const app of apps) {
       const path = `/${app.countryId}/${app.slug}`;
-      expect(paths.includes(path), path).toBe(zoneServes(path));
+      expect(paths.includes(path), path).toBe(
+        zoneServes(path) && !noindex.has(path),
+      );
     }
     // A zone shared by every country, listed under the app's own country
     expect(paths).toContain("/us/bill-tracker");

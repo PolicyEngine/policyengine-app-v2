@@ -694,22 +694,30 @@ export default function DistrictImpactCard({
         background: colors.background.primary,
       }}
     >
+      {/* On a phone each control is a grid of equal columns, one per option,
+          at its height on wider screens (not the shell's taller phone size).
+          The view spans the card, four options; the map type, two options,
+          is as wide as the view's first two with the 4px gap between them
+          and its own 4px padding at each end: half the view's width and 2px.
+          So every option of both is one width. (The column is a fraction of
+          the card, not an automatic width, which the desktop layout's
+          space-between would leave at the widest control's own width.) */}
       <div
-        style={{
-          display: 'flex',
-          gap: spacing.md,
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-        }}
+        className="tw:flex tw:flex-wrap tw:justify-between tw:max-sm:grid tw:max-sm:grid-cols-1 tw:max-sm:[&_[data-slot=segmented-control]]:grid tw:max-sm:[&_[data-slot=segmented-control]]:grid-flow-col tw:max-sm:[&_[data-slot=segmented-control]]:auto-cols-fr tw:max-sm:[&_[data-slot=segmented-control]]:h-7!"
+        style={{ gap: spacing.md }}
       >
-        <MapTypeToggle value={mapVisualizationType} onChange={setMapVisualizationType} />
-        <SegmentedControl
-          animated
-          value={congressionalMode}
-          onValueChange={(value) => setCongressionalMode(value as CongressionalMode)}
-          size="xs"
-          options={modeOptions}
-        />
+        <div className="tw:min-w-0 tw:max-sm:w-[calc(50%+2px)]">
+          <MapTypeToggle value={mapVisualizationType} onChange={setMapVisualizationType} />
+        </div>
+        <div className="tw:min-w-0">
+          <SegmentedControl
+            animated
+            value={congressionalMode}
+            onValueChange={(value) => setCongressionalMode(value as CongressionalMode)}
+            size="xs"
+            options={modeOptions}
+          />
+        </div>
       </div>
       {visibleErrorCount > 0 && (
         <Text size="sm" c={colors.text.secondary}>

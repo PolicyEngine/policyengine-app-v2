@@ -5,7 +5,7 @@ export function accountPath(countryId: string): string {
   return `/${countryId}/account`;
 }
 
-/** The account settings' My data page, with "Download my data". */
+/** The account settings' My data page, with "Download all of my account data". */
 export function accountDataPath(countryId: string): string {
   return `/${countryId}/account/data`;
 }

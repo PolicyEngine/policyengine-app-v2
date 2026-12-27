@@ -88,7 +88,7 @@ export default function ReportYearSwitcher({
                 : `${reportYearLabel(option, countryId)}, ${STATUS_LABELS[status!]}`
             }
             onClick={() => onChange(option)}
-            className="tw:cursor-pointer tw:max-sm:min-h-10"
+            className="tw:cursor-pointer tw:max-sm:min-h-10 tw:@max-[48rem]/article:min-h-10"
             style={{
               display: 'inline-flex',
               alignItems: 'center',

@@ -365,7 +365,7 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
     );
   });
 
-  test("given an assumption's row opened then its details call the value the reader's assumption, not their reform", async () => {
+  test("given an assumption's row opened then its chart calls the value the reader's assumption, not their reform", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -377,12 +377,17 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       await within(panel).findByRole('button', { name: `Open ${INCOME_ELASTICITY_LABEL}` })
     );
 
+    await user.click(
+      await within(panel).findByRole('button', { name: 'Show assumptions over time' })
+    );
+
     // Then
-    expect(await within(panel).findByText('Your assumption')).toBeInTheDocument();
+    const legend = within(panel).getByLabelText('Legend');
+    expect(within(legend).getByText('Your assumption')).toBeInTheDocument();
     expect(within(panel).queryByText('Your reform')).not.toBeInTheDocument();
   });
 
-  test("given model assumptions then the panel's table calls the model's own values the default assumption", async () => {
+  test("given model assumptions then the panel's table calls the model's own values the default value", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
 
@@ -391,11 +396,11 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then
     const panel = await screen.findByRole('region', { name: 'Model assumptions' });
-    expect(await within(panel).findByText('Default assumption')).toBeInTheDocument();
+    expect(await within(panel).findByText('Default value')).toBeInTheDocument();
     expect(within(panel).queryByText('Current law')).not.toBeInTheDocument();
   });
 
-  test("given an assumption's row opened then its details call the model's own value the default assumption, and reset to it", async () => {
+  test("given an assumption's row opened then its details call the model's own value the default value, and reset to it", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -407,16 +412,15 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       await within(panel).findByRole('button', { name: `Open ${INCOME_ELASTICITY_LABEL}` })
     );
 
-    // Then: the table's header and the details' box.
-    expect(await within(panel).findByText('Your assumption')).toBeInTheDocument();
-    expect(within(panel).getAllByText('Default assumption')).toHaveLength(2);
-    expect(within(panel).queryByText(/current law/i)).not.toBeInTheDocument();
+    // Then: the table's headings and the details' own.
     expect(
-      within(panel).getByRole('button', { name: /Reset to default assumption/ })
+      await within(panel).findByRole('button', { name: /Reset to default value/ })
     ).toBeInTheDocument();
+    expect(within(panel).getAllByRole('columnheader', { name: 'Default value' })).toHaveLength(2);
+    expect(within(panel).queryByText(/current law/i)).not.toBeInTheDocument();
   });
 
-  test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default assumption", async () => {
+  test("given an assumption's row opened then its chart is called assumptions over time, and its key names the default value", async () => {
     // Given
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     const user = userEvent.setup();
@@ -433,7 +437,7 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
 
     // Then
     const legend = within(panel).getByLabelText('Legend');
-    expect(within(legend).getByText('Default assumption')).toBeInTheDocument();
+    expect(within(legend).getByText('Default value')).toBeInTheDocument();
     expect(within(legend).queryByText('Current law')).not.toBeInTheDocument();
     expect(within(panel).queryByText(/historic values/i)).not.toBeInTheDocument();
   });

@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { Spinner, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 
 /**
@@ -18,6 +19,16 @@ export const householdResultCardStyle: CSSProperties = {
   borderRadius: spacing.radius.container,
   background: colors.background.primary,
 };
+
+/** A short wait the page names, such as reading the household. */
+export function LoadingStatus({ children }: { children: ReactNode }) {
+  return (
+    <div role="status" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+      <Spinner size="sm" />
+      <Text style={{ margin: 0, fontSize: typography.fontSize.sm }}>{children}</Text>
+    </div>
+  );
+}
 
 /** The headline's caption, e.g. "Annual net income". */
 export const householdHeadlineLabelStyle: CSSProperties = {

@@ -19,8 +19,8 @@
  *
  * 1. Starting a report from a household in Build. Build's population
  *    picker (`components/flagship/reform/PopulationPicker.tsx`) lists
- *    "A household" as a disabled option marked "Soon". The change enables
- *    it: choosing it offers `SavedHouseholdPicker` or a new household, and
+ *    "A household" as a disabled option marked "In development". The
+ *    change enables it: choosing it offers `SavedHouseholdPicker` or a new household, and
  *    Build's run calculates that household with the draft reform and the
  *    run bar's year and baseline, saves the household report with the
  *    saved reforms' IDs (`reformId`, `baselineReformId`), so it is listed

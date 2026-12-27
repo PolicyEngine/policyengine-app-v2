@@ -58,6 +58,15 @@ export function isRankedLowerInSearch(path: string): boolean {
 export const LOWER_RANKED_SEARCH_OFFSET = 0.25;
 
 /**
+ * Added to the fuzzy score of a list of names (such as SNAP's categorical
+ * eligibility programs), so an amount or rate that matches as well comes
+ * first: "winter fuel payment" means its amounts more often than its list
+ * of countries. Additive for the same reason as the offset above, and
+ * smaller: a query naming the list still finds it.
+ */
+export const NAME_LIST_SEARCH_OFFSET = 0.1;
+
+/**
  * Multiplier applied to a fuzzy match score (lower is better): deep and
  * bracketed paths drift down, parameters used in real analyses float up.
  */

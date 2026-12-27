@@ -10,7 +10,7 @@ interface PastValuesChartProps {
   /** Absent while the reform leaves this value at current law. */
   reformValues?: ValueIntervalCollection;
   reformLabel: string;
-  /** What the values before any change are called: current law, or a model's default assumption. */
+  /** What the values before any change are called: current law, or a model's default value. */
   baselineLabel?: string;
 }
 

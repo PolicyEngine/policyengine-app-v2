@@ -98,7 +98,7 @@ describe('ReportView household', () => {
     });
 
     await user.click(screen.getByRole('tab', { name: 'Household' }));
-    await user.click(screen.getByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     await waitFor(() => expect(mockFetchHouseholdCalculation).toHaveBeenCalledTimes(2));
@@ -131,14 +131,16 @@ describe('ReportView household', () => {
     const { rerenderWith } = renderReport(policies);
 
     await user.click(screen.getByRole('tab', { name: 'Household' }));
-    await user.click(screen.getByRole('button', { name: 'Add a household' }));
+    await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
     expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
 
     rerenderWith({ ...policies, reformPolicyId: OTHER_REFORM_POLICY_ID });
 
     expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create and simulate a new household' })
+    ).toBeInTheDocument();
     expect(mockFetchHouseholdCalculation).toHaveBeenCalledTimes(2);
   });
 });

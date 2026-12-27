@@ -4,7 +4,7 @@ import {
   ParameterSearchIndex,
   searchParameters,
 } from '@/libs/parameterSearch';
-import { formatValue, getCurrentValue } from '@/utils/parameterValues';
+import { formatValue, getCurrentValue, isNameList } from '@/utils/parameterValues';
 
 /**
  * The US ask agent's model-facing surface: system prompt, tool
@@ -115,15 +115,16 @@ function searchTool(context: UsAskContext, input: any): ToolOutcome {
   }
   return {
     output: JSON.stringify({
-      results: results.map((entry) => ({
-        path: entry.path,
-        breadcrumb: entry.breadcrumb,
-        unit: entry.unit,
-        current_value: formatValue(
-          getCurrentValue(context.parameters[entry.path]?.values),
-          entry.unit
-        ),
-      })),
+      results: results.map((entry) => {
+        const current = getCurrentValue(context.parameters[entry.path]?.values);
+        return {
+          path: entry.path,
+          breadcrumb: entry.breadcrumb,
+          unit: entry.unit,
+          // The assistant reads a list's names; formatValue only counts them.
+          current_value: isNameList(current) ? current : formatValue(current, entry.unit),
+        };
+      }),
     }),
     isError: false,
   };

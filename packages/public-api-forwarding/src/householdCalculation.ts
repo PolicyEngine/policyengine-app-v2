@@ -9,6 +9,13 @@
 // fetchFromServer, which adds the server credential.
 
 import {
+  isApiV2ErrorBody,
+  isJsonObject,
+  resultItem,
+  retryAfterSeconds,
+  type JsonObject,
+} from "./apiV2Answer";
+import {
   DEFAULT_SERVER_REQUEST_TIMEOUT_MILLISECONDS,
   PublicApiUnavailableError,
   type PublicApiForwarder,
@@ -70,8 +77,6 @@ export type HouseholdCalculationStatus =
   | "failed";
 /** The statuses of a calculation that has not finished yet. */
 export type HouseholdCalculationUnfinishedStatus = "pending" | "running";
-
-type JsonObject = Record<string, unknown>;
 
 /** A household to calculate, as POST /{country}/calculate takes it. */
 export interface InlineHouseholdCalculationRequest {
@@ -326,25 +331,11 @@ function stringsOrUndefined(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every(isString) ? value : undefined;
 }
 
-function isJsonObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function objectOrNull(value: unknown): JsonObject | null | undefined {
   if (value === undefined || value === null) {
     return null;
   }
   return isJsonObject(value) ? value : undefined;
-}
-
-function retryAfterSeconds(response: Response): number | null {
-  const value = response.headers.get("retry-after");
-  if (value === null) {
-    return null;
-  }
-  // A delay is decimal digits only; a date, or anything else, is ignored.
-  const digits = value.trim();
-  return /^[0-9]+$/.test(digits) ? Number(digits) : null;
 }
 
 function waitWithTimer(
@@ -998,22 +989,6 @@ function unreadable(
   return new HouseholdCalculationRefusedError(
     message,
     refusal(answer, calculationId),
-  );
-}
-
-/** `result.item` of a success answer, when the answer has one. */
-function resultItem(body: unknown): JsonObject | undefined {
-  const result = isJsonObject(body) ? body.result : undefined;
-  const item = isJsonObject(result) ? result.item : undefined;
-  return isJsonObject(item) ? item : undefined;
-}
-
-/** Whether a body is API v2's own error answer: `{status: "error", message}`. */
-function isApiV2ErrorBody(body: unknown): boolean {
-  return (
-    isJsonObject(body) &&
-    body.status === "error" &&
-    typeof body.message === "string"
   );
 }
 

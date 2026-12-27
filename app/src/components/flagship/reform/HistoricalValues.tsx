@@ -18,11 +18,15 @@ import {
 } from '@/constants/chartConstants';
 import { typography } from '@/designTokens';
 import { useChartWidth, useIsMobile, useWindowHeight } from '@/hooks/useChartDimensions';
+import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import type { CountryId } from '@/libs/countries';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { extendForDisplay, filterInfiniteValues } from '@/utils/chartDateUtils';
 import { getNiceTicks, getReformPolicyLabel, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatParameterValue, getRechartsTickFormatter } from '@/utils/chartValueUtils';
+import { formatDate } from '@/utils/dateUtils';
+import { formatValue } from '@/utils/parameterValues';
 
 interface ParameterOverTimeChartProps {
   param: ParameterMetadata;
@@ -34,11 +38,34 @@ interface ParameterOverTimeChartProps {
   baselineLabel?: string;
 }
 
-function HistoricalTooltip({ active, payload, label, param }: any) {
+/**
+ * The x-axis's label for a tick: the year of the UTC date the tick marks, as
+ * the chart stores each date at midnight UTC. (A reader's own time zone would
+ * put 1 January west of UTC in the year before.)
+ */
+export function historicalYearLabel(timestamp: number, countryId: CountryId): string {
+  return formatDate(new Date(timestamp).toISOString(), 'year-only', countryId);
+}
+
+/**
+ * The value axis's label for a tick, in the parameter's unit. A date is
+ * stored as a number such as 20210401, so the axis reads its year.
+ */
+export function historicalValueTickLabel(unit: string | null | undefined) {
+  if (unit === 'date') {
+    return (value: number) => String(Math.floor(value / 10000));
+  }
+  return getRechartsTickFormatter(unit || '', { decimalPlaces: 1 });
+}
+
+/** The chart's tooltip: the hovered point's date, then each line's value there. */
+export function HistoricalTooltip({ active, payload, label, param }: any) {
+  const countryId = useCurrentCountry();
   if (!active || !payload?.length) {
     return null;
   }
-  const dateStr = new Date(label).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  // The day the hovered value starts, as the page's country writes dates.
+  const dateStr = formatDate(new Date(label).toISOString(), 'short-month-day-year', countryId);
   return (
     <div style={TOOLTIP_STYLE}>
       <p style={{ fontWeight: typography.fontWeight.semibold, margin: 0 }}>{dateStr}</p>
@@ -47,7 +74,10 @@ function HistoricalTooltip({ active, payload, label, param }: any) {
           key={p.name}
           style={{ margin: '2px 0', fontSize: typography.fontSize.sm, color: p.stroke }}
         >
-          {p.name}: {formatParameterValue(p.value, param?.unit, { decimalPlaces: 2 })}
+          {p.name}:{' '}
+          {param?.unit === 'date'
+            ? formatValue(p.value, 'date', countryId)
+            : formatParameterValue(p.value, param?.unit, { decimalPlaces: 2 })}
         </p>
       ))}
     </div>
@@ -63,6 +93,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
     policyId,
     baselineLabel = 'Current law',
   } = props;
+  const countryId = useCurrentCountry();
 
   // Responsive state
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -263,9 +294,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   }, [x, y, reformedX, reformedY, hasReform, displayStartTs]);
 
   // Memoize tick formatter
-  const yTickFormatter = useMemo(() => {
-    return getRechartsTickFormatter(param.unit || '', { decimalPlaces: 1 });
-  }, [param.unit]);
+  const yTickFormatter = useMemo(() => historicalValueTickLabel(param.unit), [param.unit]);
 
   // Generate x-axis ticks at years divisible by 5 (or 10 if range > 40 years)
   const xTicks = useMemo(() => {
@@ -312,7 +341,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
             allowDataOverflow
             tick={RECHARTS_FONT_STYLE}
             ticks={xTicks}
-            tickFormatter={(ts: number) => String(new Date(ts).getFullYear())}
+            tickFormatter={(timestamp: number) => historicalYearLabel(timestamp, countryId)}
             domain={[new Date(EARLIEST_DISPLAY_DATE).getTime(), new Date(maxDate).getTime()]}
           />
           <YAxis

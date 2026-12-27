@@ -72,8 +72,29 @@ describe('formatValue', () => {
     [-12.5, 'currency-USD', '−$12.50'],
     // An amount under 1 keeps its third decimal.
     [0.655, 'currency-USD', '$0.655'],
+    // One row of text has no room for a list's options: it says how many there are.
+    [['ssi', 'tanf', 'tanf'], null, '2 options'],
+    [['ssi'], 'list', '1 option'],
+    [[], 'list', 'No options'],
+    // A list of numbers reads as each of them does.
+    [[0, 0.0319, 1.5], '/1', '0%, 3.19%, 150%'],
+    [[1000, 2500], 'currency-USD', '$1,000, $2,500'],
   ])('given %s with unit %s then renders %s', (value, unit, expected) => {
     expect(formatValue(value, unit as string | null)).toBe(expected);
+  });
+
+  it.each([
+    [20210401, 'uk', '1 April 2021'],
+    [20210401, 'us', 'April 1, 2021'],
+    ['20210401', 'uk', '1 April 2021'],
+    [20210401, undefined, '2021-04-01'],
+  ])('given the date %s in country %s then renders %s', (value, countryId, expected) => {
+    expect(formatValue(value, 'date', countryId)).toBe(expected);
+  });
+
+  it('given a date unit with a value that is no date then renders the value as it is', () => {
+    expect(formatValue(20211399, 'date', 'uk')).toBe('20211399');
+    expect(formatValue(2021, 'date', 'uk')).toBe('2021');
   });
 });
 

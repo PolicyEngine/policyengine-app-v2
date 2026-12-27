@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
+import { ChartWatermark } from '@/components/charts';
 import ReportChartCard from '@/components/flagship/report/ReportChartCard';
+import { InArticle } from '@/tests/fixtures/contexts/reportLookMocks';
 
 describe('ReportChartCard', () => {
   test('given expand is clicked then the full-detail chart shows in a bounded dialog', () => {
@@ -91,5 +93,61 @@ describe('ReportChartCard', () => {
     const dialogChartBox = within(dialog).getByText('Budget chart').parentElement!;
     expect(dialogChartBox).toHaveStyle({ height: 'min(55dvh, 440px)' });
     expect(dialogChartBox.style.position).toBe('');
+  });
+
+  test('given a published report then the card is a figure with its title, switches and caption', () => {
+    render(
+      <InArticle caption="Source: PolicyEngine.">
+        <ReportChartCard
+          title="Winners and losers"
+          controls={<button type="button">Relative</button>}
+        >
+          <div>Compact chart</div>
+        </ReportChartCard>
+      </InArticle>
+    );
+
+    const figure = screen.getByRole('figure', { name: 'Winners and losers' });
+    expect(within(figure).getByRole('heading', { level: 3 })).toHaveTextContent(
+      'Winners and losers'
+    );
+    expect(within(figure).getByRole('button', { name: 'Relative' })).toBeInTheDocument();
+    expect(within(figure).getByText('Compact chart')).toBeInTheDocument();
+    expect(figure.querySelector('figcaption')).toHaveTextContent('Source: PolicyEngine.');
+  });
+
+  test('given a published report then the card has no border and no buttons to enlarge or download it', () => {
+    render(
+      <InArticle>
+        <ReportChartCard
+          title="Winners and losers"
+          downloadFilename="winners.svg"
+          csvFilename="winners.csv"
+          csvData={[['Decile'], ['1']]}
+        >
+          <div>Compact chart</div>
+        </ReportChartCard>
+      </InArticle>
+    );
+
+    const figure = screen.getByRole('figure', { name: 'Winners and losers' });
+    expect(within(figure).queryByRole('button')).not.toBeInTheDocument();
+    expect(figure.querySelector('.tw\\:border')).not.toBeInTheDocument();
+  });
+
+  test("given a chart that draws PolicyEngine's mark then a published report shows the mark once, and the app too", () => {
+    const card = (
+      <ReportChartCard title="Budgetary impact">
+        <div>
+          Budget chart
+          <ChartWatermark />
+        </div>
+      </ReportChartCard>
+    );
+
+    const { container: article } = render(<InArticle>{card}</InArticle>);
+    expect(article.querySelectorAll('img, svg')).toHaveLength(1);
+    const { container: app } = render(card);
+    expect(app.querySelectorAll('img')).toHaveLength(1);
   });
 });

@@ -115,6 +115,42 @@ describe('UKLocalAreaMaps', () => {
     expect(await screen.findByRole('img', { name: MAP_LEGEND_NAME })).toBeInTheDocument();
   });
 
+  test('given a phone then each choice is a row of its own, and finding an area shares a row with the download', async () => {
+    // When
+    render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
+
+    // Then
+    const areaKind = screen.getByRole('tab', { name: 'Constituencies' }).closest('[role=tablist]')!;
+    const row = areaKind.parentElement!.parentElement!.parentElement!;
+    expect(row).toHaveClass(
+      'tw:max-sm:flex-col',
+      'tw:max-sm:[&_[data-slot=segmented-control]]:flex',
+      'tw:max-sm:[&_[data-slot=segmented-control]>button]:flex-1'
+    );
+    expect(areaKind.parentElement!.parentElement).toHaveClass('tw:max-sm:flex-col');
+    const mode = screen.getByRole('tab', { name: 'Absolute' }).closest('[role=tablist]')!;
+    expect(mode.parentElement!.parentElement).toHaveClass(
+      'tw:max-sm:col-span-2',
+      'tw:max-sm:order-first'
+    );
+    expect(mode.parentElement!.parentElement!.parentElement).toHaveClass(
+      'tw:max-sm:grid',
+      'tw:max-sm:grid-cols-[1fr_auto]'
+    );
+  });
+
+  test("given a phone then its three controls keep their height on wider screens, as the US districts card's (visual review)", async () => {
+    // When
+    render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
+
+    // Then: the row holding the map type, the area kind and the change shown
+    const areaKind = screen.getByRole('tab', { name: 'Constituencies' }).closest('[role=tablist]')!;
+    const row = areaKind.parentElement!.parentElement!.parentElement!;
+    expect(row).toContainElement(screen.getByRole('tab', { name: 'Hex grid' }));
+    expect(row).toContainElement(screen.getByRole('tab', { name: 'Absolute' }));
+    expect(row).toHaveClass('tw:max-sm:[&_[data-slot=segmented-control]]:h-7!');
+  });
+
   test('given local authorities chosen then it shows the local authority map', async () => {
     const user = userEvent.setup();
     render(<UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />, 'uk');
@@ -218,6 +254,16 @@ describe('UKLocalAreaMaps', () => {
     await user.click(screen.getByRole('button', { name: 'Show details for Gower' }));
     await user.click(screen.getByRole('button', { name: 'Close constituency details' }));
     expect(screen.queryByRole('region', { name: 'Gower details' })).not.toBeInTheDocument();
+  });
+
+  test('given the area finder then its border colour is a class, so its hover border shows (review round 9)', () => {
+    // When
+    render(<UKLocalAreaMaps output={UK_LOCAL_AREAS_OUTPUT} />, 'uk');
+
+    // Then: an inline border colour would override the hover class
+    const finder = screen.getByRole('button', { name: /find a constituency/i });
+    expect(finder).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
+    expect(finder.style.borderColor).toBe('');
   });
 
   test('given an area found by name then its details show', async () => {
