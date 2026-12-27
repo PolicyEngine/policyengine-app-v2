@@ -217,23 +217,28 @@ export default function BaselineAndReformChart({
     return <div>Variable not found</div>;
   }
 
-  const controls = (
-    <>
-      {variablePicker}
-      <SegmentedControl
-        animated
-        value={viewMode}
-        onValueChange={(value) => setViewMode(value as ViewMode)}
-        size="xs"
-        options={VIEW_MODE_OPTIONS}
-      />
-    </>
-  );
+  const card = {
+    title: 'Varying earnings',
+    fullWidth: true,
+    contentHeight: 'alone',
+    controls: (
+      <>
+        {variablePicker}
+        <SegmentedControl
+          animated
+          value={viewMode}
+          onValueChange={(value) => setViewMode(value as ViewMode)}
+          size="xs"
+          options={VIEW_MODE_OPTIONS}
+        />
+      </>
+    ),
+  } as const;
 
   // The card stays, with its menu, so the reader can pick another variable.
   if (inPlaceOfChart || !chartSeries) {
     return (
-      <ReportChartCard title="Varying earnings" fullWidth contentHeight="alone" controls={controls}>
+      <ReportChartCard {...card}>
         <InPlaceOfChart>{inPlaceOfChart}</InPlaceOfChart>
       </ReportChartCard>
     );
@@ -455,10 +460,7 @@ export default function BaselineAndReformChart({
 
   return (
     <ReportChartCard
-      title="Varying earnings"
-      fullWidth
-      contentHeight="alone"
-      controls={controls}
+      {...card}
       downloadFilename={`varying-earnings-${variableName}.svg`}
       csvFilename={`varying-earnings-${variableName}.csv`}
       csvData={[

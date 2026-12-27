@@ -135,15 +135,17 @@ export default function BaselineOnlyChart({
     return <div>Variable not found</div>;
   }
 
+  const card = {
+    title: 'Varying earnings',
+    fullWidth: true,
+    contentHeight: 'alone',
+    controls: variablePicker,
+  } as const;
+
   // The card stays, with its menu, so the reader can pick another variable.
   if (inPlaceOfChart || !chartSeries) {
     return (
-      <ReportChartCard
-        title="Varying earnings"
-        fullWidth
-        contentHeight="alone"
-        controls={variablePicker}
-      >
+      <ReportChartCard {...card}>
         <InPlaceOfChart>{inPlaceOfChart}</InPlaceOfChart>
       </ReportChartCard>
     );
@@ -162,10 +164,7 @@ export default function BaselineOnlyChart({
 
   return (
     <ReportChartCard
-      title="Varying earnings"
-      fullWidth
-      contentHeight="alone"
-      controls={variablePicker}
+      {...card}
       downloadFilename={`varying-earnings-${variableName}.svg`}
       csvFilename={`varying-earnings-${variableName}.csv`}
       csvData={[

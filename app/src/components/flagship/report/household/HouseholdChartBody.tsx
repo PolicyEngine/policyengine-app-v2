@@ -34,7 +34,8 @@ export default function HouseholdChartBody({
 /** What a chart's card shows where its chart would be: its progress, or why there is none. */
 export function InPlaceOfChart({ children }: { children?: ReactNode }) {
   return (
-    <div style={{ display: 'flex', height: '100%', overflowY: 'auto' }}>
+    // A reason can name a variable, a long word without a space to break at.
+    <div style={{ display: 'flex', height: '100%', overflowY: 'auto', overflowWrap: 'anywhere' }}>
       <div style={{ display: 'flex', justifyContent: 'center', width: '100%', margin: 'auto' }}>
         {children ?? (
           <Text

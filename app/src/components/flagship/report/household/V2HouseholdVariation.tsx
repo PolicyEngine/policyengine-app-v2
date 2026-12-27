@@ -66,7 +66,13 @@ export default function V2HouseholdVariation({
   const personName = useMemo(() => getHeadOfHouseholdPersonName(baseline, year), [baseline, year]);
   // The variable Varying earnings charts, once the reader picks one, and when.
   const [picked, setPicked] = useState<{ variable: string; at: number } | null>(null);
-  const pickVariable = (variable: string) => setPicked({ variable, at: Date.now() });
+  const startPick = (variable: string) => setPicked({ variable, at: Date.now() });
+  // Picking the variable already picked starts nothing, so its progress goes on.
+  const pickVariable = (variable: string) => {
+    if (variable !== picked?.variable) {
+      startPick(variable);
+    }
+  };
   // When the shared calculations were last started again (Try again), if they were.
   const [sharedRetriedAt, setSharedRetriedAt] = useState<number | null>(null);
   const restartShared = () => (onRestart ? onRestart() : setSharedRetriedAt(Date.now()));
@@ -153,7 +159,7 @@ export default function V2HouseholdVariation({
         description={failedQuery.error?.message}
         onRetry={() => {
           // The calculation starts again, and its progress with it.
-          pickVariable(shownPick.variable);
+          startPick(shownPick.variable);
           return retryFailed();
         }}
         actions={
