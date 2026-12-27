@@ -98,15 +98,21 @@ const RUN_SOURCE = {
   householdInputs: [],
 } as unknown as HouseholdBreakdownSource;
 
+/** When each progress drawn started; null for the shared variation's first one. */
+const progressStarts: Array<number | null> = [];
+
 /** Varying earnings of that run; its calculations are what `mockVariation` answers. */
-const varyingEarningsOnApiV2 = () => (
+const varyingEarningsOnApiV2 = (reform: HouseholdCalculationOutput | null = null) => (
   <V2HouseholdVariation
     view="earnings-variation"
     source={RUN_SOURCE}
     baseline={TIPS_POINT_OUTPUT}
-    reform={null}
+    reform={reform}
     simulations={[]}
-    renderLoading={() => <p>Calculating the household across earnings</p>}
+    renderLoading={(progress) => {
+      progressStarts.push(progress?.startedAt ?? null);
+      return <p>Calculating the household across earnings</p>;
+    }}
   />
 );
 
@@ -115,7 +121,7 @@ function answerVariations(pickAnswer: { data?: HouseholdCalculationOutput; error
   mockVariation.mockImplementation(({ variables, enabled }) => {
     const answer = variables.includes('household_tax') ? pickAnswer : { data: TIPS_VARIATION };
     return {
-      data: enabled && answer.data ? { baseline: answer.data, reform: null } : undefined,
+      data: enabled && answer.data ? { baseline: answer.data, reform: answer.data } : undefined,
       error: (enabled && answer.error) || null,
       refetch: vi.fn(),
     };
@@ -144,6 +150,7 @@ async function downloadedRows(): Promise<unknown[][]> {
 describe("the household's charts across earnings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    progressStarts.length = 0;
   });
 
   test('given the enlarged chart then its variable menu opens once, and searches', async () => {
@@ -185,47 +192,74 @@ describe("the household's charts across earnings", () => {
     ).toBeInTheDocument();
   });
 
-  test('given a variable picked in the enlarged chart that has to be calculated then its progress and its chart show there, still enlarged', async () => {
-    // Given
-    answerVariations({});
-    const { show } = renderWithModel(varyingEarningsOnApiV2());
+  describe.each([
+    ['one policy', null],
+    ['a reform', TIPS_POINT_OUTPUT],
+  ])('a picked variable that has to be calculated, under %s', (_policies, reform) => {
+    test('given it is picked in the enlarged chart then its progress and its chart show there, still enlarged', async () => {
+      // Given
+      answerVariations({});
+      const { show } = renderWithModel(varyingEarningsOnApiV2(reform));
 
-    // When
-    await pickHouseholdTaxEnlarged();
+      // When
+      await pickHouseholdTaxEnlarged();
 
-    // Then
-    expect(
-      enlargedChart().getByText('Calculating the household across earnings')
-    ).toBeInTheDocument();
-    expect(
-      enlargedChart().getByRole('button', { name: 'Variable: Household tax' })
-    ).toBeInTheDocument();
-    expect(enlargedChart().queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+      // Then
+      expect(
+        enlargedChart().getByText('Calculating the household across earnings')
+      ).toBeInTheDocument();
+      expect(
+        enlargedChart().getByRole('button', { name: 'Variable: Household tax' })
+      ).toBeInTheDocument();
+      expect(enlargedChart().queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
 
-    // When
-    answerVariations({ data: acrossEarnings('household_tax', [0, 100]) });
-    show(varyingEarningsOnApiV2());
+      // When
+      answerVariations({ data: acrossEarnings('household_tax', [0, 100]) });
+      show(varyingEarningsOnApiV2(reform));
 
-    // Then
-    expect(
-      enlargedChart().queryByText('Calculating the household across earnings')
-    ).not.toBeInTheDocument();
-    expect(enlargedChart().getByRole('button', { name: /CSV/ })).toBeInTheDocument();
+      // Then
+      expect(
+        enlargedChart().queryByText('Calculating the household across earnings')
+      ).not.toBeInTheDocument();
+      expect(enlargedChart().getByRole('button', { name: /CSV/ })).toBeInTheDocument();
+    });
+
+    test('given its calculation fails then the reason shows in the enlarged chart, under its menu', async () => {
+      // Given
+      answerVariations({ error: new Error('The simulation service is unavailable.') });
+      renderWithModel(varyingEarningsOnApiV2(reform));
+
+      // When
+      await pickHouseholdTaxEnlarged();
+
+      // Then
+      expect(
+        enlargedChart().getByText('The simulation service is unavailable.')
+      ).toBeInTheDocument();
+      expect(
+        enlargedChart().getByRole('button', { name: 'Variable: Household tax' })
+      ).toBeInTheDocument();
+    });
   });
 
-  test('given a picked variable whose calculation fails then the reason shows in the enlarged chart, under its menu', async () => {
+  test('given a variable picked again while it calculates then its progress goes on', async () => {
     // Given
-    answerVariations({ error: new Error('The simulation service is unavailable.') });
+    const user = userEvent.setup();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    answerVariations({});
     renderWithModel(varyingEarningsOnApiV2());
+    await user.click(screen.getByRole('button', { name: 'Variable: Net income' }));
+    await user.click(await screen.findByText('household_tax'));
+    expect(progressStarts.at(-1)).toBe(1_000);
 
     // When
-    await pickHouseholdTaxEnlarged();
+    now.mockReturnValue(9_000);
+    await user.click(screen.getByRole('button', { name: 'Variable: Household tax' }));
+    await user.click(await screen.findByText('household_tax'));
+    now.mockRestore();
 
     // Then
-    expect(enlargedChart().getByText('The simulation service is unavailable.')).toBeInTheDocument();
-    expect(
-      enlargedChart().getByRole('button', { name: 'Variable: Household tax' })
-    ).toBeInTheDocument();
+    expect(progressStarts.at(-1)).toBe(1_000);
   });
 
   test.each([
