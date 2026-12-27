@@ -42,6 +42,10 @@ import HouseholdSwitcher, {
   type HouseholdSelection,
   type HouseholdStatus,
 } from '@/components/flagship/report/household/HouseholdSwitcher';
+import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
+import SaveFailureNotice, {
+  notSavedMessage,
+} from '@/components/flagship/report/household/SaveFailureNotice';
 import { ErrorState } from '@/components/flagship/states';
 import { Button, SegmentedControl, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
@@ -295,6 +299,22 @@ function HeadingRow({ heading, action }: { heading?: ReactNode; action?: ReactNo
   );
 }
 
+/** The controls at the right of the tab's heading, which wrap under each other when narrow. */
+function HeadingActions({ children }: { children: ReactNode }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: spacing.sm,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 /**
  * The household inputs the reform's parameters read, nearest first, from
  * the country's own traced map; none until the map loads, or when it
@@ -506,10 +526,7 @@ function HouseholdTab({
   }, []);
   // A change to the saved report that failed: the tab keeps what it shows, and says so.
   const [saveError, setSaveError] = useState<string | null>(null);
-  const failedSave = (error: unknown) =>
-    setSaveError(
-      `The change was not saved: ${error instanceof Error ? error.message : String(error)}`
-    );
+  const failedSave = (error: unknown) => setSaveError(notSavedMessage(error));
   // The owner's saved households, offered to add to the report.
   const [picking, setPicking] = useState(false);
   const [addingSaved, setAddingSaved] = useState(false);
@@ -739,16 +756,19 @@ function HouseholdTab({
       onCancel={() => setCopyOffered(null)}
     />
   );
-  const saveNotice = saveError && (
-    <Text role="alert" style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}>
-      {saveError}
-    </Text>
-  );
+  const saveNotice = saveError && <SaveFailureNotice message={saveError} />;
+  // Whether the report's link shows its households, for its owner to choose:
+  // on the tab before the first household is added, too.
+  const userReportId = savedHouseholds?.owner?.userReportId;
+  const linkSwitch = userReportId && <LinkHouseholdsSwitch userReportId={userReportId} />;
 
   if (households.length === 0) {
     return (
       <Stack style={{ gap: spacing.md }}>
-        <HeadingRow heading={heading} />
+        <HeadingRow
+          heading={heading}
+          action={linkSwitch && <HeadingActions>{linkSwitch}</HeadingActions>}
+        />
         <div
           style={{
             display: 'flex',
@@ -792,8 +812,9 @@ function HouseholdTab({
       <HeadingRow
         heading={heading}
         action={
-          (addSavedButton || households.length > 1) && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
+          (linkSwitch || addSavedButton || households.length > 1) && (
+            <HeadingActions>
+              {linkSwitch}
               {addSavedButton}
               {households.length > 1 && (
                 <Button
@@ -814,7 +835,7 @@ function HouseholdTab({
                   Compare all ({households.length})
                 </Button>
               )}
-            </div>
+            </HeadingActions>
           )
         }
       />

@@ -165,6 +165,14 @@ export type ReportGrowthSettingsWire = components['schemas']['ReportGrowthSettin
 type OwnerChoosesRunWire = boolean;
 
 /**
+ * Whether anyone holding a saved report's link sees its households, as API
+ * v2 task F7 · 1 adds it to `/v2/user-reports`: false until the owner sets
+ * it with a `PATCH`. While it is true, `/v2/shared-reports` lists them. An
+ * API v2 without F7 · 1 leaves it out, which reads as false.
+ */
+type ShowHouseholdsWire = boolean;
+
+/**
  * One indexed change's growth settings as a save sends them in
  * `provisions`: API v2 takes a change of the reform (`ReportProvision`),
  * and keeps only an indexed change's `path` and growth keys, so the app
@@ -193,6 +201,8 @@ export interface UserReportItem extends AssociationItemBase {
   last_run_at: string | null;
   /** Whether its current run changes only when its owner chooses (see OwnerChoosesRunWire). */
   owner_chooses_run?: OwnerChoosesRunWire;
+  /** Whether its link shows its households (see ShowHouseholdsWire). */
+  show_households?: ShowHouseholdsWire;
 }
 
 /** A household saved to the user: a v2 household, a v1 one, or both. */
@@ -230,7 +240,9 @@ export interface SharedReportItem {
   owner_chooses_run?: OwnerChoosesRunWire;
   /**
    * The households on the report's Household tab, in the order the owner
-   * added them; absent from an API v2 that predates them (D2 · 3d).
+   * added them; empty unless the owner shows them to anyone with the link
+   * (see ShowHouseholdsWire), and absent from an API v2 that predates them
+   * (D2 · 3d).
    */
   households?: SharedReportHouseholdItem[];
 }
@@ -338,8 +350,12 @@ export interface UserReportCreateBody {
  * run, and null clears either. `current_run_id` names the run of
  * `report_id` it shows (see CurrentRunIdWire), and `provisions` the growth
  * settings of its reform's indexed changes (see ReportGrowthSettingsBody).
+ * `show_households` (see ShowHouseholdsWire) is declared here until the
+ * checked-in document is refreshed from an API v2 that has it.
  */
-export type UserReportPatchBody = components['schemas']['UserReportPatchRequest'];
+export type UserReportPatchBody = components['schemas']['UserReportPatchRequest'] & {
+  show_households?: ShowHouseholdsWire;
+};
 
 /* /v2/me/export */
 

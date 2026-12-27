@@ -51,7 +51,10 @@
  *      a damaged setting is left out. Since 2026-12 an account row also
  *      says whether its current run changes only when its owner chooses
  *      (`ownerChoosesRun`, from API v2 task D8 · 6); a record without it
- *      reads as one whose current run follows its re-runs.
+ *      reads as one whose current run follows its re-runs. Since 2026-12
+ *      an account row says as well whether its link shows its households
+ *      (`showHouseholds`, from API v2 task F7 · 1); a record without it
+ *      reads as one whose link shows none.
  *
  * To add a field: add it to the type and give it a rule below (the rule
  * maps do not compile until every field has one). A missing field takes
@@ -396,6 +399,8 @@ const recordFields = shape<FlagshipReportRecord>({
   // Whether an account row's current run changes only when its owner
   // chooses; absent, it doesn't.
   ownerChoosesRun: optional(flag),
+  // Whether an account row's link shows its households; absent, it doesn't.
+  showHouseholds: optional(flag),
 });
 
 /**

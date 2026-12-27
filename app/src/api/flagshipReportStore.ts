@@ -100,17 +100,25 @@ export interface FlagshipReportRecord {
    * other row and for a record kept in this browser.
    */
   ownerChoosesRun?: boolean;
+  /**
+   * Whether anyone holding an account row's link sees the report's
+   * households (`show_households`), which its owner chooses on the report's
+   * Household tab. Absent reads as off: a row from an API v2 without the
+   * field, and a record kept in this browser, whose link lists none.
+   */
+  showHouseholds?: boolean;
 }
 
 /**
- * A new record. API v2 decides `ownerChoosesRun`; a reader's copy of a
+ * A new record. API v2 decides `ownerChoosesRun`, and every new report or
+ * copy starts with its households hidden from its link; a reader's copy of a
  * shared report names the user-report association it is made from
  * (`copiedFrom`, the shared link's ID), which an account row sends as
  * `copied_from_user_report_id` and a browser record does not keep.
  */
 export type NewFlagshipReport = Omit<
   FlagshipReportRecord,
-  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun'
+  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun' | 'showHouseholds'
 > & { copiedFrom?: string | null };
 
 /**
@@ -124,7 +132,8 @@ export type NewFlagshipReport = Omit<
  * given alone, another run of the same report (a re-run the saved report
  * now shows), which an account row is dated by when API v2 records the
  * re-run's request. Only a browser record keeps `year`; an account row
- * reads it from its report.
+ * reads it from its report. `showHouseholds` changes whether the record's
+ * link shows its households, and nothing else.
  */
 export type FlagshipReportUpdates = Partial<
   Pick<
@@ -136,6 +145,7 @@ export type FlagshipReportUpdates = Partial<
     | 'title'
     | 'budgetWindowYears'
     | 'growthSettings'
+    | 'showHouseholds'
   >
 >;
 
@@ -195,6 +205,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       baselineReformId: item.baseline_user_policy_id ?? null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
       ownerChoosesRun: item.owner_chooses_run,
+      showHouseholds: item.show_households,
     })
   );
 }
@@ -569,6 +580,9 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     }
     if (updates.growthSettings !== undefined) {
       body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
+    }
+    if (updates.showHouseholds !== undefined) {
+      body.show_households = updates.showHouseholds;
     }
     return recordFromItem(await this.routes.patch(id, body));
   }

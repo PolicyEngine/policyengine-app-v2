@@ -9,12 +9,7 @@ import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHou
 import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { DISABLED_AUTH, type AuthContextValue } from '@/libs/auth/AuthContext';
 import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import {
-  ASSOCIATION_IDS,
-  deferredResponse,
-  errorResponse,
-  itemResponse,
-} from '@/tests/fixtures/api/v2UserMocks';
+import { ASSOCIATION_IDS, errorResponse } from '@/tests/fixtures/api/v2UserMocks';
 import {
   LINK_HOUSEHOLDS_LABEL,
   ownersReportItem,
@@ -57,8 +52,11 @@ describe('LinkHouseholdsSwitch', () => {
   test('given the owner turns the switch on then only that setting is sent, and the switch stays on', async () => {
     // Given
     const user = userEvent.setup();
-    const { response, answer } = deferredResponse();
-    const requests = stubOwnersReport(ownersReportItem(), () => response);
+    let letChangeThrough: () => void = () => {};
+    const changeHeld = new Promise<void>((resolve) => {
+      letChangeThrough = resolve;
+    });
+    const requests = stubOwnersReport(ownersReportItem(), () => changeHeld);
     const queryClient = renderSwitch(ASSOCIATION_IDS.REPORT);
     queryClient.setQueryData(SHARED_READ_KEY, null);
     const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
@@ -73,13 +71,13 @@ describe('LinkHouseholdsSwitch', () => {
     await user.click(linkSwitch);
 
     // Then: once saved, it shows what API v2 stored
-    answer(itemResponse(ownersReportItem({ show_households: true })));
+    letChangeThrough();
     await waitFor(() => expect(linkSwitch).toBeEnabled());
     expect(linkSwitch).toBeChecked();
     expect(requests.filter(({ method }) => method === 'PATCH')).toEqual([
       { method: 'PATCH', query: { country_id: 'us' }, body: { show_households: true } },
     ]);
-    // The page's shared read of the link is read again when it is next shown.
+    // What the link lists is read again when a page next reads it.
     expect(queryClient.getQueryState(SHARED_READ_KEY)?.isInvalidated).toBe(true);
   });
 
