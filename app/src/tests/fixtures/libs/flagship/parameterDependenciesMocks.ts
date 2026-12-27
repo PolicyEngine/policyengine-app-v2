@@ -13,6 +13,31 @@ export const SNAP_MAX_ALLOTMENT_PATH = 'gov.usda.snap.max_allotment.main.CONTIGU
 export const UNTRACED_BRACKET_PATH = 'gov.irs.income.bracket.rates[3].rate';
 export const STANDARD_DEDUCTION_PATH = 'gov.irs.deductions.standard';
 
+/** The three scales that hold the UK's National Insurance rates and thresholds. */
+export const UK_NATIONAL_INSURANCE_SCALE_PATHS = [
+  'gov.hmrc.national_insurance.class_1.employee_scale',
+  'gov.hmrc.national_insurance.class_1.employer_scale',
+  'gov.hmrc.national_insurance.class_4.contribution_scale',
+];
+
+/**
+ * The paths that named those rates and thresholds one by one before the
+ * scales. They are written as segments so that searching the tests for an old
+ * path finds only the places that still use one.
+ */
+export const OLD_UK_NATIONAL_INSURANCE_PATHS = [
+  ['class_1', 'rates', 'employee', 'main'],
+  ['class_1', 'rates', 'employee', 'additional'],
+  ['class_1', 'thresholds', 'primary_threshold'],
+  ['class_1', 'thresholds', 'upper_earnings_limit'],
+  ['class_1', 'rates', 'employer'],
+  ['class_1', 'thresholds', 'secondary_threshold'],
+  ['class_4', 'rates', 'main'],
+  ['class_4', 'rates', 'additional'],
+  ['class_4', 'thresholds', 'lower_profits_limit'],
+  ['class_4', 'thresholds', 'upper_profits_limit'],
+].map((segments) => ['gov.hmrc.national_insurance', ...segments].join('.'));
+
 /**
  * A hand-sized slice of the traced map: the CTC maximum chain down to
  * income tax, the EITC maximum echoing into the refundable CTC three hops
