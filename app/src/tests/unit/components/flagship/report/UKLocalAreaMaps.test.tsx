@@ -1236,6 +1236,21 @@ describe('UKLocalAreaMaps shared from a report', () => {
     expect(await chartSharedBy(container)).toBe('local_areas_map.local-authorities.hex.relative');
   });
 
+  test('given the map\'s buttons then "Share" comes first, as on the chart cards', () => {
+    // When
+    render(
+      <InSharedReport report={report}>
+        <UKLocalAreaMaps output={MOCK_UK_REPORT_OUTPUT_WITH_LA} />
+      </InSharedReport>,
+      'uk'
+    );
+
+    // Then
+    const share = screen.getByRole('button', { name: 'Share' });
+    const download = screen.getByRole('button', { name: 'Download map' });
+    expect(share.compareDocumentPosition(download)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   test("given a link to the map then its switches are the link's", () => {
     // When
     render(
