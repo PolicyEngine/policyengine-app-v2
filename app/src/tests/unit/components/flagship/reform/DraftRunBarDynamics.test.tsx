@@ -215,7 +215,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     // Then
     const add = screen.getByRole('button', { name: 'Add model assumptions' });
     expect(add).toHaveStyle({ color: colors.text.secondary });
-    expect(add.lastElementChild).toHaveClass('tabler-icon-plus');
+    expect(add.querySelector('.tabler-icon-plus')).toBeInTheDocument();
     expect(add.parentElement).toHaveAttribute('data-variant', 'secondary');
   });
 
