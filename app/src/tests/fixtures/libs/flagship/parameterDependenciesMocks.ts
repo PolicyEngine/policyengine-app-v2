@@ -20,8 +20,23 @@ export const UK_PARAMETERS_READ_THROUGH_THE_SYSTEM = [
   'gov.boe.base_rate',
 ];
 
-/** Universal Credit's health element: the UK model calculates it while a simulation is being built. */
-export const UK_UC_HEALTH_ELEMENT_PATH = 'gov.dwp.universal_credit.elements.disabled.amount';
+/**
+ * The amounts of Universal Credit's health element, which the UK model calculates while a
+ * simulation is being built: the general one, and the two that replace it from 2026.
+ */
+export const UK_UC_HEALTH_ELEMENT_PATHS = [
+  'gov.dwp.universal_credit.elements.disabled.amount',
+  'gov.dwp.universal_credit.rebalancing.protected_health_element',
+  'gov.dwp.universal_credit.rebalancing.new_claimant_health_element',
+];
+
+/** Points thresholds of the UK's two disability benefits, which formulas skip for a supplied award. */
+export const UK_DISABILITY_THRESHOLD_PATHS = [
+  'gov.dwp.pip.daily_living.points_thresholds.standard',
+  'gov.dwp.pip.mobility.points_thresholds.enhanced',
+  'gov.social_security_scotland.adult_disability_payment.daily_living.points_thresholds.standard',
+  'gov.social_security_scotland.adult_disability_payment.mobility.points_thresholds.enhanced',
+];
 
 /** The switch that abolishes one UK variable: every variable has one, and the map lists none. */
 export const UK_ABOLITION_SWITCH_PATH = 'gov.abolitions.child_benefit';

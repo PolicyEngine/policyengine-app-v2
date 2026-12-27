@@ -16,9 +16,10 @@ import {
   SNAP_STANDARD_DEDUCTION_PATH,
   STANDARD_DEDUCTION_PATH,
   UK_ABOLITION_SWITCH_PATH,
+  UK_DISABILITY_THRESHOLD_PATHS,
   UK_NATIONAL_INSURANCE_SCALE_PATHS,
   UK_PARAMETERS_READ_THROUGH_THE_SYSTEM,
-  UK_UC_HEALTH_ELEMENT_PATH,
+  UK_UC_HEALTH_ELEMENT_PATHS,
   UNTRACED_BRACKET_PATH,
 } from '@/tests/fixtures/libs/flagship/parameterDependenciesMocks';
 
@@ -144,10 +145,20 @@ describe('each country has its own traced map', () => {
     }
   });
 
-  test('given the UK then the Universal Credit health element has a reader', async () => {
+  test('given the UK then every amount of the Universal Credit health element has a reader', async () => {
     const map = await loadParameterDependencies('uk');
 
-    expect(readersOfPath(UK_UC_HEALTH_ELEMENT_PATH, map)).toContain('uc_LCWRA_element');
+    for (const path of UK_UC_HEALTH_ELEMENT_PATHS) {
+      expect(readersOfPath(path, map), path).toContain('uc_LCWRA_element');
+    }
+  });
+
+  test('given the UK then the disability points thresholds have readers', async () => {
+    const map = await loadParameterDependencies('uk');
+
+    for (const path of UK_DISABILITY_THRESHOLD_PATHS) {
+      expect(readersOfPath(path, map), path).not.toEqual([]);
+    }
   });
 
   test('given the UK then abolishing a variable reaches no reader', async () => {
