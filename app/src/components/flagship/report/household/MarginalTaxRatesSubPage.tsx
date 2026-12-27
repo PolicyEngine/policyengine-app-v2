@@ -283,10 +283,17 @@ export default function MarginalTaxRatesSubPage({
       ...(reformMTRClipped && { reform: reformMTRClipped[index] }),
       ...(mtrDifference && { difference: mtrDifference[index] }),
     }));
+    // The file has each rate as calculated: only the chart limits them.
+    const csvRows = xValues.map((earnings, index) =>
+      Array.isArray(reformMTR)
+        ? [earnings, baselineMTR[index], reformMTR[index], reformMTR[index] - baselineMTR[index]]
+        : [earnings, baselineMTR[index]]
+    );
     const diffValues = mtrDifference ? mtrDifference.filter((value) => value !== undefined) : [0];
 
     return {
       chartData,
+      csvRows,
       currentEarnings,
       currentBaselineMTR:
         typeof exactCurrentBaselineMTR === 'number'
@@ -554,11 +561,7 @@ export default function MarginalTaxRatesSubPage({
           chartSeries.mtrDifference
             ? ['Employment income', 'Baseline', 'Reform', 'Difference']
             : ['Employment income', 'Baseline'],
-          ...chartSeries.chartData.map((point) =>
-            point.reform === undefined || point.difference === undefined
-              ? [point.earnings, point.baseline]
-              : [point.earnings, point.baseline, point.reform, point.difference]
-          ),
+          ...chartSeries.csvRows,
         ]}
       >
         <HouseholdChartBody

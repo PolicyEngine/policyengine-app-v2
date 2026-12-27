@@ -457,7 +457,8 @@ export default function BaselineAndReformChart({
           point.baseline,
           point.reform,
           point.absoluteDiff,
-          point.relativeDiff,
+          // A change from nothing has no relative size, which the chart draws as none.
+          point.baseline === 0 ? null : point.relativeDiff,
         ]),
       ]}
     >

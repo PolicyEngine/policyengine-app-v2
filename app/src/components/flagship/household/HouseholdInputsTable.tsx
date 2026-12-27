@@ -4,9 +4,11 @@ import {
   GroupedTableRow,
 } from '@/components/flagship/report/ReportTable';
 import { colors } from '@/designTokens';
+import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { householdPersonNameOf } from '@/libs/flagship/householdDescription';
 import type { Household, HouseholdVariableEntry } from '@/models/Household';
-import type { HouseholdScalar } from '@/models/household/appTypes';
+import type { HouseholdFieldValue, HouseholdScalar } from '@/models/household/appTypes';
+import { isYearValueMap } from '@/models/household/utils';
 import { capitalizeFirst } from '@/utils/parameterLabels';
 import { displayValue } from '@/utils/parameterValues';
 import type { VariableInfo } from '@/utils/VariableResolver';
@@ -18,6 +20,8 @@ export interface HouseholdInputRow {
   label: string;
   /** The group it belongs to within the household, such as "Your tax unit"; none for the household's own. */
   unit?: string;
+  /** The value's year, when it isn't the household's: "2025". */
+  year?: string;
   value: string;
 }
 
@@ -48,12 +52,29 @@ export function householdInputValue(
 }
 
 /**
- * A saved household's own inputs in its year, grouped, ordered and named as
+ * An input's value in the household's year. One without a year holds in
+ * every year, and one with none in this year gives each it has, with its
+ * year: the household was calculated with them all.
+ */
+function valuesToList(
+  value: HouseholdFieldValue,
+  householdYear: string
+): { year?: string; value: HouseholdScalar }[] {
+  if (!isYearValueMap(value)) {
+    return [{ value }];
+  }
+  return householdYear in value
+    ? [{ value: value[householdYear] }]
+    : Object.entries(value).map(([year, yearValue]) => ({ year, value: yearValue }));
+}
+
+/**
+ * A saved household's own inputs, grouped, ordered and named as
  * Build's household section sets them: "Household details", with the
  * household's own, such as its state, then those of the groups within it,
  * such as the tax unit's childcare; then each person's, under that person's
- * name. A group with no inputs is left out. None when the household's
- * inputs have no year.
+ * name. A group with no inputs is left out. None for a household without a
+ * year.
  */
 export function householdInputGroups(
   household: Household,
@@ -66,23 +87,20 @@ export function householdInputGroups(
   const rowsOf = (
     ownerKey: string,
     entries: HouseholdVariableEntry[],
-    valueOf: (name: string) => HouseholdScalar | undefined,
     unit?: string
   ): HouseholdInputRow[] =>
-    entries.flatMap(({ name }) => {
-      const value = valueOf(name);
-      return value === undefined || value === null
-        ? []
-        : [
-            {
-              key: `${ownerKey}:${name}`,
-              // The model names most inputs in lower case; a reform's changes start with a capital.
-              label: capitalizeFirst(variables?.[name]?.label || name),
-              ...(unit && { unit }),
-              value: householdInputValue(value, variables?.[name], household.countryId),
-            },
-          ];
-    });
+    entries.flatMap(({ name, value: stored }) =>
+      valuesToList(stored, year)
+        .filter(({ value }) => value !== undefined && value !== null)
+        .map(({ year: otherYear, value }) => ({
+          key: [ownerKey, name, otherYear].filter(Boolean).join(':'),
+          // The model names most inputs in lower case; a reform's changes start with a capital.
+          label: capitalizeFirst(variables?.[name]?.label || name),
+          ...(unit && { unit }),
+          ...(otherYear && { year: otherYear }),
+          value: householdInputValue(value, variables?.[name], household.countryId),
+        }))
+    );
   // The model lists the household itself first, then the groups within it.
   const details = household
     .getConfiguredGroupsWithVariables()
@@ -90,7 +108,6 @@ export function householdInputGroups(
       rowsOf(
         `${entityName}:${groupName}`,
         entries,
-        (name) => household.getGroupVariableAtYear(entityName, groupName, name, year),
         entityName === 'households' ? undefined : unitLabel(entityName, groupName)
       )
     );
@@ -98,9 +115,7 @@ export function householdInputGroups(
   const people = household.getSortedPersonNames().map((personName) => ({
     key: `people:${personName}`,
     label: capitalizeFirst(personNameOf?.(personName) ?? personName),
-    rows: rowsOf(`people:${personName}`, household.getPersonVariableEntries(personName), (name) =>
-      household.getPersonVariableAtYear(personName, name, year)
-    ),
+    rows: rowsOf(`people:${personName}`, household.getPersonVariableEntries(personName)),
   }));
   return [{ key: 'household', label: 'Household details', rows: details }, ...people].filter(
     ({ rows }) => rows.length > 0
@@ -131,7 +146,8 @@ function unitLabel(entityName: string, groupName: string): string {
  * A saved household's inputs, read only: "Household details", then each
  * person, each with its inputs' names and their values in the household's
  * year, in the table "What changes" has. An input of a group within the
- * household, such as its tax unit, names the group under it.
+ * household, such as its tax unit, names the group under it, and a value of
+ * another year its year.
  */
 export default function HouseholdInputsTable({
   household,
@@ -140,32 +156,37 @@ export default function HouseholdInputsTable({
   household: Household;
   variables?: Record<string, VariableInfo>;
 }) {
+  const yearLabel =
+    household.year === null ? null : reportYearLabel(household.year, household.countryId);
   return (
     <GroupedTable label="Household inputs">
       {householdInputGroups(household, variables).map((group, groupIndex) => (
         <GroupedTableGroup
           key={group.key}
           label={group.label}
-          columns={[{ heading: household.year }]}
+          columns={[{ heading: yearLabel }]}
           isFirst={groupIndex === 0}
         >
-          {group.rows.map((input, index) => (
-            <GroupedTableRow
-              key={input.key}
-              index={index}
-              name={
-                <>
-                  <span style={{ display: 'block' }}>{input.label}</span>
-                  {input.unit && (
-                    <span style={{ display: 'block', color: colors.text.secondary }}>
-                      {input.unit}
-                    </span>
-                  )}
-                </>
-              }
-              values={[{ text: input.value }]}
-            />
-          ))}
+          {group.rows.map((input, index) => {
+            const underLabel = [input.unit, input.year].filter(Boolean).join(' · ');
+            return (
+              <GroupedTableRow
+                key={input.key}
+                index={index}
+                name={
+                  <>
+                    <span style={{ display: 'block' }}>{input.label}</span>
+                    {underLabel && (
+                      <span style={{ display: 'block', color: colors.text.secondary }}>
+                        {underLabel}
+                      </span>
+                    )}
+                  </>
+                }
+                values={[{ text: input.value }]}
+              />
+            );
+          })}
         </GroupedTableGroup>
       ))}
     </GroupedTable>

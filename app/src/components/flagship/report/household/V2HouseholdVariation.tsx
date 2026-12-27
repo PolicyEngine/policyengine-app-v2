@@ -41,6 +41,7 @@ export default function V2HouseholdVariation({
   reform,
   simulations,
   renderLoading,
+  onRestart,
 }: {
   view: 'earnings-variation' | 'marginal-tax-rates';
   source: HouseholdBreakdownSource;
@@ -49,6 +50,11 @@ export default function V2HouseholdVariation({
   simulations: Simulation[];
   /** The variation's progress: from a retry or a pick, when it started from one. */
   renderLoading: (progress?: VariationProgress) => ReactNode;
+  /**
+   * Told when Try again starts the shared calculation again, by a page that
+   * keeps when it started for both views; without it, this keeps it.
+   */
+  onRestart?: () => void;
 }) {
   const { countryId, year, householdId } = source;
   const variableMetadata = useSelector((state: RootState) => state.metadata.variables);
@@ -59,8 +65,9 @@ export default function V2HouseholdVariation({
   const pickVariable = (variable: string) => setPicked({ variable, at: Date.now() });
   // When the shared calculations were last started again (Try again), if they were.
   const [sharedRetriedAt, setSharedRetriedAt] = useState<number | null>(null);
+  const restartShared = () => (onRestart ? onRestart() : setSharedRetriedAt(Date.now()));
   // A pick the shared calculations lack has calculations of its own, kept
-  // while either page shows.
+  // while this shows, whichever of the two views it shows.
   const calculatedOnPick =
     picked !== null &&
     !HOUSEHOLD_VARIATION_VARIABLES.includes(picked.variable) &&
@@ -139,7 +146,7 @@ export default function V2HouseholdVariation({
         title="Could not calculate the household's own marginal tax rate"
         description={failedQuery.error?.message}
         onRetry={() => {
-          setSharedRetriedAt(Date.now());
+          restartShared();
           return retryFailed();
         }}
       />
@@ -165,7 +172,7 @@ export default function V2HouseholdVariation({
         description={failedQuery.error?.message}
         onRetry={() => {
           // The calculation starts again, and its progress with it.
-          setSharedRetriedAt(Date.now());
+          restartShared();
           return retryFailed();
         }}
       />

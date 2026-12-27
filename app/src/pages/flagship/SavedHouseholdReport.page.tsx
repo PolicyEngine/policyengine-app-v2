@@ -17,6 +17,7 @@ import {
 import { fetchV2Household } from '@/api/v2Households';
 import {
   fetchNewestV2ReportRun,
+  NO_CURRENT_RUN_MESSAGE,
   NOT_RUN_MESSAGE,
   V2_CURRENT_LAW_POLICY_ID,
   type V2ReportItem,
@@ -99,6 +100,9 @@ export interface SavedHouseholdReportPageProps {
 }
 
 const NOT_CALCULATED = <EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />;
+const NO_CURRENT_RUN = (
+  <EmptyState title="Not calculated yet" description={NO_CURRENT_RUN_MESSAGE} />
+);
 
 const NOT_HOUSEHOLD = (
   <ErrorState
@@ -419,11 +423,12 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     }
   }, [details, pageYear, stored.data, countryId, metadata.variables]);
   // The policies the report links (`/v2/policies`), checked against the
-  // current model; its "Policy changes" reads them too.
-  const baselinePolicyId = shownReport?.baseline_simulation?.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
+  // current model; its "Policy changes" reads them too, and its cover names
+  // the baseline's, while the run calculates as well.
+  const baselinePolicyId = knownReport?.baseline_simulation?.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
   const reportPolicies = useV2ReportPolicies(countryId, [
     baselinePolicyId,
-    shownReport?.reform_simulation?.policy_id ?? undefined,
+    knownReport?.reform_simulation?.policy_id ?? undefined,
   ]);
   // What the results are compared with, when it isn't current law, named
   // as an economy report's page names it: by the saved report's baseline
@@ -534,12 +539,21 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
       }
     },
   });
-  // When the reader first opened either chart across earnings: both tabs
-  // show the one calculation's progress from then.
-  const [variationStartedAt, setVariationStartedAt] = useState<number>();
+  // When the calculation both charts across earnings read started, for the
+  // run shown: when the reader first opened either, or when Try again
+  // started it again. Another run's is another calculation.
+  const [variationStart, setVariationStart] = useState<{ runId: string | null; at: number }>();
+  const variationStartedAt = variationStart?.runId === reportRunId ? variationStart.at : undefined;
+  const restartVariation = useCallback(
+    () => setVariationStart({ runId: reportRunId, at: Date.now() }),
+    [reportRunId]
+  );
   const startVariation = useCallback(
-    () => setVariationStartedAt((startedAt) => startedAt ?? Date.now()),
-    []
+    () =>
+      setVariationStart((start) =>
+        start?.runId === reportRunId ? start : { runId: reportRunId, at: Date.now() }
+      ),
+    [reportRunId]
   );
   // The run history's links open each run on its Overview: they keep the
   // page's other parameters, but not the open tab.
@@ -581,6 +595,16 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     // Reading it again cannot change its kind.
     showNotices = false;
     body = NOT_HOUSEHOLD;
+  } else if (
+    failedRun &&
+    canRerun &&
+    !rerunRunning &&
+    (variablesStatus.status === 'loading' || reportPolicies.firstAnswerPending)
+  ) {
+    // Whether its owner may run it again isn't known yet, so nothing is
+    // offered: Try again would only reload the page.
+    showNotices = false;
+    body = <RunLoading label="Loading report" />;
   } else if (failedRun) {
     // Reading the same run again cannot calculate it: only a new run can,
     // which its owner starts here, its progress showing above. A report
@@ -624,8 +648,14 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     // A saved report with no current run, or a report with no run at all.
     // Its owner's page starts the first run, whose progress or failure
     // shows in the notices above, once the variables it lists have loaded.
+    // A reader of a saved report is told only that it has no results: its
+    // report may have been calculated.
     body = !canRerun ? (
-      NOT_CALCULATED
+      isAccount ? (
+        NO_CURRENT_RUN
+      ) : (
+        NOT_CALCULATED
+      )
     ) : variablesError ? (
       variablesError
     ) : rerunState.status === 'idle' ? (
@@ -758,6 +788,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
                   source={details.breakdowns}
                   variationStartedAt={variationStartedAt}
                   onVariationOpen={startVariation}
+                  onVariationRestart={restartVariation}
                 />
               </ReportTabPanel>
             ))}

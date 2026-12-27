@@ -3,7 +3,12 @@ import { useSelector, useStore } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import { ApiReportHouseholdStore, type OwnedReportHousehold } from '@/api/reportHouseholdStore';
 import { isAccountId } from '@/api/v2Associations';
-import { NOT_RUN_MESSAGE, V2_CURRENT_LAW_POLICY_ID, windowYearRun } from '@/api/v2Reports';
+import {
+  NO_CURRENT_RUN_MESSAGE,
+  NOT_RUN_MESSAGE,
+  V2_CURRENT_LAW_POLICY_ID,
+  windowYearRun,
+} from '@/api/v2Reports';
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
@@ -94,9 +99,6 @@ import {
   getEconomyReproductionUnavailableReason,
   type EconomyReproduction,
 } from '@/utils/reproducibilityCode';
-
-/** What a saved report with no current run says: it has no results of its own yet. */
-const NO_CURRENT_RUN_MESSAGE = 'This saved report has no results yet.';
 
 interface V2EconomyReportPageProps {
   /** The page's link: an account row's ID, or the v2 report's own. */
@@ -694,6 +696,12 @@ export default function V2EconomyReportPage({
       ownRecord={recordQuery.data ?? null}
     />
   );
+  // The years the report shows, as its cover says them, with results or without.
+  const coverYear = !year
+    ? null
+    : allYears
+      ? reportYearSpanLabel(windowYears[0], windowYears[windowYears.length - 1], countryId)
+      : reportYearLabel(shownYear, countryId);
   // The report's cover, before its results and in place of them.
   const withCover = (content: React.ReactNode) =>
     layout(
@@ -704,7 +712,7 @@ export default function V2EconomyReportPage({
           details={[
             // Neither is known until the report is read.
             report ? (regionLabel ?? nationalPopulationLabel(countryId)) : null,
-            year ? reportYearLabel(year, countryId) : null,
+            coverYear,
           ]}
           runDetails={report?.run ? runDetailsParts(report.run, countryId) : undefined}
           actions={
@@ -736,11 +744,7 @@ export default function V2EconomyReportPage({
         );
       }
       if (recordQuery.isLoading) {
-        return layout(
-          <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
-            <RunLoading label="Loading report" />
-          </Stack>
-        );
+        return withCover(<RunLoading label="Loading report" />);
       }
       if (!canRerun) {
         return withCover(
@@ -758,11 +762,7 @@ export default function V2EconomyReportPage({
               onRetry={runAgain}
             />
           )
-        : layout(
-            <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
-              <RunLoading label="Starting the calculation" />
-            </Stack>
-          );
+        : withCover(<RunLoading label="Starting the calculation" />);
     }
     if (reportRead.error || reportRead.notFound) {
       return withCover(
@@ -1030,15 +1030,7 @@ export default function V2EconomyReportPage({
                 savedHouseholds={savedHouseholds}
                 output={shownOutput}
                 pending={yearPending}
-                coverYear={
-                  allYears
-                    ? reportYearSpanLabel(
-                        windowYears[0],
-                        windowYears[windowYears.length - 1],
-                        countryId
-                      )
-                    : reportYearLabel(shownYear, countryId)
-                }
+                coverYear={coverYear ?? undefined}
                 yearSwitcher={
                   windowYears.length > 1 ? (
                     <ReportYearSwitcher

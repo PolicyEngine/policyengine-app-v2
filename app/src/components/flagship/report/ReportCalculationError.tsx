@@ -40,8 +40,9 @@ export default function ReportCalculationError({
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const [copied, setCopied] = useState(false);
-  const summary = describeCalculationError(message, scope);
   const plainMessage = messageIsPlain ? message : undefined;
+  // A plain message is not read as a server's answer, whatever numbers it has.
+  const summary = describeCalculationError(plainMessage ? null : message, scope);
   const retry = summary.retryable ? (onRetry ?? (() => window.location.reload())) : undefined;
 
   const copyReference = async () => {
@@ -59,7 +60,14 @@ export default function ReportCalculationError({
   return (
     <ErrorState
       title={summary.title}
-      description={plainMessage || summary.body}
+      description={
+        plainMessage ? (
+          // It can name a parameter or an input, which has no space to break at.
+          <span style={{ overflowWrap: 'anywhere' }}>{plainMessage}</span>
+        ) : (
+          summary.body
+        )
+      }
       onRetry={retry}
       actions={
         <Button

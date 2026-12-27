@@ -23,8 +23,9 @@ const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
 /**
  * The top of a report's page, of either kind: its name, what it is compared
  * with, who it ran on with its year and its run's version and date, and the
- * reader's actions. ReportView draws it for a society-wide report and
- * SavedHouseholdReportPage for a household report.
+ * reader's actions. ReportView draws it for a society-wide report's results,
+ * V2EconomyReportPage for that report before it has any, and
+ * SavedHouseholdReportPage for a household report in every state.
  */
 export default function ReportCover({
   title,

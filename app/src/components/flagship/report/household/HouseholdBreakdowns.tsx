@@ -269,6 +269,7 @@ export default function HouseholdBreakdowns({
   source,
   variationStartedAt,
   onVariationOpen,
+  onVariationRestart,
 }: {
   view: HouseholdBreakdownView;
   source: HouseholdBreakdownSource;
@@ -276,6 +277,11 @@ export default function HouseholdBreakdowns({
   variationStartedAt?: number;
   /** Called when a variation output opens: the run starts, or carries on. */
   onVariationOpen?: () => void;
+  /**
+   * Called when Try again starts the variation run again, by a page that
+   * draws each output on its own, so that both count its progress from then.
+   */
+  onVariationRestart?: () => void;
 }) {
   const { countryId, year } = source;
   const { look } = useContext(ReportLookContext);
@@ -304,7 +310,7 @@ export default function HouseholdBreakdowns({
   // calculated on its own, from when it was picked, for that view alone.
   const renderVariationLoading = ({ startedAt }: VariationProgress = {}) => (
     <RunProgress
-      key={startedAt ?? 'variation'}
+      key={startedAt ?? variationStartedAt ?? 'variation'}
       title={
         view === 'earnings-variation'
           ? 'Calculating the household across earnings'
@@ -345,6 +351,7 @@ export default function HouseholdBreakdowns({
         reform={reform}
         simulations={simulations}
         renderLoading={renderVariationLoading}
+        onRestart={onVariationRestart}
       />
     );
   } else if (policyQuery.error) {

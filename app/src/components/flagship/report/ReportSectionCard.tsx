@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 import type { Icon } from '@tabler/icons-react';
 import {
   ReportCardIcon,
@@ -51,11 +51,14 @@ export default function ReportSectionCard({
   onOpen: () => void;
   children?: ReactNode;
 }) {
+  const contentId = useId();
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-label={action}
+      // Its label takes the place of its text, so its figures are read after it.
+      aria-describedby={children ? contentId : undefined}
       className="tw:group tw:hover:shadow-md tw:transition-all tw:hover:-translate-y-0.5 tw:motion-reduce:transform-none tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2"
       style={{
         ...reportCardStyle,
@@ -83,7 +86,11 @@ export default function ReportSectionCard({
           gap: spacing.lg,
         }}
       >
-        {children}
+        {children && (
+          <span id={contentId} style={{ display: 'contents' }}>
+            {children}
+          </span>
+        )}
         <span
           style={{
             marginTop: 'auto',
