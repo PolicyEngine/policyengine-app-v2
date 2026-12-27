@@ -651,7 +651,7 @@ describe('ReportAdjustPanel', () => {
 
       // Then: still saving, so the old run's error isn't this press's
       await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
-      expect(screen.getByRole('button', { name: 'Creating report…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Creating new report…' })).toBeDisabled();
       expect(screen.queryByText('Could not start the report. Try again.')).not.toBeInTheDocument();
       expect(mockRun).not.toHaveBeenCalled();
     });

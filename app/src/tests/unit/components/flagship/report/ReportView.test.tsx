@@ -556,7 +556,7 @@ describe('ReportView UK local areas', () => {
     await user.click(screen.getByRole('tab', { name: 'Local areas' }));
 
     // When
-    const retry = await screen.findByRole('button', { name: 'Try again' });
+    const retry = await screen.findByRole('button', { name: 'Retry' });
 
     // Then
     expect(retry).toBeInTheDocument();

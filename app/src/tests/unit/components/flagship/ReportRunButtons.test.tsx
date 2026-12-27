@@ -53,6 +53,9 @@ function renderButtons({
 
 const updateButton = () => screen.queryByRole('button', { name: 'Update existing report' });
 const createButton = () => screen.getByRole('button', { name: 'Create new report' });
+/** Each button's words and style ('default' is the accent one), as a reader meets them. */
+const buttonsInOrder = () =>
+  screen.getAllByRole('button').map((button) => [button.textContent, button.dataset.variant]);
 
 describe('ReportRunButtons', () => {
   beforeEach(() => {
@@ -108,7 +111,7 @@ describe('ReportRunButtons', () => {
 
   test.each([
     ['update', 'Updating report…', 'Create new report'],
-    ['create', 'Creating report…', 'Update existing report'],
+    ['create', 'Creating new report…', 'Update existing report'],
   ] as const)(
     'given one of them is working (%s) then both are off, and it says what it does',
     (working, workingText, otherText) => {
@@ -133,25 +136,25 @@ describe('ReportRunButtons', () => {
     expect(requestsSent(fetchStub)).toEqual([]);
   });
 
-  test('given the panel then Update existing report is above Create new report, and in Build after it', () => {
-    // Given
-    const order = () => screen.getAllByRole('button').map((button) => button.textContent);
-
+  test('given the panel then Create new report is on top, as the main action', () => {
     // When
     renderButtons({ layout: 'panel' });
 
     // Then
-    expect(order()).toEqual(['Update existing report', 'Create new report']);
+    expect(buttonsInOrder()).toEqual([
+      ['Create new report', 'default'],
+      ['Update existing report', 'outline'],
+    ]);
   });
 
-  test("given Build's bar then Create new report comes first and Update existing report last", () => {
+  test("given Build's bar then Create new report is last, as the main action", () => {
     // When
     renderButtons({ layout: 'bar' });
 
     // Then
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'Create new report',
-      'Update existing report',
+    expect(buttonsInOrder()).toEqual([
+      ['Update existing report', 'outline'],
+      ['Create new report', 'default'],
     ]);
   });
 });

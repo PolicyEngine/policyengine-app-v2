@@ -142,7 +142,7 @@ describe('UKLocalAreaSection', () => {
     expect(await screen.findByText(ERROR_MESSAGE)).toBeInTheDocument();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
 
     // Then
     await waitFor(() => expect(mockFetchLocalAreaBreakdown).toHaveBeenCalledTimes(2));
