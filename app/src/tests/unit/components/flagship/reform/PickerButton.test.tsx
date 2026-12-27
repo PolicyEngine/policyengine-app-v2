@@ -31,23 +31,46 @@ describe('PickerButton', () => {
     expect(button).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('given words longer than the button then they are shortened and the arrow keeps its size (review round 4)', () => {
+  test('given a choice longer than the button then it goes onto more lines and the button grows (review round 6)', () => {
     // Given / When
     render(
       <PickerButton
         icon={<IconUsers size={16} />}
         label="Population"
-        choice="District of Columbia"
+        choice="Birmingham Edgbaston (constituency)"
         open={false}
       />
     );
 
     // Then
-    const button = screen.getByRole('button', { name: 'Population: District of Columbia' });
-    expect(button).toHaveStyle({ maxWidth: '100%' });
-    expect(screen.getByText('District of Columbia')).toHaveClass('tw:truncate');
-    expect(screen.getByText('Population')).toHaveClass('tw:truncate');
+    const button = screen.getByRole('button', {
+      name: 'Population: Birmingham Edgbaston (constituency)',
+    });
+    expect(button).toHaveClass('tw:self-stretch');
+    expect(button).not.toHaveClass('tw:h-11');
+    expect(button).toHaveStyle({ minHeight: '44px', maxWidth: '100%' });
+    const choice = screen.getByText('Birmingham Edgbaston (constituency)');
+    expect(choice).not.toHaveClass('tw:truncate');
+    expect(choice).toHaveClass('tw:text-ellipsis');
     expect(button.lastElementChild).toHaveStyle({ flexShrink: '0' });
+  });
+
+  test('given a widest size for the choice then it stays on one line and is shortened', () => {
+    // Given / When
+    render(
+      <PickerButton
+        icon={<IconUsers size={16} />}
+        label="Compared with"
+        choice="A reform with a very long name"
+        choiceMaxWidth={200}
+        open={false}
+      />
+    );
+
+    // Then
+    const choice = screen.getByText('A reform with a very long name');
+    expect(choice).toHaveClass('tw:truncate');
+    expect(choice).toHaveStyle({ maxWidth: '200px' });
   });
 
   test('given a phone then the button has less space inside, so half a row holds its words', () => {

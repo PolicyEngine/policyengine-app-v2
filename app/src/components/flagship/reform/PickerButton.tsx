@@ -9,12 +9,7 @@ interface PickerButtonProps extends Omit<
   icon: ReactNode;
   label: string;
   choice: string;
-  /**
-   * The end of the choice that shows whole when the rest is shortened, where
-   * the end is what tells one choice from another: " 12th" of "California's 12th".
-   */
-  choiceEnd?: string;
-  /** The widest the choice gets, in px, where the button has room for more. */
+  /** Keeps the choice on one line this wide, in px, and shortens a longer one. */
   choiceMaxWidth?: number;
   open: boolean;
 }
@@ -22,18 +17,17 @@ interface PickerButtonProps extends Omit<
 /**
  * The button that opens a picker of a report's run: its year, its population
  * or what it is compared with. The label sits over the choice, so a row of
- * them fits on one line. Words that don't fit end with "…".
+ * them fits on one line. A choice that doesn't fit goes onto more lines, so
+ * two long names never look the same.
  */
 export default function PickerButton({
   icon,
   label,
   choice,
-  choiceEnd = '',
   choiceMaxWidth,
   open,
   ...trigger
 }: PickerButtonProps) {
-  const choiceStart = choice.slice(0, choice.length - choiceEnd.length);
   return (
     <button
       type="button"
@@ -41,8 +35,14 @@ export default function PickerButton({
       aria-label={`${label}: ${choice}`}
       // On a phone, half a row is too narrow for many choices with 12px at
       // each side.
-      className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:gap-xs tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:px-sm"
-      style={{ fontFamily: typography.fontFamily.primary, maxWidth: '100%' }}
+      className="tw:inline-flex tw:cursor-pointer tw:items-center tw:gap-xs tw:self-stretch tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:py-xs tw:text-left tw:text-sm tw:shadow-xs tw:transition-colors tw:hover:border-primary-500 tw:max-sm:px-sm"
+      style={{
+        fontFamily: typography.fontFamily.primary,
+        maxWidth: '100%',
+        // 44px, as the bar's other controls. FlagshipShell's 40px for menu
+        // buttons on phones would win over a class.
+        minHeight: 44,
+      }}
     >
       <span
         aria-hidden
@@ -58,15 +58,15 @@ export default function PickerButton({
           {label}
         </span>
         <span
-          className="tw:flex tw:min-w-0"
+          // A single word wider than the button still ends with "…".
+          className={choiceMaxWidth ? 'tw:truncate' : 'tw:overflow-hidden tw:text-ellipsis'}
           style={{
             maxWidth: choiceMaxWidth,
             fontWeight: typography.fontWeight.medium,
             color: colors.text.primary,
           }}
         >
-          <span className="tw:truncate">{choiceStart}</span>
-          {choiceEnd && <span className="tw:shrink-0 tw:whitespace-pre">{choiceEnd}</span>}
+          {choice}
         </span>
       </span>
       <IconChevronDown

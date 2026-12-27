@@ -46,9 +46,6 @@ const UK_COUNTRY_PREFIX = 'country/';
 /** "California's 1st congressional district" reads "California's 1st" beside its code. */
 const shortDistrictLabel = (label: string) => label.replace(/\s+congressional district$/i, '');
 
-/** " 1st" of "California's 1st"; undefined for a district's code, "CA-01". */
-const districtNumber = (label: string) => label.match(/\s\S+$/)?.[0];
-
 /** The UK's nations, by the name metadata gives them, for before it loads. */
 const UK_COUNTRY_NAMES: Record<string, string> = {
   england: 'England',
@@ -259,7 +256,6 @@ export default function PopulationPicker({
           icon={<IconUsers size={16} />}
           label="Population"
           choice={currentLabel}
-          choiceEnd={value.startsWith(DISTRICT_PREFIX) ? districtNumber(currentLabel) : undefined}
           open={open}
         />
       </PopoverTrigger>
