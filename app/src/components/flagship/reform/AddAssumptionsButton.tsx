@@ -52,8 +52,11 @@ export default function AddAssumptionsButton({
       >
         {/* The plus sign is part of the text, on one line with the last word,
             so where the words wrap all of it stays in the middle. */}
-        Add model assumptions&nbsp;
-        <IconPlus size={16} aria-hidden className="tw:ml-xs tw:inline tw:align-[-3px]" />
+        Add model{' '}
+        <span className="tw:whitespace-nowrap">
+          assumptions
+          <IconPlus size={16} aria-hidden className="tw:ml-sm tw:inline tw:align-[-3px]" />
+        </span>
       </button>
       {/* Over the words' button, so a click on the icon reaches the icon. */}
       <span className="tw:relative tw:hidden tw:sm:flex">

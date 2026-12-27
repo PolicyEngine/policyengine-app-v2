@@ -24,7 +24,7 @@ describe('AddAssumptionsButton', () => {
         color: colors.text.secondary,
         fontWeight: String(typography.fontWeight.medium),
       });
-      expect(add.lastElementChild).toHaveClass('tabler-icon-plus');
+      expect(add.querySelector('.tabler-icon-plus')).toBeInTheDocument();
       expect(add.className).not.toMatch(/sm:/);
       const box = add.parentElement!;
       expect(box).toHaveAttribute('data-variant', 'secondary');
@@ -40,8 +40,11 @@ describe('AddAssumptionsButton', () => {
     // Then: the plus sign is part of the centred text, not a column beside it
     expect(addButton()).toHaveClass('tw:text-center');
     expect(addButton()).not.toHaveClass('tw:flex');
-    expect(addButton().textContent).toBe('Add model assumptions\u00a0');
-    expect(addButton().lastElementChild).toHaveClass('tw:inline');
+    // Browsers can break a line between a no-break space and a drawing, so
+    // the last word and the plus sign share a piece that never wraps.
+    const lastWord = screen.getByText('assumptions');
+    expect(lastWord).toHaveClass('tw:whitespace-nowrap');
+    expect(lastWord.lastElementChild).toHaveClass('tabler-icon-plus', 'tw:inline');
   });
 
   test('given its row to fill then the box is as wide as the row', () => {
