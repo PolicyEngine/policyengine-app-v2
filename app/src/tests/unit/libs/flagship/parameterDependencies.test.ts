@@ -153,6 +153,12 @@ describe('each country has its own traced map', () => {
     }
   });
 
+  test('given the UK then the input that chooses the new-claimant health element leads to it', async () => {
+    const { consumers } = await loadParameterDependencies('uk');
+
+    expect(consumers.uc_receives_new_claimant_health_element ?? []).toContain('uc_LCWRA_element');
+  });
+
   test('given the UK then the disability points thresholds have readers', async () => {
     const map = await loadParameterDependencies('uk');
 
