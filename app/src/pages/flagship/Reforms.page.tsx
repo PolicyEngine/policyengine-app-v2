@@ -44,6 +44,7 @@ import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { useTrackedBills } from '@/hooks/useTrackedBills';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
+import { cn } from '@/lib/utils';
 import {
   loadProvisionsIntoDraft,
   provisionsToRun,
@@ -406,6 +407,7 @@ export default function ReformsPage() {
   const matches = (haystack: string) =>
     tokens.every((token) => haystack.toLowerCase().includes(token));
 
+  const billMenusShown = tab === 'bills' && billsConfigured && bills.length > 0;
   const searchedBills = bills.filter((bill) =>
     // The place reads once, as the card names it: "Federal", "Utah".
     matches(`${bill.title} ${billPlace(bill)} ${bill.summary}`)
@@ -1139,13 +1141,18 @@ export default function ReformsPage() {
         </Stack>
 
         {/* Search first, then the bill filters beside it, on the cards'
-            columns: the search is two cards wide (612px holds two 300px
-            cards and their gap), and the filters take the last card's
-            column, or a row of their own where there are fewer than three. */}
+            columns: the filters take the last card's column wherever two
+            cards fit side by side (612px holds two 300px cards and their
+            gap), and a row of their own where one does. The search takes
+            the one column left of two, and two from three (924px) on, as
+            it does without the filters. */}
         <div className="tw:@container">
-          <div style={{ ...CARD_GRID_STYLE, alignItems: 'center' }}>
+          <div style={{ ...CARD_GRID_STYLE, alignItems: 'start' }}>
             <div
-              className="tw:min-w-0 tw:border-border-light tw:@min-[612px]:col-span-2 tw:max-sm:min-h-10"
+              className={cn(
+                'tw:min-w-0 tw:border-border-light tw:max-sm:min-h-10',
+                billMenusShown ? 'tw:@min-[924px]:col-span-2' : 'tw:@min-[612px]:col-span-2'
+              )}
               style={filterControl}
             >
               <IconSearch size={14} color={colors.text.secondary} />
@@ -1167,8 +1174,8 @@ export default function ReformsPage() {
                 }}
               />
             </div>
-            {tab === 'bills' && billsConfigured && bills.length > 0 && (
-              <div className="tw:col-span-full tw:@min-[924px]:col-[-2/-1]">
+            {billMenusShown && (
+              <div className="tw:col-span-full tw:@min-[612px]:col-[-2/-1]">
                 <BillFeedFilters
                   bills={bills}
                   searched={searchedBills}

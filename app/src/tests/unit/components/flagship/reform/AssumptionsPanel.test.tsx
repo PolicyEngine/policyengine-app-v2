@@ -235,7 +235,7 @@ describe('AssumptionsPanel', () => {
     // Then
     const placeholder = within(panel).getByRole('status', { name: 'Loading parameters' });
     expect(within(placeholder).getByText('Assumption')).toBeInTheDocument();
-    expect(within(placeholder).getByText('Default assumption')).toBeInTheDocument();
+    expect(within(placeholder).getByText('Default value')).toBeInTheDocument();
     expect(within(placeholder).queryByText('Current law')).not.toBeInTheDocument();
   });
 

@@ -14,8 +14,8 @@ import type { ReportGrowthSettingsBody, ReportGrowthSettingsWire } from '@/types
  * the missing-parameter transfer put each back on its change, so the
  * change reopens as indexed, and the Reforms page's Re-run keeps them on
  * the new report. Nothing recomputes the values from them: a re-run keeps
- * the policy's yearly values, and the Adjust panel's Recompute runs the
- * values it shows. Project 17 moves the settings
+ * the policy's yearly values, and the Modify reform panel's Save and
+ * recompute runs the values it shows. Project 17 moves the settings
  * into policies and removes this.
  */
 

@@ -1,29 +1,21 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {
   IconChartBar,
   IconChevronDown,
   IconChevronRight,
+  IconDeviceFloppy,
   IconPencil,
-  IconPlus,
 } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
-import {
-  Button,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Stack,
-  Text,
-} from '@/components/ui';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { Button, Input, Stack, Text } from '@/components/ui';
 import { CURRENT_YEAR } from '@/constants';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReformStore } from '@/hooks/useFlagshipStores';
+import { useRenameReport } from '@/hooks/useRenameReport';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { DynamicSaveError, useSaveDynamics } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
@@ -53,19 +45,17 @@ import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 import { regionKindOf, trackReportAdjusted } from '@/utils/analytics';
 import {
-  adjustListEndsInRow,
   AdjustRowList,
+  AdjustRowsSkeleton,
   useAdjustRows,
   type AdjustRowsState,
 } from './AdjustRows';
-import ProvisionSkeleton from './ProvisionSkeleton';
+import AddAssumptionsButton from './reform/AddAssumptionsButton';
+import { WINDOW_YEARS, YearsPicker } from './reform/DraftHeader';
 import PopulationPicker from './reform/PopulationPicker';
 import SidePanel from './SidePanel';
 
-/** Years a recompute can score: the report's year alone, or a common scoring window. */
-const WINDOW_CHOICES = [1, 3, 5, 10];
-
-/** The panel's width open: Build's columns fit in one row each (SidePanel's own is 340px). */
+/** The panel's width open: a value's boxes fit whole beside each other (SidePanel's own is 340px). */
 const ADJUST_PANEL_WIDTH = 520;
 
 interface ReportAdjustPanelProps {
@@ -80,7 +70,8 @@ interface ReportAdjustPanelProps {
   dynamics?: RunReportProvision[];
   /**
    * The report's dynamic could not be read. A recompute or Build would
-   * run without it, so both are off.
+   * run without it, so both are off, and a name typed for the model
+   * assumptions is no change to save: their values here aren't all of it.
    */
   dynamicsUnknown?: boolean;
   /**
@@ -109,30 +100,53 @@ interface ReportAdjustPanelProps {
   baselineStatus?: ReportBaselineStatus;
   /**
    * The report's policies set parameters the model no longer has: it can be
-   * neither recomputed nor taken to Build.
+   * neither recomputed nor taken to Build. Its name can still be saved.
    */
   runsBlocked?: boolean;
+  /**
+   * The reader's own record of the report: their user-report association,
+   * or this browser's record. With it, a new name alone is saved to it
+   * ("Save"), and nothing runs. Without it (someone else's link, a team
+   * report, a tracked bill, the older report page), a new name is saved
+   * with a recompute, as a report of the reader's own.
+   */
+  ownRecord?: FlagshipReportRecord | null;
+  /**
+   * The read of the reader's own record hasn't answered, or failed, so
+   * whose report this is isn't known: a new name alone waits for it,
+   * neither saved to a record nor saved with a recompute.
+   */
+  ownRecordUnknown?: boolean;
 }
 
 /** No baseline changes: current law. */
 const NO_PROVISIONS: RunReportProvision[] = [];
 
+/** What the panel says when the dynamics could not be saved: nothing more is saved or run. */
+const DYNAMICS_SAVE_FAILED = 'Could not save the model assumptions. Try again.';
+
+/** What the panel says when a name is typed for dynamics that all hold their defaults. */
+const NOTHING_TO_SAVE_UNDER_NAME =
+  'These are all the default values, so there is nothing to save under this name.';
+
 /**
  * The report's companion panel: every provision stays editable (or
- * removable) beside the results. Recompute first reconciles with the
- * reforms this browser saved — an exact match is reused, anything new
- * is saved as its own reform — then runs the pipeline and lands on the
- * new report, linked to that reform. Collapses to a slim edge tab.
+ * removable) beside the results. Its one button says what it will do.
+ * "Save and recompute", once anything that runs has changed, first
+ * reconciles with the reader's saved reforms (their account's, or this
+ * browser's) — an exact match is reused, anything new is saved as its own
+ * reform — then runs the pipeline and lands on the new report, linked to
+ * that reform. "Save", while only names have changed, saves them and runs
+ * nothing: the report's name to the reader's own record of it, and the
+ * model assumptions' name to a saved dynamic (Anthony's finding 74,
+ * 2026-12-24). Collapses to a slim edge tab.
  *
  * It starts over from the reform whenever the reform changes: a shared
- * link's provisions can arrive after the results, and the values and
- * name it edits must be theirs, not those of the empty reform before.
+ * link's provisions can arrive after the results, and the values it
+ * edits must be theirs, not those of the empty reform before. A new
+ * report name only starts its name field over, so the panel stays open
+ * after a Save renames the report.
  */
-/** "2026 only", or "2026–2035 · 10 years". */
-function yearsText(start: number, size: number): string {
-  return size > 1 ? `${start}–${start + size - 1} · ${size} years` : `${start} only`;
-}
-
 export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
   // On the API v2 routes a report run before dynamics had their own control
   // can set dynamic parameters in its reform: they move into the panel's
@@ -153,7 +167,6 @@ export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
     ),
   ];
   const reform = JSON.stringify([
-    props.title,
     [...policy, ...dynamics].map((provision) => [
       provision.path,
       provision.value,
@@ -161,13 +174,20 @@ export default function ReportAdjustPanel(props: ReportAdjustPanelProps) {
     ]),
     dynamics.map((dynamic) => dynamic.path),
   ]);
+  // A run started here that answered a report also starts the panel over.
+  // Mostly the page then goes, for the new report's; a run that lands on
+  // the report already open (the same request, so the same report and
+  // run, where accounts don't exist) leaves it, and the run hook would
+  // keep the panel busy.
+  const [runsLanded, setRunsLanded] = useState(0);
   return (
     <AdjustPanel
-      key={reform}
+      key={`${reform}#${runsLanded}`}
       {...props}
       loading={props.loading || status === 'loading'}
       provisions={policy}
       reportDynamics={dynamics}
+      onRunLanded={() => setRunsLanded((count) => count + 1)}
     />
   );
 }
@@ -186,9 +206,13 @@ function AdjustPanel({
   runsBlocked = false,
   dynamicsUnknown = false,
   budgetWindow,
-}: ReportAdjustPanelProps & { reportDynamics: DraftProvision[] }) {
+  ownRecord = null,
+  ownRecordUnknown = false,
+  onRunLanded,
+}: ReportAdjustPanelProps & { reportDynamics: DraftProvision[]; onRunLanded: () => void }) {
   const runReport = useRunFlagshipReport();
   const saveDynamics = useSaveDynamics();
+  const renameReport = useRenameReport();
   const { catalog: modelAssumptions } = useV3ModelAssumptions();
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
@@ -205,12 +229,22 @@ function AdjustPanel({
   const savedDynamic: DraftSavedDynamic | undefined = assumptionsName.trim()
     ? { label: assumptionsName }
     : undefined;
-  const dynamicsChanged =
-    dynamicRows.removed.size > 0 ||
-    reportDynamics.some(dynamicRows.valueChanged) ||
-    savedDynamic !== undefined;
-  const [reconcileError, setReconcileError] = useState<string | null>(null);
+  // The name Save last saved them under: the field keeps it, and only
+  // another name is a change to save. With the report's dynamics unread,
+  // the values here aren't all of them, so none is saved under a name.
+  const [savedAssumptionsName, setSavedAssumptionsName] = useState('');
+  const assumptionsRenamed =
+    !dynamicsUnknown &&
+    assumptionsName.trim() !== '' &&
+    assumptionsName.trim() !== savedAssumptionsName;
+  const dynamicValuesChanged =
+    dynamicRows.removed.size > 0 || reportDynamics.some(dynamicRows.valueChanged);
+  // Why the last Save or Save and recompute did not finish. The run hook
+  // keeps its own error until its next run, so it shows only until a Save.
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [runErrorShown, setRunErrorShown] = useState(true);
   const [isReconciling, setIsReconciling] = useState(false);
+  const [isSavingNames, setIsSavingNames] = useState(false);
   // Who the recompute runs on: the report's population to start, any other on choice.
   // The whole country is the API's region for it, not a part of it.
   const reportRegion = region && region !== countryId ? region : undefined;
@@ -224,8 +258,14 @@ function AdjustPanel({
     }
   }, [reportRegion, populationChosen]);
   // What the recomputed reform and its report are called: this report's
-  // name to start; left as is, the new one is "… (adjusted)".
+  // name to start; left as is, the new one is "… (adjusted)". A new name
+  // for the report (a Save renamed it) starts the field over from it.
   const [name, setName] = useState(title);
+  const [nameStartedFrom, setNameStartedFrom] = useState(title);
+  if (nameStartedFrom !== title) {
+    setNameStartedFrom(title);
+    setName(title);
+  }
   const renamed = name.trim() !== '' && name.trim() !== title.trim();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   // The year a recompute simulates: a budget window's first year, whichever of
@@ -244,7 +284,7 @@ function AdjustPanel({
   const [chosenWindow, setChosenWindow] = useState(budgetWindow?.windowSize ?? 1);
   const windowYears = windowSizeWithin(chosenWindow, windowStart, lastSupportedYear);
   const windowChoices = windowSizeChoices(
-    [...WINDOW_CHOICES, reportWindow],
+    [...WINDOW_YEARS, reportWindow],
     windowStart,
     lastSupportedYear
   );
@@ -267,14 +307,23 @@ function AdjustPanel({
     parameterMetadata,
     catalogMissingNames ?? []
   );
-  const isDirty =
-    dynamicsChanged ||
+  // Anything that runs differently: a recompute's change.
+  const calculationChanged =
+    dynamicValuesChanged ||
     removed.size > 0 ||
-    renamed ||
     population !== reportRegion ||
     windowYears !== reportWindow ||
     provisions.some(provisionRows.edited);
-  const busy = isReconciling || runReport.isRunning;
+  // The button recomputes once anything that runs has changed, or for a new
+  // name with no record of the reader's to save it to: then a report of
+  // their own holds it. Otherwise it saves the names alone. Until the read
+  // of the reader's record answers, a new name alone waits for it.
+  const recomputes = calculationChanged || (renamed && !ownRecord && !ownRecordUnknown);
+  const namesChanged = (renamed && !!ownRecord) || assumptionsRenamed;
+  // Saving the dynamics' name alone would leave the report's unsaved.
+  const nameWaitsForRecord = renamed && !ownRecord && ownRecordUnknown;
+  const isRecomputing = isReconciling || runReport.isRunning;
+  const busy = isRecomputing || isSavingNames;
   // While its baseline policy loads, a report whose record names no
   // comparison has none to take to Build yet.
   const buildUnavailable =
@@ -291,6 +340,11 @@ function AdjustPanel({
   // The reform's changes and model assumptions as the panel has them (see useAdjustRows).
   const adjustedProvisions = () => provisionRows.adjusted(runYear, countryId);
   const dynamics = dynamicRows.adjusted(runYear, countryId);
+  // The dynamics saved as both buttons save them: a saved dynamic with the
+  // same values, or a new one, under the name typed; null when none of
+  // the values differs from the defaults, so there is nothing to save.
+  const saveReportDynamics = () =>
+    saveDynamics({ countryId, year: runYear ?? Number(CURRENT_YEAR), dynamics, savedDynamic });
 
   // Current law for a provision: the parameter's own history, or, before
   // the metadata has it, the current law the report recorded, for every year.
@@ -344,17 +398,12 @@ function AdjustPanel({
       provisionsRemoved: removed.size,
       renamed,
     });
-    setReconcileError(null);
+    setActionError(null);
     setIsReconciling(true);
     try {
       // The dynamics first, as Build's "Save and run" saves them: a saved
       // dynamic with the same values, or a new one. Nothing runs if that fails.
-      const dynamicSave = await saveDynamics({
-        countryId,
-        year: runYear ?? Number(CURRENT_YEAR),
-        dynamics,
-        savedDynamic,
-      });
+      const dynamicSave = await saveReportDynamics();
       const adjusted = adjustedProvisions();
       // The reform as it runs: every provision with the dated values the
       // run sends (see provisionPeriods), so what is saved is what ran.
@@ -395,7 +444,10 @@ function AdjustPanel({
         reformPolicies = created;
       }
 
-      await runReport.run(runTitle, sourceNote, adjusted, reformId, runYear, {
+      // The run clears the run hook's error as it starts: from here on, an
+      // error the hook shows is this run's.
+      setRunErrorShown(true);
+      const answered = await runReport.run(runTitle, sourceNote, adjusted, reformId, runYear, {
         reformPolicies,
         region: population,
         baseline,
@@ -404,10 +456,13 @@ function AdjustPanel({
         dynamics: dynamics.length > 0 ? dynamics : undefined,
         dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
       });
+      if (answered) {
+        onRunLanded();
+      }
     } catch (error) {
-      setReconcileError(
+      setActionError(
         error instanceof DynamicSaveError
-          ? 'Could not save the model assumptions. Try again.'
+          ? DYNAMICS_SAVE_FAILED
           : 'Could not start the recompute. Try again.'
       );
     } finally {
@@ -415,12 +470,59 @@ function AdjustPanel({
     }
   };
 
+  // Only names changed: they are saved as they are, and nothing runs, so
+  // nothing that stops a recompute stops this. The model assumptions first,
+  // as a recompute saves them; nothing more is saved if that fails. With
+  // nothing to save (every value its default), the name isn't kept as saved.
+  const saveNames = async () => {
+    setActionError(null);
+    setRunErrorShown(false);
+    setIsSavingNames(true);
+    try {
+      if (assumptionsRenamed) {
+        let dynamicSave: Awaited<ReturnType<typeof saveReportDynamics>>;
+        try {
+          dynamicSave = await saveReportDynamics();
+        } catch {
+          setActionError(DYNAMICS_SAVE_FAILED);
+          return;
+        }
+        if (dynamicSave) {
+          setSavedAssumptionsName(assumptionsName.trim());
+        } else {
+          setActionError(NOTHING_TO_SAVE_UNDER_NAME);
+        }
+      }
+      if (renamed && ownRecord) {
+        try {
+          // The report's page shows the new name at once, which starts the field over.
+          await renameReport(ownRecord.id, name.trim());
+        } catch {
+          setActionError('Could not save the name. Try again.');
+        }
+      }
+    } finally {
+      setIsSavingNames(false);
+    }
+  };
+
+  const shownError = actionError || (runErrorShown ? runReport.error : null);
+
+  const recomputeUnavailable =
+    loading ||
+    runsBlocked ||
+    baselineStatus !== 'ready' ||
+    dynamicsUnknown ||
+    missingFromModel.length > 0 ||
+    baselineMissingFromModel.length > 0 ||
+    busy ||
+    !changesLaw;
+
   return (
     <SidePanel
       title="Modify reform"
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
-      // Wide enough for Build's columns: the name, current law, the value, when and ×.
       width={ADJUST_PANEL_WIDTH}
     >
       {/* The name and population are adjustable too: the same reform, named or run anew. */}
@@ -452,58 +554,23 @@ function AdjustPanel({
           regions={regions}
           countryId={countryId}
         />
-        <label style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-            Years
-          </span>
-          <Select
-            value={String(windowYears)}
-            onValueChange={(next) => setChosenWindow(Number(next))}
-          >
-            <SelectTrigger
-              aria-label="Years"
-              className="tw:w-full tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:data-[size=default]:h-11"
-              style={{ fontFamily: typography.fontFamily.primary }}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="start">
-              {windowChoices.map((size) => (
-                <SelectItem key={size} value={String(size)} className="tw:cursor-pointer">
-                  {yearsText(windowStart, size)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </label>
+        <YearsPicker
+          year={windowStart}
+          windowYears={windowYears}
+          windowOptions={windowChoices}
+          onWindowChange={setChosenWindow}
+        />
       </div>
-      {/* The fields end at a border inset as far as they are from the panel's sides. */}
-      <div
-        aria-hidden
-        style={{ margin: `0 ${spacing.lg}`, borderTop: `1px solid ${colors.border.light}` }}
-      />
-      {/* The reform's changes, a subsection of Modify reform under its fields.
-          Build's column headings head them, so its title only names the section. */}
-      <AdjustSubsection
+      {/* The reform's changes, a subsection of Modify reform under its fields. */}
+      <AdjustRowsSubsection
         title="Adjust parameters"
-        titleHidden
-        borderBelow={loading || !adjustListEndsInRow(provisionRows)}
-      >
-        {loading ? (
-          <div style={{ padding: `0 ${spacing.lg}` }}>
-            <ProvisionSkeleton count={active.length} />
-          </div>
-        ) : (
-          <AdjustRowList
-            rows={provisionRows}
-            countryId={countryId}
-            noun="provision"
-            allRemoved="All provisions removed — restore some to recompute."
-            runYear={runYear}
-            columns
-          />
-        )}
-      </AdjustSubsection>
+        rows={provisionRows}
+        countryId={countryId}
+        loading={loading}
+        noun="provision"
+        allRemoved="All provisions removed — restore some to recompute."
+        runYear={runYear}
+      />
       {/* With none, model assumptions are added in Build's assumptions panel. */}
       {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
         <div
@@ -512,18 +579,12 @@ function AdjustPanel({
             borderBottom: `1px solid ${colors.border.light}`,
           }}
         >
-          {/* Secondary: Recompute, below, is the panel's main action. */}
-          <Button
-            type="button"
-            variant="secondary"
+          {/* Secondary: Save, below, is the panel's main action. */}
+          <AddAssumptionsButton
             onClick={addAssumptionsInBuild}
             disabled={buildUnavailable || busy}
-            // As tall as the panel's boxes, the panel's width.
-            className="tw:h-11 tw:w-full"
-          >
-            Add model assumptions
-            <IconPlus size={16} aria-hidden />
-          </Button>
+            fillsRow
+          />
         </div>
       )}
       {V3_API_ROUTES === 'v2' && reportDynamics.length > 0 && (
@@ -542,9 +603,9 @@ function AdjustPanel({
       )}
 
       <Stack style={{ gap: spacing.sm, padding: spacing.lg }}>
-        {(reconcileError || runReport.error) && (
+        {shownError && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.error }}>
-            {reconcileError || runReport.error}
+            {shownError}
           </Text>
         )}
         {runsBlocked && (
@@ -577,28 +638,32 @@ function AdjustPanel({
             The baseline policy could not be loaded, so a recompute cannot compare with it.
           </Text>
         )}
-        {baselineStatus !== 'error' && isDirty && active.length > 0 && !changesLaw && (
+        {baselineStatus !== 'error' && recomputes && active.length > 0 && !changesLaw && (
           <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
             Nothing differs from current law. Change a value to recompute.
           </Text>
         )}
+        {/* One button, which says what it will do: save the names alone, or save and recompute. */}
         <Button
           className="tw:h-11"
-          onClick={recompute}
+          onClick={recomputes ? recompute : saveNames}
           disabled={
-            loading ||
-            runsBlocked ||
-            baselineStatus !== 'ready' ||
-            dynamicsUnknown ||
-            missingFromModel.length > 0 ||
-            baselineMissingFromModel.length > 0 ||
-            !isDirty ||
-            busy ||
-            !changesLaw
+            recomputes
+              ? recomputeUnavailable
+              : loading || busy || !namesChanged || nameWaitsForRecord
           }
         >
-          <IconChartBar size={16} />
-          {busy ? 'Recomputing…' : 'Recompute'}
+          {recomputes ? (
+            <>
+              <IconChartBar size={16} />
+              {isRecomputing ? 'Recomputing…' : 'Save and recompute'}
+            </>
+          ) : (
+            <>
+              <IconDeviceFloppy size={16} />
+              {isSavingNames ? 'Saving…' : 'Save'}
+            </>
+          )}
         </Button>
         <Button
           variant="outline"
@@ -616,63 +681,65 @@ function AdjustPanel({
 }
 
 /**
- * A fixed subsection holding a list of rows: "Adjust parameters" in Modify
- * reform, "Adjust assumptions" in Model assumptions. Nothing closes it. Its
- * heading is a small uppercase label, as SidePanel draws a kicker, so it
- * reads as part of the panel or section above it rather than as a header of
- * its own. A row draws its own bottom border, so the subsection draws one
- * only when asked: when it doesn't end in a row (while loading, or ending in
- * the restore button or the "All … removed" text).
+ * The rows of a fixed subsection, drawn one way for the reform's parameters
+ * ("Adjust parameters" in Modify reform) and for the model assumptions
+ * ("Adjust assumptions" in Model assumptions): a border inset as far as the
+ * fields above are from the panel's sides, then the rows, and a border under
+ * them. The noun gives the headings' words and the restore button's; the
+ * caller gives the title and what is said once every row is removed. Nothing
+ * closes it, and the rows' headings take its title's place, so the title
+ * names it for screen readers only.
  */
-function AdjustSubsection({
+function AdjustRowsSubsection({
   title,
-  borderAbove = false,
-  borderBelow = false,
-  titleHidden = false,
-  children,
+  rows,
+  countryId,
+  loading,
+  noun,
+  allRemoved,
+  runYear,
 }: {
   title: string;
-  borderAbove?: boolean;
-  borderBelow?: boolean;
-  /** The title names the section for screen readers only, where headings take its place. */
-  titleHidden?: boolean;
-  children: ReactNode;
+  rows: AdjustRowsState;
+  countryId: string;
+  loading: boolean;
+  noun: 'provision' | 'assumption';
+  /** Said once every row is removed. */
+  allRemoved: string;
+  /** The year a recompute simulates. */
+  runYear?: number;
 }) {
   const titleId = useId();
   const border = `1px solid ${colors.border.light}`;
   return (
-    <section
-      aria-labelledby={titleId}
-      style={{
-        borderTop: borderAbove ? border : undefined,
-        borderBottom: borderBelow ? border : undefined,
-      }}
-    >
-      <Text
-        id={titleId}
-        className={titleHidden ? 'tw:sr-only' : undefined}
-        style={{
-          padding: `${spacing.md} ${spacing.lg} 0`,
-          fontSize: typography.fontSize.xs,
-          textTransform: 'uppercase',
-          letterSpacing: '0.06em',
-          color: colors.text.secondary,
-          fontWeight: typography.fontWeight.semibold,
-        }}
-      >
-        {title}
-      </Text>
-      {children}
-    </section>
+    <>
+      <div aria-hidden style={{ margin: `0 ${spacing.lg}`, borderTop: border }} />
+      <section aria-labelledby={titleId} style={{ borderBottom: border }}>
+        <Text id={titleId} className="tw:sr-only">
+          {title}
+        </Text>
+        {loading ? (
+          <AdjustRowsSkeleton noun={noun} rows={rows.active.length} />
+        ) : (
+          <AdjustRowList
+            rows={rows}
+            countryId={countryId}
+            noun={noun}
+            allRemoved={allRemoved}
+            runYear={runYear}
+          />
+        )}
+      </section>
+    </>
   );
 }
 
 /**
  * The report's model assumptions, under Modify reform's Adjust parameters
- * and like them: one row each, edited and removed the same way, in a fixed
+ * and drawn by the same rows, edited and removed the same way, in a fixed
  * subsection, Adjust assumptions, under the name they are saved under. Its
- * header collapses it and counts those that differ from current law. New
- * ones are added in Build.
+ * header collapses it and counts those that differ from their default values.
+ * New ones are added in Build.
  */
 function AssumptionsSection({
   rows,
@@ -688,19 +755,18 @@ function AssumptionsSection({
   loading: boolean;
   name: string;
   onNameChange: (name: string) => void;
-  /** How many differ from current law. */
+  /** How many differ from their default values. */
   changed: number;
   /** The year a recompute simulates, as for the reform's changes. */
   runYear?: number;
 }) {
   const [open, setOpen] = useState(true);
   const titleId = useId();
-  // Open and ending in a row, the section leaves the border under it to that row.
-  const endsInRow = open && !loading && adjustListEndsInRow(rows);
+  // Open, its rows' subsection draws the border under it, as the reform's does.
   return (
     <section
       aria-labelledby={titleId}
-      style={{ borderBottom: endsInRow ? undefined : `1px solid ${colors.border.light}` }}
+      style={{ borderBottom: open ? undefined : `1px solid ${colors.border.light}` }}
     >
       <div
         style={{
@@ -751,7 +817,8 @@ function AssumptionsSection({
               display: 'flex',
               flexDirection: 'column',
               gap: spacing.xs,
-              padding: `0 ${spacing.lg} ${spacing.sm}`,
+              // As far from the border under it as the reform's fields are.
+              padding: `0 ${spacing.lg} ${spacing.md}`,
             }}
           >
             <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
@@ -765,22 +832,15 @@ function AssumptionsSection({
               onChange={(event) => onNameChange(event.target.value)}
             />
           </label>
-          {/* The last row or the section around it draws the border under it. */}
-          <AdjustSubsection title="Adjust assumptions" borderAbove>
-            {loading ? (
-              <div style={{ padding: `0 ${spacing.lg}` }}>
-                <ProvisionSkeleton count={rows.active.length} />
-              </div>
-            ) : (
-              <AdjustRowList
-                rows={rows}
-                countryId={countryId}
-                noun="assumption"
-                allRemoved="All model assumptions removed: a recompute runs without them."
-                runYear={runYear}
-              />
-            )}
-          </AdjustSubsection>
+          <AdjustRowsSubsection
+            title="Adjust assumptions"
+            rows={rows}
+            countryId={countryId}
+            loading={loading}
+            noun="assumption"
+            allRemoved="All model assumptions removed: a recompute runs without them."
+            runYear={runYear}
+          />
         </>
       )}
     </section>

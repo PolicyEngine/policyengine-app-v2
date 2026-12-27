@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, userEvent } from '@test-utils';
+import { render, screen, userEvent, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { AdjustRowList, useAdjustRows } from '@/components/flagship/AdjustRows';
 import { clearDraftReform, getDraftReform, loadProvisionsIntoDraft } from '@/libs/draftReform';
@@ -294,7 +294,7 @@ describe('Adjust panel rows for a list of names, by label', () => {
     expect(screen.queryByText(/is_tanf_non_cash_eligible/)).not.toBeInTheDocument();
   });
 
-  test('given a list row then no "Baseline" caption sits under its checklist, which already shows current law', () => {
+  test("given a list row then current law's options stand beside its checklist, for one value and for each period", () => {
     seedSnap({ '2009-01-01': SNAP_PROGRAMS });
 
     // One value, and a list changed period by period.
@@ -306,8 +306,18 @@ describe('Adjust panel rows for a list of names, by label', () => {
     );
 
     expect(screen.getAllByRole('group')).toHaveLength(3);
-    expect(screen.queryByText(/^Baseline:/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('list', { hidden: true })).not.toBeInTheDocument();
+    const currentLaw = screen.getAllByRole('list', { name: 'Current law' });
+    expect(
+      currentLaw.map((list) =>
+        within(list)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent)
+      )
+    ).toEqual([
+      ['SSI', 'Eligibility for TANF non-cash benefit', 'TANF'],
+      ['door', 'window'],
+      ['door', 'window'],
+    ]);
   });
 
   /** The dated values a run sends for a provision, as the panel has it. */
@@ -420,39 +430,57 @@ describe('Adjust panel rows for a date', () => {
   });
 });
 
-describe("Adjust panel rows in Build's columns", () => {
-  function ColumnsHarness({ provision }: { provision: RunReportProvision }) {
+describe("Adjust panel rows as Build's", () => {
+  function RowsHarness({
+    provision,
+    noun = 'provision',
+  }: {
+    provision: RunReportProvision;
+    noun?: 'provision' | 'assumption';
+  }) {
     const rows = useAdjustRows([provision]);
     return (
-      <AdjustRowList
-        rows={rows}
-        countryId="us"
-        noun="provision"
-        allRemoved="All removed"
-        runYear={2026}
-        columns
-      />
+      <>
+        <AdjustRowList
+          rows={rows}
+          countryId="us"
+          noun={noun}
+          allRemoved="All removed"
+          runYear={2026}
+        />
+        <output data-testid="adjusted">
+          {JSON.stringify(rows.adjusted(2026, 'us')[0]?.intervals)}
+        </output>
+      </>
     );
   }
+  const headings = () => screen.getAllByRole('columnheader').map((heading) => heading.textContent);
+  const rowOf = (element: HTMLElement) => element.closest('[role="row"]') as HTMLElement;
+  const AMOUNT: RunReportProvision = {
+    path: 'gov.example.amount',
+    breadcrumb: 'Example → Amount',
+    unit: 'currency-USD',
+    baselineValue: 2000,
+    value: 2500,
+  };
 
   test("given a change the report set from a later year then Effective gives that year, as Build does, until the value is edited here, from the report's year (review round 4)", async () => {
     // Given: a 2026 report whose reform raises an amount from 2028
-    const FROM_2028: RunReportProvision = {
-      path: 'gov.example.amount',
-      breadcrumb: 'Example → Amount',
-      unit: 'currency-USD',
-      baselineValue: 2000,
-      value: 2500,
-      intervals: [{ startDate: '2028-01-01', endDate: '2100-12-31', value: 2500 }],
-    };
     const user = userEvent.setup();
 
     // When
-    render(<ColumnsHarness provision={FROM_2028} />);
+    render(
+      <RowsHarness
+        provision={{
+          ...AMOUNT,
+          intervals: [{ startDate: '2028-01-01', endDate: '2100-12-31', value: 2500 }],
+        }}
+      />
+    );
 
     // Then
-    expect(screen.getByText('from 2028')).toBeInTheDocument();
-    expect(screen.queryByText('from 2026')).not.toBeInTheDocument();
+    expect(screen.getByText('2028 onward')).toBeInTheDocument();
+    expect(screen.queryByText('2026 onward')).not.toBeInTheDocument();
 
     // When: edited here
     const box = screen.getByLabelText(/^New value for /);
@@ -461,17 +489,104 @@ describe("Adjust panel rows in Build's columns", () => {
     await user.tab();
 
     // Then
-    expect(screen.getByText('from 2026')).toBeInTheDocument();
-    expect(screen.queryByText('from 2028')).not.toBeInTheDocument();
+    expect(screen.getByText('2026 onward')).toBeInTheDocument();
+    expect(screen.queryByText('2028 onward')).not.toBeInTheDocument();
   });
 
-  test('given a list then it keeps its own row, with no column headings or Effective chip', () => {
+  test('given a list then its name stands over its two boxes, with when it applies beside them, under the headings every row has', () => {
     // When
-    render(<ColumnsHarness provision={NO_BBCE} />);
+    render(<RowsHarness provision={NO_BBCE} />);
 
     // Then
-    expect(screen.queryByText('Effective')).not.toBeInTheDocument();
-    expect(screen.queryByText('from 2026')).not.toBeInTheDocument();
-    expect(document.querySelector('[data-adjust-row]')).toBeNull();
+    expect(headings()).toEqual(['Parameter']);
+    expect(screen.getByRole('rowheader')).toHaveTextContent('Categorical eligibility');
+    const checklist = rowOf(screen.getByRole('checkbox', { name: 'ssi' }));
+    for (const heading of ['Current law', 'New value', 'Effective']) {
+      expect(within(checklist).getByText(heading)).toBeInTheDocument();
+    }
+    expect(within(checklist).getByText('2026 onward')).toBeInTheDocument();
+  });
+
+  test('given a value over several periods then its name stands over a row for each, with current law then', async () => {
+    // Given: current law rises in 2027
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        [AMOUNT.path]: {
+          parameter: AMOUNT.path,
+          label: 'Amount',
+          type: 'parameter',
+          unit: 'currency-USD',
+          values: { '2020-01-01': 2000, '2027-01-01': 2100 },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2035,
+    });
+    const user = userEvent.setup();
+    render(
+      <RowsHarness
+        provision={{
+          ...AMOUNT,
+          intervals: [
+            { startDate: '2026-01-01', endDate: '2026-12-31', value: 2500 },
+            { startDate: '2027-01-01', endDate: '2100-12-31', value: 2600 },
+          ],
+        }}
+      />
+    );
+
+    // Then
+    expect(headings()).toEqual(['Parameter', 'Current law', 'New value', 'Effective']);
+    expect(screen.getAllByRole('rowheader').map((name) => name.textContent)).toEqual([
+      'Amount',
+      '2026 only',
+      '2027 onward',
+    ]);
+    const later = screen.getByLabelText('Amount, 2027 onward');
+    expect(within(rowOf(later)).getByText('$2,100')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Remove Amount' })).toHaveLength(1);
+
+    // When
+    await user.clear(later);
+    await user.type(later, '3600');
+
+    // Then
+    expect(JSON.parse(screen.getByTestId('adjusted').textContent!)).toEqual([
+      { startDate: '2026-01-01', endDate: '2026-12-31', value: 2500 },
+      { startDate: '2027-01-01', endDate: '2100-12-31', value: 3600 },
+    ]);
+    store.dispatch(clearMetadata());
+  });
+
+  test("given a yes/no value then it is Build's switch, True or False, beside its current law", async () => {
+    // Given
+    const user = userEvent.setup();
+    render(
+      <RowsHarness provision={{ ...AMOUNT, unit: 'bool', baselineValue: true, value: false }} />
+    );
+    const toggle = screen.getByRole('switch', { name: 'New value for Amount' });
+    expect(toggle).not.toBeChecked();
+    expect(within(rowOf(toggle)).getAllByRole('cell')[0]).toHaveTextContent(/^True$/);
+
+    // When
+    await user.click(toggle);
+
+    // Then
+    expect(JSON.parse(screen.getByTestId('adjusted').textContent!)).toEqual([
+      expect.objectContaining({ startDate: '2026-01-01', value: true }),
+    ]);
+  });
+
+  test("given a model assumption then its headings are the assumptions' words, and its boxes are as tall as the panel's", () => {
+    // When
+    render(<RowsHarness provision={AMOUNT} noun="assumption" />);
+
+    // Then
+    expect(headings()).toEqual(['Assumption', 'Default value', 'New value', 'Effective']);
+    expect(
+      screen.getByRole('table', { name: 'Assumptions' }).closest('[class~="tw:@container"]')
+    ).toHaveClass('tw:[&_[data-slot=input]]:h-11');
   });
 });

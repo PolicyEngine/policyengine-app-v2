@@ -1088,7 +1088,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /open modify reform/i }));
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
   });
 
