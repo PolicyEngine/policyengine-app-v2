@@ -1658,6 +1658,10 @@ describe('SavedHouseholdReportPage', () => {
       );
       expect(reportCover()).not.toHaveTextContent('Calculated');
       expect(comesAfter(progress, reportCover())).toBe(true);
+      // Without a notice, their container takes no room above the progress.
+      const notices = reportCover().nextElementSibling;
+      expect(notices).toBeEmptyDOMElement();
+      expect(notices).toHaveClass('tw:empty:hidden');
     });
 
     test('given a report compared with a saved reform then its cover names that reform while it calculates', async () => {
