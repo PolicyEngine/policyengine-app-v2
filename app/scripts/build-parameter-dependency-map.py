@@ -27,21 +27,32 @@ Run from a Python environment with the country's package installed:
 
     python app/scripts/build-parameter-dependency-map.py [--country us|uk] [--households N] [--year YYYY]
 
-The environment needs policyengine-core 3.49.22 or later, whose tracer records
+The environment needs policyengine-core 3.38.0 or later, whose tracer records
 the parameters, tax scales and folders of the tree that a formula reads through
 its own `parameters` argument.
 
 Some formulas read parameters around that argument, through
 `simulation.tax_benefit_system.parameters`, as several policyengine-uk helpers
-do. The tracer doesn't see those reads, so this script also sets the parameter
-root to trace itself. The root keeps the tree it last built for each date, so
-the caches are cleared first: a tree built before then would come back untraced.
+do. The tracer doesn't see those reads, so this script does two things:
+
+- It sets the parameter root to trace itself, which records the reads of the
+  tree at a date, `parameters(period).gov...`. The root keeps the tree it last
+  built for each date, so the caches are cleared first: a tree built before then
+  would come back untraced.
+- It gives the country package's code the root wrapped in core's
+  TracingParameterNode, which records the reads that name the parameter first,
+  `parameters.gov...(period)`.
+
+The map holds the reads of one run under current law. A formula that returns
+early there, such as that of a reform that is switched off, or that does not run
+because no household is eligible, leaves its other reads out.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import sys
 import time
@@ -63,11 +74,17 @@ PACKAGES = {"us": "policyengine-us", "uk": "policyengine-uk"}
 IGNORED_PARAMETER_FOLDERS = ("gov.abolitions",)
 
 
+# The first release whose tracer records tax scales.
+FIRST_CORE_VERSION = (3, 38, 0)
+
+
 def patch_tracer() -> None:
+    core_version = version("policyengine-core")
+    if tuple(int(part) for part in core_version.split(".")[:3]) < FIRST_CORE_VERSION:
+        needed = ".".join(str(part) for part in FIRST_CORE_VERSION)
+        sys.exit(f"This script needs policyengine-core {needed} or later, not {core_version}")
     from policyengine_core import tracers
 
-    if not hasattr(tracers, "TracingParameterNode"):
-        sys.exit("This script needs policyengine-core 3.49.22 or later")
     # Values are never read back; dropping them keeps the trace in memory.
     tracers.FullTracer.record_calculation_result = lambda self, value: None
 
@@ -88,6 +105,42 @@ def enable_parameter_tracing(simulation) -> None:
                 clear(child)
 
     clear(root)
+
+
+def record_undated_reads(simulation, package: str) -> None:
+    """Record the parameters that the package's code reads from the system's own tree.
+
+    Core reads the same attribute for its own work, so only the package gets the
+    recording view.
+    """
+    from policyengine_core.tracers import TracingParameterNode
+
+    # By folder: core loads the variables' files under module names of its own.
+    package_folder = str(Path(sys.modules[package].__file__).parent) + os.sep
+
+    class RecordingTree(TracingParameterNode):
+        @property
+        def baseline(self):
+            """Current law's tree, unrecorded: a reform changes nothing in it."""
+            return self.parameter_node.baseline
+
+    system = simulation.tax_benefit_system
+
+    class RecordingSystem(type(system)):
+        @property
+        def parameters(self):
+            tree = self.__dict__["parameters"]
+            caller = sys._getframe(1).f_code.co_filename
+            # A clone of the system, such as the current-law simulation's, keeps this class.
+            if self is not system or not caller.startswith(package_folder):
+                return tree
+            return RecordingTree(tree, simulation.tracer, simulation.branch_name)
+
+        @parameters.setter
+        def parameters(self, tree) -> None:
+            self.__dict__["parameters"] = tree
+
+    system.__class__ = RecordingSystem
 
 
 def calculate_everything(simulation, year: int) -> dict[str, int]:
@@ -119,7 +172,8 @@ def calculate_everything(simulation, year: int) -> dict[str, int]:
 
 
 def is_ignored(parameter_path: str) -> bool:
-    return any(
+    # The root's own path is empty: a read of the whole tree names no parameter.
+    return not parameter_path or any(
         parameter_path == folder or parameter_path.startswith(f"{folder}.")
         for folder in IGNORED_PARAMETER_FOLDERS
     )
@@ -248,8 +302,11 @@ def main() -> None:
     patch_tracer()
     started = time.time()
     simulation, dataset_name = load_simulation(args.country, households, args.year)
-    simulation.trace = True
+    # Tracing again would drop the reads of what the model calculated while it was built.
+    if not simulation.trace:
+        simulation.trace = True
     enable_parameter_tracing(simulation)
+    record_undated_reads(simulation, PACKAGES[args.country].replace("-", "_"))
     print(f"loaded {households} households in {time.time() - started:.0f}s", file=sys.stderr)
 
     started = time.time()
