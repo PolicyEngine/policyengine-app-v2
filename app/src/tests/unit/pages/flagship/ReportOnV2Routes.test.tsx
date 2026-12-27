@@ -301,7 +301,9 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 
     // Then
     expect(
-      await screen.findByText('This household report has not been calculated')
+      await screen.findByText(
+        'This report has not been calculated yet, on this or any earlier model version.'
+      )
     ).toBeInTheDocument();
     expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
