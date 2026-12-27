@@ -48,6 +48,7 @@ describe('PickerButton', () => {
     });
     expect(button).toHaveClass('tw:self-stretch');
     expect(button).not.toHaveClass('tw:h-11');
+    expect(button).not.toHaveClass('tw:whitespace-nowrap');
     expect(button).toHaveStyle({ minHeight: '44px', maxWidth: '100%' });
     const choice = screen.getByText('Birmingham Edgbaston (constituency)');
     expect(choice).not.toHaveClass('tw:truncate');
