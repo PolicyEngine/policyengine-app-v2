@@ -14,9 +14,9 @@ In this [PolicyEngine study](https://papers.ssrn.com/sol3/papers.cfm?abstract_id
 
 Key results:
 
-- In the main case, 7% of employees lose their jobs in 2027-28 and most return to work within the year. The Exchequer cost in that year is £8.7 billion if AI is free to firms and £18.0 billion if firms spend 70% of the labour cost they save on AI.
+- In the main case, 7% of employees lose their jobs in 2027-28 and most return to work within the year. The Exchequer cost in that year is £8.2 billion if AI is free to firms and £17.5 billion if firms spend 70% of the labour cost they save on AI.
 - Absolute poverty rises by 0.7 percentage points before housing costs (BHC) and 1.0 point after housing costs (AHC). If every displaced worker stayed out of work all year, the rises would be 2.7 and 3.3 points.
-- If 0.7% of employees lose their jobs each year instead, the net result in 2031-32 runs from a cost of £5.1 billion to a gain of £9.3 billion, depending on what firms save and what they pay for AI.
+- If 0.7% of employees lose their jobs each year instead, the net result in 2031-32 runs from a cost of £5.0 billion to a gain of £9.4 billion, depending on what firms save and what they pay for AI.
 - In the benchmark scenario, the cost is £7.6 billion when job losses follow AI exposure and £1.9 billion when they are spread evenly.
 - With everyone displaced out of work all year, corporation tax not counted and before any gains in pay or capital income, each £1 of earnings lost costs the Exchequer 42p through job losses and 55p through pay cuts. Job losses raise poverty by more.
 
@@ -115,13 +115,13 @@ By construction, the least exposed group, elementary occupations, has no job los
 }
 ```
 
-In total, 2.06 million employees lose their jobs. Before counting corporation tax on firms' extra profit, lost taxes and higher benefits, net of tax on extra dividends, cost the Exchequer £21.2 billion if AI is free to firms and £22.3 billion if it costs 70% of the labour cost saved. Corporation tax, and employer National Insurance the government no longer pays on its own displaced employees, reduce that to £8.7 billion and £18.0 billion.
+In total, 2.06 million employees lose their jobs. Before counting corporation tax on firms' extra profit, lost taxes and higher benefits, net of tax on extra dividends, cost the Exchequer £20.7 billion if AI is free to firms and £21.8 billion if it costs 70% of the labour cost saved. Corporation tax, and employer National Insurance the government no longer pays on its own displaced employees, reduce that to £8.2 billion and £17.5 billion.
 
 ```chart
 {
   "type": "waterfall",
   "title": "Figure 2: What makes up the Exchequer cost of the main case, 2027-28",
-  "subtitle": "£ billion; gross is lost tax and higher benefits, net of tax on extra dividends; public NI is employer National Insurance on public employees",
+  "subtitle": "£ billion; gross is lost tax and higher benefits, net of tax on extra dividends; public NI is employer National Insurance on public employees; figures may not sum because of rounding",
   "panelKey": "case",
   "steps": [
     {
@@ -154,17 +154,17 @@ In total, 2.06 million employees lose their jobs. Before counting corporation ta
   "data": [
     {
       "case": "AI free to firms",
-      "hh": 21.2,
-      "ct": -11.7,
-      "ni": -0.8,
-      "net": 8.7
+      "hh": 20.6511,
+      "ct": -11.7092,
+      "ni": -0.7263,
+      "net": 8.2156
     },
     {
       "case": "AI costs 70% of the saving",
-      "hh": 22.3,
-      "ct": -3.5,
-      "ni": -0.8,
-      "net": 18.0
+      "hh": 21.7506,
+      "ct": -3.5128,
+      "ni": -0.7263,
+      "net": 17.5115
     }
   ],
   "format": {
@@ -174,7 +174,7 @@ In total, 2.06 million employees lose their jobs. Before counting corporation ta
 }
 ```
 
-Neither figure is a central estimate: free AI is a limit, and 70% is our assumption. Both count only the pay lost in the year as firms' saving. If firms kept the full-year saving after displaced workers found new jobs, the AI-free cost would become a net gain. Both also leave out public sector pay no longer paid: £5.3 billion, or £1.6 billion if AI costs the public sector 70% of the saving. Counting it would lower the AI-free cost to £3.4 billion, but whether it is a saving depends on whether the services continue.
+Neither figure is a central estimate: free AI is a limit, and 70% is our assumption. Both count only the pay lost in the year as firms' saving. If firms kept the full-year saving after displaced workers found new jobs, the AI-free cost would become a net gain. Both also leave out public sector pay no longer paid: £5.3 billion, or £1.6 billion if AI costs the public sector 70% of the saving. Counting it would lower the AI-free cost to £2.9 billion, but whether it is a saving depends on whether the services continue.
 
 What AI costs firms barely changes poverty. How long people stay out of work changes it most.
 
@@ -198,8 +198,8 @@ What AI costs firms barely changes poverty. How long people stay out of work cha
   "data": [
     {
       "spell": "Main case (4.5 months on average)",
-      "bhc": 0.71,
-      "ahc": 0.96
+      "bhc": 0.72,
+      "ahc": 0.97
     },
     {
       "spell": "12 months for everyone displaced",
@@ -221,25 +221,25 @@ What AI costs firms barely changes poverty. How long people stay out of work cha
 
 | Assumption                                                  | Exchequer cost, AI free (£bn) | Exchequer cost, AI costs 70% (£bn) | Change in absolute poverty, BHC (pp) |
 | ----------------------------------------------------------- | ----------------------------: | ---------------------------------: | -----------------------------------: |
-| **Main case**                                               |                       **8.7** |                           **18.0** |                            **+0.71** |
-| Job losses tilted towards workers under 25                  |                           8.6 |                               17.8 |                                +0.70 |
-| Job losses spread evenly across employees                   |                           7.4 |                               15.8 |                                +0.73 |
-| Public sector displaced at the private sector rate          |                           9.4 |                               17.7 |                                +0.70 |
-| No public sector displacement                               |                           7.8 |                               18.4 |                                +0.71 |
-| All eligible workers claim new-style Jobseeker's Allowance  |                          10.0 |                               19.2 |                                +0.65 |
-| All displaced workers entitled to Universal Credit claim it |                           9.5 |                               18.8 |                                +0.62 |
-| Pay of other private sector workers 2% higher               |                           4.5 |                               13.8 |                                +0.54 |
-| Pay of other private sector workers 2% lower                |                          12.6 |                               21.9 |                                +0.79 |
-| Pay on return 14.5% lower                                   |                           9.0 |                               18.8 |                                +0.74 |
-| Pay on return unchanged                                     |                           7.2 |                               15.1 |                                +0.62 |
-| Self-employment income also falls                           |                          10.0 |                               19.2 |                                +0.77 |
+| **Main case**                                               |                       **8.2** |                           **17.5** |                            **+0.72** |
+| Job losses tilted towards workers under 25                  |                           8.1 |                               17.3 |                                +0.72 |
+| Job losses spread evenly across employees                   |                           6.9 |                               15.3 |                                +0.75 |
+| Public sector displaced at the private sector rate          |                           9.0 |                               17.2 |                                +0.72 |
+| No public sector displacement                               |                           7.3 |                               17.9 |                                +0.73 |
+| All eligible workers claim new-style Jobseeker's Allowance  |                           9.4 |                               18.7 |                                +0.66 |
+| All displaced workers entitled to Universal Credit claim it |                           9.0 |                               18.3 |                                +0.63 |
+| Pay of other private sector workers 2% higher               |                           4.0 |                               13.3 |                                +0.55 |
+| Pay of other private sector workers 2% lower                |                          12.1 |                               21.4 |                                +0.81 |
+| Pay on return 14.5% lower                                   |                           8.5 |                               18.3 |                                +0.76 |
+| Pay on return unchanged                                     |                           6.7 |                               14.6 |                                +0.64 |
+| Self-employment income also falls                           |                           9.4 |                               18.7 |                                +0.78 |
 | Out of work for 12 months                                   |                          13.1 |                               34.2 |                                +2.72 |
 
-_Each row changes one assumption. The rows on pay and self-employment cover up to three displaced employees per household, a basis on which the main case costs £8.6 billion with AI free. The rows with no public sector displacement, with every eligible worker claiming and with unchanged pay on return are limits, not estimates. Poverty is shown with AI free._
+_Each row changes one assumption. The rows on pay and self-employment cover up to three displaced employees per household, a basis on which the main case costs £8.0 billion with AI free. The rows with no public sector displacement, with every eligible worker claiming and with unchanged pay on return are limits, not estimates. Poverty is shown with AI free._
 
 ## Policy responses
 
-We simulate three stylised responses on top of the main case, each simulated for 2027-28. They cover up to three displaced employees per household, a basis on which the main case costs £8.6 billion with AI free. The designs are ours, and we do not recommend or rank them. Costs leave out how the reforms would be funded and any change in behaviour.
+We simulate three stylised responses on top of the main case, each simulated for 2027-28. They cover up to three displaced employees per household, a basis on which the main case costs £8.0 billion with AI free. The designs are ours, and we do not recommend or rank them. Costs leave out how the reforms would be funded and any change in behaviour.
 
 - **R1: Wage insurance.** Displaced workers receive half of lost pay while out of work, up to £15,000 a year. We model it as a non-taxable transfer disregarded by means tests.
 - **R2: Universal Credit standard allowance +20%.**
@@ -249,7 +249,7 @@ We simulate three stylised responses on top of the main case, each simulated for
 
 | Reform                                       | Cost (£bn) | Reduction in absolute poverty, BHC (pp) | Cost per point (£bn) | Share of cost to households with no job loss |
 | -------------------------------------------- | ---------: | --------------------------------------: | -------------------: | -------------------------------------------: |
-| R1: Wage insurance                           |        9.8 |                                    0.52 |                 18.8 |                                           0% |
+| R1: Wage insurance                           |        9.8 |                                    0.53 |                 18.6 |                                           0% |
 | R2: Universal Credit standard allowance +20% |        7.3 |                                    0.96 |                  7.6 |                                          92% |
 | R3: No benefit cap, 45% taper                |        5.4 |                                    0.68 |                  8.0 |                                          88% |
 
@@ -446,15 +446,15 @@ These figures assume that displaced workers find jobs at the rates unemployed pe
     {
       "year": "2027-28",
       "a0": 0.8,
-      "a7": 1.8,
+      "a7": 1.7,
       "b0": -0.9,
-      "b7": 1.3
+      "b7": 1.2
     },
     {
       "year": "2028-29",
-      "a0": 1.3,
-      "a7": 2.8,
-      "b0": -2.6,
+      "a0": 1.2,
+      "a7": 2.7,
+      "b0": -2.7,
       "b7": 1.6
     },
     {
@@ -466,16 +466,16 @@ These figures assume that displaced workers find jobs at the rates unemployed pe
     },
     {
       "year": "2030-31",
-      "a0": 2.1,
-      "a7": 4.4,
-      "b0": -6.9,
-      "b7": 1.7
+      "a0": 2.0,
+      "a7": 4.3,
+      "b0": -7.0,
+      "b7": 1.6
     },
     {
       "year": "2031-32",
-      "a0": 2.5,
-      "a7": 5.1,
-      "b0": -9.3,
+      "a0": 2.4,
+      "a7": 5.0,
+      "b0": -9.4,
       "b7": 1.5
     }
   ],
@@ -489,7 +489,7 @@ These figures assume that displaced workers find jobs at the rates unemployed pe
 }
 ```
 
-The £9.3 billion gain requires both that AI costs firms nothing and that every return to work adds output. It is a limit, not an estimate. The £5.1 billion cost is not a central estimate either: it assumes that returns to work add no output and that AI absorbs 70% of the saving.
+A gain of £9.4 billion requires both that AI costs firms nothing and that every return to work adds output. It is a limit, not an estimate. If every return to work adds output, the result turns from a cost into a gain once AI takes less than about 60% of the saving. The £5.0 billion cost is not a central estimate either: it assumes that returns to work add no output and that AI absorbs 70% of the saving.
 
 We also run a slower survey path, based on what UK firms [expect](https://bfi.uchicago.edu/wp-content/uploads/2026/03/BFI_WP_2026-47.pdf), on which 670,000 people are displaced by 2031-32. Costs, gains and poverty changes are about a third smaller. That path treats the whole expected fall in employment as job losses and extends a three-year survey answer to five years.
 
@@ -547,7 +547,7 @@ We also run a slower survey path, based on what UK firms [expect](https://bfi.uc
     {
       "year": "2030-31",
       "eb": 0.18,
-      "ea": 0.24,
+      "ea": 0.25,
       "sb": 0.12,
       "sa": 0.16
     },
@@ -556,7 +556,7 @@ We also run a slower survey path, based on what UK firms [expect](https://bfi.uc
       "eb": 0.19,
       "ea": 0.27,
       "sb": 0.12,
-      "sa": 0.17
+      "sa": 0.18
     }
   ],
   "yLabel": "Change (percentage points)",
@@ -1493,7 +1493,9 @@ With the benchmark's gains in pay and capital income included, the same loss cos
 
 _Includes the benchmark's gains in pay and capital income. On this draw the two ends cost £4.1 billion and £14.6 billion, against 20-draw means of £7.1 billion and £18.9 billion._
 
-This ordering is a result for this shock, not a general property of the UK system. Its job losses fall on workers with above-average earnings, many of whom have savings or a working partner that limit Universal Credit. If every displaced worker's family claimed Universal Credit and those eligible received new-style Jobseeker's Allowance, the job-loss figure would be about 5p higher in the one draw we tested, still below the pay-cut figure. We have not repeated the comparison in the main case. We would expect the gap in Exchequer cost to narrow there, because someone out of work for part of a year loses their most heavily taxed pay, as a pay cut does.
+This ordering is a result for this shock, not a general property of the UK system. Its job losses fall on workers with above-average earnings, many of whom have savings or a working partner that limit Universal Credit. If every displaced worker's family claimed Universal Credit and those eligible received new-style Jobseeker's Allowance, the job-loss figure would be about 5p higher in the one draw we tested, still below the pay-cut figure.
+
+In the main case the gap in Exchequer cost is smaller, because someone out of work for part of a year loses their most heavily taxed pay, as a pay cut does. Before profits are taxed, each £1 of earnings lost costs the Exchequer 55p through pay cuts and 50p through job losses. Pay cuts still raise BHC poverty by less, 0.15 points against 0.72.
 
 ## Age and gender
 
@@ -1573,7 +1575,7 @@ Exposure also carries a gender gradient. Employed women have a mean exposure sco
 
 | Scenario                                                        | BHC (pp) | AHC (pp) |
 | --------------------------------------------------------------- | -------: | -------: |
-| Main case, AI free to firms                                     |    +0.71 |    +0.96 |
+| Main case, AI free to firms                                     |    +0.72 |    +0.97 |
 | Main case settings, 12 months out of work                       |    +2.72 |    +3.26 |
 | Benchmark, exposure-proportional                                |    +2.30 |    +2.57 |
 | Benchmark, junior-concentrated                                  |    +2.26 |    +2.51 |
@@ -1626,7 +1628,7 @@ Measured inequality rises in each scenario shown here, by far less in the main c
     },
     {
       "s": "Main case, AI costs 70%",
-      "v": 0.05
+      "v": 0.06
     }
   ],
   "yLabel": "Change (percentage points)",
@@ -1652,8 +1654,8 @@ Measured inequality rises in each scenario shown here, by far less in the main c
 Four findings organise the analysis:
 
 - **Time out of work drives poverty.** Absolute BHC poverty rises by 0.7 points when displaced workers return after 4.5 months on average, and by 2.7 points when all are out of work for a year.
-- **What firms save and pay for AI drives the cost.** The main case costs £8.7 billion or £18.0 billion depending on the cost of AI, and the five-year result runs from a cost to a net gain.
-- **Incidence changes the cost.** The benchmark shock costs £7.6 billion when job losses follow exposure and £1.9 billion when they are spread evenly, with similar rises in poverty. In the main case with AI free, the same change is smaller, from £8.7 billion to £7.4 billion.
+- **What firms save and pay for AI drives the cost.** The main case costs £8.2 billion or £17.5 billion depending on the cost of AI, and the five-year result runs from a cost to a net gain.
+- **Incidence changes the cost.** The benchmark shock costs £7.6 billion when job losses follow exposure and £1.9 billion when they are spread evenly, with similar rises in poverty. In the main case with AI free, the same change is smaller, from £8.2 billion to £6.9 billion.
 - **The adjustment margin changes how the loss is shared.** Moving the benchmark's earnings loss from job losses to pay cuts raises the fiscal cost and lowers the poverty and Gini changes.
 
 The results point to three areas for further analysis: occupational reallocation, entry prospects for younger workers, and how receipts respond when income shifts from labour to profits. The full paper is available [on SSRN](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=7174479), with all code and aggregate artefacts in the [uk-ai-study repository](https://github.com/PolicyEngine/uk-ai-study).
