@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { growthIndexPaths } from '@/libs/flagship/uprating';
 import {
+  billParameterNames,
   draftParameterNames,
   groupMemberPaths,
   policyParameterNames,
@@ -20,6 +21,17 @@ const FIRST_BRACKET_RATE = 'gov.irs.income.bracket.rates[0].rate';
 const SECOND_BRACKET_RATE = 'gov.irs.income.bracket.rates[1].rate';
 const CTC_REFUNDABLE = 'gov.irs.credits.ctc.refundable.fully_refundable';
 const ADDABLE = new Set([SINGLE, JOINT, FIRST_BRACKET_RATE, SECOND_BRACKET_RATE, CTC_REFUNDABLE]);
+
+describe('billParameterNames', () => {
+  test("then a bill's changes are named with the indexes they grow with", () => {
+    expect(
+      billParameterNames([
+        { path: STANDARD_DEDUCTION_PATH, value: 18000, intervals: [INDEXED_CHANGE] },
+        { path: CTC_REFUNDABLE, value: true },
+      ])
+    ).toEqual([CPI_U_PATH, CTC_REFUNDABLE, STANDARD_DEDUCTION_PATH].sort());
+  });
+});
 
 describe('groupMemberPaths', () => {
   test('given a breakdown member then its other members come with it', () => {

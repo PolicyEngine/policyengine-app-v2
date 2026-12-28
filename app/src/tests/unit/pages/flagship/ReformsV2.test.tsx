@@ -41,6 +41,7 @@ import {
 } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import {
   CPI_U_PATH,
+  INDEXED_CHANGE,
   INDEXED_POLICY_JSON,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
@@ -433,6 +434,25 @@ describe('ReformsPage with v3 on the v2 routes', () => {
       ).toContain(CPI_U_PATH)
     );
   });
+  test('given a tracked bill with an indexed value then its index loads with its parameters', async () => {
+    mockFetchTrackerBills.mockResolvedValue([
+      {
+        ...UNSCORED_BILL,
+        provisions: [
+          { path: STANDARD_DEDUCTION_SINGLE, value: 18000, intervals: [INDEXED_CHANGE] },
+        ],
+      },
+    ]);
+    releaseParameters();
+    renderReforms(`/us/reforms?bill=${UNSCORED_BILL.id}`);
+
+    await waitFor(() => expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(1));
+    expect(requestsTo(fetchStub, PARAMETERS_PATH)[0].searchParams.getAll('name')).toEqual([
+      CPI_U_PATH,
+      STANDARD_DEDUCTION_SINGLE,
+    ]);
+  });
+
   test('given a tracked bill whose changes cannot be read then it says they could not be loaded', async () => {
     mockFetchTrackerBills.mockResolvedValue([
       { ...UNSCORED_BILL, provisions: [], provisionsUnreadable: true },
