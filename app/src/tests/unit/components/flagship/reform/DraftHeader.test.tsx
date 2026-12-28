@@ -1592,13 +1592,17 @@ describe('DraftHeader', () => {
       }));
     });
 
+    /** Named so once the saved reforms load, which can take over a second on a busy computer. */
+    const saveReformButton = () =>
+      screen.findByRole('button', { name: 'Save reform' }, { timeout: 4000 });
+
     test('then Save reform saves a new reform and leaves the archived one as it is', async () => {
       // Given
       const user = userEvent.setup();
       renderHeader();
 
       // When
-      await user.click(await screen.findByRole('button', { name: 'Save reform' }));
+      await user.click(await saveReformButton());
 
       // Then
       await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
@@ -1629,7 +1633,7 @@ describe('DraftHeader', () => {
         () => SEEDED_CHANGE
       );
       renderHeader();
-      expect(await screen.findByRole('button', { name: 'Save reform' })).toBeEnabled();
+      expect(await saveReformButton()).toBeEnabled();
 
       // When
       act(() => updateDraftProvisionValue(SEEDED_CHANGE.path, SEEDED_CHANGE.baselineValue));

@@ -138,7 +138,9 @@ function updateFailureMessage(error: unknown, year: number): string {
  *   edited after this one ran, or archived. The report is then filed under
  *   a saved reform that already has the new values (its own, if edited to
  *   them), or under a new one, saved before the record names it. An
- *   archived reform is never the one.
+ *   archived reform is never the one: one archived while the report was
+ *   being calculated has taken the new values, so that press fails, and
+ *   the next one files the report under another.
  *
  * A change of the years, the population or the dynamics writes no reform.
  * A draft of the same report left in Build keeps its own changes, and
