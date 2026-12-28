@@ -777,6 +777,25 @@ describe('useRecomputeReport', () => {
       });
     });
 
+    test('then a draft of the same report left in Build knows the household it now runs on', async () => {
+      // Given
+      mockHouseholdRun.run.mockResolvedValue(REPORT_TO_CHANGE.link);
+      const draft = householdDraft();
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...VALUE_CHANGE,
+          householdDraft: draft,
+          report: REPORT_TO_CHANGE,
+        })
+      );
+
+      // Then
+      expect(getDraftReform()?.report?.household).toEqual(draft.population?.household);
+    });
+
     test('then a new report is a household report of its own', async () => {
       // Given
       mockHouseholdRun.run.mockResolvedValue(NEW_REPORT_LINK);

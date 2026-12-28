@@ -2,8 +2,12 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
-import { loadReportIntoDraft } from '@/libs/flagship/reportToChange';
-import { FAMILY_HOUSEHOLD, SAVED_HOUSEHOLD_IDS } from '@/tests/fixtures/api/savedHouseholdMocks';
+import { loadReportIntoDraft, populationDiffers } from '@/libs/flagship/reportToChange';
+import {
+  EDITED_FAMILY_HOUSEHOLD,
+  FAMILY_HOUSEHOLD,
+  SAVED_HOUSEHOLD_IDS,
+} from '@/tests/fixtures/api/savedHouseholdMocks';
 
 const OWN_RECORD = {
   id: 'lfr-family',
@@ -87,7 +91,12 @@ describe('loadReportIntoDraft', () => {
         householdName: 'Our family',
         savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
       },
-      report: { id: 'lfr-family', name: 'Family credit', reformId: 'rf-family' },
+      report: {
+        id: 'lfr-family',
+        name: 'Family credit',
+        reformId: 'rf-family',
+        household: FAMILY_HOUSEHOLD.toJSON(),
+      },
     });
   });
 
@@ -114,4 +123,30 @@ describe('loadReportIntoDraft', () => {
       reformStoredAsComparison: true,
     });
   });
+});
+
+describe('populationDiffers', () => {
+  const family = FAMILY_HOUSEHOLD.toJSON();
+  /** The same household, as a draft stored in this browser holds it. */
+  const storedFamily = JSON.parse(JSON.stringify(family));
+
+  test.each([
+    ['the same place', { region: 'state/ca' }, { region: 'state/ca' }, false],
+    ['the whole country', {}, { region: undefined }, false],
+    ['another place', { region: 'state/ca' }, { region: undefined }, true],
+    ['the same household', { household: family }, { household: storedFamily }, false],
+    [
+      'a changed household',
+      { household: family },
+      { household: EDITED_FAMILY_HOUSEHOLD.toJSON() },
+      true,
+    ],
+    ['a place, where the report ran on a household,', { household: family }, {}, true],
+    ['a household, where the report ran on a place,', {}, { household: family }, true],
+  ])(
+    'given %s then it answers whether the draft runs on another',
+    (_name, report, runsOn, differs) => {
+      expect(populationDiffers(report, runsOn)).toBe(differs);
+    }
+  );
 });

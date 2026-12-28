@@ -578,16 +578,20 @@ describe('listedReformId', () => {
       expect.objectContaining({
         label: SHARED_REPORT_TITLE,
         v2PolicyId: COPY_V2_REPORT.REFORM_POLICY_ID,
+        provenance: { source: 'manual', ref: 'household-report' },
       })
     );
   });
 
-  test('given no saved reform then there is none', async () => {
+  test('given the report names no saved reform, as once it was deleted, then a new one names the policy', async () => {
     // Given
     const reforms = fakeReformStore();
 
+    // When
+    const reformId = await listedReformId('us', null, policy, reforms.store);
+
     // Then
-    expect(await listedReformId('us', null, policy, reforms.store)).toBeNull();
-    expect(reforms.create).not.toHaveBeenCalled();
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.create).toHaveBeenCalledTimes(1);
   });
 });
