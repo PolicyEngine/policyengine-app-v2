@@ -30,6 +30,7 @@ import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { spacing } from '@/designTokens';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
+import { useComparisonArchived } from '@/hooks/useComparisonArchived';
 import { isApiReportId, useFlagshipReport } from '@/hooks/useFlagshipReport';
 import {
   useFlagshipReportStore,
@@ -325,6 +326,7 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const runBaseline = baselineUnknown
     ? undefined
     : reportRunBaseline(meta, baselinePolicyId, customBaselineLabel);
+  const customBaselineArchived = useComparisonArchived(runBaseline?.reformId);
   const region = simulations?.[0]?.populationId;
   // A report on part of the country names it: "California".
   const regionLabel =
@@ -738,6 +740,7 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
         </>
       }
       customBaselineLabel={customBaselineLabel}
+      customBaselineArchived={customBaselineArchived}
       baselineProvisions={baselineProvisions}
       baselineStatus={baselineStatus}
       baseline={runBaseline}

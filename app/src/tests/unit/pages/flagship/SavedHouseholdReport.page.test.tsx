@@ -32,6 +32,9 @@ import {
   V2_HOUSEHOLD_RERUN_ID,
   V2_OLDER_HOUSEHOLD_VERSIONS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
+import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
+import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   storedV2Household,
@@ -78,6 +81,11 @@ const reformPolicyItem = { ...V2_REFORM_POLICY, id: REFORM_POLICY_ID };
 let mockIsAccount = true;
 /** The reader's own saved report the link names; null for a reader who isn't its owner. */
 let mockOwnRecord: FlagshipReportRecord | null = null;
+/**
+ * The reader's own saved report could not be read, on both tries: no longer
+ * pending, failed, with no record, as TanStack Query reports it.
+ */
+let mockOwnRecordFailed = false;
 let mockIsAdmin = false;
 const mockSharedReport = vi.fn();
 const mockUpdateRecord = vi.fn();
@@ -109,9 +117,10 @@ vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
   }),
   useSharedReport: (link: string | undefined) => mockSharedReport(link),
   useReportRecordQuery: () => ({
-    data: mockOwnRecord,
+    data: mockOwnRecordFailed ? undefined : mockOwnRecord,
     isLoading: false,
-    isError: false,
+    isPending: false,
+    isError: mockOwnRecordFailed,
     refetch: vi.fn(),
   }),
 }));
@@ -298,6 +307,7 @@ function renderSavedReport({
   const view = render(pageAt(search));
   return {
     navigation,
+    queryClient,
     openAt: (nextSearch: string) => view.rerender(pageAt(nextSearch)),
     /** Shows the page at a run's own link (`?run=`), as following the page's move there does. */
     openAtRun: (nextRunId: string) => view.rerender(pageAtRun(`?run=${nextRunId}`, nextRunId)),
@@ -356,9 +366,11 @@ describe('SavedHouseholdReportPage', () => {
   });
 
   beforeEach(() => {
+    localStorage.clear();
     vi.clearAllMocks();
     mockIsAccount = true;
     mockOwnRecord = null;
+    mockOwnRecordFailed = false;
     mockIsAdmin = false;
     modelVariables = {};
     mockVariablesStatus = 'ready';
@@ -1491,6 +1503,122 @@ describe('SavedHouseholdReportPage', () => {
     });
   });
 
+  describe('archiving', () => {
+    /** The saved report as anyone holding its link reads it, archived by its owner. */
+    const archivedSharedReport = (reportRunId: string | null = V2_HOUSEHOLD_REPORT_IDS.RUN) => {
+      const shared = sharedReport(reportRunId);
+      return {
+        ...shared,
+        data: { ...shared.data, record: { ...shared.data.record, archived: true } },
+      };
+    };
+
+    test('given its owner opens a report that is not archived then Archive asks first and archives it, and nothing says it is archived yet', async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+      await screen.findByRole('button', { name: RESULT_CARD });
+      expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await answerArchiveQuestion(user, 'Archive');
+
+      // Then
+      await waitFor(() =>
+        expect(mockUpdateRecord).toHaveBeenCalledWith(SAVED_REPORT_ID, { archived: true })
+      );
+    });
+
+    test('given its owner opens an archived report then it says only that they archived it, with no way to bring it back', async () => {
+      // Given
+      mockOwnRecord = { ...savedReportRecord(), archived: true };
+      mockSharedReport.mockReturnValue(archivedSharedReport());
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText(ARCHIVE_TEXT.OWNER_NOTICE)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
+      expect(screen.queryByText(ARCHIVE_TEXT.READER_NOTICE)).not.toBeInTheDocument();
+    });
+
+    test('given another reader opens an archived report then it says its owner archived it, with no button', async () => {
+      // Given
+      mockSharedReport.mockReturnValue(archivedSharedReport());
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('button', { name: RESULT_CARD });
+      expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
+    });
+
+    test("given the reader's own saved report could not be read then an archived report says nothing about who archived it, as the reader may be its owner", async () => {
+      // Given
+      mockOwnRecordFailed = true;
+      mockSharedReport.mockReturnValue(archivedSharedReport());
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('button', { name: RESULT_CARD });
+      expect(screen.queryByText(ARCHIVE_TEXT.READER_NOTICE)).not.toBeInTheDocument();
+      expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument();
+    });
+
+    test('given an archived report that has not been calculated then the notice shows', async () => {
+      // Given
+      mockSharedReport.mockReturnValue(archivedSharedReport(null));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+      expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
+    });
+
+    test('given an archived report whose run failed then the notice shows', async () => {
+      // Given
+      const reason = 'The model has no input named eitc_bonus.';
+      mockSharedReport.mockReturnValue(archivedSharedReport());
+      mockWaitForReport.mockRejectedValue(new V2HouseholdReportFailedError(reason));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+      expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
+    });
+
+    test('given its owner archives, answering the question, and the save fails then the page says so, and still offers Archive', async () => {
+      // Given
+      mockOwnRecord = savedReportRecord();
+      mockUpdateRecord.mockRejectedValue(new Error('Unavailable'));
+      const user = userEvent.setup();
+      renderSavedReport({ link: SAVED_REPORT_ID });
+      await screen.findByRole('button', { name: RESULT_CARD });
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await answerArchiveQuestion(user, 'Archive');
+
+      // Then: the question has closed, so this "Archive" is the page's own
+      expect(await screen.findByText(ARCHIVE_TEXT.ARCHIVE_FAILED)).toBeInTheDocument();
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Archive' })).toBeEnabled();
+    });
+  });
+
   describe('page tabs', () => {
     /** The `?tab=` value of the Run history tab. */
     const RUN_HISTORY_TAB = 'runs';
@@ -1774,6 +1902,22 @@ describe('SavedHouseholdReportPage', () => {
       ).toBeInTheDocument();
     });
 
+    test('given a report compared with a reform its reader archived then its cover says so, and its policy table only names it', async () => {
+      // Given
+      compareWithSavedReform('Plan B');
+      mockOwnRecord = {
+        ...savedReportRecord(),
+        baselineReformId: saveComparedReform({ archived: true }),
+      };
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText('Compared with Plan B (archived)')).toBeInTheDocument();
+      expect(await policyColumnHeadings()).toContain('Plan B');
+    });
+
     test('given a report on one policy other than current law then its cover compares it with nothing', async () => {
       // Given
       compareWithSavedReform(BASELINE_REFORM_NAME);
@@ -1809,6 +1953,24 @@ describe('SavedHouseholdReportPage', () => {
       expect(
         await screen.findByText('Compared with a baseline policy that could not be loaded')
       ).toBeInTheDocument();
+    });
+
+    test('given a baseline policy that could not be read, of a reform archived since, then the cover says only that it could not be loaded', async () => {
+      // Given: only the archived reform's ID says what the report is compared with
+      compareWithSavedReform(null);
+      mockOwnRecord = {
+        ...savedReportRecord(),
+        baselineReformId: saveComparedReform({ archived: true }),
+      };
+      mockFetchPolicy.mockRejectedValue(new V2ApiError(503, 'API v2 is unavailable.'));
+
+      // When
+      const { queryClient } = renderSavedReport({ link: SAVED_REPORT_ID });
+      await screen.findByText(/^Compared with a baseline policy that could not be loaded/);
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      // Then
+      expect(reportCover()).not.toHaveTextContent('archived');
     });
   });
 

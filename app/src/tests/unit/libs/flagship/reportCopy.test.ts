@@ -145,6 +145,50 @@ describe('saveReportCopy', () => {
     );
   });
 
+  test('given the reader archived their user-policy association naming the same policy then the copy links to a new one', async () => {
+    // Given
+    const reports = fakeReportStore();
+    const reforms = fakeReformStore([
+      readerReform({ id: COPY_ASSOCIATION_IDS.ARCHIVED_READER_REFORM, archived: true }),
+    ]);
+
+    // When
+    await saveReportCopy(v2CopySource(), {
+      reportStore: reports.store,
+      reformStore: reforms.store,
+    });
+
+    // Then
+    expect(reforms.create).toHaveBeenCalledTimes(1);
+    expect(reports.create).toHaveBeenCalledWith(
+      expect.objectContaining({ reformId: COPY_ASSOCIATION_IDS.READER_REFORM })
+    );
+  });
+
+  test('given the reader archived their user-policy association setting the same parameters then the copy links to a new one', async () => {
+    // Given
+    const reports = fakeReportStore();
+    const reforms = fakeReformStore([
+      readerReform({
+        id: COPY_ASSOCIATION_IDS.ARCHIVED_READER_REFORM,
+        v2PolicyId: COPY_V2_REPORT.SAME_PARAMETERS_POLICY_ID,
+        archived: true,
+      }),
+    ]);
+
+    // When
+    await saveReportCopy(v2CopySource(), {
+      reportStore: reports.store,
+      reformStore: reforms.store,
+    });
+
+    // Then
+    expect(reforms.create).toHaveBeenCalledTimes(1);
+    expect(reports.create).toHaveBeenCalledWith(
+      expect.objectContaining({ reformId: COPY_ASSOCIATION_IDS.READER_REFORM })
+    );
+  });
+
   test('given a user-policy association whose changes could not be loaded then the copy does not link to it for a reform it cannot compare', async () => {
     // Given: the reader's association lists with no parameters, and the report's reform policy
     // could not be loaded either
@@ -294,6 +338,31 @@ describe('findReportCopy', () => {
   test('given a user-report association of the reader naming another run of the same API v2 report then it is still their copy', () => {
     // Given: their copy re-ran since they saved it
     const records = [readerReportRecord({ reportRunId: COPY_V2_REPORT.OTHER_RUN_ID })];
+
+    // When
+    const copy = findReportCopy(records, v2CopySource().target);
+
+    // Then
+    expect(copy?.id).toBe(COPY_ASSOCIATION_IDS.EARLIER_COPY);
+  });
+
+  test('given the reader archived their only copy of the report then the reader has no copy, so they can save it again', () => {
+    // Given: app v3 lists an archived report nowhere
+    const records = [readerReportRecord({ archived: true })];
+
+    // When
+    const copy = findReportCopy(records, v2CopySource().target);
+
+    // Then
+    expect(copy).toBeNull();
+  });
+
+  test('given an archived copy of the report and one that is not then the one that is not archived is their copy', () => {
+    // Given: the reader archived one copy, then saved the report again
+    const records = [
+      readerReportRecord({ id: COPY_ASSOCIATION_IDS.COPY, archived: true }),
+      readerReportRecord(),
+    ];
 
     // When
     const copy = findReportCopy(records, v2CopySource().target);

@@ -154,6 +154,8 @@ export interface ReportViewProps {
   provisionsLoading?: boolean;
   /** What the results are compared with, by name; current law when unset. */
   customBaselineLabel?: string | null;
+  /** Whether that reform was archived since (ReportCover). */
+  customBaselineArchived?: boolean;
   /**
    * What that saved reform changes, against current law: the changes
    * card shows its values in a column of their own, under its name.
@@ -245,7 +247,9 @@ export interface ReportViewProps {
    * In the cover's bottom row, under its title and every detail, e.g. a
    * reader's "Save to my reports": in the bottom left corner, as far from
    * the details as from the bottom and left edges. The row is there, at least
-   * a small button's height, with or without them. Text in it outside its
+   * a small button's height, with or without them. Every `Button` in it is
+   * drawn light, for the cover's dark background (ReportCover). Anything
+   * else in it styles itself for that background; text outside its
    * buttons, such as a message under a button, should be trimmed to its
    * letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */
@@ -280,6 +284,7 @@ export default function ReportView({
   priorLawBaseline = false,
   provisionsLoading = false,
   customBaselineLabel,
+  customBaselineArchived,
   baselineProvisions,
   baselineStatus,
   baseline,
@@ -446,6 +451,7 @@ export default function ReportView({
             <ReportCover
               title={title}
               customBaselineLabel={customBaselineLabel}
+              customBaselineArchived={customBaselineArchived}
               details={
                 populationLabel
                   ? [populationLabel, coverYear ?? reportYearLabel(year, countryId)]
