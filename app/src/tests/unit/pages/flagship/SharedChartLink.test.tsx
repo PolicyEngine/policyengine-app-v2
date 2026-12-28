@@ -391,6 +391,30 @@ describe('sharing a chart of a report', () => {
     );
   });
 
+  test('given a chart’s link to a run from before the owner changed the report then it opens the chart at the current run', async () => {
+    // Given
+    const user = userEvent.setup();
+    stubPublicApiFetch({
+      ...ECONOMY_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: (url) =>
+        url.searchParams.get('run_id') === V2_REPORT_RUN_ID
+          ? jsonResponse(v2ItemEnvelope(v2EconomyReport({ run: v2EconomyRun() })))
+          : jsonResponse(v2ErrorBody('No such run'), 404),
+    });
+
+    // When
+    renderReport(`?tab=economy&chart=poverty_impact.deep.by-gender&run=${V2_OTHER_REPORT_RUN_ID}`);
+
+    // Then
+    const card = await cardTitled(OUTPUT_CARD_TITLES.poverty_impact);
+    expect(isSelected(within(card).getByRole('tab', { name: 'Deep poverty' }))).toBe(true);
+    await waitFor(() => expect(revealed).toEqual([card]));
+    await user.click(within(card).getByRole('button', SHARE));
+    expect(postedLink()).toBe(
+      `${window.location.origin}/us/report/${LINK}?tab=economy&chart=poverty_impact.deep.by-gender`
+    );
+  });
+
   test("given a report saved only in this browser then its link is the report's own, with its run", async () => {
     // Given
     const user = userEvent.setup();
