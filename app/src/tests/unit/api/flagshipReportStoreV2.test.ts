@@ -5,6 +5,7 @@ import {
   findReportRecordByLink,
   getFlagshipReportStore,
   LocalStorageFlagshipReportStore,
+  parseReportItem,
   parseSharedReportItem,
   reportLink,
   reportPath,
@@ -35,7 +36,7 @@ import {
   REPORT_GROWTH_SETTINGS_WIRE,
 } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import { mockReportValidationSnapshot } from '@/tests/fixtures/libs/flagship/reportValidationMocks';
-import type { UserReportItem } from '@/types/v2User';
+import type { SharedReportItem, UserReportItem } from '@/types/v2User';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -164,14 +165,14 @@ describe('ApiV2FlagshipReportStore', () => {
       year: '2026',
     });
 
-    // Then: API v2 refuses a row naming both, so the v1 report is cleared,
-    // and the row names no run of the new report until one is given
+    // Then: API v2 refuses a null API v1 report number and drops the row's
+    // own once it names a v2 report, so none is sent, and the row names no
+    // run of the new report until one is given
     const call = fetchCall(fetchMock);
     expect(call.method).toBe('PATCH');
     expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
     expect(call.body).toEqual({
       report_id: V2_ECONOMY_REPORT_ID,
-      legacy_report_id: null,
       current_run_id: null,
       validation: null,
       last_run_at: expect.any(String),
@@ -194,6 +195,60 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
     expect(call.body).toEqual({ name: 'A larger credit' });
     expect(record.title).toBe('A larger credit');
+  });
+
+  test('given a saved report archived then the update sends only that, and the record reads it back', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ archived: true })));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, { archived: true });
+
+    // Then: its run, its date and its validation pin stay as they are
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
+    expect(call.body).toEqual({ archived: true });
+    expect(record.archived).toBe(true);
+  });
+
+  test('given an archived saved report brought back then the update sends archived false, and the record is not archived', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ archived: false })));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, { archived: false });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ archived: false });
+    expect(record.archived).toBeFalsy();
+  });
+
+  test('given a change of the same report then the update sends its saved reforms and source note, and clears those set to null', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockImplementation(async () => itemResponse(v2ReportRow()));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      reformId: ASSOCIATION_IDS.REFORM,
+      baselineReformId: null,
+      sourceNote: 'Hand-built draft',
+    });
+    await store.update(ASSOCIATION_IDS.REPORT, { reformId: null, sourceNote: null });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({
+      user_policy_id: ASSOCIATION_IDS.REFORM,
+      baseline_user_policy_id: null,
+      source_note: 'Hand-built draft',
+    });
+    expect(fetchCall(fetchMock, 1).body).toEqual({ user_policy_id: null, source_note: null });
   });
 
   test('given a run on the v2 routes with an indexed change then the row carries its growth settings and reads them back', async () => {
@@ -373,12 +428,13 @@ describe('ApiV2FlagshipReportStore', () => {
       reportRunId: V2_REPORT_RUN_ID,
     });
 
-    // Then
-    expect(fetchCall(fetchMock).body).toMatchObject({
+    // Then: API v2 refuses a v1 report number sent as null, and drops the row's itself
+    const body = fetchCall(fetchMock).body;
+    expect(body).toMatchObject({
       report_id: V2_ECONOMY_REPORT_ID,
-      legacy_report_id: null,
       current_run_id: V2_REPORT_RUN_ID,
     });
+    expect(body).not.toHaveProperty('legacy_report_id');
     expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
   });
 
@@ -463,6 +519,22 @@ describe('ApiV2FlagshipReportStore', () => {
     ).toEqual([
       [legacyRowId, null, String(LEGACY_IDS.REPORT)],
       [ASSOCIATION_IDS.REPORT, V2_ECONOMY_REPORT_ID, null],
+    ]);
+  });
+
+  test('given an archived row then findMine still lists it, marked archived, so each caller chooses whether to leave it out', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(pageResponse([v2ReportRow({ archived: true })]));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const records = await store.findMine('us');
+
+    // Then: a reform's list leaves it out, but a change of another report
+    // still counts it as using their saved reform
+    expect(records.map((record) => [record.id, record.archived])).toEqual([
+      [ASSOCIATION_IDS.REPORT, true],
     ]);
   });
 
@@ -779,7 +851,54 @@ describe('reportPath', () => {
   });
 });
 
+describe('parseReportItem and whether a saved report is archived', () => {
+  test('given an archived row then its record is archived', () => {
+    const record = unwrapReport(parseReportItem(v2ReportRow({ archived: true })));
+
+    expect(record.archived).toBe(true);
+  });
+
+  test('given a row that is not archived then its record is not archived', () => {
+    const record = unwrapReport(parseReportItem(v2ReportRow({ archived: false })));
+
+    expect(record.archived).toBeFalsy();
+  });
+
+  test('given a row without the field, as API v1 answers before F3 · 1, then its record is not archived', () => {
+    const { archived: _archived, ...rowWithoutField } = v2ReportRow();
+
+    const record = unwrapReport(parseReportItem(rowWithoutField as UserReportItem));
+
+    expect(record.archived).toBeFalsy();
+  });
+});
+
 describe('parseSharedReportItem', () => {
+  test('given a shared report its owner archived then the record is archived', () => {
+    const record = unwrapReport(
+      parseSharedReportItem(
+        sharedReportItem({
+          report_id: V2_ECONOMY_REPORT_ID,
+          legacy_report_id: null,
+          archived: true,
+        })
+      )
+    );
+
+    expect(record.archived).toBe(true);
+  });
+
+  test('given a shared read without the field, as API v1 answers before F3 · 1, then the record is not archived', () => {
+    const { archived: _archived, ...itemWithoutField } = sharedReportItem({
+      report_id: V2_ECONOMY_REPORT_ID,
+      legacy_report_id: null,
+    });
+
+    const record = unwrapReport(parseSharedReportItem(itemWithoutField as SharedReportItem));
+
+    expect(record.archived).toBeFalsy();
+  });
+
   test('given a shared report with its current run then the record names that run', () => {
     const record = unwrapReport(
       parseSharedReportItem(

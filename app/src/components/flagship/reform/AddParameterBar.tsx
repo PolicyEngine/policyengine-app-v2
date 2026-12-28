@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { IconListTree, IconX } from '@tabler/icons-react';
+import { IconListTree } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import ParameterSearchBox from '@/components/flagship/ParameterSearchBox';
 import PolicyBrowser from '@/components/flagship/policyBrowser/PolicyBrowser';
@@ -111,6 +111,7 @@ export default function AddParameterBar({
         : SEARCH_PLACEHOLDERS
   )[countryId];
   const treeName = assumptions ? 'the model assumptions tree' : 'the policy tree';
+  const closeTreeLabel = `Close ${treeName}`;
 
   const containerRef = useRef<HTMLDivElement>(null);
   // Results show while the bar is in use; a click elsewhere puts them away.
@@ -260,16 +261,15 @@ export default function AddParameterBar({
             }}
           >
             <IconListTree size={16} aria-hidden />
-            Browse {treeName}
+            {browseOpen ? closeTreeLabel : `Browse ${treeName}`}
           </button>
         }
       />
 
       {browseOpen && (
         <div
-          // The tree starts under the close button, so the button sits on the
-          // panel and not over the corner of the tree's top-right card.
-          className="tw:p-lg tw:pt-4xl"
+          // PolicyBrowser's PANEL_PADDING_PX is this padding.
+          className="tw:p-lg"
           style={{
             ...(inTable
               ? { position: 'relative' as const }
@@ -283,23 +283,6 @@ export default function AddParameterBar({
             boxShadow: `0 ${spacing.sm} ${spacing['2xl']} ${colors.shadow.medium}`,
           }}
         >
-          <button
-            type="button"
-            onClick={() => setBrowseOpen(false)}
-            aria-label={`Close ${treeName}`}
-            className="tw:cursor-pointer tw:bg-transparent tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
-            style={{
-              position: 'absolute',
-              top: spacing.sm,
-              right: spacing.sm,
-              display: 'inline-flex',
-              padding: spacing.xs,
-              border: 'none',
-              borderRadius: spacing.radius.container,
-            }}
-          >
-            <IconX size={16} />
-          </button>
           {editor.tree ? (
             // The model assumptions' own tree, whole: the category is small.
             <PolicyBrowser
@@ -311,6 +294,8 @@ export default function AddParameterBar({
               path={browsePath}
               onNavigate={setBrowsePath}
               onAdd={addFromTree}
+              onClose={() => setBrowseOpen(false)}
+              closeLabel={closeTreeLabel}
               valueFor={valueFor}
             />
           ) : (
@@ -320,6 +305,8 @@ export default function AddParameterBar({
               path={browsePath}
               onNavigate={setBrowsePath}
               onAdd={addFromTree}
+              onClose={() => setBrowseOpen(false)}
+              closeLabel={closeTreeLabel}
               valueFor={valueFor}
             />
           )}

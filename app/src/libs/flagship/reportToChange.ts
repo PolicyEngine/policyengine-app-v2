@@ -1,0 +1,130 @@
+import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import type { CountryId } from '@/libs/countries';
+import {
+  loadProvisionsIntoDraft,
+  type DraftProvision,
+  type DraftSavedDynamic,
+} from '@/libs/draftReform';
+import { isUntitledReform } from '@/libs/flagship/draftLabels';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
+import {
+  provisionParameters,
+  type RunReportBaseline,
+  type RunReportProvision,
+} from '@/libs/flagship/runReport';
+import type { Reform } from '@/types/ingredients/Reform';
+
+/**
+ * The reader's own saved report as a change of it finds it, from its
+ * Modify reform panel or as Build opened it (useRecomputeReport).
+ */
+export interface ReportToChange {
+  /** The record's ID: the user-report association, or this browser's record. */
+  id: string;
+  /** The ID in the report's link (see reportLink). */
+  link: string;
+  name: string;
+  /** The saved reform it was run from; null when it names none. */
+  reformId: string | null;
+  /** The state or congressional district it ran on; the whole country when unset. */
+  region?: string;
+  /** The reform's changes as the report ran them, which its saved reform may no longer hold. */
+  parameters: Reform['parameters'];
+}
+
+/** A report's own changes, as its page reads them from its policy. */
+type ReportProvisions = Array<Pick<RunReportProvision, 'path' | 'value' | 'intervals'>>;
+
+/** The reader's own record of a report, under the name its page shows. */
+export function reportToChange(
+  record: FlagshipReportRecord,
+  {
+    name,
+    region,
+    provisions,
+  }: { name: string; region: string | undefined; provisions: ReportProvisions }
+): ReportToChange {
+  return {
+    id: record.id,
+    link: reportLink(record),
+    name,
+    reformId: record.reformId ?? null,
+    ...(region && { region }),
+    parameters: provisionParameters(provisions),
+  };
+}
+
+/** A report as its page opens it in Build. */
+export interface ReportForBuild {
+  countryId: CountryId;
+  /** The name its page shows. */
+  title: string;
+  /** The first year it covers; the current year when unknown. */
+  year?: number;
+  /** The state or congressional district it ran on; the whole country when unset. */
+  region?: string;
+  /** Its budget window's length in years; one year when unset. */
+  windowYears?: number;
+  /** The reform's changes as the report ran them. */
+  provisions: DraftProvision[];
+  /** What the report is compared with; current law when unset. */
+  baseline?: RunReportBaseline;
+  /** What that comparison changes, against current law. */
+  baselineProvisions?: ReportProvisions;
+  /** Whether the policy it is compared with is read (see ownRecord). */
+  baselineStatus: ReportBaselineStatus;
+  /**
+   * The reader's own record of the report, which Build can then update, as
+   * it can the saved reform it was run from; none for anyone else's. While
+   * its comparison isn't read, the draft lacks that comparison, and Build
+   * would compare the report with something else: the draft then names
+   * neither, and Build saves its changes as a new reform and a new report.
+   */
+  ownRecord: FlagshipReportRecord | null | undefined;
+  /** Whether a parameter is a dynamic parameter (see loadProvisionsIntoDraft). */
+  isDynamic?: (path: string) => boolean;
+}
+
+/** What the draft starts with, where Modify reform has changed it. */
+export interface ReportDraftStart {
+  /** The draft's name; an untitled one is left for Build to name. */
+  name: string | undefined;
+  dynamics?: DraftProvision[];
+  savedDynamic?: DraftSavedDynamic;
+  /** The settings as the panel has them; the report's own when unset. */
+  changed?: { provisions: DraftProvision[]; region: string | undefined; windowYears: number };
+}
+
+/**
+ * Opens a report in Build: its changes, year, population, years of budget,
+ * comparison and dynamics as the draft, and with it the reader's own
+ * record. The report page's two ways to Build are this one function: Edit
+ * in Build in Modify reform, with what was changed there, and after a
+ * failed calculation.
+ */
+export function loadReportIntoDraft(
+  report: ReportForBuild,
+  { name, dynamics, savedDynamic, changed }: ReportDraftStart
+): void {
+  const { countryId, title, region, provisions, baseline } = report;
+  const ownRecord = report.baselineStatus === 'ready' ? report.ownRecord : null;
+  const settings = changed ?? report;
+  const comparisonParameters = provisionParameters(report.baselineProvisions ?? []);
+  loadProvisionsIntoDraft(countryId, settings.provisions, {
+    label: name && !isUntitledReform(name) ? name : '',
+    year: report.year,
+    region: settings.region,
+    windowYears: settings.windowYears,
+    reformId: ownRecord?.reformId,
+    report: ownRecord ? reportToChange(ownRecord, { name: title, region, provisions }) : undefined,
+    baselineReformId: baseline?.reformId,
+    // Without its values it can't be checked against the model or the draft.
+    ...(baseline &&
+      comparisonParameters.length > 0 && {
+        comparison: { ...baseline, parameters: comparisonParameters },
+      }),
+    dynamics,
+    savedDynamic,
+    isDynamic: report.isDynamic,
+  });
+}

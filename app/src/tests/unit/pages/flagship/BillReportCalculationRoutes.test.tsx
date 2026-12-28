@@ -85,7 +85,7 @@ function renderBillPage() {
 async function loadFullResults() {
   const user = userEvent.setup();
   renderBillPage();
-  await user.click(await screen.findByRole('button', { name: 'Load full results' }));
+  await user.click(await screen.findByRole('button', { name: 'Calculate full results' }));
 }
 
 describe('BillReportPage and the routes its sections calculate on', () => {

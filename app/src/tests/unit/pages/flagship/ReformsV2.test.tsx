@@ -1,7 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import {
+  forgetReportPageSessions,
+  savedReportSessionKey,
+  sessionPageReruns,
+} from '@/libs/flagship/reportPageSession';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -18,10 +24,17 @@ import {
   V2_REFORM_POLICY_ID,
   V2_REPORT_RUN_ID,
   v2EconomyReport,
+  v2EconomyRun,
+  v2ErrorBody,
   v2ItemEnvelope,
   v2ItemsEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
+import {
+  ARCHIVED_REPORT_RECORD,
+  LISTED_REPORT_RECORD,
+} from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   REMOVED_US_PARAMETER,
@@ -43,13 +56,14 @@ vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => ({
 }));
 
 const mockFindMine = vi.fn();
+const mockUpdate = vi.fn();
 vi.mock('@/api/reformStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/reformStore')>()),
-  getReformStore: () => ({ findMine: mockFindMine }),
+  getReformStore: () => ({ findMine: mockFindMine, update: mockUpdate }),
 }));
 
-/** The saved reform page's run, in its box: "Run 2026 report", or "Run 2026–2028 report" with a window. */
-const RUN_REPORT_BUTTON = /^Run \d{4}(–\d{4})? report$/;
+/** The button that makes a report of the saved reform, in its box, or of a tracked bill. */
+const CREATE_REPORT_BUTTON = 'Create new report';
 
 const mockRun = vi.fn();
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
@@ -57,9 +71,10 @@ vi.mock('@/hooks/useRunFlagshipReport', () => ({
 }));
 
 const mockFindReports = vi.fn();
+const mockUpdateReport = vi.fn();
 vi.mock('@/api/flagshipReportStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/flagshipReportStore')>()),
-  getFlagshipReportStore: () => ({ findMine: mockFindReports }),
+  getFlagshipReportStore: () => ({ findMine: mockFindReports, update: mockUpdateReport }),
 }));
 
 /** The changes of the reform policy (89) a saved report's v1 reform simulation ran. */
@@ -141,6 +156,28 @@ const v2ReformPolicy = (changes: Record<string, number>) => ({
   })),
 });
 
+/** A saved API v2 report of DEDUCTION_REFORM, kept in this browser, whose run is on older versions. */
+const OUT_OF_DATE_REPORT = {
+  id: 'lfr-local4',
+  countryId: 'us',
+  apiReportId: null,
+  reportId: V2_ECONOMY_REPORT_ID,
+  reportRunId: V2_REPORT_RUN_ID,
+  title: 'Standard deduction',
+  sourceNote: 'Hand-built',
+  year: '2026',
+  createdAt: '2026-11-20T09:00:00Z',
+  reformId: DEDUCTION_REFORM.id,
+};
+
+/** The new run API v2 starts for that report, and the report read by it. */
+const RERUN_ID = 'a9a9a9a9-a9a9-4a9a-8a9a-a9a9a9a9a9a9';
+const RERUN_REPORT = v2EconomyReport({
+  status: 'running',
+  run: v2EconomyRun({ id: RERUN_ID, status: 'running', completed_at: null }),
+  result: null,
+});
+
 /** The run's changes as path and value pairs. */
 const runChanges = () =>
   mockRun.mock.calls[0][2].map((provision: { path: string; value: unknown }) => [
@@ -167,7 +204,7 @@ function renderReforms(path: string) {
 
 function billActions() {
   return [
-    screen.getByRole('button', { name: /Run impact report/ }),
+    screen.getByRole('button', { name: CREATE_REPORT_BUTTON }),
     screen.getByRole('button', { name: /Open as draft reform/ }),
   ];
 }
@@ -200,6 +237,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
   });
 
   afterEach(() => {
+    forgetReportPageSessions();
     store.dispatch(clearMetadata());
     vi.unstubAllGlobals();
   });
@@ -314,7 +352,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('A larger standard deduction'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the parameters');
-    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
 
     // When
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -322,7 +360,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     // Then
     const table = await screen.findByRole('table', { name: 'Parameters' });
     expect(await within(table).findByText('$15,000')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeEnabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeEnabled();
     expect(requestsTo(fetchStub, PARAMETERS_PATH)).toHaveLength(2);
   });
   test("given a report's changes include a parameter the catalog lacks, which its reform no longer sets, then Re-run names it and runs nothing", async () => {
@@ -412,23 +450,14 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     // Then: once its reports are in, the list holds one
     const reports = await screen.findByRole('region', { name: 'Reports that include this reform' });
     await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
-    expect(screen.queryByRole('button', { name: RUN_REPORT_BUTTON })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: CREATE_REPORT_BUTTON })).not.toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
   });
 
-  test("given a saved API v2 report then Re-run runs its reform policy's changes, not the record's copy", async () => {
-    // Given: the report's reform policy sets $25,000; the copy its record kept says $20,000
+  test('given Re-run on an out-of-date report then the same report is run and its link opens, and no association is made', async () => {
+    // Given
     releaseParameters();
-    const reformPolicy = {
-      ...V2_REFORM_POLICY,
-      parameter_values: [
-        {
-          ...V2_REFORM_POLICY.parameter_values[0],
-          parameter_name: STANDARD_DEDUCTION_SINGLE,
-          value: 25000,
-        },
-      ],
-    };
+    const reruns: unknown[] = [];
     fetchStub = stubPublicApiFetch({
       [PARAMETERS_PATH]: (url) =>
         jsonResponse({
@@ -438,32 +467,63 @@ describe('ReformsPage with v3 on the v2 routes', () => {
         }),
       '/v2/reports': () =>
         jsonResponse(v2ItemsEnvelope([{ ...v2EconomyReport(), result: undefined }])),
-      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () => jsonResponse(v2ItemEnvelope(reformPolicy)),
-    });
-    mockFindReports.mockResolvedValue([
-      {
-        id: 'lfr-local4',
-        countryId: 'us',
-        apiReportId: null,
-        reportId: V2_ECONOMY_REPORT_ID,
-        reportRunId: V2_REPORT_RUN_ID,
-        title: 'Standard deduction',
-        sourceNote: 'Hand-built',
-        provisions: [
-          {
-            path: STANDARD_DEDUCTION_SINGLE,
-            breadcrumb: 'Standard deduction',
-            unit: 'currency-USD',
-            baselineValue: 15000,
-            value: 20000,
-            intervals: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 20000 }],
-          },
-        ],
-        year: '2026',
-        createdAt: '2026-11-20T09:00:00Z',
-        reformId: DEDUCTION_REFORM.id,
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(v2ReformPolicy({ [STANDARD_DEDUCTION_SINGLE]: 25000 }))),
+      [`/v2/reports/${V2_ECONOMY_REPORT_ID}/runs`]: async (_url, request) => {
+        reruns.push(await request.clone().json());
+        return jsonResponse(v2ItemEnvelope(RERUN_REPORT), 202);
       },
-    ]);
+    });
+    mockFindReports.mockResolvedValue([OUT_OF_DATE_REPORT]);
+    const push = vi.fn();
+    renderWithCountry(
+      <QueryClientProvider client={testQueryClient()}>
+        <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
+          <ReformsPage />
+        </NavigationProvider>
+      </QueryClientProvider>,
+      'us',
+      '/us/reforms?filter=yours'
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('A larger standard deduction'));
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /re-run/i }));
+
+    // Then: its own link opens, and that page follows the new run
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        `/us/report/${V2_ECONOMY_REPORT_ID}?run=${V2_REPORT_RUN_ID}`
+      )
+    );
+    expect(reruns).toEqual([{ force: false, include_cliffs: false }]);
+    expect(sessionPageReruns.get(savedReportSessionKey(OUT_OF_DATE_REPORT))).toMatchObject({
+      kind: 'followed',
+      runs: { [V2_ECONOMY_REPORT_ID]: RERUN_ID },
+      fromLink: V2_REPORT_RUN_ID,
+    });
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  test('given Re-run is refused then the library says so and opens nothing', async () => {
+    // Given
+    releaseParameters();
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      '/v2/reports': () =>
+        jsonResponse(v2ItemsEnvelope([{ ...v2EconomyReport(), result: undefined }])),
+      [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope(v2ReformPolicy({ [STANDARD_DEDUCTION_SINGLE]: 25000 }))),
+      [`/v2/reports/${V2_ECONOMY_REPORT_ID}/runs`]: () =>
+        jsonResponse(v2ErrorBody('The simulation service is unavailable.'), 503),
+    });
+    mockFindReports.mockResolvedValue([OUT_OF_DATE_REPORT]);
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('A larger standard deduction'));
@@ -472,8 +532,9 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     await user.click(await screen.findByRole('button', { name: /re-run/i }));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(runChanges()).toEqual([[STANDARD_DEDUCTION_SINGLE, 25000]]);
+    expect(await screen.findByText('Could not re-run the report. Try again.')).toBeInTheDocument();
+    expect(sessionPageReruns.get(savedReportSessionKey(OUT_OF_DATE_REPORT))).toBeUndefined();
+    expect(screen.getByRole('button', { name: /re-run/i })).toBeEnabled();
   });
 
   test('given a browser-saved reform setting a dynamic parameter then its run runs its policy and passes the dynamic apart', async () => {
@@ -483,7 +544,7 @@ describe('ReformsPage with v3 on the v2 routes', () => {
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText(DEDUCTION_WITH_ELASTICITY_REFORM.label!));
-    const viewReport = screen.getByRole('button', { name: RUN_REPORT_BUTTON });
+    const viewReport = screen.getByRole('button', { name: CREATE_REPORT_BUTTON });
     await waitFor(() => expect(viewReport).toBeEnabled());
 
     // When
@@ -562,5 +623,184 @@ describe('ReformsPage with app v3 on the v2 routes, an API v2 report that uses r
     expect(notice).toHaveTextContent(REMOVED_US_PARAMETER);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockRun).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReformsPage with app v3 on the v2 routes, archiving a reform', () => {
+  /** The reform's two reports, which aren't archived themselves. */
+  const DEDUCTION_REPORTS: FlagshipReportRecord[] = [
+    {
+      id: 'lfr-archive-1',
+      countryId: 'us',
+      apiReportId: '901',
+      title: 'Standard deduction',
+      sourceNote: 'Hand-built',
+      year: '2026',
+      createdAt: '2026-10-13T09:00:00Z',
+      reformId: DEDUCTION_REFORM.id,
+    },
+    {
+      id: 'lfr-archive-2',
+      countryId: 'us',
+      apiReportId: '902',
+      title: 'Standard deduction',
+      sourceNote: 'Hand-built',
+      year: '2027',
+      createdAt: '2026-10-14T09:00:00Z',
+      reformId: DEDUCTION_REFORM.id,
+    },
+  ];
+  const ARCHIVED_DEDUCTION_REFORM: Reform = { ...DEDUCTION_REFORM, archived: true };
+
+  beforeEach(async () => {
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+    });
+    await seedV2ModelCatalog();
+    mockFindMine.mockResolvedValue([DEDUCTION_REFORM]);
+    mockFindReports.mockResolvedValue(DEDUCTION_REPORTS);
+    mockUpdate.mockReset();
+    mockUpdate.mockImplementation(async (reformId: string, changes: Partial<Reform>) => ({
+      ...DEDUCTION_REFORM,
+      ...changes,
+      id: reformId,
+    }));
+    mockUpdateReport.mockReset();
+    mockRun.mockReset();
+    mockFetchTrackerBills.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test("given Archive confirmed on a reform's page then the reform is gone from Your library, and no report changes", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText(DEDUCTION_REFORM.label!));
+
+    // When
+    mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // Then
+    expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith(DEDUCTION_REFORM.id, { archived: true });
+    expect(mockUpdateReport).not.toHaveBeenCalled();
+    expect(screen.queryByText(DEDUCTION_REFORM.label!)).not.toBeInTheDocument();
+  });
+
+  test('given only archived reforms then Your library has no Archived section, and says nothing of them', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([ARCHIVED_DEDUCTION_REFORM]);
+
+    // When
+    renderReforms('/us/reforms?filter=yours');
+
+    // Then
+    expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archived' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/archived/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(DEDUCTION_REFORM.label!)).not.toBeInTheDocument();
+  });
+});
+
+describe('ReformsPage with app v3 on the v2 routes, archived reports', () => {
+  /** A report of the deduction reform that isn't archived, and one that is. */
+  const listedReport = { ...LISTED_REPORT_RECORD, reformId: DEDUCTION_REFORM.id };
+  const archivedReport = { ...ARCHIVED_REPORT_RECORD, reformId: DEDUCTION_REFORM.id };
+
+  beforeEach(async () => {
+    stubPublicApiFetch({
+      [PARAMETERS_PATH]: (url) =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: catalogParametersResult(url.searchParams.getAll('name')),
+        }),
+      [`/v2/reports/${V2_ECONOMY_REPORT_ID}`]: () =>
+        jsonResponse(v2ItemEnvelope({ ...v2EconomyReport({ year: 2026 }), result: undefined })),
+    });
+    await seedV2ModelCatalog();
+    mockFindMine.mockResolvedValue([DEDUCTION_REFORM]);
+    mockFindReports.mockReset();
+    mockUpdateReport.mockReset();
+    mockRun.mockReset();
+    mockFetchTrackerBills.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test("given a reform's only report is archived then its card and its list say it has no reports", async () => {
+    // Given
+    mockFindReports.mockResolvedValue([archivedReport]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+
+    // Then: the card's "Last run" doesn't count it
+    expect(await screen.findByText('No reports yet')).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByText(DEDUCTION_REFORM.label!));
+
+    // Then: nor does the reform's list
+    const reports = await screen.findByRole('region', {
+      name: 'Reports that include this reform',
+    });
+    expect(within(reports).getByText(/^No reports yet/)).toBeInTheDocument();
+  });
+
+  test('given an archived report then Your library has no Archived section, and no list shows the report', async () => {
+    // Given
+    mockFindReports.mockResolvedValue([listedReport, archivedReport]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+
+    // Then: once the reports have loaded (the card dates its last run), the library has no section for them
+    expect(await screen.findByText(/^Last run/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archived' })).not.toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByText(DEDUCTION_REFORM.label!));
+
+    // Then: the reform's list holds only the report that isn't archived
+    const reports = await screen.findByRole('region', {
+      name: 'Reports that include this reform',
+    });
+    await waitFor(() => expect(reports.querySelectorAll('[data-report-row]')).toHaveLength(1));
+    expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
+  });
+
+  test("given Archive on a report's row in its reform's list, and the question answered, then the store archives it", async () => {
+    // Given
+    mockFindReports.mockResolvedValue([listedReport]);
+    mockUpdateReport.mockResolvedValue({ ...listedReport, archived: true });
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText(DEDUCTION_REFORM.label!));
+    const reports = await screen.findByRole('region', {
+      name: 'Reports that include this reform',
+    });
+
+    // When
+    await user.click(await within(reports).findByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // Then
+    await waitFor(() =>
+      expect(mockUpdateReport).toHaveBeenCalledWith(listedReport.id, { archived: true })
+    );
   });
 });

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { IconCheck, IconChevronDown, IconScale } from '@tabler/icons-react';
+import { IconCheck, IconScale } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
@@ -18,8 +18,17 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore, useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
-import { provisionAdjusts, provisionIntervals, type DraftReform } from '@/libs/draftReform';
-import { reformMissingParameters } from '@/libs/flagship/missingParameters';
+import {
+  draftComparisonId,
+  provisionAdjusts,
+  provisionIntervals,
+  type DraftReform,
+} from '@/libs/draftReform';
+import {
+  catalogMissingNamesForRoutes,
+  pathsMissingFromModel,
+  reformMissingParameters,
+} from '@/libs/flagship/missingParameters';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { sameReformParameters } from '@/libs/flagship/reformMatch';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
@@ -27,6 +36,7 @@ import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
+import PickerButton from './PickerButton';
 
 export const CURRENT_LAW_LABEL = 'Current law';
 
@@ -51,11 +61,15 @@ function reformPolicyOnly(reform: Reform, isDynamic: (path: string) => boolean):
 
 /**
  * The draft's comparison: the saved reforms it can be compared with (the
- * list Your reforms shows, less the one the draft edits and any that set
- * nothing), the chosen one once they load, and what the run takes of it.
+ * list Your reforms shows, less the one the draft edits, any that set
+ * nothing and any archived), the chosen one once they load, and what the
+ * run takes of it.
  */
 export function useDraftBaseline(draft: DraftReform) {
   const currentLaw = useSelector((state: RootState) => state.metadata.parameters);
+  const catalogMissingNames = useSelector(
+    (state: RootState) => state.metadata.v2MissingParameterNames
+  );
   // This session's saved reforms, cached under the key Your reforms uses.
   const reformStore = useReformStore();
   const { scope } = useV3SavedWork();
@@ -75,23 +89,71 @@ export function useDraftBaseline(draft: DraftReform) {
         .map((reform) => reformPolicyOnly(reform, (path) => isDynamicParameter(catalog, path)))
         .filter(
           (reform) =>
-            !!reform.id && reform.id !== draft.editingReformId && reform.parameters.length > 0
+            !!reform.id &&
+            reform.id !== draft.editingReformId &&
+            reform.parameters.length > 0 &&
+            !reform.archived
         ),
     [saved, catalog, draft.editingReformId]
   );
-  // A comparison no longer saved reads, and runs, as current law.
-  const reform = draft.baselineReformId
-    ? options.find((option) => option.id === draft.baselineReformId)
-    : undefined;
+  // What the draft's report is compared with: the report's own policy and
+  // values, under the name its saved reform has now, or, once no saved
+  // reform has it, the name the report's page shows.
+  const { comparison } = draft;
+  const comparisonId = comparison && draftComparisonId(comparison);
+  const savedComparison = options.find((option) => option.id === comparisonId);
+  const savedComparisonName = savedComparison && savedReformName(savedComparison);
+  // An archived one is no longer offered by its saved reform, but a run still
+  // names it, so the new report says that it was archived.
+  const archivedComparison = saved?.find((reform) => reform.id === comparisonId && reform.archived);
+  const ownComparison = useMemo<Reform | undefined>(() => {
+    const parameters = comparison?.parameters ?? [];
+    return comparison && !isPending
+      ? {
+          id: comparisonId,
+          countryId: draft.countryId,
+          label: savedComparisonName ?? comparison.label,
+          parameters,
+          missingParameters: pathsMissingFromModel(
+            parameters.map((parameter) => parameter.name),
+            currentLaw,
+            catalogMissingNamesForRoutes(catalogMissingNames)
+          ),
+          baseline: 'current-law',
+          provenance: { source: 'manual' },
+        }
+      : undefined;
+  }, [
+    comparison,
+    comparisonId,
+    isPending,
+    savedComparisonName,
+    draft.countryId,
+    currentLaw,
+    catalogMissingNames,
+  ]);
+  const comparesAsReport = !!ownComparison && draft.baselineReformId === comparisonId;
+  // Any other comparison no longer saved, or archived, reads, and runs, as current law.
+  const reform = comparesAsReport
+    ? ownComparison
+    : draft.baselineReformId
+      ? options.find((option) => option.id === draft.baselineReformId)
+      : undefined;
   // Current law for the comparison's parameters: on the v2 routes they
   // load once it is chosen (the draft's own load with the draft).
   const baselineNames = useMemo(() => (reform ? reformParameterNames([reform]) : []), [reform]);
   const baselineParameters = useEnsureV3Parameters(baselineNames);
-  const forRun: RunReportBaseline | undefined = reform && {
-    reformId: reform.id,
-    label: savedReformName(reform),
-    parameters: reform.parameters,
-  };
+  const forRun: RunReportBaseline | undefined = comparesAsReport
+    ? {
+        ...comparison!,
+        label: savedReformName(ownComparison),
+        reformId: savedComparison?.id ?? archivedComparison?.id ?? null,
+      }
+    : reform && {
+        reformId: reform.id,
+        label: savedReformName(reform),
+        parameters: reform.parameters,
+      };
   // What each side changes in the run: only the values that differ from
   // current law, as the run sends the draft's.
   const draftChanges = draft.provisions
@@ -107,6 +169,14 @@ export function useDraftBaseline(draft: DraftReform) {
     options,
     reform,
     forRun,
+    /** The saved reform the draft edits was archived: saving the draft makes a new one. */
+    editsArchivedReform: !!saved?.some(
+      (savedReform) => savedReform.id === draft.editingReformId && savedReform.archived
+    ),
+    /** The comparison of the report the draft came from, on offer once no saved reform has it. */
+    reportComparison: savedComparison ? undefined : ownComparison,
+    /** The draft still compares with it, so an update leaves the report's own record of it. */
+    comparesAsReport,
     /**
      * The parameters the chosen comparison's policy sets that the model no
      * longer has: while there are any, the draft cannot run against it.
@@ -153,6 +223,8 @@ interface BaselinePickerProps {
   onChange: (reformId: string | undefined) => void;
   /** The saved reforms on offer. */
   reforms: Reform[];
+  /** What the draft's report is compared with, when no saved reform has it. */
+  reportComparison?: Reform;
 }
 
 /**
@@ -160,10 +232,19 @@ interface BaselinePickerProps {
  * reforms saved in Your reforms. It sits beside the year and population
  * pickers and reads the same way: "Compared with Current law".
  */
-export default function BaselinePicker({ value, onChange, reforms }: BaselinePickerProps) {
+export default function BaselinePicker({
+  value,
+  onChange,
+  reforms,
+  reportComparison,
+}: BaselinePickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const selected = value ? reforms.find((reform) => reform.id === value) : undefined;
+  const selected = value
+    ? [...(reportComparison ? [reportComparison] : []), ...reforms].find(
+        (reform) => reform.id === value
+      )
+    : undefined;
   const currentLabel = selected ? savedReformName(selected) : CURRENT_LAW_LABEL;
 
   const choose = (reformId: string | undefined) => {
@@ -195,42 +276,13 @@ export default function BaselinePicker({ value, onChange, reforms }: BaselinePic
       }}
     >
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Compared with: ${currentLabel}`}
-          className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500"
-          style={{ gap: spacing.sm, fontFamily: typography.fontFamily.primary, maxWidth: '100%' }}
-        >
-          <span aria-hidden style={{ display: 'inline-flex', color: colors.text.tertiary }}>
-            <IconScale size={16} />
-          </span>
-          {/* The label over the choice: the bar fits on one line. */}
-          <span className="tw:flex tw:min-w-0 tw:flex-col tw:leading-tight">
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-              Compared with
-            </span>
-            <span
-              className="tw:truncate"
-              style={{
-                maxWidth: 200,
-                fontWeight: typography.fontWeight.medium,
-                color: colors.text.primary,
-              }}
-            >
-              {currentLabel}
-            </span>
-          </span>
-          <IconChevronDown
-            size={14}
-            aria-hidden
-            style={{
-              flexShrink: 0,
-              color: colors.text.tertiary,
-              transform: open ? 'rotate(180deg)' : undefined,
-              transition: 'transform 160ms ease',
-            }}
-          />
-        </button>
+        <PickerButton
+          icon={<IconScale size={16} />}
+          label="Compared with"
+          choice={currentLabel}
+          choiceMaxWidth={200}
+          open={open}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -260,6 +312,17 @@ export default function BaselinePicker({ value, onChange, reforms }: BaselinePic
                 <span>{CURRENT_LAW_LABEL}</span>
                 {check(!selected)}
               </CommandItem>
+              {reportComparison && (
+                <CommandItem
+                  value={reportComparison.id}
+                  keywords={[savedReformName(reportComparison)]}
+                  onSelect={() => choose(reportComparison.id)}
+                  style={{ justifyContent: 'space-between', gap: spacing.sm, cursor: 'pointer' }}
+                >
+                  <span className="tw:truncate">{savedReformName(reportComparison)}</span>
+                  {check(reportComparison.id === selected?.id)}
+                </CommandItem>
+              )}
             </CommandGroup>
             <CommandSeparator />
             <CommandGroup heading="Your reforms">

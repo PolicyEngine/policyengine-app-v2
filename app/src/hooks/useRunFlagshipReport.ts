@@ -12,6 +12,7 @@ import {
   useFlagshipReportStore,
   useResolveV2ParameterIds,
 } from '@/hooks/useFlagshipStores';
+import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { fetchModelAssumptionCatalog } from '@/hooks/useV3ModelAssumptions';
 import { markDraftRun } from '@/libs/draftReform';
 import {
@@ -20,6 +21,7 @@ import {
   RunReportBaseline,
   RunReportProvision,
   type FlagshipRunRecords,
+  type SavedReportChanges,
   type V2FlagshipRunRecords,
 } from '@/libs/flagship/runReport';
 import { windowSizeWithin } from '@/libs/flagship/supportedYears';
@@ -111,6 +113,7 @@ export function useRunFlagshipReport() {
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const reduxStore = useStore<RootState>();
   const resolveParameterIds = useResolveV2ParameterIds();
+  const v2Client = useV2ReportClient();
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,17 +135,23 @@ export function useRunFlagshipReport() {
     year?: number,
     {
       fromDraft = false,
+      draftStartedAt,
       reformPolicies,
       region,
       windowYears,
       baseline,
       dynamicId,
       savedReportId,
+      savedReportChanges,
+      afterSavedReportMoved,
+      failureMessage = () => 'Could not start the report. Try again.',
       currentLink,
       dynamics,
     }: {
       /** A run from the draft hands the draft over: its report clears it. */
       fromDraft?: boolean;
+      /** With `fromDraft`: when that draft began, so its report clears no draft started since. */
+      draftStartedAt?: number;
       /**
        * The policies the caller's save of the reform (`reformId`) just
        * made, as the reform store answered them. The run reuses
@@ -165,6 +174,16 @@ export function useRunFlagshipReport() {
       dynamicId?: string | null;
       /** A saved report to move onto this run, instead of saving a new one. */
       savedReportId?: string;
+      /** What else of that saved report changes in the same write (its owner's change). */
+      savedReportChanges?: SavedReportChanges;
+      /**
+       * What the change of that saved report still has to write once the
+       * report has moved, before its page reads any of it. A failure fails
+       * the run, and running again repeats both writes.
+       */
+      afterSavedReportMoved?: () => Promise<void>;
+      /** What `error` says when the run fails. */
+      failureMessage?: (error: unknown) => string;
       /** The report link the page shows: a run that answers it stays on the page. */
       currentLink?: string;
       /**
@@ -209,11 +228,15 @@ export function useRunFlagshipReport() {
         // or this browser's unauthenticated user); otherwise this browser's.
         accountReportStore: reportStore.isAccount ? reportStore.store : null,
         savedReportId,
+        savedReportChanges,
         // On the v2 routes the run's policies and region come from the catalog loaded on demand.
         v2: {
           catalog: selectV2Catalog(reduxStore.getState()),
           regions,
           resolveParameterIds,
+          // Asked as the session's user, so API v2 records whose run it is and
+          // dates it on the saved report, which a change of it keeps.
+          client: v2Client,
           // Loaded only when the run makes a dynamic, at the version it runs on.
           loadDynamicParameters: () =>
             fetchModelAssumptionCatalog(
@@ -229,8 +252,9 @@ export function useRunFlagshipReport() {
           created.v2Records = records;
         },
       });
+      await afterSavedReportMoved?.();
       if (fromDraft) {
-        markDraftRun(userReportId);
+        markDraftRun(userReportId, draftStartedAt);
       }
       // Your reforms lists the new report at once, not when its cache goes stale.
       void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
@@ -266,8 +290,8 @@ export function useRunFlagshipReport() {
         nav.push(reportLinkPath(countryId, userReportId, created.v2Records?.pathRunId));
       }
       return userReportId;
-    } catch {
-      setError('Could not start the report. Try again.');
+    } catch (failure) {
+      setError(failureMessage(failure));
       setIsRunning(false);
       return null;
     }

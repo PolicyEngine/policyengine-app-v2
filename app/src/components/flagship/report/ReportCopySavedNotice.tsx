@@ -44,7 +44,8 @@ export default function ReportCopySavedNotice({ link }: { link: string | undefin
         size="icon-sm"
         onClick={dismissReportCopyNotice}
         aria-label="Dismiss"
-        style={{ flexShrink: 0, color: colors.text.tertiary }}
+        className="tw:text-gray-400"
+        style={{ flexShrink: 0 }}
       >
         <IconX size={16} />
       </Button>

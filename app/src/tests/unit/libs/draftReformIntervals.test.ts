@@ -257,7 +257,7 @@ describe('a run hands the draft over to its report', () => {
   });
 
   test('given its report opens then the draft clears, so Build starts blank', () => {
-    markDraftRun('report-1');
+    markDraftRun('report-1', getDraftReform()?.startedAt);
 
     clearDraftAfterRun('report-1');
 
@@ -265,7 +265,7 @@ describe('a run hands the draft over to its report', () => {
   });
 
   test('given another report opens then the draft stays', () => {
-    markDraftRun('report-1');
+    markDraftRun('report-1', getDraftReform()?.startedAt);
 
     clearDraftAfterRun('report-2');
 

@@ -15,23 +15,27 @@ import {
   YAxis,
 } from 'recharts';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
-import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
+import { TOOLTIP_STYLE } from '@/components/charts';
+import ChartExplanation from '@/components/flagship/report/ChartExplanation';
+import HouseholdChartBody, {
+  HOUSEHOLD_CHART_BOTTOM,
+} from '@/components/flagship/report/household/HouseholdChartBody';
+import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import HouseholdVariationError from '@/components/household/HouseholdVariationError';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
-import { Group, RadioGroup, RadioGroupItem, Spinner, Stack, Text } from '@/components/ui';
-import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
+import { Group, SegmentedControl, Spinner, Stack, Text } from '@/components/ui';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, typography } from '@/designTokens';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
 import { useReportYear } from '@/hooks/useReportYear';
-import { useViewportSize } from '@/hooks/useViewportSize';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import type { UserPolicy } from '@/types/ingredients/UserPolicy';
 import {
-  getClampedChartHeight,
   getNiceTicks,
   getYAxisLayout,
   householdChartLabelDx,
@@ -71,6 +75,11 @@ interface Props {
 }
 
 type ViewMode = 'both' | 'difference';
+
+const VIEW_MODE_OPTIONS = [
+  { value: 'both', label: 'Both' },
+  { value: 'difference', label: 'Difference' },
+];
 
 /**
  * Rate ticks that fit the rates shown, with a little room above and below,
@@ -137,14 +146,14 @@ export default function MarginalTaxRatesSubPage({
   currencyAwareText = false,
   tidyChart = false,
 }: Props) {
-  const [viewMode, setViewMode] = useState<ViewMode>('both');
-  const mobile = useMobileChartLayout();
-  const { height: viewportHeight } = useViewportSize();
+  // The link of this chart opens it in the view that was shared.
+  const [, linkedViewMode] = useSharedChart('household_result', 'marginal-tax-rates').positions;
+  const [viewMode, setViewMode] = useState((linkedViewMode as ViewMode | undefined) ?? 'both');
+  const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
   const reportYear = useReportYear();
   const normalizedReportYear = reportYear ?? '';
   const metadata = useSelector((state: RootState) => state.metadata);
-  const chartHeight = getClampedChartHeight(viewportHeight, mobile);
   const baselineFocusPersonName = useMemo(
     () => getHeadOfHouseholdPersonName(baseline, normalizedReportYear),
     [baseline, normalizedReportYear]
@@ -279,10 +288,17 @@ export default function MarginalTaxRatesSubPage({
       ...(reformMTRClipped && { reform: reformMTRClipped[index] }),
       ...(mtrDifference && { difference: mtrDifference[index] }),
     }));
+    // The file has each rate as calculated: only the chart limits them.
+    const csvRows = xValues.map((earnings, index) =>
+      Array.isArray(reformMTR)
+        ? [earnings, baselineMTR[index], reformMTR[index], reformMTR[index] - baselineMTR[index]]
+        : [earnings, baselineMTR[index]]
+    );
     const diffValues = mtrDifference ? mtrDifference.filter((value) => value !== undefined) : [0];
 
     return {
       chartData,
+      csvRows,
       currentEarnings,
       currentBaselineMTR:
         typeof exactCurrentBaselineMTR === 'number'
@@ -316,7 +332,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!reportYear) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Error: Report year not available</Text>
       </Stack>
     );
@@ -344,7 +360,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!resolvedBaselineVariation || !resolvedBaselineVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">No baseline variation data available</Text>
       </Stack>
     );
@@ -352,7 +368,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (reform && resolvedReformVariation && !resolvedReformVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Invalid reform variation data</Text>
       </Stack>
     );
@@ -360,7 +376,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!chartSeries) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">No marginal tax rate data available</Text>
       </Stack>
     );
@@ -371,15 +387,25 @@ export default function MarginalTaxRatesSubPage({
   const formatMTRTick = (value: number) => `${(value * 100).toFixed(0)}%`;
   const mtrYAxis = getYAxisLayout(chartSeries.mtrTicks, true, formatMTRTick);
   const diffYAxis = getYAxisLayout(chartSeries.diffTicks, true, formatMTR);
-  const bothChartMargin = { top: 20, right: 20, bottom: 80, left: mtrYAxis.marginLeft };
-  const diffChartMargin = { top: 20, right: 20, bottom: 80, left: diffYAxis.marginLeft };
+  const bothChartMargin = {
+    top: 20,
+    right: 20,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
+    left: mtrYAxis.marginLeft,
+  };
+  const diffChartMargin = {
+    top: 20,
+    right: 20,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
+    left: diffYAxis.marginLeft,
+  };
 
   const renderChart = () => {
     if (!reform || !chartSeries.reformMTRClipped || viewMode === 'both') {
       const baselineStroke =
         reform && chartSeries.reformMTRClipped ? colors.gray[600] : colors.primary[500];
       return (
-        <ResponsiveContainer width="100%" height={chartHeight}>
+        <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartSeries.chartData} margin={bothChartMargin}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
@@ -419,6 +445,7 @@ export default function MarginalTaxRatesSubPage({
             <Tooltip content={<MTRTooltip symbol={symbol} />} />
             <Legend {...householdChartLegendProps(tidyChart)} />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="baseline"
               name="Baseline"
@@ -428,6 +455,7 @@ export default function MarginalTaxRatesSubPage({
             />
             {reform && chartSeries.reformMTRClipped && (
               <Line
+                isAnimationActive={isAnimationActive}
                 type="monotone"
                 dataKey="reform"
                 name="Reform"
@@ -466,7 +494,7 @@ export default function MarginalTaxRatesSubPage({
     }
 
     return (
-      <ResponsiveContainer width="100%" height={chartHeight}>
+      <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={chartSeries.chartData} margin={diffChartMargin}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis
@@ -504,6 +532,7 @@ export default function MarginalTaxRatesSubPage({
           </YAxis>
           <Tooltip content={<MTRTooltip symbol={symbol} />} />
           <Area
+            isAnimationActive={isAnimationActive}
             type="monotone"
             dataKey="difference"
             name="MTR difference"
@@ -519,29 +548,42 @@ export default function MarginalTaxRatesSubPage({
 
   return (
     <Stack gap="lg">
-      <Text size="sm" c="dimmed">
-        {marginalTaxRateExplainer(countryId, currencyAwareText)}
-      </Text>
-
-      {reform && (
-        <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
-          <div className="tw:flex tw:gap-md tw:items-center">
-            <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="both" id="mtr-both" />
-              <label htmlFor="mtr-both">Baseline and reform</label>
-            </div>
-            <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="difference" id="mtr-difference" />
-              <label htmlFor="mtr-difference">Difference</label>
-            </div>
-          </div>
-        </RadioGroup>
-      )}
-
-      <div style={{ width: '100%', position: 'relative' }}>
-        {renderChart()}
-        <ChartWatermark />
-      </div>
+      <ReportChartCard
+        title="Marginal tax rates"
+        fullWidth
+        contentHeight="alone"
+        share={{ card: 'household_result', positions: ['marginal-tax-rates', viewMode] }}
+        controls={
+          reform && (
+            <SegmentedControl
+              animated
+              value={viewMode}
+              onValueChange={(value) => setViewMode(value as ViewMode)}
+              size="xs"
+              options={VIEW_MODE_OPTIONS}
+            />
+          )
+        }
+        downloadFilename="marginal-tax-rates.svg"
+        csvFilename="marginal-tax-rates.csv"
+        csvData={[
+          chartSeries.mtrDifference
+            ? ['Employment income', 'Baseline', 'Reform', 'Difference']
+            : ['Employment income', 'Baseline'],
+          ...chartSeries.csvRows,
+        ]}
+      >
+        <HouseholdChartBody
+          key={viewMode}
+          footer={
+            <ChartExplanation compact>
+              {marginalTaxRateExplainer(countryId, currencyAwareText)}
+            </ChartExplanation>
+          }
+        >
+          {renderChart()}
+        </HouseholdChartBody>
+      </ReportChartCard>
       {!hideSpmFootnote && (
         <SPMMethodologyFootnote
           output={[resolvedBaselineVariation, reform ? resolvedReformVariation : null]}

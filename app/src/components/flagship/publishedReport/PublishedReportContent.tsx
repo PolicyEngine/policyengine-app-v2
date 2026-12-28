@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, type ComponentType, type CSSProperties, type Key, type ReactNode } from 'react';
-import { dehydrate, HydrationBoundary, QueryClient } from '@tanstack/react-query';
 import type { components } from '@/api/publicApi/schema';
 import {
   ArticleLayout,
@@ -11,13 +10,10 @@ import {
 } from '@/components/article/ArticleLayout';
 import { ArticleFootnotes, ArticleMarkdown } from '@/components/article/ArticleMarkdown';
 import { readingTimeForWords } from '@/components/article/readingTime';
+import ReadReportProviders from '@/components/flagship/report/ReadReportProviders';
 import { CALCULATOR_URL } from '@/constants';
-import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
-import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
-import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
 import { getTopicLabel, locationLabels, topicLabels } from '@/data/posts/tagLabels';
 import { colors, spacing, typography } from '@/designTokens';
-import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
 import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
 import { publishedReportImagePath } from '@/libs/flagship/publishedReportImage';
@@ -88,13 +84,6 @@ export interface PublishedReportContentProperties {
    */
   imageAddress?: string | null;
 }
-
-/** "Try again" on a card reads again; nothing here starts a calculation. */
-const NO_RERUN: ReportRerun = {
-  state: { status: 'idle' },
-  rerun: async () => {},
-  canRerun: false,
-};
 
 /**
  * The narrowest that a half-width card and the text beside it may each be:
@@ -181,39 +170,6 @@ function ResearchLink({ href, children, ...linkProperties }: ArticleLinkProps) {
   );
 }
 
-/** What the views inside a card read from the page around them. */
-function ReportProviders({
-  shown: { report, version, country_id: countryId },
-  children,
-}: {
-  shown: PublishedReportShown;
-  children: ReactNode;
-}) {
-  // The cards that read the report themselves find it as the server read it.
-  const cachedReport = useMemo(() => {
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(
-      v2ReportQueryKeys.report(countryId, report.id, version.run_id),
-      report
-    );
-    return dehydrate(queryClient);
-  }, [countryId, report, version.run_id]);
-  const isBudgetWindow = report.kind === 'budget_window';
-  return (
-    <HydrationBoundary state={cachedReport}>
-      <ReportCalculationRoutesContext.Provider value="v2">
-        <ReportRerunContext.Provider value={NO_RERUN}>
-          <V2BudgetWindowContext.Provider value={isBudgetWindow ? report.id : null}>
-            <V2BudgetWindowRunContext.Provider value={isBudgetWindow ? version.run_id : null}>
-              {children}
-            </V2BudgetWindowRunContext.Provider>
-          </V2BudgetWindowContext.Provider>
-        </ReportRerunContext.Provider>
-      </ReportCalculationRoutesContext.Provider>
-    </HydrationBoundary>
-  );
-}
-
 const detailsStyle: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
@@ -256,6 +212,14 @@ function OlderVersionNotice({ shown }: { shown: PublishedReportShown }) {
       .
     </p>
   );
+}
+
+/**
+ * Says that the report's author archived the saved report it was published
+ * from (`saved_report.archived`). The page stays as it was published.
+ */
+function ArchivedPublicNotice() {
+  return <p style={olderVersionStyle}>Its author archived this report.</p>;
 }
 
 /**
@@ -411,14 +375,25 @@ export function PublishedReportContent({
   };
 
   return (
-    <ReportProviders shown={shown}>
+    <ReadReportProviders
+      countryId={shown.country_id}
+      report={shown.report}
+      runId={shown.version.run_id}
+    >
       <ArticleLayout
         title={shown.title ?? ''}
         description={shown.summary}
         // A page that hides its picture at the top, as a research post with
         // hideHeaderImage does, still has it on its card and as its og:image.
         image={picture && !shown.hide_header_image ? picture : undefined}
-        notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
+        notice={
+          shown.saved_report.archived || isOlderVersion ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
+              {shown.saved_report.archived && <ArchivedPublicNotice />}
+              {isOlderVersion && <OlderVersionNotice shown={shown} />}
+            </div>
+          ) : undefined
+        }
         date={fullDate(shown.updated_at, shown.country_id)}
         readingTime={readingTimeForWords(wordsOf(blocks))}
         authors={authors}
@@ -436,6 +411,6 @@ export function PublishedReportContent({
         <ArticleFootnotes texts={blockTexts} />
         <ReportDetails shown={shown} />
       </ArticleLayout>
-    </ReportProviders>
+    </ReadReportProviders>
   );
 }

@@ -7,6 +7,7 @@ import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
 import { scorecardClaim } from '@/tests/fixtures/libs/flagship/scorecardComparisonMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
@@ -141,6 +142,7 @@ describe('FlagshipReportPage', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    localStorage.clear();
     store.dispatch(clearMetadata());
   });
 
@@ -175,7 +177,9 @@ describe('FlagshipReportPage', () => {
 
     expect(screen.getByText('Calculating the nationwide results')).toBeInTheDocument();
     expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /recompute/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Create new report|Update existing report/ })
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
@@ -210,6 +214,27 @@ describe('FlagshipReportPage', () => {
       renderPage();
 
       expect(screen.getByText('Compared with Plan B')).toBeInTheDocument();
+    });
+
+    test('given a saved reform its reader has since archived then the results say it was archived', async () => {
+      mockMeta = {
+        ...META,
+        baseline: {
+          reformId: saveComparedReform({ archived: true }),
+          policyId: '2',
+          label: 'Plan B',
+        },
+      };
+      mockCalcStatus.mockReturnValue({
+        status: 'complete',
+        isComplete: true,
+        isError: false,
+        result: createMockSocietyWideOutput(),
+      });
+
+      renderPage();
+
+      expect(await screen.findByText('Compared with Plan B (archived)')).toBeInTheDocument();
     });
 
     test('given a report from before baselines then it reads as current law', () => {
@@ -334,7 +359,7 @@ describe('FlagshipReportPage', () => {
       const user = userEvent.setup();
 
       renderPage();
-      await user.click(screen.getByRole('button', { name: 'Edit the reform' }));
+      await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
 
       expect(getDraftReform()?.baselineReformId).toBe('rf-plan-b');
       clearDraftReform();

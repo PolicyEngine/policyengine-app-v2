@@ -104,12 +104,25 @@ export interface ProvenanceWire {
 
 export type BaselineWire = 'current-law' | 'current-policy';
 
+/**
+ * Whether the owner archived a saved item, as API v2 task F3 · 1 adds it to
+ * `/v2/user-reports`, `/v2/user-policies`, `/v2/user-households` and
+ * `/v2/user-dynamics`, to `/v2/shared-reports` and to a published report's
+ * `saved_report`: app v3 takes an archived item out of its owner's lists,
+ * and an archived report's page says so to every reader. The row, its ID
+ * and a report's link stay. `PATCH` sets it, and an API v2 without F3 · 1
+ * leaves it out, which reads as not archived.
+ */
+type ArchivedWire = boolean;
+
 interface AssociationItemBase {
   id: string;
   country_id: AssociationCountryId;
   user_id: string;
   name: string | null;
   description: string | null;
+  /** Whether the owner archived it (see ArchivedWire). */
+  archived: ArchivedWire;
   created_at: string;
   updated_at: string;
 }
@@ -228,6 +241,8 @@ export interface SharedReportItem {
   updated_at: string;
   /** Whether its current run changes only when its owner chooses (see OwnerChoosesRunWire). */
   owner_chooses_run?: OwnerChoosesRunWire;
+  /** Whether its owner archived it (see ArchivedWire). */
+  archived: ArchivedWire;
   /**
    * The households on the report's Household tab, in the order the owner
    * added them; absent from an API v2 that predates them (D2 · 3d).

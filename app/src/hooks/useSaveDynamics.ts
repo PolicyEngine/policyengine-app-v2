@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { SavedDynamicNotFoundError } from '@/api/savedDynamicStore';
+import { SavedDynamicNotFoundError, type SavedDynamicUpdates } from '@/api/savedDynamicStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { isV2ApiError } from '@/api/v2UserClient';
 import { savedDynamicQueryKeys, useSavedDynamicStore } from '@/hooks/useSavedDynamicStore';
@@ -47,7 +47,7 @@ export interface DynamicSaveRequest {
 
 /**
  * Saves dynamic-parameter values as a saved dynamic. A run saves them
- * before it runs, as "Save and run" saves its reform, so the report names
+ * before it runs, as Build saves the run's reform, so the report names
  * a dynamic the user can find again; Build's Save saves them too:
  *
  * - With the saved dynamic the values came from (`savedDynamic.id`), that
@@ -55,9 +55,12 @@ export interface DynamicSaveRequest {
  *   it is no longer in this store). Build's Save does this for model
  *   assumptions loaded from saved ones.
  * - Otherwise a saved dynamic with the same values, used as it is. With a
- *   name typed, only one saved under that name is used as it is; one
- *   saved unnamed takes the name, so the name is never dropped.
- * - Otherwise a new saved dynamic, under the name typed or none.
+ *   name typed, only one saved under that name is used as it is; one saved
+ *   unnamed takes the name, so the name is never dropped.
+ * - Otherwise a new saved dynamic, under the name typed or none. An
+ *   archived one is neither used nor changed, even when the values came
+ *   from it; one archived as the change arrives has the values saved anew
+ *   too.
  *
  * With `asNew`, always a new saved dynamic: Build's Save for model
  * assumptions not loaded from saved ones, as for a reform. Values equal to
@@ -81,50 +84,54 @@ export function useSaveDynamics(): (request: DynamicSaveRequest) => Promise<Dyna
       void queryClient.invalidateQueries({ queryKey: savedDynamicQueryKeys.all });
       return { savedDynamic: saved, saved: true };
     };
+    const saveAsNew = async () =>
+      written(await store.create({ countryId, label, parameters: values }));
+    // One no longer in this store, or archived by the time the change
+    // arrives, would list the values nowhere: they save as a new one.
+    const saveInto = async (id: string, changes: SavedDynamicUpdates) => {
+      try {
+        const updated = await store.update(id, changes);
+        if (!updated.archived) {
+          return written(updated);
+        }
+      } catch (error) {
+        if (!isMissingSavedDynamic(error)) {
+          throw error;
+        }
+      }
+      return saveAsNew();
+    };
     try {
       if (asNew) {
-        return written(await store.create({ countryId, label, parameters: values }));
+        return await saveAsNew();
       }
       const mine = await store.findMine(countryId);
       if (savedDynamic?.id) {
         const chosen = mine.find((saved) => saved.id === savedDynamic.id);
+        if (chosen?.archived) {
+          return await saveAsNew();
+        }
         const sameValues = !!chosen && holdsDynamicValues(chosen, values, currentLaw);
         if (chosen && sameValues && (chosen.label?.trim() || null) === label) {
           return { savedDynamic: chosen, saved: false };
         }
-        try {
-          // New values are a new dynamic; a rename alone keeps the dynamic.
-          return written(
-            await store.update(savedDynamic.id, {
-              label,
-              ...(sameValues ? {} : { parameters: values }),
-            })
-          );
-        } catch (error) {
-          if (!isMissingSavedDynamic(error)) {
-            throw error;
-          }
-        }
-      } else {
-        const sameValues = mine.filter((saved) => holdsDynamicValues(saved, values, currentLaw));
-        const reused = label
-          ? sameValues.find((saved) => (saved.label?.trim() || null) === label)
-          : sameValues[0];
-        if (reused) {
-          return { savedDynamic: reused, saved: false };
-        }
-        const unnamed = label ? sameValues.find((saved) => !saved.label?.trim()) : undefined;
-        if (unnamed?.id) {
-          try {
-            return written(await store.update(unnamed.id, { label }));
-          } catch (error) {
-            if (!isMissingSavedDynamic(error)) {
-              throw error;
-            }
-          }
-        }
+        // New values are a new dynamic; a rename alone keeps the dynamic.
+        return await saveInto(savedDynamic.id, {
+          label,
+          ...(sameValues ? {} : { parameters: values }),
+        });
       }
-      return written(await store.create({ countryId, label, parameters: values }));
+      const sameValues = mine.filter(
+        (saved) => !saved.archived && holdsDynamicValues(saved, values, currentLaw)
+      );
+      const reused = label
+        ? sameValues.find((saved) => (saved.label?.trim() || null) === label)
+        : sameValues[0];
+      if (reused) {
+        return { savedDynamic: reused, saved: false };
+      }
+      const unnamed = label ? sameValues.find((saved) => !saved.label?.trim()) : undefined;
+      return unnamed?.id ? await saveInto(unnamed.id, { label }) : await saveAsNew();
     } catch {
       throw new DynamicSaveError();
     }

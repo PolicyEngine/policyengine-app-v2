@@ -12,8 +12,14 @@ import {
   CTC_BASE_AMOUNT_PATH,
   CTC_FULLY_REFUNDABLE_PATH,
   mockParameterDependencyMap as map,
+  OLD_UK_NATIONAL_INSURANCE_PATHS,
   SNAP_STANDARD_DEDUCTION_PATH,
   STANDARD_DEDUCTION_PATH,
+  UK_ABOLITION_SWITCH_PATH,
+  UK_DISABILITY_THRESHOLD_PATHS,
+  UK_NATIONAL_INSURANCE_SCALE_PATHS,
+  UK_PARAMETERS_READ_THROUGH_THE_SYSTEM,
+  UK_UC_HEALTH_ELEMENT_PATHS,
   UNTRACED_BRACKET_PATH,
 } from '@/tests/fixtures/libs/flagship/parameterDependenciesMocks';
 
@@ -112,6 +118,59 @@ describe('each country has its own traced map', () => {
     expect(readersOfPath('gov.dwp.universal_credit.elements.child.amount', map)).toContain(
       'uc_individual_child_element'
     );
+  });
+
+  test('given the UK then National Insurance is listed by its scales', async () => {
+    const { readers } = await loadParameterDependencies('uk');
+
+    for (const scalePath of UK_NATIONAL_INSURANCE_SCALE_PATHS) {
+      expect(readers[scalePath] ?? [], scalePath).not.toEqual([]);
+    }
+    expect(OLD_UK_NATIONAL_INSURANCE_PATHS.filter((oldPath) => oldPath in readers)).toEqual([]);
+  });
+
+  test('given the UK then few folders are listed', async () => {
+    const paths = Object.keys((await loadParameterDependencies('uk')).readers);
+
+    const folders = paths.filter((path) => paths.some((other) => other.startsWith(`${path}.`)));
+
+    expect(folders.length, folders.join(', ')).toBeLessThan(10);
+  });
+
+  test('given the UK then parameters read through the tax-benefit system have readers', async () => {
+    const map = await loadParameterDependencies('uk');
+
+    for (const path of UK_PARAMETERS_READ_THROUGH_THE_SYSTEM) {
+      expect(readersOfPath(path, map), path).not.toEqual([]);
+    }
+  });
+
+  test('given the UK then every amount of the Universal Credit health element has a reader', async () => {
+    const map = await loadParameterDependencies('uk');
+
+    for (const path of UK_UC_HEALTH_ELEMENT_PATHS) {
+      expect(readersOfPath(path, map), path).toContain('uc_LCWRA_element');
+    }
+  });
+
+  test('given the UK then the input that chooses the new-claimant health element leads to it', async () => {
+    const { consumers } = await loadParameterDependencies('uk');
+
+    expect(consumers.uc_receives_new_claimant_health_element ?? []).toContain('uc_LCWRA_element');
+  });
+
+  test('given the UK then the disability points thresholds have readers', async () => {
+    const map = await loadParameterDependencies('uk');
+
+    for (const path of UK_DISABILITY_THRESHOLD_PATHS) {
+      expect(readersOfPath(path, map), path).not.toEqual([]);
+    }
+  });
+
+  test('given the UK then abolishing a variable reaches no reader', async () => {
+    const map = await loadParameterDependencies('uk');
+
+    expect(readersOfPath(UK_ABOLITION_SWITCH_PATH, map)).toEqual([]);
   });
 
   test('given the US then the map is traced from policyengine-us, as the validation surfaces read it', async () => {

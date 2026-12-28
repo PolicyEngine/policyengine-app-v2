@@ -100,31 +100,41 @@ export interface FlagshipReportRecord {
    * other row and for a record kept in this browser.
    */
   ownerChoosesRun?: boolean;
+  /**
+   * Its owner took it off their lists (F3 · 1's `archived`): none of their
+   * lists in app v3 shows it, and its link still opens, saying so. Only
+   * true is kept; absent means not archived, as for a row from an API v2
+   * without the field and a browser record stored before it.
+   */
+  archived?: boolean;
 }
 
 /**
- * A new record. API v2 decides `ownerChoosesRun`; a reader's copy of a
- * shared report names the user-report association it is made from
- * (`copiedFrom`, the shared link's ID), which an account row sends as
- * `copied_from_user_report_id` and a browser record does not keep.
+ * A new record, never archived. API v2 decides `ownerChoosesRun`; a
+ * reader's copy of a shared report names the user-report association it
+ * is made from (`copiedFrom`, the shared link's ID), which an account row
+ * sends as `copied_from_user_report_id` and a browser record does not keep.
  */
 export type NewFlagshipReport = Omit<
   FlagshipReportRecord,
-  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun'
+  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun' | 'archived'
 > & { copiedFrom?: string | null };
 
 /**
  * What an update may change: the report a saved report points at (a v1
  * report, or a v2 report with the run of it the record shows), the year
- * that report ran, its title, and the growth settings of its run's indexed
- * changes (an empty set clears them). The record keeps its ID, which
- * is its link, and its saved-reform links. A new `apiReportId` or
+ * that report ran, its title and source note, the saved reforms it was run
+ * from and is compared with, and the growth settings of its run's indexed
+ * changes (an empty set clears them). A field left out stays as it is; a
+ * note or a saved reform given as null is cleared. The record keeps its ID,
+ * which is its link. A new `apiReportId` or
  * `reportId` is a new run: the record is dated by it, and its validation
  * pin is dropped for the new run to be pinned. So is a `reportRunId`
  * given alone, another run of the same report (a re-run the saved report
  * now shows), which an account row is dated by when API v2 records the
  * re-run's request. Only a browser record keeps `year`; an account row
- * reads it from its report.
+ * reads it from its report. `archived` sets whether the record is
+ * archived, and changes nothing else; app v3 only ever archives.
  */
 export type FlagshipReportUpdates = Partial<
   Pick<
@@ -134,8 +144,12 @@ export type FlagshipReportUpdates = Partial<
     | 'reportRunId'
     | 'year'
     | 'title'
+    | 'sourceNote'
+    | 'reformId'
+    | 'baselineReformId'
     | 'budgetWindowYears'
     | 'growthSettings'
+    | 'archived'
   >
 >;
 
@@ -174,6 +188,13 @@ const legacyNumber = (legacyReportId: number | null | undefined) =>
   legacyReportId === null || legacyReportId === undefined ? null : String(legacyReportId);
 
 /**
+ * Whether a row says its owner archived it, as a record keeps it: true,
+ * or left out. A row without the field (from an API v1 release before
+ * F3 · 1) reads as not archived.
+ */
+const archivedFromWire = (archived: boolean | undefined) => (archived === true ? true : undefined);
+
+/**
  * An account row as a record, read through the report schema (see
  * reportSchema) like a browser record, so a damaged field is a typed
  * error instead of a crash in the UI.
@@ -195,6 +216,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       baselineReformId: item.baseline_user_policy_id ?? null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
       ownerChoosesRun: item.owner_chooses_run,
+      archived: archivedFromWire(item.archived),
     })
   );
 }
@@ -223,6 +245,7 @@ export function parseSharedReportItem(
       baselineReformId: null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
       ownerChoosesRun: item.owner_chooses_run,
+      archived: archivedFromWire(item.archived),
     })
   );
 }
@@ -319,6 +342,23 @@ export function recordFromItem(item: UserReportItem): FlagshipReportRecord {
 /** A link to a saved reform, when it is one of the account's rows. */
 const accountLink = (reformId: string | null | undefined) =>
   isAccountId(reformId) ? reformId : null;
+
+/** An update's saved reforms and source note as a row's: only those supplied, and null for one cleared. */
+function savedLinksBody(
+  updates: FlagshipReportUpdates
+): Pick<UserReportPatchBody, 'user_policy_id' | 'baseline_user_policy_id' | 'source_note'> {
+  return {
+    ...(updates.reformId !== undefined && {
+      user_policy_id: accountLink(updates.reformId) ?? null,
+    }),
+    ...(updates.baselineReformId !== undefined && {
+      baseline_user_policy_id: accountLink(updates.baselineReformId) ?? null,
+    }),
+    ...(updates.sourceNote !== undefined && {
+      source_note: clampStoreText(updates.sourceNote, MAX_STORE_NOTE_LENGTH) || null,
+    }),
+  };
+}
 
 /**
  * A reader's copy's source (`copied_from_user_report_id`): the user-report
@@ -436,11 +476,18 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       body.validation = null;
       body.last_run_at = new Date().toISOString();
     }
+    if (updates.budgetWindowYears !== undefined) {
+      body.budget_window_years = updates.budgetWindowYears;
+    }
     if (updates.title !== undefined) {
       body.name = clampStoreText(updates.title) || null;
     }
     if (updates.growthSettings !== undefined) {
       body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
+    }
+    Object.assign(body, savedLinksBody(updates));
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
     }
     return recordFromItem(onlyV1Report(await this.routes.patch(id, body)));
   }
@@ -535,16 +582,15 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
 
   /**
    * The row keeps no year: the report it points at carries it. Pointing it
-   * at a v2 report clears its v1 report, since API v2 refuses a row
-   * naming both (only the one-time migration writes those), and names the
-   * run of it the row shows: `reportRunId`, or none when not given, as
-   * the old report's run is not the new one's.
+   * at a v2 report names the run of it the row shows: `reportRunId`, or
+   * none when not given, as the old report's run is not the new one's. The
+   * v1 report of a row that names both (the one-time migration writes those)
+   * isn't sent: API v2 drops it itself, and refuses one sent as null.
    */
   async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {
     const body: UserReportPatchBody = {};
     if (updates.reportId) {
       body.report_id = updates.reportId;
-      body.legacy_report_id = null;
       body.current_run_id = updates.reportRunId ?? null;
     } else if (updates.apiReportId) {
       body.legacy_report_id = Number(updates.apiReportId);
@@ -570,6 +616,10 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     if (updates.growthSettings !== undefined) {
       body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
     }
+    Object.assign(body, savedLinksBody(updates));
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     return recordFromItem(await this.routes.patch(id, body));
   }
 }
@@ -580,6 +630,14 @@ function namesAReport(item: UserReportItem): boolean {
 }
 
 export const FLAGSHIP_REPORTS_KEY = 'pe-flagship-reports';
+
+/** This browser's storage no longer holds the saved report a write names. */
+export class ReportNotFoundError extends Error {
+  constructor() {
+    super('Report not found');
+    this.name = 'ReportNotFoundError';
+  }
+}
 
 /**
  * Records saved in this browser (accounts off, or outside the US and UK).
@@ -688,7 +746,7 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
   ): Promise<FlagshipReportRecord> {
     const found = this.findStored({ id });
     if (!found) {
-      throw new Error('Report not found');
+      throw new ReportNotFoundError();
     }
     const updated = { ...found.record, validation: snapshot };
     found.entries[found.index] = stampReportRecord(updated);
@@ -699,7 +757,7 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
   async update(id: string, updates: FlagshipReportUpdates): Promise<FlagshipReportRecord> {
     const found = this.findStored({ id });
     if (!found) {
-      throw new Error('Report not found');
+      throw new ReportNotFoundError();
     }
     const updated: FlagshipReportRecord = {
       ...found.record,

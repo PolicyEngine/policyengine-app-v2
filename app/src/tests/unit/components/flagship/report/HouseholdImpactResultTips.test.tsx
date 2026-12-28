@@ -144,7 +144,7 @@ describe('HouseholdImpactResult variable tips', () => {
         describe={(variable) => DESCRIPTIONS[variable]}
       />
     );
-    const parts = screen.getByRole('table', { name: 'Taxes and benefits' });
+    const parts = screen.getByRole('table', { name: 'What changes' });
 
     await user.click(
       within(within(parts).getByRole('row', { name: /Federal income tax/ })).getByRole('button', {
@@ -171,7 +171,7 @@ describe('HouseholdImpactResult variable tips', () => {
   test('given no descriptions then each line still says per year', async () => {
     const user = userEvent.setup();
     render(<HouseholdImpactResult impact={IMPACT} summary="Single · no children" countryId="us" />);
-    const parts = screen.getByRole('table', { name: 'Taxes and benefits' });
+    const parts = screen.getByRole('table', { name: 'What changes' });
 
     await user.click(within(parts).getByRole('button', { name: 'About Federal income tax' }));
     expect(screen.getByRole('tooltip')).toHaveTextContent(/^Per year$/);

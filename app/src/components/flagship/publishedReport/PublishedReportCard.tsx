@@ -41,7 +41,9 @@ export function PublishedReportCard({
   let card: ReactNode = null;
   if (report.kind === 'household') {
     const HouseholdCard = householdOutputCards[cardKey];
-    card = HouseholdCard && <HouseholdCard countryId={countryId} report={report} />;
+    card = HouseholdCard && (
+      <HouseholdCard countryId={countryId} report={report} baselineName={baselineName} />
+    );
   } else {
     const EconomyCard = economyOutputCards[cardKey];
     card = EconomyCard && (

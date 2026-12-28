@@ -112,6 +112,15 @@ function rowsOf(tableName: string): string[][] {
     );
 }
 
+/** Whether each body row of the table named `tableName` is marked Archived. */
+function archivedMarks(tableName: string): boolean[] {
+  const table = screen.getByRole('table', { name: tableName });
+  return within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).queryByText('Archived') !== null);
+}
+
 /** Answers every later read of `userId`'s saved items with `status`, until the test answers otherwise. */
 function failSavedItemsReads(userId: string, status: number, message: string) {
   const answerAsTheApi = fetchMock.getMockImplementation()!;
@@ -539,6 +548,35 @@ describe('AdminUserSavedItems', () => {
 
     // Then
     expect(savedItemsReads(GRACE.id)).toHaveLength(1);
+  });
+
+  test('given an archived policy, household and report then each is marked Archived, and the others are not', async () => {
+    // Given: Grace archived her US policy, her household and her report
+    const archivedItems: UserSavedItems = {
+      ...GRACE_SAVED_ITEMS,
+      policies: GRACE_SAVED_ITEMS.policies.map((policy) =>
+        policy.id === SAVED_ITEM_IDS.US_POLICY ? { ...policy, archived: true } : policy
+      ),
+      households: GRACE_SAVED_ITEMS.households.map((household) => ({
+        ...household,
+        archived: true,
+      })),
+      reports: GRACE_SAVED_ITEMS.reports.map((report) => ({ ...report, archived: true })),
+    };
+    const { user } = await openUserDetails(GRACE.email!, createTestQueryClient(), {
+      [GRACE.id]: archivedItems,
+    });
+
+    // When
+    await user.click(screen.getByRole('button', { name: SHOW_SAVED_ITEMS }));
+    await screen.findByRole('table', { name: 'Saved policies' });
+
+    // Then
+    expect({
+      policies: archivedMarks('Saved policies'),
+      households: archivedMarks('Saved households'),
+      reports: archivedMarks('Saved reports'),
+    }).toEqual({ policies: [true, false], households: [true], reports: [true] });
   });
 });
 

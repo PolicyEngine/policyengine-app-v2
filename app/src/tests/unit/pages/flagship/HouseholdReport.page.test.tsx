@@ -256,8 +256,8 @@ describe('HouseholdReportPage', () => {
 
     const result = await screen.findByRole('region', { name: 'Household impact' });
     expect(
-      within(result).getByRole('group', { name: 'Change in annual net income' })
-    ).toHaveTextContent('+$1,000');
+      within(result).getByText('Annual net income gain').previousElementSibling
+    ).toHaveTextContent('$1,000');
     expect(mockFetchHouseholdCalculation.mock.calls.map((call) => call[2])).toEqual([
       BASELINE_POLICY_ID,
       REFORM_POLICY_ID,
@@ -409,7 +409,7 @@ describe('HouseholdReportPage', () => {
     expect(within(result).getByRole('group', { name: 'Annual net income' })).toHaveTextContent(
       '$72,000'
     );
-    expect(screen.queryByText('Change in annual net income')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Annual net income (gain|loss|change)$/)).not.toBeInTheDocument();
     expect(mockFetchHouseholdCalculation).toHaveBeenCalledTimes(1);
   });
 

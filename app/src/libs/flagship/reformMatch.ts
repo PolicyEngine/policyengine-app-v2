@@ -1,4 +1,6 @@
+import { intervalsDifferFromCurrentLaw } from '@/libs/draftReform';
 import type { Reform } from '@/types/ingredients/Reform';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 type ReformParameters = Reform['parameters'];
 
@@ -23,10 +25,46 @@ export function sameReformParameters(a: ReformParameters, b: ReformParameters): 
   return JSON.stringify(sortedParameters(a)) === JSON.stringify(sortedParameters(b));
 }
 
-/** The saved reform among `reforms` that sets exactly these parameters, if any. */
+/**
+ * The saved reform among `reforms` that sets exactly these parameters, if
+ * any. An archived one is never the match: new work isn't filed under a
+ * reform its owner put away.
+ */
 export function findMatchingReform(
   reforms: Reform[],
   parameters: ReformParameters
 ): Reform | undefined {
-  return reforms.find((reform) => sameReformParameters(reform.parameters, parameters));
+  return reforms.find(
+    (reform) => !reform.archived && sameReformParameters(reform.parameters, parameters)
+  );
+}
+
+/**
+ * Whether a report and a saved reform (or two of either) change the same
+ * parameters in the same way. What equals current law doesn't count, which
+ * Build leaves out of a save; nor does a dynamic parameter, which one from
+ * before dynamics had their own records can hold, or a parameter that the
+ * model no longer has, which no report can run.
+ */
+export function sameReformChanges(
+  first: ReformParameters,
+  second: ReformParameters,
+  {
+    currentLaw,
+    isDynamic,
+    missingFromModel = [],
+  }: {
+    currentLaw: ParameterMetadataCollection | null | undefined;
+    isDynamic: (path: string) => boolean;
+    missingFromModel?: readonly string[];
+  }
+): boolean {
+  const changes = (parameters: ReformParameters) =>
+    parameters.filter(
+      ({ name, values }) =>
+        !isDynamic(name) &&
+        !missingFromModel.includes(name) &&
+        intervalsDifferFromCurrentLaw(values, currentLaw?.[name]?.values)
+    );
+  return sameReformParameters(changes(first), changes(second));
 }
