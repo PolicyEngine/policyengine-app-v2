@@ -4,13 +4,15 @@ import { colors, typography } from '@/designTokens';
 
 interface PickerButtonProps extends Omit<
   ComponentProps<'button'>,
-  'aria-label' | 'children' | 'className' | 'style'
+  'aria-label' | 'children' | 'className' | 'style' | 'title'
 > {
   icon: ReactNode;
   label: string;
   choice: string;
   /** Keeps the choice on one line this wide, in px, and shortens a longer one. */
   choiceMaxWidth?: number;
+  /** Shown when the pointer rests on the choice, such as a shortened one in full. */
+  choiceTitle?: string;
   open: boolean;
 }
 
@@ -25,6 +27,7 @@ export default function PickerButton({
   label,
   choice,
   choiceMaxWidth,
+  choiceTitle,
   open,
   ...trigger
 }: PickerButtonProps) {
@@ -58,6 +61,8 @@ export default function PickerButton({
         <span
           // A single word wider than the button still ends with "…".
           className={choiceMaxWidth ? 'tw:truncate' : 'tw:overflow-hidden tw:text-ellipsis'}
+          // On the button, a screen reader would read it out after the button's name.
+          title={choiceTitle}
           style={{
             maxWidth: choiceMaxWidth,
             fontWeight: typography.fontWeight.medium,

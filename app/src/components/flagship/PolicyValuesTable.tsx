@@ -139,14 +139,6 @@ interface PolicyValuesTableProps {
   /** The first value column's heading. */
   currentLawHeading?: string;
   /**
-   * Shows each column's value in this year, read on `yearReadDate`, with no
-   * dates. Without it, each period between the dates the columns' values
-   * start and end is a row with its dates, against current law in its
-   * start date's year. A list of names also starts a row where current
-   * law's list changes, and reads it on the row's first day.
-   */
-  year?: string | number;
-  /**
    * The provisions a report or a bill recorded. Each names a parameter the
    * metadata lacks by its breadcrumb, and gives current law where the
    * metadata lacks the parameter, or, with `priorLawBaseline`, the law
@@ -340,9 +332,9 @@ interface CellValue {
   currentLaw: boolean;
 }
 
-/** One line of a parameter: a dated value, or, with a year, its value that year. */
+/** One row of a parameter: a dated value. */
 interface PeriodRow {
-  /** Its dates, in dated rows; absent for a year's values or an undated parameter. */
+  /** Its dates; absent for a parameter set with no dated values. */
   period?: Span;
   /** Current law for it; undefined where it is not known. */
   currentLaw: unknown;
@@ -584,8 +576,7 @@ const GRID_DATE_COLUMN = 'tw:hidden tw:md:table-column tw:@max-[62rem]/article:h
  * with fewer value columns than the widest leaves blank columns after its
  * first. The first value column (current law, or a dynamic's default) and
  * the last (the reform) are then aligned in every table, and so are the
- * dates ("Start" and "End") of tables with dates, which each have one width
- * too. The tables are either all with a year or all with dates. A table
+ * dates ("Start" and "End"), which each have one width too. A table
  * takes part while it loads and once it has rows: one alone, such as a
  * report's "Policy changes" with no "Model assumptions" after it, or beside
  * a table that loaded with nothing to show or failed, is laid out as
@@ -621,10 +612,8 @@ export function PolicyValuesGrid({ children }: { children: ReactNode }) {
  * current law, a column for each policy, then when each value starts and
  * ends. A parameter has a row for each period between the dates its
  * values start and end in any column, read against current law in the
- * period's start year; with `year`, each column
- * shows its value in that year instead, with no dates. A column shows
- * current law where its policy sets nothing. On a narrow screen the values
- * and dates fold under the name.
+ * period's start year. A column shows current law where its policy sets
+ * nothing. On a narrow screen the values and dates fold under the name.
  *
  * A list of names shows an option a row, by label: current law's list,
  * then what each policy takes out of it and puts in. On a narrow screen
@@ -639,7 +628,6 @@ export default function PolicyValuesTable({
   columns,
   parameters,
   currentLawHeading = 'Current law',
-  year,
   recorded,
   priorLawBaseline = false,
   billChanges,
@@ -673,12 +661,11 @@ export default function PolicyValuesTable({
   // The variables that name a list's entries are this country's: another's lists keep their codes.
   const inPageCountry = countryId === pageCountryId;
 
-  const dated = year === undefined;
-  // In a column grid (`PolicyValuesGrid`), a table gives its value columns,
-  // and its date columns when it has dates, the grid's widths, and leaves
-  // blank columns after its first value column when another table in the
-  // grid shows more. It records its count before
-  // the browser draws, so no table is drawn once without its blank columns.
+  // In a column grid (`PolicyValuesGrid`), a table gives its value and date
+  // columns the grid's widths, and leaves blank columns after its first
+  // value column when another table in the grid shows more. It records its
+  // count before the browser draws, so no table is drawn once without its
+  // blank columns.
   // Its columns keep their own headings, so a heading sits in the same place
   // in every table of the grid.
   const grid = useContext(ColumnGridContext);
@@ -719,7 +706,7 @@ export default function PolicyValuesTable({
    */
   const currentLawFor = (
     path: string,
-    lawYear: string | number,
+    lawYear: string,
     recordedDate: string = yearReadDate(lawYear, countryId)
   ): unknown => {
     const recordedProvision = recordedByPath.get(path);
@@ -728,7 +715,7 @@ export default function PolicyValuesTable({
     }
     const values = metadata[path]?.values;
     if (values) {
-      return currentLawIn(values, String(lawYear), countryId);
+      return currentLawIn(values, lawYear, countryId);
     }
     return recordedProvision ? recordedLawOn(recordedProvision, recordedDate) : undefined;
   };
@@ -767,16 +754,6 @@ export default function PolicyValuesTable({
   };
 
   const rowsFor = (path: string): PeriodRow[] => {
-    if (year !== undefined) {
-      const currentLaw = currentLawFor(path, year);
-      const readDate = yearReadDate(year, countryId);
-      return [
-        {
-          currentLaw,
-          values: shownColumns.map((column) => cellOn(column, path, readDate, currentLaw)),
-        },
-      ];
-    }
     const intervalsByColumn = shownColumns.map((column) => column.values.get(path) ?? []);
     // A list's change depends on current law's list that day, so its rows
     // split where that changes, and read the law on their first day.
@@ -1003,16 +980,15 @@ export default function PolicyValuesTable({
 
   /**
    * The narrow screen's lines under a name. One column: current law, then
-   * the value. Several, with dates: current law, then each column's value
-   * in turn; when the first is what the others are compared with (a
-   * custom baseline), its value, then the others', then current law in
-   * brackets. Several in a year: each value after its column's heading.
+   * the value. Several: current law, then each column's value in turn;
+   * when the first is what the others are compared with (a custom
+   * baseline), its value, then the others', then current law in brackets.
    * A list's options take a row each, so current law's list, then each
    * column's, sit under their headings. The policies' values are teal and
    * bold, as in the columns; what they are compared with is plain, as
    * current law is.
    */
-  const comparedFirst = dated && shownColumns.length > 1 && shownColumns[0].comparedWith;
+  const comparedFirst = shownColumns.length > 1 && shownColumns[0].comparedWith;
   const foldFor = (group: ParameterGroup) => {
     if (group.written) {
       return [
@@ -1066,7 +1042,7 @@ export default function PolicyValuesTable({
               {` (${lowerFirst(currentLawHeading)}: `}
               {law})
             </span>
-          ) : shownColumns.length === 1 || dated ? (
+          ) : (
             <span className={NARROW_ONLY} style={foldLine}>
               {law}
               {contents.map((content, index) => (
@@ -1080,23 +1056,6 @@ export default function PolicyValuesTable({
                 </Fragment>
               ))}
             </span>
-          ) : (
-            <>
-              <span className={NARROW_ONLY} style={foldLine}>
-                {`${currentLawHeading}: `}
-                {law}
-              </span>
-              {valueHeadings.map((heading, index) => (
-                <span key={index} className={NARROW_ONLY} style={foldLine}>
-                  {heading}:{' '}
-                  {shownColumns[index].comparedWith ? (
-                    contents[index]
-                  ) : (
-                    <span style={newValue}>{contents[index]}</span>
-                  )}
-                </span>
-              ))}
-            </>
           )}
           {row.period && (
             <span className={DATES_NARROW} style={foldDates}>
@@ -1160,26 +1119,19 @@ export default function PolicyValuesTable({
     </th>
   );
 
-  const dateCells = (period: Span | undefined, padding?: React.CSSProperties) =>
-    dated && (
-      <>
-        <td
-          className={DATES_WIDE}
-          style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell })}
-        >
-          {period ? startText(period) : '—'}
-        </td>
-        <td
-          className={DATES_WIDE}
-          style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell, paddingRight: 0 })}
-        >
-          {period ? endText(period.endDate) : '—'}
-        </td>
-      </>
-    );
-
-  // Without dates, the last value column ends the row.
-  const lastColumnPadding = dated ? undefined : { paddingRight: 0 };
+  const dateCells = (period: Span | undefined, padding?: React.CSSProperties) => (
+    <>
+      <td className={DATES_WIDE} style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell })}>
+        {period ? startText(period) : '—'}
+      </td>
+      <td
+        className={DATES_WIDE}
+        style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell, paddingRight: 0 })}
+      >
+        {period ? endText(period.endDate) : '—'}
+      </td>
+    </>
+  );
 
   return frame(
     <>
@@ -1216,14 +1168,13 @@ export default function PolicyValuesTable({
                   style={{ width: GRID_VALUE_COLUMN_WIDTH }}
                 />
               ))}
-              {dated &&
-                ['start', 'end'].map((date) => (
-                  <col
-                    key={date}
-                    className={GRID_DATE_COLUMN}
-                    style={{ width: GRID_DATE_COLUMN_WIDTH }}
-                  />
-                ))}
+              {['start', 'end'].map((date) => (
+                <col
+                  key={date}
+                  className={GRID_DATE_COLUMN}
+                  style={{ width: GRID_DATE_COLUMN_WIDTH }}
+                />
+              ))}
             </colgroup>
           )}
           <thead>
@@ -1249,26 +1200,21 @@ export default function PolicyValuesTable({
                     ...(inGrid || heading.length > LONG_POLICY_HEADING
                       ? longPolicyHeading
                       : undefined),
-                    ...(index === valueHeadings.length - 1 ? lastColumnPadding : undefined),
                   })}
                 >
                   {heading}
                 </th>
               ))}
-              {dated && (
-                <>
-                  <th scope="col" className={DATES_WIDE} style={tableStyles.head(headerCell)}>
-                    Start
-                  </th>
-                  <th
-                    scope="col"
-                    className={DATES_WIDE}
-                    style={tableStyles.head({ ...headerCell, paddingRight: 0 })}
-                  >
-                    End
-                  </th>
-                </>
-              )}
+              <th scope="col" className={DATES_WIDE} style={tableStyles.head(headerCell)}>
+                Start
+              </th>
+              <th
+                scope="col"
+                className={DATES_WIDE}
+                style={tableStyles.head({ ...headerCell, paddingRight: 0 })}
+              >
+                End
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -1346,7 +1292,6 @@ export default function PolicyValuesTable({
                             ...rowPadding(rowIndex, group.rows.length, group.list),
                             ...valueCell,
                             ...(group.list ? listCell : undefined),
-                            ...(index === row.values.length - 1 ? lastColumnPadding : undefined),
                           }),
                           ...(shownColumns[index].comparedWith ? plainValue : newValue),
                         }}

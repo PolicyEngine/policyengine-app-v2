@@ -7,7 +7,7 @@ import type { Household } from '@/models/Household';
 import type { HouseholdReproduction } from '@/utils/reproducibilityCode';
 
 /** A calculation's model versions, from its .py bundle, else its SPM receipt. */
-export function versionsOf(provenance: HouseholdCalculationProvenance, countryId: string) {
+function versionsOf(provenance: HouseholdCalculationProvenance, countryId: string) {
   return {
     policyengineVersion:
       provenance.policyengineBundle?.policyengine_version ??
