@@ -19,6 +19,7 @@ import {
 import {
   reportHouseholdLinkItem,
   reportHouseholdRoutes,
+  reportHouseholdsPath,
   SAVED_HOUSEHOLDS_PATH,
 } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import { calculationOutput } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
@@ -90,6 +91,18 @@ export const UNNAMED_HOUSEHOLD: TestHousehold = {
   reportId: 'b2000000-0000-4000-8000-000000000004',
   runId: 'b2000000-0000-4000-8000-000000000005',
   newerRunId: 'b2000000-0000-4000-8000-000000000006',
+};
+
+/** A third household, which its owner never named either. */
+export const LATER_UNNAMED_HOUSEHOLD: TestHousehold = {
+  ownName: null,
+  shownName: 'Household 3',
+  linkId: 'c3000000-0000-4000-8000-000000000001',
+  savedHouseholdId: 'c3000000-0000-4000-8000-000000000002',
+  storedHouseholdId: 'c3000000-0000-4000-8000-000000000003',
+  reportId: 'c3000000-0000-4000-8000-000000000004',
+  runId: 'c3000000-0000-4000-8000-000000000005',
+  newerRunId: 'c3000000-0000-4000-8000-000000000006',
 };
 
 const RUN_CREATED_AT = '2026-12-03T10:00:00Z';
@@ -329,20 +342,22 @@ export function householdsApi({
 }: HouseholdsApiOptions) {
   const calculated: CalculationRequest[] = [];
   const readable = [...households, ...removed];
-  const handlers: Record<string, RouteHandler> = {
-    ...reportHouseholdRoutes({
+  const listAt = (runs: 'published' | 'newer') =>
+    reportHouseholdRoutes({
       userReportId: OWN_REPORT_ID,
       links: households.map((household) =>
         reportHouseholdLinkItem(OWN_REPORT_ID, {
           id: household.linkId,
           user_household_id: household.savedHouseholdId,
           report_id: household.reportId,
-          current_run_id: currentRuns === 'newer' ? household.newerRunId : household.runId,
+          current_run_id: runs === 'newer' ? household.newerRunId : household.runId,
           household_id: household.storedHouseholdId,
           ...(household.year ? { year: household.year } : {}),
         })
       ),
-    }),
+    });
+  const handlers: Record<string, RouteHandler> = {
+    ...listAt(currentRuns),
     [SAVED_HOUSEHOLDS_PATH]: () =>
       pageResponse(
         households.map((household) =>
@@ -376,7 +391,18 @@ export function householdsApi({
       };
     }
   }
-  return { handlers, calculated };
+  // The page's requests find each route as it is when they are sent.
+  const listPath = reportHouseholdsPath(OWN_REPORT_ID);
+  let list = handlers[listPath];
+  handlers[listPath] = (...request) => list(...request);
+  return {
+    handlers,
+    calculated,
+    /** The households run again with their report, in another tab. */
+    runHouseholdsAgain: () => {
+      list = listAt('newer')[listPath];
+    },
+  };
 }
 
 /** API v2's refusal to calculate a chart of a run that another .py version calculated. */
@@ -386,8 +412,12 @@ export const olderVersionResponse = () => jsonResponse(v2ErrorBody(OLDER_VERSION
 
 /** A report that isn't published, with these households on it. */
 export function reportWithHouseholds(options: HouseholdsApiOptions) {
-  const { handlers, calculated } = householdsApi(options);
-  return { page: { handlers } satisfies AuthorsApiOptions, calculated };
+  const { handlers, ...api } = householdsApi(options);
+  const page = {
+    reports: [v2EconomyReport(), newerReport()],
+    handlers,
+  } satisfies AuthorsApiOptions;
+  return { page, ...api };
 }
 
 /** The same report, published with `content`; `newerRun` says it has been run again since. */
@@ -397,7 +427,7 @@ export function publishedWithHouseholds(
     newerRun?: boolean;
   }
 ) {
-  const { handlers, calculated } = householdsApi(options);
+  const { handlers, ...api } = householdsApi(options);
   const page = {
     publication: publicationItem({ content: options.content }),
     ownReport: ownReportItem({
@@ -407,7 +437,7 @@ export function publishedWithHouseholds(
     reports: [v2EconomyReport(), newerReport()],
     handlers,
   } satisfies AuthorsApiOptions;
-  return { page, calculated };
+  return { page, ...api };
 }
 
 /**

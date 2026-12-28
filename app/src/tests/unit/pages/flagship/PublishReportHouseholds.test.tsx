@@ -25,11 +25,13 @@ import {
   chartOf,
   householdBlock,
   householdReportToPublish,
+  LATER_UNNAMED_HOUSEHOLD,
   NAMED_HOUSEHOLD,
   olderVersionResponse,
   publishedWithHouseholds,
   reportWithHouseholds,
   UNNAMED_HOUSEHOLD,
+  type TestHousehold,
 } from '@/tests/fixtures/pages/flagship/publishReportHouseholdMocks';
 import {
   ownReportItem,
@@ -37,12 +39,14 @@ import {
   USER_REPORT_PATH,
   VERSIONS_PATH,
   type SentRequest,
+  type stubAuthorsApi,
 } from '@/tests/fixtures/pages/flagship/publishReportMocks';
 import {
   blockNames,
   button,
   openForm,
   press,
+  previewedCard,
   writeWhatIsNeeded,
 } from '@/tests/fixtures/pages/flagship/publishReportPage';
 
@@ -83,6 +87,29 @@ async function chartRow() {
 /** What the page sent for `request`: the body of the last one. */
 const bodyOf = (sent: SentRequest[], request: string) =>
   sent.filter((asked) => asked.request === request).at(-1)?.body as Record<string, unknown>;
+
+/** The household at the run that a later re-run of the report gave it, as a card names it. */
+const atNewerRun = (household: TestHousehold) => ({ run_id: household.newerRunId });
+
+/** Takes the public page down, and answers the question about it. */
+async function takeDown() {
+  await press('Take down the page');
+  await press('Take down the page');
+  await screen.findByText('The public page is taken down.');
+}
+
+/**
+ * The report and its households run again in another tab. Pressing the link's
+ * switch has the page read the report's record again, as coming back to it does.
+ */
+async function runAgainElsewhere(
+  stored: ReturnType<typeof stubAuthorsApi>['stored'],
+  runHouseholdsAgain: () => void
+) {
+  stored.ownReport = { ...stored.ownReport!, current_run_id: V2_OTHER_REPORT_RUN_ID };
+  runHouseholdsAgain();
+  await userEvent.click(await screen.findByRole('switch', { name: LINK_SWITCH }));
+}
 
 const useTheNewerResults = async () =>
   userEvent.click(await screen.findByRole('button', { name: 'Use the newer results' }));
@@ -304,6 +331,24 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
     });
   });
 
+  test('given an earlier household taken off the report then no two households have the same name', async () => {
+    const { page } = publishedWithHouseholds({
+      // "Household 2" was the second on the list when the page was published.
+      households: [UNNAMED_HOUSEHOLD, LATER_UNNAMED_HOUSEHOLD],
+      content: [householdBlock('household_result', UNNAMED_HOUSEHOLD)],
+    });
+
+    await openForm(page);
+
+    expect(offeredHouseholdCards()).toEqual([
+      'Add Net income: Household 2',
+      'Add Household inputs: Household 2',
+      'Add Household impact: Household 3',
+      'Add Net income: Household 3',
+      'Add Household inputs: Household 3',
+    ]);
+  });
+
   describe('a chart across earnings', () => {
     test('given a chart added then it is calculated once, and the page is sent with its calculations', async () => {
       const { page, calculated } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
@@ -370,6 +415,51 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
     });
   });
 
+  describe('a chart being calculated', () => {
+    test('given a chart that fails during a full preview then its reason shows once back to editing', async () => {
+      const answer = Promise.withResolvers<Response>();
+      const { page } = reportWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        answerCalculation: () => answer.promise.then((response) => response.clone()),
+      });
+      await openForm(page);
+      const row = await chartRow();
+      await userEvent.click(row.getByRole('button', { name: 'Marginal tax rates' }));
+      await userEvent.click(await screen.findByRole('button', { name: /^Net income/ }));
+      await userEvent.click(row.getByRole('button', { name: 'Add chart' }));
+      await press('Full preview');
+
+      answer.resolve(
+        runCalculationPairResponse(
+          runCalculationItem('baseline'),
+          runCalculationItem('reform', 'failed')
+        )
+      );
+      await press('Back to editing');
+
+      const rowAgain = await chartRow();
+      expect(await rowAgain.findByRole('alert')).toHaveTextContent(
+        'The reform calculation failed.'
+      );
+      expect(rowAgain.getByRole('button', { name: /^Net income/ })).toBeInTheDocument();
+      expect(rowAgain.getByRole('button', { name: 'Try again' })).toBeEnabled();
+    });
+
+    test('given a chart being calculated then leaving asks first', async () => {
+      const { page } = reportWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        answerCalculation: () => new Promise<Response>(() => {}),
+      });
+      await openForm(page);
+      const row = await chartRow();
+      await userEvent.click(row.getByRole('button', { name: 'Add chart' }));
+
+      await press('Back to the report');
+
+      expect(await screen.findByText('Leave without saving?')).toBeInTheDocument();
+    });
+  });
+
   describe('a household report', () => {
     const OWN_BLOCK_NAMES = ['Household impact', 'Net income', 'Household inputs', 'Policy'];
     const ownChart = (runId: string) =>
@@ -412,6 +502,24 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
       ]);
     });
 
+    test('given the page taken down after a re-run then it is published again with the chart of the newer run', async () => {
+      const { page } = householdReportToPublish(NAMED_HOUSEHOLD, {
+        content: [outputBlock('household_result'), ownChart(NAMED_HOUSEHOLD.runId)],
+        currentRuns: 'newer',
+      });
+      const { sent } = await openForm(page);
+      await takeDown();
+
+      await press('Publish');
+
+      await screen.findByText('Published.');
+      expect(bodyOf(sent, PUBLISH)).toMatchObject({
+        run_id: NAMED_HOUSEHOLD.newerRunId,
+        content: [outputBlock('household_result'), ownChart(NAMED_HOUSEHOLD.newerRunId)],
+      });
+      expect(button('Save')).toBeDisabled();
+    });
+
     test("given a published chart that can't be calculated on the newer run then nothing is sent, and the reason shows", async () => {
       const { page } = householdReportToPublish(NAMED_HOUSEHOLD, {
         content: [ownChart(NAMED_HOUSEHOLD.runId)],
@@ -448,7 +556,6 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
       await useTheNewerResults();
 
       await screen.findByText('The public page shows the newer results.');
-      const newerRun = (household: typeof NAMED_HOUSEHOLD) => ({ run_id: household.newerRunId });
       expect(sent).toEqual([
         {
           request: USE_NEWER_RESULTS,
@@ -456,21 +563,112 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
             run_id: V2_OTHER_REPORT_RUN_ID,
             content: [
               outputBlock('budgetary_impact'),
-              householdBlock('household_result', NAMED_HOUSEHOLD, newerRun(NAMED_HOUSEHOLD)),
+              householdBlock('household_result', NAMED_HOUSEHOLD, atNewerRun(NAMED_HOUSEHOLD)),
               outputBlock('household_earnings_chart', {
-                household: cardHousehold(NAMED_HOUSEHOLD, newerRun(NAMED_HOUSEHOLD)),
+                household: cardHousehold(NAMED_HOUSEHOLD, atNewerRun(NAMED_HOUSEHOLD)),
                 chart: chartOf(NAMED_HOUSEHOLD.newerRunId, 'marginal_tax_rate'),
               }),
               householdBlock(
                 'household_net_income',
                 UNNAMED_HOUSEHOLD,
-                newerRun(UNNAMED_HOUSEHOLD)
+                atNewerRun(UNNAMED_HOUSEHOLD)
               ),
               chartBlock(UNNAMED_HOUSEHOLD, 'snap', UNNAMED_HOUSEHOLD.newerRunId),
             ],
           },
         },
       ]);
+    });
+
+    test('given the page taken down after a re-run then it is published again with every household at its newer run', async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        currentRuns: 'newer',
+        newerRun: true,
+        content: [
+          householdBlock('household_result', NAMED_HOUSEHOLD),
+          chartBlock(NAMED_HOUSEHOLD, 'marginal_tax_rate'),
+        ],
+      });
+      const { sent } = await openForm(page);
+      await takeDown();
+      await press('Add Net income: Rivera family');
+
+      await press('Publish');
+
+      await screen.findByText('Published.');
+      expect(bodyOf(sent, PUBLISH)).toMatchObject({
+        run_id: V2_OTHER_REPORT_RUN_ID,
+        content: [
+          householdBlock('household_result', NAMED_HOUSEHOLD, atNewerRun(NAMED_HOUSEHOLD)),
+          chartBlock(NAMED_HOUSEHOLD, 'marginal_tax_rate', NAMED_HOUSEHOLD.newerRunId),
+          householdBlock('household_net_income', NAMED_HOUSEHOLD, atNewerRun(NAMED_HOUSEHOLD)),
+        ],
+      });
+      expect(button('Save')).toBeDisabled();
+    });
+
+    test("given a page published again with a chart that can't be calculated on the newer run then the household keeps one run", async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        currentRuns: 'newer',
+        newerRun: true,
+        answerCalculation: olderVersionResponse,
+        content: [chartBlock(NAMED_HOUSEHOLD, 'marginal_tax_rate')],
+      });
+      const { sent } = await openForm(page);
+      await takeDown();
+      await press('Add Net income: Rivera family');
+
+      await press('Publish');
+
+      await screen.findByText(
+        'Rivera family keeps its earlier results. Recalculate the report to use its newer results.'
+      );
+      expect(bodyOf(sent, PUBLISH).content).toEqual([
+        chartBlock(NAMED_HOUSEHOLD, 'marginal_tax_rate'),
+        householdBlock('household_net_income', NAMED_HOUSEHOLD),
+      ]);
+    });
+
+    test("given the report run again while the page is open then its households' newer runs are used", async () => {
+      const { page, runHouseholdsAgain } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        content: [householdBlock('household_result', NAMED_HOUSEHOLD)],
+      });
+      const { sent, stored } = await openForm(page);
+      await runAgainElsewhere(stored, runHouseholdsAgain);
+
+      await useTheNewerResults();
+
+      await screen.findByText('The public page shows the newer results.');
+      expect(bodyOf(sent, USE_NEWER_RESULTS)).toEqual({
+        run_id: V2_OTHER_REPORT_RUN_ID,
+        content: [householdBlock('household_result', NAMED_HOUSEHOLD, atNewerRun(NAMED_HOUSEHOLD))],
+      });
+    });
+
+    test("given the report run again before it is published then its households' newer runs are published", async () => {
+      const { page, runHouseholdsAgain } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
+      const { sent, stored } = await openForm(page);
+      await press('Add Household impact: Rivera family');
+      await writeWhatIsNeeded();
+      await runAgainElsewhere(stored, runHouseholdsAgain);
+      await waitFor(async () =>
+        expect(await previewedCard('budgetary_impact')).toHaveAttribute(
+          'data-run',
+          V2_OTHER_REPORT_RUN_ID
+        )
+      );
+
+      await press('Publish');
+
+      await screen.findByText('Published.');
+      const published = bodyOf(sent, PUBLISH);
+      expect(published.run_id).toBe(V2_OTHER_REPORT_RUN_ID);
+      expect((published.content as unknown[]).at(-1)).toEqual(
+        householdBlock('household_result', NAMED_HOUSEHOLD, atNewerRun(NAMED_HOUSEHOLD))
+      );
     });
 
     test('given only a household ran again then its newer run is saved without a new version', async () => {
