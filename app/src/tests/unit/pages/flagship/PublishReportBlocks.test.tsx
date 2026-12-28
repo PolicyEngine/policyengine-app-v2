@@ -143,7 +143,7 @@ describe("PublishReportPage's editing blocks", () => {
         'Household impact',
         'Net income',
         'Household inputs',
-        'Policy',
+        'Policy changes',
       ]);
       expect(
         screen.getByText("The household's ages, incomes and other details will be public.")

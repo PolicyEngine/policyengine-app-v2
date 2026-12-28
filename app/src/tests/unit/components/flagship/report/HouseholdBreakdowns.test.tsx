@@ -111,13 +111,15 @@ describe('HouseholdBreakdowns', () => {
     mockUseHouseholdVariation.mockReturnValue({ data: undefined, isLoading: true, error: null });
   });
 
-  test('given net income then the v2 tree reads the household in the report year', () => {
+  test('given net income then its card holds the v2 tree, which reads the household in the report year', () => {
     renderBreakdowns('net-income');
 
     expect(screen.getByLabelText('Net income tree')).toHaveTextContent(
       `${CREATED_HOUSEHOLD_ID} · reform · ${HOUSEHOLD_YEAR} · 72000`
     );
-    expect(screen.getByText('Click on any item to see its detailed breakdown')).toBeInTheDocument();
+    expect(screen.getByText('Net income')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Expand/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Click on any item/)).not.toBeInTheDocument();
     // The tree reads the run: no policy and no variation is fetched.
     expect(mockFetchPolicyById).not.toHaveBeenCalled();
     expect(enabledVariationCalls()).toEqual([]);

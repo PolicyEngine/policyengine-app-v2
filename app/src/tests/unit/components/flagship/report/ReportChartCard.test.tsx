@@ -91,6 +91,20 @@ describe('ReportChartCard', () => {
     expect(chartArea.style.height).toBe('');
   });
 
+  test('given content as tall as it is long then the card has no fixed height and no enlarged copy', () => {
+    render(
+      <ReportChartCard title="Net income" fullWidth contentHeight="own">
+        <div>Tree of amounts</div>
+      </ReportChartCard>
+    );
+
+    const content = screen.getByText('Tree of amounts').parentElement!;
+    expect(content.style.position).toBe('');
+    expect(content.style.height).toBe('');
+    expect(content.style.minHeight).toBe('');
+    expect(screen.queryByRole('button', { name: /^Expand/ })).not.toBeInTheDocument();
+  });
+
   test('given a full-width card then its chart area grows from 280px', () => {
     render(
       <ReportChartCard title="Budgetary impact" fullWidth>
@@ -261,6 +275,24 @@ describe('ReportChartCard with a chart that can be shared', () => {
     const expand = screen.getByRole('button', { name: 'Expand Winners and losers' });
     expect(share.compareDocumentPosition(expand)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(share.closest('[data-export-exclude]')).not.toBeNull();
+  });
+
+  test('given content as tall as it is long then the card has "Share" without an enlarged copy', () => {
+    render(
+      <InSharedReport report={v2EconomyReport()}>
+        <ReportChartCard
+          title="Winners and losers"
+          contentHeight="own"
+          share={{ card: 'winners_and_losers', positions: [] }}
+        >
+          <div>Tree of amounts</div>
+        </ReportChartCard>
+      </InSharedReport>
+    );
+
+    expect(
+      screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))
+    ).toEqual(['Share']);
   });
 
   test('given no report to share then the card has no "Share"', () => {
