@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import HouseholdBreakdowns, {
   HOUSEHOLD_BREAKDOWN_ANALYTICS_NAMES,
   HOUSEHOLD_BREAKDOWN_VIEWS,
@@ -14,6 +14,7 @@ import { effectColor, signedMoney } from '@/components/flagship/report/household
 import { HouseholdOutputTabs } from '@/components/flagship/report/household/householdResultParts';
 import ReportHeadlineNumbers from '@/components/flagship/ReportHeadlineNumbers';
 import { Text } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgrammeChanges';
@@ -69,6 +70,10 @@ export default function HouseholdImpactResult({
   programmes?: HouseholdProgrammeChange[];
 }) {
   const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
+  const { look } = useContext(ReportLookContext);
+  const inPicture = look === 'picture';
+  // Nobody can open another output in a link's picture.
+  const offeredBreakdowns = inPicture ? undefined : breakdowns;
   const { netIncome, components, programs } = impact;
   const change = Math.round(netIncome.change);
 
@@ -111,9 +116,12 @@ export default function HouseholdImpactResult({
       aria-label="Household impact"
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg, minWidth: 0 }}
     >
-      <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-        {summary}
-      </Text>
+      {/* The picture's own heading says who the household is. */}
+      {!inPicture && (
+        <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
+          {summary}
+        </Text>
+      )}
 
       {/* The headline, then what drives it, so the result reads at a glance. */}
       <ReportHeadlineNumbers
@@ -164,7 +172,7 @@ export default function HouseholdImpactResult({
             </div>
           ))}
           {moreCount > 0 &&
-            (breakdowns ? (
+            (offeredBreakdowns ? (
               <button
                 type="button"
                 onClick={() => {
@@ -205,7 +213,7 @@ export default function HouseholdImpactResult({
         </div>
       )}
 
-      {breakdowns && (
+      {offeredBreakdowns && (
         // A tab per output: the summary, then the v2 household report's breakdowns.
         <HouseholdOutputTabs
           options={VIEW_OPTIONS}
@@ -220,17 +228,20 @@ export default function HouseholdImpactResult({
         />
       )}
 
-      {breakdowns && view !== 'summary' ? (
+      {offeredBreakdowns && view !== 'summary' ? (
         <div style={{ minWidth: 0 }}>
           <HouseholdBreakdowns
             view={view}
-            source={breakdowns}
+            source={offeredBreakdowns}
             variationStartedAt={variationStartedAt}
             onVariationOpen={onVariationOpen}
           />
         </div>
       ) : (
-        <HouseholdChangesTable impact={impact} countryId={countryId} describe={describe} />
+        // In a picture, a household's many rows would be too small to read.
+        !inPicture && (
+          <HouseholdChangesTable impact={impact} countryId={countryId} describe={describe} />
+        )
       )}
     </section>
   );

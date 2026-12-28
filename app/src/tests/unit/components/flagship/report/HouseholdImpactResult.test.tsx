@@ -9,6 +9,7 @@ import {
   expectPostTable,
   InArticle,
 } from '@/tests/fixtures/contexts/reportLookMocks';
+import { InPicture } from '@/tests/fixtures/contexts/sharedChartMocks';
 import {
   HOUSEHOLD_YEAR,
   UK_BASELINE_RESULT,
@@ -65,6 +66,25 @@ describe('HouseholdImpactResult', () => {
     const tables = screen.getAllByRole('table');
     expect(tables.length).toBeGreaterThan(0);
     tables.forEach(expectPostTable);
+  });
+
+  test("given a link's picture then it is the change in net income and what changes, without the tables or the switch of views", () => {
+    render(
+      <InPicture>
+        <HouseholdImpactResult
+          impact={UK_IMPACT}
+          summary={UK_SUMMARY}
+          countryId="uk"
+          breakdowns={{} as never}
+        />
+      </InPicture>
+    );
+
+    expect(headlineNumber('Annual net income gain')).toBe('£500');
+    expect(screen.getByText('What changes')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   test("given the app's own page then its tables keep their look", () => {

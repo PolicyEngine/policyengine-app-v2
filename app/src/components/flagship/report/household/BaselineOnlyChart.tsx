@@ -19,6 +19,7 @@ import HouseholdChartBody, {
 } from '@/components/flagship/report/household/HouseholdChartBody';
 import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import { colors, typography } from '@/designTokens';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
@@ -92,6 +93,7 @@ export default function BaselineOnlyChart({
   inPlaceOfChart,
 }: Props) {
   const countryId = useCurrentCountry();
+  const isAnimationActive = useChartAnimation();
   const metadata = useSelector((state: RootState) => state.metadata);
   const variable = metadata.variables[variableName];
 
@@ -132,13 +134,14 @@ export default function BaselineOnlyChart({
   }, [baseline, baselineVariation, metadata, variableName, year]);
 
   if (!variable) {
-    return <div>Variable not found</div>;
+    return <div role="alert">Variable not found</div>;
   }
 
   const card = {
     title: 'Varying earnings',
     fullWidth: true,
     contentHeight: 'alone',
+    share: { card: 'household_result', positions: ['earnings-variation', 'both', variableName] },
     controls: variablePicker,
   } as const;
 
@@ -209,6 +212,7 @@ export default function BaselineOnlyChart({
             <Tooltip content={<EarningsTooltip symbol={symbol} formatValue={formatValue} />} />
             <Legend {...householdChartLegendProps(tidyChart)} />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="value"
               name="Baseline"

@@ -9,6 +9,12 @@ import type { HouseholdBreakdownSource } from '@/components/flagship/report/hous
 import MarginalTaxRatesSubPage from '@/components/flagship/report/household/MarginalTaxRatesSubPage';
 import V2HouseholdVariation from '@/components/flagship/report/household/V2HouseholdVariation';
 import metadataReducer from '@/reducers/metadataReducer';
+import { householdReportItem } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import {
+  chartSharedBy,
+  InPicture,
+  InSharedReport,
+} from '@/tests/fixtures/contexts/sharedChartMocks';
 import {
   REPORT_YEAR,
   TIPS_POINT_OUTPUT,
@@ -142,7 +148,9 @@ const enlargedChart = () => within(screen.getByRole('dialog', { name: 'Varying e
 
 /** The rows of the CSV file that the chart's button downloads. */
 async function downloadedRows(): Promise<unknown[][]> {
-  await userEvent.setup().click(screen.getByRole('button', { name: /CSV/ }));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Download' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Download CSV' }));
   expect(mockDownloadCsv).toHaveBeenCalledTimes(1);
   return mockDownloadCsv.mock.calls[0][0];
 }
@@ -221,7 +229,7 @@ describe("the household's charts across earnings", () => {
       expect(
         enlargedChart().queryByText('Calculating the household across earnings')
       ).not.toBeInTheDocument();
-      expect(enlargedChart().getByRole('button', { name: /CSV/ })).toBeInTheDocument();
+      expect(enlargedChart().getByRole('button', { name: 'Download' })).toBeInTheDocument();
     });
 
     test('given its calculation fails then the reason shows in the enlarged chart, under its menu', async () => {
@@ -316,4 +324,98 @@ describe("the household's charts across earnings", () => {
     expect(rows[0]).toEqual([0, 0, 500, 500, null]);
     expect(rows[1].slice(1)).toEqual([1000, 1500, 500, 0.5]);
   });
+});
+
+describe("sharing the household's charts across earnings", () => {
+  const isSelected = (name: string) =>
+    screen.getByRole('tab', { name }).getAttribute('aria-selected') === 'true';
+  const taxRates = (
+    <MarginalTaxRatesSubPage
+      baseline={TIPS_POINT_OUTPUT}
+      reform={TIPS_POINT_OUTPUT}
+      simulations={[]}
+      baselineVariation={acrossEarnings('marginal_tax_rate', [0.25, 0.5])}
+      reformVariation={acrossEarnings('marginal_tax_rate', [0.5, 0.75])}
+    />
+  );
+  /** Draws the chart on its report's page, at the address of a link to `chart`. */
+  const renderFromLink = (chart: string, page: ReactElement) =>
+    renderWithModel(
+      <InSharedReport report={householdReportItem()} search={`?chart=${chart}`}>
+        {page}
+      </InSharedReport>
+    );
+  const cardTitled = (title: string) => screen.getByText(title).closest('section')!;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    answerVariations({ data: acrossEarnings('household_tax', [0, 100]) });
+  });
+
+  test('given a link to Varying earnings then it charts the variable that was shared, in its view, and "Share" posts what the reader changes', async () => {
+    // Given
+    const user = userEvent.setup();
+    const shared = 'household_result.earnings-variation.relative.household_tax';
+
+    // When
+    renderFromLink(shared, varyingEarningsOnApiV2(TIPS_POINT_OUTPUT));
+
+    // Then
+    const card = cardTitled('Varying earnings');
+    expect(isSelected('Relative')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Variable: Household tax' })).toBeInTheDocument();
+    expect(await chartSharedBy(card)).toBe(shared);
+
+    // When
+    await user.click(screen.getByRole('tab', { name: 'Absolute' }));
+
+    // Then
+    expect(await chartSharedBy(card)).toBe(
+      'household_result.earnings-variation.absolute.household_tax'
+    );
+  });
+
+  test('given one policy then "Share" posts the variable charted', async () => {
+    renderFromLink('', varyingEarningsOnApiV2());
+
+    expect(await chartSharedBy(cardTitled('Varying earnings'))).toBe(
+      'household_result.earnings-variation.both.household_net_income'
+    );
+  });
+
+  test('given a link to Marginal tax rates then it opens in the view that was shared', async () => {
+    renderFromLink('household_result.marginal-tax-rates.difference', taxRates);
+
+    expect(isSelected('Difference')).toBe(true);
+    expect(await chartSharedBy(cardTitled('Marginal tax rates'))).toBe(
+      'household_result.marginal-tax-rates.difference'
+    );
+  });
+
+  test("given a link to another output then a chart starts as usual, and isn't scrolled to", () => {
+    const scrollIntoView = vi
+      .spyOn(window.HTMLElement.prototype, 'scrollIntoView')
+      .mockImplementation(() => undefined);
+
+    renderFromLink('household_result.earnings-variation.absolute.household_tax', taxRates);
+
+    expect(isSelected('Both')).toBe(true);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    scrollIntoView.mockRestore();
+  });
+
+  test.each([
+    ['Varying earnings', varyingEarningsOnApiV2(TIPS_POINT_OUTPUT)],
+    ['Marginal tax rates', taxRates],
+  ])(
+    "given a link's picture of %s then it is the chart without its switches, menu and note",
+    (_title, page) => {
+      renderWithModel(<InPicture>{page}</InPicture>);
+
+      expect(screen.getByRole('heading', { name: 'A chart: as it is set' })).toBeInTheDocument();
+      expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    }
+  );
 });

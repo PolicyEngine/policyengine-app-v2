@@ -62,6 +62,7 @@ import { Group, Stack, Tabs, Text } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
+import { SharedChartProvider, type SharedChartPage } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   useFlagshipReportStore,
@@ -754,6 +755,23 @@ function SavedHouseholdReportContent({
     />
   );
 
+  // What "Share" on a card posts, once the results of the run shown are read.
+  const sharedChartPage: SharedChartPage | null =
+    resultsRead && reportRunId && report.data
+      ? {
+          countryId: countryId as CountryId,
+          link,
+          // The saved report's own link opens its current run; any other run is named.
+          linkRunId: isAccount && reportRunId === currentRunId ? null : reportRunId,
+          runId: reportRunId,
+          reports: [report.data],
+          shownYear: null,
+          isYearLoading: false,
+          reportName: name,
+          details: details.summary,
+        }
+      : null;
+
   return (
     <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
       {cover}
@@ -788,55 +806,57 @@ function SavedHouseholdReportContent({
         />
       )}
       {resultsRead || (shownRun && hasRunHistory) ? (
-        <Tabs
-          value={reportTabs.activeTab}
-          onValueChange={reportTabs.selectTab}
-          style={{ gap: spacing.xl }}
-        >
-          <ReportTabList sections={sections} onTabFocus={reportTabs.markTabFocused} />
-          <ReportTabPanel id={OVERVIEW_SECTION.id} tabs={reportTabs}>
-            <Stack style={{ gap: spacing.xl }}>{body}</Stack>
-          </ReportTabPanel>
-          {resultsRead &&
-            HOUSEHOLD_BREAKDOWN_VIEWS.map(({ value }) => (
-              <ReportTabPanel key={value} id={value} tabs={reportTabs}>
-                <HouseholdBreakdowns
-                  view={value}
-                  source={details.breakdowns}
-                  variationStartedAt={variationStartedAt}
-                  onVariationOpen={startVariation}
-                  onVariationRestart={restartVariation}
-                />
-              </ReportTabPanel>
-            ))}
-          {shownRun && hasRunHistory && (
-            <ReportTabPanel id={RUN_HISTORY_SECTION.id} tabs={reportTabs}>
-              <ReportRunHistorySection>
-                <ReportRunHistory
-                  countryId={countryId}
-                  shownRunId={shownRun.id}
-                  runs={listedRuns}
-                  runsFailed={runList.isError}
-                  onRetryRuns={() => void runList.refetch()}
-                  currentRunId={currentRunId}
-                  // Each other run that succeeded opens on its Overview by its
-                  // link: the current one at the saved report's own, any other
-                  // by `?run=`.
-                  runHref={(run) =>
-                    run.status !== 'succeeded' || run.id === shownRun.id
-                      ? undefined
-                      : pathWithReportRun(
-                          linkPath,
-                          overviewSearch,
-                          run.id === currentRunId && isAccount ? null : run.id
-                        )
-                  }
-                  onOpenRun={nav.push}
-                />
-              </ReportRunHistorySection>
+        <SharedChartProvider page={sharedChartPage}>
+          <Tabs
+            value={reportTabs.activeTab}
+            onValueChange={reportTabs.selectTab}
+            style={{ gap: spacing.xl }}
+          >
+            <ReportTabList sections={sections} onTabFocus={reportTabs.markTabFocused} />
+            <ReportTabPanel id={OVERVIEW_SECTION.id} tabs={reportTabs}>
+              <Stack style={{ gap: spacing.xl }}>{body}</Stack>
             </ReportTabPanel>
-          )}
-        </Tabs>
+            {resultsRead &&
+              HOUSEHOLD_BREAKDOWN_VIEWS.map(({ value }) => (
+                <ReportTabPanel key={value} id={value} tabs={reportTabs}>
+                  <HouseholdBreakdowns
+                    view={value}
+                    source={details.breakdowns}
+                    variationStartedAt={variationStartedAt}
+                    onVariationOpen={startVariation}
+                    onVariationRestart={restartVariation}
+                  />
+                </ReportTabPanel>
+              ))}
+            {shownRun && hasRunHistory && (
+              <ReportTabPanel id={RUN_HISTORY_SECTION.id} tabs={reportTabs}>
+                <ReportRunHistorySection>
+                  <ReportRunHistory
+                    countryId={countryId}
+                    shownRunId={shownRun.id}
+                    runs={listedRuns}
+                    runsFailed={runList.isError}
+                    onRetryRuns={() => void runList.refetch()}
+                    currentRunId={currentRunId}
+                    // Each other run that succeeded opens on its Overview by its
+                    // link: the current one at the saved report's own, any other
+                    // by `?run=`.
+                    runHref={(run) =>
+                      run.status !== 'succeeded' || run.id === shownRun.id
+                        ? undefined
+                        : pathWithReportRun(
+                            linkPath,
+                            overviewSearch,
+                            run.id === currentRunId && isAccount ? null : run.id
+                          )
+                    }
+                    onOpenRun={nav.push}
+                  />
+                </ReportRunHistorySection>
+              </ReportTabPanel>
+            )}
+          </Tabs>
+        </SharedChartProvider>
       ) : (
         body
       )}

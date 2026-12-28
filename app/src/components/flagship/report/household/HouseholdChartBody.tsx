@@ -39,6 +39,7 @@ export function InPlaceOfChart({ children }: { children?: ReactNode }) {
       <div style={{ display: 'flex', justifyContent: 'center', width: '100%', margin: 'auto' }}>
         {children ?? (
           <Text
+            role="alert"
             style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
           >
             No variation data available

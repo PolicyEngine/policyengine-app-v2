@@ -5,6 +5,8 @@ import {
   reportCardStyle,
   reportCardTitleStyle,
 } from '@/components/flagship/report/ReportCard';
+import ShareChartButton, { type ShownChart } from '@/components/flagship/report/ShareChartButton';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
 
 /** Each background a card may have, so that cards side by side are told apart. */
@@ -38,6 +40,7 @@ export default function ReportSectionCard({
   action,
   tone = 'plain',
   lead = false,
+  share,
   onOpen,
   children,
 }: {
@@ -48,11 +51,15 @@ export default function ReportSectionCard({
   tone?: 'plain' | 'teal' | 'blue';
   /** The Overview's first card of results: it takes a whole row, and has a shadow. */
   lead?: boolean;
+  /** What the card shows, as a link names it; the card has "Share" with it. */
+  share?: ShownChart;
   onOpen: () => void;
   children?: ReactNode;
 }) {
   const contentId = useId();
-  return (
+  const { ref: linkedCardRef } = useSharedChart(share?.card, share?.positions[0]);
+  const gridColumn = lead ? '1 / -1' : undefined;
+  const card = (
     <button
       type="button"
       onClick={onOpen}
@@ -63,7 +70,7 @@ export default function ReportSectionCard({
       style={{
         ...reportCardStyle,
         gap: spacing.lg,
-        gridColumn: lead ? '1 / -1' : undefined,
+        gridColumn,
         width: '100%',
         textAlign: 'left',
         cursor: 'pointer',
@@ -103,5 +110,15 @@ export default function ReportSectionCard({
         </span>
       </span>
     </button>
+  );
+  if (!share) {
+    return card;
+  }
+  return (
+    // The whole card is a button, so its "Share" is beside it, over its top right corner.
+    <div ref={linkedCardRef} style={{ position: 'relative', minWidth: 0, gridColumn }}>
+      {card}
+      <ShareChartButton {...share} className="tw:absolute tw:top-xl tw:right-xl" />
+    </div>
   );
 }

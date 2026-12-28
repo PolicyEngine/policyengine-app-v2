@@ -24,7 +24,9 @@ import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import HouseholdVariationError from '@/components/household/HouseholdVariationError';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
 import { Group, SegmentedControl, Spinner, Stack, Text } from '@/components/ui';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, typography } from '@/designTokens';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
 import { useReportYear } from '@/hooks/useReportYear';
@@ -144,7 +146,10 @@ export default function MarginalTaxRatesSubPage({
   currencyAwareText = false,
   tidyChart = false,
 }: Props) {
-  const [viewMode, setViewMode] = useState<ViewMode>('both');
+  // The link of this chart opens it in the view that was shared.
+  const [, linkedViewMode] = useSharedChart('household_result', 'marginal-tax-rates').positions;
+  const [viewMode, setViewMode] = useState((linkedViewMode as ViewMode | undefined) ?? 'both');
+  const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
   const reportYear = useReportYear();
   const normalizedReportYear = reportYear ?? '';
@@ -327,7 +332,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!reportYear) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Error: Report year not available</Text>
       </Stack>
     );
@@ -355,7 +360,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!resolvedBaselineVariation || !resolvedBaselineVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">No baseline variation data available</Text>
       </Stack>
     );
@@ -363,7 +368,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (reform && resolvedReformVariation && !resolvedReformVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Invalid reform variation data</Text>
       </Stack>
     );
@@ -371,7 +376,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!chartSeries) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">No marginal tax rate data available</Text>
       </Stack>
     );
@@ -440,6 +445,7 @@ export default function MarginalTaxRatesSubPage({
             <Tooltip content={<MTRTooltip symbol={symbol} />} />
             <Legend {...householdChartLegendProps(tidyChart)} />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="baseline"
               name="Baseline"
@@ -449,6 +455,7 @@ export default function MarginalTaxRatesSubPage({
             />
             {reform && chartSeries.reformMTRClipped && (
               <Line
+                isAnimationActive={isAnimationActive}
                 type="monotone"
                 dataKey="reform"
                 name="Reform"
@@ -525,6 +532,7 @@ export default function MarginalTaxRatesSubPage({
           </YAxis>
           <Tooltip content={<MTRTooltip symbol={symbol} />} />
           <Area
+            isAnimationActive={isAnimationActive}
             type="monotone"
             dataKey="difference"
             name="MTR difference"
@@ -544,6 +552,7 @@ export default function MarginalTaxRatesSubPage({
         title="Marginal tax rates"
         fullWidth
         contentHeight="alone"
+        share={{ card: 'household_result', positions: ['marginal-tax-rates', viewMode] }}
         controls={
           reform && (
             <SegmentedControl

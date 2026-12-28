@@ -336,7 +336,12 @@ export default function HouseholdBreakdowns({
       look === 'article' ? (
         tree
       ) : (
-        <ReportChartCard title="Net income" fullWidth contentHeight="own">
+        <ReportChartCard
+          title="Net income"
+          fullWidth
+          contentHeight="own"
+          share={{ card: 'household_result', positions: ['net-income'] }}
+        >
           {tree}
         </ReportChartCard>
       );

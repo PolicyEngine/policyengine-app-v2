@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import { IconReceipt2, IconUsers } from '@tabler/icons-react';
 import HouseholdChangesTable from '@/components/flagship/report/household/HouseholdChangesTable';
+import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
 import { householdMetrics } from '@/components/flagship/report/household/householdMetrics';
 import ReportCard from '@/components/flagship/report/ReportCard';
 import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
@@ -17,7 +18,8 @@ import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
  * its own: a card of headline numbers that opens the net income tab, then,
  * with a reform, the amounts it changes. On a published report's page it is
  * one figure, which also says who the household is, as that page has no
- * cover of this report's own.
+ * cover of this report's own. In a link's picture, the largest of the
+ * amounts it changes take the place of all of them.
  */
 export default function HouseholdReportResult({
   run,
@@ -40,6 +42,13 @@ export default function HouseholdReportResult({
     <ReportHeadlineNumbers metrics={householdMetrics(run.netIncome, countryId, { runsReform })} />
   );
   const changes = runsReform && <HouseholdChangesTable impact={run} countryId={countryId} />;
+  if (look === 'picture') {
+    return (
+      <ReportFigure title={title}>
+        <HouseholdImpactResult impact={run} countryId={countryId} summary={summary} />
+      </ReportFigure>
+    );
+  }
   if (look === 'article') {
     return (
       <ReportFigure title={title}>
@@ -62,6 +71,7 @@ export default function HouseholdReportResult({
         icon={IconUsers}
         action="Explore net income"
         lead
+        share={{ card: 'household_result', positions: ['summary'] }}
         onOpen={() => onOpenNetIncome?.()}
       >
         {numbers}

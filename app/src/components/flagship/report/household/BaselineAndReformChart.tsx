@@ -21,7 +21,9 @@ import HouseholdChartBody, {
 } from '@/components/flagship/report/household/HouseholdChartBody';
 import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import { SegmentedControl } from '@/components/ui';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, typography } from '@/designTokens';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
@@ -130,7 +132,10 @@ export default function BaselineAndReformChart({
   variablePicker,
   inPlaceOfChart,
 }: Props) {
-  const [viewMode, setViewMode] = useState<ViewMode>('both');
+  // The link of this chart opens it in the view that was shared.
+  const [, linkedViewMode] = useSharedChart('household_result', 'earnings-variation').positions;
+  const [viewMode, setViewMode] = useState((linkedViewMode as ViewMode | undefined) ?? 'both');
+  const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
   const variable = metadata.variables[variableName];
@@ -214,13 +219,17 @@ export default function BaselineAndReformChart({
   }, [baseline, baselineVariation, metadata, reformVariation, variableName, year]);
 
   if (!variable) {
-    return <div>Variable not found</div>;
+    return <div role="alert">Variable not found</div>;
   }
 
   const card = {
     title: 'Varying earnings',
     fullWidth: true,
     contentHeight: 'alone',
+    share: {
+      card: 'household_result',
+      positions: ['earnings-variation', viewMode, variableName],
+    },
     controls: (
       <>
         {variablePicker}
@@ -315,6 +324,7 @@ export default function BaselineAndReformChart({
             <Tooltip content={<EarningsTooltip symbol={symbol} formatValue={formatValue} />} />
             <Legend {...householdChartLegendProps(tidyChart)} />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="baseline"
               name="Baseline"
@@ -323,6 +333,7 @@ export default function BaselineAndReformChart({
               dot={false}
             />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="reform"
               name="Reform"
@@ -393,6 +404,7 @@ export default function BaselineAndReformChart({
             </YAxis>
             <Tooltip content={<EarningsTooltip symbol={symbol} formatValue={formatValue} />} />
             <Area
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="absoluteDiff"
               name="Absolute change"
@@ -445,6 +457,7 @@ export default function BaselineAndReformChart({
           </YAxis>
           <Tooltip content={<PercentTooltip symbol={symbol} />} />
           <Area
+            isAnimationActive={isAnimationActive}
             type="monotone"
             dataKey="relativeDiff"
             name="Relative change"

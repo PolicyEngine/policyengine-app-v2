@@ -5,6 +5,7 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
 import { ErrorState } from '@/components/flagship/states';
 import { Button } from '@/components/ui';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import {
   useV2HouseholdRunVariation,
   type V2HouseholdRunVariation,
@@ -64,8 +65,11 @@ export default function V2HouseholdVariation({
   const variableMetadata = useSelector((state: RootState) => state.metadata.variables);
   // The person the v2 pages focus on, as they find them.
   const personName = useMemo(() => getHeadOfHouseholdPersonName(baseline, year), [baseline, year]);
-  // The variable Varying earnings charts, once the reader picks one, and when.
-  const [picked, setPicked] = useState<{ variable: string; at: number } | null>(null);
+  // The variable Varying earnings charts, once the reader or the chart's own link picks one, and when.
+  const [, , linkedVariable] = useSharedChart('household_result', view).positions;
+  const [picked, setPicked] = useState<{ variable: string; at: number } | null>(() =>
+    linkedVariable ? { variable: linkedVariable, at: Date.now() } : null
+  );
   const startPick = (variable: string) => setPicked({ variable, at: Date.now() });
   // Picking the variable already picked starts nothing, so its progress goes on.
   const pickVariable = (variable: string) => {
