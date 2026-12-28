@@ -41,8 +41,7 @@ vi.mock('@/hooks/useV2Reports', async (importOriginal) => {
   };
 });
 
-const CIRCLE_EXPLANATION =
-  'Each circle is one household in the survey, sized by how many households it represents.';
+const CIRCLE_EXPLANATION = 'Each circle is one household in the survey.';
 
 interface SectionOptions {
   shown?: V2EconomyReportItem;

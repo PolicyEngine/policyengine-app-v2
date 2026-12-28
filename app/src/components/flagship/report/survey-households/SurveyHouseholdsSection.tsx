@@ -33,8 +33,7 @@ import { useV2SurveyHouseholds, type SurveyHouseholdsRun } from '@/hooks/useV2Su
 import { cn } from '@/lib/utils';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 
-const CIRCLE_EXPLANATION =
-  'Each circle is one household in the survey, sized by how many households it represents.';
+const CIRCLE_EXPLANATION = 'Each circle is one household in the survey.';
 
 /** What API v2's refusals mean to a reader, by code. */
 const REFUSAL_NOTES: Record<string, string> = {
