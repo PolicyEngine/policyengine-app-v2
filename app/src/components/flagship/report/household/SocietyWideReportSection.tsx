@@ -29,7 +29,7 @@ export interface SocietyWideReportSectionProps {
   year: number;
   /** The household report's two sides and its stored household, as API v2 answers it. */
   report: Pick<V2HouseholdReportItem, 'baseline_simulation' | 'reform_simulation' | 'household_id'>;
-  /** What the reform policy changes; null until the report's policies have been read. */
+  /** What the reform policy changes; null until the report's policies and dynamic have been read. */
   provisions: RunReportProvision[] | null;
   /** A policy of the report, or their parameters, could not be read. */
   provisionsFailed: boolean;
@@ -245,7 +245,7 @@ export default function SocietyWideReportSection({
             className="tw:h-11 tw:max-sm:w-full"
             onClick={() => void run()}
             disabled={busy || !provisions}
-            title={!provisions ? 'Reading the policies' : undefined}
+            title={!provisions ? 'Reading the report' : undefined}
           >
             <IconChartBar size={16} aria-hidden />
             Create society-wide report

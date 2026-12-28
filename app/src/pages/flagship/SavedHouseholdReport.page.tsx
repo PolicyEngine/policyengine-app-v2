@@ -886,7 +886,9 @@ function SavedHouseholdReportContent({
             sourceNote={ownAccountRecord.sourceNote ?? ''}
             year={Number(pageYear)}
             report={report.data}
-            provisions={policiesRead ? sidePolicies.provisions : null}
+            provisions={
+              policiesRead && reformDynamic.status !== 'loading' ? sidePolicies.provisions : null
+            }
             provisionsFailed={policiesFailed}
             missingParameters={[
               ...missingParameters,
