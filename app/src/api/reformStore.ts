@@ -63,6 +63,8 @@ export interface ReformStore {
   /** This session's reforms, most recently updated first. */
   findMine: (countryId?: string) => Promise<Reform[]>;
   findById: (reformId: string) => Promise<Reform | null>;
+  /** Whether it is archived, read without its policy; false for one this session doesn't have. */
+  isArchived: (reformId: string) => Promise<boolean>;
   /** Changes a reform, or archives it. App v3 deletes none. */
   update: (reformId: string, updates: ReformUpdates) => Promise<Reform>;
 }
@@ -232,6 +234,10 @@ export class LocalStorageReformStore implements ReformStore {
   async findById(reformId: string): Promise<Reform | null> {
     const reform = this.getStoredReforms().find((r) => r.id === reformId);
     return reform ? this.checked(reform) : null;
+  }
+
+  async isArchived(reformId: string): Promise<boolean> {
+    return !!this.getStoredReforms().find((reform) => reform.id === reformId)?.archived;
   }
 
   async update(reformId: string, updates: ReformUpdates): Promise<Reform> {
@@ -446,6 +452,11 @@ export class ApiReformStore implements ReformStore {
   async findById(reformId: string): Promise<Reform | null> {
     const item = await this.routes.get(reformId);
     return item && isAccountReform(item) ? this.toReform(item) : null;
+  }
+
+  async isArchived(reformId: string): Promise<boolean> {
+    const item = await this.routes.get(reformId);
+    return !!item && isAccountReform(item) && !!this.reformFromItem(item, []).archived;
   }
 
   async update(reformId: string, updates: ReformUpdates): Promise<Reform> {
@@ -826,6 +837,11 @@ export class ApiV2ReformStore implements ReformStore {
   async findById(reformId: string): Promise<Reform | null> {
     const item = await this.routes.get(reformId);
     return item && isV3Reform(item) ? this.toReform(item) : null;
+  }
+
+  async isArchived(reformId: string): Promise<boolean> {
+    const item = await this.routes.get(reformId);
+    return !!item && isV3Reform(item) && !!this.reformFromItem(item, []).archived;
   }
 
   async update(reformId: string, updates: ReformUpdates): Promise<Reform> {

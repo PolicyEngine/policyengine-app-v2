@@ -459,7 +459,10 @@ function SavedHouseholdReportContent({
               reportPolicies.policies.find((policy) => policy.id === baselinePolicyId)
             );
   const customBaselineArchived = useComparisonArchived(
-    customBaselineLabel ? ownRecord?.baselineReformId : null
+    // One that couldn't be loaded is unknown, so nothing more is said of it.
+    customBaselineLabel && customBaselineLabel !== UNKNOWN_BASELINE_LABEL
+      ? ownRecord?.baselineReformId
+      : null
   );
 
   // A report whose policies set parameters the current model no longer has

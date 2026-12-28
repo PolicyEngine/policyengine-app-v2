@@ -218,6 +218,7 @@ export function fakeReformStore(
     create,
     findMine,
     findById: vi.fn(async () => null),
+    isArchived: vi.fn(async () => false),
     update: vi.fn(),
   };
   return { store, create, findMine };

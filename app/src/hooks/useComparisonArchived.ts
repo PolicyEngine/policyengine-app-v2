@@ -13,10 +13,10 @@ export function useComparisonArchived(reformId: string | null | undefined): bool
   const countryId = useCurrentCountry();
   const reformStore = useReformStore();
   const { scope } = useV3SavedWork();
-  const { data: reform } = useQuery({
-    queryKey: ['reforms', scope, countryId, reformId],
-    queryFn: () => reformStore.findById(reformId!),
+  const { data: archived } = useQuery({
+    queryKey: ['reforms', scope, countryId, reformId, 'archived'],
+    queryFn: () => reformStore.isArchived(reformId!),
     enabled: !!reformId,
   });
-  return !!reform?.archived;
+  return !!archived;
 }

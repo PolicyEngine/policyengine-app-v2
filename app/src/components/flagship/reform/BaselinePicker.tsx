@@ -103,6 +103,9 @@ export function useDraftBaseline(draft: DraftReform) {
   const comparisonId = comparison && draftComparisonId(comparison);
   const savedComparison = options.find((option) => option.id === comparisonId);
   const savedComparisonName = savedComparison && savedReformName(savedComparison);
+  // An archived one is no longer offered by its saved reform, but a run still
+  // names it, so the new report says that it was archived.
+  const archivedComparison = saved?.find((reform) => reform.id === comparisonId && reform.archived);
   const ownComparison = useMemo<Reform | undefined>(() => {
     const parameters = comparison?.parameters ?? [];
     return comparison && !isPending
@@ -144,7 +147,7 @@ export function useDraftBaseline(draft: DraftReform) {
     ? {
         ...comparison!,
         label: savedReformName(ownComparison),
-        reformId: savedComparison?.id ?? null,
+        reformId: savedComparison?.id ?? archivedComparison?.id ?? null,
       }
     : reform && {
         reformId: reform.id,
