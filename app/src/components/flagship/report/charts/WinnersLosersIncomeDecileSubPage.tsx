@@ -8,7 +8,10 @@ import { measureTextWidth } from '@/components/flagship/report/charts/barLayout'
 import {
   WINNERS_LOSERS_CATEGORIES as CATEGORIES,
   getWinnersLosersCsvRows,
+  WINNERS_LOSERS_COLORS,
+  WINNERS_LOSERS_LABELS,
   type DecileBreakdown,
+  type WinnersLosersCategory,
 } from '@/components/flagship/report/charts/distributionalChartUtils';
 import { Stack, Text } from '@/components/ui';
 import { usePhoneLayout } from '@/contexts/ColumnWidthContext';
@@ -29,22 +32,6 @@ interface Props {
   /** Households ranked by wealth rather than income: the UK's wealth deciles. */
   breakdown?: DecileBreakdown;
 }
-
-const COLOR_MAP: Record<string, string> = {
-  'Gain more than 5%': colors.primary[700],
-  'Gain less than 5%': colors.primary.alpha[60],
-  'No change': colors.gray[200],
-  'Lose less than 5%': colors.gray[400],
-  'Lose more than 5%': colors.gray[600],
-};
-
-const LEGEND_TEXT_MAP: Record<string, string> = {
-  'Gain more than 5%': 'Gain more than 5%',
-  'Gain less than 5%': 'Gain less than 5%',
-  'No change': 'No change',
-  'Lose less than 5%': 'Loss less than 5%',
-  'Lose more than 5%': 'Loss more than 5%',
-};
 
 const BAR_SIZE = 18;
 /** The legend: a 12px swatch, its name 8px on, rows 8px apart. */
@@ -84,7 +71,7 @@ export function WinnersLosersTooltip({ active, payload, label }: any) {
               verticalAlign: 'middle',
             }}
           />
-          {LEGEND_TEXT_MAP[p.dataKey]}: {(p.value * 100).toFixed(1)}%
+          {WINNERS_LOSERS_LABELS[p.dataKey as WinnersLosersCategory]}: {(p.value * 100).toFixed(1)}%
         </p>
       ))}
     </div>
@@ -197,7 +184,7 @@ export default function WinnersLosersIncomeDecileSubPage({
             key={cat}
             dataKey={cat}
             stackId="a"
-            fill={COLOR_MAP[cat]}
+            fill={WINNERS_LOSERS_COLORS[cat]}
             isAnimationActive={false}
           />
         ))}
@@ -258,7 +245,7 @@ export default function WinnersLosersIncomeDecileSubPage({
             key={cat}
             dataKey={cat}
             stackId="a"
-            fill={COLOR_MAP[cat]}
+            fill={WINNERS_LOSERS_COLORS[cat]}
             isAnimationActive={false}
           />
         ))}
@@ -273,7 +260,9 @@ export default function WinnersLosersIncomeDecileSubPage({
     LEGEND_TEXT_GAP +
     4 +
     Math.ceil(
-      Math.max(...CATEGORIES.map((cat) => measureTextWidth(LEGEND_TEXT_MAP[cat], LEGEND_FONT_SIZE)))
+      Math.max(
+        ...CATEGORIES.map((cat) => measureTextWidth(WINNERS_LOSERS_LABELS[cat], LEGEND_FONT_SIZE))
+      )
     );
   // Beside the chart in one column, or under it on a phone, where the chart
   // needs the width, in two: the gains and no change, then the losses.
@@ -300,7 +289,12 @@ export default function WinnersLosersIncomeDecileSubPage({
             key={cat}
             transform={`translate(${Math.floor(index / legendRows) * (legendWidth + LEGEND_COLUMN_GAP)}, ${(index % legendRows) * LEGEND_ROW})`}
           >
-            <rect width={LEGEND_SWATCH} height={LEGEND_SWATCH} rx={2} fill={COLOR_MAP[cat]} />
+            <rect
+              width={LEGEND_SWATCH}
+              height={LEGEND_SWATCH}
+              rx={2}
+              fill={WINNERS_LOSERS_COLORS[cat]}
+            />
             <text
               x={LEGEND_SWATCH + LEGEND_TEXT_GAP}
               y={LEGEND_SWATCH / 2}
@@ -309,7 +303,7 @@ export default function WinnersLosersIncomeDecileSubPage({
               fontFamily={typography.fontFamily.primary}
               fill={colors.gray[500]}
             >
-              {LEGEND_TEXT_MAP[cat]}
+              {WINNERS_LOSERS_LABELS[cat]}
             </text>
           </g>
         ))}
