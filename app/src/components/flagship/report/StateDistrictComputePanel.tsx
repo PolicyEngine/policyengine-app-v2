@@ -10,7 +10,7 @@ const NONE_COMPUTED_INTRO =
   'Congressional district impacts come from a separate run for each state and DC, on its own state data. They take a few minutes.';
 
 const DISTRICT_COPY: Omit<BreakdownComputeCopy, 'intro'> = {
-  computeLabel: 'Compute district impacts',
+  computeLabel: 'Calculate district impacts',
   computingMessage: 'Computing district impacts…',
   progressLabel: 'Computing district impacts',
   // Neutral, as the reasons below it may say a run may still finish.
@@ -76,13 +76,13 @@ function intro(runs: StateDistrictRuns): string {
   const rest = runs.totalStates - runs.completedCount;
   const saved = `${runs.completedCount} of ${runs.totalStates} states are saved.`;
   return rest === 1
-    ? `${saved} Compute the last one to fill in the map; it takes a few minutes.`
-    : `${saved} Compute the other ${rest} to fill in the map; they take a few minutes.`;
+    ? `${saved} Calculate the last one to fill in the map; it takes a few minutes.`
+    : `${saved} Calculate the other ${rest} to fill in the map; they take a few minutes.`;
 }
 
 /**
  * Where a nationwide US report's congressional districts are not all in:
- * a spinner while each state's saved result is looked up, then Compute
+ * a spinner while each state's saved result is looked up, then the button
  * (saying how many states are saved already), the states' progress with
  * how many are in, or which states failed and why, with Retry when asking
  * again could help. Shows nothing once every state is in.

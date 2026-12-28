@@ -91,6 +91,18 @@ export const US_MODEL_CATALOG_RESULT: Schemas['MetadataModelCatalogResult'] = {
   spm: { available: false, settings_schema: null, defaults: null },
 };
 
+/** The small US catalog version with ten years of the model, so a report can span several. */
+export const US_MODEL_CATALOG_TEN_YEARS: Schemas['MetadataModelCatalogResult'] = {
+  ...US_MODEL_CATALOG_RESULT,
+  economy_options: {
+    ...US_MODEL_CATALOG_RESULT.economy_options,
+    time_period: Array.from({ length: 10 }, (_, index) => ({
+      name: 2026 + index,
+      label: String(2026 + index),
+    })),
+  },
+};
+
 /**
  * A US catalog version's SPM settings, as `GET /v2/model-catalog` gives
  * them for a bundle with certified SPM support: the JSON schema of a

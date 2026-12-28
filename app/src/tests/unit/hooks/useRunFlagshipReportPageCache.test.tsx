@@ -117,7 +117,7 @@ function session(auth: AuthContextValue, push = vi.fn()) {
     queryClient,
     runHook,
     openPage: (link: string) => renderHook(() => useReportPageReads(link), { wrapper }),
-    /** Runs the reform, as "Save and run" does. */
+    /** Runs the reform, as "Update existing report" and "Create new report" do. */
     run: async (options: Parameters<typeof runHook.result.current.run>[5] = {}) => {
       await act(async () => {
         await runHook.result.current.run(
