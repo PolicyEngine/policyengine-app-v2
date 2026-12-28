@@ -15,6 +15,7 @@ import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import type { HouseholdBreakdownSource, VariationProgress } from './HouseholdBreakdowns';
+import { useHouseholdResultSwitch, USUAL_EARNINGS_VARIABLE } from './householdResultSwitches';
 
 /**
  * The earnings variation or the marginal tax rates of an app v3 household
@@ -27,7 +28,8 @@ import type { HouseholdBreakdownSource, VariationProgress } from './HouseholdBre
  * starts in the background once the report is created.
  *
  * Varying earnings offers every amount the model calculates, and the
- * variable it charts is held here. A picked variable the variation lacks
+ * variable it charts is held here, or by the report's result (which
+ * "Share" posts it from). A picked variable the variation lacks
  * is calculated across earnings when picked, with its own progress from
  * then, and carries on while Marginal tax rates shows; the household's own
  * inputs, which every calculation keeps, need none. A failure names the
@@ -55,7 +57,7 @@ export default function V2HouseholdVariation({
   // The person the v2 pages focus on, as they find them.
   const personName = useMemo(() => getHeadOfHouseholdPersonName(baseline, year), [baseline, year]);
   // The variable Varying earnings charts, once the reader picks one, and when.
-  const [picked, setPicked] = useState<{ variable: string; at: number } | null>(null);
+  const [picked, setPicked] = useHouseholdResultSwitch('earningsVariable', null);
   const pickVariable = (variable: string) => setPicked({ variable, at: Date.now() });
   // When the shared calculations were last started again (Try again), if they were.
   const [sharedRetriedAt, setSharedRetriedAt] = useState<number | null>(null);
@@ -125,7 +127,7 @@ export default function V2HouseholdVariation({
           return retryFailed();
         }}
         actions={
-          <Button variant="outline" onClick={() => pickVariable('household_net_income')}>
+          <Button variant="outline" onClick={() => pickVariable(USUAL_EARNINGS_VARIABLE)}>
             Chart net income instead
           </Button>
         }
