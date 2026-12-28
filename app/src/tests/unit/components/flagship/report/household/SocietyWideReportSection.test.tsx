@@ -79,6 +79,7 @@ function renderSection(
     report: householdReportSides(),
     provisions: REFORM_PROVISIONS,
     provisionsFailed: false,
+    missingParameters: [],
     reformId: HOUSEHOLD_REPORT_REFORM_ID,
     baselineReformId: null,
     baselineLabel: COMPARED_REFORM_LABEL,
@@ -417,6 +418,14 @@ describe('SocietyWideReportSection', () => {
   test('given the reform’s values could not be read then the section is not shown', async () => {
     // When
     const { container } = renderSection({ provisions: null, provisionsFailed: true });
+
+    // Then
+    await expectNoSection(container);
+  });
+
+  test('given a parameter the model no longer has then the section is not shown', async () => {
+    // When
+    const { container } = renderSection({ missingParameters: [REFORM_PROVISIONS[0].path] });
 
     // Then
     await expectNoSection(container);

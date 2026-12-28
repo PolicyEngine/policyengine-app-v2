@@ -432,6 +432,27 @@ describe('useRecomputeReport', () => {
       expect(mockReformStore.create).not.toHaveBeenCalled();
     });
 
+    test('given a report of one policy whose saved reform was deleted meanwhile then a change names no reform', async () => {
+      // Given
+      mockReformStore.findMine.mockResolvedValue([MATCHING_REFORM]);
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          baselineReformId: null,
+          report: { ...REPORT_TO_CHANGE, reformStoredAsComparison: true },
+        })
+      );
+
+      // Then: API v2 refuses an update that names a reform its owner doesn't have
+      expect(runArguments().savedReportChanges).toEqual({
+        reformId: null,
+        baselineReformId: null,
+      });
+    });
+
     test("given the association's change is refused then the saved reform stays as it was", async () => {
       // Given
       refuseTheMove(503, 'The database is unavailable.');

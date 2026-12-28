@@ -1,6 +1,6 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { render, screen, userEvent, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
@@ -158,9 +158,18 @@ vi.mock('@/components/flagship/report/household/HouseholdBreakdowns', async (imp
 }));
 // The section, tested on its own: a stand-in names the provisions it was given.
 vi.mock('@/components/flagship/report/household/SocietyWideReportSection', () => ({
-  default: ({ provisions }: { provisions: RunReportProvision[] | null }) => (
+  default: ({
+    provisions,
+    missingParameters,
+  }: {
+    provisions: RunReportProvision[] | null;
+    missingParameters: string[];
+  }) => (
     <section aria-label="Society-wide report section">
-      {provisions === null ? 'Waiting for the reform' : provisions.map((p) => p.path).join(', ')}
+      {provisions === null
+        ? 'Waiting for the reform'
+        : provisions.map((provision) => provision.path).join(', ')}
+      <span>Missing from the model: {missingParameters.join(', ') || 'none'}</span>
     </section>
   ),
 }));
@@ -270,7 +279,8 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
 
     // Then
     const section = await screen.findByRole('region', { name: 'Society-wide report section' });
-    await waitFor(() => expect(within(section).getByText(CTC_AMOUNT)).toBeInTheDocument());
+    await waitFor(() => expect(section).toHaveTextContent(CTC_AMOUNT));
+    expect(section).toHaveTextContent('Missing from the model: none');
     const edit = await screen.findByRole('button', EDIT_IN_BUILD);
     expect(edit).toBeEnabled();
     // It is on the cover, as small as the cover's other buttons.
@@ -452,7 +462,7 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     expect(getDraftReform()?.report?.id).toBe(SAVED_REPORT_ID);
   });
 
-  test('given a policy that sets a parameter the model no longer has then the society-wide section is not offered', async () => {
+  test('given a policy that sets a parameter the model no longer has then the society-wide section is told', async () => {
     // Given
     mockFetchPolicy.mockResolvedValue({ ...reformPolicyItem, missing_parameters: [CTC_AMOUNT] });
 
@@ -460,11 +470,31 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     renderPage();
 
     // Then
-    await screen.findByRole('button', { name: 'Explore net income' });
-    await waitFor(() => expect(screen.getByRole('button', EDIT_IN_BUILD)).toBeEnabled());
-    expect(
-      screen.queryByRole('region', { name: 'Society-wide report section' })
-    ).not.toBeInTheDocument();
+    const section = await screen.findByRole('region', { name: 'Society-wide report section' });
+    await waitFor(() => expect(section).toHaveTextContent(`Missing from the model: ${CTC_AMOUNT}`));
+  });
+
+  test('given a dynamic that sets a parameter the model no longer has then the society-wide section is told', async () => {
+    // Given
+    const item = householdReportItem();
+    mockWaitForReport.mockResolvedValue({
+      ...item,
+      baseline_simulation: { ...item.baseline_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      reform_simulation: { ...item.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+    });
+    mockFetchDynamic.mockResolvedValue({
+      ...v2DynamicItem(),
+      missing_parameters: [US_INCOME_ELASTICITY],
+    });
+
+    // When
+    renderPage();
+
+    // Then
+    const section = await screen.findByRole('region', { name: 'Society-wide report section' });
+    await waitFor(() =>
+      expect(section).toHaveTextContent(`Missing from the model: ${US_INCOME_ELASTICITY}`)
+    );
   });
 
   test('given the stored household could not be read then Edit in Build says the report could not be read', async () => {
@@ -495,7 +525,7 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     await waitFor(() => expect(edit).toHaveAttribute('title', 'Reading the policies'));
     expect(edit).toBeDisabled();
     const section = await screen.findByRole('region', { name: 'Society-wide report section' });
-    expect(within(section).getByText('Waiting for the reform')).toBeInTheDocument();
+    expect(section).toHaveTextContent('Waiting for the reform');
   });
 
   test('given the policy a report is compared with could not be read then Build is not opened without it, until it is read again', async () => {
