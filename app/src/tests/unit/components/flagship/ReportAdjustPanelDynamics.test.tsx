@@ -372,7 +372,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(screen.getByRole('region', { name: 'Model assumptions' })).not.toHaveStyle(border);
   });
 
-  test('given a report with no model assumptions then Add model assumptions is a full-width secondary button in its own part, after Adjust parameters and before Save and Edit in Build (audit 74, visual review)', async () => {
+  test('given a report with no model assumptions then Add model assumptions is a full-width button in its own part, after Adjust parameters and before Save and Edit in Build (audit 74, visual review)', async () => {
     // When
     await renderPanel([CTC_PROVISION]);
 
@@ -392,7 +392,7 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     const box = button.parentElement!;
     expect(box.parentElement).toHaveTextContent(/^Add model assumptions$/);
     expect(box).toHaveClass('tw:w-full', 'tw:h-11');
-    expect(box).toHaveAttribute('data-variant', 'secondary');
+    expect(box).toHaveAttribute('data-variant', 'outline');
   });
 
   test('given an assumption removed then a recompute runs without it, and it can be restored', async () => {
