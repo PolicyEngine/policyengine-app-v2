@@ -457,12 +457,17 @@ function SavedHouseholdReportContent({
   // page names it: by the saved report's baseline reform, else as a policy
   // without a name.
   const sharedBaseline = shared.data?.baselineReform;
+  // A baseline known only by a policy that could not be loaded.
+  const baselineUnreadable =
+    baselinePolicyId !== V2_CURRENT_LAW_POLICY_ID &&
+    !sharedBaseline &&
+    reportPolicies.failedPolicyIds.includes(baselinePolicyId);
   const customBaselineLabel =
     baselinePolicyId === V2_CURRENT_LAW_POLICY_ID
       ? null
       : sharedBaseline
         ? sharedBaseline.name || UNTITLED_REFORM
-        : reportPolicies.failedPolicyIds.includes(baselinePolicyId)
+        : baselineUnreadable
           ? UNKNOWN_BASELINE_LABEL
           : reportBaselineLabel(
               null,
@@ -472,8 +477,7 @@ function SavedHouseholdReportContent({
   // The baseline's column name in both tables: the cover's phrase for a
   // policy that could not be loaded is no column's name, so that column is
   // "Baseline".
-  const baselineColumnName =
-    customBaselineLabel === UNKNOWN_BASELINE_LABEL ? null : customBaselineLabel;
+  const baselineColumnName = baselineUnreadable ? null : customBaselineLabel;
 
   // Each side's policy and dynamic values, which its Python code sets.
   const sideValues = useV2ReportSideValues(

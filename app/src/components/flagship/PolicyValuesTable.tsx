@@ -556,7 +556,7 @@ function combinedSpan(spans: Span[]): Span | null {
 
 /** The tables of one column grid: how many there are, and how many value columns the widest shows. */
 interface ColumnGrid {
-  /** How many tables are in the grid: with one alone, it has nothing to line up with. */
+  /** How many tables take part in the grid: with one alone, it has nothing to line up with. */
   tables: number;
   /** The most value columns a table in the grid shows, the first (current law's) included. */
   valueColumns: number;
@@ -585,14 +585,13 @@ const GRID_DATE_COLUMN = 'tw:hidden tw:md:table-column tw:@max-[62rem]/article:h
  * first. The first value column (current law, or a dynamic's default) and
  * the last (the reform) are then aligned in every table, and so are the
  * dates ("Start" and "End") of tables with dates, which each have one width
- * too. The tables are either all with a year or all with dates. Only a
- * table that draws its rows, or their placeholder while it loads, takes
- * part: one alone, such as a report's "Policy changes" with no "Model
- * assumptions" after it, or beside a table that draws nothing or only a
- * message, is laid out as outside a grid. Columns with the same values
- * keep their own headings and columns, not one joined heading ("Baseline /
- * After"). Every heading may wrap, so a baseline's name keeps within its
- * column.
+ * too. The tables are either all with a year or all with dates. A table
+ * takes part while it loads and once it has rows: one alone, such as a
+ * report's "Policy changes" with no "Model assumptions" after it, or beside
+ * a table that loaded with nothing to show or failed, is laid out as
+ * outside a grid. Columns with the same values keep their own headings and
+ * columns, not one joined heading ("Baseline / After"). The value columns'
+ * headings may wrap, so a baseline's name keeps within its column.
  */
 export function PolicyValuesGrid({ children }: { children: ReactNode }) {
   const [countsByTable, setCountsByTable] = useState<Record<string, number>>({});
@@ -889,13 +888,14 @@ export default function PolicyValuesTable({
       }))
     : parameterNames(shownColumns).map(parameterGroup);
 
-  // A table in a grid records itself while it draws its rows, or their
-  // placeholder while it loads, so the grid knows when it holds more than
-  // one table to line up. One that draws nothing, or only a message, does not.
-  const drawsRows = status !== 'error' && groups.length > 0;
+  // A table in a grid records itself while it loads and once it has rows, so
+  // the grid knows when it holds more than one table to line up, and the
+  // others keep the grid's layout while it loads. One loaded with nothing to
+  // show, or that failed, does not.
+  const takesPartInGrid = status === 'loading' || (status === 'ready' && groups.length > 0);
   useLayoutEffect(
-    () => (drawsRows ? registerInGrid?.(gridTableId, ownValueColumns) : undefined),
-    [drawsRows, registerInGrid, gridTableId, ownValueColumns]
+    () => (takesPartInGrid ? registerInGrid?.(gridTableId, ownValueColumns) : undefined),
+    [takesPartInGrid, registerInGrid, gridTableId, ownValueColumns]
   );
 
   const frame = (content: ReactNode) =>
@@ -1235,7 +1235,7 @@ export default function PolicyValuesTable({
                   className={WIDE_ONLY}
                   style={tableStyles.head({
                     ...valueHeaderCell,
-                    // In a column grid, any heading may wrap, to keep within its column's width.
+                    // In a column grid, a value column's heading may wrap, to keep within its width.
                     ...(inGrid || heading.length > LONG_POLICY_HEADING
                       ? longPolicyHeading
                       : undefined),

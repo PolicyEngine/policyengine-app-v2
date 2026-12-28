@@ -13,9 +13,12 @@ export function useV2ReportBaselineName(
   baselinePolicyId: string | null | undefined,
   baselineName: string | null | undefined
 ): string | null {
-  const reportPolicies = useV2ReportPolicies(countryId, [baselinePolicyId ?? undefined], {
-    retryOnMount: false,
-  });
+  // The policy is read only when the saved report doesn't name the baseline.
+  const reportPolicies = useV2ReportPolicies(
+    countryId,
+    [baselineName ? undefined : (baselinePolicyId ?? undefined)],
+    { retryOnMount: false }
+  );
   return (
     baselineName ??
     reportBaselineLabel(
