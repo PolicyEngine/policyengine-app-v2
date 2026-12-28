@@ -6,6 +6,7 @@ import {
   parametersFromPolicyJson,
   ReformNotFoundError,
 } from '@/api/reformStore';
+import { FOREVER } from '@/constants';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import {
   ASSOCIATION_IDS,
@@ -411,6 +412,24 @@ describe('parametersFromPolicyJson', () => {
         values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: true }],
       },
     ]);
+  });
+
+  it('reads an onward key as no end date', () => {
+    // Given: the same change, with no end as core writes it and with the far end the app writes
+    const onward = { 'gov.example': { '2026-01-01.onward': 3600 } };
+    const farEnd = { 'gov.example': { '2026-01-01.2100-12-31': 3600 } };
+
+    // When
+    const read = parametersFromPolicyJson(onward);
+
+    // Then
+    expect(read).toEqual([
+      {
+        name: 'gov.example',
+        values: [{ startDate: '2026-01-01', endDate: FOREVER, value: 3600 }],
+      },
+    ]);
+    expect(read).toEqual(parametersFromPolicyJson(farEnd));
   });
 });
 
