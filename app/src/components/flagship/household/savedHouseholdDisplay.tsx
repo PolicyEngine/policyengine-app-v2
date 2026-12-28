@@ -29,7 +29,7 @@ export function savedHouseholdName(saved: Pick<ListedSavedHousehold, 'label'>): 
 
 /**
  * Who a household describes ("Married · 2 children · California"), in the year its inputs are in.
- * It counts an input without a value in that year too, as `HouseholdInputsTable` lists it.
+ * It counts an input without a value in that year too, as the table of its inputs lists it.
  */
 export function householdSummary(
   household: Household,
