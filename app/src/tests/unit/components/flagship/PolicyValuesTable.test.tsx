@@ -881,6 +881,68 @@ describe('PolicyValuesTable', () => {
       expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
     });
 
+    test('given a table that draws nothing in a column grid then the other table is laid out as outside one', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="No changes"
+            columns={[
+              { heading: 'Baseline', parameters: [] },
+              { heading: 'Reform', parameters: [] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+          <PolicyValuesTable
+            label="Same values"
+            columns={[
+              { heading: 'Baseline', parameters: [EITC_REFORM] },
+              { heading: 'Reform', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      expect(screen.getAllByRole('table')).toHaveLength(1);
+      const table = screen.getByRole('table', { name: 'Same values' });
+      expect(table.querySelector('col')).toBeNull();
+      expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
+      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Baseline / Reform']);
+    });
+
+    test("given a baseline's name in a column grid then its heading may wrap, to stay within its column", () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="One policy"
+            columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+          <PolicyValuesTable
+            label="Two policies"
+            columns={[
+              { heading: 'Custom baseline policy', parameters: [EITC_BASELINE] },
+              { heading: 'Reform', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table', { name: 'Two policies' });
+      expect(
+        within(table).getByRole('columnheader', { name: 'Custom baseline policy' })
+      ).toHaveStyle({ whiteSpace: 'normal' });
+    });
+
     test('given a table outside a column grid then its columns take the widths their contents need', () => {
       // When
       render(

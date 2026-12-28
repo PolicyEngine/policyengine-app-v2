@@ -2270,6 +2270,38 @@ describe('SavedHouseholdReportPage', () => {
       );
     });
 
+    test("given a baseline policy that could not be loaded, with a dynamic on both sides, then Model assumptions heads the baseline's column Baseline, alone on the page", async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      const report = reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID);
+      mockWaitForReport.mockResolvedValue({
+        ...report,
+        baseline_simulation: { ...report.baseline_simulation!, policy_id: BASELINE_POLICY_ID },
+      });
+      mockFetchPolicy.mockImplementation(async (_countryId: string, policyId: string) => {
+        if (policyId === BASELINE_POLICY_ID) {
+          throw new Error('The policy could not be read.');
+        }
+        return reformPolicyItem;
+      });
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
+      const table = await within(dynamics).findByRole('table', { name: 'Model assumptions' });
+      const policy = screen.getByRole('region', { name: 'Policy changes' });
+      await within(policy).findByRole('button', { name: 'Try again' });
+      expect(headerRowCells(table)).toEqual([
+        'Change',
+        'Default value',
+        'Baseline / After',
+        'Start',
+        'End',
+      ]);
+    });
+
     test("given a report with no dynamic then its Policy changes table takes the widths its contents need, as a society-wide report's does", async () => {
       // When
       renderSavedReport({ link: SAVED_REPORT_ID });
