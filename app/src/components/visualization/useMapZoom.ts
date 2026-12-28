@@ -1,0 +1,206 @@
+import { useEffect, useRef, useState, type DOMAttributes } from 'react';
+import { MAX_ZOOM, MIN_ZOOM } from './MapZoomControls';
+
+/** Pointer travel, in screen pixels, past which a press is a drag, not a click. */
+const DRAG_THRESHOLD = 3;
+
+/** How far a map is zoomed and moved, in its own units: translate(x, y) scale(k). */
+export interface MapView {
+  k: number;
+  x: number;
+  y: number;
+}
+
+const INITIAL_VIEW: MapView = { k: 1, x: 0, y: 0 };
+
+/** A place on a map, in its own units. */
+export interface MapPoint {
+  x: number;
+  y: number;
+}
+
+function clampZoom(k: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k));
+}
+
+/** `view` zoomed to `k`, keeping the map's point (px, py) where it is on screen. */
+export function zoomAbout(view: MapView, k: number, px: number, py: number): MapView {
+  const next = clampZoom(k);
+  const ratio = next / view.k;
+  return { k: next, x: px - (px - view.x) * ratio, y: py - (py - view.y) * ratio };
+}
+
+/** What the map's element listens to. */
+type MapHandlers<MapElement extends Element> = Pick<
+  DOMAttributes<MapElement>,
+  'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onClickCapture'
+>;
+
+interface MapZoomOptions<MapElement extends Element> {
+  /** Without it the map stays at its first view. */
+  enabled?: boolean;
+  /** What the buttons zoom about: the middle of the map's area. */
+  center: MapPoint;
+  /**
+   * A place on the page in the map's units, or null where the browser cannot
+   * say (e.g. jsdom). The same function until the map changes size.
+   */
+  toMapPoint: (map: MapElement, clientX: number, clientY: number) => MapPoint | null;
+  /** The map's units in one screen pixel. */
+  unitsPerPixel: (map: MapElement) => number;
+  /**
+   * Zooms by a trackpad pinch and not by the wheel, which scrolls the page
+   * as elsewhere: for a map as wide as its page, where a reader scrolling
+   * past it would otherwise be held on it.
+   */
+  wheelScrollsPage?: boolean;
+}
+
+/**
+ * Zoom and pan for a map drawn by the app itself: its buttons, the wheel and
+ * a pinch zoom it, a drag moves it, and a press that moves no further than a
+ * few pixels stays a click, so an area can still be selected while zoomed.
+ */
+export function useMapZoom<MapElement extends Element>({
+  enabled = true,
+  center: { x: centerX, y: centerY },
+  toMapPoint,
+  unitsPerPixel,
+  wheelScrollsPage = false,
+}: MapZoomOptions<MapElement>) {
+  const mapRef = useRef<MapElement>(null);
+  const [view, setView] = useState<MapView>(INITIAL_VIEW);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{
+    startView: MapView;
+    start: { x: number; y: number };
+    startDistance?: number;
+    dragging: boolean;
+  } | null>(null);
+  const suppressClick = useRef(false);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!enabled || !map) {
+      return;
+    }
+    // A native listener, so the page does not scroll while the map zooms.
+    const onWheel = (event: WheelEvent) => {
+      // Browsers report a trackpad's pinch as the wheel with Ctrl.
+      if (wheelScrollsPage && !event.ctrlKey) {
+        return;
+      }
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002;
+      const factor = 2 ** (-event.deltaY * unit * (event.ctrlKey ? 10 : 1));
+      const at = toMapPoint(map, event.clientX, event.clientY) ?? { x: centerX, y: centerY };
+      setView((current) => zoomAbout(current, current.k * factor, at.x, at.y));
+    };
+    // React types a generic Element's listeners by name; the wheel's is a WheelEvent.
+    map.addEventListener('wheel', onWheel as EventListener, { passive: false });
+    return () => map.removeEventListener('wheel', onWheel as EventListener);
+  }, [enabled, centerX, centerY, toMapPoint, wheelScrollsPage]);
+
+  const zoomTo = (zoom: number) => setView((current) => zoomAbout(current, zoom, centerX, centerY));
+  const reset = () => setView(INITIAL_VIEW);
+
+  if (!enabled) {
+    const noHandlers: MapHandlers<MapElement> = {};
+    return { mapRef, view: INITIAL_VIEW, handlers: noHandlers, zoomTo, reset };
+  }
+
+  const beginGesture = () => {
+    const points = [...pointers.current.values()];
+    if (points.length >= 2) {
+      const [a, b] = points;
+      gesture.current = {
+        startView: view,
+        start: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        startDistance: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+        dragging: true,
+      };
+    } else if (points.length === 1) {
+      gesture.current = { startView: view, start: points[0], dragging: false };
+    } else {
+      gesture.current = null;
+    }
+  };
+
+  const handlers: MapHandlers<MapElement> = {
+    onPointerDown: (event) => {
+      if (event.button !== 0) {
+        return;
+      }
+      suppressClick.current = false;
+      pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      beginGesture();
+    },
+    onPointerMove: (event) => {
+      const map = mapRef.current;
+      const current = gesture.current;
+      if (!map || !current || !pointers.current.has(event.pointerId)) {
+        return;
+      }
+      pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const points = [...pointers.current.values()];
+      if (points.length >= 2 && current.startDistance) {
+        const [a, b] = points;
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        const at = toMapPoint(map, current.start.x, current.start.y) ?? {
+          x: centerX,
+          y: centerY,
+        };
+        setView(
+          zoomAbout(
+            current.startView,
+            (current.startView.k * distance) / current.startDistance,
+            at.x,
+            at.y
+          )
+        );
+        return;
+      }
+      const dx = event.clientX - current.start.x;
+      const dy = event.clientY - current.start.y;
+      if (!current.dragging && Math.hypot(dx, dy) <= DRAG_THRESHOLD) {
+        return;
+      }
+      if (!current.dragging) {
+        current.dragging = true;
+        // The pointer can already be gone (e.g. a synthetic or cancelled
+        // pointer); the drag then still works without capture.
+        try {
+          map.setPointerCapture?.(event.pointerId);
+        } catch {
+          // No active pointer to capture.
+        }
+      }
+      const unit = unitsPerPixel(map);
+      setView({
+        ...current.startView,
+        x: current.startView.x + dx * unit,
+        y: current.startView.y + dy * unit,
+      });
+    },
+    onPointerUp: (event) => {
+      if (gesture.current?.dragging) {
+        suppressClick.current = true;
+      }
+      pointers.current.delete(event.pointerId);
+      beginGesture();
+    },
+    onPointerCancel: (event) => {
+      pointers.current.delete(event.pointerId);
+      beginGesture();
+    },
+    // A drag ends in a click; it must not select what is under it.
+    onClickCapture: (event) => {
+      if (suppressClick.current) {
+        suppressClick.current = false;
+        event.stopPropagation();
+      }
+    },
+  };
+
+  return { mapRef, view, handlers, zoomTo, reset };
+}
