@@ -42,3 +42,6 @@ export const linesBetweenRows = (group: HTMLElement) =>
         row.style.borderTop !== '' ||
         cellsOf(row).some((cell) => (cell.style.borderTop ?? '') !== '')
     );
+
+/** Every cell of a group's box, its heading row's included: the cells that fill the box. */
+export const boxCells = (group: HTMLElement) => shownRows(group).flatMap(cellsOf);

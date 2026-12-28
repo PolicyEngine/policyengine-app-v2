@@ -1,9 +1,10 @@
 import { render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import HouseholdChangesTable from '@/components/flagship/report/household/HouseholdChangesTable';
-import { spacing } from '@/designTokens';
+import { colors, spacing } from '@/designTokens';
 import { compareHouseholds } from '@/libs/flagship/householdRun';
 import {
+  boxCells,
   groupBox,
   linesBetweenRows,
 } from '@/tests/fixtures/components/flagship/report/groupedTableBoxes';
@@ -71,8 +72,21 @@ describe('HouseholdChangesTable', () => {
         bottom: true,
         left: true,
         right: true,
-        corners: Array(4).fill(spacing.radius.feature),
+        corners: Array(4).fill(spacing.radius.container),
       });
+    }
+  });
+
+  test("given two groups then each box is white, as a household's inputs' boxes are", () => {
+    // When
+    render(<HouseholdChangesTable impact={LARGER_CREDIT} countryId="us" />);
+
+    // Then
+    const groups = within(screen.getByRole('table', { name: 'What changes' })).getAllByRole(
+      'rowgroup'
+    );
+    for (const cell of groups.flatMap(boxCells)) {
+      expect(cell).toHaveStyle({ backgroundColor: colors.background.primary });
     }
   });
 

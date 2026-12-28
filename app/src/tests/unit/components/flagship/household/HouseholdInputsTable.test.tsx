@@ -7,6 +7,7 @@ import HouseholdInputsTable, {
 import { colors, spacing, typography } from '@/designTokens';
 import { Household } from '@/models/Household';
 import {
+  boxCells,
   groupBox,
   linesBetweenRows,
   shownRows,
@@ -245,7 +246,7 @@ describe('householdInputValue', () => {
 });
 
 describe('HouseholdInputsTable', () => {
-  test("given a household then its table's rows, the heading row included, show the page behind them", () => {
+  test("given a household then its table's rows, the heading row included, have no background of their own", () => {
     render(<HouseholdInputsTable household={COUPLE} variables={VARIABLES} />);
 
     const table = screen.getByRole('table', { name: 'Household inputs' });
@@ -273,7 +274,9 @@ describe('HouseholdInputsTable', () => {
   // Anthony's visual review of bd85c71a2, 2026-12-28: "increase the size of each person and
   // don't make them faded gray. Each variable within a person should be like 8px to the right.
   // Don't use the separator line you have between vars for a given person. Put them into
-  // rounded-off boxes, one per person".
+  // rounded-off boxes, one per person". Then, comparing it with a saved reform's page: "I
+  // think we want to bring over more styling": its "Create a report for this reform" box is
+  // white, with 8px corners and 16px inside it.
   test("given two people then each person's inputs are in a rounded box of their own", () => {
     // When
     render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
@@ -289,9 +292,35 @@ describe('HouseholdInputsTable', () => {
         bottom: true,
         left: true,
         right: true,
-        corners: Array(4).fill(spacing.radius.feature),
+        corners: Array(4).fill(spacing.radius.container),
       });
     }
+  });
+
+  test("given a person's box then it is white, as a saved reform's page's box is", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personGroup = screen.getByRole('columnheader', { name: 'You' }).closest('tbody')!;
+    for (const cell of boxCells(personGroup)) {
+      expect(cell).toHaveStyle({ backgroundColor: colors.background.primary });
+    }
+  });
+
+  test("given a person's box then it has 16px inside it, as a saved reform's page's box has", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personName = screen.getByRole('columnheader', { name: 'You' });
+    const rows = shownRows(personName.closest('tbody')!);
+    const lastRowCells = [...rows[rows.length - 1].querySelectorAll<HTMLElement>('th, td')];
+    expect(personName).toHaveStyle({ paddingTop: spacing.lg, paddingLeft: spacing.lg });
+    for (const cell of lastRowCells) {
+      expect(cell).toHaveStyle({ paddingBottom: spacing.lg });
+    }
+    expect(lastRowCells[lastRowCells.length - 1]).toHaveStyle({ paddingRight: spacing.lg });
   });
 
   test("given a person's name over their inputs then it is larger than the inputs and not grey", () => {
