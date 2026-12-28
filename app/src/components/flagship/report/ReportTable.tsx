@@ -99,30 +99,31 @@ export function ReportTableScroll({
   );
 }
 
-/** A value column's heading, over its group's values, at the top of the group's box. */
-const groupHeadCell: CSSProperties = {
-  paddingTop: BOX_INSET,
-  paddingBottom: spacing.xs,
-  textAlign: 'right',
-  verticalAlign: 'baseline',
-  fontSize: typography.fontSize.xs,
-  fontWeight: typography.fontWeight.medium,
-  color: colors.text.secondary,
-  whiteSpace: 'nowrap',
-};
-
 /**
  * A group's name, such as a person's: larger than its rows and not grey
  * (Anthony's visual review, 2026-12-28: "increase the size of each person
- * and don't make them faded gray").
+ * and don't make them faded gray"), at the top of the group's box.
  */
 const groupNameCell: CSSProperties = {
-  ...groupHeadCell,
+  paddingTop: BOX_INSET,
+  paddingBottom: spacing.xs,
   textAlign: 'left',
+  verticalAlign: 'baseline',
   fontSize: typography.fontSize.base,
   fontWeight: typography.fontWeight.semibold,
   color: colors.text.primary,
   whiteSpace: 'normal',
+};
+
+/**
+ * A value column's heading beside the group's name, such as the year over
+ * a household's inputs: in the name's style (Anthony, 2026-12-29: "Make
+ * the year the same style as, e.g., "Your second dependent"").
+ */
+const groupHeadCell: CSSProperties = {
+  ...groupNameCell,
+  textAlign: 'right',
+  whiteSpace: 'nowrap',
 };
 
 const groupBodyCell: CSSProperties = {
