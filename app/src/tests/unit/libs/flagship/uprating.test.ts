@@ -164,19 +164,6 @@ describe('valuesByYear', () => {
     );
   });
 
-  test('given a later value stored first then it still replaces the years it covers, as core reads them by start date', () => {
-    const fromStart2028 = { startDate: '2028-01-01', endDate: FOREVER, value: 30000 };
-
-    expect(
-      valuesByYear(
-        STANDARD_DEDUCTION_PATH,
-        [fromStart2028, INDEXED_CHANGE],
-        INDEXED_POLICY_METADATA,
-        'us'
-      )
-    ).toEqual([INDEXED_CHANGE_BY_YEAR[0], fromStart2028]);
-  });
-
   test('given a year in which the index has no value then the value of the year before holds', () => {
     const cpi = INDEXED_POLICY_METADATA[CPI_U_PATH];
     const missingIn2029 = {

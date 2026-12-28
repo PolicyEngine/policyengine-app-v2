@@ -457,6 +457,22 @@ describe('parametersFromPolicyJson', () => {
     expect(read).toEqual(parametersFromPolicyJson(farEnd));
   });
 
+  it('reads values in the order they start, as core applies them, whatever order they are stored in', () => {
+    // Given: API v1's database gives the shorter key first
+    const stored = {
+      [STANDARD_DEDUCTION_PATH]: { '2028-01-01.onward': 30000, '2026-01-01.2030-12-31': 18000 },
+    };
+
+    // When
+    const [withMetadata] = parametersFromPolicyJson(stored, INDEXED_POLICY_METADATA);
+    const [withoutMetadata] = parametersFromPolicyJson(stored);
+
+    // Then
+    for (const { values } of [withMetadata, withoutMetadata]) {
+      expect(values.map(({ startDate }) => startDate)).toEqual(['2026-01-01', '2028-01-01']);
+    }
+  });
+
   it('reads an indexed value as one change', () => {
     // When
     const parameters = parametersFromPolicyJson(INDEXED_POLICY_JSON, INDEXED_POLICY_METADATA);
