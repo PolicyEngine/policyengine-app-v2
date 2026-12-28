@@ -13,7 +13,10 @@ import {
   circlesInside,
   deepestOverlap,
 } from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
-import { nationalSurveyHouseholds } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
+import {
+  fewSurveyHouseholds,
+  nationalSurveyHouseholds,
+} from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
 
 const NATIONAL = nationalSurveyHouseholds();
 const NATIONAL_CHANGES = householdChanges(NATIONAL);
@@ -132,6 +135,25 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
     expect(radius[1] / radius[0]).toBeCloseTo(2, 5);
   });
 
+  test('given a large circle at the last mark, and one far past it, then the first is at its percentage and the other not under the mark', () => {
+    // Given: one household is far larger than fifty others
+    const others = Array.from({ length: 50 }, () => ({ percent: 2, column: 5 }));
+    const input = {
+      ...fewChanges([{ percent: 100, column: 0 }, { percent: 150, column: 1 }, ...others]),
+      sizes: [1_000, 1_000, ...others.map(() => 1)],
+    };
+
+    // When
+    const { y, radius } = layoutChanges(input);
+
+    // Then
+    const lastMark = percentPosition(100, input.axis, input.height);
+    expect(radius[0]).toBeGreaterThan(radius[2]);
+    expect(y[0]).toBeCloseTo(lastMark, 3);
+    expect(y[1]).toBeLessThanOrEqual(lastMark + 0.001);
+    expect(y[1] - radius[1]).toBeGreaterThanOrEqual(-0.001);
+  });
+
   test('given no household that changes then there are no circles', () => {
     // When
     const { radius } = layoutChanges(fewChanges([{ percent: 0, column: -1 }]));
@@ -172,6 +194,21 @@ describe('percentAxis', () => {
   test('given changes past 100% then the axis ends there', () => {
     expect(ticksFor(-250, 300_000).at(0)).toBe(-100);
     expect(ticksFor(-250, 300_000).at(-1)).toBe(100);
+  });
+
+  test('given changes that equal a mark but for rounding then the axis ends at that mark', () => {
+    // Given: 5% up and down, as the division gives them
+    const { percents } = householdChanges(
+      fewSurveyHouseholds({
+        baseline_household_net_income: [33_333, 33_333],
+        reform_household_net_income: [33_333 * 1.05, 33_333 * 0.95],
+      })
+    );
+    expect(percents[0]).toBeGreaterThan(5);
+    expect(percents[1]).toBeLessThan(-5);
+
+    // Then
+    expect(ticksFor(...percents)).toEqual([-5, -2, -1, 0, 1, 2, 5]);
   });
 
   test('given a household that is in no column then the axis doesn’t count it', () => {

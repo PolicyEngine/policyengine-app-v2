@@ -374,7 +374,12 @@ describe('SurveyHouseholdsSection', () => {
 
     // Then: 1, 3, 4, and 5 or more people
     await waitFor(() =>
-      expect(recording.circlesByColour().map(([, circles]) => circles)).toEqual([1, 1, 1, 1])
+      expect(recording.circlesByColour()).toEqual([
+        [colors.primary[400], 1],
+        [colors.primary[600], 1],
+        [colors.primary[700], 1],
+        [colors.primary[900], 1],
+      ])
     );
 
     // When
