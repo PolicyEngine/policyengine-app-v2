@@ -210,9 +210,7 @@ describe("FlagshipReportPage's report settings on the API v2 routes", () => {
     expect(within(settings).getByRole('alert')).toHaveTextContent(
       `The change was not saved: ${API_REFUSAL}`
     );
-    expect(
-      within(settings).getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })
-    ).not.toBeChecked();
+    expect(within(settings).getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })).not.toBeChecked();
   });
 
   test("given someone else's report then there are no settings", async () => {

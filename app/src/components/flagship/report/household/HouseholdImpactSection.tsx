@@ -42,7 +42,6 @@ import HouseholdSwitcher, {
   type HouseholdSelection,
   type HouseholdStatus,
 } from '@/components/flagship/report/household/HouseholdSwitcher';
-import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import SaveFailureNotice, {
   notSavedMessage,
 } from '@/components/flagship/report/household/SaveFailureNotice';
@@ -170,7 +169,7 @@ interface HouseholdImpactSectionProps {
   reformPaths?: string[];
   /** The report found the reform changes nothing in its year: no input is suggested. */
   reformChangesNothing?: boolean;
-  /** The section's heading: the tab's controls sit at its right, wrapping under it on a phone. */
+  /** The section's heading: "Compare all" sits at its right, wrapping under it on a phone. */
   heading?: ReactNode;
   /** On API v2, the saved report the households are saved on and listed from; absent, nothing is saved. */
   savedHouseholds?: ReportHouseholdsSource;
@@ -299,22 +298,6 @@ function HeadingRow({ heading, action }: { heading?: ReactNode; action?: ReactNo
   );
 }
 
-/** The controls at the right of the tab's heading, which wrap under each other when narrow. */
-function HeadingActions({ children }: { children: ReactNode }) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        gap: spacing.sm,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 /**
  * The household inputs the reform's parameters read, nearest first, from
  * the country's own traced map; none until the map loads, or when it
@@ -378,8 +361,8 @@ function useSuggestedInputs(paths: string[], countryId: string): string[] {
  * households: each built here becomes a saved household of its own at its
  * first calculation, named with the tab's title, and the owner can add
  * one of their saved households. They are listed when the report opens
- * again, and on its shared link while the owner's switch shows them there
- * (LinkHouseholdsSwitch); Remove takes one off the report.
+ * again, and on its shared link while the owner's report settings show
+ * them there (LinkHouseholdsSwitch); Remove takes one off the report.
  */
 export default function HouseholdImpactSection(props: HouseholdImpactSectionProps) {
   const { countryId, year, heading, savedHouseholds } = props;
@@ -758,18 +741,11 @@ function HouseholdTab({
     />
   );
   const saveNotice = saveError && <SaveFailureNotice message={saveError} />;
-  // Whether the report's link shows its households, for its owner to choose:
-  // on the tab before the first household is added, too.
-  const userReportId = savedHouseholds?.owner?.userReportId;
-  const linkSwitch = userReportId && <LinkHouseholdsSwitch userReportId={userReportId} />;
 
   if (households.length === 0) {
     return (
       <Stack style={{ gap: spacing.md }}>
-        <HeadingRow
-          heading={heading}
-          action={linkSwitch && <HeadingActions>{linkSwitch}</HeadingActions>}
-        />
+        <HeadingRow heading={heading} />
         <div
           style={{
             display: 'flex',
@@ -813,9 +789,8 @@ function HouseholdTab({
       <HeadingRow
         heading={heading}
         action={
-          (linkSwitch || addSavedButton || households.length > 1) && (
-            <HeadingActions>
-              {linkSwitch}
+          (addSavedButton || households.length > 1) && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
               {addSavedButton}
               {households.length > 1 && (
                 <Button
@@ -836,7 +811,7 @@ function HouseholdTab({
                   Compare all ({households.length})
                 </Button>
               )}
-            </HeadingActions>
+            </div>
           )
         }
       />

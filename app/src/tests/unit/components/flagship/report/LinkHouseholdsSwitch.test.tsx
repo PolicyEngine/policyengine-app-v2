@@ -32,17 +32,17 @@ const SHARED_READ_KEY = [...savedReportQueryKeys.shared, 'us', ASSOCIATION_IDS.R
 
 function renderSwitch(userReportId: string, auth: AuthContextValue = signedInAuthValue()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const switchFor = (year: string) => (
+  const switchInSettings = (opening: number) => (
     <QueryClientProvider client={queryClient}>
       <AuthTestProvider value={auth}>
-        <LinkHouseholdsSwitch key={year} userReportId={userReportId} />
+        <LinkHouseholdsSwitch key={opening} userReportId={userReportId} />
       </AuthTestProvider>
     </QueryClientProvider>
   );
-  const { rerender } = render(switchFor('2026'));
-  /** The report page draws its Household tab anew for each year it shows. */
-  const showYear = (year: string) => rerender(switchFor(year));
-  return { queryClient, showYear };
+  const { rerender } = render(switchInSettings(1));
+  /** The report's settings draw the switch anew each time they open. */
+  const openSettingsAgain = () => rerender(switchInSettings(2));
+  return { queryClient, openSettingsAgain };
 }
 
 /** The records of saved reports that the page has read. */
@@ -201,7 +201,7 @@ describe('LinkHouseholdsSwitch', () => {
     expect(linkSwitch).not.toBeChecked();
   });
 
-  test('given another year is shown while the change saves then the switch still follows the change', async () => {
+  test('given the settings are opened again while the change saves then the switch still follows the change', async () => {
     // Given
     const user = userEvent.setup();
     let refuseChange: () => void = () => {};
@@ -212,11 +212,11 @@ describe('LinkHouseholdsSwitch', () => {
       await changeHeld;
       return errorResponse(503, API_REFUSAL);
     });
-    const { showYear } = renderSwitch(ASSOCIATION_IDS.REPORT);
+    const { openSettingsAgain } = renderSwitch(ASSOCIATION_IDS.REPORT);
     await user.click(await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL }));
 
     // When
-    showYear('2027');
+    openSettingsAgain();
 
     // Then
     const linkSwitch = screen.getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });

@@ -20,6 +20,7 @@ import ReportCover from '@/components/flagship/report/ReportCover';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
+import ReportSettingsButton from '@/components/flagship/report/ReportSettingsButton';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
 import RunProgress, {
@@ -286,6 +287,8 @@ export default function V2EconomyReportPage({
     ownRecord && isAccountId(ownRecord.id) && account?.countryId === countryId
       ? ownRecord.id
       : null;
+  // Held here: the page draws its cover, with its buttons, anew once a calculating report's results arrive.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const sharedHouseholds = shared?.households;
   // The owner's households run again with the report, in its re-run (the
   // manual one, an admin's recalculation and the one on opening), as one
@@ -699,6 +702,14 @@ export default function V2EconomyReportPage({
       ownRecord={recordQuery.data ?? null}
     />
   );
+  // The owner's settings of the report, also in every state of the page.
+  const settingsButton = (
+    <ReportSettingsButton
+      userReportId={householdOwnerReportId}
+      open={settingsOpen}
+      onOpenChange={setSettingsOpen}
+    />
+  );
   // The place and the years the report shows, as its cover says them, with results or without.
   const placeLabel = reportPlaceLabel(region, countryId, economyRegions);
   const coverYear = !year
@@ -722,6 +733,7 @@ export default function V2EconomyReportPage({
           actions={
             <Group gap="sm" wrap="wrap">
               {publishButton}
+              {settingsButton}
             </Group>
           }
         />
@@ -985,6 +997,7 @@ export default function V2EconomyReportPage({
                     <Group gap="sm" wrap="wrap">
                       {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}
                       {publishButton}
+                      {settingsButton}
                       <RecalculateButton
                         canRerun={mayRerun}
                         offer={offer}
