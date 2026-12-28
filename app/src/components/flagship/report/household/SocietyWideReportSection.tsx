@@ -230,7 +230,7 @@ export default function SocietyWideReportSection({
   return (
     <ReportCard title="Society-wide report" icon={IconBuildingCommunity}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
-        {/* The card is a third of a row, so the choice and the run each take one, as on a phone in Build. */}
+        {/* The card shares its row with two others, so it is too narrow for the choice and the run side by side. */}
         <div className="tw:flex tw:flex-col tw:items-stretch" style={{ gap: spacing.sm }}>
           <PopulationPicker
             value={region}
