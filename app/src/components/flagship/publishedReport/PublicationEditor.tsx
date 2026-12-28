@@ -19,6 +19,7 @@ import { hashKey, useIsMutating, useMutation, useQueryClient } from '@tanstack/r
 import { flushSync } from 'react-dom';
 import { useSelector } from 'react-redux';
 import { reportLinkPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import type { OwnedReportHousehold } from '@/api/reportHouseholdStore';
 import {
   publicationKeys,
   publishNewRun,
@@ -33,10 +34,7 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import { ArticleColumn } from '@/components/article/ArticleColumn';
 import type { ArticleAuthor } from '@/components/article/ArticleLayout';
 import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
-import {
-  ADD_CHART_KEY,
-  type ChartableHousehold,
-} from '@/components/flagship/publishedReport/HouseholdChartAdder';
+import type { ChartableHousehold } from '@/components/flagship/publishedReport/HouseholdChartAdder';
 import { findNewerResults } from '@/components/flagship/publishedReport/newerResults';
 import PublicationBlocks, {
   type BlocksChange,
@@ -77,7 +75,7 @@ import { getTopicLabel, locationLabels, topicLabels } from '@/data/posts/tagLabe
 import { colors, spacing, typography } from '@/designTokens';
 import type { SharedReport } from '@/hooks/useFlagshipStores';
 import { useRenameReport } from '@/hooks/useRenameReport';
-import { newerRunId, type PublishableHousehold } from '@/hooks/useReportHouseholdCards';
+import { householdCardsFor, useReportHouseholdCards } from '@/hooks/useReportHouseholdCards';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { outputCardsFor, outputCardTitle } from '@/libs/flagship/outputCards';
 import {
@@ -132,8 +130,10 @@ export interface PublicationEditorProps {
   publication: PublicationItem | null;
   /** The report as first read, which its cards and its kind come from: they never change. */
   openedReport: V2ReportItem;
-  /** A society-wide report's households, as the page can show them; none for a household report. */
-  households: PublishableHousehold[];
+  /** A society-wide report's households, as its owner linked them; none for a household report. */
+  linkedHouseholds: OwnedReportHousehold[];
+  /** Reads them again, with the run that each now has. */
+  readLinkedHouseholds: () => Promise<OwnedReportHousehold[]>;
   /**
    * The report at the run the page shows: the newest published version's, or,
    * before publishing, the saved report's current run.
@@ -256,7 +256,8 @@ export default function PublicationEditor({
   shared,
   publication,
   openedReport,
-  households,
+  linkedHouseholds,
+  readLinkedHouseholds,
   shown: { report: shownReport, failed: shownReportFailed, refetch: readShownReportAgain },
   currentRunRefusal,
   authors,
@@ -301,7 +302,10 @@ export default function PublicationEditor({
     imageCredit: publication?.image_credit ?? '',
     hideHeaderImage: publication?.hide_header_image ?? false,
     blocks: publication
-      ? withLinkedNames(arrangedBlocks(publication.content), households)
+      ? withLinkedNames(
+          arrangedBlocks(publication.content),
+          householdCardsFor(linkedHouseholds, openedReport, publication.content)
+        )
       : standardBlocks(cards),
   }));
   const change = (changes: Partial<PageText>) => setText((earlier) => ({ ...earlier, ...changes }));
@@ -336,8 +340,16 @@ export default function PublicationEditor({
   }));
   const savedHash = useMemo(() => hashKey([saved.title, saved.stored]), [saved]);
   const unsaved = hashKey([title, stored]) !== savedHash;
-  // Markdown being written is lost on leaving, as a change not saved is.
-  const wouldLoseWork = unsaved || draft !== null || coverImage.waiting;
+  // This form's own requests for a chart, apart from an earlier visit's.
+  const [openedAt] = useState(() => new Date().toISOString());
+  const addChartKey = useMemo(
+    () => ['add-household-chart', userReportId, openedAt],
+    [userReportId, openedAt]
+  );
+  const addingChart = useIsMutating({ mutationKey: addChartKey }) > 0;
+  // Markdown being written, or a chart being calculated, is lost on leaving,
+  // as a change not saved is.
+  const wouldLoseWork = unsaved || draft !== null || coverImage.waiting || addingChart;
   useEffect(() => {
     if (!wouldLoseWork) {
       return;
@@ -357,17 +369,48 @@ export default function PublicationEditor({
     setSavedTitle(newTitle);
   };
 
+  // The households as the page's cards have them: the form's, or, for one that
+  // the author took off the form, the public page's.
+  const householdContent = useMemo(
+    () => [...text.blocks.map(({ block }) => block), ...(publication?.content ?? [])],
+    [text.blocks, publication]
+  );
+  const { households } = useReportHouseholdCards({
+    countryId,
+    linked: linkedHouseholds,
+    report: openedReport,
+    content: householdContent,
+  });
+  // The run that a household report's own charts are of: the one the page
+  // shows, or, while the form has any, the one they were calculated on.
+  const shownRunId = publication?.versions[0]?.run_id ?? record.reportRunId;
+  const [ownChartsRunId, setOwnChartsRunId] = useState(shownRunId);
+  const hasOwnCharts = text.blocks.some(
+    ({ block }) => block.type === 'output' && block.chart && !block.household
+  );
+  if (!hasOwnCharts && ownChartsRunId !== shownRunId) {
+    setOwnChartsRunId(shownRunId);
+  }
+  const ownChartsHaveNewerRun = hasOwnCharts && ownChartsRunId !== record.reportRunId;
+
   const publicationKey = publicationKeys.one(countryId, userReportId);
   /** Sends what the author asked for. */
   const send = async (request: Request): Promise<Sent> => {
     switch (request.action) {
       case 'publish': {
+        // The page can have been open, or public, since before a newer run.
+        const { moved, kept } = await moveToNewerResults({
+          reportRunId: ownChartsHaveNewerRun ? record.reportRunId! : null,
+          page: request.stored.content,
+          unsaved: [],
+        });
         await saveTitle(request.title);
         const page = await publishReport(client, countryId, userReportId, {
           run_id: record.reportRunId!,
           ...request.stored,
+          content: moved?.content ?? request.stored.content,
         });
-        return { page };
+        return { page, moved, kept };
       }
       case 'save': {
         await saveTitle(request.title);
@@ -386,6 +429,23 @@ export default function PublicationEditor({
         return { page: null };
     }
   };
+  /** The page's blocks on its households' newer results, whose runs are read at that moment. */
+  const moveToNewerResults = async (
+    request: Pick<Parameters<typeof findNewerResults>[0], 'reportRunId' | 'page' | 'unsaved'>
+  ): Promise<Pick<Sent, 'moved' | 'kept'>> => {
+    const showsHouseholds = householdsOnPage([...request.page, ...request.unsaved]).length > 0;
+    const { results, kept } = await findNewerResults(
+      {
+        countryId,
+        report: openedReport,
+        linked: showsHouseholds ? await readLinkedHouseholds() : [],
+        ...request,
+      },
+      queryClient
+    );
+    const content = storedContent(withNewerRuns(arrangedBlocks(request.page), results));
+    return { moved: results.length > 0 ? { results, content } : undefined, kept };
+  };
   /**
    * Moves the public page, as it is published, to the newer results of its
    * report and of the households on it. Its blocks are sent only when a
@@ -393,24 +453,11 @@ export default function PublicationEditor({
    */
   const sendNewerResults = async ({ stored: { content: unsavedContent } }: Request) => {
     const reportRunId = currentRunIsNewer ? record.reportRunId! : null;
-    const { results, kept } = await findNewerResults(
-      {
-        countryId,
-        report: openedReport,
-        reportRunId,
-        published: publication!.content,
-        unsaved: unsavedContent,
-        households,
-      },
-      queryClient
-    );
-    const moved =
-      results.length > 0
-        ? {
-            results,
-            content: storedContent(withNewerRuns(arrangedBlocks(publication!.content), results)),
-          }
-        : undefined;
+    const { moved, kept } = await moveToNewerResults({
+      reportRunId,
+      page: publication!.content,
+      unsaved: unsavedContent,
+    });
     if (reportRunId) {
       const page = await publishNewRun(
         client,
@@ -422,7 +469,7 @@ export default function PublicationEditor({
       return { page, moved, kept };
     }
     if (!moved) {
-      throw new Error(kept.join(' ') || 'There are no newer results.');
+      throw new Error(kept?.join(' ') || 'There are no newer results.');
     }
     const page = await updatePublication(client, countryId, userReportId, {
       content: moved.content,
@@ -458,6 +505,10 @@ export default function PublicationEditor({
           stored: { ...earlier.stored, content: moved.content },
         }));
         changeBlocks((blocks) => withNewerRuns(blocks, moved.results));
+        const ownCharts = moved.results.find(({ reportId }) => reportId === null);
+        if (ownCharts) {
+          setOwnChartsRunId(ownCharts.runId);
+        }
       }
       if (action === 'publish') {
         // API v2 keeps a picture only with a published page.
@@ -508,11 +559,17 @@ export default function PublicationEditor({
     !publication.versions.some((version) => version.run_id === record.reportRunId) &&
     currentRunRefusal === null;
   const householdsShown = householdsOnPage(text.blocks.map(({ block }) => block));
+  const householdsToMove = new Set(
+    households.filter(({ hasNewerRun }) => hasNewerRun).map(({ card }) => card.report_id)
+  );
+  const movesHousehold = (blocks: PublicationItem['content']) =>
+    householdsOnPage(blocks).some((household) => householdsToMove.has(household.report_id));
   const hasNewerResults =
-    currentRunIsNewer || (!!publication && households.some((household) => newerRunId(household)));
-  // A chart being calculated is of a run that the page may be about to leave.
-  const addingChart = useIsMutating({ mutationKey: ADD_CHART_KEY }) > 0;
-  const changingRuns = pendingAction === 'newerResults';
+    currentRunIsNewer || (!!publication && movesHousehold(publication.content));
+  // A chart being calculated is of a run that the page is about to leave.
+  const publishingWaits =
+    addingChart && (ownChartsHaveNewerRun || movesHousehold(text.blocks.map(({ block }) => block)));
+  const changingRuns = pendingAction === 'newerResults' || pendingAction === 'publish';
 
   // What came of the last action. A household that kept its earlier results is
   // named while there is something else to save, too.
@@ -553,7 +610,6 @@ export default function PublicationEditor({
     [countryId]
   );
 
-  const [openedAt] = useState(() => new Date().toISOString());
   // Typing stays quick: the preview, with its charts, catches up after it.
   const previewedText = useDeferredValue(text);
   const previewedAddress = useDeferredValue(address);
@@ -609,9 +665,14 @@ export default function PublicationEditor({
   const ownHousehold = useMemo<ChartableHousehold | null>(
     () =>
       shownReport?.kind === 'household' && shownReport.run?.status === 'succeeded'
-        ? { household: null, report: shownReport, hasNewerRun: currentRunIsNewer }
+        ? {
+            household: null,
+            report: shownReport,
+            runId: ownChartsRunId ?? shownReport.run.id,
+            hasNewerRun: currentRunIsNewer,
+          }
         : null,
-    [shownReport, currentRunIsNewer]
+    [shownReport, ownChartsRunId, currentRunIsNewer]
   );
   // The page's blocks with the author's controls around them, drawn by the
   // preview with the blocks it has.
@@ -627,6 +688,7 @@ export default function PublicationEditor({
           userReportId,
           queryClient,
           households,
+          addChartKey,
           report: openedReport,
           ownHousehold,
           changingRuns,
@@ -645,6 +707,7 @@ export default function PublicationEditor({
       userReportId,
       queryClient,
       households,
+      addChartKey,
       openedReport,
       ownHousehold,
       changingRuns,
@@ -863,7 +926,9 @@ export default function PublicationEditor({
       ) : (
         <Button
           className="tw:w-full"
-          disabled={sending.isPending || steps.length > 0 || currentRunRefusal !== null}
+          disabled={
+            sending.isPending || publishingWaits || steps.length > 0 || currentRunRefusal !== null
+          }
           aria-describedby={reasonsId}
           onClick={() => ask('publish')}
         >
@@ -941,10 +1006,12 @@ export default function PublicationEditor({
                       variant="outline"
                       size="sm"
                       disabled={sending.isPending || addingChart}
-                      aria-busy={changingRuns || undefined}
+                      aria-busy={pendingAction === 'newerResults' || undefined}
                       onClick={() => ask('newerResults')}
                     >
-                      {changingRuns ? 'Moving to the newer results…' : 'Use the newer results'}
+                      {pendingAction === 'newerResults'
+                        ? 'Moving to the newer results…'
+                        : 'Use the newer results'}
                     </Button>
                   </div>
                 </Stack>

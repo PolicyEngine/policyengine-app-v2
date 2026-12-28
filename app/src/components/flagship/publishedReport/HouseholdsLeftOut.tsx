@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { QueryClientProvider, type MutationKey, type QueryClient } from '@tanstack/react-query';
 import HouseholdChartAdder from '@/components/flagship/publishedReport/HouseholdChartAdder';
 import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import { ErrorState } from '@/components/flagship/states';
 import { Text } from '@/components/ui';
 import { colors } from '@/designTokens';
-import { newerRunId, type PublishableHousehold } from '@/hooks/useReportHouseholdCards';
+import type { PublishableHousehold } from '@/hooks/useReportHouseholdCards';
 import type { CountryId } from '@/libs/countries';
 import type { CardHousehold, OutputCard } from '@/libs/flagship/outputCards';
 
@@ -21,6 +21,8 @@ export interface HouseholdsOffered {
   queryClient: QueryClient;
   /** A society-wide report's households; none for a household report. */
   households: PublishableHousehold[];
+  /** Marks this form's requests for a chart in that cache. */
+  addChartKey: MutationKey;
 }
 
 interface HouseholdsLeftOutProps extends HouseholdsOffered {
@@ -46,6 +48,7 @@ export default function HouseholdsLeftOut({
   userReportId,
   queryClient,
   households,
+  addChartKey,
   isOnPage,
   disabled,
   onAddChart,
@@ -69,8 +72,10 @@ export default function HouseholdsLeftOut({
             households={withResults.map((household) => ({
               household: household.card,
               report: household.read.report!,
-              hasNewerRun: newerRunId(household) !== null,
+              runId: household.card.run_id,
+              hasNewerRun: household.hasNewerRun,
             }))}
+            addChartKey={addChartKey}
             isOnPage={isOnPage}
             disabled={disabled}
             onAdd={onAddChart}

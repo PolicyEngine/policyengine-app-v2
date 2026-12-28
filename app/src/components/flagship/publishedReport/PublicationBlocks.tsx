@@ -383,14 +383,14 @@ export default function PublicationBlocks({
 
   const drawLeftOut = (leftOutCards: OutputCard[]) =>
     leftOutCards.length > 0 && (
-      <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] tw:gap-sm">
+      <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] tw:gap-sm">
         {leftOutCards.map((card) => (
           // Dragged onto a gap, it goes there; added, it goes at the end. A
           // browser may not start a drag on a button, so its box is dragged.
           <div
             key={`${card.key} ${card.household?.report_id ?? ''}`}
             draggable={!writing && !full}
-            className="tw:flex tw:items-center tw:gap-xs"
+            className="tw:flex tw:min-w-0 tw:items-center tw:gap-xs"
             onDragStart={(event) => startDrag(event, { kind: 'card', card }, event.currentTarget)}
             onDragEnd={endDrag}
           >
@@ -398,12 +398,13 @@ export default function PublicationBlocks({
             <Button
               variant="outline"
               size="sm"
-              className="tw:flex-1"
+              // A household's name can be long: it wraps, within the button.
+              className="tw:h-auto tw:min-h-8 tw:min-w-0 tw:flex-1 tw:py-1 tw:whitespace-normal"
               disabled={writing || full}
               onClick={addCard(card)}
             >
               <IconPlus aria-hidden />
-              {`Add ${card.title}`}
+              <span className="tw:min-w-0 tw:wrap-anywhere">{`Add ${card.title}`}</span>
             </Button>
           </div>
         ))}
@@ -571,6 +572,7 @@ export default function PublicationBlocks({
                 <HouseholdChartAdder
                   countryId={offered.countryId}
                   households={[ownHousehold]}
+                  addChartKey={offered.addChartKey}
                   {...chartAdder}
                 />
               </QueryClientProvider>

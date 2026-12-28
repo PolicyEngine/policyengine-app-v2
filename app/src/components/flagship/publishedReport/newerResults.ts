@@ -1,8 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query';
+import type { OwnedReportHousehold } from '@/api/reportHouseholdStore';
 import type { V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
-import { newerRunId, type PublishableHousehold } from '@/hooks/useReportHouseholdCards';
+import { householdCardsFor, isNewerRun } from '@/hooks/useReportHouseholdCards';
 import { calculateEarningsChart, type EarningsChartRun } from '@/hooks/useV2HouseholdVariation';
+import { v2ReportAtRunQuery } from '@/hooks/useV2Reports';
 import type { CardChart } from '@/libs/flagship/outputCards';
 import {
   householdsOnPage,
@@ -14,25 +16,25 @@ interface NewerResultsRequest {
   countryId: string;
   /** The report whose page it is, at any of its runs. */
   report: V2ReportItem;
-  /** The report's newer run; null when only a household has one. */
+  /** The run that the report's own cards move to; null when they stay at theirs. */
   reportRunId: string | null;
-  /** The blocks of the public page. */
-  published: ContentBlock[];
-  /** The blocks as the author has them, whose charts move with the page's. */
+  /** The blocks of the page that is sent. */
+  page: ContentBlock[];
+  /** The blocks as the author has them, whose households and charts move with the page's. */
   unsaved: ContentBlock[];
   /** The report's households: one that the owner took off the report isn't moved. */
-  households: PublishableHousehold[];
+  linked: OwnedReportHousehold[];
 }
 
 /**
- * Finds the newer results of the households on a public page, and calculates
- * their charts across earnings again on them. A household whose results can't
- * be moved stays as the page shows it, and `kept` says why. The charts of a
+ * Finds the newer results of the households on a page, and calculates their
+ * charts across earnings again on them. A household whose results can't be
+ * moved stays as the page shows it, and `kept` says why. The charts of a
  * household report's page are of the report's own run, so one that can't be
  * calculated rejects: the page can't have the newer run without it.
  */
 export async function findNewerResults(
-  { countryId, report, reportRunId, published, unsaved, households }: NewerResultsRequest,
+  { countryId, report, reportRunId, page, unsaved, linked }: NewerResultsRequest,
   queryClient: QueryClient
 ): Promise<{ results: NewerResults[]; kept: string[] }> {
   /** The household's charts, on the page or added to it since, calculated on the run. */
@@ -42,7 +44,7 @@ export async function findNewerResults(
     reportId: string | null
   ) => {
     const charted = new Set(
-      [...published, ...unsaved].flatMap((block) =>
+      [...page, ...unsaved].flatMap((block) =>
         block.type === 'output' && block.chart && (block.household?.report_id ?? null) === reportId
           ? [block.chart.variable]
           : []
@@ -74,26 +76,33 @@ export async function findNewerResults(
     return { results, kept: [] };
   }
 
-  const onPage = new Set(householdsOnPage(published).map((household) => household.report_id));
+  const pageReports = new Set(householdsOnPage(page).map((household) => household.report_id));
+  const shownReports = new Set(
+    householdsOnPage([...page, ...unsaved]).map((household) => household.report_id)
+  );
   const moves = await Promise.all(
-    households
-      .filter(({ card }) => onPage.has(card.report_id))
-      .map(async (listed): Promise<NewerResults | string | null> => {
-        const keeps = (reason: string) =>
-          `${listed.card.name} keeps its earlier results. ${reason}`;
-        const household = await withCurrentRunRead(listed);
-        const runId = newerRunId(household);
-        if (!runId) {
-          const reason = whyNoNewerResults(household);
+    // The author's own blocks have the households' present names.
+    householdCardsFor(linked, report, [...unsaved, ...page])
+      .filter(({ card }) => shownReports.has(card.report_id))
+      .map(async ({ card, currentRunId }): Promise<NewerResults | string | null> => {
+        const { report_id: reportId } = card;
+        const keeps = (reason: string) => `${card.name} keeps its earlier results. ${reason}`;
+        const readAt = (runId: string) => readReport(countryId, reportId, runId, queryClient);
+        const [shown, current] = await Promise.all([
+          currentRunId ? readAt(card.run_id) : undefined,
+          currentRunId ? readAt(currentRunId) : undefined,
+        ]);
+        if (!currentRunId || !isNewerRun(current, shown)) {
+          const reason = currentRunId ? whyNotShown(current) : null;
           // Only a household that has nothing newer beside a report that has is worth a word.
-          return reason || reportRunId ? keeps(reason ?? 'It has no newer ones.') : null;
+          const leftBehind = !!reportRunId && pageReports.has(reportId);
+          return reason || leftBehind ? keeps(reason ?? 'It has no newer ones.') : null;
         }
         try {
-          const { report_id: reportId } = listed.card;
           return {
             reportId,
-            runId,
-            charts: await chartsOn(household.current!.report!, runId, reportId),
+            runId: currentRunId,
+            charts: await chartsOn(current as EarningsChartRun['report'], currentRunId, reportId),
           };
         } catch (error) {
           return keeps(reasonOf(error));
@@ -106,23 +115,26 @@ export async function findNewerResults(
   };
 }
 
-/** The household with its current run read again, if it had not finished when it was read. */
-async function withCurrentRunRead(household: PublishableHousehold): Promise<PublishableHousehold> {
-  const { current } = household;
-  const lastStatus = current?.report?.run?.status;
-  if (!current || lastStatus === 'succeeded' || lastStatus === 'failed') {
-    return household;
-  }
-  const { data } = await current.refetch();
-  return { ...household, current: { ...current, report: data } };
-}
+const hasFinished = (report: V2ReportItem | undefined) =>
+  report?.run?.status === 'succeeded' || report?.run?.status === 'failed';
 
-/** Why the household's current run can't be shown; null when it has no later one. */
-function whyNoNewerResults({ current }: PublishableHousehold): string | null {
-  if (!current) {
-    return null;
-  }
-  switch (current.report?.run?.status) {
+/** A report at one of its runs, read again unless that run had finished; undefined when it can't be. */
+const readReport = (
+  countryId: string,
+  reportId: string,
+  runId: string,
+  queryClient: QueryClient
+): Promise<V2ReportItem | undefined> =>
+  queryClient
+    .fetchQuery({
+      ...v2ReportAtRunQuery(countryId, reportId, runId),
+      staleTime: ({ state }) => (hasFinished(state.data) ? Infinity : 0),
+    })
+    .catch(() => undefined);
+
+/** Why a household's current run can't be shown; null when it only isn't later than the page's. */
+function whyNotShown(current: V2ReportItem | undefined): string | null {
+  switch (current?.run?.status) {
     case 'succeeded':
       return null;
     case 'failed':

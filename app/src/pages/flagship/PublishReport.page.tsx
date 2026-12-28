@@ -23,7 +23,7 @@ import { spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, useSharedReport } from '@/hooks/useFlagshipStores';
 import { useMe } from '@/hooks/useMe';
-import { useReportHouseholdCards } from '@/hooks/useReportHouseholdCards';
+import { useLinkedHouseholds, useReportHouseholdCards } from '@/hooks/useReportHouseholdCards';
 import { useUserType } from '@/hooks/useUserType';
 import { useV2Report, useV2ReportAtRun } from '@/hooks/useV2Reports';
 
@@ -176,15 +176,21 @@ function OwnReportPublisher({
     setOpenedReport(shown.report);
   }
 
-  const reportHouseholds = useReportHouseholdCards({
+  const linkedHouseholds = useLinkedHouseholds({
     countryId,
     userReportId: publishable ? userReportId : null,
     report: openedReport,
-    publication,
+    reportRunId: currentRunId,
+  });
+  const openingCards = useReportHouseholdCards({
+    countryId,
+    linked: linkedHouseholds.households,
+    report: openedReport,
+    content: publication?.content,
   });
   // Once they are read, the form stays open too while one is read again.
   const [householdsRead, setHouseholdsRead] = useState(false);
-  if (!householdsRead && reportHouseholds.ready) {
+  if (!householdsRead && linkedHouseholds.ready && openingCards.ready) {
     setHouseholdsRead(true);
   }
 
@@ -201,10 +207,10 @@ function OwnReportPublisher({
       </WithoutForm>
     );
   }
-  if (!householdsRead && reportHouseholds.failed) {
+  if (!householdsRead && linkedHouseholds.failed) {
     return (
       <WithoutForm countryId={countryId} userReportId={userReportId}>
-        <ErrorState title="Could not load the report" onRetry={() => reportHouseholds.refetch()} />
+        <ErrorState title="Could not load the report" onRetry={() => linkedHouseholds.refetch()} />
       </WithoutForm>
     );
   }
@@ -223,7 +229,8 @@ function OwnReportPublisher({
         shared={sharedQuery.data}
         publication={publication}
         openedReport={openedReport}
-        households={reportHouseholds.households}
+        linkedHouseholds={linkedHouseholds.households}
+        readLinkedHouseholds={linkedHouseholds.readAgain}
         shown={shown}
         currentRunRefusal={currentRunRefusal(publishable, current)}
         authors={authors}

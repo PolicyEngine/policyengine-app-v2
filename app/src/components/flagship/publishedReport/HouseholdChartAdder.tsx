@@ -1,5 +1,10 @@
 import { useMemo, useState } from 'react';
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useMutationState,
+  useQueryClient,
+  type MutationKey,
+} from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import { isV2ApiError } from '@/api/v2UserClient';
@@ -34,21 +39,30 @@ import type { RootState } from '@/store';
 export interface ChartableHousehold {
   /** As the page's cards name it; null for a household report's own household. */
   household: CardHousehold | null;
-  /** Its report, at the run that the page shows. */
   report: V2HouseholdReportItem;
+  /** The run of it that the page shows. */
+  runId: string;
   /** Whether it has a later run, which "Use the newer results" shows. */
   hasNewerRun: boolean;
 }
 
-/** Marks a request for a chart, so that the page can wait for one before it changes runs. */
-export const ADD_CHART_KEY = ['add-household-chart'] as const;
-
 /** The amounts offered first: the two charts that the household's own page starts with. */
 const FIRST_AMOUNTS = ['marginal_tax_rate', 'household_net_income'];
+
+/** A chart that was asked for: of which household, and of which amount. */
+interface ChartRequest {
+  chartable: ChartableHousehold;
+  variable: string;
+}
 
 interface HouseholdChartAdderProps {
   countryId: CountryId;
   households: ChartableHousehold[];
+  /**
+   * The query client keeps the request for a chart, and what came of it, under
+   * this key: this row goes away during a full preview.
+   */
+  addChartKey: MutationKey;
   /** Whether the page already has this chart of the household. */
   isOnPage: (household: CardHousehold | null, variable: string) => boolean;
   disabled: boolean;
@@ -62,8 +76,9 @@ interface HouseholdChartAdderProps {
  * calculated before it is added; only this row waits.
  */
 export default function HouseholdChartAdder(props: HouseholdChartAdderProps) {
-  const [chosenReportId, setChosenReportId] = useState<string>();
-  const { countryId, households } = props;
+  const { countryId, households, addChartKey } = props;
+  const lastRequest = useLastChartRequest(addChartKey);
+  const [chosenReportId, setChosenReportId] = useState(lastRequest?.chartable.report.id);
   const chosen = households.find(({ report }) => report.id === chosenReportId) ?? households[0];
   return (
     <div
@@ -78,7 +93,12 @@ export default function HouseholdChartAdder(props: HouseholdChartAdderProps) {
         <HouseholdReportYear countryId={countryId} report={chosen.report}>
           {(year) => (
             <ReportYearProvider year={year}>
-              <ChartRow {...props} chosen={chosen} onChoose={setChosenReportId} />
+              <ChartRow
+                {...props}
+                lastRequest={lastRequest}
+                chosen={chosen}
+                onChoose={setChosenReportId}
+              />
             </ReportYearProvider>
           )}
         </HouseholdReportYear>
@@ -87,15 +107,30 @@ export default function HouseholdChartAdder(props: HouseholdChartAdderProps) {
   );
 }
 
+/** The last chart that was asked for, and how its calculation stands. */
+function useLastChartRequest(addChartKey: MutationKey) {
+  return useMutationState({
+    filters: { mutationKey: addChartKey, exact: true },
+    select: ({ state: { status, variables, error } }) => ({
+      ...(variables as ChartRequest),
+      status,
+      error,
+    }),
+  }).at(-1);
+}
+
 function ChartRow({
   countryId,
   households,
+  addChartKey,
   isOnPage,
   disabled,
   onAdd,
+  lastRequest,
   chosen,
   onChoose,
 }: HouseholdChartAdderProps & {
+  lastRequest: ReturnType<typeof useLastChartRequest>;
   chosen: ChartableHousehold;
   onChoose: (reportId: string) => void;
 }) {
@@ -111,34 +146,35 @@ function ChartRow({
       label: chartedAmountLabel(value, variables),
     }));
   }, [offered, variables]);
-  const [chosenAmount, setChosenAmount] = useState<string>();
+  const [chosenAmount, setChosenAmount] = useState(lastRequest?.variable);
   // A chart that the page has is no longer offered, so the next one is.
-  const { household, report, hasNewerRun } = chosen;
+  const { household, report, runId, hasNewerRun } = chosen;
   const left = amounts.filter(({ value }) => !isOnPage(household, value));
   const amount = left.find(({ value }) => value === chosenAmount) ?? left[0];
 
-  const adding = useMutation({
-    mutationKey: ADD_CHART_KEY,
-    mutationFn: ({ chart, variable }: { chart: ChartableHousehold; variable: string }) =>
+  const { mutate: request } = useMutation({
+    mutationKey: addChartKey,
+    mutationFn: ({ chartable, variable }: ChartRequest) =>
       calculateEarningsChart(
-        { countryId, report: chart.report, runId: chart.report.run!.id, variable },
+        { countryId, report: chartable.report, runId: chartable.runId, variable },
         queryClient
       ),
-    onSuccess: (chart, request) =>
+    onSuccess: (chart, { chartable }) =>
       onAdd({
         key: 'household_earnings_chart',
         title: OUTPUT_CARD_TITLES.household_earnings_chart,
-        household: request.chart.household ?? undefined,
+        household: chartable.household ?? undefined,
         chart,
       }),
   });
-  // Also true of one asked for before this row was drawn again from scratch.
-  const calculating = useIsMutating({ mutationKey: ADD_CHART_KEY }) > 0;
-  const add = () => adding.mutate({ chart: chosen, variable: amount.value });
+  const calculating = lastRequest?.status === 'pending';
+  const add = () => request({ chartable: chosen, variable: amount.value });
   // A failure is about the chart that was asked for, not one chosen since.
   const failure =
-    adding.variables?.chart.report.id === report.id && adding.variables.variable === amount.value
-      ? adding.error
+    lastRequest?.chartable.report.id === report.id &&
+    lastRequest.chartable.runId === runId &&
+    lastRequest.variable === amount.value
+      ? lastRequest.error
       : null;
   const otherVersion = isV2ApiError(failure, 409);
 
@@ -163,7 +199,7 @@ function ChartRow({
             </SelectContent>
           </Select>
         )}
-        <div className="tw:flex tw:min-w-0 tw:flex-[0_1_320px]">
+        <div role="group" aria-label="Amount" className="tw:flex tw:min-w-0 tw:flex-[0_1_320px]">
           <VariablePicker options={left} selected={amount} onSelect={setChosenAmount} />
         </div>
         <Button

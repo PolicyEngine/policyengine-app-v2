@@ -648,6 +648,31 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
       });
     });
 
+    test('given a household added and not saved then it moves to its newer run with the page', async () => {
+      const { page, runHouseholdsAgain } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        content: [outputBlock('budgetary_impact')],
+      });
+      const { sent, stored } = await openForm(page);
+      await press('Add Household impact: Rivera family');
+      await runAgainElsewhere(stored, runHouseholdsAgain);
+      await useTheNewerResults();
+      await waitFor(() =>
+        expect(bodyOf(sent, USE_NEWER_RESULTS)).toMatchObject({ run_id: V2_OTHER_REPORT_RUN_ID })
+      );
+
+      await waitFor(() => expect(button('Save')).toBeEnabled());
+      await press('Save');
+
+      await screen.findByText('Saved.');
+      expect(bodyOf(sent, SAVE)).toEqual({
+        content: [
+          outputBlock('budgetary_impact'),
+          householdBlock('household_result', NAMED_HOUSEHOLD, atNewerRun(NAMED_HOUSEHOLD)),
+        ],
+      });
+    });
+
     test("given the report run again before it is published then its households' newer runs are published", async () => {
       const { page, runHouseholdsAgain } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
       const { sent, stored } = await openForm(page);
