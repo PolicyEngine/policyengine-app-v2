@@ -101,6 +101,13 @@ export interface FlagshipReportRecord {
    */
   ownerChoosesRun?: boolean;
   /**
+   * Whether anyone holding an account row's link sees the report's
+   * households (`show_households`), which its owner chooses on the report's
+   * "Report settings" tab. Absent reads as off: a row from an API v2 without the
+   * field, and a record kept in this browser, whose link lists none.
+   */
+  showHouseholds?: boolean;
+  /**
    * Its owner took it off their lists (F3 · 1's `archived`): none of their
    * lists in app v3 shows it, and its link still opens, saying so. Only
    * true is kept; absent means not archived, as for a row from an API v2
@@ -110,14 +117,15 @@ export interface FlagshipReportRecord {
 }
 
 /**
- * A new record, never archived. API v2 decides `ownerChoosesRun`; a
- * reader's copy of a shared report names the user-report association it
- * is made from (`copiedFrom`, the shared link's ID), which an account row
- * sends as `copied_from_user_report_id` and a browser record does not keep.
+ * A new record, never archived. API v2 decides `ownerChoosesRun`, and every
+ * new report or copy starts with its households hidden from its link; a
+ * reader's copy of a shared report names the user-report association it is
+ * made from (`copiedFrom`, the shared link's ID), which an account row sends
+ * as `copied_from_user_report_id` and a browser record does not keep.
  */
 export type NewFlagshipReport = Omit<
   FlagshipReportRecord,
-  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun' | 'archived'
+  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun' | 'showHouseholds' | 'archived'
 > & { copiedFrom?: string | null };
 
 /**
@@ -133,8 +141,9 @@ export type NewFlagshipReport = Omit<
  * given alone, another run of the same report (a re-run the saved report
  * now shows), which an account row is dated by when API v2 records the
  * re-run's request. Only a browser record keeps `year`; an account row
- * reads it from its report. `archived` sets whether the record is
- * archived, and changes nothing else; app v3 only ever archives.
+ * reads it from its report. `showHouseholds` changes whether the record's
+ * link shows its households, and nothing else. `archived` sets whether the
+ * record is archived, and changes nothing else; app v3 only ever archives.
  */
 export type FlagshipReportUpdates = Partial<
   Pick<
@@ -149,6 +158,7 @@ export type FlagshipReportUpdates = Partial<
     | 'baselineReformId'
     | 'budgetWindowYears'
     | 'growthSettings'
+    | 'showHouseholds'
     | 'archived'
   >
 >;
@@ -216,6 +226,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       baselineReformId: item.baseline_user_policy_id ?? null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
       ownerChoosesRun: item.owner_chooses_run,
+      showHouseholds: item.show_households,
       archived: archivedFromWire(item.archived),
     })
   );
@@ -615,6 +626,9 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     }
     if (updates.growthSettings !== undefined) {
       body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
+    }
+    if (updates.showHouseholds !== undefined) {
+      body.show_households = updates.showHouseholds;
     }
     Object.assign(body, savedLinksBody(updates));
     if (updates.archived !== undefined) {

@@ -52,9 +52,11 @@
  *      says whether its current run changes only when its owner chooses
  *      (`ownerChoosesRun`, from API v2 task D8 · 6); a record without it
  *      reads as one whose current run follows its re-runs. Since 2026-12
- *      a record also says whether its owner archived it (`archived`, from
- *      API v2 task F3 · 1, kept in this browser too); a record without it
- *      reads as not archived.
+ *      an account row says as well whether its link shows its households
+ *      (`showHouseholds`, from API v2 task F7 · 1); a record without it
+ *      reads as one whose link shows none. Since 2026-12 a record also says
+ *      whether its owner archived it (`archived`, from API v2 task F3 · 1,
+ *      kept in this browser too); a record without it reads as not archived.
  *
  * To add a field: add it to the type and give it a rule below (the rule
  * maps do not compile until every field has one). A missing field takes
@@ -399,6 +401,8 @@ const recordFields = shape<FlagshipReportRecord>({
   // Whether an account row's current run changes only when its owner
   // chooses; absent, it doesn't.
   ownerChoosesRun: optional(flag),
+  // Whether an account row's link shows its households; absent, it doesn't.
+  showHouseholds: optional(flag),
   archived: optional(flag),
 });
 

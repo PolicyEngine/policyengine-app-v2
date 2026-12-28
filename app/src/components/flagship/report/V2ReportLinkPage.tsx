@@ -173,7 +173,8 @@ export default function V2ReportLinkPage({ link, runId, renderV1Report }: V2Repo
   if (sharedQuery.isLoading) {
     return <Loading />;
   }
-  if (sharedQuery.isError) {
+  // A later read that fails keeps the report the page already shows.
+  if (sharedQuery.isError && sharedQuery.data === undefined) {
     return <ReportLoadError notFound={false} onRetry={() => sharedQuery.refetch()} />;
   }
   const shared = sharedQuery.data ?? null;
