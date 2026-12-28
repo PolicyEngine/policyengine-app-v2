@@ -20,6 +20,7 @@ import {
   INDEXED_CHANGE_BY_YEAR,
   INDEXED_POLICY_METADATA,
   METADATA_WITHOUT_INDEX,
+  RESUMED_CHANGE,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import { ParameterMetadata, ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -163,6 +164,24 @@ describe('valuesByYear', () => {
       stored
     );
   });
+
+  test.each([
+    ['in a year the index grows', '2029-01-01', 19800],
+    ['within a year', '2028-07-01', 19050],
+    ["after the index's last year", '2032-01-01', 19800],
+  ])(
+    'given a part that resumes %s then it starts at the value it had grown to',
+    (_when, startDate, value) => {
+      const [first] = valuesByYear(
+        STANDARD_DEDUCTION_PATH,
+        [{ ...RESUMED_CHANGE, startDate }],
+        INDEXED_POLICY_METADATA,
+        'us'
+      );
+
+      expect(first).toMatchObject({ startDate, value });
+    }
+  );
 
   test('given a year in which the index has no value then the value of the year before holds', () => {
     const cpi = INDEXED_POLICY_METADATA[CPI_U_PATH];

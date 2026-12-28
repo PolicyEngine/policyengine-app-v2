@@ -39,6 +39,8 @@ import {
   INDEXED_CHANGE_BY_YEAR,
   INDEXED_PARAMETERS,
   INDEXED_POLICY_METADATA,
+  INTERRUPTED_CHANGE_BY_YEAR,
+  RESUMED_CHANGE,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -283,6 +285,33 @@ describe('an indexed value in a v2 policy', () => {
         ...CPI_GROWTH_SETTINGS,
       }),
     ]);
+  });
+
+  it('reads an indexed API v2 value that another value interrupts, as core stores it', () => {
+    // Given
+    const [stored] = indexedPolicy().parameter_values;
+    const policy = {
+      parameter_values: [
+        { ...stored, end_date: '2027-12-31T00:00:00Z' },
+        {
+          ...stored,
+          value: 20000,
+          indexing: null,
+          start_date: '2028-01-01T00:00:00Z',
+          end_date: '2028-12-31T00:00:00Z',
+        },
+        { ...stored, indexing: RESUMED_CHANGE.indexing, start_date: '2029-01-01T00:00:00Z' },
+      ],
+    };
+
+    // When
+    const parameters = parametersFromV2Policy(policy);
+
+    // Then
+    expect(provisionsFromPolicy({ parameters }, INDEXED_POLICY_METADATA, '2029')[0]).toMatchObject({
+      value: 19800,
+      intervals: INTERRUPTED_CHANGE_BY_YEAR,
+    });
   });
 
   it('given a null indexing then the value is a plain one', () => {

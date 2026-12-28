@@ -33,6 +33,9 @@ import {
   INDEXED_PARAMETERS,
   INDEXED_POLICY_JSON,
   INDEXED_POLICY_METADATA,
+  INTERRUPTED_CHANGE_BY_YEAR,
+  INTERRUPTED_POLICY_JSON,
+  RESUMED_CHANGE,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -471,6 +474,22 @@ describe('parametersFromPolicyJson', () => {
     for (const { values } of [withMetadata, withoutMetadata]) {
       expect(values.map(({ startDate }) => startDate)).toEqual(['2026-01-01', '2028-01-01']);
     }
+  });
+
+  it('reads an indexed value that another value interrupts, as core stores it', () => {
+    // When
+    const parameters = parametersFromPolicyJson(INTERRUPTED_POLICY_JSON, INDEXED_POLICY_METADATA);
+
+    // Then
+    const [provision] = provisionsFromPolicy({ parameters }, INDEXED_POLICY_METADATA, '2029');
+    expect(provision).toMatchObject({ value: 19800, intervals: INTERRUPTED_CHANGE_BY_YEAR });
+    expect(convertParametersToPolicyJson(parameters)).toEqual({
+      [STANDARD_DEDUCTION_PATH]: {
+        '2026-01-01.2027-12-31': { value: 18000, indexing: CPI_INDEXING },
+        '2028-01-01.2028-12-31': 20000,
+        [`2029-01-01.${FOREVER}`]: { value: 18000, indexing: RESUMED_CHANGE.indexing },
+      },
+    });
   });
 
   it('reads an indexed value as one change', () => {

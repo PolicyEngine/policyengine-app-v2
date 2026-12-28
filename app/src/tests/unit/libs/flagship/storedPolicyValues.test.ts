@@ -10,6 +10,7 @@ import {
   CPI_INDEXING,
   CPI_U_PATH,
   INDEXED_CHANGE,
+  RESUMED_CHANGE,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 
 describe('readStoredPeriod', () => {
@@ -120,6 +121,10 @@ describe('indexingOfProvision', () => {
         })
       )
     ).toEqual(CPI_GROWTH_SETTINGS);
+  });
+
+  test('given a part that resumes after another value then it states the amount and years it grew from', () => {
+    expect(indexingOfProvision(RESUMED_CHANGE)).toEqual(CPI_GROWTH_SETTINGS);
   });
 
   test.each([

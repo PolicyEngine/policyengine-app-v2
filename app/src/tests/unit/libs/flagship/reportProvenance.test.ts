@@ -7,6 +7,7 @@ import {
   INDEXED_CHANGE,
   INDEXED_CHANGE_BY_YEAR,
   INDEXED_POLICY_METADATA,
+  RESUMED_CHANGE,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import {
@@ -133,6 +134,7 @@ describe('provisionsFromPolicy with an indexed change', () => {
       'follows another change',
       [{ startDate: '2025-01-01', endDate: '2025-12-31', value: 17000 }, INDEXED_CHANGE],
     ],
+    ['has grown before it starts', [{ ...RESUMED_CHANGE, startDate: '2028-01-01' }]],
   ])(
     'given one that %s then it is a dated change, with the same yearly values',
     (_form, values) => {

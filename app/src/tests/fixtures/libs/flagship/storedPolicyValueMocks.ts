@@ -77,6 +77,37 @@ export const HELD_IN_2028: ValueInterval = {
 };
 
 /**
+ * INDEXED_CHANGE from 2029, after HELD_IN_2028, as core writes the part of an
+ * indexed value that resumes (`separate_overlapping_changes`): `value` is the
+ * amount it has grown from since 2026, not its value in 2029.
+ */
+export const RESUMED_CHANGE: ValueInterval = {
+  startDate: '2029-01-01',
+  endDate: FOREVER,
+  value: 18000,
+  indexing: {
+    ...CPI_INDEXING,
+    grow_from: { base: { period: 2026, value: 18000, first_year: 2028 } },
+  },
+};
+
+/** INDEXED_CHANGE and HELD_IN_2028 as stored: ranges that don't overlap. */
+export const INTERRUPTED_POLICY_JSON = {
+  [STANDARD_DEDUCTION_PATH]: {
+    '2026-01-01.2027-12-31': { value: 18000, indexing: CPI_INDEXING },
+    '2028-01-01.2028-12-31': 20000,
+    '2029-01-01.onward': { value: 18000, indexing: RESUMED_CHANGE.indexing },
+  },
+};
+
+/** The values core gives that policy. */
+export const INTERRUPTED_CHANGE_BY_YEAR: ValueInterval[] = [
+  { startDate: '2026-01-01', endDate: '2027-12-31', value: 18000 },
+  HELD_IN_2028,
+  { startDate: '2029-01-01', endDate: FOREVER, value: 19800 },
+];
+
+/**
  * The value core gives INDEXED_CHANGE each year: 18,000 × 106.09 ÷ 100, then
  * × 110 ÷ 100, down to $50. Years with the same value share one interval, as
  * Build writes them.
