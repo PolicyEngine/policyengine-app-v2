@@ -410,6 +410,28 @@ describe('useRecomputeReport', () => {
       expect(runArguments(1).savedReportChanges).toEqual({ baselineReformId: null });
     });
 
+    test('given a report of one policy, whose reform its record keeps as the comparison, then a change files it under that reform', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          baselineReformId: null,
+          report: { ...REPORT_TO_CHANGE, reformStoredAsComparison: true },
+        })
+      );
+
+      // Then
+      expect(runArguments().savedReportChanges).toEqual({
+        reformId: REPORT_REFORM_ID,
+        baselineReformId: null,
+      });
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+    });
+
     test("given the association's change is refused then the saved reform stays as it was", async () => {
       // Given
       refuseTheMove(503, 'The database is unavailable.');

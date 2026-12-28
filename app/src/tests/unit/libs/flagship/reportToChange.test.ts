@@ -90,4 +90,28 @@ describe('loadReportIntoDraft', () => {
       report: { id: 'lfr-family', name: 'Family credit', reformId: 'rf-family' },
     });
   });
+
+  test("given the reader's own household report of one policy then Build gets its saved reform as the reform, compared with current law", () => {
+    loadReportIntoDraft(
+      {
+        countryId: 'us',
+        title: 'Family credit',
+        year: 2026,
+        provisions: [],
+        onePolicy: true,
+        baselineStatus: 'ready',
+        ownRecord: { ...OWN_RECORD, reformId: null, baselineReformId: 'rf-family' },
+      },
+      { name: 'Family credit' }
+    );
+
+    const draft = getDraftReform();
+    expect(draft?.editingReformId).toBe('rf-family');
+    expect(draft?.baselineReformId).toBeUndefined();
+    expect(draft?.report).toMatchObject({
+      id: 'lfr-family',
+      reformId: 'rf-family',
+      reformStoredAsComparison: true,
+    });
+  });
 });

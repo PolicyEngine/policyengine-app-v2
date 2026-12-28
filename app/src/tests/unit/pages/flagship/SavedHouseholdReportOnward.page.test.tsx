@@ -378,6 +378,7 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     expect(draft?.report).toMatchObject({
       id: SAVED_REPORT_ID,
       reformId: HOUSEHOLD_REPORT_BASELINE_REFORM_ID,
+      reformStoredAsComparison: true,
     });
   });
 
@@ -431,6 +432,54 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     expect(draft?.report?.id).toBe(SAVED_REPORT_ID);
   });
 
+  test('given a comparison that none of the owner’s saved reforms names then Build compares with its policy', async () => {
+    // Given
+    mockOwnRecord = { ...ownAccountRecord(), baselineReformId: null };
+    mockWaitForReport.mockResolvedValue(reportComparedWithReform());
+    const user = userEvent.setup();
+    renderPage();
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(edit).toBeEnabled());
+
+    // When
+    await user.click(edit);
+
+    // Then
+    expect(getDraftReform()?.comparison).toMatchObject({
+      reformId: null,
+      v2PolicyId: HOUSEHOLD_REPORT_POLICY_IDS.COMPARED,
+    });
+    expect(getDraftReform()?.report?.id).toBe(SAVED_REPORT_ID);
+  });
+
+  test('given a policy that sets a parameter the model no longer has then the society-wide section is not offered', async () => {
+    // Given
+    mockFetchPolicy.mockResolvedValue({ ...reformPolicyItem, missing_parameters: [CTC_AMOUNT] });
+
+    // When
+    renderPage();
+
+    // Then
+    await screen.findByRole('button', { name: 'Explore net income' });
+    await waitFor(() => expect(screen.getByRole('button', EDIT_IN_BUILD)).toBeEnabled());
+    expect(
+      screen.queryByRole('region', { name: 'Society-wide report section' })
+    ).not.toBeInTheDocument();
+  });
+
+  test('given the stored household could not be read then Edit in Build says the report could not be read', async () => {
+    // Given
+    mockFetchStoredHousehold.mockRejectedValue(new Error('Households are unavailable.'));
+
+    // When
+    renderPage();
+
+    // Then
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(edit).toHaveAttribute('title', 'The report could not be read.'));
+    expect(edit).toBeDisabled();
+  });
+
   test('given the policy a report is compared with is still being read then both ways on wait for it', async () => {
     // Given
     mockWaitForReport.mockResolvedValue(reportComparedWithReform());
@@ -449,7 +498,7 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     expect(within(section).getByText('Waiting for the reform')).toBeInTheDocument();
   });
 
-  test('given the policy a report is compared with could not be read then Build is not opened without it', async () => {
+  test('given the policy a report is compared with could not be read then Build is not opened without it, until it is read again', async () => {
     // Given
     mockWaitForReport.mockResolvedValue(reportComparedWithReform());
     mockFetchPolicy.mockImplementation(async (_countryId: string, policyId: string) => {
@@ -466,6 +515,15 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     const edit = await screen.findByRole('button', EDIT_IN_BUILD);
     await waitFor(() => expect(edit).toHaveAttribute('title', 'The policies could not be read.'));
     expect(edit).toBeDisabled();
+
+    // When: the policies are read again, from their own card
+    mockFetchPolicy.mockImplementation(async (_countryId: string, policyId: string) =>
+      policyId === comparedPolicyItem.id ? comparedPolicyItem : reformPolicyItem
+    );
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Try again' }));
+
+    // Then
+    await waitFor(() => expect(edit).toBeEnabled());
   });
 
   test('given the owner’s saved household could not be read then Edit in Build reads it again, and Build opens with it', async () => {
