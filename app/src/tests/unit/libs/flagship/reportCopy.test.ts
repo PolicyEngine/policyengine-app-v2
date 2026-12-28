@@ -145,6 +145,50 @@ describe('saveReportCopy', () => {
     );
   });
 
+  test('given the reader archived their user-policy association naming the same policy then the copy links to a new one', async () => {
+    // Given
+    const reports = fakeReportStore();
+    const reforms = fakeReformStore([
+      readerReform({ id: COPY_ASSOCIATION_IDS.ARCHIVED_READER_REFORM, archived: true }),
+    ]);
+
+    // When
+    await saveReportCopy(v2CopySource(), {
+      reportStore: reports.store,
+      reformStore: reforms.store,
+    });
+
+    // Then
+    expect(reforms.create).toHaveBeenCalledTimes(1);
+    expect(reports.create).toHaveBeenCalledWith(
+      expect.objectContaining({ reformId: COPY_ASSOCIATION_IDS.READER_REFORM })
+    );
+  });
+
+  test('given the reader archived their user-policy association setting the same parameters then the copy links to a new one', async () => {
+    // Given
+    const reports = fakeReportStore();
+    const reforms = fakeReformStore([
+      readerReform({
+        id: COPY_ASSOCIATION_IDS.ARCHIVED_READER_REFORM,
+        v2PolicyId: COPY_V2_REPORT.SAME_PARAMETERS_POLICY_ID,
+        archived: true,
+      }),
+    ]);
+
+    // When
+    await saveReportCopy(v2CopySource(), {
+      reportStore: reports.store,
+      reformStore: reforms.store,
+    });
+
+    // Then
+    expect(reforms.create).toHaveBeenCalledTimes(1);
+    expect(reports.create).toHaveBeenCalledWith(
+      expect.objectContaining({ reformId: COPY_ASSOCIATION_IDS.READER_REFORM })
+    );
+  });
+
   test('given a user-policy association whose changes could not be loaded then the copy does not link to it for a reform it cannot compare', async () => {
     // Given: the reader's association lists with no parameters, and the report's reform policy
     // could not be loaded either

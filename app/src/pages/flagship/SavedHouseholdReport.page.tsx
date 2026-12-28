@@ -73,6 +73,7 @@ import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRout
 import { SharedChartProvider, type SharedChartPage } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useArchiveReport } from '@/hooks/useArchiveReport';
+import { useComparisonArchived } from '@/hooks/useComparisonArchived';
 import {
   useFlagshipReportStore,
   useReportRecordQuery,
@@ -485,6 +486,12 @@ function SavedHouseholdReportContent({
               null,
               reportPolicies.policies.find((policy) => policy.id === baselinePolicyId)
             );
+  const customBaselineArchived = useComparisonArchived(
+    // One that couldn't be loaded is unknown, so nothing more is said of it.
+    customBaselineLabel && customBaselineLabel !== UNKNOWN_BASELINE_LABEL
+      ? ownRecord?.baselineReformId
+      : null
+  );
 
   // The baseline's column name in both tables: the cover's phrase for a
   // policy that could not be loaded is no column's name, so that column is
@@ -821,6 +828,7 @@ function SavedHouseholdReportContent({
       title={name}
       // A report on one policy alone compares nothing: "Policy changes" names that policy.
       customBaselineLabel={knownReport?.reform_simulation ? customBaselineLabel : null}
+      customBaselineArchived={customBaselineArchived}
       details={[coverSummary]}
       runDetails={knownReport?.run ? runDetailsParts(knownReport.run, countryId) : undefined}
       actions={
