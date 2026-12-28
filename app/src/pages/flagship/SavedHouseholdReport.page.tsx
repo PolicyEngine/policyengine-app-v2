@@ -26,6 +26,9 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import HouseholdInputsTable from '@/components/flagship/household/HouseholdInputsTable';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
+import ArchivedReportNotice, {
+  ArchiveReportButton,
+} from '@/components/flagship/report/ArchivedReportNotice';
 import HouseholdBreakdowns, {
   HOUSEHOLD_BREAKDOWN_ANALYTICS_NAMES,
   HOUSEHOLD_BREAKDOWN_VIEWS,
@@ -64,6 +67,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { SharedChartProvider, type SharedChartPage } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { useArchiveReport } from '@/hooks/useArchiveReport';
 import { useComparisonArchived } from '@/hooks/useComparisonArchived';
 import {
   useFlagshipReportStore,
@@ -284,6 +288,14 @@ function SavedHouseholdReportContent({
   // The reader's saved report could not be read, and never has been: the
   // page can't tell whether they own it.
   const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
+  // Whether its owner archived it: their own record says, and for anyone
+  // else the shared read, once the record is known not to be theirs: read,
+  // not waiting or failed (so the owner isn't shown another reader's
+  // notice). Only its owner archives it, and nothing brings it back.
+  const archive = useArchiveReport();
+  const archived = ownRecord
+    ? !!ownRecord.archived
+    : !recordQuery.isPending && !ownerUnknown && !!sharedRecord?.archived;
   // The run the saved report shows as current: the shared read's, which
   // any reader gets, else this browser's record's.
   const currentRunId = isAccount
@@ -749,6 +761,7 @@ function SavedHouseholdReportContent({
             userReportId={link}
             ownRecord={recordQuery.data ?? null}
           />
+          <ArchiveReportButton ownRecord={ownRecord} archive={archive} />
           {/* An admin's recalculation is offered only where the notices
               that show its progress and error are. */}
           <RecalculateButton
@@ -783,6 +796,8 @@ function SavedHouseholdReportContent({
   return (
     <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
       {cover}
+      {/* In every state of the page, as on the economy report's. */}
+      <ArchivedReportNotice archived={archived} ownRecord={ownRecord} archive={archive} />
       {showNotices && (
         <ReportRunNotices
           countryId={countryId}

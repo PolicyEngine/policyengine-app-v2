@@ -2,6 +2,20 @@ import { IconArchive } from '@tabler/icons-react';
 import { AlertDialog } from 'radix-ui';
 import { Button } from '@/components/ui';
 
+/** The kinds of saved work app v3 archives. */
+type ArchivedIngredient = 'reform' | 'dynamic' | 'report';
+
+/**
+ * The question's second sentence: what archiving does to each kind. An
+ * archived reform or dynamic can't be opened again; an archived report's
+ * link still opens, saying it is archived.
+ */
+const ARCHIVE_CONSEQUENCE: Record<ArchivedIngredient, string> = {
+  reform: 'You will not be able to access this reform again.',
+  dynamic: 'You will not be able to access this dynamic again.',
+  report: 'It will be removed from your library. Its link will remain shareable and accessible.',
+};
+
 /**
  * An Archive button that asks first, for app v3's saved work: an archived
  * item is listed nowhere.
@@ -11,26 +25,39 @@ export default function ArchiveConfirmationDialog({
   disabled,
   onConfirm,
   compact = false,
+  actionRow = false,
   triggerLabel = 'Archive',
+  open,
+  onOpenChange,
 }: {
   /** The kind of item, as the question names it. */
-  ingredient: 'reform' | 'dynamic';
+  ingredient: ArchivedIngredient;
   disabled?: boolean;
   onConfirm: () => void;
   /** A small, borderless Archive button, for a row of a list. */
   compact?: boolean;
+  /** A small Archive button among a page's other actions, as a report's are. */
+  actionRow?: boolean;
   /** The button's own words: "Archive" unless it names what it archives. */
   triggerLabel?: string;
+  /**
+   * Whether the question is open, for a page that draws the button in
+   * another place when its layout changes, so the question stays open
+   * across the move. Left out, the question keeps its own state.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
+  const small = compact || actionRow;
   return (
-    <AlertDialog.Root>
+    <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Trigger asChild>
         <Button
-          size={compact ? 'sm' : 'default'}
-          variant={compact ? 'ghost' : 'outline'}
+          size={small ? 'sm' : 'default'}
+          variant={compact ? 'ghost' : actionRow ? 'secondary' : 'outline'}
           disabled={disabled}
         >
-          <IconArchive size={compact ? 14 : 16} aria-hidden />
+          <IconArchive size={small ? 14 : 16} aria-hidden />
           {triggerLabel}
         </Button>
       </AlertDialog.Trigger>
@@ -41,7 +68,7 @@ export default function ArchiveConfirmationDialog({
             Archive this {ingredient}?
           </AlertDialog.Title>
           <AlertDialog.Description className="tw:text-muted-foreground tw:text-sm">
-            You will not be able to access this {ingredient} again.
+            {ARCHIVE_CONSEQUENCE[ingredient]}
           </AlertDialog.Description>
           <div className="tw:flex tw:flex-col-reverse tw:gap-2 tw:sm:flex-row tw:sm:justify-end">
             <AlertDialog.Cancel asChild>

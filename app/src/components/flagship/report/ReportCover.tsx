@@ -19,6 +19,26 @@ const COVER_PADDING = spacing['2xl'];
  * button appears. A message under the button makes the row taller.
  */
 const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
+/**
+ * Every button in the cover's actions' row, whichever page put it there,
+ * drawn for the cover's dark background (Anthony's choice, 2026-12-25): a
+ * faint white fill, a thin white border and white words, brighter on hover,
+ * with a white focus ring. Each overrides the button's own variant, its
+ * selector being the more specific. The hover is Tailwind's `hover:`, as
+ * the buttons' own is, so it applies only where a pointer can hover. The
+ * same buttons elsewhere on a page, on its light background, keep their
+ * own look.
+ */
+const LIGHT_BUTTONS_ON_COVER = [
+  'tw:[&_[data-slot=button]]:bg-white/10',
+  'tw:[&_[data-slot=button]]:border',
+  'tw:[&_[data-slot=button]]:border-white/25',
+  'tw:[&_[data-slot=button]]:text-white',
+  'tw:[&_[data-slot=button]]:shadow-none',
+  'tw:[&_[data-slot=button]]:hover:bg-white/20',
+  'tw:[&_[data-slot=button]]:focus-visible:border-white',
+  'tw:[&_[data-slot=button]]:focus-visible:ring-white/50',
+].join(' ');
 
 /**
  * The top of a report's page, of either kind: its name, what it is compared
@@ -52,8 +72,10 @@ export default function ReportCover({
    * In the cover's bottom row, under its title and every detail: in the
    * bottom left corner, as far from the details as from the bottom and left
    * edges. The row is there, at least a small button's height, with or
-   * without them. Text in it outside its buttons should be trimmed to its
-   * letters (TRIMMED_TO_LETTERS), as the cover's own is.
+   * without them. Every `Button` in it is drawn light, for the cover's dark
+   * background (LIGHT_BUTTONS_ON_COVER). Anything else in it styles itself
+   * for that background; text in it outside its buttons should be trimmed
+   * to its letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */
   actions?: ReactNode;
 }) {
@@ -136,7 +158,7 @@ export default function ReportCover({
           </Text>
         )}
       </div>
-      {actions && <div>{actions}</div>}
+      {actions && <div className={LIGHT_BUTTONS_ON_COVER}>{actions}</div>}
     </header>
   );
 }
