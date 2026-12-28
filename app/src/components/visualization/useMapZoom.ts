@@ -49,11 +49,12 @@ interface MapZoomOptions<MapElement extends Element> {
   /** The map's units in one screen pixel. */
   unitsPerPixel: (map: MapElement) => number;
   /**
-   * Zooms by a trackpad pinch and not by the wheel, which scrolls the page
-   * as elsewhere: for a map as wide as its page, where a reader scrolling
-   * past it would otherwise be held on it.
+   * For a map as wide as its page, where a reader scrolling past it would
+   * otherwise be held on it. The wheel scrolls the page, and only a trackpad's
+   * pinch zooms. Until the map is zoomed in, so does a finger that moves up
+   * or down, and one that moves sideways moves the map.
    */
-  wheelScrollsPage?: boolean;
+  letsPageScroll?: boolean;
 }
 
 /**
@@ -66,7 +67,7 @@ export function useMapZoom<MapElement extends Element>({
   center: { x: centerX, y: centerY },
   toMapPoint,
   unitsPerPixel,
-  wheelScrollsPage = false,
+  letsPageScroll = false,
 }: MapZoomOptions<MapElement>) {
   const mapRef = useRef<MapElement>(null);
   const [view, setView] = useState<MapView>(INITIAL_VIEW);
@@ -87,7 +88,7 @@ export function useMapZoom<MapElement extends Element>({
     // A native listener, so the page does not scroll while the map zooms.
     const onWheel = (event: WheelEvent) => {
       // Browsers report a trackpad's pinch as the wheel with Ctrl.
-      if (wheelScrollsPage && !event.ctrlKey) {
+      if (letsPageScroll && !event.ctrlKey) {
         return;
       }
       event.preventDefault();
@@ -99,15 +100,18 @@ export function useMapZoom<MapElement extends Element>({
     // React types a generic Element's listeners by name; the wheel's is a WheelEvent.
     map.addEventListener('wheel', onWheel as EventListener, { passive: false });
     return () => map.removeEventListener('wheel', onWheel as EventListener);
-  }, [enabled, centerX, centerY, toMapPoint, wheelScrollsPage]);
+  }, [enabled, centerX, centerY, toMapPoint, letsPageScroll]);
 
   const zoomTo = (zoom: number) => setView((current) => zoomAbout(current, zoom, centerX, centerY));
   const reset = () => setView(INITIAL_VIEW);
 
   if (!enabled) {
     const noHandlers: MapHandlers<MapElement> = {};
-    return { mapRef, view: INITIAL_VIEW, handlers: noHandlers, zoomTo, reset };
+    return { mapRef, view: INITIAL_VIEW, handlers: noHandlers, zoomTo, reset, touchAction: 'auto' };
   }
+
+  /** Whether a finger that moves up or down scrolls the page now, and leaves the map. */
+  const fingerScrollsPage = letsPageScroll && view.k <= 1;
 
   const beginGesture = () => {
     const points = [...pointers.current.values()];
@@ -141,6 +145,12 @@ export function useMapZoom<MapElement extends Element>({
       if (!map || !current || !pointers.current.has(event.pointerId)) {
         return;
       }
+      // A mouse released outside the map, before its drag began, was not seen to be.
+      if (event.pointerType === 'mouse' && event.buttons === 0) {
+        pointers.current.delete(event.pointerId);
+        beginGesture();
+        return;
+      }
       pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const points = [...pointers.current.values()];
       if (points.length >= 2 && current.startDistance) {
@@ -163,6 +173,15 @@ export function useMapZoom<MapElement extends Element>({
       const dx = event.clientX - current.start.x;
       const dy = event.clientY - current.start.y;
       if (!current.dragging && Math.hypot(dx, dy) <= DRAG_THRESHOLD) {
+        return;
+      }
+      if (
+        !current.dragging &&
+        fingerScrollsPage &&
+        event.pointerType === 'touch' &&
+        Math.abs(dy) > Math.abs(dx)
+      ) {
+        gesture.current = null;
         return;
       }
       if (!current.dragging) {
@@ -189,9 +208,13 @@ export function useMapZoom<MapElement extends Element>({
       pointers.current.delete(event.pointerId);
       beginGesture();
     },
-    onPointerCancel: (event) => {
-      pointers.current.delete(event.pointerId);
-      beginGesture();
+    // The browser took the gesture over, as to scroll the page: it was not for the map.
+    onPointerCancel: () => {
+      if (gesture.current) {
+        setView(gesture.current.startView);
+      }
+      pointers.current.clear();
+      gesture.current = null;
     },
     // A drag ends in a click; it must not select what is under it.
     onClickCapture: (event) => {
@@ -202,5 +225,13 @@ export function useMapZoom<MapElement extends Element>({
     },
   };
 
-  return { mapRef, view, handlers, zoomTo, reset };
+  return {
+    mapRef,
+    view,
+    handlers,
+    zoomTo,
+    reset,
+    /** The map element's `touch-action`: what the browser itself does with a finger on it. */
+    touchAction: fingerScrollsPage ? 'pan-y' : 'none',
+  };
 }

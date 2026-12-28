@@ -124,7 +124,7 @@ export interface DistrictLayoutInput {
   sizes: ArrayLike<number>;
 }
 
-/** The share of the fullest cell that its circles cover at first, more than ever fits: each try shrinks them. */
+/** The share of the fullest cell that its circles cover at first, about as much as fits: each try shrinks them. */
 const COVERED_SHARE = 0.65;
 const SHRINK_PER_TRY = 0.96;
 /** Enough tries for any outline: the circles are then a hundredth of their first size. */
@@ -316,9 +316,8 @@ function placeInCell(
 /**
  * Places every household's circle inside its own district's cell, in the
  * map's units: on a spiral from the cell's middle, the largest first, and
- * clear of one another. One scale sizes the circles of every cell, so a
- * fuller cell has more behind it: the largest scale at which every cell
- * holds its own. A household with no cell has no circle: its radius is 0,
+ * clear of one another. One scale sizes the circles of every cell: about the
+ * largest at which the fullest cell holds its own. A household with no cell has no circle: its radius is 0,
  * and its place is nowhere.
  */
 export function layoutDistricts({

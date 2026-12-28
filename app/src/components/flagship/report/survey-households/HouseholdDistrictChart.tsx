@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useLayoutEffect, useMemo } from 'react';
 import type { V2SurveyHouseholds } from '@/api/v2SurveyHouseholds';
-import { RunLoading } from '@/components/flagship/report/RunProgress';
 import { clearedCanvas } from '@/components/flagship/report/survey-households/clearedCanvas';
 import {
   districtCells,
@@ -9,6 +8,7 @@ import {
   type DistrictCell,
   type DistrictLayoutInput,
 } from '@/components/flagship/report/survey-households/districtLayout';
+import DrawingHouseholds from '@/components/flagship/report/survey-households/DrawingHouseholds';
 import HouseholdCard from '@/components/flagship/report/survey-households/HouseholdCard';
 import {
   createNearestHouseholdSearch,
@@ -79,8 +79,9 @@ interface HouseholdDistrictChartProps {
  * One circle for each survey household, inside its congressional district's
  * cell of the hex map, on a canvas as the chart by income is, with the same
  * card. One scale sizes the circles of every cell. The map zooms and moves
- * as the Districts tab's map does, except that the wheel scrolls the page,
- * since the chart is as wide as the page's content.
+ * as the Districts tab's map does, except that the wheel, and a finger that
+ * moves up or down before it is zoomed in, scroll the page, since the chart
+ * is as wide as the page's content.
  */
 export default function HouseholdDistrictChart({
   households,
@@ -117,35 +118,36 @@ export default function HouseholdDistrictChart({
     handlers: zoomHandlers,
     zoomTo,
     reset,
+    touchAction,
   } = useMapZoom<HTMLCanvasElement>({
+    enabled: map !== null,
     center: { x: (map?.width ?? 0) / 2, y: (map?.height ?? 0) / 2 },
     toMapPoint,
     unitsPerPixel: () => 1 / pixelsPerUnit,
-    wheelScrollsPage: true,
+    letsPageScroll: true,
   });
   /** How many pixels one of the map's units takes, as it is zoomed now. */
   const scale = view.k * pixelsPerUnit;
   const offsetX = view.x * pixelsPerUnit;
   const offsetY = view.y * pixelsPerUnit;
 
-  useEffect(() => {
-    if (!map || !plotSize) {
+  // Before the browser shows the page again, so the circles move with the codes and the card.
+  useLayoutEffect(() => {
+    const context = map && plotSize && canvas.current && clearedCanvas(canvas.current, plotSize);
+    if (!context) {
       return;
     }
-    // A drag moves the map more often than the screen shows it: one drawing for each frame.
-    const frame = requestAnimationFrame(() => {
-      const context = canvas.current && clearedCanvas(canvas.current, plotSize);
-      if (!context) {
-        return;
-      }
-      context.translate(offsetX, offsetY);
-      context.scale(scale, scale);
-      drawCells(context, map.cells, 1 / scale);
-      if (layout) {
-        drawHouseholdCircles(context, layout.circles, colours);
-      }
-    });
-    return () => cancelAnimationFrame(frame);
+    context.translate(offsetX, offsetY);
+    context.scale(scale, scale);
+    drawCells(context, map.cells, 1 / scale);
+    if (layout) {
+      drawHouseholdCircles(context, layout.circles, colours, {
+        left: -offsetX / scale,
+        top: -offsetY / scale,
+        right: (plotSize.width - offsetX) / scale,
+        bottom: (plotSize.height - offsetY) / scale,
+      });
+    }
   }, [canvas, map, plotSize, layout, colours, scale, offsetX, offsetY]);
 
   const searchMap = useMemo(
@@ -208,8 +210,8 @@ export default function HouseholdDistrictChart({
             width: '100%',
             height: '100%',
             cursor: 'grab',
-            // Until the map is zoomed in, a finger that moves up or down scrolls the page.
-            touchAction: view.k > 1 ? 'none' : 'pan-y',
+            userSelect: 'none',
+            touchAction,
           }}
         />
         <div
@@ -241,12 +243,8 @@ export default function HouseholdDistrictChart({
               </span>
             ))}
         </div>
-        <MapZoomControls zoom={view.k} onZoom={zoomTo} onReset={reset} />
-        {!layout && (
-          <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
-            <RunLoading label="Drawing households" />
-          </div>
-        )}
+        {map && <MapZoomControls zoom={view.k} onZoom={zoomTo} onReset={reset} />}
+        {!layout && <DrawingHouseholds />}
         {plotSize && card.household !== null && shownCircle && isInChart(shownCircle) && (
           <HouseholdCard
             rows={householdCard(households, card.household)}
