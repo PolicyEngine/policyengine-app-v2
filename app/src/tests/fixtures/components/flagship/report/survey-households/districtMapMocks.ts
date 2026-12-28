@@ -22,6 +22,7 @@ export const DC_ON_MAP = 1198;
 export const DISTRICTS = {
   alaska: 200,
   california12: 612,
+  delaware: 1000,
   hawaii1: 1501,
   newYork3: 3603,
   texas7: 4807,

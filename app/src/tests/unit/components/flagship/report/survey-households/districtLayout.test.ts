@@ -180,6 +180,24 @@ describe('layoutDistricts', { timeout: 30_000 }, () => {
     expect(Math.max(...depths)).toBe(depths[1]);
   });
 
+  test('given a district as full as the national dataset’s fullest, Delaware with 1,068 households, then its circles still lie inside its outline', () => {
+    // Given
+    const count = 1_068;
+    const districts = Array.from({ length: count }, () => DISTRICTS.delaware);
+    const sizes = Array.from({ length: count }, (_, household) => 10_000 / (household + 1));
+
+    // When
+    const { x, y, radius } = layoutDistricts({ cells: MAP.cells, districts, sizes });
+
+    // Then
+    const delaware = CELL_BY_DISTRICT.get(DISTRICTS.delaware)!;
+    const outside = districts.filter(
+      (_, household) =>
+        depthInCell(delaware, x[household], y[household]) < radius[household] - ROUNDING
+    );
+    expect(outside).toHaveLength(0);
+  });
+
   test('given a household with no district then it has no circle, and the others still have theirs', () => {
     // When
     const { x, y, radius } = layoutDistricts({

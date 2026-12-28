@@ -17,20 +17,26 @@ describe('zoomAbout', () => {
 });
 
 const MAP_CENTER = { x: 100, y: 50 };
+const FIRST_VIEW = { k: 1, x: 0, y: 0 };
 const samePlace = (_map: Element, x: number, y: number) => ({ x, y });
 
 /** A map whose own units are the page's pixels, and that shows how far it is zoomed and moved. */
-function TestMap({ wheelScrollsPage }: { wheelScrollsPage?: boolean }) {
-  const { mapRef, view, handlers } = useMapZoom<HTMLDivElement>({
+function TestMap({ letsPageScroll }: { letsPageScroll?: boolean }) {
+  const { mapRef, view, handlers, zoomTo, touchAction } = useMapZoom<HTMLDivElement>({
     center: MAP_CENTER,
     toMapPoint: samePlace,
     unitsPerPixel: () => 1,
-    wheelScrollsPage,
+    letsPageScroll,
   });
   return (
-    <div ref={mapRef} role="img" aria-label="Map" {...handlers}>
-      {JSON.stringify(view)}
-    </div>
+    <>
+      <div ref={mapRef} role="img" aria-label="Map" data-touch-action={touchAction} {...handlers}>
+        {JSON.stringify(view)}
+      </div>
+      <button type="button" onClick={() => zoomTo(2)}>
+        Zoom to 2
+      </button>
+    </>
   );
 }
 
@@ -44,6 +50,21 @@ function turnWheel(init: WheelEventInit) {
   return { pageScrolls: !wheel.defaultPrevented };
 }
 
+type Place = [x: number, y: number];
+
+/** One finger's or a mouse's events on the map. */
+function pointer(init: { pointerId: number; pointerType: 'mouse' | 'touch' }) {
+  const at = ([clientX, clientY]: Place, buttons = 1) => ({ ...init, clientX, clientY, buttons });
+  return {
+    press: (place: Place) => fireEvent.pointerDown(map(), { ...at(place), button: 0 }),
+    move: (place: Place) => fireEvent.pointerMove(map(), at(place)),
+    moveUnpressed: (place: Place) => fireEvent.pointerMove(map(), at(place, 0)),
+    takenByPage: () => fireEvent.pointerCancel(map(), init),
+  };
+}
+const finger = (pointerId = 1) => pointer({ pointerId, pointerType: 'touch' });
+const mouse = () => pointer({ pointerId: 1, pointerType: 'mouse' });
+
 describe('useMapZoom', () => {
   test('given the wheel over a map then the map zooms, and the page stays', () => {
     render(<TestMap />);
@@ -54,21 +75,85 @@ describe('useMapZoom', () => {
     expect(pageScrolls).toBe(false);
   });
 
-  test('given a map whose wheel scrolls the page then the wheel leaves the map as it is', () => {
-    render(<TestMap wheelScrollsPage />);
+  test('given a map that lets the page scroll then the wheel leaves the map as it is', () => {
+    render(<TestMap letsPageScroll />);
 
     const { pageScrolls } = turnWheel({});
 
-    expect(shownView()).toEqual({ k: 1, x: 0, y: 0 });
+    expect(shownView()).toEqual(FIRST_VIEW);
     expect(pageScrolls).toBe(true);
   });
 
-  test('given a map whose wheel scrolls the page then a trackpad pinch, sent as the wheel with Ctrl, still zooms it', () => {
-    render(<TestMap wheelScrollsPage />);
+  test('given a map that lets the page scroll then a trackpad pinch, sent as the wheel with Ctrl, still zooms it', () => {
+    render(<TestMap letsPageScroll />);
 
     const { pageScrolls } = turnWheel({ ctrlKey: true, deltaY: -10 });
 
     expect(shownView().k).toBeGreaterThan(1);
     expect(pageScrolls).toBe(false);
+  });
+
+  test('given a map that lets the page scroll then a finger moved up leaves the map as it is, and one moved sideways moves it', () => {
+    render(<TestMap letsPageScroll />);
+    expect(map()).toHaveAttribute('data-touch-action', 'pan-y');
+
+    const scrolling = finger(1);
+    scrolling.press([50, 80]);
+    scrolling.move([52, 70]);
+    scrolling.move([60, 40]);
+    expect(shownView()).toEqual(FIRST_VIEW);
+    scrolling.takenByPage();
+
+    const dragging = finger(2);
+    dragging.press([50, 80]);
+    dragging.move([62, 78]);
+    dragging.move([90, 60]);
+    expect(shownView()).toEqual({ k: 1, x: 40, y: -20 });
+  });
+
+  test('given a map that lets the page scroll, zoomed in, then a finger moved up moves the map', () => {
+    render(<TestMap letsPageScroll />);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom to 2' }));
+    expect(map()).toHaveAttribute('data-touch-action', 'none');
+    const { y } = shownView();
+
+    const dragging = finger();
+    dragging.press([50, 80]);
+    dragging.move([50, 40]);
+
+    expect(shownView().y).toBe(y - 40);
+  });
+
+  test('given a drag that the browser ends to scroll the page then the map goes back to where it was', () => {
+    render(<TestMap />);
+
+    const scrolling = finger();
+    scrolling.press([50, 80]);
+    scrolling.move([50, 60]);
+    expect(shownView()).toEqual({ k: 1, x: 0, y: -20 });
+    scrolling.takenByPage();
+
+    expect(shownView()).toEqual(FIRST_VIEW);
+  });
+
+  test('given a mouse released outside the map then the map stays where it is when the mouse comes back', () => {
+    render(<TestMap />);
+
+    mouse().press([2, 50]);
+    mouse().moveUnpressed([80, 90]);
+    mouse().moveUnpressed([120, 20]);
+
+    expect(shownView()).toEqual(FIRST_VIEW);
+  });
+
+  test('given two fingers that move apart then the map zooms about the place between them', () => {
+    render(<TestMap />);
+
+    finger(1).press([40, 50]);
+    finger(2).press([60, 50]);
+    finger(1).move([30, 50]);
+    finger(2).move([70, 50]);
+
+    expect(shownView()).toEqual({ k: 2, x: -50, y: -50 });
   });
 });

@@ -178,37 +178,87 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     expect(label('TX').style.left).toBe(texasBefore);
   });
 
-  test('given a mouse that drags the map then the map moves with it, and no card opens on the way or at its end', async () => {
+  test('given a mouse that drags the map then the circles, codes and map move together, and no card opens on the way or at its end', async () => {
     // Given
     const { canvas } = await renderPhoneChart();
     const from = centreOf(FEW_HOUSEHOLDS.losesALot);
     const to = { clientX: from.clientX + 40, clientY: from.clientY - 25 };
-    const mouse = { pointerType: 'mouse', buttons: 1 };
+    const mouse = { pointerId: 1, pointerType: 'mouse', buttons: 1 };
+    const texasBefore = parseFloat(label('TX').style.left);
 
     // When
     fireEvent.pointerDown(drawing(), { ...mouse, ...from });
     fireEvent.pointerMove(drawing(), { ...mouse, ...to });
 
+    // Then: at once, so no frame shows the codes and the circles apart
+    const [right, down] = vi.mocked(canvas.context.translate).mock.lastCall!;
+    expect(right).toBeCloseTo(40);
+    expect(down).toBeCloseTo(-25);
+    expect(parseFloat(label('TX').style.left)).toBeCloseTo(texasBefore + 40);
+
+    // When: the household's circle, which moved with the map, is still under the mouse
+    fireEvent.pointerMove(drawing(), { ...mouse, ...to });
+
     // Then
     expect(card()).not.toBeInTheDocument();
-    await vi.waitFor(() => {
-      const [right, down] = vi.mocked(canvas.context.translate).mock.lastCall!;
-      expect(right).toBeCloseTo(40);
-      expect(down).toBeCloseTo(-25);
-    });
 
     // When
-    fireEvent.pointerUp(drawing(), { pointerType: 'mouse', ...to });
+    fireEvent.pointerUp(drawing(), { pointerId: 1, pointerType: 'mouse', ...to });
     fireEvent.click(drawing(), to);
 
     // Then
     expect(card()).not.toBeInTheDocument();
 
-    // When: the mouse is over the household's circle, which moved with the map
-    fireEvent.pointerMove(drawing(), { pointerType: 'mouse', buttons: 0, ...to });
+    // When
+    fireEvent.pointerMove(drawing(), { pointerId: 1, pointerType: 'mouse', buttons: 0, ...to });
 
     // Then
     expect(card()).toHaveTextContent('Texas, district 7');
+  });
+
+  test('given a mouse dragged from the map then no text of the page is selected', async () => {
+    await renderPhoneChart();
+    expect(drawing().style.userSelect).toBe('none');
+  });
+
+  test('given a map zoomed in then only the circles in view are drawn', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { canvas } = await renderPhoneChart();
+
+    // When: zoomed by 1.5 to the fifth, about the map's middle
+    for (let press = 0; press < 5; press += 1) {
+      await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+    }
+
+    // Then: none of the few households is near the middle
+    expect(canvas.circleCount()).toBe(0);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Reset view' }));
+
+    // Then
+    expect(canvas.circleCount()).toBe(HOUSEHOLDS.household_count);
+  });
+
+  test('given the map’s file still loading then the zoom buttons wait for it, since there is no middle to zoom about', () => {
+    // Given
+    stubChartSize(PHONE_MAP);
+    vi.mocked(useGeoJSONLoader).mockReturnValue({ geoJSON: null, loading: true, error: null });
+
+    // When
+    const { rerender } = render(chart());
+
+    // Then
+    expect(screen.getByRole('status', { name: 'Drawing households' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).not.toBeInTheDocument();
+
+    // When
+    vi.mocked(useGeoJSONLoader).mockReturnValue({ geoJSON: HEX_MAP, loading: false, error: null });
+    rerender(chart('people'));
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
   });
 
   test('given a map at its first view then a finger moved up or down scrolls the page, and moves the map once it is zoomed in', async () => {
