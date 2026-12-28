@@ -165,7 +165,12 @@ export default function HouseholdDistrictChart({
     !!plotSize && x >= 0 && y >= 0 && x <= plotSize.width && y <= plotSize.height;
 
   if (error) {
-    return <ErrorState title="Could not load the map of districts" />;
+    return (
+      // The chart reaches its panel's sides; this stands clear of them, as the legend does.
+      <div style={{ padding: `0 ${spacing.lg}` }}>
+        <ErrorState title="Could not load the map of districts" />
+      </div>
+    );
   }
   return (
     <Stack style={{ gap: spacing.md }}>

@@ -1,5 +1,4 @@
-import { fireEvent, render, screen } from '@test-utils';
-import { createEvent } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import { useMapZoom, zoomAbout } from '@/components/visualization/useMapZoom';
 
