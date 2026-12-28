@@ -22,9 +22,11 @@ import {
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { createTestApiContext } from '@/tests/fixtures/api/v2UserMocks';
 import {
+  COMPARED_REFORM_LABEL,
   FOUND_SAVED_HOUSEHOLD_ID,
   FOUND_SAVED_HOUSEHOLD_NAME,
   HOUSEHOLD_REPORT_BASELINE_REFORM_ID,
+  HOUSEHOLD_REPORT_POLICY_IDS,
   HOUSEHOLD_REPORT_REFORM_ID,
   HOUSEHOLD_REPORT_TITLE,
   OTHER_DYNAMIC_ID,
@@ -54,6 +56,12 @@ const SAVED_REPORT_ID = 'abababab-abab-4bab-8bab-abababababab';
 const BROWSER_RECORD_ID = 'lfr-household-report';
 const REFORM_POLICY_ID = householdReportItem().reform_simulation?.policy_id as string;
 const reformPolicyItem = { ...V2_REFORM_POLICY, id: REFORM_POLICY_ID };
+/** The policy the reform is compared with: a smaller Child Tax Credit than the reform's. */
+const comparedPolicyItem = {
+  ...V2_REFORM_POLICY,
+  id: HOUSEHOLD_REPORT_POLICY_IDS.COMPARED,
+  parameter_values: V2_REFORM_POLICY.parameter_values.map((value) => ({ ...value, value: 2200 })),
+};
 const STORED_HOUSEHOLD = storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data);
 
 let mockIsAccount = true;
@@ -174,8 +182,11 @@ function ownAccountRecord(): FlagshipReportRecord {
   };
 }
 
-function sharedReport(record: FlagshipReportRecord = ownAccountRecord()) {
-  return { data: { record, baselineReform: null }, isLoading: false, isError: false };
+function sharedReport(
+  record: FlagshipReportRecord = ownAccountRecord(),
+  baselineReform: { name: string } | null = null
+) {
+  return { data: { record, baselineReform }, isLoading: false, isError: false };
 }
 
 /** The household report with both sides running the dynamic, or `sides` instead. */
@@ -183,6 +194,16 @@ function reportWithSides(
   sides: Partial<Pick<V2HouseholdReportItem, 'baseline_simulation' | 'reform_simulation'>>
 ): V2HouseholdReportItem {
   return { ...householdReportItem(), ...sides };
+}
+
+/** The household report comparing the reform with the owner's other saved reform. */
+function reportComparedWithReform(): V2HouseholdReportItem {
+  return reportWithSides({
+    baseline_simulation: {
+      ...householdReportItem().baseline_simulation!,
+      policy_id: HOUSEHOLD_REPORT_POLICY_IDS.COMPARED,
+    },
+  });
 }
 
 function renderPage(link = SAVED_REPORT_ID) {
@@ -223,7 +244,9 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     mockSharedReport.mockReturnValue(sharedReport());
     mockWaitForReport.mockResolvedValue(householdReportItem());
     mockFetchStoredHousehold.mockResolvedValue(STORED_HOUSEHOLD);
-    mockFetchPolicy.mockResolvedValue(reformPolicyItem);
+    mockFetchPolicy.mockImplementation(async (_countryId: string, policyId: string) =>
+      policyId === comparedPolicyItem.id ? comparedPolicyItem : reformPolicyItem
+    );
     mockFetchDynamic.mockResolvedValue(v2DynamicItem());
     mockFindByHousehold.mockResolvedValue({
       id: FOUND_SAVED_HOUSEHOLD_ID,
@@ -248,7 +271,13 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     // Then
     const section = await screen.findByRole('region', { name: 'Society-wide report section' });
     await waitFor(() => expect(within(section).getByText(CTC_AMOUNT)).toBeInTheDocument());
-    expect(await screen.findByRole('button', EDIT_IN_BUILD)).toBeEnabled();
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    expect(edit).toBeEnabled();
+    // It is on the cover, as small as the cover's other buttons.
+    const cover = screen.getByRole('heading', { level: 1, name: HOUSEHOLD_REPORT_TITLE });
+    expect(cover.closest('header')).toContainElement(edit);
+    expect(edit).toHaveAttribute('data-size', 'sm');
+    expect(edit).toHaveAttribute('data-variant', 'secondary');
   });
 
   test('given a reader who is not the owner then neither the section nor Edit in Build shows', async () => {
@@ -266,7 +295,7 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     expect(screen.queryByRole('button', EDIT_IN_BUILD)).not.toBeInTheDocument();
   });
 
-  test('given Edit in Build then Build opens with the reform, year, saved reforms, dynamic and the owner’s saved household', async () => {
+  test('given Edit in Build then Build opens with the reform, year, saved reform, dynamic and the owner’s saved household, and the report to update', async () => {
     // Given
     mockWaitForReport.mockResolvedValue(
       reportWithSides({
@@ -296,7 +325,14 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     expect(draft?.label).toBe(HOUSEHOLD_REPORT_TITLE);
     expect(draft?.year).toBe(Number(V2_CODEC_YEAR));
     expect(draft?.editingReformId).toBe(HOUSEHOLD_REPORT_REFORM_ID);
-    expect(draft?.baselineReformId).toBe(HOUSEHOLD_REPORT_BASELINE_REFORM_ID);
+    expect(draft?.baselineReformId).toBeUndefined();
+    expect(draft?.report).toEqual({
+      id: SAVED_REPORT_ID,
+      link: SAVED_REPORT_ID,
+      name: HOUSEHOLD_REPORT_TITLE,
+      reformId: HOUSEHOLD_REPORT_REFORM_ID,
+      parameters: [expect.objectContaining({ name: CTC_AMOUNT })],
+    });
     expect(mockFindByHousehold).toHaveBeenCalledWith(STORED_HOUSEHOLD.id);
     expect(draft?.population).toEqual({
       scope: 'household',
@@ -339,6 +375,97 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     expect(mockFetchDynamic).toHaveBeenCalledWith('us', V2_DYNAMIC_ID);
     expect(draft?.editingReformId).toBe(HOUSEHOLD_REPORT_BASELINE_REFORM_ID);
     expect(draft?.baselineReformId).toBeUndefined();
+    expect(draft?.report).toMatchObject({
+      id: SAVED_REPORT_ID,
+      reformId: HOUSEHOLD_REPORT_BASELINE_REFORM_ID,
+    });
+  });
+
+  test('given a reform policy that holds a dynamic parameter then Build gets it among the dynamics', async () => {
+    // Given
+    const [ctcValue] = reformPolicyItem.parameter_values;
+    mockFetchPolicy.mockResolvedValue({
+      ...reformPolicyItem,
+      parameter_values: [
+        ctcValue,
+        { ...ctcValue, id: 'elasticity', parameter_name: US_INCOME_ELASTICITY, value: -0.05 },
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage();
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(edit).toBeEnabled());
+
+    // When
+    await user.click(edit);
+
+    // Then
+    const draft = getDraftReform();
+    expect(draft?.provisions.map((provision) => provision.path)).toEqual([CTC_AMOUNT]);
+    expect(draft?.dynamics?.map((dynamic) => dynamic.path)).toEqual([US_INCOME_ELASTICITY]);
+  });
+
+  test('given a report compared with another reform then Build compares with that policy, under its name and with its values', async () => {
+    // Given
+    mockWaitForReport.mockResolvedValue(reportComparedWithReform());
+    mockSharedReport.mockReturnValue(
+      sharedReport(ownAccountRecord(), { name: COMPARED_REFORM_LABEL })
+    );
+    const user = userEvent.setup();
+    renderPage();
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(edit).toBeEnabled());
+
+    // When
+    await user.click(edit);
+
+    // Then
+    const draft = getDraftReform();
+    expect(draft?.baselineReformId).toBe(HOUSEHOLD_REPORT_BASELINE_REFORM_ID);
+    expect(draft?.comparison).toEqual({
+      reformId: HOUSEHOLD_REPORT_BASELINE_REFORM_ID,
+      label: COMPARED_REFORM_LABEL,
+      v2PolicyId: HOUSEHOLD_REPORT_POLICY_IDS.COMPARED,
+      parameters: [expect.objectContaining({ name: CTC_AMOUNT })],
+    });
+    expect(draft?.report?.id).toBe(SAVED_REPORT_ID);
+  });
+
+  test('given the policy a report is compared with is still being read then both ways on wait for it', async () => {
+    // Given
+    mockWaitForReport.mockResolvedValue(reportComparedWithReform());
+    mockFetchPolicy.mockImplementation((_countryId: string, policyId: string) =>
+      policyId === comparedPolicyItem.id ? new Promise(() => {}) : Promise.resolve(reformPolicyItem)
+    );
+
+    // When
+    renderPage();
+
+    // Then
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(edit).toHaveAttribute('title', 'Reading the policies'));
+    expect(edit).toBeDisabled();
+    const section = await screen.findByRole('region', { name: 'Society-wide report section' });
+    expect(within(section).getByText('Waiting for the reform')).toBeInTheDocument();
+  });
+
+  test('given the policy a report is compared with could not be read then Build is not opened without it', async () => {
+    // Given
+    mockWaitForReport.mockResolvedValue(reportComparedWithReform());
+    mockFetchPolicy.mockImplementation(async (_countryId: string, policyId: string) => {
+      if (policyId === comparedPolicyItem.id) {
+        throw new Error('Policies are unavailable.');
+      }
+      return reformPolicyItem;
+    });
+
+    // When
+    renderPage();
+
+    // Then
+    const edit = await screen.findByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(edit).toHaveAttribute('title', 'The policies could not be read.'));
+    expect(edit).toBeDisabled();
   });
 
   test('given the owner’s saved household could not be read then Edit in Build reads it again, and Build opens with it', async () => {
@@ -389,6 +516,10 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
       scope: 'household',
       household: householdFromV2Item(STORED_HOUSEHOLD).toJSON(),
       householdName: HOUSEHOLD_REPORT_TITLE,
+    });
+    expect(getDraftReform()?.report).toMatchObject({
+      id: BROWSER_RECORD_ID,
+      link: V2_HOUSEHOLD_REPORT_IDS.REPORT,
     });
   });
 

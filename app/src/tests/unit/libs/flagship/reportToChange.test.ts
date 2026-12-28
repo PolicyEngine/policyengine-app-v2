@@ -3,6 +3,7 @@ import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { loadReportIntoDraft } from '@/libs/flagship/reportToChange';
+import { FAMILY_HOUSEHOLD, SAVED_HOUSEHOLD_IDS } from '@/tests/fixtures/api/savedHouseholdMocks';
 
 const OWN_RECORD = {
   id: 'lfr-family',
@@ -60,4 +61,33 @@ describe('loadReportIntoDraft', () => {
       expect(getDraftReform()?.editingReformId).toBeUndefined();
     }
   );
+
+  test("given the reader's own household report then Build runs on its household and can update it", () => {
+    loadReportIntoDraft(
+      {
+        countryId: 'us',
+        title: 'Family credit',
+        year: 2026,
+        provisions: [],
+        household: {
+          household: FAMILY_HOUSEHOLD.toJSON(),
+          name: 'Our family',
+          savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+        },
+        baselineStatus: 'ready',
+        ownRecord: OWN_RECORD,
+      },
+      { name: 'Family credit' }
+    );
+
+    expect(getDraftReform()).toMatchObject({
+      population: {
+        scope: 'household',
+        household: FAMILY_HOUSEHOLD.toJSON(),
+        householdName: 'Our family',
+        savedHouseholdId: SAVED_HOUSEHOLD_IDS.FAMILY,
+      },
+      report: { id: 'lfr-family', name: 'Family credit', reformId: 'rf-family' },
+    });
+  });
 });

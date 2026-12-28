@@ -1,11 +1,10 @@
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { householdResultCardStyle } from '@/components/flagship/report/household/householdResultParts';
 import SocietyWideReportSection, {
   type SocietyWideReportSectionProps,
 } from '@/components/flagship/report/household/SocietyWideReportSection';
+import { reportCardStyle } from '@/components/flagship/report/ReportCard';
 import { NavigationProvider } from '@/contexts/NavigationContext';
-import { spacing } from '@/designTokens';
 import { reportHouseholdLinkItem } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 import {
@@ -451,17 +450,18 @@ describe('SocietyWideReportSection', () => {
     await expectNoSection(container);
   });
 
-  test('given a run is offered then the section is a card headed like the household impact, with no sentence under its heading', async () => {
+  test('given a run is offered then the section is a card of the report’s Overview, with no sentence under its heading', async () => {
     // When
     renderSection();
 
     // Then
-    const heading = await screen.findByRole('heading', { level: 3, name: SECTION_HEADING });
-    expect(heading.parentElement).toHaveStyle({
-      border: householdResultCardStyle.border,
-      padding: householdResultCardStyle.padding,
-      borderRadius: householdResultCardStyle.borderRadius,
-      gap: spacing.xs,
+    const card = await screen.findByRole('region', { name: SECTION_HEADING });
+    expect(within(card).getByRole('heading', { level: 2, name: SECTION_HEADING })).toBeVisible();
+    expect(within(card).getByRole('button', RUN_BUTTON)).toBeVisible();
+    expect(card).toHaveStyle({
+      border: reportCardStyle.border,
+      padding: reportCardStyle.padding,
+      borderRadius: reportCardStyle.borderRadius,
     });
     expect(screen.queryByText(/across a population/)).not.toBeInTheDocument();
     expect(screen.queryByText(/goes on the new report/)).not.toBeInTheDocument();
