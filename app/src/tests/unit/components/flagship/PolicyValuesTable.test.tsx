@@ -201,7 +201,10 @@ describe('PolicyValuesTable', () => {
 
       // Then: what the year runs is the later value
       expect(provisions[0].value).toBe(20000);
-      expect(cellRows()[1]).toEqual(['$16,950', '$20,000', 'Jan 1, 2028', 'Dec 31, 2028']);
+      expect(cellRows().slice(1)).toEqual([
+        ['$16,950', '$20,000', 'Jan 1, 2028', 'Dec 31, 2028'],
+        ['$17,400', '$18,000 in 2026, indexed to CPI-U', 'Jan 1, 2029', 'No end date'],
+      ]);
     });
 
     test('given a policy that holds the same value then the two keep their own columns', () => {

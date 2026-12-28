@@ -1,12 +1,17 @@
 import { describe, expect, test } from 'vitest';
-import { INDEXED_CHANGE } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
+import {
+  CPI_INDEXING,
+  HELD_IN_2028,
+  INDEXED_CHANGE,
+  RESUMED_CHANGE,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import {
   MOCK_VALUE_INTERVAL,
   MOCK_VALUE_INTERVAL_2,
   MOCK_VALUE_INTERVAL_3,
   MOCK_VALUE_INTERVALS,
 } from '@/tests/fixtures/types/valueIntervalMocks';
-import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
+import { effectiveIntervals, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 
 describe('ValueIntervalCollection', () => {
   describe('Construction from Array', () => {
@@ -149,6 +154,21 @@ describe('ValueIntervalCollection', () => {
       expect(collection.getIntervals()).toEqual([held, INDEXED_CHANGE]);
     });
 
+    test('given a value inside the dates of an indexed one then the later part states what it grew from', () => {
+      // Given
+      const collection = new ValueIntervalCollection([INDEXED_CHANGE]);
+
+      // When
+      collection.addInterval(HELD_IN_2028);
+
+      // Then
+      expect(collection.getIntervals()).toEqual([
+        { ...INDEXED_CHANGE, endDate: '2027-12-31' },
+        HELD_IN_2028,
+        RESUMED_CHANGE,
+      ]);
+    });
+
     test('given adjacent intervals holding different lists then keeps both', () => {
       // Given
       const collection = new ValueIntervalCollection([
@@ -169,6 +189,28 @@ describe('ValueIntervalCollection', () => {
       // Then
       expect(collection.getIntervals()).toEqual([]);
       expect(collection.getIntervals()).toHaveLength(0);
+    });
+  });
+});
+
+describe('effectiveIntervals', () => {
+  const interrupted = [{ ...INDEXED_CHANGE, endDate: '2027-12-31' }, HELD_IN_2028, RESUMED_CHANGE];
+
+  test('given a value inside the dates of an indexed one then the later part states what it grew from', () => {
+    expect(effectiveIntervals([INDEXED_CHANGE, HELD_IN_2028])).toEqual(interrupted);
+  });
+
+  test('given ranges that do not overlap then they stay as they are', () => {
+    expect(effectiveIntervals(interrupted)).toEqual(interrupted);
+  });
+
+  test("given an indexed value without a base then the later part grew from the value's own year", () => {
+    const { grow_from: _base, ...ownYear } = CPI_INDEXING;
+
+    const parts = effectiveIntervals([{ ...INDEXED_CHANGE, indexing: ownYear }, HELD_IN_2028]);
+
+    expect(parts[2].indexing?.grow_from).toEqual({
+      base: { period: 2026, value: 18000, first_year: 2027 },
     });
   });
 });
