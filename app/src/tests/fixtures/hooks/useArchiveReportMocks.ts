@@ -28,7 +28,8 @@ export const ARCHIVE_TEST_TITLES = {
 /** What the pages say about an archived report, and when archiving fails. */
 export const ARCHIVE_TEXT = {
   OWNER_NOTICE: 'You archived this report.',
-  READER_NOTICE: 'Its owner archived this report.',
+  /** Anthony's wording at his visual review (2026-12-28). */
+  READER_NOTICE: 'This report was archived by its owner.',
   PUBLIC_NOTICE: 'Its author archived this report.',
   ARCHIVE_FAILED: 'Could not archive the report. Try again.',
   /** The question "Archive" asks first, and its second sentence. */
