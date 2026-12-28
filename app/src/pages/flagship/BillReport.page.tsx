@@ -35,6 +35,7 @@ import {
 } from '@/libs/flagship/billProvisions';
 import { findTrackedBill, trackerUrlForBillId } from '@/libs/flagship/billTracker';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { billParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 
 interface BillReportPageProps {
@@ -268,10 +269,7 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
   // Names and current law for the bill's provisions: with the whole
   // metadata on the v1 routes; on the v2 routes they load together (see
   // useEnsureV3Parameters).
-  const billNames = useMemo(
-    () => (bill?.provisions ?? []).map((provision) => provision.path),
-    [bill]
-  );
+  const billNames = useMemo(() => billParameterNames(bill?.provisions ?? []), [bill]);
   const billParameters = useEnsureV3Parameters(billNames);
   const metadataLoaded = billParameters.status === 'ready';
   const metadataError = billParameters.status === 'error';

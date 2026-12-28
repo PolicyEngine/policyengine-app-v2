@@ -46,7 +46,7 @@ export function currentLawIn(
  * holds one amount set from a year on. A change that is indexed for a while
  * only, or beside other values, opens as the dated values it gives.
  */
-function indexedModeSettings(
+export function indexedModeSettings(
   values: ValueInterval[],
   metadata: ParameterMetadata | undefined
 ): ProvisionGrowthSettings | null {

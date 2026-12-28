@@ -1,8 +1,20 @@
 import { intervalValueAt, type BillChange, type TrackedBillProvision } from '@/api/billFeed';
 import { isAlreadyCurrentLaw, lawValuesFrom } from '@/libs/flagship/billMetrics';
+import { indexedModeSettings } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import { valuesByYear } from '@/libs/flagship/uprating';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
+import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { formatLabelParts, getHierarchicalLabels } from '@/utils/parameterLabels';
+
+/** A bill's dated values, an indexed one as its value in each year. The tracker's bills are US bills. */
+function datedValuesByYear(
+  path: string,
+  intervals: ValueInterval[],
+  parameters: ParameterMetadataCollection | null | undefined
+): ValueInterval[] {
+  return valuesByYear(path, intervals, parameters ?? {}, 'us');
+}
 
 /** The value current law gives a parameter on a date. */
 function lawValueOn(values: Record<string, unknown> | undefined | null, date: string): unknown {
@@ -10,8 +22,7 @@ function lawValueOn(values: Record<string, unknown> | undefined | null, date: st
 }
 
 /** The value the tracker compared a provision with in the run year, when it stored it. */
-function scoredBaseline(provision: TrackedBillProvision, date: string): unknown {
-  const intervals = provision.baselineIntervals;
+function scoredBaseline(intervals: ValueInterval[] | undefined, date: string): unknown {
   if (!intervals || intervals.length === 0) {
     return undefined;
   }
@@ -39,7 +50,13 @@ export function billReportProvisions(
   const runStart = `${year}-01-01`;
   return provisions.map((provision) => {
     const metadata = parameters?.[provision.path];
-    const scored = scoredBaseline(provision, runStart);
+    const intervals =
+      provision.intervals && datedValuesByYear(provision.path, provision.intervals, parameters);
+    const baselineIntervals =
+      provision.baselineIntervals &&
+      datedValuesByYear(provision.path, provision.baselineIntervals, parameters);
+    const inRunYear = intervals && intervalValueAt(intervals, runStart);
+    const scored = scoredBaseline(baselineIntervals, runStart);
     const law = lawValueOn(metadata?.values, runStart);
     // The tracker's baseline, where it is what the bill reads against.
     const fromTracker = (priorLaw && scored !== undefined) || law === undefined;
@@ -51,12 +68,13 @@ export function billReportProvisions(
           : (provision.fallbackBreadcrumb ?? provision.path),
       unit: metadata?.unit ?? null,
       baselineValue: fromTracker ? scored : law,
-      value: provision.value,
-      ...(provision.intervals ? { intervals: provision.intervals } : {}),
+      value: inRunYear === undefined ? provision.value : inRunYear,
+      ...(provision.intervals && {
+        intervals,
+        ...indexedModeSettings(provision.intervals, metadata),
+      }),
       // Kept by date, so each of the bill's dated values reads against its own.
-      ...(fromTracker && provision.baselineIntervals
-        ? { baselineIntervals: provision.baselineIntervals }
-        : {}),
+      ...(fromTracker && baselineIntervals && { baselineIntervals }),
     };
   });
 }
@@ -81,7 +99,7 @@ export function billAlreadyCurrentLaw(
         return [{ value: provision.value, lawValues: lawValuesFrom(values, runStart) }];
       }
       return (
-        provision.intervals
+        datedValuesByYear(provision.path, provision.intervals, parameters)
           // Dates before the run year are not scored.
           .filter((interval) => interval.endDate >= runStart)
           .map((interval) => {

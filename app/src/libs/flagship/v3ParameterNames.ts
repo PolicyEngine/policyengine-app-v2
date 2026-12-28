@@ -1,3 +1,4 @@
+import type { TrackedBillProvision } from '@/api/billFeed';
 import { groupKeyFromPath } from '@/libs/flagship/parameterGroups';
 import { growthIndexPaths } from '@/libs/flagship/uprating';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -62,6 +63,16 @@ export function policyParameterNames(parameters: readonly Parameter[]): string[]
     ...values.flatMap(({ indexing }) => indexing?.index?.parameter ?? []),
   ]);
   return [...new Set(names)].filter((name) => name !== 'current_law').sort();
+}
+
+/** Every parameter a tracked bill changes, and the indexes its values grow with. */
+export function billParameterNames(provisions: readonly TrackedBillProvision[]): string[] {
+  return policyParameterNames(
+    provisions.map(({ path, intervals = [], baselineIntervals = [] }) => ({
+      name: path,
+      values: [...intervals, ...baselineIntervals],
+    }))
+  );
 }
 
 /** Every parameter the reforms change, and the indexes their values grow with. */

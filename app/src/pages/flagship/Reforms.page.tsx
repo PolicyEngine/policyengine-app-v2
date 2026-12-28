@@ -80,7 +80,11 @@ import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy'
 import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys, savedReportGrowthSettings } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
-import { policyParameterNames, reformParameterNames } from '@/libs/flagship/v3ParameterNames';
+import {
+  billParameterNames,
+  policyParameterNames,
+  reformParameterNames,
+} from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import { formatBudgetaryImpact } from '@/utils/formatPowers';
@@ -471,7 +475,7 @@ export default function ReformsPage() {
   const viewedNames = useMemo(
     () => [
       ...(selectedReform ? reformParameterNames([selectedReform]) : []),
-      ...(selectedBill ? selectedBill.provisions.map((provision) => provision.path) : []),
+      ...(selectedBill ? billParameterNames(selectedBill.provisions) : []),
     ],
     [selectedReform, selectedBill]
   );
