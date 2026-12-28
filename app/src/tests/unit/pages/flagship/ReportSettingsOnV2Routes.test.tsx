@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { DISABLED_AUTH, type AuthContextValue } from '@/libs/auth/AuthContext';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
@@ -11,7 +13,12 @@ import {
   stubPublicApiFetch,
   type RouteHandler,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { v2EconomyReport, v2ItemEnvelope } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  V2_ECONOMY_REPORT_ID,
+  V2_REPORT_RUN_ID,
+  v2EconomyReport,
+  v2ItemEnvelope,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { itemResponse, meItemOfType, pageResponse } from '@/tests/fixtures/api/v2UserMocks';
 import {
   LINK_HOUSEHOLDS_LABEL,
@@ -52,15 +59,18 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
 
 const SETTINGS_LABEL = 'Report settings';
 
-/** The saved report's page at an address (`search`), opened by a signed-in user. */
-function renderPage(search: string) {
+/** A saved report's page at an address (`search`), opened by a signed-in user unless `auth` says otherwise. */
+function renderPage(
+  search: string,
+  { auth = signedInAuthValue(), link = ROW_ID }: { auth?: AuthContextValue; link?: string } = {}
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <AuthTestProvider value={signedInAuthValue()}>
+    <AuthTestProvider value={auth}>
       <QueryClientProvider client={queryClient}>
-        <LocationProvider value={{ pathname: `/us/report/${ROW_ID}`, search }}>
+        <LocationProvider value={{ pathname: `/us/report/${link}`, search }}>
           <NavigationProvider value={{ push: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
-            <FlagshipReportPage userReportId={ROW_ID} />
+            <FlagshipReportPage userReportId={link} />
           </NavigationProvider>
         </LocationProvider>
       </QueryClientProvider>
@@ -145,5 +155,31 @@ describe("FlagshipReportPage's report settings on the API v2 routes", () => {
     expect(await screen.findByRole('button', { name: 'Save to my reports' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: SETTINGS_LABEL })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('Overview');
+  });
+
+  test('given a report saved only in this browser then there are no settings, and the Overview opens', async () => {
+    // Given
+    const title = 'Larger Child Tax Credit';
+    await new LocalStorageFlagshipReportStore('v2').create({
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+      title,
+      sourceNote: null,
+      year: '2026',
+    });
+    stubPage();
+
+    // When
+    renderPage(`?run=${V2_REPORT_RUN_ID}&tab=settings`, {
+      auth: DISABLED_AUTH,
+      link: V2_ECONOMY_REPORT_ID,
+    });
+
+    // Then: the cover's name is the browser's own record's, so the page has read it
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { selected: true })).toHaveAccessibleName('Overview');
+    expect(screen.queryByRole('tab', { name: SETTINGS_LABEL })).not.toBeInTheDocument();
   });
 });

@@ -10,7 +10,8 @@ export const REPORT_OVERVIEW_TAB = 'policy';
 
 /**
  * The section listing a report's runs ("Run history"), which a report
- * page given its run history has, after the other sections.
+ * page given its run history has, after the other sections and before
+ * "Report settings".
  */
 export const REPORT_RUN_HISTORY_TAB = 'runs';
 

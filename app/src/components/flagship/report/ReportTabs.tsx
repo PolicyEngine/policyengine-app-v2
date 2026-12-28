@@ -30,7 +30,7 @@ export const PYTHON_CODE_SECTION: ReportTabSection = {
   label: 'Python',
 };
 
-/** The tab listing a report's runs, after the others, for a report with more than one. */
+/** The tab listing a report's runs, after its sections and Python code, for a report with more than one. */
 export const RUN_HISTORY_SECTION: ReportTabSection = {
   id: REPORT_RUN_HISTORY_TAB,
   label: 'Run history',

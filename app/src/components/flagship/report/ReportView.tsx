@@ -236,7 +236,7 @@ export interface ReportViewProps {
   pythonCode?: ReactNode;
   /**
    * The report's runs (ReportRunHistory), in a "Run history" tab after the
-   * other sections. Without it the report has no such tab, and an address
+   * other sections and before "Report settings". Without it the report has no such tab, and an address
    * naming it opens the Overview.
    */
   runHistory?: ReactNode;

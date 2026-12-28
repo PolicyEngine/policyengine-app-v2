@@ -103,7 +103,7 @@ export interface FlagshipReportRecord {
   /**
    * Whether anyone holding an account row's link sees the report's
    * households (`show_households`), which its owner chooses on the report's
-   * Household tab. Absent reads as off: a row from an API v2 without the
+   * "Report settings" tab. Absent reads as off: a row from an API v2 without the
    * field, and a record kept in this browser, whose link lists none.
    */
   showHouseholds?: boolean;
