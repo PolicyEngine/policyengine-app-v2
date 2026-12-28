@@ -3,9 +3,11 @@ import type { BudgetWindowYear } from '@/api/budgetWindow';
 import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
 import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
 import RunProgress from '@/components/flagship/report/RunProgress';
+import ShareChartButton from '@/components/flagship/report/ShareChartButton';
 import { ErrorState } from '@/components/flagship/states';
-import { Stack, Text, Title } from '@/components/ui';
+import { Group, Stack, Text, Title } from '@/components/ui';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useBudgetWindow } from '@/hooks/useBudgetWindow';
 import { formatCurrencyAbbr } from '@/utils/formatters';
@@ -63,6 +65,7 @@ export default function BudgetWindowCard({
   window,
 }: BudgetWindowCardProps) {
   const { look } = useContext(ReportLookContext);
+  const { ref: linkedCardRef } = useSharedChart('budget_by_year');
   const tableStyles = useReportTableStyles();
   const requested = { region: region ?? countryId, ...window };
   const budget = useBudgetWindow(countryId, reformPolicyId, baselinePolicyId, requested, {
@@ -223,22 +226,23 @@ export default function BudgetWindowCard({
           // As on app v3's page before: the note scrolls with a table too wide for the card.
           <div style={{ overflowX: 'auto' }}>
             {budgetTable()}
-            {budgetNote}
+            {look === 'app' && budgetNote}
           </div>
         ))}
     </>
   );
 
-  if (look === 'article') {
+  if (look !== 'app') {
     return (
       <ReportFigure title="Budget window">
-        {introduction}
+        {look === 'article' && introduction}
         {body}
       </ReportFigure>
     );
   }
   return (
     <section
+      ref={linkedCardRef}
       aria-labelledby="budget-window-heading"
       style={{
         display: 'flex',
@@ -251,9 +255,12 @@ export default function BudgetWindowCard({
       }}
     >
       <Stack style={{ gap: spacing.xs }}>
-        <Title id="budget-window-heading" order={3} style={{ margin: 0 }}>
-          Budget window
-        </Title>
+        <Group justify="space-between" align="center" wrap="nowrap">
+          <Title id="budget-window-heading" order={3} style={{ margin: 0 }}>
+            Budget window
+          </Title>
+          {result && <ShareChartButton card="budget_by_year" positions={[]} />}
+        </Group>
         {introduction}
       </Stack>
       {body}

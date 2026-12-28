@@ -5,11 +5,12 @@ import { RECHARTS_WATERMARK } from '@/utils/chartUtils';
 /**
  * PolicyEngine logo watermark for Recharts charts.
  * Renders a right-aligned logo image below the chart; on a published report's
- * page nothing, because the chart's figure has the mark there.
+ * page and in a link's picture nothing, because the frame around the chart has
+ * the mark there.
  */
 export function ChartWatermark() {
   const { look } = useContext(ReportLookContext);
-  if (look === 'article') {
+  if (look !== 'app') {
     return null;
   }
   return (

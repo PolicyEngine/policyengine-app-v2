@@ -40,7 +40,7 @@ export function useReportTableStyles({
   const { look } = useContext(ReportLookContext);
   const onPhone = useDisplayCategory() === 'mobile';
   const mobile = onPhone || manyColumns;
-  if (look === 'app') {
+  if (look !== 'article') {
     return APP_STYLES;
   }
   return {
