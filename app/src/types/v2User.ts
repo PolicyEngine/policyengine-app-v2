@@ -365,12 +365,10 @@ export interface UserReportCreateBody {
  * run, and null clears either. `current_run_id` names the run of
  * `report_id` it shows (see CurrentRunIdWire), and `provisions` the growth
  * settings of its reform's indexed changes (see ReportGrowthSettingsBody).
- * `show_households` (see ShowHouseholdsWire) is declared here until the
- * checked-in document is refreshed from an API v2 that has it.
+ * `show_households` says whether its link shows its households (see
+ * ShowHouseholdsWire).
  */
-export type UserReportPatchBody = components['schemas']['UserReportPatchRequest'] & {
-  show_households?: ShowHouseholdsWire;
-};
+export type UserReportPatchBody = components['schemas']['UserReportPatchRequest'];
 
 /* /v2/me/export */
 
