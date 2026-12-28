@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { IconChartBar } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
+import { BOX_FRAME, BOX_INSET } from '@/components/flagship/boxFrame';
 import { WINDOW_YEARS, YearsPicker } from '@/components/flagship/reform/DraftHeader';
 import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
 import { Button, Text } from '@/components/ui';
@@ -63,10 +64,8 @@ export default function ReformRunBox({
         display: 'flex',
         flexDirection: 'column',
         gap: spacing.sm,
-        padding: spacing.lg,
-        border: `1px solid ${colors.border.light}`,
-        borderRadius: spacing.radius.container,
-        background: colors.white,
+        padding: BOX_INSET,
+        ...BOX_FRAME,
       }}
     >
       <Text

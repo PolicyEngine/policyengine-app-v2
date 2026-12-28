@@ -10,6 +10,7 @@ import {
 import { useAppPathname } from "@/contexts/LocationContext";
 import BuildPage from "@/pages/flagship/Build.page";
 import ReformsPage from "@/pages/flagship/Reforms.page";
+import SavedHouseholdsPage from "@/pages/flagship/SavedHouseholds.page";
 import StandardLayout from "@/components/StandardLayout";
 import WorkspaceError from "./error";
 import {
@@ -28,7 +29,11 @@ const BillReportPage = dynamic(
   { ssr: false },
 );
 
-const screens = { build: BuildPage, reforms: ReformsPage };
+const screens = {
+  build: BuildPage,
+  reforms: ReformsPage,
+  households: SavedHouseholdsPage,
+};
 
 /** Switch client-only workspace screens without waiting for a server route payload.
  * Next's native history integration updates pathname/search and preserves back/forward.
@@ -74,6 +79,10 @@ export default function WorkspaceNavigation({
       content = <BillReportPage key={route.id} billId={route.id} />;
     } else if (route.screen === "report") {
       content = <ReportPage key={route.id} userReportId={route.id} />;
+    } else if (route.screen === "household") {
+      content = (
+        <SavedHouseholdsPage key={route.id} savedHouseholdId={route.id} />
+      );
     } else {
       const Screen = screens[route.screen];
       content = <Screen />;

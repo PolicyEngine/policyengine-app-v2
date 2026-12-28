@@ -66,7 +66,7 @@ describe('FlagshipTopBar', () => {
     clearDraftReform();
   });
 
-  test('given the bar renders then both sections and the more menu are in the primary navigation', () => {
+  test('given the bar renders then the sections and the more menu are in the primary navigation', () => {
     renderTopBar();
 
     const primary = screen.getByRole('navigation', { name: 'Primary' });
@@ -98,6 +98,41 @@ describe('FlagshipTopBar', () => {
 
     expect(mockNavigate).toHaveBeenCalledWith('/us/reforms');
     expect(screen.getByRole('button', { name: 'Reforms' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('given Households is clicked then it opens the saved households page, marked current at once', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderTopBar();
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+
+    // When
+    await user.click(within(primary).getByRole('button', { name: 'Households' }));
+
+    // Then
+    expect(mockNavigate).toHaveBeenCalledWith('/us/households');
+    expect(within(primary).getByRole('button', { name: 'Households' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+
+  test('given the saved households page is loaded then Households is marked current', () => {
+    // Given
+    mockPathname = '/us/households';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+    expect(within(primary).getByRole('button', { name: 'Households' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(within(primary).getByRole('button', { name: 'Build' })).not.toHaveAttribute(
+      'aria-current'
+    );
   });
 
   test('given the brand is clicked then it navigates to the Build landing', async () => {
@@ -159,7 +194,7 @@ describe('FlagshipTopBar', () => {
     expect(draftButton.style.background).toBe('');
   });
 
-  test("given a phone's menu is opened then it offers both sections and the website links", async () => {
+  test("given a phone's menu is opened then it offers the sections and the website links", async () => {
     // Given — the menu button a phone shows in place of the sections
     const user = userEvent.setup();
     renderTopBar();
@@ -347,8 +382,8 @@ describe('FlagshipTopBar', () => {
         const phoneMenu = await openPhoneMenu();
 
         // Then
-        expect(menuRows(phoneMenu).slice(0, 3)).toEqual(['Build', 'Reforms', '—']);
-        expect(linkRows(phoneMenu, 3)).toEqual(moreRows);
+        expect(menuRows(phoneMenu).slice(0, 4)).toEqual(['Build', 'Reforms', 'Households', '—']);
+        expect(linkRows(phoneMenu, 4)).toEqual(moreRows);
       }
     );
 

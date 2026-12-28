@@ -2,9 +2,12 @@ import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getSavedHouseholdStore,
+  SavedHouseholdUnavailableError,
+  type ListedSavedHousehold,
   type SavedHouseholdStore,
   type StoredHouseholdCache,
 } from '@/api/savedHouseholdStore';
+import { isV2ApiError } from '@/api/v2UserClient';
 import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import type { Household } from '@/models/Household';
 import type { AssociationCountryId } from '@/types/v2User';
@@ -23,6 +26,8 @@ export const savedHouseholdKeys = {
   all: (scope: string, countryId: string) => ['saved-households', scope, countryId] as const,
   list: (scope: string, countryId: string) =>
     ['saved-households', scope, countryId, 'list'] as const,
+  one: (scope: string, countryId: string, savedHouseholdId: string) =>
+    ['saved-households', scope, countryId, 'one', savedHouseholdId] as const,
 };
 
 const STALE_TIME = 5 * 60 * 1000;
@@ -106,7 +111,33 @@ export function useSavedHouseholds() {
   };
 }
 
-/** Reads the session's saved households again after a change. */
+/**
+ * Whether a failed read can succeed if tried again: not for a saved
+ * household that names no API v2 household, nor for a request API v2
+ * refused as it was sent.
+ */
+function readCanSucceedAgain(error: Error): boolean {
+  if (error instanceof SavedHouseholdUnavailableError) {
+    return false;
+  }
+  return !(isV2ApiError(error) && error.status >= 400 && error.status < 500);
+}
+
+const READ_ATTEMPTS = 3;
+
+/** One saved household with its household; null when it does not exist. */
+export function useSavedHousehold(savedHouseholdId: string | undefined) {
+  const { store, scope, countryId } = useSavedHouseholdStore();
+  return useQuery({
+    queryKey: savedHouseholdKeys.one(scope, countryId ?? '', savedHouseholdId ?? ''),
+    queryFn: () => requireStore(store).get(savedHouseholdId!),
+    enabled: !!store && !!savedHouseholdId,
+    staleTime: STALE_TIME,
+    retry: (failureCount, error) => readCanSucceedAgain(error) && failureCount < READ_ATTEMPTS,
+  });
+}
+
+/** Reads the session's saved households, the list and each one opened, again after a change. */
 export function useInvalidateSavedHouseholds() {
   const queryClient = useQueryClient();
   const { scope, countryId } = useSavedHouseholdStore();
@@ -135,10 +166,18 @@ export function useRenameSavedHousehold() {
 }
 
 export function useDeleteSavedHousehold() {
-  const { store } = useSavedHouseholdStore();
+  const { store, scope, countryId } = useSavedHouseholdStore();
+  const queryClient = useQueryClient();
   const invalidate = useInvalidateSavedHouseholds();
   return useMutation({
     mutationFn: (savedHouseholdId: string) => requireStore(store).remove(savedHouseholdId),
-    onSuccess: invalidate,
+    onSuccess: (_result, savedHouseholdId) => {
+      // The list leaves it at once, even shown before it is read again.
+      queryClient.setQueryData<ListedSavedHousehold[]>(
+        savedHouseholdKeys.list(scope, countryId ?? ''),
+        (listed) => listed?.filter((saved) => saved.id !== savedHouseholdId)
+      );
+      return invalidate();
+    },
   });
 }
