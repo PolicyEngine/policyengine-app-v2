@@ -404,7 +404,7 @@ export default function PublicationBlocks({
               onClick={addCard(card)}
             >
               <IconPlus aria-hidden />
-              <span className="tw:min-w-0 tw:wrap-anywhere">{`Add ${card.title}`}</span>
+              <span className="tw:min-w-0 tw:text-balance tw:wrap-anywhere">{`Add ${card.title}`}</span>
             </Button>
           </div>
         ))}
