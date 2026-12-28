@@ -67,10 +67,10 @@ describe('provisionsFromReformParams', () => {
     ]);
   });
 
-  test('given dates that cannot be read then the bill has no changes to run', () => {
+  test('given dates that cannot be read then the changes are unknown, not none', () => {
     expect(
       provisionsFromReformParams({ 'gov.states.ut.tax.income.rate': { ETERNITY: 0.0445 } })
-    ).toEqual([]);
+    ).toBeNull();
   });
 
   test('given a phased change then every year is kept and the value is the run year’s', () => {
@@ -426,6 +426,32 @@ describe('fetchTrackerBills', () => {
 
   test('given no tracker env config then the feed reports unconfigured', async () => {
     expect(await fetchTrackerBills()).toBeNull();
+  });
+
+  test('given a bill whose dates cannot be read then the bill says so, and has no changes to run', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_URL', 'https://tracker.example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_TRACKER_SUPABASE_ANON_KEY', 'anon-key');
+    const responses: Record<string, any[]> = {
+      research: [{ id: 'ut-sb60', state: 'UT', title: 'UT SB60: income tax rate cut' }],
+      reform_impacts: [
+        {
+          id: 'ut-sb60',
+          computed: true,
+          reform_params: { 'gov.states.ut.tax.income.rate': { ETERNITY: 0.0445 } },
+        },
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const table = String(url).match(/rest\/v1\/(\w+)\?/)?.[1] ?? '';
+        return { ok: true, json: async () => responses[table] ?? [] };
+      })
+    );
+
+    const [bill] = (await fetchTrackerBills())!;
+
+    expect(bill).toMatchObject({ provisions: [], provisionsUnreadable: true });
   });
 
   test('given a configured feed then research, impacts, and status join into bills', async () => {

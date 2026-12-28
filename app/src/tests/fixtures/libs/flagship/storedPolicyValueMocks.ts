@@ -30,6 +30,10 @@ export const INDEXED_POLICY_METADATA = {
   },
 } as unknown as ParameterMetadataCollection;
 
+const { [CPI_U_PATH]: _index, ...withoutIndex } = INDEXED_POLICY_METADATA;
+/** The same parameters where CPI-U's values are not loaded. */
+export const METADATA_WITHOUT_INDEX: ParameterMetadataCollection = withoutIndex;
+
 /** $18,000 held in 2026 and 2027, then grown with CPI-U from its 2026 level, down to $50. */
 export const CPI_INDEXING: ValueIndexing = {
   index: { parameter: CPI_U_PATH },
@@ -64,6 +68,13 @@ export const INDEXED_CHANGE: ValueInterval = {
 export const INDEXED_PARAMETERS: Parameter[] = [
   { name: STANDARD_DEDUCTION_PATH, values: [INDEXED_CHANGE] },
 ];
+
+/** $20,000 for 2028 only: a value inside INDEXED_CHANGE's dates. */
+export const HELD_IN_2028: ValueInterval = {
+  startDate: '2028-01-01',
+  endDate: '2028-12-31',
+  value: 20000,
+};
 
 /**
  * The value core gives INDEXED_CHANGE each year: 18,000 × 106.09 ÷ 100, then

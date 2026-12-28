@@ -15,9 +15,11 @@ import {
 import {
   CPI_INDEXING,
   CPI_U_PATH,
+  HELD_IN_2028,
   INDEXED_CHANGE,
   INDEXED_CHANGE_BY_YEAR,
   INDEXED_POLICY_METADATA,
+  METADATA_WITHOUT_INDEX,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import { ParameterMetadata, ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -152,6 +154,40 @@ describe('valuesByYear', () => {
     expect(
       valuesByYear(STANDARD_DEDUCTION_PATH, [INDEXED_CHANGE, later], INDEXED_POLICY_METADATA, 'us')
     ).toEqual([INDEXED_CHANGE_BY_YEAR[0], later, INDEXED_CHANGE_BY_YEAR[2]]);
+  });
+
+  test('given a value inside its dates and an index whose values are not loaded then every value stays as stored', () => {
+    const stored = [INDEXED_CHANGE, HELD_IN_2028];
+
+    expect(valuesByYear(STANDARD_DEDUCTION_PATH, stored, METADATA_WITHOUT_INDEX, 'us')).toEqual(
+      stored
+    );
+  });
+
+  test('given a later value stored first then it still replaces the years it covers, as core reads them by start date', () => {
+    const fromStart2028 = { startDate: '2028-01-01', endDate: FOREVER, value: 30000 };
+
+    expect(
+      valuesByYear(
+        STANDARD_DEDUCTION_PATH,
+        [fromStart2028, INDEXED_CHANGE],
+        INDEXED_POLICY_METADATA,
+        'us'
+      )
+    ).toEqual([INDEXED_CHANGE_BY_YEAR[0], fromStart2028]);
+  });
+
+  test('given a year in which the index has no value then the value of the year before holds', () => {
+    const cpi = INDEXED_POLICY_METADATA[CPI_U_PATH];
+    const missingIn2029 = {
+      ...INDEXED_POLICY_METADATA,
+      [CPI_U_PATH]: { ...cpi, values: { ...cpi.values, '2029-01-01': null } },
+    } as unknown as ParameterMetadataCollection;
+
+    expect(yearly({}, missingIn2029)).toEqual([
+      INDEXED_CHANGE_BY_YEAR[0],
+      { startDate: '2028-01-01', endDate: FOREVER, value: 19050 },
+    ]);
   });
 
   test("given no index and no timing then it grows at current law's rate from its own year", () => {

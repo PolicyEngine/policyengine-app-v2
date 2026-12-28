@@ -6,6 +6,7 @@ import PolicyValuesTable, {
 } from '@/components/flagship/PolicyValuesTable';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -62,8 +63,12 @@ import {
   InArticle,
 } from '@/tests/fixtures/contexts/reportLookMocks';
 import {
+  HELD_IN_2028,
+  INDEXED_CHANGE,
   INDEXED_PARAMETERS,
   INDEXED_POLICY_METADATA,
+  METADATA_WITHOUT_INDEX,
+  STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
@@ -150,6 +155,27 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(cellRows()).toEqual([['—', '18000, indexed to CPI-U', 'Jan 1, 2026', 'No end date']]);
+    });
+
+    test("given a report's change with a value inside its dates and an index that is not loaded then the table still draws", () => {
+      // Given
+      const provisions = provisionsFromPolicy(
+        { parameters: [{ name: STANDARD_DEDUCTION_PATH, values: [INDEXED_CHANGE, HELD_IN_2028] }] },
+        METADATA_WITHOUT_INDEX,
+        '2028'
+      );
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn(provisions, 'After')]}
+          parameters={METADATA_WITHOUT_INDEX}
+        />
+      );
+
+      // Then: what the year runs is the later value
+      expect(provisions[0].value).toBe(20000);
+      expect(cellRows()[1]).toEqual(['$16,950', '$20,000', 'Jan 1, 2028', 'Dec 31, 2028']);
     });
 
     test('given a policy that holds the same value then the two keep their own columns', () => {

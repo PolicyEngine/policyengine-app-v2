@@ -23,6 +23,12 @@ import {
   CPI_U_GROWTH,
   INDEXED_PARAMETER,
 } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
+import {
+  INDEXED_CHANGE_BY_YEAR,
+  INDEXED_PARAMETERS,
+  INDEXED_POLICY_METADATA,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 
 describe('saveReportCopy', () => {
   test("given a reader with no user-policy association for the reform then the copy names the same API v2 report and run, linked to a new user-policy association for the report's reform policy", async () => {
@@ -123,6 +129,34 @@ describe('saveReportCopy', () => {
       expect.objectContaining({ reformId: COPY_ASSOCIATION_IDS.READER_REFORM })
     );
     expect(saved.reform?.label).toBe('My CTC reform');
+  });
+
+  test("given the report's policy is indexed and the reader's sets the same value in each year then the copy links to the reader's", async () => {
+    // Given
+    const reports = fakeReportStore();
+    const reforms = fakeReformStore([
+      readerReform({
+        v2PolicyId: 'another-policy',
+        parameters: [{ name: STANDARD_DEDUCTION_PATH, values: INDEXED_CHANGE_BY_YEAR }],
+      }),
+    ]);
+    const source = v2CopySource();
+
+    // When
+    await saveReportCopy(
+      { ...source, reform: { ...source.reform!, parameters: INDEXED_PARAMETERS } },
+      {
+        reportStore: reports.store,
+        reformStore: reforms.store,
+        currentLaw: INDEXED_POLICY_METADATA,
+      }
+    );
+
+    // Then
+    expect(reforms.create).not.toHaveBeenCalled();
+    expect(reports.create).toHaveBeenCalledWith(
+      expect.objectContaining({ reformId: COPY_ASSOCIATION_IDS.READER_REFORM })
+    );
   });
 
   test('given the reader has a user-policy association setting the same parameters through another policy then the copy links to it', async () => {

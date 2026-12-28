@@ -1,7 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { FOREVER } from '@/constants';
-import { sameReformChanges } from '@/libs/flagship/reformMatch';
-import { CPI_INDEXING } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
+import { findMatchingReform, sameReformChanges } from '@/libs/flagship/reformMatch';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { provisionParameters } from '@/libs/flagship/runReport';
+import {
+  CPI_INDEXING,
+  HELD_IN_2028,
+  INDEXED_CHANGE,
+  INDEXED_PARAMETERS,
+  INDEXED_POLICY_METADATA,
+  METADATA_WITHOUT_INDEX,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { ValueIndexing, ValueInterval } from '@/types/subIngredients/valueInterval';
@@ -32,10 +42,47 @@ const sets = (name: string, ...values: ReturnType<typeof from2026>[]) =>
 const same = (first: Reform['parameters'], second: Reform['parameters']) =>
   sameReformChanges(first, second, {
     currentLaw: CURRENT_LAW,
+    countryId: 'us',
     isDynamic: (path) => path.startsWith('gov.simulation.'),
   });
 
 describe('sameReformChanges with indexed values', () => {
+  /** A policy's changes as a report of it holds them: an indexed one as its value in each year. */
+  const reportChanges = (
+    parameters: Reform['parameters'],
+    metadata: ParameterMetadataCollection = INDEXED_POLICY_METADATA
+  ) => provisionParameters(provisionsFromPolicy({ parameters }, metadata, '2028'));
+
+  test('given a policy and the changes of a report of it then they are the same', () => {
+    const source = { currentLaw: INDEXED_POLICY_METADATA, countryId: 'us' };
+
+    expect(
+      sameReformChanges(INDEXED_PARAMETERS, reportChanges(INDEXED_PARAMETERS), {
+        ...source,
+        isDynamic: () => false,
+      })
+    ).toBe(true);
+    expect(
+      findMatchingReform(
+        [{ id: 'rf-indexed', parameters: INDEXED_PARAMETERS } as Reform],
+        reportChanges(INDEXED_PARAMETERS),
+        source
+      )?.id
+    ).toBe('rf-indexed');
+  });
+
+  test("given the index's values are not loaded then a policy and the changes of a report of it are still the same", () => {
+    const parameters = [{ name: STANDARD_DEDUCTION_PATH, values: [INDEXED_CHANGE, HELD_IN_2028] }];
+
+    expect(
+      sameReformChanges(parameters, reportChanges(parameters, METADATA_WITHOUT_INDEX), {
+        currentLaw: METADATA_WITHOUT_INDEX,
+        countryId: 'us',
+        isDynamic: () => false,
+      })
+    ).toBe(true);
+  });
+
   const indexed = (indexing: ValueIndexing) => sets(CREDIT, { ...from2026(3000), indexing });
 
   test('given the same indexing written in another order then they are the same', () => {
@@ -95,6 +142,7 @@ describe('sameReformChanges', () => {
     expect(
       sameReformChanges([credit], [credit, removed], {
         currentLaw: CURRENT_LAW,
+        countryId: 'us',
         isDynamic: () => false,
         missingFromModel: ['gov.example.removed'],
       })

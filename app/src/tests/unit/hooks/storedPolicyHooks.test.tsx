@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@test-utils';
+import { act, renderHook, waitFor } from '@test-utils';
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
@@ -9,6 +9,7 @@ import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { store } from '@/store';
 import {
   jsonResponse,
+  requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { v2ItemEnvelope } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
@@ -63,7 +64,7 @@ describe('hooks that read stored policy values', () => {
         indexing: { grow_from: 'previous_value' },
       })),
     };
-    stubPublicApiFetch({
+    const fetchStub = stubPublicApiFetch({
       [`/v2/dynamics/${V2_DYNAMIC_ID}`]: () => jsonResponse(v2ItemEnvelope(unreadable)),
     });
 
@@ -74,6 +75,14 @@ describe('hooks that read stored policy values', () => {
 
     // Then
     await waitFor(() => expect(result.current).toMatchObject({ status: 'error', dynamics: [] }));
+
+    // When: "Try again"
+    await act(async () => {
+      await (result.current as Extract<typeof result.current, { status: 'error' }>).retry();
+    });
+
+    // Then
+    expect(requestsTo(fetchStub, `/v2/dynamics/${V2_DYNAMIC_ID}`)).toHaveLength(2);
   });
 
   test('given an API v1 policy with an indexed change then the index is loaded with its parameter', async () => {

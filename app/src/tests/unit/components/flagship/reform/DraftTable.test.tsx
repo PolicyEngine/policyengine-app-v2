@@ -18,6 +18,7 @@ import {
   focusProvision,
   useProvisionFocus,
 } from '@/libs/flagship/draftEditorFocus';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { selectParameterSearchEntries } from '@/libs/parameterSearch';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -34,6 +35,7 @@ import {
   seedMetadata,
   SINGLE_PATH,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -1501,6 +1503,58 @@ describe('DraftTable', () => {
     await user.click(screen.getByRole('checkbox', { name: /Employee Medicare tax/ }));
     expect(provision(LIST_PATH)?.value).toEqual(list);
     expect(provision(LIST_PATH)?.intervals ?? []).toEqual([]);
+  });
+
+  test("given a value indexed at current law's rate where current law grows for two more years only then a new amount stays indexed", () => {
+    // Given
+    const metadata = {
+      [SINGLE_PATH]: {
+        ...DEDUCTION_PARAMETERS[SINGLE_PATH],
+        values: { '2026-01-01': 1000, '2027-01-01': 1100, '2028-01-01': 1210 },
+      },
+    } as unknown as ParameterMetadataCollection;
+    seedMetadata({
+      countryId: 'us',
+      parameters: metadata,
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2028,
+    });
+    loadProvisionsIntoDraft(
+      'us',
+      provisionsFromPolicy(
+        {
+          parameters: [
+            {
+              name: SINGLE_PATH,
+              values: [
+                {
+                  startDate: '2026-01-01',
+                  endDate: FOREVER,
+                  value: 2000,
+                  indexing: { rounding: { type: 'nearest', interval: 1 } },
+                },
+              ],
+            },
+          ],
+        },
+        metadata,
+        '2026'
+      ),
+      { year: 2026 }
+    );
+    render(<TableHarness />);
+    act(() => focusProvision(SINGLE_PATH));
+
+    // When
+    const editor = within(screen.getByRole('region', { name: 'New value' }));
+    fireEvent.change(editor.getByDisplayValue('2000'), { target: { value: '2100' } });
+
+    // Then
+    expect(provision(SINGLE_PATH)?.growth).toBe('current_law');
+    expect(provision(SINGLE_PATH)?.intervals?.map((interval) => interval.value)).toEqual([
+      2100, 2310, 2541,
+    ]);
   });
 
   test('given a list held a name more often in a later period then ticking it again in Custom dates gives the first period its own count', async () => {

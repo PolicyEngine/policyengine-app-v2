@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@test-utils';
+import { act, renderHook, waitFor } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import {
   jsonResponse,
+  requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { V2_REFORM_POLICY_ID, v2ItemEnvelope } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
@@ -30,16 +31,17 @@ const policyIndexedWith = (indexing: unknown) => ({
 });
 
 function renderPolicies(indexing: unknown) {
-  stubPublicApiFetch({
+  const fetchStub = stubPublicApiFetch({
     [`/v2/policies/${V2_REFORM_POLICY_ID}`]: () =>
       jsonResponse(v2ItemEnvelope(policyIndexedWith(indexing))),
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return renderHook(() => useV2ReportPolicies('us', [V2_REFORM_POLICY_ID]), {
+  const rendered = renderHook(() => useV2ReportPolicies('us', [V2_REFORM_POLICY_ID]), {
     wrapper: ({ children }: { children: React.ReactNode }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
   });
+  return { ...rendered, fetchStub };
 }
 
 describe('useV2ReportPolicies with an indexed change', () => {
@@ -59,10 +61,18 @@ describe('useV2ReportPolicies with an indexed change', () => {
 
   test('given a change in an unknown form then the policy is listed as failed, and the page still draws', async () => {
     // When
-    const { result } = renderPolicies({ grow_from: 'previous_value' });
+    const { result, fetchStub } = renderPolicies({ grow_from: 'previous_value' });
 
     // Then
     await waitFor(() => expect(result.current.failedPolicyIds).toEqual([V2_REFORM_POLICY_ID]));
     expect(result.current.policies).toEqual([]);
+
+    // When: "Try again"
+    await act(async () => {
+      await result.current.retry();
+    });
+
+    // Then
+    expect(requestsTo(fetchStub, `/v2/policies/${V2_REFORM_POLICY_ID}`)).toHaveLength(2);
   });
 });

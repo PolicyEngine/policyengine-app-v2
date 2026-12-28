@@ -719,6 +719,19 @@ describe('BillReportPage', () => {
     expect(screen.queryByText('Calculating the full results')).not.toBeInTheDocument();
   });
 
+  test('given a bill whose changes cannot be read then it says they could not be loaded', async () => {
+    const user = userEvent.setup();
+    mockFetchTrackerBills.mockResolvedValue([
+      { ...TRACKED_BILL, provisions: [], provisionsUnreadable: true },
+    ]);
+    renderReport();
+
+    await user.click(await screen.findByRole('tab', { name: 'Economic impacts' }));
+
+    expect(screen.getByText('This bill’s changes could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText(/provisions are mapped to model parameters yet/)).toBeNull();
+  });
+
   test('given an unknown bill then says it is not in the feed', async () => {
     renderReport('missing-bill');
 
