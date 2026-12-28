@@ -522,6 +522,22 @@ describe('ApiV2FlagshipReportStore', () => {
     ]);
   });
 
+  test('given an archived row then findMine still lists it, marked archived, so each caller chooses whether to leave it out', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(pageResponse([v2ReportRow({ archived: true })]));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const records = await store.findMine('us');
+
+    // Then: a reform's list leaves it out, but a change of another report
+    // still counts it as using their saved reform
+    expect(records.map((record) => [record.id, record.archived])).toEqual([
+      [ASSOCIATION_IDS.REPORT, true],
+    ]);
+  });
+
   test('given a row migrated from v1 then the record names both reports', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
