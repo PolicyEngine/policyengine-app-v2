@@ -61,7 +61,7 @@ export default function ReportCalculationError({
             nav.push(`/${countryId}/build`);
           }}
         >
-          {onEdit ? 'Edit the reform' : 'Back to Build'}
+          {onEdit ? 'Edit in Build' : 'Back to Build'}
         </Button>
       }
     >
