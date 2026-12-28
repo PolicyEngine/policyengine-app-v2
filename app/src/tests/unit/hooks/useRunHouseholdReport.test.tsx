@@ -5,6 +5,7 @@ import { Provider as ReduxProvider } from 'react-redux';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { useRunHouseholdReport } from '@/hooks/useRunHouseholdReport';
 import { savedHouseholdKeys } from '@/hooks/useSavedHouseholds';
 import {
@@ -15,6 +16,8 @@ import {
   setDraftYear,
   type DraftReform,
 } from '@/libs/draftReform';
+import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
+import { SavedReportMoveError } from '@/libs/flagship/runReport';
 import { store } from '@/store';
 import {
   EDITED_FAMILY_HOUSEHOLD,
@@ -335,5 +338,88 @@ describe('useRunHouseholdReport', () => {
     expect(mockSubmit).toHaveBeenCalledWith(
       expect.objectContaining({ dynamicId: PREPARED_DYNAMIC_ID })
     );
+  });
+
+  describe('given a saved report to move', () => {
+    const REPORT_CHANGES = { reformId: RUN_REFORM_ID };
+    const pageKeys = {
+      shared: [...savedReportQueryKeys.shared, 'us', SAVED_USER_REPORT_ID],
+      record: [...savedReportQueryKeys.record, HOUSEHOLD_RUN_SCOPE, SAVED_USER_REPORT_ID],
+    };
+
+    beforeEach(() => {
+      setDraftHousehold('us', PICKED_FAMILY);
+      setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    });
+
+    const moveRequest = () => ({
+      ...runRequest(runDraft()),
+      savedReportId: SAVED_USER_REPORT_ID,
+      savedReportChanges: REPORT_CHANGES,
+    });
+
+    test('then it is moved, what follows its move is written, and its page opens on the household report', async () => {
+      // Given: the page was open on the report it named before
+      const push = vi.fn();
+      const { result, queryClient } = renderRun(push);
+      queryClient.setQueryData(pageKeys.shared, { record: { reportId: 'the-economy-report' } });
+      queryClient.setQueryData(pageKeys.record, { reportId: 'the-economy-report' });
+      const pageKey = savedReportSessionKey({
+        id: SAVED_USER_REPORT_ID,
+        reportId: SUBMITTED_REPORT_ID,
+      });
+      sessionPageReruns.set(pageKey, { kind: 'failed', message: 'Lost.', force: false });
+      const afterSavedReportMoved = vi.fn(async () => undefined);
+
+      // When
+      let link: string | null = null;
+      await act(async () => {
+        link = await result.current.run({ ...moveRequest(), afterSavedReportMoved });
+      });
+
+      // Then
+      expect(link).toBe(SAVED_USER_REPORT_ID);
+      expect(mockSaveReport).toHaveBeenCalledExactlyOnceWith(
+        mockReportStore,
+        expect.objectContaining({
+          savedReportId: SAVED_USER_REPORT_ID,
+          savedReportChanges: REPORT_CHANGES,
+        })
+      );
+      expect(mockSaveReport.mock.invocationCallOrder[0]).toBeLessThan(
+        afterSavedReportMoved.mock.invocationCallOrder[0]
+      );
+      expect(afterSavedReportMoved.mock.invocationCallOrder[0]).toBeLessThan(
+        push.mock.invocationCallOrder[0]
+      );
+      expect(push).toHaveBeenCalledExactlyOnceWith(SAVED_USER_REPORT_PATH);
+      expect(queryClient.getQueryData(pageKeys.shared)).toMatchObject({
+        record: { reportId: SUBMITTED_REPORT_ID, reportRunId: SUBMITTED_RUN_ID },
+      });
+      expect(queryClient.getQueryData(pageKeys.record)).toEqual(SAVED_USER_REPORT);
+      expect(sessionPageReruns.get(pageKey)).toBeUndefined();
+      expect(result.current.isRunning).toBe(false);
+    });
+
+    test("then a refused move gives the caller's message, and nothing opens", async () => {
+      // Given
+      mockSaveReport.mockRejectedValue(new SavedReportMoveError(new Error('Refused')));
+      const push = vi.fn();
+      const { result } = renderRun(push);
+      const failureMessage = vi.fn((error: unknown) =>
+        error instanceof SavedReportMoveError ? 'The report could not move.' : 'Something else.'
+      );
+
+      // When
+      let link: string | null = 'not run';
+      await act(async () => {
+        link = await result.current.run({ ...moveRequest(), failureMessage });
+      });
+
+      // Then
+      expect(link).toBeNull();
+      expect(result.current.error).toBe('The report could not move.');
+      expect(push).not.toHaveBeenCalled();
+    });
   });
 });

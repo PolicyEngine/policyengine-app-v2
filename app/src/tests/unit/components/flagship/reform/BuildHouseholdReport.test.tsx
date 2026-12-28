@@ -1,0 +1,202 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, userEvent, waitFor } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
+import { NavigationProvider } from '@/contexts/NavigationContext';
+import {
+  clearDraftReform,
+  loadProvisionsIntoDraft,
+  setDraftHousehold,
+  updateDraftProvisionValue,
+  useDraftReform,
+} from '@/libs/draftReform';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import {
+  requestsSent,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { SAVED_HOUSEHOLD_YEAR, V2_HOUSEHOLD_IDS } from '@/tests/fixtures/api/savedHouseholdMocks';
+import {
+  buildHouseholdReportRoutes,
+  NEW_ROW_ID,
+  noHouseholdWrites,
+  OWN_REPORT_CHANGE,
+  OWN_SOCIETY_WIDE_REPORT,
+} from '@/tests/fixtures/components/flagship/buildHouseholdReportMocks';
+import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
+import { PICKED_FAMILY } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
+import {
+  CHANGED_BASE_REPORT_ID,
+  CHANGED_REFORM_ID,
+  CHANGED_ROW_ID,
+  CHANGED_ROW_PATH,
+  CHANGED_RUN_ID,
+  CHANGED_VALUE,
+  SAVED_REPORTS_PATH,
+} from '@/tests/fixtures/pages/flagship/reportChangeMocks';
+
+/** App v3 on API v2's routes: V3_API_ROUTES is 'v2'. */
+vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/libs/flagship/v3ApiRoutes')>()),
+  V3_API_ROUTES: 'v2',
+}));
+
+vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
+  useV3Variables: () => ({ status: 'ready', message: null, retry: vi.fn() }),
+}));
+
+const UPDATE_REPORT = { name: 'Update existing report' };
+const CREATE_REPORT = { name: 'Create new report' };
+
+function RunBarHarness() {
+  const draft = useDraftReform();
+  return draft ? <DraftRunBar draft={draft} /> : null;
+}
+
+/** Build's run bar as this browser's signed-out user, who has an account store. */
+function renderRunBar() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
+  render(
+    <AuthTestProvider value={makeAuthValue()}>
+      <QueryClientProvider client={queryClient}>
+        <NavigationProvider value={navigation}>
+          <RunBarHarness />
+        </NavigationProvider>
+      </QueryClientProvider>
+    </AuthTestProvider>
+  );
+  return navigation;
+}
+
+/** The requests that change or make a user-report association. */
+const associationWrites = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
+  requestsSent(fetchStub).filter(
+    (request) => !request.startsWith('GET ') && request.includes(SAVED_REPORTS_PATH)
+  );
+
+describe("Build running a household report from a report of the person's own", () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    clearDraftReform();
+    stubPublicApiFetch(buildHouseholdReportRoutes(noHouseholdWrites()));
+    await seedV2ModelCatalog();
+    // The report's Edit in Build, then the saved family chosen as the population.
+    loadProvisionsIntoDraft('us', [OWN_REPORT_CHANGE], {
+      label: OWN_SOCIETY_WIDE_REPORT.name,
+      year: Number(SAVED_HOUSEHOLD_YEAR),
+      region: OWN_SOCIETY_WIDE_REPORT.region,
+      reformId: OWN_SOCIETY_WIDE_REPORT.reformId,
+      report: OWN_SOCIETY_WIDE_REPORT,
+    });
+    setDraftHousehold('us', PICKED_FAMILY);
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test('given Update existing report then the same association names the household report, none is made, and its link opens', async () => {
+    // Given
+    const writes = noHouseholdWrites();
+    const fetchStub = stubPublicApiFetch(buildHouseholdReportRoutes(writes));
+    const user = userEvent.setup();
+    const navigation = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', UPDATE_REPORT)).toBeEnabled());
+
+    // When
+    await user.click(screen.getByRole('button', UPDATE_REPORT));
+
+    // Then
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledExactlyOnceWith(`/us/report/${CHANGED_ROW_ID}`)
+    );
+    expect(associationWrites(fetchStub)).toEqual([`PATCH ${CHANGED_ROW_PATH}`]);
+    expect(writes.submissions).toEqual([
+      expect.objectContaining({ kind: 'household', household_id: V2_HOUSEHOLD_IDS.FAMILY }),
+    ]);
+    expect(writes.rowPatches[0]).toMatchObject({
+      report_id: CHANGED_BASE_REPORT_ID,
+      current_run_id: CHANGED_RUN_ID,
+      budget_window_years: null,
+    });
+    // Asked for as this browser's user, whose newest request dates the report.
+    expect(writes.submittedAs).toEqual([expect.any(String)]);
+    // The reform's values didn't change: the report keeps it.
+    expect(writes.rowPatches[0]).not.toHaveProperty('user_policy_id');
+    expect(writes.reformPatches).toEqual([]);
+  });
+
+  test('given a changed value and Update existing report then the reform takes it after the association moved', async () => {
+    // Given
+    updateDraftProvisionValue(OWN_REPORT_CHANGE.path, CHANGED_VALUE);
+    const writes = noHouseholdWrites();
+    const fetchStub = stubPublicApiFetch(buildHouseholdReportRoutes(writes));
+    const user = userEvent.setup();
+    const navigation = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', UPDATE_REPORT)).toBeEnabled());
+
+    // When
+    await user.click(screen.getByRole('button', UPDATE_REPORT));
+
+    // Then
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledTimes(1));
+    expect(associationWrites(fetchStub)).toEqual([`PATCH ${CHANGED_ROW_PATH}`]);
+    expect(writes.rowPatches[0]).toMatchObject({ user_policy_id: CHANGED_REFORM_ID });
+    expect(writes.reformPatches).toHaveLength(1);
+    const sent = requestsSent(fetchStub);
+    expect(sent.indexOf(`PATCH ${CHANGED_ROW_PATH}`)).toBeLessThan(
+      sent.indexOf(`PATCH /v2/user-policies/${CHANGED_REFORM_ID}`)
+    );
+  });
+
+  test('given Create new report then one new association names the household report, and the first stays as it was', async () => {
+    // Given
+    const writes = noHouseholdWrites();
+    const fetchStub = stubPublicApiFetch(buildHouseholdReportRoutes(writes));
+    const user = userEvent.setup();
+    const navigation = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', CREATE_REPORT)).toBeEnabled());
+
+    // When
+    await user.click(screen.getByRole('button', CREATE_REPORT));
+
+    // Then
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledExactlyOnceWith(`/us/report/${NEW_ROW_ID}`)
+    );
+    expect(associationWrites(fetchStub)).toEqual([`POST ${SAVED_REPORTS_PATH}`]);
+    expect(writes.rowPosts[0]).toMatchObject({
+      report_id: CHANGED_BASE_REPORT_ID,
+      current_run_id: CHANGED_RUN_ID,
+    });
+    expect(writes.reformPatches).toEqual([]);
+  });
+
+  test('given the report has households then the bar says to create a new report, and nothing opens', async () => {
+    // Given
+    const writes = noHouseholdWrites();
+    stubPublicApiFetch(buildHouseholdReportRoutes(writes, { hasHouseholds: true }));
+    const user = userEvent.setup();
+    const navigation = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', UPDATE_REPORT)).toBeEnabled());
+
+    // When
+    await user.click(screen.getByRole('button', UPDATE_REPORT));
+
+    // Then
+    expect(
+      await screen.findByText(
+        "This report has households, so it can't become a household report. Create a new report instead."
+      )
+    ).toBeInTheDocument();
+    expect(writes.rowPosts).toEqual([]);
+    expect(navigation.push).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', CREATE_REPORT)).toBeEnabled();
+  });
+});
