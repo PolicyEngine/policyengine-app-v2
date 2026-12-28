@@ -34,8 +34,17 @@ const chartSize = (width: number) => ({ width, height: (width * MAP.height) / MA
 const PHONE_MAP = chartSize(341);
 const WIDE_MAP = chartSize(1_188);
 
-const chart = (colour: HouseholdColourChoice = 'change', households = HOUSEHOLDS) => (
-  <HouseholdDistrictChart households={households} size="households" colour={colour} />
+const chart = (
+  colour: HouseholdColourChoice = 'change',
+  households = HOUSEHOLDS,
+  highlightedState = 'TX'
+) => (
+  <HouseholdDistrictChart
+    households={households}
+    size="households"
+    colour={colour}
+    highlightedState={highlightedState}
+  />
 );
 
 /** Where the chart draws a household's circle at a phone's width: zoomed by the buttons, about the map's middle. */
@@ -378,6 +387,31 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     const legend = within(screen.getByRole('list', { name: 'Legend' }));
     expect(legend.getByText('5 or more')).toBeInTheDocument();
     expect(legend.queryByText('Loss more than 5%')).not.toBeInTheDocument();
+  });
+
+  test('given colour by state then only the highlighted state’s circles are coloured, and another state’s once it is chosen', async () => {
+    // Given
+    const { canvas, rerender } = await renderPhoneChart();
+    const legend = within(screen.getByRole('list', { name: 'Legend' }));
+
+    // When
+    rerender(chart('state', HOUSEHOLDS, 'TX'));
+
+    // Then
+    await vi.waitFor(() =>
+      expect(canvas.circlesByColour().map(([, circles]) => circles)).toEqual([1, 6])
+    );
+    expect(legend.getByText('Texas')).toBeInTheDocument();
+
+    // When: a state that none of the households lives in
+    rerender(chart('state', HOUSEHOLDS, 'AL'));
+
+    // Then
+    await vi.waitFor(() =>
+      expect(canvas.circlesByColour().map(([, circles]) => circles)).toEqual([7])
+    );
+    expect(legend.getByText('Alabama')).toBeInTheDocument();
+    expect(legend.getByText('All other households')).toBeInTheDocument();
   });
 
   test('given a map file that fails to load then the chart says so', () => {
