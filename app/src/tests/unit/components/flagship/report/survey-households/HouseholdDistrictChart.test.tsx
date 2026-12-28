@@ -399,7 +399,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
 
     // Then
     await vi.waitFor(() =>
-      expect(canvas.circlesByColour().map(([, circles]) => circles)).toEqual([1, 6])
+      expect(canvas.circlesByColour().map(([, circles]) => circles)).toEqual([6, 1])
     );
     expect(legend.getByText('Texas')).toBeInTheDocument();
 
