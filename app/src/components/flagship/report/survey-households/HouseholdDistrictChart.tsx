@@ -70,6 +70,11 @@ function drawCells(
   context.stroke();
 }
 
+/** A white outline 2 pixels wide, so that a state's code is readable over circles of any color. */
+const LABEL_OUTLINE = [-2, -1, 0, 1, 2]
+  .flatMap((right) => [-2, -1, 0, 1, 2].map((down) => `${right}px ${down}px 0 ${colors.white}`))
+  .join(', ');
+
 const NOTHING_NEAR: NearestHouseholdSearch = () => null;
 
 interface HouseholdDistrictChartProps {
@@ -247,11 +252,7 @@ export default function HouseholdDistrictChart({
                   fontWeight: typography.fontWeight.semibold,
                   lineHeight: 1,
                   color: colors.text.primary,
-                  // Readable over circles of any color.
-                  textShadow: [-1, 1]
-                    .flatMap((right) => [-1, 1].map((down) => [right, down]))
-                    .map(([right, down]) => `${right}px ${down}px 1px ${colors.white}`)
-                    .join(', '),
+                  textShadow: LABEL_OUTLINE,
                 }}
               >
                 {state}
