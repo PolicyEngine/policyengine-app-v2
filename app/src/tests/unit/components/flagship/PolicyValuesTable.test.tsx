@@ -175,6 +175,14 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
+    test('given a year after its amount and an index that is not loaded then it says which year its amount is of', () => {
+      // When
+      render(<PolicyValuesTable columns={[column]} parameters={{}} year="2028" />);
+
+      // Then
+      expect(cellRows()).toEqual([['—', '18000 in 2026, indexed to CPI-U']]);
+    });
+
     test("given a report's change with a value inside its dates and an index that is not loaded then the table still draws", () => {
       // Given
       const provisions = provisionsFromPolicy(
