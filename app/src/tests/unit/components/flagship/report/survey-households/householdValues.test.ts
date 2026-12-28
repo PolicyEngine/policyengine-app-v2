@@ -314,8 +314,10 @@ describe('householdCard', () => {
   test.each([
     { before: 0, after: 1_200, change: '+$1,200 (+120,000.0%)' },
     { before: 0.5, after: 100.5, change: '+$100 (+10,000.0%)' },
+    { before: 100, after: 100.4, change: '$0 (+0.4%)' },
+    { before: 100, after: 99.6, change: '$0 (−0.4%)' },
   ])(
-    'given a net income of $before before the reform then the share is the one that the household is placed by',
+    'given net incomes of $before before the reform and $after after it then the share is the one that the household is placed by',
     ({ before, after, change }) => {
       // Given
       const households = householdWithIncomes(before, after);

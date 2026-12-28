@@ -47,6 +47,8 @@ vi.mock('@/components/visualization/choropleth/useGeoJSONLoader');
 
 const HEX_MAP = hexMapFile();
 
+const OTHER_RUN_ID = 'b7c8d9e0-f1a2-4b3c-8d4e-5f6a7b8c9d0e';
+
 const CIRCLE_EXPLANATION = 'Each circle is one household in the survey.';
 
 const DISTRICT_CHART_EXPLANATION =
@@ -71,12 +73,12 @@ function renderSection({
     canRerun: true,
     ...rerun,
   };
-  render(
+  const sectionOf = (report: V2EconomyReportItem) => (
     <QueryClientProvider client={queryClient}>
       <V2BudgetWindowContext.Provider value={budgetWindow?.reportId ?? null}>
         <V2BudgetWindowRunContext.Provider value={budgetWindow?.runId ?? null}>
           <ReportRerunContext.Provider value={reportRerun}>
-            <V2ShownReportContext.Provider value={{ report: shown }}>
+            <V2ShownReportContext.Provider value={{ report }}>
               <SurveyHouseholdsSection open />
             </V2ShownReportContext.Provider>
           </ReportRerunContext.Provider>
@@ -84,7 +86,8 @@ function renderSection({
       </V2BudgetWindowContext.Provider>
     </QueryClientProvider>
   );
-  return { reportRerun };
+  const { rerender } = render(sectionOf(shown));
+  return { reportRerun, show: (report: V2EconomyReportItem) => rerender(sectionOf(report)) };
 }
 
 const answerWith = (answer?: Parameters<typeof fakeSurveyHouseholdsApi>[0]) => {
@@ -400,6 +403,33 @@ describe('SurveyHouseholdsSection', () => {
     await waitFor(() =>
       expect(within(unchangedShares).getAllByRole('listitem')[7]).toHaveTextContent('100%')
     );
+  });
+
+  test('given another run whose households are already here then every chart starts anew', async () => {
+    // Given
+    const api = answerWith((url) =>
+      jsonResponse(
+        surveyHouseholdsEnvelope(
+          fewSurveyHouseholds({ run_id: url.searchParams.get('run_id') ?? '' })
+        )
+      )
+    );
+    const firstRun = usNationwideReport();
+    const { show } = renderSection({ shown: firstRun });
+    await screen.findAllByRole('img');
+    show(usNationwideReport({ run: { ...firstRun.run!, id: OTHER_RUN_ID } }));
+    await waitFor(() => expect(api.requests()).toHaveLength(2));
+    const otherRunsCharts = await screen.findAllByRole('img');
+    expect(otherRunsCharts).toHaveLength(3);
+
+    // When
+    show(firstRun);
+
+    // Then
+    expect(screen.getAllByRole('img')).toHaveLength(3);
+    for (const chart of otherRunsCharts) {
+      expect(chart).not.toBeInTheDocument();
+    }
   });
 
   test('given a budget window’s year then it reads the window’s run for that year', async () => {
