@@ -4,8 +4,9 @@ import type { V2EconomyReportItem } from '@/api/v2Reports';
 /**
  * The API v2 economy report whose results an API v2 report page, or a
  * bill's page on API v2, shows, for the page's sections that read more
- * about it: its Districts tab finds or creates the states' reports, and
- * its Local areas tab the report's local-area report, from it.
+ * about it: its Districts tab finds or creates the states' reports, its
+ * Breakdowns tab reads its run's survey households, and its Local areas
+ * tab finds or creates the report's local-area report, from it.
  */
 export interface V2ShownReport {
   /**

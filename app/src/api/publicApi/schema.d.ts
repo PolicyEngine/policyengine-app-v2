@@ -271,7 +271,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the current user's saved reports */
+    /**
+     * List the current user's saved reports
+     * @description Archived saved reports are listed too; each item's archived says whether the user archived it.
+     */
     get: operations['get_user_reports_v2_user_reports_get'];
     put?: never;
     /**
@@ -305,7 +308,7 @@ export interface paths {
     head?: never;
     /**
      * Update or repoint one of the current user's saved reports
-     * @description Updates the fields sent. Naming both report_id and legacy_report_id is refused with 400. A saved report the move of v1 report outputs left holding both, its v1 report output and the detailed-save report made of it, takes another detailed-save report (report_id) and drops its legacy_report_id; naming a legacy_report_id for it is refused with 400. A saved report that names a detailed-save report after the update, and whose report_id or last_run_at the request sends, answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null. current_run_id sets the run of the detailed-save report the page shows, which must be one of the runs of the report the update leaves named (400 otherwise), and null clears it; an update naming another report clears it unless it gives one of that report's runs. Only the owner can change it. A published saved report (/v2/user-reports/{id}/publication) can't name another report, or have its name, the page's title, cleared, until the page is withdrawn (409). An update naming another report moves the user-report association's household links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of the household it calculates, under the new report's baseline and reform policies and dynamics, with the variables its current run calculated, created through the simulation service. The new report must be an economy report or a budget window calculating every linked year (409 otherwise). A change to the association or its links while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
+     * @description Updates the fields sent. Naming both report_id and legacy_report_id is refused with 400. A saved report that names an API v1 report output, alone or beside the detailed-save report the move of API v1 report outputs made of it, drops its legacy_report_id when the update names a detailed-save report (report_id) that isn't the one it already names; naming a legacy_report_id for a saved report that names a detailed-save report is refused with 400. A saved report that names a detailed-save report after the update, and whose report_id or last_run_at the request sends, answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null. current_run_id sets the run of the detailed-save report the page shows, which must be one of the runs of the report the update leaves named (400 otherwise), and null clears it; an update naming another report clears it unless it gives one of that report's runs. Only the owner can change it. archived true takes the saved report out of the user's lists in app v3 and false brings it back; the row, its report and its links stay, its shared and published reads say it, and archived can't be null. show_households true lists the households linked to the saved report at its link (GET /v2/shared-reports/{association_id}), including ones added later, and false hides them; it can't be null, and an update naming another report keeps it. A published saved report (/v2/user-reports/{id}/publication) can't name another report, or have its name, the page's title, cleared, until the page is withdrawn (409). An update naming another report moves the user-report association's household links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of the household it calculates, under the new report's baseline and reform policies and dynamics, with the variables its current run calculated, created through the simulation service. The new report must be an economy report or a budget window (409 otherwise). A link for a year the new report doesn't calculate moves to that report's first year, where its household report calculates a copy of the household with the same values; the saved household stays as it was. When the same saved household has another link ending in that year, one of the two stays. A household that can't be copied answers 422. A change to the association or its links while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
      */
     patch: operations['patch_user_report_route_v2_user_reports__association_id__patch'];
     trace?: never;
@@ -319,7 +322,7 @@ export interface paths {
     };
     /**
      * Read a saved report by its shareable link
-     * @description Needs no credential: a saved report's ID is its link, and anyone holding it can read the report. The owner and the owner's saved-reform IDs are left out; the reform the report was compared with is named instead. current_run_id is the run of the detailed-save report the page shows. households lists the user-household associations linked to the user-report association, in the order they were added: each link's id, the user-household association's name, the year, the household report's report_id, the household_id it calculates, and current_run_id, the run of that household report the page shows. The owner's user_id and user_household_id are left out; the list is empty when there are none. owner_chooses_run is true when the saved report's runs change only when its owner chooses, and the user-report association it may be a copy of is left out.
+     * @description Needs no credential: a saved report's ID is its link, and anyone holding it can read the report. The owner and the owner's saved-reform IDs are left out; the reform the report was compared with is named instead. current_run_id is the run of the detailed-save report the page shows. households lists the households linked to the user-report association, in the order they were added, while its owner shows them (show_households, which PATCH /v2/user-reports/{association_id} sets), and is empty otherwise: each link's id, the user-household association's name, the year, the household report's report_id, the household_id it calculates, and current_run_id, the run of that household report the page shows. The owner's user_id and user_household_id are left out. owner_chooses_run is true when the saved report's runs change only when its owner chooses, and the user-report association it may be a copy of is left out. archived is true when the owner archived the saved report: app v3 still shows its page to anyone holding the link, saying it is archived.
      */
     get: operations['get_shared_report_v2_shared_reports__association_id__get'];
     put?: never;
@@ -373,7 +376,7 @@ export interface paths {
     head?: never;
     /**
      * Update or repoint a team report
-     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as PATCH /v2/user-reports/{id}, for team reports only.
+     * @description Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as PATCH /v2/user-reports/{id}, for team reports only, except that a team report can't be archived: an update sending archived is refused with 400.
      */
     patch: operations['patch_team_report_v2_team_reports__association_id__patch'];
     trace?: never;
@@ -507,7 +510,7 @@ export interface paths {
     };
     /**
      * Read a published report
-     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.
+     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window, the name of the reform it was compared with, and archived, true when its owner archived it; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.
      */
     get: operations['get_published_report_v2_published_reports__user_report_id__get'];
     put?: never;
@@ -609,12 +612,15 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the current user's saved households */
+    /**
+     * List the current user's saved households
+     * @description Archived saved households are listed too; each item's archived says whether the user archived it.
+     */
     get: operations['get_user_households_v2_user_households_get'];
     put?: never;
     /**
      * Save a household for the current user
-     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. Accepts legacy_household_id (a v1 household, checked in the v1 database) or household_id (a v2 household).
+     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. household_id must name a v2 household in the same country.
      */
     post: operations['create_user_household_v2_user_households_post'];
     delete?: never;
@@ -640,7 +646,7 @@ export interface paths {
     head?: never;
     /**
      * Update or repoint one of the current user's saved households
-     * @description The row keeps its id, owner and creation time. Changing legacy_household_id repoints the row and re-resolves household_id from the Stage 11 copy mapping, or clears it. Changing household_id alone points the row at that v2 household, which must exist in the same country, and clears legacy_household_id. Supplied together, both are stored, and household_id must be the copy of legacy_household_id when one exists. An update naming another household moves the user-household association's links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of that household, or of its copy into the link's year, under the policies and dynamics of the link's report, with the variables its current run calculated, created through the simulation service. A linked association can't be left naming only an API v1 household (409). A change to the association, its links or their user-report associations while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
+     * @description The row keeps its id, owner and creation time. Changing household_id points the row at that v2 household, which must exist in the same country, and clears legacy_household_id. archived true takes the saved household out of the user's lists in app v3 and false brings it back; the row, its household and its links stay, and archived can't be null. An update naming another household moves the user-household association's links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of that household, or of its copy into the link's year, under the policies and dynamics of the link's report, with the variables its current run calculated, created through the simulation service. A change to the association, its links or their user-report associations while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
      */
     patch: operations['patch_user_household_route_v2_user_households__association_id__patch'];
     trace?: never;
@@ -652,7 +658,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List the current user's saved policies */
+    /**
+     * List the current user's saved policies
+     * @description Archived saved policies are listed too; each item's archived says whether the user archived it.
+     */
     get: operations['get_user_policies_v2_user_policies_get'];
     put?: never;
     /**
@@ -683,7 +692,7 @@ export interface paths {
     head?: never;
     /**
      * Update or repoint one of the current user's saved policies
-     * @description The row keeps its id, owner and creation time. Changing legacy_policy_id repoints the row and re-resolves policy_id from the Stage 10 mirror mapping, or clears it. Changing policy_id alone points the row at that v2 policy, which must exist in the same country, and clears legacy_policy_id. Supplied together, both are stored, and policy_id must be the mirror copy of legacy_policy_id when one exists. Rows maintained by the v1 saved-policy mirror return 409.
+     * @description The row keeps its id, owner and creation time. Changing legacy_policy_id repoints the row and re-resolves policy_id from the Stage 10 mirror mapping, or clears it. Changing policy_id alone points the row at that v2 policy, which must exist in the same country, and clears legacy_policy_id. Supplied together, both are stored, and policy_id must be the mirror copy of legacy_policy_id when one exists. archived true takes the saved policy out of the user's lists in app v3 and false brings it back; the row, its policy and its links stay, and archived can't be null. Rows maintained by the v1 saved-policy mirror return 409.
      */
     patch: operations['patch_user_policy_route_v2_user_policies__association_id__patch'];
     trace?: never;
@@ -697,7 +706,7 @@ export interface paths {
     };
     /**
      * List the current user's saved dynamics
-     * @description Oldest first. dynamic_id keeps only the saved dynamics that name that dynamic.
+     * @description Oldest first. dynamic_id keeps only the saved dynamics that name that dynamic. Archived saved dynamics are listed too; each item's archived says whether the user archived it.
      */
     get: operations['get_user_dynamics_v2_user_dynamics_get'];
     put?: never;
@@ -731,8 +740,8 @@ export interface paths {
     options?: never;
     head?: never;
     /**
-     * Rename or repoint one of the current user's saved dynamics
-     * @description The row keeps its id, owner and creation time. dynamic_id points it at another dynamic stored in the same country, and can't be null.
+     * Rename, repoint or archive one of the current user's saved dynamics
+     * @description The row keeps its id, owner and creation time. dynamic_id points it at another dynamic stored in the same country, and can't be null. archived true takes the saved dynamic out of the user's lists in app v3 and false brings it back; the row and its dynamic stay, and archived can't be null.
      */
     patch: operations['patch_user_dynamic_route_v2_user_dynamics__association_id__patch'];
     trace?: never;
@@ -744,8 +753,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List immutable households */
-    get: operations['get_households_v2_households_get'];
+    get?: never;
     put?: never;
     /** Create or find an immutable household */
     post: operations['create_household_v2_households_post'];
@@ -960,6 +968,26 @@ export interface paths {
      * @description Returns the report as the requesting user sees it: its run named by run_id (404 when it is not one of the report's runs); without run_id, the run of the user's newest request for one, else its newest succeeded run that wasn't forced, else its newest run that wasn't forced, on whatever versions (a forced run is never the default, and a newer run someone else started is listed by GET /v2/reports/{report_id}/runs, not shown in its place); the versions the Public API runs now; and, once that run has succeeded, its result. Its label and description are the requesting user's saved report's name and description, null without a user credential or a saved report. An economy report's run is one report run and its result today's economy result; its cliffs say how far the cliff calculations of the run's two simulation runs have got, whatever the run's status, and the result's cliff_impact holds them once both have succeeded. A household report's result is each simulation's calculated household, as /v2/household-calculations answers one, and a failed run gives each side's error, and calculated_variables names the variables each side's run calculates, whatever its status (a side is null when it calculates every variable); request others with POST /v2/reports/{report_id}/runs/{run_id}/household-calculations. A budget window's run is a budget-window run with a report run per year, and its result today's budget-window format: each year's budget figures and their totals. With year, a budget window answers that year as an economy report (kind economy): the window's definition with that year, the year's report run of the window run read (by run_id, else as without year), its cliffs, and once that run has succeeded, the year's full economy result. A year outside the window answers 404, and year on a report that isn't a budget window 422. A report with no run, such as one migrated from v1, answers its definition with no result; reading starts no run.
      */
     get: operations['get_report_v2_reports__report_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v2/reports/{report_id}/survey-households': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read a US nationwide report's survey households
+     * @description Returns every survey household that one run of a US nationwide economy report calculated, as one list per value, each in the same household order: its weight (the number of real households it stands for), its people, its congressional district, its tenth of baseline net income, and its net income before and after the reform. Values are not rounded, so their weighted totals are the report's. No household ID is given. The run is the one GET /v2/reports/{report_id} answers for the same run_id and user credential; for a budget window, name one of its years with year, and the households are those of that year's report run. Every other report is refused with 422: a UK report's survey households are never given. A run that has not succeeded answers 409, and one whose simulation output no longer exists 410. Reading starts no run.
+     */
+    get: operations['get_survey_households_v2_reports__report_id__survey_households_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -2992,38 +3020,6 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
-    };
-    /**
-     * HouseholdPageResponse
-     * @description Success response holding one page of households.
-     */
-    HouseholdPageResponse: {
-      /**
-       * Status
-       * @default ok
-       * @constant
-       */
-      status: 'ok';
-      /** Message */
-      message?: null;
-      result: components['schemas']['HouseholdPageResult'];
-    };
-    /**
-     * HouseholdPageResult
-     * @description One page of households, oldest first.
-     *
-     *     ``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask
-     *     for the next page with ``offset + limit``.
-     */
-    HouseholdPageResult: {
-      /** Items */
-      items: components['schemas']['HouseholdItem'][];
-      /** Offset */
-      offset: number;
-      /** Limit */
-      limit: number;
-      /** Has More */
-      has_more: boolean;
     };
     /**
      * HouseholdPersonRecord
@@ -5723,6 +5719,9 @@ export interface components {
     /**
      * PublishedSavedReportItem
      * @description The saved report's presentation: as a shared report shows it, without IDs.
+     *
+     *     ``archived`` is the shared read's: true when the owner took the saved
+     *     report out of their lists in app v3.
      */
     PublishedSavedReportItem: {
       /** Source Note */
@@ -5731,6 +5730,8 @@ export interface components {
       /** Budget Window Years */
       budget_window_years: number | null;
       baseline_reform: components['schemas']['SharedBaselineReformItem'] | null;
+      /** Archived */
+      archived: boolean;
     };
     /**
      * RacePoverty
@@ -6500,14 +6501,15 @@ export interface components {
     };
     /**
      * SharedReportHouseholdItem
-     * @description A household linked to the user-report association, without the owner's IDs.
+     * @description A household linked to a user-report association, without the owner's IDs.
      *
-     *     ``id`` is the link's. ``name`` is the user-household association's name
-     *     and ``year`` the year the household is calculated in: the economy
-     *     report's year, or one year of the budget window. ``report_id`` is the
-     *     household report calculated for the link, which ``GET
-     *     /v2/reports/{report_id}`` reads, ``household_id`` the household that
-     *     report calculates, and ``current_run_id`` the run of it the page shows.
+     *     A shared report lists them while its owner shows them. ``id`` is the
+     *     link's. ``name`` is the user-household association's name and ``year`` the
+     *     year the household is calculated in: the economy report's year, or one
+     *     year of the budget window. ``report_id`` is the household report
+     *     calculated for the link, which ``GET /v2/reports/{report_id}`` reads,
+     *     ``household_id`` the household that report calculates, and
+     *     ``current_run_id`` the run of it the page shows.
      */
     SharedReportHouseholdItem: {
       /**
@@ -6565,10 +6567,12 @@ export interface components {
      *     ``legacy_report_id`` the v1 report output; one of them is set.
      *     ``current_run_id`` is the run of the detailed-save report its page shows,
      *     and ``provisions`` the growth settings of its reform's indexed changes, as
-     *     on the owner's read. ``households`` are the user-household associations
-     *     linked to the user-report association, in the order they were added;
-     *     empty when there are none. ``owner_chooses_run`` is as on the owner's
-     *     read; the saved report it may be a copy of is left out.
+     *     on the owner's read. ``households`` are the households linked to the
+     *     user-report association, in the order they were added, while its owner
+     *     shows them, and empty otherwise.
+     *     ``owner_chooses_run`` and ``archived`` are as on the owner's read: app v3
+     *     shows an archived report's page to every reader, saying it is archived.
+     *     The saved report it may be a copy of is left out.
      */
     SharedUserReportItem: {
       /**
@@ -6602,6 +6606,8 @@ export interface components {
       current_run_id: string | null;
       /** Owner Chooses Run */
       owner_chooses_run: boolean;
+      /** Archived */
+      archived: boolean;
       /**
        * Created At
        * Format: date-time
@@ -6749,6 +6755,67 @@ export interface components {
       completed_at: string | null;
     };
     /**
+     * SurveyHouseholdsResponse
+     * @description Success response holding a report run's survey households.
+     */
+    SurveyHouseholdsResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['SurveyHouseholdsResult'];
+    };
+    /**
+     * SurveyHouseholdsResult
+     * @description The survey households a report run calculated, one list for each value.
+     *
+     *     A survey household is one record of the national dataset, with a weight:
+     *     the number of real households it stands for. Every list has
+     *     ``household_count`` items and is in the same household order. ``run_id``
+     *     is the report run the households are of: for a budget window, its year's.
+     */
+    SurveyHouseholdsResult: {
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /** Year */
+      year: number | null;
+      /** Household Count */
+      household_count: number;
+      /** Household Weight */
+      household_weight: number[];
+      /**
+       * Household Count People
+       * @description The number of people in each household.
+       */
+      household_count_people: number[];
+      /**
+       * Congressional District Geoid
+       * @description Each household's congressional district: the state's FIPS code times 100, plus the district's number. A state's only district has number 0 here, and 01 in a report's district results. A value of 0 means that the dataset gives the household no district.
+       */
+      congressional_district_geoid: number[];
+      /**
+       * Household Income Decile
+       * @description Each household's person-weighted tenth of baseline net income, 1 to 10, and -1 when that income is negative.
+       */
+      household_income_decile: number[];
+      /** Baseline Household Net Income */
+      baseline_household_net_income: number[];
+      /** Reform Household Net Income */
+      reform_household_net_income: number[];
+    };
+    /**
      * UKHouseholdDocument
      * @description UK household content: people, households and benefit units.
      */
@@ -6880,6 +6947,9 @@ export interface components {
      * @description A dynamic saved by a v2 user, with the user's name and description for it.
      *
      *     Unlike dynamics, saved dynamics can be renamed, repointed or deleted.
+     *     ``archived`` is true when the user took the dynamic out of their lists in
+     *     app v3; the saved dynamic and the dynamic stay, and every saved dynamic
+     *     starts false.
      */
     UserDynamicItem: {
       /**
@@ -6907,6 +6977,8 @@ export interface components {
       name: string | null;
       /** Description */
       description: string | null;
+      /** Archived */
+      archived: boolean;
       /**
        * Created At
        * Format: date-time
@@ -6952,7 +7024,7 @@ export interface components {
     };
     /**
      * UserDynamicPatchRequest
-     * @description Explicitly supplied fields to rename or repoint a saved dynamic.
+     * @description Explicitly supplied fields to rename, repoint or archive a saved dynamic.
      */
     UserDynamicPatchRequest: {
       /** Dynamic Id */
@@ -6961,6 +7033,11 @@ export interface components {
       name?: string | null;
       /** Description */
       description?: string | null;
+      /**
+       * Archived
+       * @description True takes the saved dynamic out of its owner's lists in app v3, and false brings it back; null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserHouseholdCreateRequest
@@ -6973,10 +7050,12 @@ export interface components {
        * @enum {string}
        */
       country_id: 'us' | 'uk';
-      /** Household Id */
-      household_id?: string | null;
-      /** Legacy Household Id */
-      legacy_household_id?: number | null;
+      /**
+       * Household Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      household_id: string;
       /** Name */
       name?: string | null;
       /** Description */
@@ -7009,7 +7088,9 @@ export interface components {
      * @description A household saved by a v2 user, with the user's name and description for it.
      *
      *     Unlike households, associations can be renamed, pointed at another
-     *     household of the same country, or deleted.
+     *     household of the same country, or deleted. ``archived`` is true when the
+     *     user took the household out of their lists in app v3; the association and
+     *     the household stay, and every association starts false.
      */
     UserHouseholdItem: {
       /**
@@ -7036,6 +7117,8 @@ export interface components {
       name: string | null;
       /** Description */
       description: string | null;
+      /** Archived */
+      archived: boolean;
       /**
        * Created At
        * Format: date-time
@@ -7086,12 +7169,15 @@ export interface components {
     UserHouseholdPatchRequest: {
       /** Household Id */
       household_id?: string | null;
-      /** Legacy Household Id */
-      legacy_household_id?: number | null;
       /** Name */
       name?: string | null;
       /** Description */
       description?: string | null;
+      /**
+       * Archived
+       * @description True takes the saved household out of its owner's lists in app v3, and false brings it back; null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserPolicyCreateRequest
@@ -7142,7 +7228,9 @@ export interface components {
      * UserPolicyItem
      * @description A policy saved by a v2 user, with the user's name and description for it.
      *
-     *     Unlike policies, associations can be renamed or deleted.
+     *     Unlike policies, associations can be renamed or deleted. ``archived`` is
+     *     true when the user took the policy out of their lists in app v3; the
+     *     association and the policy stay, and every association starts false.
      */
     UserPolicyItem: {
       /**
@@ -7172,6 +7260,8 @@ export interface components {
       /** Baseline */
       baseline: ('current-law' | 'current-policy') | null;
       provenance: components['schemas']['PolicyProvenanceItem'] | null;
+      /** Archived */
+      archived: boolean;
       /**
        * Created At
        * Format: date-time
@@ -7231,6 +7321,11 @@ export interface components {
       /** Baseline */
       baseline?: ('current-law' | 'current-policy') | null;
       provenance?: components['schemas']['PolicyProvenance'] | null;
+      /**
+       * Archived
+       * @description True takes the saved policy out of its owner's lists in app v3, and false brings it back; null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserReportCreateRequest
@@ -7459,6 +7554,15 @@ export interface components {
      *     ``copied_from_user_report_id`` is the user-report association it was
      *     copied from; null for one that isn't a copy, whose source was deleted, or
      *     that was saved before API v1 recorded sources.
+     *     ``archived`` is true when the owner took the saved report out of their
+     *     lists in app v3; the association, the report and their links stay, and
+     *     app v3 shows on the report's page, to every reader, that it is archived.
+     *     Every saved report starts false, and a team report's is always false.
+     *     ``show_households`` is true while the owner shows the households linked to
+     *     the saved report at its link: ``GET /v2/shared-reports/{id}`` then lists
+     *     them. Every saved report starts false, a copy too. It has no effect on a
+     *     household report, a team report, or one naming only a v1 report output,
+     *     which have no linked households.
      */
     UserReportItem: {
       /**
@@ -7501,6 +7605,10 @@ export interface components {
       owner_chooses_run: boolean;
       /** Copied From User Report Id */
       copied_from_user_report_id: string | null;
+      /** Archived */
+      archived: boolean;
+      /** Show Households */
+      show_households: boolean;
       /**
        * Created At
        * Format: date-time
@@ -7575,6 +7683,16 @@ export interface components {
       baseline_user_policy_id?: string | null;
       /** Current Run Id */
       current_run_id?: string | null;
+      /**
+       * Archived
+       * @description True takes the saved report out of its owner's lists in app v3, and false brings it back; null is refused. A team report can't be archived (400).
+       */
+      archived?: boolean | null;
+      /**
+       * Show Households
+       * @description True lists the households linked to the saved report at its link, to anyone who has it (GET /v2/shared-reports/{association_id}), and false hides them; null is refused.
+       */
+      show_households?: boolean | null;
     };
     /**
      * UserSimulationCreateRequest
@@ -9752,7 +9870,7 @@ export interface operations {
           'application/json': components['schemas']['UserReportDetailResponse'];
         };
       };
-      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. */
+      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. Or an update of a team report sends archived: a team report can't be archived. */
       400: {
         headers: {
           [name: string]: unknown;
@@ -10072,7 +10190,7 @@ export interface operations {
           'application/json': components['schemas']['UserReportDetailResponse'];
         };
       };
-      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. */
+      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. Or an update of a team report sends archived: a team report can't be archived. */
       400: {
         headers: {
           [name: string]: unknown;
@@ -10108,7 +10226,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-report association has household links (/v2/user-reports/{user_report_id}/households) and the update names a report that isn't an economy report or a budget window calculating every linked year, or leaves it naming only an API v1 report; or the association or its links changed while the household reports its links move to were created. Nothing was changed. */
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-report association has household links (/v2/user-reports/{user_report_id}/households) and the update names a report that isn't an economy report or a budget window, or leaves it naming only an API v1 report; or the association or its links changed while the household reports its links move to were created. Nothing was changed. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -10126,7 +10244,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. Or a linked household can't be copied into the new report's first year (inputs for more than one year, or a value set by a period other than a year or ETERNITY), or the households service refuses the copy (the message says why). Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -10257,7 +10375,7 @@ export interface operations {
           'application/json': components['schemas']['UserReportDetailResponse'];
         };
       };
-      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. */
+      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. Or an update of a team report sends archived: a team report can't be archived. */
       400: {
         headers: {
           [name: string]: unknown;
@@ -10577,7 +10695,7 @@ export interface operations {
           'application/json': components['schemas']['UserReportDetailResponse'];
         };
       };
-      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. */
+      /** @description The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. Or an update of a team report sends archived: a team report can't be archived. */
       400: {
         headers: {
           [name: string]: unknown;
@@ -12592,7 +12710,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -12700,7 +12818,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -12806,7 +12924,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -12910,7 +13028,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -13002,7 +13120,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-household association is linked to user-report associations (/v2/user-reports/{user_report_id}/households) and the update leaves it naming only an API v1 household; or the association, its links or their user-report associations changed while the household reports its links move to were created. Nothing was changed. */
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-household association is linked to user-report associations (/v2/user-reports/{user_report_id}/households), and the association, its links or their user-report associations changed while the household reports its links move to were created. Nothing was changed. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -13020,7 +13138,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. Or the household can't be copied into a link's year (inputs for more than one year, or a value set by a period other than a year or ETERNITY), or the households service refuses the copy (the message says why). Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
+      /** @description The request does not match the schema. Or the household can't be copied into a link's year (inputs for more than one year, or a value set by a period other than a year or ETERNITY), or the households service refuses the copy (the message says why). Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -14140,97 +14258,6 @@ export interface operations {
       };
     };
   };
-  get_households_v2_households_get: {
-    parameters: {
-      query: {
-        /** @description Zero-based result offset */
-        offset?: number;
-        /** @description Maximum number of returned resources */
-        limit?: number;
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-        default_year?: number | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HouseholdPageResponse'];
-        };
-      };
-      /** @description The household content or country selection is invalid. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The selected household does not exist. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Immutable household content conflicts with stored state. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The household request body exceeds 1 MiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the household schema. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Stored household integrity validation failed. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Supabase household persistence is unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
   create_household_v2_households_post: {
     parameters: {
       query: {
@@ -14451,7 +14478,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema; the country does not offer household calculations; the household has no default year; a household given in the request gives a variable neither one plain value nor one plain value for each month of its year, holds axes, or has an axis in a period other than its year, which the message names; the policy or the dynamic sets parameters the running catalog version does not have (code missing_parameters, which names them; the policy is checked first); the request lists variables the running catalog version does not have (code unknown_variables, which names them; checked last); or the simulation service refuses the caller's data, with its reason in the message: its 422, such as a parameter both the policy and the dynamic set, or its 400 for a dynamic it does not find, with its code. */
+      /** @description The request does not match the schema; the country does not offer household calculations; the household has no default year; a household given in the request gives a variable neither one plain value nor one plain value for each month of its year, holds axes, or has an axis in a period other than its year, which the message names; the household, given or stored, has other text for a number, which the message names; the policy or the dynamic sets parameters the running catalog version does not have (code missing_parameters, which names them; the policy is checked first); the request lists variables the running catalog version does not have (code unknown_variables, which names them; checked last); or the simulation service refuses the caller's data, with its reason in the message: its 422, such as a parameter both the policy and the dynamic set, or its 400 for a dynamic it does not find, with its code. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -15321,7 +15348,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema (such as a budget window of fewer than 1 or more than 75 years, or one ending after 2200, or a household report's empty list of variables, or one naming a variable twice); the country has no economy reports (such as a household-only country), for an economy report or budget window, or no household calculations, for a household report; a household report's household has no default year; a policy or dynamic the report names sets parameters the running catalog version does not have (code missing_parameters, which names them; the policies are checked before the dynamics, the baseline's first); a household report lists variables the running catalog version does not have (code unknown_variables, which names them; checked after the dynamics); or the simulation service cannot run the report: its 422, or its 400 for a region, dynamic or dataset it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. A simulation service that doesn't calculate cliffs per simulation run answers that 422 for include_cliffs: true. */
+      /** @description The request does not match the schema (such as a budget window of fewer than 1 or more than 75 years, or one ending after 2200, or a household report's empty list of variables, or one naming a variable twice); the country has no economy reports (such as a household-only country), for an economy report or budget window, or no household calculations, for a household report; a household report's household has no default year, or has other text for a number; a policy or dynamic the report names sets parameters the running catalog version does not have (code missing_parameters, which names them; the policies are checked before the dynamics, the baseline's first); a household report lists variables the running catalog version does not have (code unknown_variables, which names them; checked after the dynamics); or the simulation service cannot run the report: its 422, or its 400 for a region, dynamic or dataset it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. A simulation service that doesn't calculate cliffs per simulation run answers that 422 for include_cliffs: true. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -15440,6 +15467,109 @@ export interface operations {
         };
       };
       /** @description The v2 database or the simulation service is unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+    };
+  };
+  get_survey_households_v2_reports__report_id__survey_households_get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        /** @description The report's run to read: one of its report runs, or a budget window's budget-window run. Without it, the requesting user's newest recorded run, else the newest succeeded run that wasn't forced, else the newest run that wasn't forced. */
+        run_id?: string | null;
+        /** @description A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it. */
+        year?: number | null;
+      };
+      header?: never;
+      path: {
+        report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SurveyHouseholdsResponse'];
+        };
+      };
+      /** @description The request sent a user credential that is not valid: a bearer access token that is invalid, or an unauthenticated-user header that is not a canonical UUID or names a signed-in user. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A server forwarded a machine client's token as the user's: reports are read as users see them. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No report has this ID in this country, run_id is not one of the report's runs (a budget window's budget-window runs; any other report's own report runs), or year is not a year of the report's budget window. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The run is pending, running or failed, or the report has no run (code report_run_not_succeeded). */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2CodedErrorResponse'];
+        };
+      };
+      /** @description The run's simulation output was not kept, as for runs before 2026-11-11, or no longer exists (code simulation_output_gone). Run the report again to get its households. */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2CodedErrorResponse'];
+        };
+      };
+      /** @description The report isn't a US nationwide economy report or a budget window of one, a budget window's year isn't named, or the run's simulation output lacks a value, which the message names (code survey_households_not_available). Or the request does not match the schema, or names a year of a report that isn't a budget window (no code). */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            | components['schemas']['V2CodedErrorResponse']
+            | components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The run's simulation output cannot be read, the window run read has no run for the year named, or the operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The v2 database cannot be read, or the run's simulation output cannot be downloaded. */
       503: {
         headers: {
           [name: string]: unknown;

@@ -102,6 +102,8 @@ export type RegionKind =
   | 'country'
   | 'constituency'
   | 'local_authority'
+  /** One household: a household report, run from Build. */
+  | 'household'
   | 'other';
 
 const REGION_PREFIXES: Array<[string, RegionKind]> = [

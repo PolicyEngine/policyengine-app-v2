@@ -24,9 +24,11 @@ import {
   ReportTabList,
   ReportTabPanel,
   RUN_HISTORY_SECTION,
+  SETTINGS_SECTION,
   useReportTabs,
 } from '@/components/flagship/report/ReportTabs';
 import ReportValidation from '@/components/flagship/report/ReportValidation';
+import SurveyHouseholdsSection from '@/components/flagship/report/survey-households/SurveyHouseholdsSection';
 import UKLocalAreaAutoStart from '@/components/flagship/report/UKLocalAreaAutoStart';
 import UKLocalAreaMaps from '@/components/flagship/report/UKLocalAreaMaps';
 import UKLocalAreaSection from '@/components/flagship/report/UKLocalAreaSection';
@@ -61,6 +63,7 @@ const SECTIONS = [
   OVERVIEW_SECTION,
   { id: 'economy', label: 'Economic impacts' },
   { id: 'districts', label: 'Districts' },
+  { id: 'breakdowns', label: 'Breakdowns' },
   { id: 'household', label: 'Household' },
   { id: 'validation', label: 'Validation' },
 ];
@@ -154,6 +157,8 @@ export interface ReportViewProps {
   provisionsLoading?: boolean;
   /** What the results are compared with, by name; current law when unset. */
   customBaselineLabel?: string | null;
+  /** Whether that reform was archived since (ReportCover). */
+  customBaselineArchived?: boolean;
   /**
    * What that saved reform changes, against current law: the changes
    * card shows its values in a column of their own, under its name.
@@ -211,8 +216,8 @@ export interface ReportViewProps {
   yearSwitcher?: ReactNode;
   /**
    * In place of the sections, e.g. a budget window's all-years view: alone,
-   * or, with `pythonCode` or `runHistory`, in an Overview tab beside the
-   * Python or Run history tab.
+   * or, with `pythonCode`, `runHistory` or `settings`, in an Overview tab
+   * beside theirs.
    */
   sectionsOverride?: ReactNode;
   /** The cover's year as written, when it differs from `year` (a window's span). */
@@ -235,17 +240,25 @@ export interface ReportViewProps {
   pythonCode?: ReactNode;
   /**
    * The report's runs (ReportRunHistory), in a "Run history" tab after the
-   * other sections. Without it the report has no such tab, and an address
+   * other sections and before "Report settings". Without it the report has no such tab, and an address
    * naming it opens the Overview.
    */
   runHistory?: ReactNode;
+  /**
+   * The owner's settings of their saved report, in a "Report settings" tab
+   * after every other. Without them (for anyone but the owner) the report
+   * has no such tab, and an address naming it opens the Overview.
+   */
+  settings?: ReactNode;
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
   /**
    * In the cover's bottom row, under its title and every detail, e.g. a
    * reader's "Save to my reports": in the bottom left corner, as far from
    * the details as from the bottom and left edges. The row is there, at least
-   * a small button's height, with or without them. Text in it outside its
+   * a small button's height, with or without them. Every `Button` in it is
+   * drawn light, for the cover's dark background (ReportCover). Anything
+   * else in it styles itself for that background; text outside its
    * buttons, such as a message under a button, should be trimmed to its
    * letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */
@@ -264,7 +277,7 @@ export interface ReportViewProps {
 
 /**
  * The flagship report layout shared by saved reports and tracked bills:
- * reform cover, overview, economic impacts, districts, household view,
+ * reform cover, overview, economic impacts, districts, breakdowns, household view,
  * and validation, with the adjust panel alongside.
  */
 export default function ReportView({
@@ -280,6 +293,7 @@ export default function ReportView({
   priorLawBaseline = false,
   provisionsLoading = false,
   customBaselineLabel,
+  customBaselineArchived,
   baselineProvisions,
   baselineStatus,
   baseline,
@@ -305,6 +319,7 @@ export default function ReportView({
   coverRunDetails,
   pythonCode,
   runHistory,
+  settings,
   notice,
   coverActions,
   calibration,
@@ -333,19 +348,30 @@ export default function ReportView({
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
+  // Only the US's survey households are ever shown, only a nationwide report
+  // calculates the national survey, and only API v2 answers its households:
+  // a report saved on API v1 has none.
+  const showBreakdownsSection =
+    countryId === 'us' &&
+    congressionalDistrictScope(region) === 'nationwide' &&
+    calculationRoutes === 'v2';
   // A view in place of the sections shows as the Overview, which is
-  // then the only section beside the Python code and the run history.
+  // then the only section beside the Python code, the run history and the settings.
   const sections = [
     ...(sectionsOverride
       ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
-      : SECTIONS.filter((section) => section.id !== 'districts' || showDistrictsSection).map(
-          (section) =>
-            isUK && section.id === 'districts'
-              ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
-              : section
+      : SECTIONS.filter(
+          ({ id }) =>
+            (id !== 'districts' || showDistrictsSection) &&
+            (id !== 'breakdowns' || showBreakdownsSection)
+        ).map((section) =>
+          isUK && section.id === 'districts'
+            ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
+            : section
         )),
     ...(pythonCode ? [PYTHON_CODE_SECTION] : []),
     ...(runHistory ? [RUN_HISTORY_SECTION] : []),
+    ...(settings ? [SETTINGS_SECTION] : []),
   ];
   // The open section is in the URL, so Back and Forward move between the
   // sections opened. One this report doesn't have opens the Overview. Each
@@ -446,6 +472,7 @@ export default function ReportView({
             <ReportCover
               title={title}
               customBaselineLabel={customBaselineLabel}
+              customBaselineArchived={customBaselineArchived}
               details={
                 populationLabel
                   ? [populationLabel, coverYear ?? reportYearLabel(year, countryId)]
@@ -459,7 +486,7 @@ export default function ReportView({
 
             {yearSwitcher}
 
-            {sectionsOverride && !pythonCode && !runHistory ? (
+            {sectionsOverride && !pythonCode && !runHistory && !settings ? (
               sectionsOverride
             ) : (
               <Tabs value={activeTab} onValueChange={selectTab} style={{ gap: spacing.xl }}>
@@ -650,6 +677,14 @@ export default function ReportView({
                       )}
                     </Stack>
                   )}
+                {showBreakdownsSection &&
+                  sectionPanel(
+                    'breakdowns',
+                    <SurveyHouseholdsSection
+                      open={activeTab === 'breakdowns'}
+                      pending={output ? undefined : pending}
+                    />
+                  )}
                 {sectionPanel(
                   'household',
                   <Stack style={{ gap: spacing.md }}>
@@ -729,6 +764,17 @@ export default function ReportView({
                   tabPanel(
                     RUN_HISTORY_SECTION.id,
                     <ReportRunHistorySection>{runHistory}</ReportRunHistorySection>
+                  )}
+                {settings &&
+                  tabPanel(
+                    SETTINGS_SECTION.id,
+                    <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
+                      <ReportSectionHeading
+                        id={SETTINGS_SECTION.id}
+                        title={SETTINGS_SECTION.label}
+                      />
+                      {settings}
+                    </Stack>
                   )}
               </Tabs>
             )}

@@ -173,6 +173,9 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // (api/v2Reports.ts). POST is a re-run, which carries the reader's
   // credential so API v2 records it for them (api/v2ReportRuns.ts).
   operation('v2 report runs', ['GET', 'POST'], `/v2/reports/${UUID}/runs`),
+  // The survey households a US nationwide report's run calculated, for its
+  // Breakdowns tab (api/v2SurveyHouseholds.ts).
+  operation('v2 report survey households', ['GET'], `/v2/reports/${UUID}/survey-households`),
 
   // The signed-in account (api/v2Me.ts).
   operation('account', ['GET', 'DELETE'], '/v2/me'),
@@ -203,9 +206,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Shared reports, read by anyone with the link (api/sharedReport.ts).
   operation('shared report', ['GET'], `/v2/shared-reports/${UUID}`),
 
-  // Saved records (api/v2Associations.ts).
+  // Saved records (api/v2Associations.ts). A saved policy is archived with
+  // PATCH; app v3 deletes none.
   operation('saved policies', ['GET', 'POST'], '/v2/user-policies'),
-  operation('saved policy', ['GET', 'PATCH', 'DELETE'], `/v2/user-policies/${UUID}`),
+  operation('saved policy', ['GET', 'PATCH'], `/v2/user-policies/${UUID}`),
   operation('saved reports', ['GET', 'POST'], '/v2/user-reports'),
   operation('saved report', ['GET', 'PATCH'], `/v2/user-reports/${UUID}`),
   // The saved households on a saved report's Household tab
@@ -251,9 +255,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('stored household creation', ['POST'], '/v2/households'),
   operation('stored household', ['GET'], `/v2/households/${UUID}`),
   // Saved dynamics (api/savedDynamicStore.ts): a name for a dynamic, and
-  // its changes (a new name, or the dynamic it names) and deletion.
+  // its changes (a new name, the dynamic it names, or whether it is
+  // archived). App v3 deletes none.
   operation('saved dynamics', ['GET', 'POST'], '/v2/user-dynamics'),
-  operation('saved dynamic', ['GET', 'PATCH', 'DELETE'], `/v2/user-dynamics/${UUID}`),
+  operation('saved dynamic', ['GET', 'PATCH'], `/v2/user-dynamics/${UUID}`),
 ];
 
 /** The operation a request names, or null when the route forwards no such request. */

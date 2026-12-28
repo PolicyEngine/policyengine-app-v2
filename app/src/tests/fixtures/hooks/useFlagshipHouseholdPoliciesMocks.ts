@@ -12,7 +12,7 @@ import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/v2HouseholdCalculation
 import type { Policy } from '@/types/ingredients/Policy';
 
 /**
- * The policies app v3's standalone household report holds on the API v2
+ * The policies an app v3 household report holds on the API v2
  * routes: current law as the model catalog's current-law ID (API v1's
  * current-law number), and each reform as the ID of its `/v2/policies` record.
  */

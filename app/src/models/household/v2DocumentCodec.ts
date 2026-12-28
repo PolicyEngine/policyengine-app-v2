@@ -160,6 +160,15 @@ export function v2DocumentFromV1Data(
   } as V2HouseholdDocument;
 }
 
+/**
+ * The names of a v2 document's people (each record's v1 name, else its
+ * id) in the order it lists them, which is the order a calculation of the
+ * stored household takes them in.
+ */
+export function storedPersonNames(document: V2HouseholdDocument): string[] {
+  return document.people.map((person) => person.source_name ?? person.id);
+}
+
 /** A v2 document as a v1 household's data, named by each record's v1 name (else its id). */
 export function v1DataFromV2Document(
   countryId: string,

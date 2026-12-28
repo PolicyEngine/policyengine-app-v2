@@ -1,4 +1,14 @@
-import { Fragment, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useCallback,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { intervalValueAt, type BillChange } from '@/api/billFeed';
@@ -116,7 +126,8 @@ export function reportPolicyColumns({
 interface PolicyValuesTableProps {
   /**
    * The policies, one column each, after current law. Columns that hold the
-   * same values share one column, under their headings joined with " / ".
+   * same values share one column, under their headings joined with " / ",
+   * except in a column grid (`PolicyValuesGrid`), where each keeps its own.
    */
   columns: PolicyValuesColumn[];
   /**
@@ -127,14 +138,6 @@ interface PolicyValuesTableProps {
   parameters?: ParameterMetadataCollection;
   /** The first value column's heading. */
   currentLawHeading?: string;
-  /**
-   * Shows each column's value in this year, read on `yearReadDate`, with no
-   * dates. Without it, each period between the dates the columns' values
-   * start and end is a row with its dates, against current law in its
-   * start date's year. A list of names also starts a row where current
-   * law's list changes, and reads it on the row's first day.
-   */
-  year?: string | number;
   /**
    * The provisions a report or a bill recorded. Each names a parameter the
    * metadata lacks by its breadcrumb, and gives current law where the
@@ -158,6 +161,8 @@ interface PolicyValuesTableProps {
   emptyText?: string;
   /** Draws the table in a card under this heading, as the economy report shows it. */
   title?: string;
+  /** The table's name for assistive technology when it has no `title`; "Parameters" without either. */
+  label?: string;
   /**
    * The country whose dates the values follow: a policy saved in another
    * country than the page's. The page's country when unset.
@@ -327,9 +332,9 @@ interface CellValue {
   currentLaw: boolean;
 }
 
-/** One line of a parameter: a dated value, or, with a year, its value that year. */
+/** One row of a parameter: a dated value. */
 interface PeriodRow {
-  /** Its dates, in dated rows; absent for a year's values or an undated parameter. */
+  /** Its dates; absent for a parameter set with no dated values. */
   period?: Span;
   /** Current law for it; undefined where it is not known. */
   currentLaw: unknown;
@@ -433,8 +438,11 @@ function columnKey(values: Map<string, ValueInterval[]>): string {
   );
 }
 
-/** The columns to show: those holding the same values share one, under each heading. */
-function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
+/**
+ * The columns to show: those holding the same values share one, under each
+ * heading, unless `join` is false, when each keeps its own.
+ */
+function joinEqualColumns(columns: PolicyValuesColumn[], join = true): ShownColumn[] {
   const shown: Array<{
     headings: string[];
     key: string;
@@ -449,7 +457,7 @@ function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
       ])
     );
     const key = columnKey(values);
-    const same = shown.find((candidate) => candidate.key === key);
+    const same = join ? shown.find((candidate) => candidate.key === key) : undefined;
     if (same) {
       same.headings.push(column.heading);
       // A column a policy shares with what it is compared with is that policy's.
@@ -538,16 +546,74 @@ function combinedSpan(spans: Span[]): Span | null {
   };
 }
 
+/** The tables of one column grid: how many there are, and how many value columns the widest shows. */
+interface ColumnGrid {
+  /** How many tables take part in the grid: with one alone, it has nothing to line up with. */
+  tables: number;
+  /** The most value columns a table in the grid shows, the first (current law's) included. */
+  valueColumns: number;
+  /** Records how many value columns a table shows; the function it returns takes that away. */
+  register: (tableId: string, valueColumns: number) => () => void;
+}
+
+const ColumnGridContext = createContext<ColumnGrid | null>(null);
+
+/** A value column's width in a column grid, which holds a heading such as "Default value" and a value. */
+const GRID_VALUE_COLUMN_WIDTH = '9rem';
+
+/** A column of a column grid: wide screens only, as its cells are. */
+const GRID_COLUMN = 'tw:hidden tw:sm:table-column tw:@max-[48rem]/article:hidden';
+
+/** A date column's width in a column grid, which holds "Jan 1, 2026" or "No end date". */
+const GRID_DATE_COLUMN_WIDTH = '7rem';
+
+/** A date column of a column grid: from the width at which the dates show (`DATES_WIDE`). */
+const GRID_DATE_COLUMN = 'tw:hidden tw:md:table-column tw:@max-[62rem]/article:hidden';
+
+/**
+ * Lays the tables inside it on one column grid, so that each value column
+ * sits under the one above: every value column has one width, and a table
+ * with fewer value columns than the widest leaves blank columns after its
+ * first. The first value column (current law, or a dynamic's default) and
+ * the last (the reform) are then aligned in every table, and so are the
+ * dates ("Start" and "End"), which each have one width too. A table
+ * takes part while it loads and once it has rows: one alone, such as a
+ * report's "Policy changes" with no "Model assumptions" after it, or beside
+ * a table that loaded with nothing to show or failed, is laid out as
+ * outside a grid. Columns with the same values keep their own headings and
+ * columns, not one joined heading ("Baseline / After"). The policies'
+ * headings may wrap, so a baseline's name keeps within its column.
+ */
+export function PolicyValuesGrid({ children }: { children: ReactNode }) {
+  const [countsByTable, setCountsByTable] = useState<Record<string, number>>({});
+  const register = useCallback((tableId: string, valueColumns: number) => {
+    setCountsByTable((counts) =>
+      counts[tableId] === valueColumns ? counts : { ...counts, [tableId]: valueColumns }
+    );
+    return () =>
+      setCountsByTable((counts) => {
+        const remaining = { ...counts };
+        delete remaining[tableId];
+        return remaining;
+      });
+  }, []);
+  const tables = Object.keys(countsByTable).length;
+  const valueColumns = Math.max(0, ...Object.values(countsByTable));
+  const grid = useMemo(
+    () => ({ tables, valueColumns, register }),
+    [tables, valueColumns, register]
+  );
+  return <ColumnGridContext.Provider value={grid}>{children}</ColumnGridContext.Provider>;
+}
+
 /**
  * A policy's values beside current law, read only, in the economy report's
  * form: each change's name with the parameter's description under it,
  * current law, a column for each policy, then when each value starts and
  * ends. A parameter has a row for each period between the dates its
  * values start and end in any column, read against current law in the
- * period's start year; with `year`, each column
- * shows its value in that year instead, with no dates. A column shows
- * current law where its policy sets nothing. On a narrow screen the values
- * and dates fold under the name.
+ * period's start year. A column shows current law where its policy sets
+ * nothing. On a narrow screen the values and dates fold under the name.
  *
  * A list of names shows an option a row, by label: current law's list,
  * then what each policy takes out of it and puts in. On a narrow screen
@@ -562,7 +628,6 @@ export default function PolicyValuesTable({
   columns,
   parameters,
   currentLawHeading = 'Current law',
-  year,
   recorded,
   priorLawBaseline = false,
   billChanges,
@@ -570,6 +635,7 @@ export default function PolicyValuesTable({
   onRetry,
   emptyText,
   title,
+  label,
   countryId: policyCountryId,
 }: PolicyValuesTableProps) {
   const pageCountryId = useCurrentCountry();
@@ -595,7 +661,16 @@ export default function PolicyValuesTable({
   // The variables that name a list's entries are this country's: another's lists keep their codes.
   const inPageCountry = countryId === pageCountryId;
 
-  const shownColumns = joinEqualColumns(columns);
+  // In a column grid (`PolicyValuesGrid`), a table gives its value and date
+  // columns the grid's widths, and leaves blank columns after its first
+  // value column when another table in the grid shows more. It records its
+  // count before the browser draws, so no table is drawn once without its
+  // blank columns.
+  // Its columns keep their own headings, so a heading sits in the same place
+  // in every table of the grid.
+  const grid = useContext(ColumnGridContext);
+  const inGrid = grid !== null && grid.tables > 1;
+  const shownColumns = joinEqualColumns(columns, !inGrid);
   const recordedByPath = new Map(
     (recorded ?? []).map((provision) => [
       provision.path,
@@ -606,7 +681,15 @@ export default function PolicyValuesTable({
       },
     ])
   );
-  const dated = year === undefined;
+
+  const gridTableId = useId();
+  const ownValueColumns = 1 + shownColumns.length;
+  const registerInGrid = grid?.register;
+  const blankColumnCount = inGrid ? Math.max(0, grid.valueColumns - ownValueColumns) : 0;
+  const blankCells = (rowKey: string) =>
+    Array.from({ length: blankColumnCount }, (_unused, index) => (
+      <td key={`${rowKey}-blank-${index}`} aria-hidden className={WIDE_ONLY} />
+    ));
 
   /** The law a recorded provision reads against on `date`: by date where the tracker kept it. */
   const recordedLawOn = (provision: RunReportProvision, date: string): unknown => {
@@ -623,7 +706,7 @@ export default function PolicyValuesTable({
    */
   const currentLawFor = (
     path: string,
-    lawYear: string | number,
+    lawYear: string,
     recordedDate: string = yearReadDate(lawYear, countryId)
   ): unknown => {
     const recordedProvision = recordedByPath.get(path);
@@ -632,7 +715,7 @@ export default function PolicyValuesTable({
     }
     const values = metadata[path]?.values;
     if (values) {
-      return currentLawIn(values, String(lawYear), countryId);
+      return currentLawIn(values, lawYear, countryId);
     }
     return recordedProvision ? recordedLawOn(recordedProvision, recordedDate) : undefined;
   };
@@ -671,16 +754,6 @@ export default function PolicyValuesTable({
   };
 
   const rowsFor = (path: string): PeriodRow[] => {
-    if (year !== undefined) {
-      const currentLaw = currentLawFor(path, year);
-      const readDate = yearReadDate(year, countryId);
-      return [
-        {
-          currentLaw,
-          values: shownColumns.map((column) => cellOn(column, path, readDate, currentLaw)),
-        },
-      ];
-    }
     const intervalsByColumn = shownColumns.map((column) => column.values.get(path) ?? []);
     // A list's change depends on current law's list that day, so its rows
     // split where that changes, and read the law on their first day.
@@ -792,6 +865,26 @@ export default function PolicyValuesTable({
       }))
     : parameterNames(shownColumns).map(parameterGroup);
 
+  // A table in a grid records itself while it loads and once it has rows, so
+  // the grid knows when it holds more than one table to line up, and the
+  // others keep the grid's layout while it loads. One loaded with nothing to
+  // show, or that failed, does not, nor does a failed one read again ("Try
+  // again") until it has rows: its last finished read is kept for that.
+  const [lastFinishedStatus, setLastFinishedStatus] = useState<Exclude<
+    PolicyValuesStatus,
+    'loading'
+  > | null>(status === 'loading' ? null : status);
+  if (status !== 'loading' && status !== lastFinishedStatus) {
+    setLastFinishedStatus(status);
+  }
+  const takesPartInGrid =
+    (status === 'loading' && lastFinishedStatus !== 'error') ||
+    (status === 'ready' && groups.length > 0);
+  useLayoutEffect(
+    () => (takesPartInGrid ? registerInGrid?.(gridTableId, ownValueColumns) : undefined),
+    [takesPartInGrid, registerInGrid, gridTableId, ownValueColumns]
+  );
+
   const frame = (content: ReactNode) =>
     title ? (
       <ReportCard title={title} icon={IconAdjustmentsHorizontal}>
@@ -887,16 +980,15 @@ export default function PolicyValuesTable({
 
   /**
    * The narrow screen's lines under a name. One column: current law, then
-   * the value. Several, with dates: current law, then each column's value
-   * in turn; when the first is what the others are compared with (a
-   * custom baseline), its value, then the others', then current law in
-   * brackets. Several in a year: each value after its column's heading.
+   * the value. Several: current law, then each column's value in turn;
+   * when the first is what the others are compared with (a custom
+   * baseline), its value, then the others', then current law in brackets.
    * A list's options take a row each, so current law's list, then each
    * column's, sit under their headings. The policies' values are teal and
    * bold, as in the columns; what they are compared with is plain, as
    * current law is.
    */
-  const comparedFirst = dated && shownColumns.length > 1 && shownColumns[0].comparedWith;
+  const comparedFirst = shownColumns.length > 1 && shownColumns[0].comparedWith;
   const foldFor = (group: ParameterGroup) => {
     if (group.written) {
       return [
@@ -950,7 +1042,7 @@ export default function PolicyValuesTable({
               {` (${lowerFirst(currentLawHeading)}: `}
               {law})
             </span>
-          ) : shownColumns.length === 1 || dated ? (
+          ) : (
             <span className={NARROW_ONLY} style={foldLine}>
               {law}
               {contents.map((content, index) => (
@@ -964,23 +1056,6 @@ export default function PolicyValuesTable({
                 </Fragment>
               ))}
             </span>
-          ) : (
-            <>
-              <span className={NARROW_ONLY} style={foldLine}>
-                {`${currentLawHeading}: `}
-                {law}
-              </span>
-              {valueHeadings.map((heading, index) => (
-                <span key={index} className={NARROW_ONLY} style={foldLine}>
-                  {heading}:{' '}
-                  {shownColumns[index].comparedWith ? (
-                    contents[index]
-                  ) : (
-                    <span style={newValue}>{contents[index]}</span>
-                  )}
-                </span>
-              ))}
-            </>
           )}
           {row.period && (
             <span className={DATES_NARROW} style={foldDates}>
@@ -1044,26 +1119,19 @@ export default function PolicyValuesTable({
     </th>
   );
 
-  const dateCells = (period: Span | undefined, padding?: React.CSSProperties) =>
-    dated && (
-      <>
-        <td
-          className={DATES_WIDE}
-          style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell })}
-        >
-          {period ? startText(period) : '—'}
-        </td>
-        <td
-          className={DATES_WIDE}
-          style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell, paddingRight: 0 })}
-        >
-          {period ? endText(period.endDate) : '—'}
-        </td>
-      </>
-    );
-
-  // Without dates, the last value column ends the row.
-  const lastColumnPadding = dated ? undefined : { paddingRight: 0 };
+  const dateCells = (period: Span | undefined, padding?: React.CSSProperties) => (
+    <>
+      <td className={DATES_WIDE} style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell })}>
+        {period ? startText(period) : '—'}
+      </td>
+      <td
+        className={DATES_WIDE}
+        style={tableStyles.cell({ ...bodyCell, ...padding, ...dateCell, paddingRight: 0 })}
+      >
+        {period ? endText(period.endDate) : '—'}
+      </td>
+    </>
+  );
 
   return frame(
     <>
@@ -1081,14 +1149,34 @@ export default function PolicyValuesTable({
       )}
       <ReportTableScroll>
         <table
-          aria-label={title ?? 'Parameters'}
+          aria-label={title ?? label ?? 'Parameters'}
           style={tableStyles.table({
             width: '100%',
             borderCollapse: 'collapse',
             fontSize: typography.fontSize.sm,
             fontFamily: typography.fontFamily.primary,
+            ...(inGrid ? { tableLayout: 'fixed' } : undefined),
           })}
         >
+          {inGrid && (
+            <colgroup>
+              <col />
+              {Array.from({ length: ownValueColumns + blankColumnCount }, (_unused, index) => (
+                <col
+                  key={index}
+                  className={GRID_COLUMN}
+                  style={{ width: GRID_VALUE_COLUMN_WIDTH }}
+                />
+              ))}
+              {['start', 'end'].map((date) => (
+                <col
+                  key={date}
+                  className={GRID_DATE_COLUMN}
+                  style={{ width: GRID_DATE_COLUMN_WIDTH }}
+                />
+              ))}
+            </colgroup>
+          )}
           <thead>
             <tr style={transparentRow}>
               <th
@@ -1100,6 +1188,7 @@ export default function PolicyValuesTable({
               <th scope="col" className={WIDE_ONLY} style={tableStyles.head(valueHeaderCell)}>
                 {currentLawHeading}
               </th>
+              {blankCells('heading')}
               {valueHeadings.map((heading, index) => (
                 <th
                   key={index}
@@ -1107,27 +1196,25 @@ export default function PolicyValuesTable({
                   className={WIDE_ONLY}
                   style={tableStyles.head({
                     ...valueHeaderCell,
-                    ...(heading.length > LONG_POLICY_HEADING ? longPolicyHeading : undefined),
-                    ...(index === valueHeadings.length - 1 ? lastColumnPadding : undefined),
+                    // In a column grid, a policy's heading may wrap, to keep within its width.
+                    ...(inGrid || heading.length > LONG_POLICY_HEADING
+                      ? longPolicyHeading
+                      : undefined),
                   })}
                 >
                   {heading}
                 </th>
               ))}
-              {dated && (
-                <>
-                  <th scope="col" className={DATES_WIDE} style={tableStyles.head(headerCell)}>
-                    Start
-                  </th>
-                  <th
-                    scope="col"
-                    className={DATES_WIDE}
-                    style={tableStyles.head({ ...headerCell, paddingRight: 0 })}
-                  >
-                    End
-                  </th>
-                </>
-              )}
+              <th scope="col" className={DATES_WIDE} style={tableStyles.head(headerCell)}>
+                Start
+              </th>
+              <th
+                scope="col"
+                className={DATES_WIDE}
+                style={tableStyles.head({ ...headerCell, paddingRight: 0 })}
+              >
+                End
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -1150,6 +1237,7 @@ export default function PolicyValuesTable({
                   >
                     {group.written.before}
                   </td>
+                  {blankCells(group.key)}
                   {valueHeadings.map((_heading, index) => (
                     <td
                       key={index}
@@ -1193,6 +1281,7 @@ export default function PolicyValuesTable({
                     >
                       {currentLawCell(group, row)}
                     </td>
+                    {blankCells(`${group.key}-${rowIndex}`)}
                     {row.values.map((cell, index) => (
                       <td
                         key={index}
@@ -1203,7 +1292,6 @@ export default function PolicyValuesTable({
                             ...rowPadding(rowIndex, group.rows.length, group.list),
                             ...valueCell,
                             ...(group.list ? listCell : undefined),
-                            ...(index === row.values.length - 1 ? lastColumnPadding : undefined),
                           }),
                           ...(shownColumns[index].comparedWith ? plainValue : newValue),
                         }}
