@@ -171,18 +171,18 @@ export default function V2EconomyReportPage({
   const ownRecord = reportRecord?.reportId === reportId ? reportRecord : null;
   const canRerun = !!ownRecord;
   const sessionKey = ownRecord ? savedReportSessionKey(ownRecord) : undefined;
+  // The reader's saved report could not be read, and never has been: the
+  // page can't tell whether they own it. (A failed re-read keeps the record.)
+  const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
   // Whether its owner archived it: their own record says, and for anyone
-  // else the shared read, once the record is known not to be theirs (so
-  // the owner isn't shown another reader's notice first). Only its owner
-  // archives it, and nothing brings it back.
+  // else the shared read, once the record is known not to be theirs: read,
+  // not waiting or failed (so the owner isn't shown another reader's
+  // notice). Only its owner archives it, and nothing brings it back.
   const archive = useArchiveReport();
   const [archiveQuestionOpen, setArchiveQuestionOpen] = useState(false);
   const archived = ownRecord
     ? !!ownRecord.archived
-    : !recordQuery.isLoading && !!shared?.record.archived;
-  // The reader's saved report could not be read, and never has been: the
-  // page can't tell whether they own it. (A failed re-read keeps the record.)
-  const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
+    : !recordQuery.isPending && !ownerUnknown && !!shared?.record.archived;
   // The run the saved report shows as current: the shared read's, which
   // any reader gets, else this browser's record's.
   const currentRunId = shared

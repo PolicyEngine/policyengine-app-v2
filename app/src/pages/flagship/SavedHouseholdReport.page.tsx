@@ -260,17 +260,17 @@ function SavedHouseholdReportContent({
   // shared link doesn't (Anthony's decision of 2026-12-02).
   const ownRecord = reportId && reportRecord?.reportId === reportId ? reportRecord : null;
   const canRerun = !!ownRecord;
-  // Whether its owner archived it: their own record says, and for anyone
-  // else the shared read, once the record is known not to be theirs (so
-  // the owner isn't shown another reader's notice first). Only its owner
-  // archives it, and nothing brings it back.
-  const archive = useArchiveReport();
-  const archived = ownRecord
-    ? !!ownRecord.archived
-    : !recordQuery.isLoading && !!sharedRecord?.archived;
   // The reader's saved report could not be read, and never has been: the
   // page can't tell whether they own it.
   const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
+  // Whether its owner archived it: their own record says, and for anyone
+  // else the shared read, once the record is known not to be theirs: read,
+  // not waiting or failed (so the owner isn't shown another reader's
+  // notice). Only its owner archives it, and nothing brings it back.
+  const archive = useArchiveReport();
+  const archived = ownRecord
+    ? !!ownRecord.archived
+    : !recordQuery.isPending && !ownerUnknown && !!sharedRecord?.archived;
   // The run the saved report shows as current: the shared read's, which
   // any reader gets, else this browser's record's.
   const currentRunId = isAccount
