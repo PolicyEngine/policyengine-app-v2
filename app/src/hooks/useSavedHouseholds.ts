@@ -61,6 +61,8 @@ export function useSavedHouseholdStore(): {
           queryFn: fetchHousehold,
           staleTime: Infinity,
           gcTime: STORED_HOUSEHOLD_GC_TIME,
+          // A household report's run reads it too: offline, it fails rather than waits.
+          networkMode: 'always',
         }),
       set: (countryId, householdId, household) => {
         queryClient.setQueryData(storedHouseholdKey(countryId, householdId), household);

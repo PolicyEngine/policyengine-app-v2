@@ -55,6 +55,7 @@ const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
 const mockFindMine = vi.fn();
 const mockRun = vi.fn();
+const mockSavingChange = vi.fn();
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
   useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
@@ -80,7 +81,7 @@ function HeaderHarness() {
     <>
       {/* Its table, tested on its own, still loads: here only its header matters. */}
       <ReformPanel draft={draft} loader={{ status: 'loading', retry: vi.fn() }} onPick={vi.fn()} />
-      <DraftRunBar draft={draft} />
+      <DraftRunBar draft={draft} onSavingChange={mockSavingChange} />
     </>
   ) : null;
 }
@@ -1368,6 +1369,32 @@ describe('DraftHeader', () => {
     expect(mockCreate).not.toHaveBeenCalled();
     expect(getDraftReform()?.editingReformId).toBe('rf-saved');
   });
+
+  test.each([
+    ['Save reform', 'Create new report'],
+    ['Create new report', 'Save reform'],
+  ])(
+    'given %s failed then pressing %s takes the message away while it saves',
+    async (failedButton, pressedButton) => {
+      // Given
+      const user = userEvent.setup();
+      addDraftProvision('us', SEEDED_CHANGE);
+      mockCreate.mockRejectedValueOnce(new Error('Could not reach the server'));
+      mockCreate.mockReturnValue(new Promise(() => {}));
+      renderHeader();
+      await user.click(screen.getByRole('button', { name: failedButton }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not save the reform. Try again.'
+      );
+
+      // When
+      await user.click(screen.getByRole('button', { name: pressedButton }));
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
+
+      // Then
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    }
+  );
 
   test('given a save is pending then Create new report waits, so the reform is not saved twice', async () => {
     // Given

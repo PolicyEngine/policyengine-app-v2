@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, userEvent, within } from '@test-utils';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   addDraftProvision,
@@ -11,12 +11,19 @@ import {
 import BuildPage from '@/pages/flagship/Build.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import {
+  dynamicParametersBody,
+  US_DYNAMIC_PARAMETERS_RESULT,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
   jsonResponse,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { US_SEARCH_FILE } from '@/tests/fixtures/api/publicApi/searchFileMocks';
+import {
+  STANDARD_DEDUCTION_SINGLE,
+  US_SEARCH_FILE,
+} from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
   FAMILY_LABEL,
   LATER_REPORT_YEAR,
@@ -38,9 +45,10 @@ vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   useV3Variables: () => ({ status: 'ready', message: null, retry: vi.fn() }),
 }));
 
+const mockCreateReform = vi.fn();
 vi.mock('@/api/reformStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/reformStore')>()),
-  getReformStore: () => ({ findMine: vi.fn(async () => []) }),
+  getReformStore: () => ({ findMine: vi.fn(async () => []), create: mockCreateReform }),
 }));
 
 /** The session's saved households: the family, set up for SAVED_HOUSEHOLD_YEAR. */
@@ -59,6 +67,15 @@ vi.mock('@/hooks/useSavedHouseholds', async (importOriginal) => ({
 vi.mock('@/components/flagship/household/HouseholdBuilderPanel', () => ({
   default: ({ year }: { year: string }) => <p>Household builder for {year}</p>,
 }));
+
+/** A change to the single filer's standard deduction, $15,000 in current law. */
+const SINGLE_DEDUCTION_CHANGE = {
+  path: STANDARD_DEDUCTION_SINGLE,
+  breadcrumb: 'IRS → Standard deduction → Single',
+  unit: 'currency-USD',
+  baselineValue: 15000,
+  value: 20000,
+};
 
 type TestUser = ReturnType<typeof userEvent.setup>;
 
@@ -87,6 +104,8 @@ describe('BuildPage household section', () => {
     clearDraftReform();
     stubPublicApiFetch({
       '/v2/parameters/search-file': () => jsonResponse(US_SEARCH_FILE),
+      '/v2/model-catalog/dynamic-parameters': () =>
+        jsonResponse(dynamicParametersBody(US_DYNAMIC_PARAMETERS_RESULT)),
       '/v2/model-catalog/parameters': (url) =>
         jsonResponse({
           status: 'ok',
@@ -128,6 +147,30 @@ describe('BuildPage household section', () => {
     expect(
       screen.queryByText(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`)
     ).not.toBeInTheDocument();
+  });
+
+  test('given a save is under way then the household section is locked with the rest', async () => {
+    // Given: a change to a parameter the model has, whose save is held open
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', SINGLE_DEDUCTION_CHANGE);
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const user = userEvent.setup();
+    mockCreateReform.mockReturnValue(new Promise(() => {}));
+    renderPage();
+    await chooseNewHousehold(user);
+    const section = await screen.findByRole('region', { name: 'Household' });
+    expect(section.closest('[inert]')).toBeNull();
+    const saveReform = screen.getByRole('button', { name: 'Save reform' });
+    await waitFor(() => expect(saveReform).toBeEnabled());
+
+    // When
+    await user.click(saveReform);
+
+    // Then
+    await waitFor(() => expect(mockCreateReform).toHaveBeenCalledTimes(1));
+    expect(section.closest('[inert]')).toHaveClass('tw:opacity-50');
+    expect(section).toHaveTextContent(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`);
   });
 
   test('given a reform and an unnamed household then both headers read alike, each title before its name', async () => {

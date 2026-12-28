@@ -1,13 +1,16 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import {
+  addDraftProvision,
   clearDraftReform,
   loadProvisionsIntoDraft,
   setDraftHousehold,
   setDraftPopulation,
+  setDraftYear,
+  startDraftReform,
   updateDraftProvisionValue,
   useDraftReform,
 } from '@/libs/draftReform';
@@ -58,9 +61,11 @@ vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
 const UPDATE_REPORT = { name: 'Update existing report' };
 const CREATE_REPORT = { name: 'Create new report' };
 
+const mockSavingChange = vi.fn();
+
 function RunBarHarness() {
   const draft = useDraftReform();
-  return draft ? <DraftRunBar draft={draft} /> : null;
+  return draft ? <DraftRunBar draft={draft} onSavingChange={mockSavingChange} /> : null;
 }
 
 /** Build's run bar as this browser's signed-out user, who has an account store. */
@@ -289,6 +294,47 @@ describe("Build running a household report from a report of the person's own", (
     ]);
     expect(writes.rowPatches).toHaveLength(1);
     expect(writes.rowPatches[0]).not.toHaveProperty('baseline_user_policy_id');
+  });
+
+  test('given a new draft and Create new report then the page is told to stay locked until the household report opens', async () => {
+    // Given: a draft from no report, whose household report API v2 is slow to take
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', OWN_REPORT_CHANGE);
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    setDraftHousehold('us', PICKED_FAMILY);
+    const routes = buildHouseholdReportRoutes(noHouseholdWrites());
+    let answerSubmission: () => void = () => {};
+    const submission = new Promise<void>((resolve) => {
+      answerSubmission = resolve;
+    });
+    const fetchStub = stubPublicApiFetch({
+      ...routes,
+      '/v2/reports': async (url, request) => {
+        await submission;
+        return routes['/v2/reports'](url, request);
+      },
+    });
+    const user = userEvent.setup();
+    const navigation = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', CREATE_REPORT)).toBeEnabled());
+    expect(mockSavingChange).toHaveBeenLastCalledWith(false);
+
+    // When: the reform is saved, and the report is submitted
+    await user.click(screen.getByRole('button', CREATE_REPORT));
+    await waitFor(() => expect(requestsSent(fetchStub)).toContain('POST /v2/reports'));
+
+    // Then
+    expect(mockSavingChange).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole('button', { name: 'Creating new report…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+
+    // When
+    await act(async () => answerSubmission());
+
+    // Then
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledTimes(1));
+    expect(mockSavingChange).toHaveBeenLastCalledWith(true);
   });
 
   test('given the report has households then the bar says to create a new report, and nothing opens', async () => {

@@ -1,11 +1,12 @@
 import React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@test-utils';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   useDeleteSavedHousehold,
   useRenameSavedHousehold,
   useSavedHouseholds,
+  useSavedHouseholdStore,
   useSaveHousehold,
 } from '@/hooks/useSavedHouseholds';
 import {
@@ -58,6 +59,10 @@ describe('useSavedHouseholds', () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => {
+    onlineManager.setOnline(true);
+  });
+
   test('given no accounts then saved households are unavailable and nothing is asked for', () => {
     mockSavedWork.mockReturnValue({ account: null, scope: 'browser' });
 
@@ -66,6 +71,23 @@ describe('useSavedHouseholds', () => {
     expect(result.current.available).toBe(false);
     expect(result.current.savedHouseholds).toEqual([]);
     expect(result.current.isLoading).toBe(false);
+  });
+
+  test('given the browser counts itself offline then a saved household is still asked for, not waited for', async () => {
+    // Given
+    const fetchMock = signedInSession();
+    routeRequests(fetchMock, {
+      [`GET /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: () => itemResponse(familyRow),
+      [`GET /v2/households/${V2_HOUSEHOLD_IDS.FAMILY}`]: () => itemResponse(familyHousehold),
+    });
+    const { store } = renderWithQueries(() => useSavedHouseholdStore()).result.current;
+    onlineManager.setOnline(false);
+
+    // When
+    const saved = await store?.get(SAVED_HOUSEHOLD_IDS.FAMILY);
+
+    // Then
+    expect(saved?.householdId).toBe(V2_HOUSEHOLD_IDS.FAMILY);
   });
 
   test("given an account then the session's saved households are listed", async () => {

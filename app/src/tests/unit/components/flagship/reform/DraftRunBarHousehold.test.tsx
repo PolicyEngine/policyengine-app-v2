@@ -128,7 +128,7 @@ const RUN_BUTTON = { name: 'Create new report' };
 
 function RunBarHarness() {
   const draft = useDraftReform();
-  return draft ? <DraftRunBar draft={draft} /> : null;
+  return draft ? <DraftRunBar draft={draft} onSavingChange={vi.fn()} /> : null;
 }
 
 function renderRunBar() {
@@ -272,6 +272,27 @@ describe('DraftRunBar with a household', () => {
     // Then
     expect(getDraftReform()?.population.savedHouseholdId).toBe(SAVED_FAMILY.id);
     expect(screen.queryByText(REPLACE_HOUSEHOLD_QUESTION(FAMILY_LABEL))).not.toBeInTheDocument();
+  });
+
+  test('given Save reform is pressed while the question waits then its answers are locked until the save ends', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockCreate.mockReturnValue(new Promise(() => {}));
+    setDraftHousehold('us', { household: EDITED_NEW_HOUSEHOLD.toJSON(), name: '', edited: true });
+    renderRunBar();
+    await chooseSavedFamily(user);
+    const replace = await screen.findByRole('button', { name: 'Replace household' });
+    expect(replace.closest('[inert]')).toBeNull();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Save reform' }));
+
+    // Then
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(replace.closest('[inert]')).toHaveClass('tw:opacity-50');
+    expect(screen.getByRole('button', { name: 'Keep this household' }).closest('[inert]')).toBe(
+      replace.closest('[inert]')
+    );
   });
 
   test('given a new household described in the draft and a place chosen since then "A new household" finds it again', async () => {

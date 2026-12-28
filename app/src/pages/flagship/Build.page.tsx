@@ -12,6 +12,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3SearchCatalog } from '@/hooks/useV3SearchCatalog';
+import { cn } from '@/lib/utils';
 import {
   addDraftProvision,
   provisionFromSearchEntry,
@@ -119,6 +120,9 @@ export default function BuildPage() {
   // How many picks are waiting for their parameters to load. A load that
   // fails is retried first, so the wait can run to several seconds.
   const [picksLoading, setPicksLoading] = useState(0);
+  // Whether the run bar is saving the draft, or starting its report. The
+  // save took the draft as it stood, so nothing may change it meanwhile.
+  const [draftSaving, setDraftSaving] = useState(false);
 
   // A picked parameter joins the draft at current law, so on the v2
   // routes its values (and its group's) load first; on v1 they are in.
@@ -166,8 +170,14 @@ export default function BuildPage() {
       >
         {current ? (
           <>
-            {/* The sections stand well apart, each with its own title. */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}>
+            {/* Everything that edits the draft above the bar goes in here, so
+                a save locks it: no clicks, typing or keyboard focus. The
+                sections stand well apart, each with its own title. */}
+            <div
+              inert={draftSaving}
+              className={cn(draftSaving && 'tw:opacity-50')}
+              style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}
+            >
               <ReformPanel draft={current} loader={loader} onPick={pick} />
               {showAssumptions && (
                 <AssumptionsPanel
@@ -185,10 +195,14 @@ export default function BuildPage() {
               draft={current}
               onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}
               onHouseholdChosen={() => setHouseholdChoices((count) => count + 1)}
-              // On the v1 routes the values come with the whole metadata, as before.
+              onSavingChange={setDraftSaving}
               currentLawUnavailable={
+                // On the v1 routes the values come with the whole metadata, as before.
                 draftParameters.waiting ||
-                (V3_API_ROUTES === 'v2' && draftParameters.status === 'error')
+                (V3_API_ROUTES === 'v2' && draftParameters.status === 'error') ||
+                // A picked parameter still loading joins the draft once it is
+                // in: a save started before then would leave it out.
+                picksLoading > 0
               }
             />
           </>
