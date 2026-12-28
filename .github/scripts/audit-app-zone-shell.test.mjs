@@ -392,6 +392,7 @@ describe("new pull-request route redirect fallback", () => {
           return {
             status: () =>
               visited.length === 1 ? firstStatus : destinationStatus,
+            headers: () => ({}),
           };
         },
         async waitForLoadState() {},
