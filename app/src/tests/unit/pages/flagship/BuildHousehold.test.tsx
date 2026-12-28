@@ -5,6 +5,7 @@ import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  setDraftHousehold,
   setDraftYear,
   startDraftReform,
 } from '@/libs/draftReform';
@@ -32,7 +33,10 @@ import {
 } from '@/tests/fixtures/api/savedHouseholdMocks';
 import { COPY_DIALOG_TEXT } from '@/tests/fixtures/components/flagship/household/copyHouseholdIntoYearDialogMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
-import { CTC_DRAFT_PROVISION } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
+import {
+  CTC_DRAFT_PROVISION,
+  PICKED_FAMILY,
+} from '@/tests/fixtures/libs/draftReformHouseholdMocks';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -40,9 +44,11 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
   V3_API_ROUTES: 'v2',
 }));
 
+/** The model's variables: loaded unless a test says otherwise. */
+const mockVariables = vi.hoisted(() => ({ status: 'ready' as 'ready' | 'loading' }));
 vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
-  useV3Variables: () => ({ status: 'ready', message: null, retry: vi.fn() }),
+  useV3Variables: () => ({ status: mockVariables.status, message: null, retry: vi.fn() }),
 }));
 
 const mockCreateReform = vi.fn();
@@ -80,11 +86,22 @@ const SINGLE_DEDUCTION_CHANGE = {
 type TestUser = ReturnType<typeof userEvent.setup>;
 
 function renderPage() {
-  return render(
-    <QueryClientProvider client={testQueryClient()}>
+  const queryClient = testQueryClient();
+  const page = () => (
+    <QueryClientProvider client={queryClient}>
       <BuildPage />
     </QueryClientProvider>
   );
+  const { rerender } = render(page());
+  return { drawAgain: () => rerender(page()) };
+}
+
+/** A draft that changes a parameter the test's model has, so it can be saved. */
+function startSavableDraft(year: string) {
+  clearDraftReform();
+  startDraftReform('us', 'manual');
+  addDraftProvision('us', SINGLE_DEDUCTION_CHANGE);
+  setDraftYear(Number(year));
 }
 
 async function chooseNewHousehold(user: TestUser) {
@@ -100,6 +117,7 @@ async function chooseSavedFamily(user: TestUser) {
 
 describe('BuildPage household section', () => {
   beforeEach(async () => {
+    mockVariables.status = 'ready';
     localStorage.clear();
     clearDraftReform();
     stubPublicApiFetch({
@@ -150,11 +168,8 @@ describe('BuildPage household section', () => {
   });
 
   test('given a save is under way then the household section is locked with the rest', async () => {
-    // Given: a change to a parameter the model has, whose save is held open
-    clearDraftReform();
-    startDraftReform('us', 'manual');
-    addDraftProvision('us', SINGLE_DEDUCTION_CHANGE);
-    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    // Given: a reform whose save is held open
+    startSavableDraft(SAVED_HOUSEHOLD_YEAR);
     const user = userEvent.setup();
     mockCreateReform.mockReturnValue(new Promise(() => {}));
     renderPage();
@@ -171,6 +186,40 @@ describe('BuildPage household section', () => {
     await waitFor(() => expect(mockCreateReform).toHaveBeenCalledTimes(1));
     expect(section.closest('[inert]')).toHaveClass('tw:opacity-50');
     expect(section).toHaveTextContent(`Household builder for ${SAVED_HOUSEHOLD_YEAR}`);
+  });
+
+  test("given a household of another year whose builder loads during a save then copying it into the report's year is asked about only once the save has failed", async () => {
+    // Given
+    const user = userEvent.setup();
+    startSavableDraft(LATER_REPORT_YEAR);
+    setDraftHousehold('us', PICKED_FAMILY);
+    mockVariables.status = 'loading';
+    let failSave: () => void = () => {};
+    mockCreateReform.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        failSave = () => reject(new Error('Could not reach the server'));
+      })
+    );
+    const { drawAgain } = renderPage();
+    const saveReform = await screen.findByRole('button', { name: 'Save reform' });
+    await waitFor(() => expect(saveReform).toBeEnabled());
+    await user.click(saveReform);
+    await screen.findByRole('button', { name: 'Saving…' });
+
+    // When: the model's variables, which the builder waits for, have loaded
+    mockVariables.status = 'ready';
+    drawAgain();
+
+    // Then
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // When
+    act(() => failSave());
+
+    // Then
+    expect(
+      await screen.findByRole('dialog', { name: COPY_DIALOG_TEXT.TITLE(LATER_REPORT_YEAR) })
+    ).toBeInTheDocument();
   });
 
   test('given a reform and an unnamed household then both headers read alike, each title before its name', async () => {

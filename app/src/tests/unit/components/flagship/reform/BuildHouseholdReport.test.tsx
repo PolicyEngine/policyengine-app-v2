@@ -26,6 +26,7 @@ import {
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { SAVED_HOUSEHOLD_YEAR, V2_HOUSEHOLD_IDS } from '@/tests/fixtures/api/savedHouseholdMocks';
+import { errorResponse } from '@/tests/fixtures/api/v2UserMocks';
 import {
   ARCHIVED_COMPARISON,
   buildHouseholdReportRoutes,
@@ -94,6 +95,15 @@ function openOwnReportInBuild(comparison?: RunReportBaseline) {
     comparison,
     report: OWN_SOCIETY_WIDE_REPORT,
   });
+  setDraftHousehold('us', PICKED_FAMILY);
+}
+
+/** The same change and household in a draft opened from no report. */
+function startNewHouseholdDraft() {
+  clearDraftReform();
+  startDraftReform('us', 'manual');
+  addDraftProvision('us', OWN_REPORT_CHANGE);
+  setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
   setDraftHousehold('us', PICKED_FAMILY);
 }
 
@@ -298,11 +308,7 @@ describe("Build running a household report from a report of the person's own", (
 
   test('given a new draft and Create new report then the page is told to stay locked until the household report opens', async () => {
     // Given: a draft from no report, whose household report API v2 is slow to take
-    clearDraftReform();
-    startDraftReform('us', 'manual');
-    addDraftProvision('us', OWN_REPORT_CHANGE);
-    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
-    setDraftHousehold('us', PICKED_FAMILY);
+    startNewHouseholdDraft();
     const routes = buildHouseholdReportRoutes(noHouseholdWrites());
     let answerSubmission: () => void = () => {};
     const submission = new Promise<void>((resolve) => {
@@ -335,6 +341,30 @@ describe("Build running a household report from a report of the person's own", (
     // Then
     await waitFor(() => expect(navigation.push).toHaveBeenCalledTimes(1));
     expect(mockSavingChange).toHaveBeenLastCalledWith(true);
+  });
+
+  test('given a new draft whose household report cannot start then the page is told to unlock, and the bar says so', async () => {
+    // Given
+    startNewHouseholdDraft();
+    stubPublicApiFetch({
+      ...buildHouseholdReportRoutes(noHouseholdWrites()),
+      '/v2/reports': () => errorResponse(503, 'The simulation service is unavailable.'),
+    });
+    const user = userEvent.setup();
+    const navigation = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', CREATE_REPORT)).toBeEnabled());
+
+    // When
+    await user.click(screen.getByRole('button', CREATE_REPORT));
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not start the report. Try again.'
+    );
+    expect(mockSavingChange).toHaveBeenCalledWith(true);
+    expect(mockSavingChange).toHaveBeenLastCalledWith(false);
+    expect(screen.getByRole('button', CREATE_REPORT)).toBeEnabled();
+    expect(navigation.push).not.toHaveBeenCalled();
   });
 
   test('given the report has households then the bar says to create a new report, and nothing opens', async () => {
