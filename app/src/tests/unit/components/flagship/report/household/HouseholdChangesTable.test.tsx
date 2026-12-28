@@ -1,7 +1,7 @@
 import { render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import HouseholdChangesTable from '@/components/flagship/report/household/HouseholdChangesTable';
-import { colors, spacing } from '@/designTokens';
+import { colors, spacing, typography } from '@/designTokens';
 import { compareHouseholds } from '@/libs/flagship/householdRun';
 import {
   boxCells,
@@ -87,6 +87,32 @@ describe('HouseholdChangesTable', () => {
     );
     for (const cell of groups.flatMap(boxCells)) {
       expect(cell).toHaveStyle({ backgroundColor: colors.background.primary });
+    }
+  });
+
+  // Anthony's visual review of the household inputs, 2026-12-29: "Make the year the same style
+  // as, e.g., \"Your second dependent\"". The changes' column headings are the year's kind.
+  test("given a group then its column headings have its name's style, as a household's inputs' year has", () => {
+    // When
+    render(<HouseholdChangesTable impact={LARGER_CREDIT} countryId="us" />);
+
+    // Then
+    const [firstGroup] = within(screen.getByRole('table', { name: 'What changes' })).getAllByRole(
+      'rowgroup'
+    );
+    const headings = within(firstGroup).getAllByRole('columnheader');
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      'Taxes and benefits',
+      'Baseline',
+      'Reform',
+      'Change',
+    ]);
+    for (const heading of headings) {
+      expect(heading).toHaveStyle({
+        fontSize: typography.fontSize.base,
+        fontWeight: String(typography.fontWeight.semibold),
+        color: colors.text.primary,
+      });
     }
   });
 

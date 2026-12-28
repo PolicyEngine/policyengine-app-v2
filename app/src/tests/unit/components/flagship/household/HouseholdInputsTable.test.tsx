@@ -335,6 +335,21 @@ describe('HouseholdInputsTable', () => {
     });
   });
 
+  // Anthony's visual review of 5535712d3, 2026-12-29: "Make the year the same style as, e.g.,
+  // \"Your second dependent\"".
+  test("given a person's box then the year over its values has the person's name's style", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personGroup = screen.getByRole('columnheader', { name: 'You' }).closest('tbody')!;
+    expect(within(personGroup).getByRole('columnheader', { name: YEAR })).toHaveStyle({
+      fontSize: typography.fontSize.base,
+      fontWeight: String(typography.fontWeight.semibold),
+      color: colors.text.primary,
+    });
+  });
+
   test("given a person's inputs then each sits 8px further right than the person's name", () => {
     // When
     render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
