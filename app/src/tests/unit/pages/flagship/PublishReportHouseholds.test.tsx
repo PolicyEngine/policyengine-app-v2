@@ -1,0 +1,426 @@
+import { screen, userEvent, waitFor, within } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
+import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { V2_OTHER_REPORT_RUN_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  runCalculationItem,
+  runCalculationPairResponse,
+} from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { outputBlock } from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
+import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import {
+  cardHousehold,
+  chartBlock,
+  chartOf,
+  householdBlock,
+  NAMED_HOUSEHOLD,
+  olderVersionResponse,
+  publishedWithHouseholds,
+  reportWithHouseholds,
+  UNNAMED_HOUSEHOLD,
+} from '@/tests/fixtures/pages/flagship/publishReportHouseholdMocks';
+import {
+  PUBLICATION_PATH,
+  USER_REPORT_PATH,
+  VERSIONS_PATH,
+  type SentRequest,
+} from '@/tests/fixtures/pages/flagship/publishReportMocks';
+import {
+  blockNames,
+  button,
+  openForm,
+  press,
+  writeWhatIsNeeded,
+} from '@/tests/fixtures/pages/flagship/publishReportPage';
+
+vi.mock('@/components/flagship/publishedReport/PublishedReportCard', async () => ({
+  PublishedReportCard: (await import('@/tests/fixtures/pages/flagship/cardStandIn')).CardStandIn,
+}));
+
+const PUBLISH = `POST ${PUBLICATION_PATH}`;
+const SAVE = `PATCH ${PUBLICATION_PATH}`;
+const USE_NEWER_RESULTS = `POST ${VERSIONS_PATH}`;
+const LINK_SWITCH = 'Show households to anyone with the link';
+
+const ECONOMY_BLOCK_NAMES = [
+  'Policy changes',
+  'Headline numbers',
+  'Budgetary impact',
+  'Income change by decile',
+  'Winners and losers',
+  'Poverty impact',
+  'Inequality impact',
+];
+
+/** The part of "Left out of the page" about the report's households. */
+const householdsPart = () => within(screen.getByRole('group', { name: 'Households' }));
+
+/** The names of the households' cards that it offers to add. */
+const offeredHouseholdCards = () =>
+  householdsPart()
+    .queryAllByRole('button', { name: /^Add .+: / })
+    .map((addButton) => addButton.textContent);
+
+/** The row that adds a chart across earnings, once the model's variables are read. */
+async function chartRow() {
+  await householdsPart().findByRole('button', { name: 'Add chart' });
+  return within(householdsPart().getByRole('group', { name: 'Chart across earnings' }));
+}
+
+/** What the page sent for `request`: the body of the last one. */
+const bodyOf = (sent: SentRequest[], request: string) =>
+  sent.filter((asked) => asked.request === request).at(-1)?.body as Record<string, unknown>;
+
+const useTheNewerResults = async () =>
+  userEvent.click(await screen.findByRole('button', { name: 'Use the newer results' }));
+
+describe("PublishReportPage's households", () => {
+  beforeEach(async () => {
+    stubPublicApiFetch();
+    await seedV2ModelCatalog();
+  });
+
+  afterEach(() => {
+    store.dispatch(clearMetadata());
+    vi.unstubAllGlobals();
+  });
+
+  test("given a report with households that isn't published then its page has none, and offers each one's cards by name", async () => {
+    const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD] });
+
+    await openForm(page);
+
+    expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
+    expect(screen.queryByRole('group', { name: 'Households' })).toBeInTheDocument();
+    expect(offeredHouseholdCards()).toEqual([
+      'Add Household impact: Rivera family',
+      'Add Net income: Rivera family',
+      'Add Household inputs: Rivera family',
+      'Add Household impact: Household 2',
+      'Add Net income: Household 2',
+      'Add Household inputs: Household 2',
+    ]);
+  });
+
+  describe("the link's switch", () => {
+    test("given the link's switch pressed then only that setting is sent, and the page has nothing new to save", async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        content: [householdBlock('household_result', NAMED_HOUSEHOLD)],
+      });
+      const { sent } = await openForm(page);
+
+      await userEvent.click(await screen.findByRole('switch', { name: LINK_SWITCH }));
+
+      await waitFor(() => expect(screen.getByRole('switch', { name: LINK_SWITCH })).toBeEnabled());
+      expect(screen.getByRole('switch', { name: LINK_SWITCH })).toBeChecked();
+      expect(sent).toEqual([
+        { request: `PATCH ${USER_REPORT_PATH}`, body: { show_households: true } },
+      ]);
+      expect(button('Save')).toBeDisabled();
+    });
+
+    test("given the link's switch pressed then the report's own page shows the new position", async () => {
+      const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
+      const { queryClient } = await openForm(page);
+
+      await userEvent.click(await screen.findByRole('switch', { name: LINK_SWITCH }));
+
+      // The report's page reads its owner's record from this cache.
+      await waitFor(() =>
+        expect(
+          queryClient
+            .getQueriesData({ queryKey: savedReportQueryKeys.record })
+            .map(([, record]) => record)
+        ).toEqual([expect.objectContaining({ showHouseholds: true })])
+      );
+    });
+  });
+
+  describe("a household's cards", () => {
+    test('given a household on the page at an earlier run then a card added for it shows that run', async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        currentRuns: 'newer',
+        content: [householdBlock('household_result', NAMED_HOUSEHOLD)],
+      });
+      const { sent } = await openForm(page);
+
+      await press('Add Net income: Rivera family');
+      await press('Save');
+
+      await screen.findByText('Saved.');
+      expect(bodyOf(sent, SAVE)).toEqual({
+        content: [
+          householdBlock('household_result', NAMED_HOUSEHOLD),
+          householdBlock('household_net_income', NAMED_HOUSEHOLD),
+        ],
+      });
+    });
+
+    test("given two households then each one's cards are added, removed and moved by name", async () => {
+      const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD] });
+      await openForm(page);
+
+      await press('Add Household impact: Rivera family');
+      await press('Add Household impact: Household 2');
+      await waitFor(() =>
+        expect(blockNames().slice(-2)).toEqual([
+          'Household impact: Rivera family',
+          'Household impact: Household 2',
+        ])
+      );
+      expect(offeredHouseholdCards()).toEqual([
+        'Add Net income: Rivera family',
+        'Add Household inputs: Rivera family',
+        'Add Net income: Household 2',
+        'Add Household inputs: Household 2',
+      ]);
+
+      await press('Move Household impact: Household 2 up');
+      await waitFor(() =>
+        expect(blockNames().slice(-2)).toEqual([
+          'Household impact: Household 2',
+          'Household impact: Rivera family',
+        ])
+      );
+
+      await press('Remove Household impact: Rivera family');
+      await waitFor(() =>
+        expect(blockNames()).toEqual([...ECONOMY_BLOCK_NAMES, 'Household impact: Household 2'])
+      );
+      expect(offeredHouseholdCards()).toContain('Add Household impact: Rivera family');
+    });
+
+    test('given a household whose run failed then it has no cards to add, and the page says so', async () => {
+      const { page } = reportWithHouseholds({
+        households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD],
+        statuses: { [UNNAMED_HOUSEHOLD.runId]: 'failed' },
+      });
+
+      await openForm(page);
+
+      expect(offeredHouseholdCards()).toEqual([
+        'Add Household impact: Rivera family',
+        'Add Net income: Rivera family',
+        'Add Household inputs: Rivera family',
+      ]);
+      expect(
+        householdsPart().getByText(
+          'Household 2 has no results yet. Open the report to calculate it.'
+        )
+      ).toBeInTheDocument();
+    });
+
+    test('given a household taken off the report then its cards stay until removed', async () => {
+      const { page } = publishedWithHouseholds({
+        households: [],
+        removed: [NAMED_HOUSEHOLD],
+        content: [
+          outputBlock('budgetary_impact'),
+          householdBlock('household_result', NAMED_HOUSEHOLD),
+        ],
+        newerRun: true,
+      });
+      const { sent } = await openForm(page);
+      expect(blockNames()).toEqual(['Budgetary impact', 'Household impact: Rivera family']);
+
+      await useTheNewerResults();
+      await screen.findByText('The public page shows the newer results.');
+      expect(sent).toEqual([
+        { request: USE_NEWER_RESULTS, body: { run_id: V2_OTHER_REPORT_RUN_ID } },
+      ]);
+      expect(blockNames()).toEqual(['Budgetary impact', 'Household impact: Rivera family']);
+
+      await press('Remove Household impact: Rivera family');
+      await waitFor(() => expect(blockNames()).toEqual(['Budgetary impact']));
+      expect(screen.queryByRole('button', { name: /Rivera family/ })).not.toBeInTheDocument();
+    });
+
+    test('given a household renamed then its cards have the new name, as a change to save', async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD],
+        content: [
+          householdBlock('household_result', NAMED_HOUSEHOLD, { name: 'The earlier name' }),
+          // Its place in the list when it was published: only a name of its own changes a card.
+          householdBlock('household_result', UNNAMED_HOUSEHOLD, { name: 'Household 3' }),
+        ],
+      });
+
+      const { sent } = await openForm(page);
+
+      expect(blockNames()).toEqual([
+        'Household impact: Rivera family',
+        'Household impact: Household 3',
+      ]);
+      await press('Save');
+      await screen.findByText('Saved.');
+      expect(bodyOf(sent, SAVE)).toEqual({
+        content: [
+          householdBlock('household_result', NAMED_HOUSEHOLD),
+          householdBlock('household_result', UNNAMED_HOUSEHOLD, { name: 'Household 3' }),
+        ],
+      });
+      expect(button('Save')).toBeDisabled();
+    });
+  });
+
+  describe('a chart across earnings', () => {
+    test('given a chart added then it is calculated once, and the page is sent with its calculations', async () => {
+      const { page, calculated } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
+      const { sent } = await openForm(page);
+
+      await userEvent.click((await chartRow()).getByRole('button', { name: 'Add chart' }));
+      await waitFor(() =>
+        expect(blockNames()).toEqual([...ECONOMY_BLOCK_NAMES, 'Marginal tax rates: Rivera family'])
+      );
+      await writeWhatIsNeeded();
+      await press('Publish');
+      await screen.findByText('Published.');
+
+      const content = bodyOf(sent, PUBLISH).content as unknown[];
+      expect(content.at(-1)).toEqual(chartBlock(NAMED_HOUSEHOLD, 'marginal_tax_rate'));
+      expect(calculated).toEqual([
+        {
+          runId: NAMED_HOUSEHOLD.runId,
+          variables: ['household_net_income', 'marginal_tax_rate', 'employment_income'],
+          acrossEarnings: true,
+        },
+        {
+          runId: NAMED_HOUSEHOLD.runId,
+          variables: ['marginal_tax_rate', 'employment_income'],
+          acrossEarnings: false,
+        },
+      ]);
+    });
+
+    test('given a chart whose calculation fails then the reason shows and nothing is added', async () => {
+      const { page } = reportWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        answerCalculation: () =>
+          runCalculationPairResponse(
+            runCalculationItem('baseline'),
+            runCalculationItem('reform', 'failed')
+          ),
+      });
+      await openForm(page);
+      const row = await chartRow();
+
+      await userEvent.click(row.getByRole('button', { name: 'Add chart' }));
+
+      expect(await row.findByRole('alert')).toHaveTextContent('The reform calculation failed.');
+      expect(row.getByRole('button', { name: 'Try again' })).toBeEnabled();
+      expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
+    });
+
+    test('given a chart of a run on another version then the page asks for the report to be recalculated', async () => {
+      const { page } = reportWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        answerCalculation: olderVersionResponse,
+      });
+      await openForm(page);
+      const row = await chartRow();
+
+      await userEvent.click(row.getByRole('button', { name: 'Add chart' }));
+
+      expect(await row.findByRole('alert')).toHaveTextContent(
+        'Recalculate the report to add this chart.'
+      );
+      expect(row.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+      expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
+    });
+  });
+
+  describe('newer results', () => {
+    test("given newer results then each household's card and chart move with the report's run", async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD],
+        currentRuns: 'newer',
+        newerRun: true,
+        content: [
+          outputBlock('budgetary_impact'),
+          householdBlock('household_result', NAMED_HOUSEHOLD),
+          chartBlock(NAMED_HOUSEHOLD, 'marginal_tax_rate'),
+          householdBlock('household_net_income', UNNAMED_HOUSEHOLD),
+          chartBlock(UNNAMED_HOUSEHOLD, 'snap'),
+        ],
+      });
+      const { sent } = await openForm(page);
+
+      await useTheNewerResults();
+
+      await screen.findByText('The public page shows the newer results.');
+      const newerRun = (household: typeof NAMED_HOUSEHOLD) => ({ run_id: household.newerRunId });
+      expect(sent).toEqual([
+        {
+          request: USE_NEWER_RESULTS,
+          body: {
+            run_id: V2_OTHER_REPORT_RUN_ID,
+            content: [
+              outputBlock('budgetary_impact'),
+              householdBlock('household_result', NAMED_HOUSEHOLD, newerRun(NAMED_HOUSEHOLD)),
+              outputBlock('household_earnings_chart', {
+                household: cardHousehold(NAMED_HOUSEHOLD, newerRun(NAMED_HOUSEHOLD)),
+                chart: chartOf(NAMED_HOUSEHOLD.newerRunId, 'marginal_tax_rate'),
+              }),
+              householdBlock(
+                'household_net_income',
+                UNNAMED_HOUSEHOLD,
+                newerRun(UNNAMED_HOUSEHOLD)
+              ),
+              chartBlock(UNNAMED_HOUSEHOLD, 'snap', UNNAMED_HOUSEHOLD.newerRunId),
+            ],
+          },
+        },
+      ]);
+    });
+
+    test('given only a household ran again then its newer run is saved without a new version', async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        currentRuns: 'newer',
+        content: [householdBlock('household_result', NAMED_HOUSEHOLD)],
+      });
+      const { sent } = await openForm(page);
+
+      await useTheNewerResults();
+
+      await screen.findByText('The public page shows the newer results.');
+      expect(sent).toEqual([
+        {
+          request: SAVE,
+          body: {
+            content: [
+              householdBlock('household_result', NAMED_HOUSEHOLD, {
+                run_id: NAMED_HOUSEHOLD.newerRunId,
+              }),
+            ],
+          },
+        },
+      ]);
+      expect(
+        screen.queryByRole('button', { name: 'Use the newer results' })
+      ).not.toBeInTheDocument();
+    });
+
+    test('given newer results used then the page has nothing left to save', async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        currentRuns: 'newer',
+        newerRun: true,
+        content: [householdBlock('household_result', NAMED_HOUSEHOLD)],
+      });
+      const { sent } = await openForm(page);
+
+      await useTheNewerResults();
+
+      await screen.findByText('The public page shows the newer results.');
+      expect(sent).toHaveLength(1);
+      expect(blockNames()).toEqual(['Household impact: Rivera family']);
+      expect(button('Save')).toBeDisabled();
+    });
+  });
+});

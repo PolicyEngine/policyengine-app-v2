@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { OUTPUT_CARD_HEIGHTS, outputCardsFor } from '@/libs/flagship/outputCards';
+import {
+  linkedHouseholdCards,
+  OUTPUT_CARD_HEIGHTS,
+  outputCardsFor,
+} from '@/libs/flagship/outputCards';
 import {
   v2BudgetWindowReport,
   v2EconomyReport,
@@ -7,6 +11,11 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 import { householdReportItem } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import {
+  cardHousehold,
+  NAMED_HOUSEHOLD,
+  UNNAMED_HOUSEHOLD,
+} from '@/tests/fixtures/pages/flagship/publishReportHouseholdMocks';
 
 const ECONOMY_CARDS = [
   'reform_changes',
@@ -107,5 +116,27 @@ describe('outputCardsFor', () => {
       expect(card.title).not.toBe('');
       expect(OUTPUT_CARD_HEIGHTS[card.key]).toBeGreaterThan(0);
     });
+  });
+});
+
+describe('linkedHouseholdCards', () => {
+  const households = [cardHousehold(NAMED_HOUSEHOLD), cardHousehold(UNNAMED_HOUSEHOLD)];
+
+  test('given linked households then each has its three cards, titled with its name', () => {
+    const cards = linkedHouseholdCards(households, v2EconomyReport());
+
+    expect(cards.map(({ key, title, household }) => [key, title, household])).toEqual([
+      ['household_result', 'Household impact: Rivera family', households[0]],
+      ['household_net_income', 'Net income: Rivera family', households[0]],
+      ['household_inputs', 'Household inputs: Rivera family', households[0]],
+      ['household_result', 'Household impact: Household 2', households[1]],
+      ['household_net_income', 'Net income: Household 2', households[1]],
+      ['household_inputs', 'Household inputs: Household 2', households[1]],
+    ]);
+    expect(
+      linkedHouseholdCards(households, v2EconomyReport({ reform_simulation: null })).map(
+        ({ title }) => title
+      )
+    ).toContain('Household net income: Rivera family');
   });
 });

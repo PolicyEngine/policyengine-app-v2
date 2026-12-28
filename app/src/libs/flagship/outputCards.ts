@@ -1,10 +1,20 @@
+import type { components } from '@/api/publicApi/schema';
 import type { V2ReportItem } from '@/api/v2Reports';
+
+/** One of a society-wide report's households, as API v2 stores it with a card: its report's run, and its name. */
+export type CardHousehold = components['schemas']['CardHouseholdItem'];
+/** What a chart across earnings draws, as API v2 stores it: the variable, and the stored calculations. */
+export type CardChart = components['schemas']['CardChartItem'];
 
 /** One chart or table of a report that its author can place in a published page. */
 export interface OutputCard {
   /** The name API v2 stores for the card in a page's `content`. */
   key: OutputCardKey;
   title: string;
+  /** The household the card is about, when it is one of a society-wide report's. */
+  household?: CardHousehold;
+  /** What a chart across earnings draws. */
+  chart?: CardChart;
 }
 
 /** Each card's title, by its key, except where the kind of report changes it (`outputCardsFor`). */
@@ -95,6 +105,14 @@ export function outputCardsFor(report: V2ReportItem, countryId: string): OutputC
       ? (['all_years', 'budget_by_year'] as const)
       : [...ECONOMY_CARDS, ...(countryId === 'uk' ? WEALTH_CARDS : [])]),
   ]);
+}
+
+/** The cards of a society-wide report's households, each titled with its household's name. */
+export function linkedHouseholdCards(
+  _households: readonly CardHousehold[],
+  _report: V2ReportItem
+): OutputCard[] {
+  return [];
 }
 
 function cards(
