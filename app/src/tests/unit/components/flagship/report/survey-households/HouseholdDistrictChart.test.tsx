@@ -1,0 +1,261 @@
+import { fireEvent, render, screen, userEvent, within } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  districtCells,
+  layoutDistricts,
+} from '@/components/flagship/report/survey-households/districtLayout';
+import HouseholdDistrictChart from '@/components/flagship/report/survey-households/HouseholdDistrictChart';
+import type { HouseholdColourChoice } from '@/components/flagship/report/survey-households/householdValues';
+import { useGeoJSONLoader } from '@/components/visualization/choropleth/useGeoJSONLoader';
+import {
+  HEX_MAP_PATH,
+  hexMapFile,
+} from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
+import {
+  recordCanvases,
+  stubChartSize,
+  stubPointerEvents,
+} from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
+import {
+  FEW_HOUSEHOLDS,
+  fewSurveyHouseholds,
+  NATIONAL_HOUSEHOLD_COUNT,
+  nationalSurveyHouseholds,
+} from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
+
+vi.mock('@/components/visualization/choropleth/useGeoJSONLoader');
+
+const HOUSEHOLDS = fewSurveyHouseholds();
+const HEX_MAP = hexMapFile();
+const MAP = districtCells(HEX_MAP);
+
+/** The chart as wide as a phone's section and a desktop's, in the map's own shape. */
+const chartSize = (width: number) => ({ width, height: (width * MAP.height) / MAP.width });
+const PHONE_MAP = chartSize(341);
+const WIDE_MAP = chartSize(1_188);
+
+const chart = (colour: HouseholdColourChoice = 'change', households = HOUSEHOLDS) => (
+  <HouseholdDistrictChart households={households} size="households" colour={colour} />
+);
+
+/** Where the chart draws a household's circle at a phone's width: zoomed by the buttons, about the map's middle. */
+function centreOf(index: number, zoom = 1) {
+  const { x, y } = layoutDistricts({
+    cells: MAP.cells,
+    districts: HOUSEHOLDS.congressional_district_geoid,
+    sizes: HOUSEHOLDS.household_weight,
+  });
+  const pixelsPerUnit = PHONE_MAP.width / MAP.width;
+  const [middleX, middleY] = [PHONE_MAP.width / 2, PHONE_MAP.height / 2];
+  return {
+    clientX: middleX + (x[index] * pixelsPerUnit - middleX) * zoom,
+    clientY: middleY + (y[index] * pixelsPerUnit - middleY) * zoom,
+  };
+}
+
+const drawing = () => screen.getByRole('img', { name: '7 households by congressional district' });
+const card = () => screen.queryByRole('tooltip', { name: 'Household' });
+const label = (state: string) => screen.getByText(state, { ignore: 'title' });
+
+function tap(place: { clientX: number; clientY: number }) {
+  fireEvent.pointerDown(drawing(), { pointerType: 'touch', ...place });
+  fireEvent.pointerUp(drawing(), { pointerType: 'touch', ...place });
+  fireEvent.click(drawing(), place);
+}
+
+async function renderPhoneChart() {
+  stubPointerEvents();
+  stubChartSize(PHONE_MAP);
+  const canvas = recordCanvases();
+  const view = render(chart());
+  await vi.waitFor(() => expect(canvas.circleCount()).toBe(HOUSEHOLDS.household_count));
+  return { canvas, ...view };
+}
+
+describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
+  beforeEach(() => {
+    vi.mocked(useGeoJSONLoader).mockReturnValue({ geoJSON: HEX_MAP, loading: false, error: null });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test.each([PHONE_MAP, WIDE_MAP])(
+    'given the national dataset in a chart $width px wide then it draws one circle for each household',
+    async (size) => {
+      // Given
+      stubChartSize(size);
+      const canvas = recordCanvases();
+
+      // When
+      render(chart('change', nationalSurveyHouseholds()));
+
+      // Then
+      await vi.waitFor(() => expect(canvas.circleCount()).toBe(NATIONAL_HOUSEHOLD_COUNT), {
+        timeout: 20_000,
+      });
+      expect(useGeoJSONLoader).toHaveBeenCalledWith(HEX_MAP_PATH);
+    }
+  );
+
+  test('given districts without households then their cells are still outlined, and each state has its code', async () => {
+    // When
+    const { canvas } = await renderPhoneChart();
+
+    // Then
+    const outlines = MAP.cells.flatMap(({ rings }) => rings).length;
+    const drawings = vi.mocked(canvas.context.stroke).mock.calls.length;
+    expect(canvas.context.closePath).toHaveBeenCalledTimes(outlines * drawings);
+    for (const state of new Set(MAP.cells.map((cell) => cell.state))) {
+      expect(label(state)).toBeInTheDocument();
+    }
+  });
+
+  test('given a tap near a circle on a phone then its card names the state and district, and a tap far from every circle closes it', async () => {
+    // Given
+    await renderPhoneChart();
+    const { clientX, clientY } = centreOf(FEW_HOUSEHOLDS.losesALot);
+
+    // When
+    tap({ clientX: clientX + 10, clientY });
+
+    // Then
+    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('−$5,000 (−11.1%)');
+
+    // When: the empty corner under Hawaii
+    tap({ clientX: 2, clientY: PHONE_MAP.height - 2 });
+
+    // Then
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  test('given the dataset’s number for Washington, DC then its household is in DC’s cell', async () => {
+    // Given
+    stubPointerEvents();
+    stubChartSize(PHONE_MAP);
+    const canvas = recordCanvases();
+    const districts = HOUSEHOLDS.congressional_district_geoid.map((district) =>
+      district === 1198 ? 1100 : district
+    );
+    render(chart('change', { ...HOUSEHOLDS, congressional_district_geoid: districts }));
+
+    // When
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(HOUSEHOLDS.household_count));
+    tap(centreOf(FEW_HOUSEHOLDS.losesALittle));
+
+    // Then
+    expect(card()).toHaveTextContent('District of Columbia');
+  });
+
+  test('given the zoom buttons then the circles and state codes grow about the middle, a tap finds the household where it now is, and Reset view undoes it', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { canvas } = await renderPhoneChart();
+    const lastScale = () => vi.mocked(canvas.context.scale).mock.lastCall![0];
+    const firstScale = lastScale();
+    const texasBefore = label('TX').style.left;
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+
+    // Then
+    await vi.waitFor(() => expect(lastScale()).toBeCloseTo(1.5 * firstScale));
+    expect(label('TX').style.left).not.toBe(texasBefore);
+
+    // When
+    tap(centreOf(FEW_HOUSEHOLDS.losesALot, 1.5));
+
+    // Then
+    expect(card()).toHaveTextContent('Texas, district 7');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Reset view' }));
+
+    // Then
+    await vi.waitFor(() => expect(lastScale()).toBe(firstScale));
+    expect(label('TX').style.left).toBe(texasBefore);
+  });
+
+  test('given a mouse that drags the map then the map moves with it, and no card opens on the way or at its end', async () => {
+    // Given
+    const { canvas } = await renderPhoneChart();
+    const from = centreOf(FEW_HOUSEHOLDS.losesALot);
+    const to = { clientX: from.clientX + 40, clientY: from.clientY - 25 };
+    const mouse = { pointerType: 'mouse', buttons: 1 };
+
+    // When
+    fireEvent.pointerDown(drawing(), { ...mouse, ...from });
+    fireEvent.pointerMove(drawing(), { ...mouse, ...to });
+
+    // Then
+    expect(card()).not.toBeInTheDocument();
+    await vi.waitFor(() => {
+      const [right, down] = vi.mocked(canvas.context.translate).mock.lastCall!;
+      expect(right).toBeCloseTo(40);
+      expect(down).toBeCloseTo(-25);
+    });
+
+    // When
+    fireEvent.pointerUp(drawing(), { pointerType: 'mouse', ...to });
+    fireEvent.click(drawing(), to);
+
+    // Then
+    expect(card()).not.toBeInTheDocument();
+
+    // When: the mouse is over the household's circle, which moved with the map
+    fireEvent.pointerMove(drawing(), { pointerType: 'mouse', buttons: 0, ...to });
+
+    // Then
+    expect(card()).toHaveTextContent('Texas, district 7');
+  });
+
+  test('given a map at its first view then a finger moved up or down scrolls the page, and moves the map once it is zoomed in', async () => {
+    // Given
+    const user = userEvent.setup();
+    await renderPhoneChart();
+    // jsdom computes no `touch-action`, so this reads the canvas's own style.
+    expect(drawing().style.touchAction).toBe('pan-y');
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+
+    // Then
+    expect(drawing().style.touchAction).toBe('none');
+  });
+
+  test('given another colour then the circles are drawn again in its colours, with its legend', async () => {
+    // Given
+    const { canvas, rerender } = await renderPhoneChart();
+    expect(canvas.circlesByColour()).toHaveLength(5);
+
+    // When
+    rerender(chart('people'));
+
+    // Then
+    await vi.waitFor(() =>
+      expect(canvas.circlesByColour().map(([, circles]) => circles)).toEqual([2, 1, 1, 1, 2])
+    );
+    const legend = within(screen.getByRole('list', { name: 'Legend' }));
+    expect(legend.getByText('5 or more')).toBeInTheDocument();
+    expect(legend.queryByText('Loss more than 5%')).not.toBeInTheDocument();
+  });
+
+  test('given a map file that fails to load then the chart says so', () => {
+    // Given
+    stubChartSize(PHONE_MAP);
+    vi.mocked(useGeoJSONLoader).mockReturnValue({
+      geoJSON: null,
+      loading: false,
+      error: 'Failed to load geo data: 500',
+    });
+
+    // When
+    render(chart());
+
+    // Then
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the map of districts');
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+  });
+});

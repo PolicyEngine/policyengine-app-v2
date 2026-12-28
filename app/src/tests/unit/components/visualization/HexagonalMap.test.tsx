@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, userEvent } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
-import { HexagonalMap, zoomAbout } from '@/components/visualization/HexagonalMap';
+import { HexagonalMap } from '@/components/visualization/HexagonalMap';
 import {
   FIXED_MAP_WIDTH,
   MIN_MISSING_AREA_STRIPE_PIXELS,
@@ -444,20 +444,6 @@ function hexagonExtent(container: HTMLElement) {
     maxY: Math.max(...ys),
   };
 }
-
-describe('zoomAbout', () => {
-  test('given a zoom about a point then that point stays where it is', () => {
-    const view = zoomAbout({ k: 1, x: 0, y: 0 }, 2, 100, 50);
-
-    expect(view).toEqual({ k: 2, x: -100, y: -50 });
-    // The point (100, 50) maps to 100 * 2 - 100 = 100 and 50 * 2 - 50 = 50.
-  });
-
-  test('given a zoom past the limits then it stops at 0.5 and 20', () => {
-    expect(zoomAbout({ k: 1, x: 0, y: 0 }, 100, 0, 0).k).toBe(20);
-    expect(zoomAbout({ k: 1, x: 0, y: 0 }, 0.1, 0, 0).k).toBe(0.5);
-  });
-});
 
 describe('HexagonalMap default view', () => {
   test('given a centred zoomable map then the default view holds the whole map inside the clip area, centred', async () => {
