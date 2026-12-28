@@ -1,7 +1,8 @@
-import { useContext, useId } from 'react';
+import { useContext, useId, useState } from 'react';
 import HouseholdBreakdowns, {
   HOUSEHOLD_BREAKDOWN_VIEWS,
   type HouseholdBreakdownSource,
+  type HouseholdBreakdownView,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import { money } from '@/components/flagship/report/household/householdMoney';
 import {
@@ -10,14 +11,9 @@ import {
   HouseholdOutputTabs,
   householdResultCardStyle,
 } from '@/components/flagship/report/household/householdResultParts';
-import {
-  ShareHouseholdResult,
-  useHouseholdResultSwitch,
-} from '@/components/flagship/report/household/householdResultSwitches';
 import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
-import { Group, Stack, Text, Title } from '@/components/ui';
+import { Stack, Text, Title } from '@/components/ui';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
-import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 
@@ -26,7 +22,7 @@ import type { CountryId } from '@/libs/countries';
  * annual net income, then the v2 breakdowns of it (the net income tree,
  * varying earnings, marginal tax rates), each under that policy alone.
  * It shows no SPM methodology footnote. On a published report's page it is a
- * figure, and in a link's picture the open breakdown alone.
+ * figure.
  */
 export default function HouseholdNetIncomeResult({
   netIncome,
@@ -52,10 +48,7 @@ export default function HouseholdNetIncomeResult({
   /** The household's country: its currency. */
   countryId: CountryId;
 }) {
-  const [openView, setView] = useHouseholdResultSwitch('view', 'net-income');
-  // With no reform there is no summary of its changes to open.
-  const view = openView === 'summary' ? 'net-income' : openView;
-  const { ref: linkedCardRef } = useSharedChart('household_result');
+  const [view, setView] = useState<HouseholdBreakdownView>('net-income');
   const { look } = useContext(ReportLookContext);
   const id = useId();
 
@@ -86,20 +79,6 @@ export default function HouseholdNetIncomeResult({
     </div>
   );
 
-  const openBreakdown = breakdowns && (
-    <div style={{ minWidth: 0 }}>
-      <HouseholdBreakdowns
-        view={view}
-        source={breakdowns}
-        variationStartedAt={variationStartedAt}
-        onVariationOpen={onVariationOpen}
-      />
-    </div>
-  );
-
-  if (look === 'picture') {
-    return <ReportFigure title="Household net income">{openBreakdown || headline}</ReportFigure>;
-  }
   if (look === 'article') {
     return (
       <ReportFigure title="Household net income">
@@ -111,14 +90,11 @@ export default function HouseholdNetIncomeResult({
     );
   }
   return (
-    <section ref={linkedCardRef} aria-labelledby={`${id}-heading`} style={householdResultCardStyle}>
+    <section aria-labelledby={`${id}-heading`} style={householdResultCardStyle}>
       <Stack style={{ gap: spacing.xs }}>
-        <Group justify="space-between" align="center" wrap="nowrap">
-          <Title id={`${id}-heading`} order={3} style={{ margin: 0 }}>
-            Household net income
-          </Title>
-          <ShareHouseholdResult />
-        </Group>
+        <Title id={`${id}-heading`} order={3} style={{ margin: 0 }}>
+          Household net income
+        </Title>
         {household}
       </Stack>
 
@@ -132,7 +108,14 @@ export default function HouseholdNetIncomeResult({
             onSelect={setView}
           />
 
-          {openBreakdown}
+          <div style={{ minWidth: 0 }}>
+            <HouseholdBreakdowns
+              view={view}
+              source={breakdowns}
+              variationStartedAt={variationStartedAt}
+              onVariationOpen={onVariationOpen}
+            />
+          </div>
         </>
       )}
     </section>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Progress, Spinner, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import {
@@ -83,6 +83,11 @@ export function RunLoading({ label }: { label: string }) {
       </Text>
     </div>
   );
+}
+
+/** Where a report page's results will be, while its run is all there is to show. */
+export function RunWait({ children }: { children: ReactNode }) {
+  return <Stack style={{ padding: `${spacing['2xl']} 0`, alignItems: 'center' }}>{children}</Stack>;
 }
 
 /** One line per stage the API reports; an unknown stage gets no line. */

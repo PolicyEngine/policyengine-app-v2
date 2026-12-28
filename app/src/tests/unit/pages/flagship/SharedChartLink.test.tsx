@@ -451,32 +451,24 @@ describe('sharing a chart of a report', () => {
     expect(revealed).toEqual([]);
   });
 
-  test('given a household report then its result has "Share", for the view it shows', async () => {
+  test("given a link to a household's output then the report opens on that output's tab, at its card", async () => {
+    // Given
+    stubPublicApiFetch(householdRoutes(true));
+
+    // When
+    renderReport('?tab=net-income&chart=household_result.net-income');
+
+    // Then
+    expect(isSelected(await screen.findByRole('tab', { name: 'Net income' }))).toBe(true);
+    const card = within(screen.getByRole('tabpanel', { name: 'Net income' }));
+    await waitFor(() => expect(revealed).toHaveLength(1));
+    expect(revealed[0]).toContainElement(card.getByText('Net income', { selector: 'p' }));
+  });
+
+  test('given a household report then its result on the Overview has "Share", for the summary', async () => {
     // Given
     const user = userEvent.setup();
     stubPublicApiFetch(householdRoutes(true));
-    renderReport('?chart=household_result.net-income');
-
-    // Then
-    expect(await screen.findByRole('tab', { name: 'Net income' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-
-    // When
-    await user.click(screen.getByRole('tab', { name: 'Summary' }));
-    await user.click(screen.getByRole('button', SHARE));
-
-    // Then
-    expect(postedLink()).toBe(
-      `${window.location.origin}/us/report/${LINK}?chart=household_result.summary`
-    );
-  });
-
-  test('given a household report without a reform then its result has "Share" too', async () => {
-    // Given
-    const user = userEvent.setup();
-    stubPublicApiFetch(householdRoutes(false));
     renderReport('');
 
     // When
@@ -484,7 +476,40 @@ describe('sharing a chart of a report', () => {
 
     // Then
     expect(postedLink()).toBe(
-      `${window.location.origin}/us/report/${LINK}?chart=household_result.net-income`
+      `${window.location.origin}/us/report/${LINK}?chart=household_result.summary`
     );
+  });
+
+  test.each([
+    ['with a reform', true],
+    ['without a reform', false],
+  ])(
+    'given a household report %s then "Share" on an output\'s card posts its tab',
+    async (_policies, reform) => {
+      // Given
+      const user = userEvent.setup();
+      stubPublicApiFetch(householdRoutes(reform));
+      renderReport('?tab=net-income');
+
+      // When
+      await user.click(await screen.findByRole('button', SHARE));
+
+      // Then
+      expect(postedLink()).toBe(
+        `${window.location.origin}/us/report/${LINK}?tab=net-income&chart=household_result.net-income`
+      );
+    }
+  );
+
+  test('given a household report without a reform then its Overview, which compares nothing, has no "Share"', async () => {
+    // Given
+    stubPublicApiFetch(householdRoutes(false));
+
+    // When
+    renderReport('');
+
+    // Then
+    expect(await screen.findByRole('button', { name: 'Explore net income' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', SHARE)).not.toBeInTheDocument();
   });
 });

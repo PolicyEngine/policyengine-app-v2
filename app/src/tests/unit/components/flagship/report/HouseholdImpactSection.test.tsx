@@ -254,6 +254,10 @@ async function openTile(user: ReturnType<typeof userEvent.setup>, name: RegExp) 
   );
 }
 
+/** A result's headline number over a label. */
+const headlineNumber = (result: HTMLElement, label: string) =>
+  within(result).getByText(label).previousElementSibling?.textContent;
+
 describe('HouseholdImpactSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -619,9 +623,9 @@ describe('HouseholdImpactSection', () => {
     finish();
 
     const result = await screen.findByRole('region', { name: 'Household impact' });
-    const headline = within(result).getByRole('group', { name: 'Change in annual net income' });
-    expect(headline).toHaveTextContent('+$1,000');
-    expect(headline).toHaveTextContent('$72,000 → $73,000 (+1.4%)');
+    expect(headlineNumber(result, 'Annual net income gain')).toBe('$1,000');
+    expect(headlineNumber(result, 'Annual net income after the reform')).toBe('$73,000');
+    expect(headlineNumber(result, 'Net income · relative change')).toBe('1.4% increase');
     expect(result).toHaveTextContent('Single · no children · 2026');
   });
 
@@ -670,15 +674,17 @@ describe('HouseholdImpactSection', () => {
 
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
-    const parts = await screen.findByRole('table', { name: 'Taxes and benefits' });
+    const parts = await screen.findByRole('table', { name: 'What changes' });
     const federal = within(parts).getByRole('row', { name: /Federal income tax/ });
     expect(federal).toHaveTextContent('$3,000$2,000−$1,000');
     expect(within(parts).getByRole('row', { name: /Net income/ })).toHaveTextContent(
       '$72,000$73,000+$1,000'
     );
     expect(within(parts).queryByRole('row', { name: /State income tax/ })).not.toBeInTheDocument();
-    const credits = screen.getByRole('table', { name: 'Credits and benefits' });
-    expect(within(credits).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
+    expect(
+      within(parts).getByRole('columnheader', { name: 'Credits and benefits' })
+    ).toBeInTheDocument();
+    expect(within(parts).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
       '+$1,000'
     );
     // The result leads; the inputs open on their tab, with nothing to run again.
@@ -699,9 +705,7 @@ describe('HouseholdImpactSection', () => {
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     const result = await screen.findByRole('region', { name: 'Household impact' });
-    expect(
-      within(result).getByRole('group', { name: 'Change in annual net income' })
-    ).toHaveTextContent('−$900');
+    expect(headlineNumber(result, 'Annual net income loss')).toBe('$900');
     expect(within(result).getByRole('row', { name: /SNAP/ })).toHaveTextContent('−$300');
   });
 
@@ -735,15 +739,13 @@ describe('HouseholdImpactSection', () => {
       'aria-selected',
       'true'
     );
-    expect(within(result).getByRole('table', { name: 'Taxes and benefits' })).toBeInTheDocument();
+    expect(within(result).getByRole('table', { name: 'What changes' })).toBeInTheDocument();
     expect(within(result).queryByLabelText('Breakdown')).not.toBeInTheDocument();
 
     await user.click(within(result).getByRole('tab', { name: 'Varying earnings' }));
 
     // The headline stays; the breakdown reads this household's run.
-    expect(
-      within(result).getByRole('group', { name: 'Change in annual net income' })
-    ).toHaveTextContent('+$1,000');
+    expect(headlineNumber(result, 'Annual net income gain')).toBe('$1,000');
     expect(within(result).getByLabelText('Breakdown')).toHaveTextContent(
       `earnings-variation · ${CREATED_HOUSEHOLD_ID} · ${HOUSEHOLD_YEAR} · ${BASELINE_POLICY_ID} · ${REFORM_POLICY_ID} · 72000 · 73000`
     );
@@ -753,7 +755,7 @@ describe('HouseholdImpactSection', () => {
     expect(within(result).getByLabelText('Breakdown')).toHaveTextContent(/^marginal-tax-rates/);
 
     await user.click(within(result).getByRole('tab', { name: 'Summary' }));
-    expect(within(result).getByRole('table', { name: 'Taxes and benefits' })).toBeInTheDocument();
+    expect(within(result).getByRole('table', { name: 'What changes' })).toBeInTheDocument();
     expect(within(result).queryByLabelText('Breakdown')).not.toBeInTheDocument();
     // Switching outputs runs nothing more for the household.
     expect(mockCreateHousehold).toHaveBeenCalledTimes(1);
@@ -776,7 +778,7 @@ describe('HouseholdImpactSection', () => {
     await openTile(user, /^Household 1/);
     const first = screen.getByRole('region', { name: 'Household 1' });
     expect(within(first).queryByLabelText('Breakdown')).not.toBeInTheDocument();
-    expect(within(first).getByRole('table', { name: 'Taxes and benefits' })).toBeInTheDocument();
+    expect(within(first).getByRole('table', { name: 'What changes' })).toBeInTheDocument();
   });
 
   test('given a bigger credit the household cannot claim then no credit change is shown', async () => {
@@ -792,7 +794,7 @@ describe('HouseholdImpactSection', () => {
     expect(
       await screen.findByText("No change in this household's taxes or benefits.")
     ).toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: 'Credits and benefits' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   test('given a married couple with children then the builder household is sent', async () => {
@@ -957,10 +959,10 @@ describe('HouseholdImpactSection', () => {
       await user.click(await screen.findByRole('button', { name: 'Calculate' }));
 
       const result = await screen.findByRole('region', { name: 'Household impact' });
-      const headline = within(result).getByRole('group', { name: 'Change in annual net income' });
-      expect(headline).toHaveTextContent('+£500');
-      expect(headline).toHaveTextContent('£24,940 → £25,440 (+2.0%)');
-      const parts = within(result).getByRole('table', { name: 'Taxes and benefits' });
+      expect(headlineNumber(result, 'Annual net income gain')).toBe('£500');
+      expect(headlineNumber(result, 'Annual net income after the reform')).toBe('£25,440');
+      expect(headlineNumber(result, 'Net income · relative change')).toBe('2.0% increase');
+      const parts = within(result).getByRole('table', { name: 'What changes' });
       expect(within(parts).getByRole('row', { name: /Income Tax/ })).toHaveTextContent(
         '£3,486£2,986−£500'
       );

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
@@ -13,9 +14,14 @@ import {
 } from '@/tests/fixtures/libs/flagship/householdReportMocks';
 
 vi.mock('@/hooks/useReportYear', () => ({ useReportYear: () => REPORT_YEAR }));
-// The chart is tested on its own; here only the variable choice matters.
+// The chart is tested on its own; here only the variable choice, among its controls, matters.
 vi.mock('@/components/flagship/report/household/BaselineOnlyChart', () => ({
-  default: () => <p>Earnings chart</p>,
+  default: ({ variablePicker }: { variablePicker?: ReactNode }) => (
+    <div>
+      {variablePicker}
+      <p>Earnings chart</p>
+    </div>
+  ),
 }));
 
 function renderSubPage(alsoOfferInputs?: string[]) {
@@ -49,7 +55,7 @@ function renderSubPage(alsoOfferInputs?: string[]) {
 /** The variables the chart's variable menu offers. */
 async function offeredVariables() {
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: 'Net income' }));
+  await user.click(screen.getByRole('button', { name: 'Variable: Net income' }));
   return screen.getAllByRole('button').map((button) => button.textContent ?? '');
 }
 

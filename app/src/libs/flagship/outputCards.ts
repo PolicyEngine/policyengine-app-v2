@@ -82,9 +82,8 @@ export function outputCardsFor(report: V2ReportItem, countryId: string): OutputC
         ...dynamics,
       ],
       {
-        // The household report's page has these two names for them.
+        // As the household report's page names it.
         household_result: report.reform_simulation ? 'Household impact' : 'Household net income',
-        reform_changes: 'Policy',
       }
     );
   }

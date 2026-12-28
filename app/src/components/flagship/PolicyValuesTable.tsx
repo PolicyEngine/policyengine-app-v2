@@ -1,11 +1,16 @@
-import { Fragment, useId, type ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { intervalValueAt, type BillChange } from '@/api/billFeed';
 import { ListBlocks, ListText } from '@/components/flagship/ListChangeText';
 import ProvisionSkeleton from '@/components/flagship/ProvisionSkeleton';
-import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
-import { ReportTableScroll, useReportTableStyles } from '@/components/flagship/report/ReportTable';
+import ReportCard from '@/components/flagship/report/ReportCard';
+import {
+  NARROW_ONLY,
+  ReportTableScroll,
+  useReportTableStyles,
+  WIDE_ONLY,
+} from '@/components/flagship/report/ReportTable';
 import { ErrorState } from '@/components/flagship/states';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors, spacing, typography } from '@/designTokens';
@@ -67,15 +72,17 @@ export function provisionsColumn(
 }
 
 /**
- * A report's policies as columns: "Baseline" unless the baseline is current
- * law, then "Reform" when the report runs one, each with the parameters its
- * policy sets. Current law, or a policy not among `policies`, sets none.
+ * A report's policies as columns: the baseline's, under its name or
+ * "Baseline", unless the baseline is current law, then "After" when the
+ * report runs a reform, each with the parameters its policy sets. Current
+ * law, or a policy not among `policies`, sets none.
  */
 export function reportPolicyColumns({
   baselinePolicyId,
   reformPolicyId,
   currentLawPolicyId,
   policies,
+  baselineName,
 }: {
   baselinePolicyId: string;
   /** The reform's policy; null when the report runs none. */
@@ -83,6 +90,8 @@ export function reportPolicyColumns({
   /** The ID current law goes by. */
   currentLawPolicyId: string;
   policies: Array<Pick<Policy, 'id' | 'parameters'>>;
+  /** What the report calls its baseline, when it isn't current law. */
+  baselineName?: string | null;
 }): PolicyValuesColumn[] {
   const parametersOf = (policyId: string): Parameter[] =>
     policyId === currentLawPolicyId
@@ -91,10 +100,16 @@ export function reportPolicyColumns({
   return [
     ...(baselinePolicyId === currentLawPolicyId
       ? []
-      : [{ heading: 'Baseline', parameters: parametersOf(baselinePolicyId), comparedWith: true }]),
+      : [
+          {
+            heading: baselineName || 'Baseline',
+            parameters: parametersOf(baselinePolicyId),
+            comparedWith: true,
+          },
+        ]),
     ...(reformPolicyId === null
       ? []
-      : [{ heading: 'Reform', parameters: parametersOf(reformPolicyId) }]),
+      : [{ heading: 'After', parameters: parametersOf(reformPolicyId) }]),
   ];
 }
 
@@ -150,14 +165,6 @@ interface PolicyValuesTableProps {
   countryId?: string;
 }
 
-/**
- * Columns that show from the small breakpoint up; below it the values fold
- * under the name. Each switch also follows a column narrower than the window
- * that the page is drawn in, the publish page's preview (ArticleColumn).
- */
-const WIDE_ONLY = 'tw:hidden tw:sm:table-cell tw:@max-[48rem]/article:hidden';
-/** The values folded under the name, below the small breakpoint. */
-const NARROW_ONLY = 'tw:block tw:sm:hidden tw:@max-[48rem]/article:block';
 /** The date columns need more room: they show from the medium breakpoint up. */
 const DATES_WIDE = 'tw:hidden tw:md:table-cell tw:@max-[62rem]/article:hidden';
 /** The dates folded under the name, below the medium breakpoint. */
@@ -569,7 +576,6 @@ export default function PolicyValuesTable({
   const countryId = policyCountryId ?? pageCountryId;
   const storeParameters = useSelector(selectParameters);
   const metadata: ParameterMetadataCollection = parameters ?? storeParameters ?? {};
-  const headingId = useId();
   const tableStyles = useReportTableStyles();
   // Dates as the country writes them: "Jan 1, 2026" in the US; in the UK,
   // the tax year ("2026-27") for a change from a year's start, else "1 Apr 2026".
@@ -787,44 +793,10 @@ export default function PolicyValuesTable({
     : parameterNames(shownColumns).map(parameterGroup);
 
   const frame = (content: ReactNode) =>
-    title && tableStyles.article ? (
-      <ReportFigure title={title}>{content}</ReportFigure>
-    ) : title ? (
-      <section
-        aria-labelledby={headingId}
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: spacing.md,
-          padding: spacing['2xl'],
-          border: `1px solid ${colors.border.light}`,
-          borderRadius: spacing.radius.feature,
-          background: colors.background.primary,
-          fontFamily: typography.fontFamily.primary,
-        }}
-      >
-        <h2
-          id={headingId}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: spacing.md,
-            margin: 0,
-            fontSize: typography.fontSize.lg,
-            fontWeight: typography.fontWeight.semibold,
-            color: colors.text.primary,
-          }}
-        >
-          <IconAdjustmentsHorizontal
-            size={24}
-            stroke={1.5}
-            color={colors.primary[700]}
-            aria-hidden
-          />
-          {title}
-        </h2>
+    title ? (
+      <ReportCard title={title} icon={IconAdjustmentsHorizontal}>
         {content}
-      </section>
+      </ReportCard>
     ) : (
       content
     );

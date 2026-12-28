@@ -261,6 +261,24 @@ describe('sharedCharts', () => {
     );
   });
 
+  test.each([
+    ['household_result.net-income', 'net-income'],
+    ['household_result.earnings-variation.relative.eitc', 'earnings-variation'],
+    ['household_result.marginal-tax-rates.both', 'marginal-tax-rates'],
+  ])("given the household's output %s then its link opens the tab of that output", (value, tab) => {
+    expect(
+      sharedChartLink({
+        origin: 'https://app.policyengine.org',
+        countryId: 'us',
+        link: ASSOCIATION_IDS.REPORT,
+        runId: null,
+        chart: chartOf(value),
+      })
+    ).toBe(
+      `https://app.policyengine.org/us/report/${ASSOCIATION_IDS.REPORT}?tab=${tab}&chart=${value}`
+    );
+  });
+
   test('given a run to name then the link ends with it', () => {
     expect(
       sharedChartLink({

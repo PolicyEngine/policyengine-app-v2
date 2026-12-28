@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@test-utils';
+import { render, screen, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
@@ -7,7 +7,7 @@ import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import { saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
-import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { requestsTo, stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { v2EconomyReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
@@ -108,11 +108,35 @@ describe("FlagshipReportPage's cover on the API v2 routes", () => {
     renderPage();
 
     // Then
-    const cover = await screen.findByRole('banner');
+    const title = await screen.findByRole('heading', { level: 1, name: SAVED_REPORT_NAME });
+    expect(screen.getByRole('banner')).toContainElement(title);
+    expect(screen.queryByText('The title the run was given')).not.toBeInTheDocument();
+  });
+
+  test("given the owner's saved report whose first run is starting then its cover shows already", async () => {
+    // Given: a saved report with no current run, whose first run isn't answered yet
+    const fetchStub = stubPublicApiFetch({
+      ...policyRoutes(),
+      [PARAMETERS_PATH]: catalogWithCtc,
+      ...reportRoutes({
+        currentRead: () => v2EconomyReport(),
+        currentRunId: null,
+        rerun: () => new Promise(() => {}),
+      }),
+    });
+
+    // When
+    renderPage();
+
+    // Then
     expect(
-      await within(cover).findByRole('heading', { level: 1, name: SAVED_REPORT_NAME })
+      await screen.findByRole('status', { name: 'Starting the calculation' })
     ).toBeInTheDocument();
-    expect(within(cover).queryByText('The title the run was given')).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).getByRole('heading', { level: 1, name: SAVED_REPORT_NAME })
+    ).toBeInTheDocument();
+    // The page's own reads are out before the test ends: the Household tab's are the last.
+    await waitFor(() => expect(requestsTo(fetchStub, '/v2/user-households')).not.toHaveLength(0));
   });
 
   test("given the run shown then the cover's place and year go on to its .py version and the day it was calculated, without the country package's version", async () => {
@@ -120,8 +144,8 @@ describe("FlagshipReportPage's cover on the API v2 routes", () => {
     renderPage();
 
     // Then
-    const cover = await screen.findByRole('banner');
-    const runDetails = await within(cover).findByText(OLD_LINE);
+    const runDetails = await screen.findByText(OLD_LINE);
+    const cover = screen.getByRole('banner');
     expect(runDetails.parentElement).toHaveTextContent(
       'California · 2026 · policyengine.py v. 4.18.11 · Calculated Oct. 29, 2026'
     );
