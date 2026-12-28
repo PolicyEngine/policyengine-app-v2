@@ -147,32 +147,7 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
-    test('given values that overlap and a year then the value the later one sets that year shows', () => {
-      // When
-      render(
-        <PolicyValuesTable
-          columns={[
-            {
-              heading: 'Reform',
-              parameters: [
-                policyParameter(
-                  EITC_MAX_PATH,
-                  fromDate('2026-01-01', 2500),
-                  fromDate('2027-01-01', 3000)
-                ),
-              ],
-            },
-          ]}
-          parameters={US_PARAMETERS}
-          year={2027}
-        />
-      );
-
-      // Then
-      expect(cellRows()).toEqual([['$632', '$3,000']]);
-    });
-
-    test('given a year and a policy stored from "2026-1-1" then its value that year shows, not current law', () => {
+    test('given a policy stored from "2026-1-1" then its value shows from that day, not current law', () => {
       // When
       render(
         <PolicyValuesTable
@@ -183,13 +158,12 @@ describe('PolicyValuesTable', () => {
             },
           ]}
           parameters={UK_PARAMETERS}
-          year={2026}
         />,
         'uk'
       );
 
       // Then
-      expect(cellRows()).toEqual([['£320', '£5']]);
+      expect(cellRows()).toEqual([['£320', '£5', '2026-27', 'No end date']]);
     });
 
     test('given a UK change in "GBP" then its values read in pounds and its date day first', () => {
@@ -602,18 +576,20 @@ describe('PolicyValuesTable', () => {
             { heading: 'Reform', parameters: [EITC_REFORM] },
           ]}
           parameters={US_PARAMETERS}
-          year={2026}
         />
       );
 
       // Then
-      expect(columnHeadings()).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
-      expect(cellRows()).toEqual([['$632', '$1,000', '$2,000']]);
-      expect(foldLines(screen.getByRole('rowheader'))).toEqual([
-        'Current law: $632',
-        'Baseline: $1,000',
-        'Reform: $2,000',
+      expect(columnHeadings()).toEqual([
+        'Change',
+        'Current law',
+        'Baseline',
+        'Reform',
+        'Start',
+        'End',
       ]);
+      expect(cellRows()).toEqual([['$632', '$1,000', '$2,000', 'Jan 1, 2026', 'No end date']]);
+      expect(foldLines(screen.getByRole('rowheader'))).toEqual(['$632 → $1,000 → $2,000']);
     });
 
     test('given a baseline and a reform whose dates differ then the rows split at each date either changes, without overlapping', () => {
@@ -654,13 +630,18 @@ describe('PolicyValuesTable', () => {
             { heading: 'Reform', parameters: [EITC_BASELINE] },
           ]}
           parameters={US_PARAMETERS}
-          year={2026}
         />
       );
 
       // Then
-      expect(columnHeadings()).toEqual(['Change', 'Current law', 'Baseline / Reform']);
-      expect(cellRows()).toEqual([['$632', '$1,000']]);
+      expect(columnHeadings()).toEqual([
+        'Change',
+        'Current law',
+        'Baseline / Reform',
+        'Start',
+        'End',
+      ]);
+      expect(cellRows()).toEqual([['$632', '$1,000', 'Jan 1, 2026', 'No end date']]);
     });
 
     test('given parameters across policies then each shows once, and a column that does not set one shows current law', () => {
@@ -675,49 +656,15 @@ describe('PolicyValuesTable', () => {
             },
           ]}
           parameters={US_PARAMETERS}
-          year={2026}
         />
       );
 
       // Then
       expect(screen.getAllByRole('rowheader')).toHaveLength(2);
       expect(cellRows()).toEqual([
-        ['$632', '$1,000', '$632'],
-        ['10%', '10%', '12%'],
+        ['$632', '$1,000', '$632', 'Jan 1, 2026', 'No end date'],
+        ['10%', '10%', '12%', 'Jan 1, 2026', 'No end date'],
       ]);
-    });
-  });
-
-  describe('a year', () => {
-    test('given a year then each column shows its value that year, with no dates', () => {
-      // When
-      render(
-        <PolicyValuesTable
-          columns={[{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]}
-          parameters={US_PARAMETERS}
-          year="2030"
-        />
-      );
-
-      // Then
-      expect(columnHeadings()).toEqual(['Change', 'Current law', 'Reform']);
-      expect(cellRows()).toEqual([['$1,800', '$2,500']]);
-    });
-
-    test('given a UK year then a change from the tax year counts in it', () => {
-      // When
-      render(
-        <PolicyValuesTable
-          columns={[provisionsColumn([UK_PROVISION], 'Reform')]}
-          recorded={[UK_PROVISION]}
-          parameters={{}}
-          year={2026}
-        />,
-        'uk'
-      );
-
-      // Then
-      expect(cellRows()).toEqual([['£16,000', '£15,000']]);
     });
   });
 
@@ -729,54 +676,7 @@ describe('PolicyValuesTable', () => {
     const columnWidths = (table: HTMLElement) =>
       [...table.querySelectorAll('col')].map((column) => column.style.width);
 
-    test('given two tables in one column grid then their value columns share one width, and the table with fewer leaves a blank column after its first', () => {
-      // When
-      render(
-        <PolicyValuesGrid>
-          <PolicyValuesTable
-            label="One policy"
-            columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
-            parameters={US_PARAMETERS}
-            year={2026}
-          />
-          <PolicyValuesTable
-            label="Two policies"
-            currentLawHeading="Default value"
-            columns={[
-              { heading: 'Baseline', parameters: [EITC_BASELINE] },
-              { heading: 'Reform', parameters: [EITC_REFORM] },
-            ]}
-            parameters={US_PARAMETERS}
-            year={2026}
-          />
-        </PolicyValuesGrid>
-      );
-
-      // Then
-      const onePolicy = screen.getByRole('table', { name: 'One policy' });
-      const twoPolicies = screen.getByRole('table', { name: 'Two policies' });
-      expect(headerRowCells(onePolicy)).toEqual(['Change', 'Current law', '', 'Reform']);
-      expect(headerRowCells(twoPolicies)).toEqual([
-        'Change',
-        'Default value',
-        'Baseline',
-        'Reform',
-      ]);
-      expect(cellRows(onePolicy)).toEqual([['$632', '$2,000']]);
-      const [bodyRow] = onePolicy.querySelectorAll('tbody tr');
-      expect(bodyRow.children).toHaveLength(4);
-      expect(bodyRow.children[2]).toHaveAttribute('aria-hidden', 'true');
-      expect(bodyRow.children[2]).toBeEmptyDOMElement();
-      expect(columnWidths(onePolicy)).toEqual(columnWidths(twoPolicies));
-      const [nameWidth, ...valueWidths] = columnWidths(onePolicy);
-      expect(nameWidth).toBe('');
-      expect(valueWidths).toHaveLength(3);
-      expect(new Set(valueWidths).size).toBe(1);
-      expect(valueWidths[0]).not.toBe('');
-      expect(onePolicy).toHaveStyle({ tableLayout: 'fixed' });
-    });
-
-    test('given two tables with dates in one column grid then their value and date columns share widths, the dates showing where the tables show theirs', () => {
+    test('given two tables in one column grid then their value and date columns share widths, and the table with fewer leaves a blank column after its first', () => {
       // When
       render(
         <PolicyValuesGrid>
@@ -816,14 +716,17 @@ describe('PolicyValuesTable', () => {
         'Start',
         'End',
       ]);
+      expect(cellRows(onePolicy)).toEqual([['$632', '$2,000', 'Jan 1, 2026', 'No end date']]);
       const [bodyRow] = onePolicy.querySelectorAll('tbody tr');
       expect(bodyRow.children).toHaveLength(6);
       expect(bodyRow.children[2]).toHaveAttribute('aria-hidden', 'true');
+      expect(bodyRow.children[2]).toBeEmptyDOMElement();
       expect(columnWidths(onePolicy)).toEqual(columnWidths(twoPolicies));
       const [nameWidth, ...otherWidths] = columnWidths(onePolicy);
       expect(nameWidth).toBe('');
       expect(otherWidths).toHaveLength(5);
       expect(otherWidths.every((width) => width !== '')).toBe(true);
+      expect(new Set(otherWidths.slice(0, 3)).size).toBe(1);
       // The date columns show from the width the date cells do, the values' from theirs.
       const [, ...columns] = [...onePolicy.querySelectorAll('col')];
       const startCell = within(onePolicy).getByRole('columnheader', { name: 'Start' });
@@ -846,21 +749,26 @@ describe('PolicyValuesTable', () => {
               { heading: 'Reform', parameters: [EITC_REFORM] },
             ]}
             parameters={US_PARAMETERS}
-            year={2026}
           />
           <PolicyValuesTable
             label="Another table"
             columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
             parameters={US_PARAMETERS}
-            year={2026}
           />
         </PolicyValuesGrid>
       );
 
       // Then
       const table = screen.getByRole('table', { name: 'Same values' });
-      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
-      expect(cellRows(table)).toEqual([['$632', '$2,000', '$2,000']]);
+      expect(headerRowCells(table)).toEqual([
+        'Change',
+        'Current law',
+        'Baseline',
+        'Reform',
+        'Start',
+        'End',
+      ]);
+      expect(cellRows(table)).toEqual([['$632', '$2,000', '$2,000', 'Jan 1, 2026', 'No end date']]);
     });
 
     test('given one table alone in a column grid then it is laid out as outside one: nothing to line up with', () => {
@@ -892,7 +800,6 @@ describe('PolicyValuesTable', () => {
               { heading: 'Reform', parameters: [] },
             ]}
             parameters={US_PARAMETERS}
-            year={2026}
           />
           <PolicyValuesTable
             label="Same values"
@@ -901,7 +808,6 @@ describe('PolicyValuesTable', () => {
               { heading: 'Reform', parameters: [EITC_REFORM] },
             ]}
             parameters={US_PARAMETERS}
-            year={2026}
           />
         </PolicyValuesGrid>
       );
@@ -911,7 +817,13 @@ describe('PolicyValuesTable', () => {
       const table = screen.getByRole('table', { name: 'Same values' });
       expect(table.querySelector('col')).toBeNull();
       expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
-      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Baseline / Reform']);
+      expect(headerRowCells(table)).toEqual([
+        'Change',
+        'Current law',
+        'Baseline / Reform',
+        'Start',
+        'End',
+      ]);
     });
 
     test('given a table still loading in a column grid then the other is laid out in the grid from its first drawing', () => {
@@ -925,7 +837,6 @@ describe('PolicyValuesTable', () => {
               { heading: 'Reform', parameters: [EITC_REFORM] },
             ]}
             parameters={US_PARAMETERS}
-            year={2026}
           />
           <PolicyValuesTable
             label="Loading"
@@ -934,7 +845,6 @@ describe('PolicyValuesTable', () => {
               { heading: 'Reform', parameters: [] },
             ]}
             parameters={US_PARAMETERS}
-            year={2026}
             status="loading"
           />
         </PolicyValuesGrid>
@@ -942,7 +852,7 @@ describe('PolicyValuesTable', () => {
 
       // Then
       const table = screen.getByRole('table', { name: 'Loaded' });
-      expect(table.querySelectorAll('col')).toHaveLength(4);
+      expect(table.querySelectorAll('col')).toHaveLength(6);
       expect(table).toHaveStyle({ tableLayout: 'fixed' });
     });
 
@@ -956,7 +866,6 @@ describe('PolicyValuesTable', () => {
             { heading: 'Reform', parameters: [EITC_REFORM] },
           ]}
           parameters={US_PARAMETERS}
-          year={2026}
         />
       );
       const failingTable = (status: 'error' | 'loading') => (
@@ -967,7 +876,6 @@ describe('PolicyValuesTable', () => {
             { heading: 'Reform', parameters: [] },
           ]}
           parameters={US_PARAMETERS}
-          year={2026}
           status={status}
           onRetry={() => undefined}
         />
@@ -1001,7 +909,6 @@ describe('PolicyValuesTable', () => {
             label="One policy"
             columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
             parameters={US_PARAMETERS}
-            year={2026}
           />
           <PolicyValuesTable
             label="Two policies"
@@ -1010,7 +917,6 @@ describe('PolicyValuesTable', () => {
               { heading: 'Reform', parameters: [EITC_REFORM] },
             ]}
             parameters={US_PARAMETERS}
-            year={2026}
           />
         </PolicyValuesGrid>
       );
@@ -1028,7 +934,6 @@ describe('PolicyValuesTable', () => {
         <PolicyValuesTable
           columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
           parameters={US_PARAMETERS}
-          year={2026}
         />
       );
 
@@ -1036,7 +941,7 @@ describe('PolicyValuesTable', () => {
       const table = screen.getByRole('table');
       expect(table.querySelector('col')).toBeNull();
       expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
-      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Reform']);
+      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Reform', 'Start', 'End']);
     });
   });
 
@@ -1053,12 +958,13 @@ describe('PolicyValuesTable', () => {
             { heading: 'Reform', parameters: [] },
           ]}
           parameters={US_PARAMETERS}
-          year={2026}
         />
       );
 
       // Then
-      expect(cellRows()).toEqual([[bullets('snap'), added('ssi'), 'No change']]);
+      expect(cellRows()).toEqual([
+        [bullets('snap'), added('ssi'), 'No change', 'Jan 1, 2026', 'No end date'],
+      ]);
     });
 
     test("given an enacted bill's list that is already current law then its value lists the variables", () => {
@@ -1402,46 +1308,7 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
-    test('given a year then each policy says what it changes in that year, by label', () => {
-      // Given
-      seedLists();
-
-      // When
-      render(
-        <PolicyValuesTable
-          columns={[
-            {
-              heading: 'Baseline',
-              parameters: [
-                policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi', 'tanf'])),
-              ],
-              comparedWith: true,
-            },
-            {
-              heading: 'Reform',
-              parameters: [policyParameter(SNAP_LIST_PATH, fromDate('2026-01-01', ['ssi']))],
-            },
-          ]}
-          year={2026}
-        />
-      );
-
-      // Then
-      expect(cellRows()).toEqual([
-        [
-          bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF'),
-          removed('Eligibility for TANF non-cash benefit'),
-          removed('Eligibility for TANF non-cash benefit', 'TANF'),
-        ],
-      ]);
-      expect(foldLines(screen.getByRole('rowheader'))).toEqual([
-        `Current law\n${bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')}`,
-        `Baseline\n${removed('Eligibility for TANF non-cash benefit')}`,
-        `Reform\n${removed('Eligibility for TANF non-cash benefit', 'TANF')}`,
-      ]);
-    });
-
-    test("given a baseline and a reform with dates then the narrow fold lists current law, then each policy's change, under its heading", () => {
+    test('given a baseline and a reform then each says what it changes, by label, in its column and under its heading in the narrow fold', () => {
       // Given
       seedLists();
 
@@ -1465,6 +1332,15 @@ describe('PolicyValuesTable', () => {
       );
 
       // Then
+      expect(cellRows()).toEqual([
+        [
+          bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF'),
+          removed('Eligibility for TANF non-cash benefit'),
+          removed('Eligibility for TANF non-cash benefit', 'TANF'),
+          'Jan 1, 2026',
+          'No end date',
+        ],
+      ]);
       expect(foldLines(screen.getByRole('rowheader'))).toEqual([
         `Current law\n${bullets('SSI', 'Eligibility for TANF non-cash benefit', 'TANF')}`,
         `Plan B\n${removed('Eligibility for TANF non-cash benefit')}`,
@@ -1593,7 +1469,6 @@ describe('PolicyValuesTable', () => {
             },
           ]}
           parameters={US_PARAMETERS}
-          year="2030"
         />
       );
 
@@ -1990,33 +1865,6 @@ describe('PolicyValuesTable', () => {
       expectPlain(currentLaw);
       expectPlain(baseline);
       expect(baseline).toHaveTextContent('$1,000');
-      expect(reform).toHaveStyle(NEW_VALUE_STYLE);
-    });
-
-    test("given a report's baseline and reform in a year then the narrow fold shows the baseline plain and the reform teal and bold, each under its heading", () => {
-      // When
-      render(
-        <PolicyValuesTable
-          columns={reportPolicyColumns({
-            baselinePolicyId: 'baseline',
-            reformPolicyId: 'reform',
-            currentLawPolicyId: 'current-law',
-            policies: [
-              { id: 'baseline', parameters: [EITC_BASELINE] },
-              { id: 'reform', parameters: [EITC_REFORM] },
-            ],
-          })}
-          parameters={US_PARAMETERS}
-          year={2026}
-        />
-      );
-
-      // Then
-      const name = screen.getByRole('rowheader');
-      expect(foldLines(name)).toEqual(['Current law: $632', 'Baseline: $1,000', 'After: $2,000']);
-      expect(boldTexts(name)).toEqual(['$2,000']);
-      const [, baseline, reform] = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
-      expectPlain(baseline);
       expect(reform).toHaveStyle(NEW_VALUE_STYLE);
     });
 
