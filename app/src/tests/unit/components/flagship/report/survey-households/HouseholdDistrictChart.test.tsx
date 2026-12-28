@@ -14,7 +14,6 @@ import {
 import {
   recordCanvases,
   stubChartSize,
-  stubPointerEvents,
 } from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
 import {
   FEW_HOUSEHOLDS,
@@ -22,6 +21,7 @@ import {
   NATIONAL_HOUSEHOLD_COUNT,
   nationalSurveyHouseholds,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
+import { stubPointerEvents } from '@/tests/fixtures/components/visualization/pointerEventMocks';
 
 vi.mock('@/components/visualization/choropleth/useGeoJSONLoader');
 

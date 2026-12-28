@@ -1,6 +1,7 @@
 import { createEvent, fireEvent, render, screen } from '@test-utils';
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useMapZoom, zoomAbout } from '@/components/visualization/useMapZoom';
+import { stubPointerEvents } from '@/tests/fixtures/components/visualization/pointerEventMocks';
 
 describe('zoomAbout', () => {
   test('given a zoom about a point then that point stays where it is', () => {
@@ -66,6 +67,12 @@ const finger = (pointerId = 1) => pointer({ pointerId, pointerType: 'touch' });
 const mouse = () => pointer({ pointerId: 1, pointerType: 'mouse' });
 
 describe('useMapZoom', () => {
+  beforeEach(stubPointerEvents);
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   test('given the wheel over a map then the map zooms, and the page stays', () => {
     render(<TestMap />);
 
