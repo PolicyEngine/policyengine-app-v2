@@ -992,6 +992,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v2/reports/{report_id}/survey-households': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read a report run's survey households
+     * @description Returns the survey households that a US nationwide economy report's run calculated, one list per value, each in the same household order: the households and people each represents, its congressional district, its income decile before the reform, and its net income before and after the reform. Takes run_id and year as GET /v2/reports/{report_id} does. No list names a household.
+     */
+    get: operations['get_survey_households_v2_reports__report_id__survey_households_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v2/simulations': {
     parameters: {
       query?: never;
@@ -6747,6 +6767,74 @@ export interface components {
       started_at: string | null;
       /** Completed At */
       completed_at: string | null;
+    };
+    /**
+     * SurveyHouseholdsResponse
+     * @description Success response holding a report run's survey households.
+     */
+    SurveyHouseholdsResponse: {
+      /**
+       * Status
+       * @default ok
+       * @constant
+       */
+      status: 'ok';
+      /** Message */
+      message?: null;
+      result: components['schemas']['SurveyHouseholdsResult'];
+    };
+    /**
+     * SurveyHouseholdsResult
+     * @description A US nationwide report run's survey households, one list per value, each in the same household order.
+     */
+    SurveyHouseholdsResult: {
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /** Year */
+      year: number;
+      /**
+       * Household Count
+       * @description How many values each list has.
+       */
+      household_count: number;
+      /**
+       * Household Weight
+       * @description How many households each represents.
+       */
+      household_weight: number[];
+      /**
+       * Household Count People
+       * @description The people in each household.
+       */
+      household_count_people: number[];
+      /**
+       * Congressional District Geoid
+       * @description Each household's congressional district: its state's FIPS code times 100, plus the district's number.
+       */
+      congressional_district_geoid: number[];
+      /**
+       * Household Income Decile
+       * @description Each household's income decile before the reform, 1 to 10; -1 for a negative net income.
+       */
+      household_income_decile: number[];
+      /**
+       * Baseline Household Net Income
+       * @description Net income before the reform, in dollars.
+       */
+      baseline_household_net_income: number[];
+      /**
+       * Reform Household Net Income
+       * @description Net income after the reform, in dollars.
+       */
+      reform_household_net_income: number[];
     };
     /**
      * UKHouseholdDocument
@@ -15624,6 +15712,107 @@ export interface operations {
           'application/json':
             | components['schemas']['V2ErrorResponse']
             | components['schemas']['ReportRunNotRecordedResponse'];
+        };
+      };
+    };
+  };
+  get_survey_households_v2_reports__report_id__survey_households_get: {
+    parameters: {
+      query: {
+        /** @description Supported PolicyEngine country ID */
+        country_id: 'us' | 'uk';
+        /** @description The report's run to read: one of its report runs, or a budget window's budget-window run. Without it, the requesting user's newest recorded run, else the newest succeeded run that wasn't forced, else the newest run that wasn't forced. */
+        run_id?: string | null;
+        /** @description A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it. */
+        year?: number | null;
+      };
+      header?: never;
+      path: {
+        report_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SurveyHouseholdsResponse'];
+        };
+      };
+      /** @description The request sent a user credential that is not valid: a bearer access token that is invalid, or an unauthenticated-user header that is not a canonical UUID or names a signed-in user. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description A server forwarded a machine client's token as the user's: reports are read as users see them. */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description No report has this ID in this country, run_id is not one of the report's runs (a budget window's budget-window runs; any other report's own report runs), or year is not a year of the report's budget window. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description report_run_not_succeeded: the run read has not succeeded, so it has no households. */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description simulation_output_gone: the file that held the run's households no longer exists. Run the report again. */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The request does not match the schema; it names a year of a report that isn't a budget window; or survey_households_not_available: the report isn't a US nationwide economy report, or its run did not store every value. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The run's stored households cannot be read, or the operation could not be completed. */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
+        };
+      };
+      /** @description The v2 database, the simulation service or the stored households are unavailable. */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
     };

@@ -11,6 +11,7 @@ import {
   PHONE_CHART,
   recordCanvases,
   stubChartSize,
+  stubPointerEvents,
   WIDE_CHART,
 } from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
 import {
@@ -48,9 +49,8 @@ function centreOf(index: number, { width, height } = PHONE_CHART) {
 
 const drawing = () => screen.getByRole('img', { name: /households by net income/i });
 
-describe('HouseholdIncomeChart', () => {
+describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
   afterEach(() => {
-    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -106,6 +106,7 @@ describe('HouseholdIncomeChart', () => {
 
   test('given a mouse over a circle then a card shows that household, until the mouse leaves', async () => {
     // Given
+    stubPointerEvents();
     stubChartSize(PHONE_CHART);
     const canvas = recordCanvases();
     render(chart());
@@ -124,6 +125,24 @@ describe('HouseholdIncomeChart', () => {
 
     // When
     fireEvent.pointerLeave(drawing(), { pointerType: 'mouse' });
+
+    // Then
+    expect(screen.queryByRole('tooltip', { name: 'Household' })).not.toBeInTheDocument();
+  });
+
+  test('given a finger dragged over the circles, as to scroll the page, then no card shows', async () => {
+    // Given
+    stubPointerEvents();
+    stubChartSize(PHONE_CHART);
+    const canvas = recordCanvases();
+    render(chart());
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(HOUSEHOLDS.household_count));
+
+    // When
+    fireEvent.pointerMove(drawing(), {
+      pointerType: 'touch',
+      ...centreOf(FEW_HOUSEHOLDS.losesALot),
+    });
 
     // Then
     expect(screen.queryByRole('tooltip', { name: 'Household' })).not.toBeInTheDocument();

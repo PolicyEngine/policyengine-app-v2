@@ -10875,6 +10875,182 @@
         }
       }
     },
+    "/v2/reports/{report_id}/survey-households": {
+      "get": {
+        "summary": "Read a report run's survey households",
+        "description": "Returns the survey households that a US nationwide economy report's run calculated, one list per value, each in the same household order: the households and people each represents, its congressional district, its income decile before the reform, and its net income before and after the reform. Takes run_id and year as GET /v2/reports/{report_id} does. No list names a household.",
+        "operationId": "get_survey_households_v2_reports__report_id__survey_households_get",
+        "security": [
+          {
+            "UserAccessToken": []
+          },
+          {
+            "UnauthenticatedUser": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Exact resource UUID"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The report's run to read: one of its report runs, or a budget window's budget-window run. Without it, the requesting user's newest recorded run, else the newest succeeded run that wasn't forced, else the newest run that wasn't forced.",
+              "title": "Run Id"
+            },
+            "description": "The report's run to read: one of its report runs, or a budget window's budget-window run. Without it, the requesting user's newest recorded run, else the newest succeeded run that wasn't forced, else the newest run that wasn't forced."
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2200,
+                  "minimum": 1900,
+                  "description": "A year of the report's budget window"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it.",
+              "title": "Year"
+            },
+            "description": "A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SurveyHouseholdsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request sent a user credential that is not valid: a bearer access token that is invalid, or an unauthenticated-user header that is not a canonical UUID or names a signed-in user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A server forwarded a machine client's token as the user's: reports are read as users see them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No report has this ID in this country, run_id is not one of the report's runs (a budget window's budget-window runs; any other report's own report runs), or year is not a year of the report's budget window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "report_run_not_succeeded: the run read has not succeeded, so it has no households.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "simulation_output_gone: the file that held the run's households no longer exists. Run the report again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request does not match the schema; it names a year of a report that isn't a budget window; or survey_households_not_available: the report isn't a US nationwide economy report, or its run did not store every value.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run's stored households cannot be read, or the operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The v2 database, the simulation service or the stored households are unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/simulations": {
       "post": {
         "summary": "Create an economy simulation",
@@ -27353,6 +27529,117 @@
         ],
         "title": "SimulationRunItem",
         "description": "One calculation of a simulation, for one year on one package version pair."
+      },
+      "SurveyHouseholdsResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/SurveyHouseholdsResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "SurveyHouseholdsResponse",
+        "description": "Success response holding a report run's survey households."
+      },
+      "SurveyHouseholdsResult": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "household_count": {
+            "type": "integer",
+            "title": "Household Count",
+            "description": "How many values each list has."
+          },
+          "household_weight": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Household Weight",
+            "description": "How many households each represents."
+          },
+          "household_count_people": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Household Count People",
+            "description": "The people in each household."
+          },
+          "congressional_district_geoid": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Congressional District Geoid",
+            "description": "Each household's congressional district: its state's FIPS code times 100, plus the district's number."
+          },
+          "household_income_decile": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Household Income Decile",
+            "description": "Each household's income decile before the reform, 1 to 10; -1 for a negative net income."
+          },
+          "baseline_household_net_income": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Baseline Household Net Income",
+            "description": "Net income before the reform, in dollars."
+          },
+          "reform_household_net_income": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Reform Household Net Income",
+            "description": "Net income after the reform, in dollars."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report_id",
+          "run_id",
+          "year",
+          "household_count",
+          "household_weight",
+          "household_count_people",
+          "congressional_district_geoid",
+          "household_income_decile",
+          "baseline_household_net_income",
+          "reform_household_net_income"
+        ],
+        "title": "SurveyHouseholdsResult",
+        "description": "A US nationwide report run's survey households, one list per value, each in the same household order."
       },
       "UKHouseholdDocument": {
         "properties": {

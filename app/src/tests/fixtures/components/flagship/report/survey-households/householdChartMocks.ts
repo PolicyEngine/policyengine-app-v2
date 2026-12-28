@@ -1,5 +1,10 @@
 import { act } from '@test-utils';
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
+import type { HouseholdCircles } from '@/components/flagship/report/survey-households/householdCircles';
+import {
+  layoutSwarm,
+  type SwarmInput,
+} from '@/components/flagship/report/survey-households/swarmLayout';
 
 /** The chart's size in a test's page: a phone 375 px wide, whose section is 341 px inside its border. */
 export const PHONE_CHART = { width: 341, height: 400 };
@@ -37,10 +42,14 @@ export function recordingCanvasContext() {
   };
 }
 
-/** Gives every canvas in the page one recording context, until `vi.restoreAllMocks`. */
+/** Gives every canvas in the page one recording context, until the test ends. */
 export function recordCanvases() {
   const recording = recordingCanvasContext();
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(recording.context as never);
+  const { getContext } = HTMLCanvasElement.prototype;
+  HTMLCanvasElement.prototype.getContext = (() => recording.context) as never;
+  onTestFinished(() => {
+    HTMLCanvasElement.prototype.getContext = getContext;
+  });
   return recording;
 }
 
@@ -85,4 +94,55 @@ export function stubChartSize(size: { width: number; height: number }) {
         observers.forEach((observer) => observer.report());
       }),
   };
+}
+
+/**
+ * jsdom has no PointerEvent, so an event fired as one would carry neither its
+ * place nor its pointer's type: this one has both. The caller ends it with
+ * `vi.unstubAllGlobals`.
+ */
+export function stubPointerEvents() {
+  vi.stubGlobal(
+    'PointerEvent',
+    class extends MouseEvent {
+      readonly pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerType = init.pointerType ?? '';
+      }
+    }
+  );
+}
+
+/** A Web Worker a test answers for: it lays circles out only once told to. */
+export class FakeLayoutWorker {
+  /** Every worker started, in order. A test empties it first. */
+  static started: FakeLayoutWorker[] = [];
+
+  input: SwarmInput | null = null;
+  ended = false;
+  onmessage: ((event: { data: HouseholdCircles }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor() {
+    FakeLayoutWorker.started.push(this);
+  }
+
+  postMessage(input: SwarmInput) {
+    this.input = input;
+  }
+
+  terminate() {
+    this.ended = true;
+  }
+
+  /** Answers with the circles, as the worker's own script does. */
+  answer() {
+    this.onmessage?.({ data: layoutSwarm(this.input!) });
+  }
+
+  /** Fails as a worker whose script cannot load does. */
+  fail() {
+    this.onerror?.();
+  }
 }

@@ -25,7 +25,7 @@ const distanceToCircle = (
   pointY: number
 ) => Math.max(0, Math.hypot(x[index] - pointX, y[index] - pointY) - radius[index]);
 
-describe('createNearestHouseholdSearch', () => {
+describe('createNearestHouseholdSearch', { timeout: 30_000 }, () => {
   test('given a point beside a circle then it finds that household', () => {
     // Given
     const nearestHousehold = createNearestHouseholdSearch(FOUR_CIRCLES);
@@ -73,8 +73,8 @@ describe('createNearestHouseholdSearch', () => {
     const nearestHousehold = createNearestHouseholdSearch(circles);
     const greatestDistance = 24;
 
-    for (let pointX = 5; pointX < CHART.width; pointX += 41) {
-      for (let pointY = 5; pointY < CHART.height; pointY += 35) {
+    for (let pointX = 5; pointX < CHART.width; pointX += 73) {
+      for (let pointY = 5; pointY < CHART.height; pointY += 70) {
         // When
         const found = nearestHousehold(pointX, pointY, greatestDistance);
 

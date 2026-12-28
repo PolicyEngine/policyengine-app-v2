@@ -41,29 +41,41 @@ function circlesInside({ x, y, radius }: HouseholdCircles, width: number, height
   return count;
 }
 
-/** The deepest that any two circles reach into each other, in pixels: 0 where none overlap. */
-function deepestOverlap({ x, y, radius }: HouseholdCircles): number {
+/**
+ * The deepest that any two circles reach into each other, in pixels: 0 where
+ * none overlap. Only circles in neighbouring cells of a grid can touch, since
+ * a cell is as wide as the largest circle.
+ */
+function deepestOverlap({ x, y, radius }: HouseholdCircles, width: number, height: number): number {
   const cellSize = 2 * radius.reduce((largest, value) => Math.max(largest, value), 0);
-  const cells = new Map<string, number[]>();
+  const columns = Math.ceil(width / cellSize) + 2;
+  const rows = Math.ceil(height / cellSize) + 2;
+  const cells: number[][] = Array.from({ length: columns * rows }, () => []);
   let deepest = 0;
-  for (let index = 0; index < radius.length; index += 1) {
-    const column = Math.floor(x[index] / cellSize);
-    const row = Math.floor(y[index] / cellSize);
-    for (let nearColumn = column - 1; nearColumn <= column + 1; nearColumn += 1) {
-      for (let nearRow = row - 1; nearRow <= row + 1; nearRow += 1) {
-        for (const other of cells.get(`${nearColumn}:${nearRow}`) ?? []) {
-          const distance = Math.hypot(x[index] - x[other], y[index] - y[other]);
-          deepest = Math.max(deepest, radius[index] + radius[other] - distance);
+  for (let circle = 0; circle < radius.length; circle += 1) {
+    const cell =
+      (Math.floor(y[circle] / cellSize) + 1) * columns + Math.floor(x[circle] / cellSize) + 1;
+    for (const rowAbove of [-columns, 0, columns]) {
+      for (let near = cell + rowAbove - 1; near <= cell + rowAbove + 1; near += 1) {
+        for (const other of cells[near] ?? []) {
+          const distance = Math.hypot(x[circle] - x[other], y[circle] - y[other]);
+          deepest = Math.max(deepest, radius[circle] + radius[other] - distance);
         }
       }
     }
-    const cell = `${column}:${row}`;
-    cells.set(cell, [...(cells.get(cell) ?? []), index]);
+    cells[cell].push(circle);
   }
   return deepest;
 }
 
-describe('layoutSwarm', () => {
+/** Whether two layouts put every circle in the same place at the same size. */
+const areSame = (first: HouseholdCircles, second: HouseholdCircles) =>
+  (['x', 'y', 'radius'] as const).every((list) =>
+    first[list].every((value, index) => value === second[list][index])
+  );
+
+// Each layout of the national dataset takes about a tenth of a second, and many times that on a busy computer.
+describe('layoutSwarm', { timeout: 30_000 }, () => {
   test.each(CHART_SIZES)(
     'given the national dataset’s households then a chart $width px wide has one circle inside it for each',
     ({ width, height }) => {
@@ -93,7 +105,7 @@ describe('layoutSwarm', () => {
       });
 
       // Then: within what single-precision numbers round off
-      expect(deepestOverlap(circles)).toBeLessThan(0.001);
+      expect(deepestOverlap(circles, width, height)).toBeLessThan(0.001);
     }
   );
 
@@ -202,7 +214,7 @@ describe('layoutSwarm', () => {
     const [first, second] = [layoutSwarm(input), layoutSwarm(input)];
 
     // Then
-    expect(second).toEqual(first);
+    expect(areSame(first, second)).toBe(true);
   });
 
   test('given no households then there are no circles', () => {

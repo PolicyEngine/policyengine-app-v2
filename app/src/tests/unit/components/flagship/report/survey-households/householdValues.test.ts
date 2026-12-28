@@ -178,8 +178,12 @@ describe('householdCard', () => {
     expect(cardOf(FEW_HOUSEHOLDS.losesALot).Change).toBe('−$5,000 (−11.1%)');
   });
 
-  test('given no change then the card says so', () => {
-    expect(cardOf(FEW_HOUSEHOLDS.noChange).Change).toBe('$0 (0.0%)');
+  test('given no change then the card says so, with no share', () => {
+    expect(cardOf(FEW_HOUSEHOLDS.noChange).Change).toBe('$0');
+  });
+
+  test('given a very small change then its share is not rounded to nothing', () => {
+    expect(cardOf(0, householdWithIncomes(100_000, 100_020)).Change).toBe('+$20 (+<0.1%)');
   });
 
   test('given a state with one district, or DC, then the card names no district number', () => {
@@ -187,7 +191,7 @@ describe('householdCard', () => {
     expect(cardOf(FEW_HOUSEHOLDS.losesALittle).District).toBe('District of Columbia');
   });
 
-  test('given a negative net income then the change has no share, and there is no decile', () => {
+  test('given a negative net income then there is no decile, and a change has no share', () => {
     // When
     const card = cardOf(FEW_HOUSEHOLDS.negativeIncome);
 
@@ -195,6 +199,7 @@ describe('householdCard', () => {
     expect(card['Net income before the reform']).toBe('−$5,000');
     expect(card.Change).toBe('$0');
     expect(card['Income decile']).toBe('None (negative income)');
+    expect(cardOf(0, householdWithIncomes(-2_000, -1_500)).Change).toBe('+$500');
   });
 
   test('given a household that represents less than one, or none, then the card tells them apart', () => {

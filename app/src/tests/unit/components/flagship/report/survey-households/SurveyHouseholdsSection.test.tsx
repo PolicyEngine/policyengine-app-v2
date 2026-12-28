@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { V2EconomyReportItem } from '@/api/v2Reports';
 import SurveyHouseholdsSection from '@/components/flagship/report/survey-households/SurveyHouseholdsSection';
 import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
@@ -23,6 +23,7 @@ import {
   surveyHouseholdsPath,
   surveyHouseholdsRefusal,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
+import { allowSharedSelectPointerEvents } from '@/tests/fixtures/components/ui/searchableSelectMocks';
 import {
   olderUsNationwideReport,
   US_NATIONWIDE_RUN_ID,
@@ -90,12 +91,13 @@ async function choose(user: ReturnType<typeof userEvent.setup>, choice: string, 
 }
 
 describe('SurveyHouseholdsSection', () => {
+  beforeAll(allowSharedSelectPointerEvents);
+
   beforeEach(() => {
     stubChartSize(PHONE_CHART);
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
