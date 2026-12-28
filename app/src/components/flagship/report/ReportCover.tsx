@@ -50,6 +50,7 @@ const LIGHT_BUTTONS_ON_COVER = [
 export default function ReportCover({
   title,
   customBaselineLabel,
+  customBaselineArchived = false,
   details = [],
   runDetails = [],
   actions,
@@ -58,6 +59,8 @@ export default function ReportCover({
   title: string;
   /** What the results are compared with, by name; current law when unset. */
   customBaselineLabel?: string | null;
+  /** Whether that reform was archived since, as the cover then says after its name. */
+  customBaselineArchived?: boolean;
   /**
    * Who the report ran on and its year, in the order shown, each after an
    * interpunct. Empty ones are left out.
@@ -125,6 +128,7 @@ export default function ReportCover({
         {customBaselineLabel && (
           <Text style={{ ...TRIMMED_TO_LETTERS, margin: 0, color: colors.primary[100] }}>
             Compared with {customBaselineLabel}
+            {customBaselineArchived && ' (archived)'}
           </Text>
         )}
         {hasDetails && (
