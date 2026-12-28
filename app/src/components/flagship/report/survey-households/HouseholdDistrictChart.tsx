@@ -76,6 +76,8 @@ interface HouseholdDistrictChartProps {
   households: V2SurveyHouseholds;
   size: HouseholdSizeChoice;
   colour: HouseholdColourChoice;
+  /** The code of the state whose households are coloured, by state. */
+  highlightedState: string;
 }
 
 /**
@@ -90,6 +92,7 @@ export default function HouseholdDistrictChart({
   households,
   size,
   colour,
+  highlightedState,
 }: HouseholdDistrictChartProps) {
   const isPhone = usePhoneLayout();
   const { element: plot, size: plotSize } = useElementSize();
@@ -98,7 +101,10 @@ export default function HouseholdDistrictChart({
   const labels = useMemo(() => (map ? stateLabels(map.cells) : []), [map]);
 
   const sizes = useMemo(() => householdSizes(households, size), [households, size]);
-  const colours = useMemo(() => householdColours(households, colour), [households, colour]);
+  const colours = useMemo(
+    () => householdColours(households, colour, highlightedState),
+    [households, colour, highlightedState]
+  );
   const layoutInput = useMemo(
     () =>
       map ? { cells: map.cells, districts: households.congressional_district_geoid, sizes } : null,
