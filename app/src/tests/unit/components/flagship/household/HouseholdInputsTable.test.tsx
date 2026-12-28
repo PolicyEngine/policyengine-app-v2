@@ -267,12 +267,18 @@ describe('householdInputGroups', () => {
         person1: { age: { 2026: 40 } },
         older_child: { age: { 2026: 12 } },
         'Ana Diaz': { age: { 2026: 38 } },
+        'DeShawn McDonald': { age: { 2026: 41 } },
       },
     });
 
     // Then
     const headings = namesByGroup(otherKeys).map(([heading]) => heading);
-    expect([...headings].sort()).toEqual(['Ana Diaz', 'Older child', 'Person 1']);
+    expect([...headings].sort()).toEqual([
+      'Ana Diaz',
+      'DeShawn McDonald',
+      'Older child',
+      'Person 1',
+    ]);
   });
 });
 

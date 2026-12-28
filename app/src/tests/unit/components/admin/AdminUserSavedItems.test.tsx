@@ -1315,6 +1315,32 @@ describe('AdminUserSavedItems policies and reports', () => {
     expect(within(panel).getByRole('columnheader', { name: '2026' })).toBeInTheDocument();
   });
 
+  test('given a household whose ages and state are of an earlier year than an income then its summary counts them, as the table lists them', async () => {
+    // Given
+    const { user } = await showSavedItems(GRACE.email!, {
+      households: {
+        [`us/${SAVED_TARGET_IDS.V1_HOUSEHOLD}`]: {
+          people: {
+            you: { age: { 2025: 39 }, employment_income: { 2026: 50000 } },
+            'your first dependent': { age: { 2025: 10 } },
+          },
+          households: {
+            'your household': {
+              members: ['you', 'your first dependent'],
+              state_name: { 2025: 'NY' },
+            },
+          },
+        },
+      },
+    });
+
+    // When
+    const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
+
+    // Then
+    expect(await within(panel).findByText(/^Single · 1 child · New York · saved /)).toBeVisible();
+  });
+
   test("given a household whose groups have the app's generated keys then each group is named readably", async () => {
     // Given
     store.dispatch(clearMetadata());
