@@ -158,6 +158,21 @@ describe('householdColours', () => {
     expect(householdCard(households, 0)).toContainEqual({ label: 'District', value: 'Unknown' });
   });
 
+  test.each<[HouseholdColourChoice, string[]]>([
+    ['change', ['No change']],
+    ['state', ['All other households']],
+    ['decile', []],
+    ['people', []],
+  ])('given %s then the households drawn under the others are %j', (choice, expected) => {
+    // When
+    const { classes } = householdColours(HOUSEHOLDS, choice, 'TX');
+
+    // Then
+    expect(classes.filter(({ isBackground }) => isBackground).map(({ label }) => label)).toEqual(
+      expected
+    );
+  });
+
   test('given people in the household then five or more share a colour', () => {
     expect(labelsOf('people')).toEqual(['4', '1', '2', '3', '5 or more', '1', '5 or more']);
   });

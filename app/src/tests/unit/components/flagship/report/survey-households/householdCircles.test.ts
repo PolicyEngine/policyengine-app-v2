@@ -94,7 +94,7 @@ describe('createNearestHouseholdSearch', { timeout: 30_000 }, () => {
 });
 
 describe('drawHouseholdCircles', () => {
-  test('given households of two colours then it draws each household’s circle, in one path per colour, with the first on top', () => {
+  test('given households of two colours then it draws each household’s circle, in one path per colour', () => {
     // Given
     const { context, circlesByColour } = recordingCanvasContext();
 
@@ -110,8 +110,30 @@ describe('drawHouseholdCircles', () => {
 
     // Then
     expect(circlesByColour()).toEqual([
-      ['#333333', 2],
       ['#111111', 2],
+      ['#333333', 2],
+    ]);
+  });
+
+  test('given a background colour then its circles are drawn first, under the edges of the others', () => {
+    // Given
+    const { context, circlesByColour } = recordingCanvasContext();
+
+    // When
+    drawHouseholdCircles(context, FOUR_CIRCLES, {
+      classes: [
+        { label: 'Gain', colour: '#111111' },
+        { label: 'No change', colour: '#222222', isBackground: true },
+        { label: 'Loss', colour: '#333333' },
+      ],
+      classOf: Uint8Array.of(0, 1, 0, 2),
+    });
+
+    // Then
+    expect(circlesByColour()).toEqual([
+      ['#222222', 1],
+      ['#111111', 2],
+      ['#333333', 1],
     ]);
   });
 });

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@test-utils';
-import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import HouseholdIncomeChart from '@/components/flagship/report/survey-households/HouseholdIncomeChart';
 import type {
   HouseholdColourChoice,
@@ -64,6 +64,7 @@ const drawing = () => screen.getByRole('img', { name: /households by net income/
 
 describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -230,11 +231,9 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
 
   test('given another state highlighted then the circles change colour where they are, with no new layout', async () => {
     // Given
+    vi.useFakeTimers();
     FakeLayoutWorker.started = [];
     vi.stubGlobal('Worker', FakeLayoutWorker);
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
     stubChartSize(PHONE_CHART);
     const canvas = recordCanvases();
     const { rerender } = render(chart({ colour: 'state', highlightedState: 'AL' }));
@@ -243,6 +242,8 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
 
     // When
     rerender(chart({ colour: 'state', highlightedState: 'TX' }));
+    // Longer than a new layout waits before it starts.
+    act(() => void vi.advanceTimersByTime(1_000));
 
     // Then
     expect(canvas.circlesByColour()).toHaveLength(2);

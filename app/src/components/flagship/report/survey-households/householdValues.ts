@@ -78,6 +78,8 @@ export function householdSizes(
 export interface HouseholdColourClass {
   label: string;
   colour: string;
+  /** Whether its circles are drawn first, so that they never cover the edges of the others'. */
+  isBackground?: boolean;
 }
 
 export interface HouseholdColours {
@@ -110,10 +112,12 @@ function changeClass(before: number, after: number): number {
  * The winners and losers chart's own colours, but for a darker grey for no
  * change: that chart's grey is faint on a circle a pixel wide.
  */
-const CHANGE_CLASSES: HouseholdColourClass[] = WINNERS_LOSERS_CATEGORIES.map((category) => ({
-  label: WINNERS_LOSERS_LABELS[category],
-  colour: category === 'No change' ? colors.gray[300] : WINNERS_LOSERS_COLORS[category],
-}));
+const CHANGE_CLASSES: HouseholdColourClass[] = WINNERS_LOSERS_CATEGORIES.map((category) => {
+  const label = WINNERS_LOSERS_LABELS[category];
+  return category === 'No change'
+    ? { label, colour: colors.gray[300], isBackground: true }
+    : { label, colour: WINNERS_LOSERS_COLORS[category] };
+});
 
 const DECILE_COUNT = 10;
 const DECILE_CLASSES: HouseholdColourClass[] = Array.from({ length: DECILE_COUNT }, (_, index) => ({
@@ -169,6 +173,7 @@ const HIGHLIGHTED_STATE_COLOUR = colors.primary[800];
 const OTHER_STATES_CLASS: HouseholdColourClass = {
   label: 'All other households',
   colour: colors.gray[200],
+  isBackground: true,
 };
 
 /** Households of 1, 2, 3 and 4 people, and of 5 or more. */
