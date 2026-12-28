@@ -21,6 +21,12 @@ export const REPORT_RUN_HISTORY_TAB = 'runs';
 export const REPORT_PYTHON_CODE_TAB = 'python';
 
 /**
+ * The section holding the owner's settings of their saved report ("Report
+ * settings"), which a report page given them has, after every other section.
+ */
+export const REPORT_SETTINGS_TAB = 'settings';
+
+/**
  * The current page's URL with this section open. Other query parameters
  * stay; the Overview drops the section parameter, so the report's own
  * link is the Overview's.

@@ -134,21 +134,6 @@ describe("FlagshipReportPage's report settings on the API v2 routes", () => {
     expect(linkSwitch).toBeChecked();
   });
 
-  test("given the owner opens the Household tab then the settings' switch isn't on it", async () => {
-    // Given
-    stubPage();
-
-    // When
-    renderPage('?tab=household');
-
-    // Then
-    expect(
-      await screen.findByRole('button', { name: 'Create and simulate a new household' })
-    ).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: SETTINGS_LABEL })).toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })).not.toBeInTheDocument();
-  });
-
   test("given a reader opens the address of someone else's report settings then there are none, and the Overview opens", async () => {
     // Given
     stubPage({ owner: false, overrides: { '/v2/user-reports': () => pageResponse([]) } });

@@ -32,17 +32,17 @@ const SHARED_READ_KEY = [...savedReportQueryKeys.shared, 'us', ASSOCIATION_IDS.R
 
 function renderSwitch(userReportId: string, auth: AuthContextValue = signedInAuthValue()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const switchInSettings = (opening: number) => (
+  const switchDrawn = (drawing: number) => (
     <QueryClientProvider client={queryClient}>
       <AuthTestProvider value={auth}>
-        <LinkHouseholdsSwitch key={opening} userReportId={userReportId} />
+        <LinkHouseholdsSwitch key={drawing} userReportId={userReportId} />
       </AuthTestProvider>
     </QueryClientProvider>
   );
-  const { rerender } = render(switchInSettings(1));
-  /** The report's settings draw the switch anew each time they open. */
-  const openSettingsAgain = () => rerender(switchInSettings(2));
-  return { queryClient, openSettingsAgain };
+  const { rerender } = render(switchDrawn(1));
+  /** Takes the switch off the page and draws another, as leaving the report and opening it again does. */
+  const drawAnew = () => rerender(switchDrawn(2));
+  return { queryClient, drawAnew };
 }
 
 /** The records of saved reports that the page has read. */
@@ -201,7 +201,7 @@ describe('LinkHouseholdsSwitch', () => {
     expect(linkSwitch).not.toBeChecked();
   });
 
-  test('given the settings are opened again while the change saves then the switch still follows the change', async () => {
+  test('given the switch is drawn anew while the change saves then it still follows the change', async () => {
     // Given
     const user = userEvent.setup();
     let refuseChange: () => void = () => {};
@@ -212,11 +212,11 @@ describe('LinkHouseholdsSwitch', () => {
       await changeHeld;
       return errorResponse(503, API_REFUSAL);
     });
-    const { openSettingsAgain } = renderSwitch(ASSOCIATION_IDS.REPORT);
+    const { drawAnew } = renderSwitch(ASSOCIATION_IDS.REPORT);
     await user.click(await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL }));
 
     // When
-    openSettingsAgain();
+    drawAnew();
 
     // Then
     const linkSwitch = screen.getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });

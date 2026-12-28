@@ -28,20 +28,13 @@ import {
  * draws nothing for a report with no account's record: someone else's, or
  * one saved only in this browser, whose link never lists households.
  */
-export default function LinkHouseholdsSwitch({
-  userReportId,
-  onSaveFailed,
-}: {
-  userReportId: string;
-  /** Called when a change fails, also after the switch is gone from the page. */
-  onSaveFailed?: () => void;
-}) {
+export default function LinkHouseholdsSwitch({ userReportId }: { userReportId: string }) {
   const switchId = useId();
   const queryClient = useQueryClient();
   const { store, scope } = useFlagshipReportStore();
   const record = useReportRecordQuery(userReportId).data;
   // The change and its outcome live in the query client under this key, not
-  // in this switch, which is drawn anew each time the settings open.
+  // in this switch, so a switch drawn anew still follows them.
   const mutationKey = ['report-link-households', scope, userReportId];
   const { mutate: save } = useMutation({
     mutationKey,
@@ -55,7 +48,6 @@ export default function LinkHouseholdsSwitch({
         (cached) => (cached?.id === userReportId ? { ...cached, showHouseholds } : cached)
       );
     },
-    onError: () => onSaveFailed?.(),
     onSettled: () => {
       // The record is read again: a read that began before the change must
       // not put the old value back, and a change whose answer was lost may
@@ -87,7 +79,7 @@ export default function LinkHouseholdsSwitch({
   const failed = lastChange?.status === 'error' && lastChange.showHouseholds !== stored;
   return (
     <Stack style={{ gap: spacing.sm }}>
-      <div className="tw:flex tw:items-center tw:justify-between tw:gap-4">
+      <div className="tw:flex tw:items-center tw:gap-2">
         <Label htmlFor={switchId} className="tw:leading-snug">
           Show households to anyone with the link
         </Label>
