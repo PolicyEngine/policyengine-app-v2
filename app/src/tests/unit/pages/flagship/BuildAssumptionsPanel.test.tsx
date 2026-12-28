@@ -258,6 +258,34 @@ describe('BuildPage assumptions panel with v3 on the v2 routes', () => {
       name: 'Browse the model assumptions tree',
     });
     expect(within(tree).getAllByRole('button', { name: /Simulation/ }).length).toBeGreaterThan(0);
+    // The button that opened the tree now closes it, as in Build's policy tree.
+    expect(
+      within(panel).getByRole('button', { name: 'Close the model assumptions tree' })
+    ).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('given a folder of the model assumptions tree then the X beside its breadcrumb closes the tree', async () => {
+    // Given
+    renderPage();
+    const { user, panel } = await openPanel();
+    await user.click(
+      await within(panel).findByRole('button', { name: 'Browse the model assumptions tree' })
+    );
+    const tree = await within(panel).findByRole('region', {
+      name: 'Browse the model assumptions tree',
+    });
+    await user.click(within(tree).getAllByRole('button', { name: /Simulation/ })[0]);
+
+    // When
+    await user.click(
+      within(tree).getByRole('button', { name: 'Close the model assumptions tree' })
+    );
+
+    // Then
+    expect(tree).not.toBeInTheDocument();
+    expect(
+      within(panel).getByRole('button', { name: 'Browse the model assumptions tree' })
+    ).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('given the panel opened and the draft discarded then the next draft starts with no panel', async () => {

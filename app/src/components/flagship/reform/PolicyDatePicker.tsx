@@ -284,7 +284,7 @@ export default function PolicyDatePicker({
                   onClick={() => choose(iso)}
                   className={
                     selected
-                      ? undefined
+                      ? 'tw:bg-primary-600'
                       : 'tw:cursor-pointer tw:bg-transparent tw:enabled:hover:bg-primary-100'
                   }
                   style={{
@@ -292,7 +292,6 @@ export default function PolicyDatePicker({
                     height: 32,
                     border: isEnd && !selected ? `1px solid ${colors.primary[500]}` : 'none',
                     borderRadius: spacing.radius.element,
-                    background: selected ? colors.primary[600] : undefined,
                     fontSize: typography.fontSize.sm,
                     fontWeight: selected || isEnd ? typography.fontWeight.semibold : undefined,
                     fontFamily: typography.fontFamily.primary,

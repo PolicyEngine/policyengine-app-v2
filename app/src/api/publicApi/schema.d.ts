@@ -5731,6 +5731,8 @@ export interface components {
       /** Budget Window Years */
       budget_window_years: number | null;
       baseline_reform: components['schemas']['SharedBaselineReformItem'] | null;
+      /** Archived */
+      archived: boolean;
     };
     /**
      * RacePoverty
@@ -6614,6 +6616,8 @@ export interface components {
       updated_at: string;
       /** Households */
       households: components['schemas']['SharedReportHouseholdItem'][];
+      /** Archived */
+      archived: boolean;
     };
     /**
      * SimulationCreateRequest
@@ -6917,6 +6921,8 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /** Archived */
+      archived: boolean;
     };
     /**
      * UserDynamicPageResponse
@@ -6961,6 +6967,11 @@ export interface components {
       name?: string | null;
       /** Description */
       description?: string | null;
+      /**
+       * Archived
+       * @description True takes the saved dynamic out of its owner's lists in app v3, and false brings it back; null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserHouseholdCreateRequest
@@ -7046,6 +7057,8 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /** Archived */
+      archived: boolean;
     };
     /**
      * UserHouseholdPageResponse
@@ -7092,6 +7105,11 @@ export interface components {
       name?: string | null;
       /** Description */
       description?: string | null;
+      /**
+       * Archived
+       * @description True takes the saved household out of its owner's lists in app v3, and false brings it back; null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserPolicyCreateRequest
@@ -7182,6 +7200,8 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /** Archived */
+      archived: boolean;
     };
     /**
      * UserPolicyPageResponse
@@ -7231,6 +7251,11 @@ export interface components {
       /** Baseline */
       baseline?: ('current-law' | 'current-policy') | null;
       provenance?: components['schemas']['PolicyProvenance'] | null;
+      /**
+       * Archived
+       * @description True takes the saved policy out of its owner's lists in app v3, and false brings it back; null is refused.
+       */
+      archived?: boolean | null;
     };
     /**
      * UserReportCreateRequest
@@ -7511,6 +7536,8 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
+      /** Archived */
+      archived: boolean;
     };
     /**
      * UserReportPageResponse
@@ -7575,6 +7602,11 @@ export interface components {
       baseline_user_policy_id?: string | null;
       /** Current Run Id */
       current_run_id?: string | null;
+      /**
+       * Archived
+       * @description True takes the saved report out of its owner's lists in app v3, and false brings it back; null is refused. A team report can't be archived (400).
+       */
+      archived?: boolean | null;
     };
     /**
      * UserSimulationCreateRequest
