@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { IconCheck, IconChevronDown, IconChevronRight, IconUsers } from '@tabler/icons-react';
+import { IconCheck, IconChevronRight, IconUsers } from '@tabler/icons-react';
 import { STATE_NAMES } from '@/api/billFeed';
 import { scopeFilter } from '@/components/flagship/ScopePicker';
 import {
@@ -27,6 +27,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
 import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import type { MetadataRegionEntry } from '@/types/metadata';
+import PickerButton from './PickerButton';
 
 /** A region as the model's metadata lists it: "state/ca", "California". */
 export interface PopulationRegion {
@@ -326,39 +327,15 @@ export default function PopulationPicker({
       }}
     >
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Population: ${currentLabel}`}
-          className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500"
-          style={{ gap: spacing.sm, fontFamily: typography.fontFamily.primary }}
-        >
-          <span aria-hidden style={{ display: 'inline-flex', color: colors.text.tertiary }}>
-            <IconUsers size={16} />
-          </span>
-          {/* The label over the choice: the bar fits on one line. */}
-          <span className="tw:flex tw:min-w-0 tw:flex-col tw:leading-tight">
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-              Population
-            </span>
-            {/* A household's name can be long: the bar shows what fits. */}
-            <span
-              className="tw:max-w-48 tw:truncate"
-              title={chosenHousehold ? currentLabel : undefined}
-              style={{ fontWeight: typography.fontWeight.medium, color: colors.text.primary }}
-            >
-              {currentLabel}
-            </span>
-          </span>
-          <IconChevronDown
-            size={14}
-            aria-hidden
-            style={{
-              color: colors.text.tertiary,
-              transform: open ? 'rotate(180deg)' : undefined,
-              transition: 'transform 160ms ease',
-            }}
-          />
-        </button>
+        <PickerButton
+          icon={<IconUsers size={16} />}
+          label="Population"
+          choice={currentLabel}
+          // A household's name can be long: the bar shows what fits, in one line.
+          choiceMaxWidth={chosenHousehold ? 192 : undefined}
+          title={chosenHousehold ? currentLabel : undefined}
+          open={open}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -382,7 +359,10 @@ export default function PopulationPicker({
             value={search}
             onValueChange={setSearch}
           />
-          <CommandList>
+          {/* No higher than the room beside the button, less 44px for
+              the search field and the borders, so the field stays in view in
+              a short window. */}
+          <CommandList className="tw:max-h-[min(300px,calc(var(--radix-popover-content-available-height)-44px))]">
             <CommandEmpty>No matching {nouns}</CommandEmpty>
             <CommandGroup>
               <CommandItem

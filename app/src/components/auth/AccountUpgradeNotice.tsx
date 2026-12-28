@@ -110,7 +110,8 @@ export default function AccountUpgradeNotice() {
         size="icon-sm"
         onClick={dismissAccountUpgradeNotice}
         aria-label="Dismiss"
-        style={{ flexShrink: 0, marginTop: -4, marginRight: -4, color: colors.text.tertiary }}
+        className="tw:text-gray-400"
+        style={{ flexShrink: 0, marginTop: -4, marginRight: -4 }}
       >
         <IconX size={16} />
       </Button>

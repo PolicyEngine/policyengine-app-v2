@@ -61,6 +61,20 @@ describe('populationLabel for the UK', () => {
 });
 
 describe('PopulationPicker', () => {
+  test('given the picker opened then its list is no higher than the room beside its button, less the search field (review round 7)', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(<PopulationPicker value="" onChange={vi.fn()} regions={REGIONS} />);
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
+
+    // Then
+    expect(await screen.findByRole('listbox')).toHaveClass(
+      'tw:max-h-[min(300px,calc(var(--radix-popover-content-available-height)-44px))]'
+    );
+  });
+
   test('given states in the order of their codes, as the model catalog sends them, then the picker lists them by name, after the whole country and the two household choices', async () => {
     // Given
     const user = userEvent.setup();

@@ -536,7 +536,6 @@ function AdjustPanel({
             borderBottom: `1px solid ${colors.border.light}`,
           }}
         >
-          {/* Secondary: the panel's main action is below, Save or Create new report. */}
           <AddAssumptionsButton
             onClick={addAssumptionsInBuild}
             disabled={buildUnavailable || busy}
