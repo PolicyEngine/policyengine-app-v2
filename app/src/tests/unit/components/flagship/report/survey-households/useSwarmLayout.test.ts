@@ -113,6 +113,24 @@ describe('useSwarmLayout', () => {
     await waitFor(() => expect(result.current?.circles).toEqual(layoutSwarm(BY_WEIGHT_ON_A_PHONE)));
   });
 
+  test('given a browser that refuses to start a worker then the page lays the circles out itself', async () => {
+    // Given
+    vi.stubGlobal(
+      'Worker',
+      class {
+        constructor() {
+          throw new Error('Workers are not allowed here');
+        }
+      }
+    );
+
+    // When
+    const { result } = renderLayout(BY_WEIGHT_ON_A_PHONE);
+
+    // Then
+    await waitFor(() => expect(result.current?.circles).toEqual(layoutSwarm(BY_WEIGHT_ON_A_PHONE)));
+  });
+
   test('given a browser without workers then the page lays the circles out itself', async () => {
     // Given
     vi.stubGlobal('Worker', undefined);

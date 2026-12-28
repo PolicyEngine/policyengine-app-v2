@@ -350,10 +350,13 @@ export default function ReportView({
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
-  // Only the US's survey households are ever shown, and only a nationwide
-  // report calculates the national survey.
+  // Only the US's survey households are ever shown, only a nationwide report
+  // calculates the national survey, and only API v2 answers its households:
+  // a report saved on API v1 has none.
   const showBreakdownsSection =
-    countryId === 'us' && congressionalDistrictScope(region) === 'nationwide';
+    countryId === 'us' &&
+    congressionalDistrictScope(region) === 'nationwide' &&
+    calculationRoutes === 'v2';
   // A view in place of the sections shows as the Overview, which is
   // then the only section beside the Python code and the run history.
   const sections = [

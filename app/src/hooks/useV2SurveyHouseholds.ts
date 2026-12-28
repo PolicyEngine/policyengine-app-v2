@@ -14,14 +14,19 @@ export interface SurveyHouseholdsRun {
   year?: number;
 }
 
-/** How often a failed read is sent again by itself. A refusal (a 4xx answer) never is. */
+/** How often a failed read is sent again by itself. */
 const RETRIES = 2;
+
+/** Whether API v2 refused the read (a 4xx answer), as it would again. */
+const isRefusal = (error: unknown) =>
+  isV2ApiError(error) && error.status >= 400 && error.status < 500;
 
 /**
  * The survey households of a US nationwide report's run. They load once for
  * each report, run and year, the first time `enabled` is true, and stay for
  * the visit: a finished run's households never change. Two answers are
  * several megabytes each, so they are not compared with each other either.
+ * A refusal stays for the visit too.
  */
 export function useV2SurveyHouseholds(
   run: SurveyHouseholdsRun | null,
@@ -42,13 +47,10 @@ export function useV2SurveyHouseholds(
         year: run!.year,
         client,
       }),
-    enabled: enabled && run !== null,
+    enabled: ({ state }) => enabled && run !== null && !isRefusal(state.error),
     staleTime: Infinity,
     gcTime: Infinity,
     structuralSharing: false,
-    // A refusal holds no data, so it would be asked for at each return to the window.
-    refetchOnWindowFocus: false,
-    retry: (failureCount, error) =>
-      !(isV2ApiError(error) && error.status >= 400 && error.status < 500) && failureCount < RETRIES,
+    retry: (failureCount, error) => !isRefusal(error) && failureCount < RETRIES,
   });
 }

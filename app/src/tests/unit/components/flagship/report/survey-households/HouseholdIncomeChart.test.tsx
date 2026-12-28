@@ -171,29 +171,27 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
     expect(screen.queryByRole('tooltip', { name: 'Household' })).not.toBeInTheDocument();
   });
 
-  test('given a mouse clicked farther from a circle than its card shows from then no card shows', async () => {
-    // Given
-    stubPointerEvents();
-    stubChartSize(PHONE_CHART);
-    const canvas = recordCanvases();
-    render(chart());
-    await vi.waitFor(() => expect(canvas.circleCount()).toBe(HOUSEHOLDS.household_count));
-    const centre = centreOf(FEW_HOUSEHOLDS.noChange);
+  test.each(['mouse', 'pen'])(
+    'given a %s clicked farther from a circle than its card shows from then no card shows',
+    async (pointerType) => {
+      // Given
+      stubPointerEvents();
+      stubChartSize(PHONE_CHART);
+      const canvas = recordCanvases();
+      render(chart());
+      await vi.waitFor(() => expect(canvas.circleCount()).toBe(HOUSEHOLDS.household_count));
+      const centre = centreOf(FEW_HOUSEHOLDS.noChange);
+      const place = { clientX: centre.clientX, clientY: centre.clientY + 28 };
 
-    // When
-    fireEvent(
-      drawing(),
-      new PointerEvent('click', {
-        bubbles: true,
-        pointerType: 'mouse',
-        clientX: centre.clientX,
-        clientY: centre.clientY + 28,
-      })
-    );
+      // When
+      fireEvent.pointerDown(drawing(), { pointerType, ...place });
+      // Older browsers' click is a plain mouse event, without the pointer's type.
+      fireEvent.click(drawing(), place);
 
-    // Then
-    expect(screen.queryByRole('tooltip', { name: 'Household' })).not.toBeInTheDocument();
-  });
+      // Then
+      expect(screen.queryByRole('tooltip', { name: 'Household' })).not.toBeInTheDocument();
+    }
+  );
 
   test('given a card open when the position changes then the card closes, since the circles move', async () => {
     // Given

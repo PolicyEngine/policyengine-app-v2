@@ -19,7 +19,7 @@ const RESIZE_SETTLE_MS = 150;
  * answering while it runs. Until a new layout is ready the last one stays.
  * A newer input ends the layout before it, and a chart that changes size,
  * as a window's edge is dragged, is laid out once the size settles. Where
- * the browser has no workers, or cannot load this one, the page lays the
+ * the browser has no workers, or cannot start this one, the page lays the
  * circles out itself.
  */
 export function useSwarmLayout(input: SwarmInput | null): SwarmLayout | null {
@@ -34,20 +34,24 @@ export function useSwarmLayout(input: SwarmInput | null): SwarmLayout | null {
       shownInput.current = input;
       setLayout({ input, circles });
     };
+    const layOutHere = () => show(layoutSwarm(input));
     let worker: Worker | undefined;
     const start = () => {
-      if (typeof Worker === 'undefined') {
-        show(layoutSwarm(input));
+      try {
+        worker = new Worker(new URL('./swarmLayout.worker.ts', import.meta.url), {
+          type: 'module',
+        });
+      } catch {
+        layOutHere();
         return;
       }
-      worker = new Worker(new URL('./swarmLayout.worker.ts', import.meta.url), { type: 'module' });
       worker.onmessage = ({ data }: MessageEvent<HouseholdCircles>) => {
         show(data);
         worker?.terminate();
       };
       worker.onerror = () => {
         worker?.terminate();
-        show(layoutSwarm(input));
+        layOutHere();
       };
       worker.postMessage(input);
     };

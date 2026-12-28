@@ -34,6 +34,8 @@ interface ReportOptions {
   search?: string;
   /** Whether the report's results are in. */
   finished?: boolean;
+  /** Whether the report is saved on API v1 alone: its page has no API v2 report. */
+  savedOnApiV1?: boolean;
 }
 
 function renderReport({
@@ -41,6 +43,7 @@ function renderReport({
   region = countryId,
   search = '',
   finished = true,
+  savedOnApiV1 = false,
 }: ReportOptions = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const output =
@@ -49,9 +52,13 @@ function renderReport({
     <QueryClientProvider client={queryClient}>
       <LocationProvider value={{ pathname: `/${countryId}/report/3741`, search }}>
         <NavigationProvider value={{ push: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
-          <ReportCalculationRoutesContext.Provider value="v2">
+          <ReportCalculationRoutesContext.Provider value={savedOnApiV1 ? 'v1' : 'v2'}>
             <V2ShownReportContext.Provider
-              value={finished && countryId === 'us' ? { report: usNationwideReport() } : null}
+              value={
+                finished && countryId === 'us' && !savedOnApiV1
+                  ? { report: usNationwideReport() }
+                  : null
+              }
             >
               <ReportView
                 title="Higher CTC"
@@ -98,6 +105,16 @@ describe('ReportView Breakdowns tab', () => {
     const names = tabNames();
     expect(names.indexOf('Breakdowns')).toBe(names.indexOf('Districts') + 1);
     expect(names.indexOf('Breakdowns')).toBeGreaterThan(0);
+  });
+
+  test('given a US nationwide report saved on API v1 then it has no Breakdowns tab, and the address opens the Overview', () => {
+    // When
+    renderReport({ savedOnApiV1: true, search: 'tab=breakdowns' });
+
+    // Then
+    expect(tabNames()).not.toContain('Breakdowns');
+    expect(openTab()).toHaveTextContent('Overview');
+    expect(api.requests()).toHaveLength(0);
   });
 
   test('given the tab not opened then the report’s households are not asked for', () => {

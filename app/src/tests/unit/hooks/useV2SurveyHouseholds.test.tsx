@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react';
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  focusManager,
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { useV2SurveyHouseholds, type SurveyHouseholdsRun } from '@/hooks/useV2SurveyHouseholds';
@@ -147,20 +152,41 @@ describe('useV2SurveyHouseholds', () => {
     expect(api.requests()).toHaveLength(2);
   });
 
-  test('given a refusal then coming back to the window does not ask again', async () => {
+  test.each([
+    {
+      event: 'the reader comes back to the window',
+      happen: () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      },
+    },
+    {
+      event: 'the connection comes back',
+      happen: () => {
+        onlineManager.setOnline(false);
+        onlineManager.setOnline(true);
+      },
+    },
+    {
+      event: 'the tab is left and opened again',
+      happen: (openTab: (open: boolean) => void) => {
+        openTab(false);
+        openTab(true);
+      },
+    },
+  ])('given a refusal when $event then it is not asked for again', async ({ happen }) => {
     // Given
     api = fakeSurveyHouseholdsApi(() =>
       jsonResponse(surveyHouseholdsRefusal('gone', 'simulation_output_gone'), 410)
     );
     readerApi.fetch = api.fetch;
-    const { result } = renderHouseholds({ run: NATIONWIDE_RUN, open: true });
+    const { result, rerender } = renderHouseholds({ run: NATIONWIDE_RUN, open: true });
     await waitFor(() => expect(result.current.isError).toBe(true));
 
     // When
+    happen((open) => rerender({ run: NATIONWIDE_RUN, open }));
     await act(async () => {
-      focusManager.setFocused(false);
-      focusManager.setFocused(true);
-      // A request goes out a moment after the window is back.
+      // A request goes out a moment later.
       await new Promise((resolve) => {
         setTimeout(resolve, 50);
       });
