@@ -402,6 +402,10 @@ export function householdsApi({
     runHouseholdsAgain: () => {
       list = listAt('newer')[listPath];
     },
+    /** Every household taken off the report, in another tab. */
+    takeHouseholdsOff: () => {
+      list = reportHouseholdRoutes({ userReportId: OWN_REPORT_ID })[listPath];
+    },
   };
 }
 
@@ -409,6 +413,13 @@ export function householdsApi({
 export const OLDER_VERSION_REFUSAL =
   'The report run was calculated on another version; re-run the report first';
 export const olderVersionResponse = () => jsonResponse(v2ErrorBody(OLDER_VERSION_REFUSAL), 409);
+
+/** API v2's refusal of a page with a household that isn't on its report. */
+export const notOnReportResponse = (household: TestHousehold) =>
+  jsonResponse(
+    v2ErrorBody(`Household report ${household.reportId} isn't on this saved report`),
+    404
+  );
 
 /** A report that isn't published, with these households on it. */
 export function reportWithHouseholds(options: HouseholdsApiOptions) {

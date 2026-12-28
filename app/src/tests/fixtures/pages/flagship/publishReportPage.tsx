@@ -1,5 +1,9 @@
+import { useMemo, useState } from 'react';
 import { createEvent, fireEvent, screen, userEvent, within } from '@test-utils';
 import { vi } from 'vitest';
+import { ApiReportHouseholdStore } from '@/api/reportHouseholdStore';
+import { useV3SavedWork } from '@/hooks/useFlagshipStores';
+import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import PublishReportPage from '@/pages/flagship/PublishReport.page';
 import {
@@ -37,6 +41,47 @@ export async function openForm(options: ApiOptions = {}) {
   const page = openPublishPage(options);
   await screen.findByLabelText('Title');
   return page;
+}
+
+/** The report's Household tab: it reads the owner's households as it opens. */
+function HouseholdTabStandIn() {
+  const { account } = useV3SavedWork();
+  const store = useMemo(() => new ApiReportHouseholdStore(account!, OWN_REPORT_ID), [account]);
+  const { isFetchedAfterMount } = useReportHouseholdList(store, 'us', OWN_REPORT_ID);
+  return isFetchedAfterMount ? <p>The households are read.</p> : null;
+}
+
+function PageAndHouseholdTab() {
+  const [onTab, setOnTab] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOnTab(!onTab)}>
+        {onTab ? 'Go to the publish page' : 'Go to the Household tab'}
+      </button>
+      {onTab ? (
+        <HouseholdTabStandIn />
+      ) : (
+        <PublishReportPage
+          userReportId={OWN_REPORT_ID}
+          authors={AUTHORS}
+          takenSlugs={[POST_ADDRESS]}
+        />
+      )}
+    </>
+  );
+}
+
+/** Opens the form, goes to the report's Household tab, does `onTab` there, and comes back to the form. */
+export async function openFormAgainAfterHouseholdTab(options: ApiOptions, onTab: () => void) {
+  const api = stubAuthorsApi(options);
+  renderForAuthor(<PageAndHouseholdTab />);
+  await screen.findByLabelText('Title');
+  await press('Go to the Household tab');
+  await screen.findByText('The households are read.');
+  onTab();
+  await press('Go to the publish page');
+  await screen.findByLabelText('Title');
+  return api;
 }
 
 export const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
