@@ -590,7 +590,7 @@ const GRID_DATE_COLUMN = 'tw:hidden tw:md:table-column tw:@max-[62rem]/article:h
  * report's "Policy changes" with no "Model assumptions" after it, or beside
  * a table that loaded with nothing to show or failed, is laid out as
  * outside a grid. Columns with the same values keep their own headings and
- * columns, not one joined heading ("Baseline / After"). The value columns'
+ * columns, not one joined heading ("Baseline / After"). The policies'
  * headings may wrap, so a baseline's name keeps within its column.
  */
 export function PolicyValuesGrid({ children }: { children: ReactNode }) {
@@ -891,8 +891,15 @@ export default function PolicyValuesTable({
   // A table in a grid records itself while it loads and once it has rows, so
   // the grid knows when it holds more than one table to line up, and the
   // others keep the grid's layout while it loads. One loaded with nothing to
-  // show, or that failed, does not.
-  const takesPartInGrid = status === 'loading' || (status === 'ready' && groups.length > 0);
+  // show, or that failed, does not, nor does a failed one read again ("Try
+  // again") until it has rows: its last finished read is kept for that.
+  const [lastFinishedStatus, setLastFinishedStatus] = useState<PolicyValuesStatus | null>(null);
+  if (status !== 'loading' && status !== lastFinishedStatus) {
+    setLastFinishedStatus(status);
+  }
+  const takesPartInGrid =
+    (status === 'loading' && lastFinishedStatus !== 'error') ||
+    (status === 'ready' && groups.length > 0);
   useLayoutEffect(
     () => (takesPartInGrid ? registerInGrid?.(gridTableId, ownValueColumns) : undefined),
     [takesPartInGrid, registerInGrid, gridTableId, ownValueColumns]
@@ -1235,7 +1242,7 @@ export default function PolicyValuesTable({
                   className={WIDE_ONLY}
                   style={tableStyles.head({
                     ...valueHeaderCell,
-                    // In a column grid, a value column's heading may wrap, to keep within its width.
+                    // In a column grid, a policy's heading may wrap, to keep within its width.
                     ...(inGrid || heading.length > LONG_POLICY_HEADING
                       ? longPolicyHeading
                       : undefined),
