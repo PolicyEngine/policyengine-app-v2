@@ -1,4 +1,9 @@
-import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
@@ -74,7 +79,12 @@ describe('LinkHouseholdsSwitch', () => {
       new Promise(() => {})
     );
     const { queryClient } = renderSwitch(ASSOCIATION_IDS.REPORT);
-    queryClient.setQueryData(SHARED_READ_KEY, null);
+    // The open report page holds the shared read.
+    const readSharedReport = vi.fn(async () => null);
+    const closePage = new QueryObserver(queryClient, {
+      queryKey: SHARED_READ_KEY,
+      queryFn: readSharedReport,
+    }).subscribe(() => {});
     const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
     expect(linkSwitch).not.toBeChecked();
 
@@ -97,8 +107,11 @@ describe('LinkHouseholdsSwitch', () => {
       { method: 'PATCH', query: { country_id: 'us' }, body: { show_households: true } },
       { method: 'GET', query: { country_id: 'us' }, body: undefined },
     ]);
-    // What the link lists is read again when a page next reads it.
+    // What the link lists is out of date now, but isn't read again at once:
+    // that read could undo a new run that the page saves meanwhile.
     expect(queryClient.getQueryState(SHARED_READ_KEY)?.isInvalidated).toBe(true);
+    expect(readSharedReport).toHaveBeenCalledTimes(1);
+    closePage();
   });
 
   test("given the change can't be saved then the switch goes back and says why", async () => {
