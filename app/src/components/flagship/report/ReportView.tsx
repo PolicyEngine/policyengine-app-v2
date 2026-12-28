@@ -245,7 +245,9 @@ export interface ReportViewProps {
    * In the cover's bottom row, under its title and every detail, e.g. a
    * reader's "Save to my reports": in the bottom left corner, as far from
    * the details as from the bottom and left edges. The row is there, at least
-   * a small button's height, with or without them. Text in it outside its
+   * a small button's height, with or without them. Every `Button` in it is
+   * drawn light, for the cover's dark background (ReportCover). Anything
+   * else in it styles itself for that background; text outside its
    * buttons, such as a message under a button, should be trimmed to its
    * letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */

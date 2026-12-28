@@ -131,7 +131,8 @@ function updateFailureMessage(error: unknown, year: number): string {
  *
  * - The report's own saved reform takes the new values, under its ID and
  *   name, when it still has the report's and no other report of the
- *   reader's uses it, as its reform or as its comparison.
+ *   reader's uses it, as its reform or as its comparison. An archived
+ *   report counts: its link still runs the reform's values.
  * - Otherwise it stays as it is: another report runs its values, or it was
  *   edited after this one ran. The report is then filed under a saved
  *   reform that already has the new values (its own, if edited to them), or
