@@ -356,6 +356,7 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
       link: SAVED_REPORT_ID,
       name: HOUSEHOLD_REPORT_TITLE,
       reformId: HOUSEHOLD_REPORT_REFORM_ID,
+      household: householdFromV2Item(STORED_HOUSEHOLD).toJSON(),
       parameters: [expect.objectContaining({ name: CTC_AMOUNT })],
     });
     expect(mockFindByHousehold).toHaveBeenCalledWith(STORED_HOUSEHOLD.id);
