@@ -72,7 +72,7 @@ export default function ArchivedReportNotice({
     <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
       {archived && (
         <Text role="status" style={noticeText}>
-          {ownRecord ? 'You archived this report.' : 'Its owner archived this report.'}
+          {ownRecord ? 'You archived this report.' : 'This report was archived by its owner.'}
         </Text>
       )}
       {failed && (
