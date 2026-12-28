@@ -502,7 +502,8 @@ export function DraftRunBar({
   // Saving keeps only those values, so a new reform that changes nothing
   // has nothing to save. A saved reform being edited can still go back to
   // current law.
-  const reformToSave = !empty && (!!draft.editingReformId || adjusted.length > 0);
+  const updatesSavedReform = !!draft.editingReformId && !baseline.editsArchivedReform;
+  const reformToSave = !empty && (updatesSavedReform || adjusted.length > 0);
   // Model assumptions are saved for the values that differ from theirs.
   const dynamics = draft.dynamics ?? [];
   const assumptionsToSave = dynamics.some((dynamic) =>
@@ -514,7 +515,7 @@ export function DraftRunBar({
     !reformToSave && (assumptionsToSave || (empty && dynamics.length > 0));
   const saveLabel = savesAssumptionsAlone
     ? 'Save assumptions'
-    : draft.editingReformId
+    : updatesSavedReform
       ? 'Update reform'
       : 'Save reform';
 

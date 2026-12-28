@@ -165,6 +165,10 @@ export function useDraftBaseline(draft: DraftReform) {
     options,
     reform,
     forRun,
+    /** The saved reform the draft edits was archived: saving the draft makes a new one. */
+    editsArchivedReform: !!saved?.some(
+      (savedReform) => savedReform.id === draft.editingReformId && savedReform.archived
+    ),
     /** The comparison of the report the draft came from, on offer once no saved reform has it. */
     reportComparison: savedComparison ? undefined : ownComparison,
     /** The draft still compares with it, so an update leaves the report's own record of it. */

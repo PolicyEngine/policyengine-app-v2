@@ -291,8 +291,13 @@ export function useRecomputeReport(): {
       return {
         reformId,
         afterSavedReportMoved: async () => {
-          await reformStore.update(reformId, { parameters });
+          const updated = await reformStore.update(reformId, { parameters });
           void reformsChanged();
+          // Archived since it was read above: the same press again files the
+          // report under another reform, so its new values stay listed.
+          if (updated.archived) {
+            throw new Error("The report's saved reform was archived.");
+          }
         },
       };
     }
