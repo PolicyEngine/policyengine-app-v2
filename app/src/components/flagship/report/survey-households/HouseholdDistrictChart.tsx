@@ -211,6 +211,7 @@ export default function HouseholdDistrictChart({
             height: '100%',
             cursor: 'grab',
             userSelect: 'none',
+            WebkitUserSelect: 'none',
             touchAction,
           }}
         />

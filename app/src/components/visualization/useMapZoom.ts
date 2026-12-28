@@ -145,8 +145,8 @@ export function useMapZoom<MapElement extends Element>({
       if (!map || !current || !pointers.current.has(event.pointerId)) {
         return;
       }
-      // A mouse released outside the map, before its drag began, was not seen to be.
-      if (event.pointerType === 'mouse' && event.buttons === 0) {
+      // A mouse or a pen released outside the map, before its drag began, was not seen to be.
+      if ((event.pointerType === 'mouse' || event.pointerType === 'pen') && event.buttons === 0) {
         pointers.current.delete(event.pointerId);
         beginGesture();
         return;
@@ -181,7 +181,7 @@ export function useMapZoom<MapElement extends Element>({
         event.pointerType === 'touch' &&
         Math.abs(dy) > Math.abs(dx)
       ) {
-        gesture.current = null;
+        // The browser cancels the gesture if it does scroll; until then it can still turn sideways.
         return;
       }
       if (!current.dragging) {

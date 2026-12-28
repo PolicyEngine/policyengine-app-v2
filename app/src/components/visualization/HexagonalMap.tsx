@@ -493,7 +493,13 @@ export function HexagonalMap({
         viewBox={`0 0 ${svgWidth} ${height}`}
         style={
           zoomable
-            ? { display: 'block', touchAction: 'none', userSelect: 'none', cursor: 'grab' }
+            ? {
+                display: 'block',
+                touchAction: 'none',
+                userSelect: 'none',
+                WebkitUserSelect: 'none',
+                cursor: 'grab',
+              }
             : { display: 'block' }
         }
         {...zoom.handlers}
