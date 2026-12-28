@@ -3,7 +3,6 @@ import { describe, expect, test, vi } from 'vitest';
 import DeleteConfirmationDialog from '@/components/flagship/DeleteConfirmationDialog';
 
 const ITEM_NAME = 'Our family';
-const DESCRIPTION = 'This removes it from your households for good.';
 const CONFIRM_LABEL = 'Delete household';
 
 function renderDialog(props: Partial<React.ComponentProps<typeof DeleteConfirmationDialog>> = {}) {
@@ -11,7 +10,6 @@ function renderDialog(props: Partial<React.ComponentProps<typeof DeleteConfirmat
   render(
     <DeleteConfirmationDialog
       name={ITEM_NAME}
-      description={DESCRIPTION}
       confirmLabel={CONFIRM_LABEL}
       onConfirm={onConfirm}
       {...props}
@@ -21,16 +19,34 @@ function renderDialog(props: Partial<React.ComponentProps<typeof DeleteConfirmat
 }
 
 describe('DeleteConfirmationDialog', () => {
-  test('given Delete then it asks first, naming what is deleted and what the delete does', async () => {
+  test('given Delete then it asks first, naming what is deleted and saying nothing more', async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderDialog();
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));
 
-    expect(screen.getByRole('alertdialog', { name: `Delete “${ITEM_NAME}”?` })).toHaveTextContent(
-      DESCRIPTION
-    );
+    // Its description is the question itself, for the dialog's screen-reader checks.
+    expect(
+      screen.getByRole('alertdialog', { name: `Delete “${ITEM_NAME}”?` })
+    ).toHaveAccessibleDescription(`Delete “${ITEM_NAME}”?`);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  test('given the question opens then the dialog library logs no warning that it lacks a description or title', async () => {
+    const user = userEvent.setup();
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    renderDialog();
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await screen.findByRole('alertdialog');
+
+    const logged = [...warnings.mock.calls, ...errors.mock.calls].map((call) => String(call[0]));
+    warnings.mockRestore();
+    errors.mockRestore();
+    expect(
+      logged.filter((message) => /Description|DialogTitle|AlertDialogTitle/.test(message))
+    ).toEqual([]);
   });
 
   test('given the delete confirmed then it is done', async () => {

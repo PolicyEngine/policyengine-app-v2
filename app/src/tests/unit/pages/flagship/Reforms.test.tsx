@@ -1099,6 +1099,143 @@ describe('ReformsPage', () => {
     expect(await screen.findByText('Could not archive the reform. Try again.')).toBeInTheDocument();
   });
 
+  test('given Rename on a saved reform in the library then the reform takes the new name', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM]);
+    mockUpdate.mockResolvedValue({ ...CHAT_REFORM, label: 'Larger CTC' });
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+
+    // When
+    await user.click(within(row).getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename reform' });
+    const nameField = within(dialog).getByRole('textbox', { name: 'Reform name' });
+    await user.clear(nameField);
+    await user.type(nameField, 'Larger CTC');
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledWith(CHAT_REFORM.id, { label: 'Larger CTC' });
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  test("given a rename that finishes after another reform's rename opened then that dialog stays open", async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    let answerRename: () => void = () => {};
+    mockUpdate.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerRename = () => resolve({ ...CHAT_REFORM, label: 'Larger CTC' });
+        })
+    );
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+    await user.click(within(row).getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename reform' });
+    const nameField = within(dialog).getByRole('textbox', { name: 'Reform name' });
+    await user.clear(nameField);
+    await user.type(nameField, 'Larger CTC');
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    // Cancel waits for the rename; Escape closes the dialog meanwhile.
+    await user.keyboard('{Escape}');
+
+    // When
+    const otherRow = screen.getByRole('listitem', { name: 'CTC to $1,000 from 2028' });
+    await user.click(within(otherRow).getByRole('button', { name: 'Rename' }));
+    const otherDialog = await screen.findByRole('dialog', { name: 'Rename reform' });
+    answerRename();
+
+    // Then
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    expect(otherDialog).toBeInTheDocument();
+    expect(within(otherDialog).getByRole('textbox', { name: 'Reform name' })).toHaveValue(
+      'CTC to $1,000 from 2028'
+    );
+  });
+
+  test('given Archive on a saved reform in the library then, once confirmed, the reform is archived', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM]);
+    mockUpdate.mockResolvedValue({ ...CHAT_REFORM, archived: true });
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+
+    // When
+    await user.click(within(row).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledWith(CHAT_REFORM.id, { archived: true });
+  });
+
+  test('given a library archive still running when another reform is opened then, once it succeeds, that reform stays open', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    let finishArchive: () => void = () => {};
+    mockUpdate.mockImplementation(
+      () =>
+        new Promise<Reform>((resolve) => {
+          finishArchive = () => resolve({ ...CHAT_REFORM, archived: true });
+        })
+    );
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+    await user.click(within(row).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // When
+    await user.click(screen.getByText('CTC to $1,000 from 2028'));
+    finishArchive();
+
+    // Then
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('heading', { name: 'CTC to $1,000 from 2028' })).toBeInTheDocument();
+  });
+
+  test('given a library archive that fails after another reform is opened then the failure is still said', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    let failArchive: () => void = () => {};
+    mockUpdate.mockImplementation(
+      () =>
+        new Promise<Reform>((_resolve, reject) => {
+          failArchive = () => reject(new Error('Service unavailable'));
+        })
+    );
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+    await user.click(within(row).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // When
+    await user.click(screen.getByText('CTC to $1,000 from 2028'));
+    failArchive();
+
+    // Then
+    expect(
+      await screen.findByText(
+        '“CTC to $3,600 for children under 6” could not be archived. Try again.'
+      )
+    ).toBeInTheDocument();
+  });
+
   test('given a failed archive then another reform opens with no error', async () => {
     // Given
     mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);

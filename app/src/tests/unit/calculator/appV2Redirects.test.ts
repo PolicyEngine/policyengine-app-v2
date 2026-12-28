@@ -65,7 +65,6 @@ function redirectTable(country: string): [string, number, string][] {
     [`/${country}/simulations/create`, PERMANENT, build],
     [`/${country}/households/create`, PERMANENT, build],
     [`/${country}/home`, PERMANENT, build],
-    [`/${country}/households`, TEMPORARY, build],
     [`/${country}/tracker`, PERMANENT, `/${country}/reforms`],
     [
       `/${country}/tracker?bill=${TRACKED_BILL}`,
@@ -105,6 +104,9 @@ const NOT_REDIRECTED = [
   '/uk/build',
   '/us/reforms',
   '/us/reforms?filter=yours',
+  '/us/households',
+  '/uk/households',
+  '/us/households/0b9f6f0e-7c1f-4a43-9bd6-0d4d8c6f1e2a',
   `/us/report/${BROWSER_REPORT_ID}`,
   '/uk/report/0b9f6f0e-7c1f-4a43-9bd6-0d4d8c6f1e2a',
   '/us/report/bill/hr-1',

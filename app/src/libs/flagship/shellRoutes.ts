@@ -1,12 +1,13 @@
 /**
- * The app v3 pages: Explore, Build, Reforms, a report, a report's publish
- * page and a bill report (and the paused Ask page's address), under a
- * country (`/us/build`, `/us/report/abc/publish`, `/uk/report/bill/abc`).
- * The workspace's account, administration,
- * invitation and sign-in callback pages are not among them, and
- * FlagshipShell gives those another layout.
+ * The app v3 pages: Explore, Build, Reforms, saved households, a report, a
+ * report's publish page and a bill report (and the paused Ask page's
+ * address), under a country (`/us/build`, `/uk/households`,
+ * `/us/report/abc/publish`, `/uk/report/bill/abc`). The workspace's account,
+ * administration, invitation and sign-in callback pages are not among them,
+ * and FlagshipShell gives those another layout.
  */
-const FLAGSHIP_PAGE_PATH = /^\/[^/]+\/(?:explore|build|reforms|ask|report\/[^/]+)(?:[/?#]|$)/;
+const FLAGSHIP_PAGE_PATH =
+  /^\/[^/]+\/(?:explore|build|reforms|households|ask|report\/[^/]+)(?:[/?#]|$)/;
 
 /** Whether `pathname` is one of those pages. */
 export function isFlagshipPagePath(pathname: string): boolean {

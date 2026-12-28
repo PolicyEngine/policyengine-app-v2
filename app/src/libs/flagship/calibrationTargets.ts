@@ -30,7 +30,7 @@ export const US_LOCAL_AREA_CALIBRATION_RELEASE =
   'microcosm-us-2024-local/populace-us-2024-buildo-acs-local-766b7c7-20261017T030317Z';
 
 /** Each state's and DC's FIPS code, postal code and name. */
-const US_STATES: ReadonlyArray<readonly [string, string, string]> = [
+export const US_STATES: ReadonlyArray<readonly [string, string, string]> = [
   ['01', 'AL', 'Alabama'],
   ['02', 'AK', 'Alaska'],
   ['04', 'AZ', 'Arizona'],

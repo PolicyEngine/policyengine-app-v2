@@ -149,6 +149,20 @@ describe('CountrySelector', () => {
     expect(mockNavigate).toHaveBeenCalledWith(MOCK_PATHS.UK_HOME);
   });
 
+  test("given user selects UK on a US saved household's page then navigates to the UK's saved households", async () => {
+    // Given
+    const { userEvent } = await import('@test-utils');
+    const user = userEvent.setup();
+
+    // When
+    renderWithCountry(<CountrySelector />, 'us', MOCK_PATHS.US_SAVED_HOUSEHOLD);
+    await user.click(screen.getByRole('button', { name: /country selector/i }));
+    await user.click(screen.getByText('United Kingdom'));
+
+    // Then — the saved household is the US's: API v2 finds it only under the US
+    expect(mockNavigate).toHaveBeenCalledWith(MOCK_PATHS.UK_SAVED_HOUSEHOLDS);
+  });
+
   test('given user selects the current country on a report then stays on the report', async () => {
     // Given
     const { userEvent } = await import('@test-utils');

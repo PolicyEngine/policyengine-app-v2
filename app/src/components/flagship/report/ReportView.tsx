@@ -28,6 +28,7 @@ import {
   useReportTabs,
 } from '@/components/flagship/report/ReportTabs';
 import ReportValidation from '@/components/flagship/report/ReportValidation';
+import SurveyHouseholdsSection from '@/components/flagship/report/survey-households/SurveyHouseholdsSection';
 import UKLocalAreaAutoStart from '@/components/flagship/report/UKLocalAreaAutoStart';
 import UKLocalAreaMaps from '@/components/flagship/report/UKLocalAreaMaps';
 import UKLocalAreaSection from '@/components/flagship/report/UKLocalAreaSection';
@@ -62,6 +63,7 @@ const SECTIONS = [
   OVERVIEW_SECTION,
   { id: 'economy', label: 'Economic impacts' },
   { id: 'districts', label: 'Districts' },
+  { id: 'breakdowns', label: 'Breakdowns' },
   { id: 'household', label: 'Household' },
   { id: 'validation', label: 'Validation' },
 ];
@@ -275,7 +277,7 @@ export interface ReportViewProps {
 
 /**
  * The flagship report layout shared by saved reports and tracked bills:
- * reform cover, overview, economic impacts, districts, household view,
+ * reform cover, overview, economic impacts, districts, breakdowns, household view,
  * and validation, with the adjust panel alongside.
  */
 export default function ReportView({
@@ -346,16 +348,26 @@ export default function ReportView({
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
+  // Only the US's survey households are ever shown, only a nationwide report
+  // calculates the national survey, and only API v2 answers its households:
+  // a report saved on API v1 has none.
+  const showBreakdownsSection =
+    countryId === 'us' &&
+    congressionalDistrictScope(region) === 'nationwide' &&
+    calculationRoutes === 'v2';
   // A view in place of the sections shows as the Overview, which is
   // then the only section beside the Python code, the run history and the settings.
   const sections = [
     ...(sectionsOverride
       ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
-      : SECTIONS.filter((section) => section.id !== 'districts' || showDistrictsSection).map(
-          (section) =>
-            isUK && section.id === 'districts'
-              ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
-              : section
+      : SECTIONS.filter(
+          ({ id }) =>
+            (id !== 'districts' || showDistrictsSection) &&
+            (id !== 'breakdowns' || showBreakdownsSection)
+        ).map((section) =>
+          isUK && section.id === 'districts'
+            ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
+            : section
         )),
     ...(pythonCode ? [PYTHON_CODE_SECTION] : []),
     ...(runHistory ? [RUN_HISTORY_SECTION] : []),
@@ -664,6 +676,14 @@ export default function ReportView({
                         </Text>
                       )}
                     </Stack>
+                  )}
+                {showBreakdownsSection &&
+                  sectionPanel(
+                    'breakdowns',
+                    <SurveyHouseholdsSection
+                      open={activeTab === 'breakdowns'}
+                      pending={output ? undefined : pending}
+                    />
                   )}
                 {sectionPanel(
                   'household',
