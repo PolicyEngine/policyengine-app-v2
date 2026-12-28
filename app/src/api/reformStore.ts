@@ -63,7 +63,7 @@ export interface ReformStore {
   /** This session's reforms, most recently updated first. */
   findMine: (countryId?: string) => Promise<Reform[]>;
   findById: (reformId: string) => Promise<Reform | null>;
-  /** Whether it is archived, read without its policy; false for one this session doesn't have. */
+  /** Whether it is archived, read without its policy; false for one that isn't found. */
   isArchived: (reformId: string) => Promise<boolean>;
   /** Changes a reform, or archives it. App v3 deletes none. */
   update: (reformId: string, updates: ReformUpdates) => Promise<Reform>;
