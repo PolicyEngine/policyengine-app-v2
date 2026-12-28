@@ -1,13 +1,16 @@
+import { useContext } from 'react';
 import {
   hasConstituencyImpacts,
   hasLocalAuthorityImpacts,
 } from '@/adapters/societyWideOutputNormalizer';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import { PictureWithoutChart } from '@/components/flagship/chartPicture/PictureFrame';
 import SectionPanel, { SECTION_NOTE_STYLE } from '@/components/flagship/report/SectionPanel';
 import UKLocalAreaMaps from '@/components/flagship/report/UKLocalAreaMaps';
 import UKLocalAreaComputePanel from '@/components/report/UKLocalAreaComputePanel';
 import { Button, Stack, Text } from '@/components/ui';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { useReportRerun } from '@/contexts/ReportRerunContext';
 import { useV2ShownReport } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
@@ -109,6 +112,7 @@ function V2UKLocalAreaSection({
   region,
   open,
 }: Pick<UKLocalAreaSectionProps, 'output' | 'region'> & { open: boolean }) {
+  const { look } = useContext(ReportLookContext);
   const shownReport = useV2ShownReport()?.report ?? null;
   const reportRerun = useReportRerun();
   const holdsBothLevels = hasConstituencyImpacts(output) && hasLocalAuthorityImpacts(output);
@@ -121,6 +125,12 @@ function V2UKLocalAreaSection({
 
   if (!shownReport || holdsBothLevels) {
     return <UKLocalAreaMaps output={output} region={region} />;
+  }
+
+  if (look === 'picture' && !areaOutput) {
+    return (
+      <PictureWithoutChart title="Local areas" failed={!!blocked || breakdown.status === 'error'} />
+    );
   }
 
   if (blocked?.reason === 'older_versions') {

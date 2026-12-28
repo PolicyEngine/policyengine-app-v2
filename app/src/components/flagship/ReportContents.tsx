@@ -1,11 +1,14 @@
 import { IconChartBar, IconMap2, IconRosetteDiscountCheck, IconUsers } from '@tabler/icons-react';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import ReportSectionCard, {
+  reportCardColumns,
+} from '@/components/flagship/report/ReportSectionCard';
 import ReportHeadlineNumbers from '@/components/flagship/ReportHeadlineNumbers';
-import { Stack } from '@/components/ui';
-import { colors, spacing, typography } from '@/designTokens';
+import { colors, typography } from '@/designTokens';
 import { formatCurrencyAbbr } from '@/utils/formatters';
 
-function povertyChange(values: { baseline: number; reform: number }) {
+/** A figure's change against its baseline, in words: "0.5% decrease". */
+export function relativeChangeText(values: { baseline: number; reform: number }): string {
   const { baseline, reform } = values;
   if (!Number.isFinite(baseline) || !Number.isFinite(reform)) {
     return 'Unavailable';
@@ -104,7 +107,7 @@ export function reportMetrics(
         },
     winnerShareMetric(gains, losses),
     {
-      value: povertyChange(output.poverty.poverty.child),
+      value: relativeChangeText(output.poverty.poverty.child),
       label: 'Child poverty · relative change',
     },
   ];
@@ -176,111 +179,34 @@ export default function ReportContents({
   const sections = showDistricts
     ? allSections
     : allSections.filter((section) => section.id !== 'districts');
-  // The first card takes a row. The rest share the next, equally where all
-  // of them fit: no column is narrower than that share, so no more fit.
-  const mostColumns = sections.length - 1;
-  const equalShare = `(100% - ${mostColumns - 1} * ${spacing.lg}) / ${mostColumns}`;
+  // The first card takes a row. The rest share the next.
   return (
-    <Stack style={{ gap: spacing.md }}>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(250px, ${equalShare})), 1fr))`,
-          gap: spacing.lg,
-        }}
-      >
-        {sections.map((section) => (
-          <button
-            type="button"
-            key={section.id}
-            onClick={() => onOpen(section.id)}
-            aria-label={section.action}
-            className="tw:group tw:hover:shadow-md tw:transition-all tw:hover:-translate-y-0.5 tw:motion-reduce:transform-none tw:focus-visible:outline-2 tw:focus-visible:outline-offset-2"
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gridColumn: section.id === 'economy' ? '1 / -1' : undefined,
-              width: '100%',
-              textAlign: 'left',
-              cursor: 'pointer',
-              fontFamily: 'inherit',
-              color: colors.text.primary,
-              background:
-                section.id === 'districts'
-                  ? colors.primary[50]
-                  : section.id === 'household'
-                    ? colors.secondary[50]
-                    : colors.background.primary,
-              border: `1px solid ${colors.border.light}`,
-              borderRadius: spacing.radius.feature,
-              padding: spacing['2xl'],
-              boxShadow:
-                section.id === 'economy'
-                  ? `0 ${spacing.xs} ${spacing.xl} ${colors.gray[100]}`
-                  : undefined,
-              gap: spacing.lg,
-            }}
-          >
+    <div style={reportCardColumns(sections.length - 1)}>
+      {sections.map((section) => (
+        <ReportSectionCard
+          key={section.id}
+          title={section.title}
+          icon={section.icon}
+          action={section.action}
+          tone={section.id === 'districts' ? 'teal' : section.id === 'household' ? 'blue' : 'plain'}
+          lead={section.id === 'economy'}
+          onOpen={() => onOpen(section.id)}
+        >
+          {section.id === 'economy' ? (
+            <ReportHeadlineNumbers metrics={metrics} note={metricsNote} />
+          ) : (
             <span
               style={{
-                width: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                alignSelf: 'flex-start',
-                gap: spacing.md,
-                fontSize: typography.fontSize.lg,
-                fontWeight: typography.fontWeight.semibold,
+                color: colors.text.secondary,
+                fontSize: typography.fontSize.sm,
+                lineHeight: 1.6,
               }}
             >
-              <span
-                aria-hidden="true"
-                style={{
-                  color: colors.primary[700],
-                  fontSize: typography.fontSize.sm,
-                  fontVariantNumeric: 'tabular-nums',
-                  fontWeight: typography.fontWeight.normal,
-                }}
-              >
-                <section.icon size={24} stroke={1.5} />
-              </span>
-              {section.title}
+              {section.preview}
             </span>
-            <span
-              style={{
-                flex: 1,
-                width: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: spacing.lg,
-              }}
-            >
-              {section.id === 'economy' ? (
-                <ReportHeadlineNumbers metrics={metrics} note={metricsNote} />
-              ) : (
-                <span
-                  style={{
-                    color: colors.text.secondary,
-                    fontSize: typography.fontSize.sm,
-                    lineHeight: 1.6,
-                  }}
-                >
-                  {section.preview}
-                </span>
-              )}
-              <span
-                style={{
-                  marginTop: 'auto',
-                  color: colors.primary[700],
-                  fontSize: typography.fontSize.sm,
-                  fontWeight: typography.fontWeight.medium,
-                }}
-              >
-                {section.action} →
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </Stack>
+          )}
+        </ReportSectionCard>
+      ))}
+    </div>
   );
 }

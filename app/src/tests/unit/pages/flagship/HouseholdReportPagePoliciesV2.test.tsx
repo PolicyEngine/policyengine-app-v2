@@ -137,7 +137,7 @@ describe('HouseholdReportPage policies with app v3 on API v2', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((heading) => heading.textContent)
-    ).toEqual(['Change', 'Current law', 'Reform']);
+    ).toEqual(['Change', 'Current law', 'After']);
   });
 
   test('given a reform saved as a /v2/policies record then its Python block reproduces it, and the baseline block does not', async () => {

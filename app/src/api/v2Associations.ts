@@ -16,7 +16,7 @@ export interface ApiStoreContext {
   countryId: AssociationCountryId;
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Account rows have UUIDs; items saved in this browser (`rf-…`, `lfr-…`) never do. */
 export function isAccountId(id: unknown): id is string {
