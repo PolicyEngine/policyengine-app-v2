@@ -44,11 +44,13 @@ const HOUSEHOLD_NAME_MAX_LENGTH = 60;
  * and when the report's year changes. Until it is copied the builder edits
  * it in its own year, and the run bar's report buttons stay off; Cancel
  * says so, with "Ask again". A household that cannot be copied says why.
+ * While the draft is being saved the question waits.
  * All of this shows whether the section is open or closed.
  */
 export default function HouseholdPanel({
   draft,
   choices = 0,
+  saving = false,
 }: {
   draft: DraftReform;
   /**
@@ -57,6 +59,12 @@ export default function HouseholdPanel({
    * afresh, even one of the household already in the draft.
    */
   choices?: number;
+  /**
+   * The draft is being saved, or its report started, and the page is
+   * locked. The question about the year is drawn over the page, where the
+   * lock doesn't reach, and copying changes the draft the save took.
+   */
+  saving?: boolean;
 }) {
   // Open or closed as the reader leaves it, until a household is chosen or
   // the draft is another one. A run that saves the household leaves it too.
@@ -89,7 +97,7 @@ export default function HouseholdPanel({
       }}
     >
       <V3VariablesGate label="Loading the household builder">
-        <HouseholdSection draft={draft} choices={choices} open={open} />
+        <HouseholdSection draft={draft} choices={choices} open={open} saving={saving} />
       </V3VariablesGate>
     </DraftSection>
   );
@@ -141,10 +149,12 @@ function HouseholdSection({
   draft,
   choices,
   open,
+  saving,
 }: {
   draft: DraftReform;
   choices: number;
   open: boolean;
+  saving: boolean;
 }) {
   const countryId = draft.countryId;
   const year = String(draftYear(draft));
@@ -175,7 +185,7 @@ function HouseholdSection({
   const setUpYear = householdSetUpYear(household);
   const refusal = inYear ? null : householdCopyRefusal(household, year);
   const failure = copyFailure;
-  const asking = !inYear && !refusal && !failure && !declined;
+  const asking = !inYear && !refusal && !failure && !declined && !saving;
   // Until it is copied, the builder edits the household in its own year,
   // so an edit adds no second year.
   const builderYear = inYear ? year : (setUpYear ?? year);

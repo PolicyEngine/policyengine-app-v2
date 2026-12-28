@@ -188,7 +188,7 @@ export default function BuildPage() {
               )}
               {/* A household report (API v2 routes): the household it runs on. */}
               {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
-                <HouseholdPanel draft={current} choices={householdChoices} />
+                <HouseholdPanel draft={current} choices={householdChoices} saving={draftSaving} />
               )}
             </div>
             <DraftRunBar
