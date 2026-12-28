@@ -1,0 +1,26 @@
+import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
+import { reportBaselineLabel } from '@/libs/flagship/reportBaseline';
+
+/**
+ * The name a report's cards head its baseline's column with, as its
+ * "Policy changes" names it: the saved report's name for its baseline, else
+ * the baseline policy's, read from API v2 (`/v2/policies`). Null for a
+ * baseline policy that sets nothing, or that could not be read, whose
+ * column is "Baseline".
+ */
+export function useV2ReportBaselineName(
+  countryId: string,
+  baselinePolicyId: string | null | undefined,
+  baselineName: string | null | undefined
+): string | null {
+  const reportPolicies = useV2ReportPolicies(countryId, [baselinePolicyId ?? undefined], {
+    retryOnMount: false,
+  });
+  return (
+    baselineName ??
+    reportBaselineLabel(
+      null,
+      reportPolicies.policies.find((policy) => policy.id === baselinePolicyId)
+    )
+  );
+}

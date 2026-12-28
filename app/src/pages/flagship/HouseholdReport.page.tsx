@@ -492,7 +492,7 @@ function HouseholdReportContent({
             </ReportSection>
 
             <ReportSection label="Policy">
-              {/* The other sections' components draw their own h2; the table draws none. */}
+              {/* The table draws no h2, nor does HouseholdReproducibility below. */}
               <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900">Policy</h2>
               {policyQuery.error ? (
                 <ErrorState
@@ -524,6 +524,7 @@ function HouseholdReportContent({
             </ReportSection>
 
             <ReportSection label="Reproduce in Python">
+              <h2 className="tw:text-2xl tw:font-bold tw:text-gray-900">Reproduce in Python</h2>
               <HouseholdReproducibility
                 countryId={countryId}
                 year={year}

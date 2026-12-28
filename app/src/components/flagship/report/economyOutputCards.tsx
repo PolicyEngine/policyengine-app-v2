@@ -43,6 +43,7 @@ import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { SegmentedControl } from '@/components/ui';
 import { useSharedChart } from '@/contexts/SharedChartContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
+import { useV2ReportBaselineName } from '@/hooks/useV2ReportBaselineName';
 import { useV2ReportProvisions } from '@/hooks/useV2ReportProvisions';
 import { useV2Report, useV2WindowYearEconomies, type V2PageReport } from '@/hooks/useV2Reports';
 import { useV3Variables } from '@/hooks/useV3Variables';
@@ -404,13 +405,18 @@ function ReformChangesCard({ countryId, report, baselineName }: EconomyCardPrope
 }
 
 function DynamicsCard({ countryId, report, baselineName }: EconomyCardProperties) {
+  const baselineColumnName = useV2ReportBaselineName(
+    countryId,
+    report.baseline_simulation?.policy_id,
+    baselineName
+  );
   return (
     <ReportDynamics
       countryId={countryId}
       year={String(report.year)}
       baselineDynamicId={report.baseline_simulation?.dynamic_id}
       reformDynamicId={report.reform_simulation?.dynamic_id ?? null}
-      baselineName={baselineName}
+      baselineName={baselineColumnName}
     />
   );
 }

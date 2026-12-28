@@ -16,6 +16,7 @@ import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
 import ReportDynamics from '@/components/flagship/report/ReportDynamics';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
+import { useV2ReportBaselineName } from '@/hooks/useV2ReportBaselineName';
 import type { CountryId } from '@/libs/countries';
 import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
 import { OUTPUT_CARD_TITLES, type OutputCardKey } from '@/libs/flagship/outputCards';
@@ -209,6 +210,11 @@ function HouseholdPolicyCard({ countryId, report, baselineName }: HouseholdCardP
 }
 
 function HouseholdDynamicsCard({ countryId, report, baselineName }: HouseholdCardProperties) {
+  const baselineColumnName = useV2ReportBaselineName(
+    countryId,
+    report.baseline_simulation?.policy_id,
+    baselineName
+  );
   return (
     <HouseholdReportYear countryId={countryId} report={report}>
       {(year) => (
@@ -220,7 +226,7 @@ function HouseholdDynamicsCard({ countryId, report, baselineName }: HouseholdCar
             report.reform_simulation ? (report.reform_simulation.dynamic_id ?? null) : undefined
           }
           customBaseline={hasCustomBaseline(report)}
-          baselineName={baselineName}
+          baselineName={baselineColumnName}
         />
       )}
     </HouseholdReportYear>

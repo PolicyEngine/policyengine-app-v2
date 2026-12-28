@@ -469,6 +469,12 @@ function SavedHouseholdReportContent({
               reportPolicies.policies.find((policy) => policy.id === baselinePolicyId)
             );
 
+  // The baseline's column name in both tables: the cover's phrase for a
+  // policy that could not be loaded is no column's name, so that column is
+  // "Baseline".
+  const baselineColumnName =
+    customBaselineLabel === UNKNOWN_BASELINE_LABEL ? null : customBaselineLabel;
+
   // Each side's policy and dynamic values, which its Python code sets.
   const sideValues = useV2ReportSideValues(
     countryId,
@@ -728,7 +734,7 @@ function SavedHouseholdReportContent({
             countryId={countryId}
             baselinePolicyId={baseline?.policy_id ?? null}
             reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
-            baselineName={customBaselineLabel}
+            baselineName={baselineColumnName}
             customBaseline={customBaseline}
           />
           {/* Nothing for a report with no dynamic. */}
@@ -738,7 +744,7 @@ function SavedHouseholdReportContent({
             baselineDynamicId={baseline?.dynamic_id ?? null}
             reformDynamicId={reform ? (reform.dynamic_id ?? null) : undefined}
             customBaseline={customBaseline}
-            baselineName={customBaselineLabel}
+            baselineName={baselineColumnName}
           />
         </PolicyValuesGrid>
         <HouseholdReportResult
