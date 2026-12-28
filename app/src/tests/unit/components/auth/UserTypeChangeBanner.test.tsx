@@ -1,8 +1,7 @@
 import { act, cleanup, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { createV2UserClient } from '@/api/v2UserClient';
 import UserTypeChangeBanner from '@/components/auth/UserTypeChangeBanner';
-import { dismissAccountUpgradeNotice, runAccountUpgrade } from '@/libs/auth/accountUpgrade';
+import { dismissAccountUpgradeNotice } from '@/libs/auth/accountUpgrade';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { sentRequests } from '@/tests/fixtures/api/v2AdminUserMocks';
@@ -12,15 +11,13 @@ import {
   itemResponse,
   mockMeItem,
   noContentResponse,
-  okResponse,
-  TEST_ACCESS_TOKEN,
-  TEST_API_BASE,
 } from '@/tests/fixtures/api/v2UserMocks';
 import {
   createTestQueryClient,
   letPendingWorkRun,
   UserSessionProviders,
 } from '@/tests/fixtures/hooks/useMeMocks';
+import { runMergedAccountUpgrade } from '@/tests/fixtures/libs/auth/accountUpgradeMocks';
 import { makeAuthValue, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import type { LatestUserTypeChange, MeItem } from '@/types/v2User';
 
@@ -126,6 +123,19 @@ describe('UserTypeChangeBanner', () => {
     ).not.toBeInTheDocument();
   });
 
+  test('given the notice then its Dismiss button leaves its colour to a class, so its hover colour shows', async () => {
+    // Given
+    answerMeAndDismissal(PROMOTED_USER);
+
+    // When
+    renderBanner();
+
+    // Then: an inline colour would override the ghost button's hover colour
+    const dismiss = await screen.findByRole('button', { name: 'Dismiss' });
+    expect(dismiss).toHaveClass('tw:text-gray-400', 'tw:hover:text-accent-foreground');
+    expect(dismiss.style.color).toBe('');
+  });
+
   test('given the user dismisses the banner then the dismissal is posted for that change and the banner goes', async () => {
     // Given
     answerMeAndDismissal(PROMOTED_USER);
@@ -190,13 +200,7 @@ describe('UserTypeChangeBanner', () => {
   test("given the sign-in upgrade's notice is showing then the banner waits until it is dismissed", async () => {
     // Given
     answerMeAndDismissal(PROMOTED_USER);
-    const upgradeClient = createV2UserClient({
-      credentials: { kind: 'session', getAccessToken: async () => TEST_ACCESS_TOKEN },
-      baseUrl: TEST_API_BASE,
-      fetchImpl: (async () =>
-        okResponse({ item: mockMeItem, outcome: 'merged' })) as unknown as typeof fetch,
-    });
-    await act(() => runAccountUpgrade({ client: upgradeClient, countryId: 'us' }));
+    await act(() => runMergedAccountUpgrade());
     renderBanner();
     await waitFor(() => expect(sentRequests(fetchMock)).toContain('GET /v2/me?country_id=us'));
     await letPendingWorkRun();

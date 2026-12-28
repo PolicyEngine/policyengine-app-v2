@@ -107,18 +107,25 @@ export interface FlagshipReportRecord {
    * field, and a record kept in this browser, whose link lists none.
    */
   showHouseholds?: boolean;
+  /**
+   * Its owner took it off their lists (F3 · 1's `archived`): none of their
+   * lists in app v3 shows it, and its link still opens, saying so. Only
+   * true is kept; absent means not archived, as for a row from an API v2
+   * without the field and a browser record stored before it.
+   */
+  archived?: boolean;
 }
 
 /**
- * A new record. API v2 decides `ownerChoosesRun`, and every new report or
- * copy starts with its households hidden from its link; a reader's copy of a
- * shared report names the user-report association it is made from
- * (`copiedFrom`, the shared link's ID), which an account row sends as
- * `copied_from_user_report_id` and a browser record does not keep.
+ * A new record, never archived. API v2 decides `ownerChoosesRun`, and every
+ * new report or copy starts with its households hidden from its link; a
+ * reader's copy of a shared report names the user-report association it is
+ * made from (`copiedFrom`, the shared link's ID), which an account row sends
+ * as `copied_from_user_report_id` and a browser record does not keep.
  */
 export type NewFlagshipReport = Omit<
   FlagshipReportRecord,
-  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun' | 'showHouseholds'
+  'id' | 'createdAt' | 'validation' | 'ownerChoosesRun' | 'showHouseholds' | 'archived'
 > & { copiedFrom?: string | null };
 
 /**
@@ -135,7 +142,8 @@ export type NewFlagshipReport = Omit<
  * now shows), which an account row is dated by when API v2 records the
  * re-run's request. Only a browser record keeps `year`; an account row
  * reads it from its report. `showHouseholds` changes whether the record's
- * link shows its households, and nothing else.
+ * link shows its households, and nothing else. `archived` sets whether the
+ * record is archived, and changes nothing else; app v3 only ever archives.
  */
 export type FlagshipReportUpdates = Partial<
   Pick<
@@ -151,6 +159,7 @@ export type FlagshipReportUpdates = Partial<
     | 'budgetWindowYears'
     | 'growthSettings'
     | 'showHouseholds'
+    | 'archived'
   >
 >;
 
@@ -189,6 +198,13 @@ const legacyNumber = (legacyReportId: number | null | undefined) =>
   legacyReportId === null || legacyReportId === undefined ? null : String(legacyReportId);
 
 /**
+ * Whether a row says its owner archived it, as a record keeps it: true,
+ * or left out. A row without the field (from an API v1 release before
+ * F3 · 1) reads as not archived.
+ */
+const archivedFromWire = (archived: boolean | undefined) => (archived === true ? true : undefined);
+
+/**
  * An account row as a record, read through the report schema (see
  * reportSchema) like a browser record, so a damaged field is a typed
  * error instead of a crash in the UI.
@@ -211,6 +227,7 @@ export function parseReportItem(item: UserReportItem): ReportParseResult<Flagshi
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
       ownerChoosesRun: item.owner_chooses_run,
       showHouseholds: item.show_households,
+      archived: archivedFromWire(item.archived),
     })
   );
 }
@@ -239,6 +256,7 @@ export function parseSharedReportItem(
       baselineReformId: null,
       growthSettings: reportGrowthSettingsFromWire(item.provisions),
       ownerChoosesRun: item.owner_chooses_run,
+      archived: archivedFromWire(item.archived),
     })
   );
 }
@@ -479,6 +497,9 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
       body.provisions = reportGrowthSettingsToWire(updates.growthSettings);
     }
     Object.assign(body, savedLinksBody(updates));
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     return recordFromItem(onlyV1Report(await this.routes.patch(id, body)));
   }
 }
@@ -610,6 +631,9 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
       body.show_households = updates.showHouseholds;
     }
     Object.assign(body, savedLinksBody(updates));
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     return recordFromItem(await this.routes.patch(id, body));
   }
 }

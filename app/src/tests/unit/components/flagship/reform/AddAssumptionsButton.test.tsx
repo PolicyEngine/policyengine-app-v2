@@ -1,7 +1,6 @@
 import { render, screen, userEvent } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import AddAssumptionsButton from '@/components/flagship/reform/AddAssumptionsButton';
-import { colors, typography } from '@/designTokens';
 
 const EXPLANATION =
   'Optional settings for how the model simulates the reform, such as how much people change their work hours in response to it.';
@@ -12,7 +11,7 @@ describe('AddAssumptionsButton', () => {
     ["beside Build's pickers", {}],
     ["filling the report panel's row", { fillsRow: true }],
   ])(
-    'given the button %s then it is the same grey box, 44px high, with the same grey words and plus sign at every width',
+    'given the button %s then it is the same white box with a border at every width, 44px high, with a plus sign (visual review)',
     (_place, props) => {
       // When
       render(<AddAssumptionsButton onClick={vi.fn()} {...props} />);
@@ -20,18 +19,31 @@ describe('AddAssumptionsButton', () => {
       // Then
       const add = addButton();
       expect(add).toHaveTextContent(/^Add model assumptions$/);
-      expect(add).toHaveStyle({
-        color: colors.text.secondary,
-        fontWeight: String(typography.fontWeight.medium),
-      });
-      expect(add.lastElementChild).toHaveClass('tabler-icon-plus');
+      expect(add.querySelector('.tabler-icon-plus')).toBeInTheDocument();
+      expect(add).toHaveStyle({ color: 'inherit' });
       expect(add.className).not.toMatch(/sm:/);
       const box = add.parentElement!;
-      expect(box).toHaveAttribute('data-variant', 'secondary');
-      expect(box).toHaveClass('tw:bg-secondary', 'tw:h-11');
+      expect(box).toHaveAttribute('data-variant', 'outline');
+      expect(box).toHaveClass('tw:border', 'tw:bg-background', 'tw:h-11');
       expect(box.className).not.toMatch(/sm:/);
+      // A click on the border counts too.
+      expect(add).toHaveClass('tw:after:-inset-px');
     }
   );
+
+  test("given half a phone's row then the words wrap in the button's middle, with the plus sign after the last one (visual review)", () => {
+    // When
+    render(<AddAssumptionsButton onClick={vi.fn()} />);
+
+    // Then: the plus sign is part of the centred text, not a column beside it
+    expect(addButton()).toHaveClass('tw:text-center');
+    expect(addButton()).not.toHaveClass('tw:flex');
+    // Browsers can break a line between a no-break space and a drawing, so
+    // the last word and the plus sign share a piece that never wraps.
+    const lastWord = screen.getByText('assumptions');
+    expect(lastWord).toHaveClass('tw:whitespace-nowrap');
+    expect(lastWord.lastElementChild).toHaveClass('tabler-icon-plus', 'tw:inline');
+  });
 
   test('given its row to fill then the box is as wide as the row', () => {
     // When
