@@ -230,11 +230,8 @@ export default function SocietyWideReportSection({
   return (
     <ReportCard title="Society-wide report" icon={IconBuildingCommunity}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
-        {/* On a phone the choice and the run each take a row, as in Build. */}
-        <div
-          className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:flex-col tw:max-sm:items-stretch"
-          style={{ gap: spacing.sm }}
-        >
+        {/* The card is a third of a row, so the choice and the run each take one, as on a phone in Build. */}
+        <div className="tw:flex tw:flex-col tw:items-stretch" style={{ gap: spacing.sm }}>
           <PopulationPicker
             value={region}
             onChange={(next) => setRegion(next ?? '')}
@@ -242,7 +239,8 @@ export default function SocietyWideReportSection({
             countryId={countryId}
           />
           <Button
-            className="tw:h-11 tw:max-sm:w-full"
+            // In the narrowest cards its words take two rows.
+            className="tw:h-auto tw:min-h-11 tw:w-full tw:whitespace-normal"
             onClick={() => void run()}
             disabled={busy || !provisions}
             title={!provisions ? 'Reading the report' : undefined}

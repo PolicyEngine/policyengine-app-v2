@@ -873,33 +873,34 @@ function SavedHouseholdReportContent({
           runsReform={runsReform}
           onOpenNetIncome={() => reportTabs.selectTab('net-income')}
         />
-        <div style={reportCardColumns(VARIATION_CARDS.length)}>
+        {/* A row of three for the report's owner, as in a society-wide report's Overview; without the last, the two fill it. */}
+        <div style={reportCardColumns(VARIATION_CARDS.length + 1)}>
           {VARIATION_CARDS.map(({ id, ...card }) => (
             <ReportSectionCard key={id} {...card} onOpen={() => reportTabs.selectTab(id)} />
           ))}
+          {ownAccountRecord && account && (
+            <SocietyWideReportSection
+              countryId={countryId as CountryId}
+              account={account}
+              title={recordTitle}
+              sourceNote={ownAccountRecord.sourceNote ?? ''}
+              year={Number(pageYear)}
+              report={report.data}
+              provisions={
+                policiesRead && reformDynamic.status !== 'loading' ? sidePolicies.provisions : null
+              }
+              provisionsFailed={policiesFailed}
+              missingParameters={[
+                ...missingParameters,
+                ...(reformDynamic.status === 'ready' ? reformDynamic.missingParameters : []),
+              ]}
+              reformId={ownAccountRecord.reformId ?? null}
+              baselineReformId={ownAccountRecord.baselineReformId ?? null}
+              baselineLabel={customBaselineLabel ?? ''}
+              variables={pageVariables}
+            />
+          )}
         </div>
-        {ownAccountRecord && account && (
-          <SocietyWideReportSection
-            countryId={countryId as CountryId}
-            account={account}
-            title={recordTitle}
-            sourceNote={ownAccountRecord.sourceNote ?? ''}
-            year={Number(pageYear)}
-            report={report.data}
-            provisions={
-              policiesRead && reformDynamic.status !== 'loading' ? sidePolicies.provisions : null
-            }
-            provisionsFailed={policiesFailed}
-            missingParameters={[
-              ...missingParameters,
-              ...(reformDynamic.status === 'ready' ? reformDynamic.missingParameters : []),
-            ]}
-            reformId={ownAccountRecord.reformId ?? null}
-            baselineReformId={ownAccountRecord.baselineReformId ?? null}
-            baselineLabel={customBaselineLabel ?? ''}
-            variables={pageVariables}
-          />
-        )}
         <ReportCard title="Household inputs" icon={IconHome}>
           <HouseholdInputsTable household={household} variables={metadata.variables} />
         </ReportCard>
