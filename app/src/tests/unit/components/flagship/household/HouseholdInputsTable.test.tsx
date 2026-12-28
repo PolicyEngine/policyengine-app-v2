@@ -4,7 +4,13 @@ import HouseholdInputsTable, {
   householdInputGroups,
   householdInputValue,
 } from '@/components/flagship/household/HouseholdInputsTable';
+import { colors, spacing, typography } from '@/designTokens';
 import { Household } from '@/models/Household';
+import {
+  groupBox,
+  linesBetweenRows,
+  shownRows,
+} from '@/tests/fixtures/components/flagship/report/groupedTableBoxes';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 const YEAR = '2026';
@@ -47,6 +53,9 @@ const VARIABLES: Record<string, VariableInfo> = {
 const COUPLE = Household.starter('us', YEAR)
   .withBuilderMaritalStatus(YEAR, 'married')
   .setPersonVariableAtYear('you', 'employment_income', YEAR, 50000);
+
+/** The couple, with your age too: two inputs under "You". */
+const COUPLE_WITH_AGE = COUPLE.setPersonVariableAtYear('you', 'age', YEAR, 40);
 
 /** Each group's heading, with the names of the inputs under it. */
 const namesByGroup = (household: Household) =>
@@ -259,5 +268,66 @@ describe('HouseholdInputsTable', () => {
     render(<HouseholdInputsTable household={Household.starter('uk', YEAR)} />);
 
     expect(screen.getByRole('columnheader', { name: '2026-27' })).toBeInTheDocument();
+  });
+
+  // Anthony's visual review of bd85c71a2, 2026-12-28: "increase the size of each person and
+  // don't make them faded gray. Each variable within a person should be like 8px to the right.
+  // Don't use the separator line you have between vars for a given person. Put them into
+  // rounded-off boxes, one per person".
+  test("given two people then each person's inputs are in a rounded box of their own", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const groups = within(screen.getByRole('table', { name: 'Household inputs' })).getAllByRole(
+      'rowgroup'
+    );
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      expect(groupBox(group)).toEqual({
+        top: true,
+        bottom: true,
+        left: true,
+        right: true,
+        corners: Array(4).fill(spacing.radius.feature),
+      });
+    }
+  });
+
+  test("given a person's name over their inputs then it is larger than the inputs and not grey", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    expect(screen.getByRole('columnheader', { name: 'You' })).toHaveStyle({
+      fontSize: typography.fontSize.base,
+      fontWeight: String(typography.fontWeight.semibold),
+      color: colors.text.primary,
+    });
+  });
+
+  test("given a person's inputs then each sits 8px further right than the person's name", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personName = screen.getByRole('columnheader', { name: 'You' });
+    const inputNames = within(personName.closest('tbody')!).getAllByRole('rowheader');
+    expect(inputNames.length).toBeGreaterThan(1);
+    for (const inputName of inputNames) {
+      expect(
+        parseFloat(inputName.style.paddingLeft) - parseFloat(personName.style.paddingLeft)
+      ).toBe(8);
+    }
+  });
+
+  test("given a person's inputs then no line is drawn between them", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personGroup = screen.getByRole('columnheader', { name: 'You' }).closest('tbody')!;
+    expect(shownRows(personGroup).length).toBeGreaterThan(2);
+    expect(linesBetweenRows(personGroup)).not.toContain(true);
   });
 });

@@ -1,7 +1,12 @@
 import { render, screen, within } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import HouseholdChangesTable from '@/components/flagship/report/household/HouseholdChangesTable';
+import { spacing } from '@/designTokens';
 import { compareHouseholds } from '@/libs/flagship/householdRun';
+import {
+  groupBox,
+  linesBetweenRows,
+} from '@/tests/fixtures/components/flagship/report/groupedTableBoxes';
 import {
   BASELINE_RESULT,
   HOUSEHOLD_YEAR,
@@ -47,6 +52,39 @@ describe('HouseholdChangesTable', () => {
         values: [['$4,400', '$5,400', '+$1,000']],
       },
     ]);
+  });
+
+  // Anthony's visual review of the household inputs, 2026-12-28: "Put them into rounded-off
+  // boxes, one per person". The household report's changes are drawn by the same table.
+  test("given two groups then each is in a rounded box of its own, as a household's inputs are", () => {
+    // When
+    render(<HouseholdChangesTable impact={LARGER_CREDIT} countryId="us" />);
+
+    // Then
+    const groups = within(screen.getByRole('table', { name: 'What changes' })).getAllByRole(
+      'rowgroup'
+    );
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      expect(groupBox(group)).toEqual({
+        top: true,
+        bottom: true,
+        left: true,
+        right: true,
+        corners: Array(4).fill(spacing.radius.feature),
+      });
+    }
+  });
+
+  test('given a group with a total then only the total has a line above it', () => {
+    // When
+    render(<HouseholdChangesTable impact={LARGER_CREDIT} countryId="us" />);
+
+    // Then
+    const [withTotal] = within(screen.getByRole('table', { name: 'What changes' })).getAllByRole(
+      'rowgroup'
+    );
+    expect(linesBetweenRows(withTotal)).toEqual([false, true]);
   });
 
   test('given a change then both amounts also show under its name, for a narrow page', () => {
