@@ -16,6 +16,7 @@ import {
   INDEXED_PARAMETERS,
   INDEXED_POLICY_METADATA,
   METADATA_WITHOUT_INDEX,
+  RESUMED_CHANGE,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { Reform } from '@/types/ingredients/Reform';
@@ -75,6 +76,23 @@ describe('sameReformChanges with indexed values', () => {
         source
       )?.id
     ).toBe('rf-indexed');
+  });
+
+  test('given a value that another one interrupts then its overlapping and its separate ranges are the same', () => {
+    const overlapping = [{ name: STANDARD_DEDUCTION_PATH, values: [INDEXED_CHANGE, HELD_IN_2028] }];
+    const separate = [
+      {
+        name: STANDARD_DEDUCTION_PATH,
+        values: [{ ...INDEXED_CHANGE, endDate: '2027-12-31' }, HELD_IN_2028, RESUMED_CHANGE],
+      },
+    ];
+
+    expect(
+      findMatchingReform([{ id: 'rf-separate', parameters: separate } as Reform], overlapping, {
+        currentLaw: INDEXED_POLICY_METADATA,
+        countryId: 'us',
+      })?.id
+    ).toBe('rf-separate');
   });
 
   test("given an indexed value that comes to current law's value in each year then it does not count", () => {

@@ -68,6 +68,7 @@ import {
   INDEXED_PARAMETERS,
   INDEXED_POLICY_METADATA,
   METADATA_WITHOUT_INDEX,
+  RESUMED_CHANGE,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 
@@ -155,6 +156,23 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(cellRows()).toEqual([['—', '18000, indexed to CPI-U', 'Jan 1, 2026', 'No end date']]);
+    });
+
+    test('given a part that resumes and an index that is not loaded then it says which year its amount is of', () => {
+      // When
+      const resumed = {
+        heading: 'Your reform',
+        parameters: [{ name: STANDARD_DEDUCTION_PATH, values: [HELD_IN_2028, RESUMED_CHANGE] }],
+      };
+      render(<PolicyValuesTable columns={[resumed]} parameters={{}} />);
+
+      // Then
+      expect(cellRows()[1]).toEqual([
+        '—',
+        '18000 in 2026, indexed to CPI-U',
+        'Jan 1, 2029',
+        'No end date',
+      ]);
     });
 
     test("given a report's change with a value inside its dates and an index that is not loaded then the table still draws", () => {

@@ -10,6 +10,8 @@ import {
   INDEXED_CHANGE,
   INDEXED_CHANGE_BY_YEAR,
   INDEXED_POLICY_METADATA,
+  METADATA_WITHOUT_INDEX,
+  RESUMED_CHANGE,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -172,6 +174,41 @@ describe('a tracked bill with an indexed value', () => {
 
     expect(billAlreadyCurrentLaw([provision], INDEXED_POLICY_METADATA, 2026)).toBe(true);
     expect(billAlreadyCurrentLaw([held], INDEXED_POLICY_METADATA, 2026)).toBe(false);
+  });
+
+  test("given its index is not loaded and its first value is current law's then the bill is not law already", () => {
+    const flatLaw = {
+      [STANDARD_DEDUCTION_PATH]: {
+        ...METADATA_WITHOUT_INDEX[STANDARD_DEDUCTION_PATH],
+        values: { '2025-01-01': 18000 },
+      },
+    };
+    const indexed = { path: STANDARD_DEDUCTION_PATH, value: 18000, intervals: [INDEXED_CHANGE] };
+
+    expect(billAlreadyCurrentLaw([indexed], flatLaw, 2026)).toBe(false);
+  });
+
+  test.each([
+    ['its value once it has grown', INDEXED_CHANGE, '$18,000', '$19,050', false],
+    ['no value it has', INDEXED_CHANGE, '$19,050', '$25,000', true],
+    ['the amount a resumed value grew from', RESUMED_CHANGE, '$18,000', '$25,000', false],
+  ])(
+    'given a write-up that names %s then it is compared with its value in each year',
+    (_named, interval, before, after, scoresOther) => {
+      const indexed = { path: STANDARD_DEDUCTION_PATH, value: 18000, intervals: [interval] };
+      const writeUp = [{ label: 'Standard deduction', before, after }];
+
+      expect(billScoresOtherThanWriteUp([indexed], writeUp, INDEXED_POLICY_METADATA)).toBe(
+        scoresOther
+      );
+    }
+  );
+
+  test('given its index is not loaded then it is not compared with the write-up', () => {
+    const indexed = { path: STANDARD_DEDUCTION_PATH, value: 18000, intervals: [INDEXED_CHANGE] };
+    const writeUp = [{ label: 'Standard deduction', before: '$18,000', after: '$19,050' }];
+
+    expect(billScoresOtherThanWriteUp([indexed], writeUp, METADATA_WITHOUT_INDEX)).toBe(false);
   });
 });
 
