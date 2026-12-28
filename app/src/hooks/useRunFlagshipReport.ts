@@ -69,7 +69,7 @@ function cacheRunRecords(
  * still read, as that read is also the one repeated while it calculates.
  * Whatever cannot be put in place, the page reads as before.
  */
-function cacheV2RunRecords(
+export function cacheV2RunRecords(
   queryClient: QueryClient,
   countryId: string,
   scope: string,

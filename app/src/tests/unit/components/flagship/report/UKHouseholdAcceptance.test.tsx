@@ -30,7 +30,7 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
  * #358 (a UK household API v1 once failed to calculate) and #562 (the
  * UK household checklist: several people, an input on the benefit unit,
  * the report's policies, the whole run). Saving and reusing a household
- * (#562's second item) belongs to the standalone household report.
+ * (#562's second item) belongs to saved households, not this section.
  *
  * The UK model information is loaded, with its claimant and partner role
  * variable, so each household is sent as the tab sends it in a UK report:

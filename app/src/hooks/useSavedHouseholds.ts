@@ -4,8 +4,6 @@ import {
   getSavedHouseholdStore,
   SavedHouseholdUnavailableError,
   type ListedSavedHousehold,
-  type SavedHousehold,
-  type SavedHouseholdChanges,
   type SavedHouseholdStore,
   type StoredHouseholdCache,
 } from '@/api/savedHouseholdStore';
@@ -68,6 +66,8 @@ export function useSavedHouseholdStore(): {
           queryFn: fetchHousehold,
           staleTime: Infinity,
           gcTime: STORED_HOUSEHOLD_GC_TIME,
+          // A household report's run reads it too: offline, it fails rather than waits.
+          networkMode: 'always',
         }),
       set: (countryId, householdId, household) => {
         queryClient.setQueryData(storedHouseholdKey(countryId, householdId), household);
@@ -138,7 +138,7 @@ export function useSavedHousehold(savedHouseholdId: string | undefined) {
 }
 
 /** Reads the session's saved households, the list and each one opened, again after a change. */
-function useInvalidateSavedHouseholds() {
+export function useInvalidateSavedHouseholds() {
   const queryClient = useQueryClient();
   const { scope, countryId } = useSavedHouseholdStore();
   return () =>
@@ -179,16 +179,5 @@ export function useDeleteSavedHousehold() {
       );
       return invalidate();
     },
-  });
-}
-
-/** Saves changes to a saved household (its content, its label or both), keeping its id. */
-export function useSaveHouseholdChanges() {
-  const { store } = useSavedHouseholdStore();
-  const invalidate = useInvalidateSavedHouseholds();
-  return useMutation({
-    mutationFn: ({ saved, changes }: { saved: SavedHousehold; changes: SavedHouseholdChanges }) =>
-      requireStore(store).saveChanges(saved, changes),
-    onSuccess: invalidate,
   });
 }

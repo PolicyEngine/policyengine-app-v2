@@ -1,24 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Spinner, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 
-/**
- * What v3's household results share: the household's change in net
- * income with a reform (HouseholdImpactResult) and its net income under
- * one policy (HouseholdNetIncomeResult). Their money formatting is in
- * householdMoney.ts.
- */
-
-/** The bordered card each household result sits in. */
-export const householdResultCardStyle: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: spacing.lg,
-  padding: spacing.lg,
-  border: `1px solid ${colors.border.light}`,
-  borderRadius: spacing.radius.container,
-  background: colors.background.primary,
-};
+/** Small parts of app v3's household results. Their money formatting is in householdMoney.ts. */
 
 /** A short wait the page names, such as reading the household. */
 export function LoadingStatus({ children }: { children: ReactNode }) {
@@ -29,21 +13,6 @@ export function LoadingStatus({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-/** The headline's caption, e.g. "Annual net income". */
-export const householdHeadlineLabelStyle: CSSProperties = {
-  fontSize: typography.fontSize.xs,
-  fontWeight: typography.fontWeight.medium,
-  color: colors.text.secondary,
-};
-
-/** The headline's amount, in large figures that line up. */
-export const householdHeadlineFigureStyle: CSSProperties = {
-  fontSize: typography.fontSize['4xl'],
-  lineHeight: 1.1,
-  fontWeight: typography.fontWeight.semibold,
-  fontVariantNumeric: 'tabular-nums',
-};
 
 /** A tab per household output, under the result's headline. */
 export function HouseholdOutputTabs<View extends string>({

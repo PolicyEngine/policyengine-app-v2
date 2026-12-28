@@ -98,6 +98,7 @@ vi.mock('@/hooks/useV3Parameters', async (importOriginal) => ({
 const mockCreate = vi.fn();
 const mockFindMine = vi.fn();
 const mockRun = vi.fn();
+const mockSavingChange = vi.fn();
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
   useRunFlagshipReport: () => ({ run: mockRun, isRunning: false, error: null }),
@@ -158,7 +159,13 @@ const PLAN_WITH_DYNAMIC: Reform = {
 
 function RunBarHarness({ onAddAssumptions }: { onAddAssumptions?: () => void }) {
   const draft = useDraftReform();
-  return draft ? <DraftRunBar draft={draft} onAddAssumptions={onAddAssumptions} /> : null;
+  return draft ? (
+    <DraftRunBar
+      draft={draft}
+      onAddAssumptions={onAddAssumptions}
+      onSavingChange={mockSavingChange}
+    />
+  ) : null;
 }
 
 function renderRunBar({ onAddAssumptions }: { onAddAssumptions?: () => void } = {}) {
@@ -377,7 +384,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     );
   });
 
-  test('given model assumptions loaded from saved ones and changed then Save updates those', async () => {
+  test('given model assumptions saved before and changed then Save updates those', async () => {
     // Given: "Short-run elasticities" sets -0.05; the draft now sets -0.1.
     const user = userEvent.setup();
     mockFindMineDynamics.mockResolvedValue([savedDynamic()]);
@@ -739,7 +746,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(mockRun.mock.calls[0][5].dynamicId).toBeUndefined();
   });
 
-  test('given a chosen saved dynamic with a changed value then Create new report saves the change to it', async () => {
+  test('given a saved dynamic the draft names with a changed value then Create new report saves the change to it', async () => {
     // Given: "Short-run elasticities" sets -0.05; the draft now sets -0.1.
     const user = userEvent.setup();
     mockFindMineDynamics.mockResolvedValue([savedDynamic()]);

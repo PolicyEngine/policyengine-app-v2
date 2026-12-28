@@ -1,5 +1,6 @@
 import { fetchMetadataThunk } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import type { SPMMetadata } from '@/types/spm';
 
 const deduction = (segment: string, label: string, base: number) => ({
   [`gov.irs.deductions.standard.amount.${segment}`]: {
@@ -151,6 +152,7 @@ export function seedMetadata({
   regions,
   firstYear,
   lastYear,
+  spm,
 }: {
   countryId: string;
   parameters: Record<string, unknown>;
@@ -159,6 +161,8 @@ export function seedMetadata({
   regions: MetadataRegion[];
   firstYear: number;
   lastYear: number;
+  /** The model's SPM thresholds; none unless given. */
+  spm?: SPMMetadata;
 }) {
   const meta = { arg: countryId, requestId: 'draft-editor-test', requestStatus: 'pending' };
   store.dispatch({ type: fetchMetadataThunk.pending.type, meta });
@@ -185,6 +189,7 @@ export function seedMetadata({
           basicInputs: [],
           modelled_policies: { core: {}, filtered: {} },
           version: 'test',
+          spm,
         },
       },
     },
@@ -195,12 +200,15 @@ export function seedDeductionMetadata({
   regions = [],
   lastYear = 2027,
   variables,
+  spm,
 }: {
   regions?: MetadataRegion[];
   /** The model's last year (economy_options.time_period runs 2025 to it). */
   lastYear?: number;
   /** The model's variables, by name; none unless given. */
   variables?: Record<string, unknown>;
+  /** The model's SPM thresholds; none unless given. */
+  spm?: SPMMetadata;
 } = {}) {
   seedMetadata({
     countryId: 'us',
@@ -209,6 +217,7 @@ export function seedDeductionMetadata({
     regions,
     firstYear: 2025,
     lastYear,
+    spm,
   });
 }
 
