@@ -209,10 +209,9 @@ export function householdColours(
     case 'state': {
       const name = US_STATES.find(([, code]) => code === highlightedState)?.[2] ?? highlightedState;
       return {
-        // The state's circles are drawn last, over the edges of the grey ones they touch.
-        classes: [OTHER_STATES_CLASS, { label: name, colour: HIGHLIGHTED_STATE_COLOUR }],
+        classes: [{ label: name, colour: HIGHLIGHTED_STATE_COLOUR }, OTHER_STATES_CLASS],
         classOf: Uint8Array.from(households.congressional_district_geoid, (districtGeoid) =>
-          stateOf(districtGeoid)?.code === highlightedState ? 1 : 0
+          stateOf(districtGeoid)?.code === highlightedState ? 0 : 1
         ),
       };
     }

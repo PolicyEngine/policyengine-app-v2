@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { V2EconomyReportItem } from '@/api/v2Reports';
 import SurveyHouseholdsSection from '@/components/flagship/report/survey-households/SurveyHouseholdsSection';
@@ -198,7 +198,7 @@ describe('SurveyHouseholdsSection', () => {
     expect(texas).toHaveClass('tw:max-sm:min-h-10', 'tw:cursor-pointer');
     await user.click(texas);
 
-    // Then: its circles are drawn over the edges of the grey ones
+    // Then: first in the legend, and its circles are drawn over the edges of the grey ones
     await waitFor(() =>
       expect(canvas.circlesByColour()).toEqual([
         [colors.gray[200], 6],
@@ -206,7 +206,11 @@ describe('SurveyHouseholdsSection', () => {
       ])
     );
     expect(stateMenu).toHaveTextContent('Texas');
-    expect(screen.getByText('All other households')).toBeInTheDocument();
+    const legend = within(screen.getByRole('list', { name: 'Legend' }));
+    expect(legend.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
+      'Texas',
+      'All other households',
+    ]);
 
     // When
     await choose(user, 'Color', 'Income decile');

@@ -15,7 +15,8 @@ const FULL_CIRCLE = 2 * Math.PI;
 
 /**
  * Draws every household's circle: one path for each colour, since a canvas
- * fills one path of thousands of circles far faster than as many paths.
+ * fills one path of thousands of circles far faster than as many paths. The
+ * legend's first colour is drawn last, over the edges of the circles it touches.
  */
 export function drawHouseholdCircles(
   context: CanvasRenderingContext2D,
@@ -24,9 +25,10 @@ export function drawHouseholdCircles(
 ): void {
   const householdsOf: number[][] = classes.map(() => []);
   classOf.forEach((classIndex, household) => householdsOf[classIndex].push(household));
-  householdsOf.forEach((households, classIndex) => {
+  for (let classIndex = classes.length - 1; classIndex >= 0; classIndex--) {
+    const households = householdsOf[classIndex];
     if (households.length === 0) {
-      return;
+      continue;
     }
     context.beginPath();
     for (const household of households) {
@@ -35,7 +37,7 @@ export function drawHouseholdCircles(
     }
     context.fillStyle = classes[classIndex].colour;
     context.fill();
-  });
+  }
 }
 
 /** Finds the household whose circle is nearest a point, at most `greatestDistance` pixels from its edge. */
