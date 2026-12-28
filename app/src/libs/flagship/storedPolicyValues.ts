@@ -143,6 +143,8 @@ const periodYear = (period: unknown): number | undefined => {
  * How a dated value is indexed, in the names of Build's settings; null when
  * it is not indexed. What its `indexing` leaves out takes core's default:
  * current law's rate, from the value's own year, from the year after it.
+ * A `growthStart` in or before the value's own year means that `value` is the
+ * amount it grew from, not its value on its first day.
  *
  * Throws when it has a setting Build has no control for (another day to read
  * the index, a lowest value, growth from the year before), when it does not
@@ -178,7 +180,14 @@ export function indexingOfProvision(
   const startYear = Number(startDate.slice(0, 4));
   const { first_year: firstYear = startYear + 1, period = startYear } = base;
   const baseYear = periodYear(period);
-  if (typeof firstYear !== 'number' || !Number.isInteger(firstYear) || firstYear <= startYear) {
+  // A value can have grown before it starts only where the base states the
+  // amount: that is the part of an indexed value after another one's dates.
+  const grownBeforeStart = Number(firstYear) <= startYear;
+  if (
+    typeof firstYear !== 'number' ||
+    !Number.isInteger(firstYear) ||
+    (grownBeforeStart && base.value === undefined)
+  ) {
     return refuseIndexing(`grow_from.base.first_year is ${JSON.stringify(firstYear)}`);
   }
   if (baseYear === undefined || baseYear >= firstYear) {

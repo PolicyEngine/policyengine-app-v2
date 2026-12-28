@@ -44,19 +44,24 @@ export function currentLawIn(
 /**
  * The settings Build opens a policy's change with in its Indexed mode, which
  * holds one amount set from a year on. A change that is indexed for a while
- * only, or beside other values, opens as the dated values it gives.
+ * only, or beside other values, or that has grown before it starts, opens as
+ * the dated values it gives.
  */
 export function indexedModeSettings(
   values: ValueInterval[],
   metadata: ParameterMetadata | undefined
 ): ProvisionGrowthSettings | null {
   const [change] = values;
-  return values.length === 1 &&
-    change.startDate.endsWith('-01-01') &&
-    change.endDate === FOREVER &&
-    canGrow(metadata)
-    ? indexingOfProvision(change)
-    : null;
+  if (
+    values.length !== 1 ||
+    !change.startDate.endsWith('-01-01') ||
+    change.endDate !== FOREVER ||
+    !canGrow(metadata)
+  ) {
+    return null;
+  }
+  const settings = indexingOfProvision(change);
+  return settings && settings.growthStart > Number(change.startDate.slice(0, 4)) ? settings : null;
 }
 
 /**

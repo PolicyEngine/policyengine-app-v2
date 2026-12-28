@@ -369,7 +369,8 @@ export function valuesByYear(
     if (Object.keys(series?.values ?? {}).length === 0) {
       return null;
     }
-    const startYear = Number(interval.startDate.slice(0, 4));
+    // A value that has grown before it starts is worked out from before it grew.
+    const startYear = Math.min(Number(interval.startDate.slice(0, 4)), settings.growthStart - 1);
     const years: ValueInterval[] = [];
     for (const year of grownIntervals(
       interval.value as number,
@@ -391,7 +392,9 @@ export function valuesByYear(
     }
     // Growth moves on 1 January; the value keeps its own first and last day.
     return years
-      .filter(({ startDate }) => startDate <= interval.endDate)
+      .filter(
+        ({ startDate, endDate }) => startDate <= interval.endDate && endDate >= interval.startDate
+      )
       .map((year, position) => ({
         ...year,
         startDate: position === 0 ? interval.startDate : year.startDate,
