@@ -110,6 +110,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
 type RunState =
   | 'already-law'
   | 'write-up-mismatch'
+  | 'unreadable-provisions'
   | 'no-provisions'
   | 'no-metadata'
   | 'not-started'
@@ -125,6 +126,10 @@ const UNAVAILABLE_COPY: Partial<Record<RunState, { title: string; detail: string
     title: 'The full results are not available for this bill.',
     detail:
       "The model parameters the legislative tracker stored for this bill do not match its write-up of the changes, so a run would score a different change. The estimates here are the tracker's.",
+  },
+  'unreadable-provisions': {
+    title: 'The full results cannot be calculated.',
+    detail: 'This bill’s changes could not be loaded.',
   },
   'no-provisions': {
     title: 'The full results cannot be calculated.',
@@ -230,6 +235,8 @@ function FullResultsStatus({
 const STORED_NOTE: Partial<Record<RunState, string>> = {
   'already-law': 'Estimates from the legislative tracker, against the law before this bill',
   'write-up-mismatch': 'Stored estimates from the legislative tracker · full results unavailable',
+  'unreadable-provisions':
+    'Stored estimates from the legislative tracker · full results unavailable',
   'no-provisions': 'Stored estimates from the legislative tracker · full results unavailable',
   'no-metadata': 'Stored estimates from the legislative tracker · full results unavailable',
   'not-started': 'Stored estimates from the legislative tracker',
@@ -298,13 +305,15 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
     ? 'already-law'
     : writeUpMismatch
       ? 'write-up-mismatch'
-      : provisions.length === 0
-        ? 'no-provisions'
-        : metadataError && !metadataLoaded
-          ? 'no-metadata'
-          : !runRequested
-            ? 'not-started'
-            : economy.status;
+      : bill?.provisionsUnreadable
+        ? 'unreadable-provisions'
+        : provisions.length === 0
+          ? 'no-provisions'
+          : metadataError && !metadataLoaded
+            ? 'no-metadata'
+            : !runRequested
+              ? 'not-started'
+              : economy.status;
   const startRun = () => setRunRequestedFor(billId);
   // A state bill's data check is against that state's calibration targets.
   const calibration = useCalibrationMatches(

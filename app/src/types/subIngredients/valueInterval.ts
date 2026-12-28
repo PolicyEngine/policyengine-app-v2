@@ -52,7 +52,8 @@ export function shiftedDate(date: string, days: number): string {
   return day.toISOString().slice(0, 10);
 }
 
-const byStartDate = (a: ValueInterval, b: ValueInterval) =>
+/** Orders values by the day they start. */
+export const byStartDate = (a: ValueInterval, b: ValueInterval) =>
   a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
 
 /**

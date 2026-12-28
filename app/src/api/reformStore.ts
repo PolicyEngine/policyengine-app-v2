@@ -17,7 +17,7 @@ import {
 import { policyMissingParameters } from '@/libs/flagship/missingParameters';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { createReformPolicy } from '@/libs/flagship/runReport';
-import { readStoredInterval } from '@/libs/flagship/storedPolicyValues';
+import { readStoredInterval, readStoredIntervals } from '@/libs/flagship/storedPolicyValues';
 import { clampStoreText } from '@/libs/flagship/storeText';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import { Reform, ReformBaseline, ReformProvenance } from '@/types/ingredients/Reform';
@@ -282,13 +282,6 @@ export class LocalStorageReformStore implements ReformStore {
   }
 }
 
-/** A v1 policy's date-range map back to dated values, without metadata coercion. */
-function rawIntervals(dateValueMap: Record<string, unknown>): ValueInterval[] {
-  return Object.entries(dateValueMap).map(([dateKey, stored]) =>
-    readStoredInterval(dateKey, stored)
-  );
-}
-
 /**
  * A v1 policy's `policy_json` as reform parameters. Uses the app's
  * policy → parameter conversion (with value coercion) when the parameter's
@@ -304,9 +297,9 @@ export function parametersFromPolicyJson(
     try {
       values = parameterMetadata?.[name]
         ? convertDateRangeMapToValueIntervals(name, dateValueMap, parameterMetadata)
-        : rawIntervals(dateValueMap);
+        : readStoredIntervals(dateValueMap);
     } catch {
-      values = rawIntervals(dateValueMap);
+      values = readStoredIntervals(dateValueMap);
     }
     return { name, values };
   });

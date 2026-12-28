@@ -1,4 +1,4 @@
-import { readStoredInterval, storedValueOf } from '@/libs/flagship/storedPolicyValues';
+import { readStoredIntervals, storedValueOf } from '@/libs/flagship/storedPolicyValues';
 import { ReportOutput } from '@/types/ingredients/Report';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import {
@@ -25,12 +25,9 @@ export function convertDateRangeMapToValueIntervals(
 ): ValueInterval[] {
   const valueSpec =
     parameterMetadata && resolvePolicyParameterValueSpec(parameterName, parameterMetadata);
-  return Object.entries(paramValues).map(([dateKey, stored]) =>
-    readStoredInterval(
-      dateKey,
-      stored,
-      valueSpec ? (value) => coercePolicyParameterValue(value, valueSpec, parameterName) : undefined
-    )
+  return readStoredIntervals(
+    paramValues,
+    valueSpec ? (value) => coercePolicyParameterValue(value, valueSpec, parameterName) : undefined
   );
 }
 

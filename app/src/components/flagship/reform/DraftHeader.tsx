@@ -395,7 +395,8 @@ export function DraftRunBar({
       const payload = draftToReform(runDraft, currentLawValues);
       const match = findMatchingReform(
         await reformStore.findMine(runDraft.countryId),
-        payload.parameters
+        payload.parameters,
+        { currentLaw: parameters, countryId: runDraft.countryId }
       );
       if (match?.id) {
         return { reform: match, reused: true, dynamicSave };
@@ -593,6 +594,7 @@ export function DraftRunBar({
       name: typedName && typedName !== report.name ? typedName : null,
       valuesChanged: !sameReformChanges(report.parameters, draftParameters, {
         currentLaw: parameters,
+        countryId: runDraft.countryId,
         isDynamic: (path) => isDynamicParameter(modelAssumptions.catalog, path),
       }),
       regionChanged: region !== report.region,

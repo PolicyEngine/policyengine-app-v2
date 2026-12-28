@@ -21,7 +21,7 @@ import { canGrow, valuesByYear } from '@/libs/flagship/uprating';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
-import type { ValueInterval } from '@/types/subIngredients/valueInterval';
+import { effectiveIntervals, type ValueInterval } from '@/types/subIngredients/valueInterval';
 import { formatLabelParts, getHierarchicalLabels } from '@/utils/parameterLabels';
 import { getCurrentValue } from '@/utils/parameterValues';
 
@@ -79,7 +79,11 @@ export function provisionsFromPolicy(
         ? valuesByYear(parameter.name, parameter.values, parameters ?? {}, countryId)
         : undefined;
     const inYear = intervals
-      ? provisionValueInYear({ value: undefined, intervals }, Number(year), countryId)
+      ? provisionValueInYear(
+          { value: undefined, intervals: effectiveIntervals(intervals) },
+          Number(year),
+          countryId
+        )
       : null;
     return {
       path: parameter.name,

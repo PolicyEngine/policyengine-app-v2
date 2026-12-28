@@ -1,7 +1,7 @@
 import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { trackerBillUrl, trackerPlace, withTrackerTitle } from '@/libs/flagship/billTracker';
-import { readStoredInterval } from '@/libs/flagship/storedPolicyValues';
+import { readStoredIntervals } from '@/libs/flagship/storedPolicyValues';
 import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 
 /**
@@ -123,6 +123,8 @@ export interface TrackedBill {
   status: string;
   summary: string;
   provisions: TrackedBillProvision[];
+  /** Its changes are in a form the app cannot read, so `provisions` is empty. */
+  provisionsUnreadable?: boolean;
   /** The changes as scored, before and after, when the tracker wrote them up. */
   changes?: BillChange[];
   /** Headline findings from the tracker's analysis, when available. */
@@ -339,9 +341,7 @@ function datedValues(raw: unknown): ValueInterval[] | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return undefined;
   }
-  return Object.entries(raw)
-    .map(([key, stored]) => readStoredInterval(key, stored))
-    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return readStoredIntervals(raw as Record<string, unknown>);
 }
 
 /**
@@ -350,13 +350,13 @@ function datedValues(raw: unknown): ValueInterval[] | undefined {
  * parameter under the model's own name, so the names pass through as
  * stored. Keys starting with "_" are the tracker's run settings
  * ("_use_reform"), not parameters. The baseline params, in the same
- * shape, are the law the tracker compared with. A bill with dates or
- * values that can't be read gives none.
+ * shape, are the law the tracker compared with. Null for a bill with dates
+ * or values that can't be read.
  */
 export function provisionsFromReformParams(
   reformParams: unknown,
   baselineParams?: unknown
-): TrackedBillProvision[] {
+): TrackedBillProvision[] | null {
   if (!reformParams || typeof reformParams !== 'object') {
     return [];
   }
@@ -364,7 +364,7 @@ export function provisionsFromReformParams(
     return readReformParams(reformParams as Record<string, any>, baselineParams);
   } catch {
     // Part of a bill would read, and run, as the whole of it.
-    return [];
+    return null;
   }
 }
 
@@ -737,6 +737,10 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
     .map((record): TrackedBill => {
       const impact = impactsById.get(record.id);
       const processedBill = processedBillFor(record, processedByBillId, processedByKey);
+      const provisions = provisionsFromReformParams(
+        impact?.reform_params,
+        baselineById.get(record.id)
+      );
       return {
         id: record.id,
         countryId: 'us',
@@ -749,7 +753,8 @@ export async function fetchTrackerBills(): Promise<TrackedBill[] | null> {
         title: record.title ?? record.id,
         status: processedBill?.status || UNTRACKED_BILL_STATUS,
         summary: record.description ?? '',
-        provisions: provisionsFromReformParams(impact?.reform_params, baselineById.get(record.id)),
+        provisions: provisions ?? [],
+        ...(provisions === null && { provisionsUnreadable: true }),
         changes: changesFromTrackerProvisions(impact?.provisions),
         keyFindings: Array.isArray(record.key_findings) ? record.key_findings : undefined,
         legiscanUrl: processedBill?.legiscan_url ?? undefined,

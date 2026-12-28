@@ -172,6 +172,17 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       money[0];
     return set ? growthOf(provisionFor(set.path), parameters?.[set.path]) : 'fixed';
   });
+  // The members the draft already grows as current law does. A stored policy
+  // can grow a value so where current law sets fewer years than Build asks
+  // for before it offers that.
+  const [grownAsCurrentLaw] = useState(
+    () =>
+      new Set(
+        members
+          .filter((member) => provisionFor(member.path)?.growth === 'current_law')
+          .map((member) => member.path)
+      )
+  );
   // Open on the way the reform already sets it: a value that grows,
   // dates the grid can't show, a schedule — else one value, or indexed
   // where that is the amount's default (current law indexes it).
@@ -361,13 +372,15 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   };
   const years =
     mode === 'byYear' ? Array.from({ length: shownYears }, (_, i) => year + i) : [fromYear];
-  // A member grows only if it is money, and as current law only if current law does.
+  // A member grows only if it is money, and as current law only if current
+  // law does, or the draft already had it so.
   const memberGrowth = (memberPath: string, choice: Growth): Growth => {
     const param = parameters[memberPath];
-    if (!canGrow(param) || (choice === 'current_law' && !alreadyGrows(param))) {
+    if (!canGrow(param)) {
       return 'fixed';
     }
-    return choice;
+    const canGrowAsCurrentLaw = alreadyGrows(param) || grownAsCurrentLaw.has(memberPath);
+    return choice === 'current_law' && !canGrowAsCurrentLaw ? 'fixed' : choice;
   };
   const timing = growthTiming(fromYear, timingChoice);
   // One value holds; only the Indexed mode grows it.

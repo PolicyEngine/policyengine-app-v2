@@ -325,11 +325,18 @@ export function grownIntervals(
   }
   const intervals: ValueInterval[] = [];
   for (let year = startYear; year <= endYear; year++) {
-    const level = at(series, year, countryId) ?? base;
+    const level = at(series, year, countryId);
+    const heldValue = intervals.at(-1)?.value ?? value;
     intervals.push({
       startDate: `${year}-01-01`,
       endDate: year === endYear ? FOREVER : `${year}-12-31`,
-      value: year < timing.start ? value : roundValue((value * level) / base, rounding),
+      // A year the series has no level for keeps the value of the year before.
+      value:
+        year < timing.start
+          ? value
+          : level === null
+            ? heldValue
+            : roundValue((value * level) / base, rounding),
     });
   }
   return intervals;
@@ -339,7 +346,9 @@ export function grownIntervals(
  * A parameter's stored values with each indexed one written out as its value
  * in each year, as policyengine-core works it out; years with the same value
  * share one interval, as Build writes them. Where the index's values are not
- * loaded, the value stays as it is, with its indexing.
+ * loaded, every value stays as stored: an indexed one that a later value
+ * replaces for a while can't be split, since its part after that would start
+ * from an amount that isn't known.
  */
 export function valuesByYear(
   parameterName: string,
@@ -351,11 +360,14 @@ export function valuesByYear(
     return values;
   }
   const param = parameters[parameterName];
-  const byYear = values.flatMap((interval): ValueInterval[] => {
+  const writtenOut = values.map((interval): ValueInterval[] | null => {
     const settings = indexingOfProvision(interval);
-    const series = settings?.growth === 'current_law' ? param : parameters[settings?.growth ?? ''];
-    if (!settings || Object.keys(series?.values ?? {}).length === 0) {
+    if (!settings) {
       return [interval];
+    }
+    const series = settings.growth === 'current_law' ? param : parameters[settings.growth];
+    if (Object.keys(series?.values ?? {}).length === 0) {
+      return null;
     }
     const startYear = Number(interval.startDate.slice(0, 4));
     const years: ValueInterval[] = [];
@@ -386,8 +398,9 @@ export function valuesByYear(
         endDate: year.endDate < interval.endDate ? year.endDate : interval.endDate,
       }));
   });
+  const byYear = writtenOut.filter((intervals) => intervals !== null);
   // A later value replaces the years of an indexed one that it covers.
-  return effectiveIntervals(byYear);
+  return byYear.length === values.length ? effectiveIntervals(byYear.flat()) : values;
 }
 
 /**

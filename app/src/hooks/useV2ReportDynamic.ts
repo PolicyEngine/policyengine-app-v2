@@ -56,7 +56,7 @@ export function useV2ReportDynamic(
       dynamics: [],
       retry: () =>
         Promise.all([
-          query.error ? query.refetch() : undefined,
+          query.error || dynamics === null ? query.refetch() : undefined,
           categoryStatus === 'error' ? retryCategory() : undefined,
         ]),
     };

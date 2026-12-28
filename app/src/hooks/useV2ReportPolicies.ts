@@ -33,7 +33,7 @@ export interface V2ReportPolicies {
    */
   firstAnswerPending: boolean;
   isLoading: boolean;
-  /** Asks again for whatever failed. */
+  /** Asks again for whatever failed, or could not be read. */
   retry: () => Promise<unknown>;
 }
 
@@ -91,7 +91,11 @@ export function useV2ReportPolicies(
       failed: results.map((result) => !!result.error && !result.data),
       isLoading: results.some((result) => result.isLoading),
       refetchFailed: () =>
-        Promise.all(results.filter((result) => result.error).map((result) => result.refetch())),
+        Promise.all(
+          results
+            .filter((result) => result.error || (result.data && !readPolicy(result.data)))
+            .map((result) => result.refetch())
+        ),
     }),
   });
   // Undefined: not read yet; null: it holds a change in a form the app cannot read.

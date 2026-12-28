@@ -80,7 +80,7 @@ import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy'
 import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys, savedReportGrowthSettings } from '@/libs/flagship/runReport';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
-import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
+import { policyParameterNames, reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import { formatBudgetaryImpact } from '@/utils/formatPowers';
@@ -638,6 +638,10 @@ export default function ReformsPage() {
               status={parametersFailed ? 'error' : parametersWaiting ? 'loading' : 'ready'}
               onRetry={viewedParameters.retry}
             />
+          ) : selectedBill.provisionsUnreadable ? (
+            <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
+              This bill's changes could not be loaded.
+            </Text>
           ) : (
             <Text style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
               Parameter mapping for this bill hasn't been published yet — report and draft actions
@@ -974,12 +978,13 @@ export default function ReformsPage() {
                 splitDynamicParameters(modelAssumptions.catalog, reformParameters);
               const changedPaths = policyParameters.map((parameter) => parameter.name);
               // On the v2 routes the parameter list holds only what has
-              // loaded, so the changes' own parameters load first: a name the
+              // loaded, so the changes' own parameters load first, with the
+              // indexes their values grow with: a name the
               // catalog lacks is then known. A load that fails leaves them
               // unjudged, as an API check that cannot be made does.
-              const changesLoaded = Promise.resolve(loadParameters(changedPaths)).catch(
-                () => undefined
-              );
+              const changesLoaded = Promise.resolve(
+                loadParameters(policyParameterNames(policyParameters))
+              ).catch(() => undefined);
               // A v2 report's record names no v1 report: its check is the fallback below.
               const reportedMissing = await (
                 report.apiReportId

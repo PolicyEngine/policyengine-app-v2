@@ -11,7 +11,11 @@
 import { FOREVER } from '@/constants';
 import type { ProvisionGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import type { PolicyParameterValue } from '@/types/metadata/policyMetadata';
-import type { ValueIndexing, ValueInterval } from '@/types/subIngredients/valueInterval';
+import {
+  byStartDate,
+  type ValueIndexing,
+  type ValueInterval,
+} from '@/types/subIngredients/valueInterval';
 
 /** What core writes in a date key for a value with no end date. */
 const NO_END = 'onward';
@@ -83,6 +87,21 @@ export function readStoredInterval(
   };
   indexingOfProvision(interval);
   return interval;
+}
+
+/**
+ * A parameter's stored dated values, `{date key: value}`, in the order they
+ * start. Core applies them so, a later one replacing an earlier one's days,
+ * and API v1's database keeps no order: it gives shorter keys first, such as
+ * "2028-01-01.onward" before "2026-01-01.2030-12-31".
+ */
+export function readStoredIntervals(
+  storedByDate: Record<string, unknown>,
+  typed?: (value: unknown) => PolicyParameterValue
+): ValueInterval[] {
+  return Object.entries(storedByDate)
+    .map(([key, stored]) => readStoredInterval(key, stored, typed))
+    .sort(byStartDate);
 }
 
 function refuseIndexing(problem: string): never {

@@ -21,6 +21,7 @@ import {
   type RunReportProvision,
   type SavedReportChanges,
 } from '@/libs/flagship/runReport';
+import { policyParameterNames } from '@/libs/flagship/v3ParameterNames';
 import type { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
 
@@ -267,12 +268,13 @@ export function useRecomputeReport(): {
     }
     // It can hold a parameter that the report doesn't run, whose current law
     // the page then hasn't loaded: a value set back to current law.
-    await loadParameters(ownReform?.parameters.map(({ name }) => name) ?? []);
+    await loadParameters(policyParameterNames(ownReform?.parameters ?? []));
     const { parameters: currentLaw, v2MissingParameterNames } = appStore.getState().metadata;
     const ownReformHas = (changes: Reform['parameters']) =>
       !!ownReform &&
       sameReformChanges(ownReform.parameters, changes, {
         currentLaw,
+        countryId,
         isDynamic: (path) => isDynamicParameter(modelAssumptions, path),
         missingFromModel: v2MissingParameterNames,
       });
@@ -294,7 +296,7 @@ export function useRecomputeReport(): {
         },
       };
     }
-    const match = findMatchingReform(reforms, parameters);
+    const match = findMatchingReform(reforms, parameters, { currentLaw, countryId });
     if (match?.id) {
       return { reformId: match.id };
     }
@@ -374,7 +376,8 @@ export function useRecomputeReport(): {
           // used as it is, under its own name; otherwise this one is saved.
           const match = findMatchingReform(
             await reformStore.findMine(countryId),
-            request.parameters
+            request.parameters,
+            { currentLaw: appStore.getState().metadata.parameters, countryId }
           );
           const label =
             request.name ??
