@@ -946,6 +946,53 @@ describe('PolicyValuesTable', () => {
       expect(table).toHaveStyle({ tableLayout: 'fixed' });
     });
 
+    test('given a failed table read again in a column grid then the other keeps its own widths while it loads', () => {
+      // Given
+      const loadedTable = (
+        <PolicyValuesTable
+          label="Loaded"
+          columns={[
+            { heading: 'Baseline', parameters: [EITC_BASELINE] },
+            { heading: 'Reform', parameters: [EITC_REFORM] },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2026}
+        />
+      );
+      const failingTable = (status: 'error' | 'loading') => (
+        <PolicyValuesTable
+          label="Failing"
+          columns={[
+            { heading: 'Baseline', parameters: [] },
+            { heading: 'Reform', parameters: [] },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2026}
+          status={status}
+          onRetry={() => undefined}
+        />
+      );
+      const { rerender } = render(
+        <PolicyValuesGrid>
+          {loadedTable}
+          {failingTable('error')}
+        </PolicyValuesGrid>
+      );
+
+      // When
+      rerender(
+        <PolicyValuesGrid>
+          {loadedTable}
+          {failingTable('loading')}
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table', { name: 'Loaded' });
+      expect(table.querySelector('col')).toBeNull();
+      expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
+    });
+
     test("given a baseline's name in a column grid then its heading may wrap, to stay within its column", () => {
       // When
       render(
