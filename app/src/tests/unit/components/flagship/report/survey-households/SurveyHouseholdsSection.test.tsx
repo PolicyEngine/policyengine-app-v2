@@ -168,6 +168,40 @@ describe('SurveyHouseholdsSection', () => {
     );
   });
 
+  test('given colour by state then a menu names the states, and the one chosen is coloured', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvas = recordCanvases();
+    answerWith();
+    renderSection();
+    await waitFor(() => expect(canvas.circlesByColour()).toHaveLength(5));
+    expect(screen.queryByRole('combobox', { name: 'State' })).not.toBeInTheDocument();
+
+    // When
+    await choose(user, 'Color', 'State');
+
+    // Then: none of the households is in Alabama, the first of the states
+    const stateMenu = screen.getByRole('combobox', { name: 'State' });
+    expect(stateMenu).toHaveTextContent('Alabama');
+    await waitFor(() =>
+      expect(canvas.circlesByColour().map(([, circles]) => circles)).toEqual([
+        fewSurveyHouseholds().household_count,
+      ])
+    );
+
+    // When
+    await user.click(stateMenu);
+    await user.type(screen.getByPlaceholderText('Search states'), 'tx');
+    await user.click(screen.getByRole('option', { name: 'Texas' }));
+
+    // Then
+    await waitFor(() =>
+      expect(canvas.circlesByColour().map(([, circles]) => circles)).toEqual([1, 6])
+    );
+    expect(stateMenu).toHaveTextContent('Texas');
+    expect(screen.getByText('All other households')).toBeInTheDocument();
+  });
+
   test('given another size, and then another position, then every circle is drawn again each time', async () => {
     // Given
     const user = userEvent.setup();

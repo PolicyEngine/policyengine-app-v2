@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  HIGHLIGHTED_STATE_OPTIONS,
   householdCard,
   householdColours,
   householdIncomes,
@@ -14,8 +15,12 @@ import {
 const HOUSEHOLDS = fewSurveyHouseholds();
 
 /** The legend's label for each household's colour, in the households' order. */
-function labelsOf(choice: HouseholdColourChoice, households = HOUSEHOLDS): string[] {
-  const { classes, classOf } = householdColours(households, choice);
+function labelsOf(
+  choice: HouseholdColourChoice,
+  households = HOUSEHOLDS,
+  highlightedState = 'TX'
+): string[] {
+  const { classes, classOf } = householdColours(households, choice, highlightedState);
   return [...classOf].map((index) => classes[index].label);
 }
 
@@ -99,7 +104,7 @@ describe('householdColours', () => {
 
   test('given income decile then each household has its decile, and a negative income has none', () => {
     // When
-    const { classes } = householdColours(HOUSEHOLDS, 'decile');
+    const { classes } = householdColours(HOUSEHOLDS, 'decile', 'TX');
 
     // Then
     expect(labelsOf('decile')).toEqual(['1', '5', '10', '7', '3', 'Negative income', '8']);
@@ -120,44 +125,36 @@ describe('householdColours', () => {
 
   test('given no negative incomes then the decile legend leaves them out', () => {
     // When
-    const { classes } = householdColours(householdWithIncomes(1, 1), 'decile');
+    const { classes } = householdColours(householdWithIncomes(1, 1), 'decile', 'TX');
 
     // Then
     expect(classes.map(({ label }) => label)).not.toContain('Negative income');
   });
 
-  test('given state then each household’s colour is the one whose states include its own', () => {
-    // When
-    const labels = labelsOf('state').map((label) => label.split(', '));
+  test.each([
+    { code: 'TX', name: 'Texas', household: 4 },
+    { code: 'DC', name: 'District of Columbia', household: 3 },
+  ])(
+    'given $name highlighted then its households have its colour, and all others are grey',
+    ({ code, name, household }) => {
+      // When
+      const labels = labelsOf('state', HOUSEHOLDS, code);
 
-    // Then
-    const states = ['CA', 'NY', 'AK', 'DC', 'TX', 'FL', 'WA'];
-    states.forEach((state, index) => expect(labels[index]).toContain(state));
-  });
+      // Then
+      const expected = Array(HOUSEHOLDS.household_count).fill('All other households');
+      expected[household] = name;
+      expect(labels).toEqual(expected);
+    }
+  );
 
-  test('given state then the legend names each state and DC once', () => {
-    // When
-    const { classes } = householdColours(HOUSEHOLDS, 'state');
-
-    // Then
-    const states = classes.flatMap(({ label }) => label.split(', '));
-    expect(states).toHaveLength(51);
-    expect(new Set(states).size).toBe(51);
-  });
-
-  test('given a district of no state then its household is grey, as unknown', () => {
+  test('given a district of no state then its household is among the others, and its card says it is unknown', () => {
     // Given
     const households = fewSurveyHouseholds({
       congressional_district_geoid: [0, ...HOUSEHOLDS.congressional_district_geoid.slice(1)],
     });
 
-    // When
-    const { classes, classOf } = householdColours(households, 'state');
-
     // Then
-    expect(classes.at(-1)?.label).toBe('Unknown');
-    expect(classOf[0]).toBe(classes.length - 1);
-    expect(householdColours(HOUSEHOLDS, 'state').classes.at(-1)?.label).not.toBe('Unknown');
+    expect(labelsOf('state', households)[0]).toBe('All other households');
     expect(householdCard(households, 0)).toContainEqual({ label: 'District', value: 'Unknown' });
   });
 
@@ -169,12 +166,25 @@ describe('householdColours', () => {
     'given %s then no two of its colours are the same',
     (choice) => {
       // When
-      const { classes } = householdColours(HOUSEHOLDS, choice);
+      const { classes } = householdColours(HOUSEHOLDS, choice, 'TX');
 
       // Then
       expect(new Set(classes.map(({ colour }) => colour)).size).toBe(classes.length);
     }
   );
+});
+
+describe('HIGHLIGHTED_STATE_OPTIONS', () => {
+  test('given the states then each is listed once by its full name, in alphabetical order', () => {
+    // When
+    const names = HIGHLIGHTED_STATE_OPTIONS.map(({ label }) => label);
+
+    // Then
+    expect(new Set(names).size).toBe(51);
+    expect(names).toEqual([...names].sort((left, right) => left.localeCompare(right)));
+    expect(names.slice(0, 4)).toEqual(['Alabama', 'Alaska', 'Arizona', 'Arkansas']);
+    expect(names.filter((name) => name.length <= 2)).toEqual([]);
+  });
 });
 
 describe('householdCard', () => {

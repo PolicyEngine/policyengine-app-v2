@@ -33,7 +33,13 @@ const chart = (
   { position = 'before', size = 'households', colour = 'change' }: Choices = {},
   households = HOUSEHOLDS
 ) => (
-  <HouseholdIncomeChart households={households} position={position} size={size} colour={colour} />
+  <HouseholdIncomeChart
+    households={households}
+    position={position}
+    size={size}
+    colour={colour}
+    highlightedState="TX"
+  />
 );
 
 /** Where the chart draws a household's circle, by its net income before the reform. */
