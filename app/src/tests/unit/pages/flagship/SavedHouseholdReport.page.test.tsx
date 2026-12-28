@@ -1419,6 +1419,21 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.queryByRole('region', { name: 'Household impact' })).not.toBeInTheDocument();
     });
 
+    test('given an address naming an economy report’s Breakdowns tab then the Overview opens, with no such tab', async () => {
+      // Given
+      listTwoRuns();
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: '?tab=breakdowns' });
+
+      // Then
+      expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.queryByRole('tab', { name: 'Breakdowns' })).not.toBeInTheDocument();
+    });
+
     test('given the Run history tab then going back to Overview shows the results again', async () => {
       // Given
       listTwoRuns();

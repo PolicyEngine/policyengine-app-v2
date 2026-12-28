@@ -43,6 +43,7 @@ const CALCULATOR_OPERATIONS: ReadonlyArray<[string, string, string]> = [
   ['GET', `/v2/reports/${SAVED_RECORD_ID}`, 'v2 report'],
   ['GET', `/v2/reports/${SAVED_RECORD_ID}/runs`, 'v2 report runs'],
   ['POST', `/v2/reports/${SAVED_RECORD_ID}/runs`, 'v2 report runs'],
+  ['GET', `/v2/reports/${SAVED_RECORD_ID}/survey-households`, 'v2 report survey households'],
   ['GET', '/v2/me', 'account'],
   ['DELETE', '/v2/me', 'account'],
   ['GET', '/v2/me/export', 'account export'],

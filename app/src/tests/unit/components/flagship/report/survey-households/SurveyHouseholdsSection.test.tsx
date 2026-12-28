@@ -1,0 +1,301 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, userEvent, waitFor } from '@test-utils';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { V2EconomyReportItem } from '@/api/v2Reports';
+import SurveyHouseholdsSection from '@/components/flagship/report/survey-households/SurveyHouseholdsSection';
+import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
+import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
+import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
+import { jsonResponse } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  V2_BUDGET_WINDOW_REPORT_ID,
+  V2_BUDGET_WINDOW_RUN_ID,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  PHONE_CHART,
+  recordCanvases,
+  stubChartSize,
+} from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
+import {
+  fakeSurveyHouseholdsApi,
+  fewSurveyHouseholds,
+  surveyHouseholdsEnvelope,
+  surveyHouseholdsPath,
+  surveyHouseholdsRefusal,
+} from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
+import {
+  olderUsNationwideReport,
+  US_NATIONWIDE_RUN_ID,
+  US_REPORT_YEAR,
+  usNationwideReport,
+} from '@/tests/fixtures/hooks/useV2StateDistrictRunsMocks';
+import { readerApi } from '@/tests/fixtures/hooks/v2ReaderApiMocks';
+
+vi.mock('@/hooks/useV2Reports', async (importOriginal) => {
+  const { READER_API_CLIENT } = await import('@/tests/fixtures/hooks/v2ReaderApiMocks');
+  return {
+    ...(await importOriginal<typeof import('@/hooks/useV2Reports')>()),
+    useV2ReportClient: () => READER_API_CLIENT,
+  };
+});
+
+const CIRCLE_EXPLANATION =
+  'Each circle is one household in the survey, sized by how many households it represents.';
+
+interface SectionOptions {
+  shown?: V2EconomyReportItem;
+  /** The budget window the shown report is a year of, with the window's run. */
+  budgetWindow?: { reportId: string; runId: string };
+  rerun?: Partial<ReportRerun>;
+}
+
+function renderSection({
+  shown = usNationwideReport(),
+  budgetWindow,
+  rerun = {},
+}: SectionOptions = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
+  const reportRerun: ReportRerun = {
+    state: { status: 'idle' },
+    rerun: vi.fn(async () => undefined),
+    canRerun: true,
+    ...rerun,
+  };
+  render(
+    <QueryClientProvider client={queryClient}>
+      <V2BudgetWindowContext.Provider value={budgetWindow?.reportId ?? null}>
+        <V2BudgetWindowRunContext.Provider value={budgetWindow?.runId ?? null}>
+          <ReportRerunContext.Provider value={reportRerun}>
+            <V2ShownReportContext.Provider value={{ report: shown }}>
+              <SurveyHouseholdsSection open />
+            </V2ShownReportContext.Provider>
+          </ReportRerunContext.Provider>
+        </V2BudgetWindowRunContext.Provider>
+      </V2BudgetWindowContext.Provider>
+    </QueryClientProvider>
+  );
+  return { reportRerun };
+}
+
+const answerWith = (answer?: Parameters<typeof fakeSurveyHouseholdsApi>[0]) => {
+  const api = fakeSurveyHouseholdsApi(answer);
+  readerApi.fetch = api.fetch;
+  return api;
+};
+
+/** Opens one of the choices above the chart and picks an option. */
+async function choose(user: ReturnType<typeof userEvent.setup>, choice: string, option: string) {
+  await user.click(screen.getByRole('combobox', { name: choice }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
+describe('SurveyHouseholdsSection', () => {
+  beforeEach(() => {
+    stubChartSize(PHONE_CHART);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  test('given the households not answered yet then the section says they are loading', async () => {
+    // Given
+    answerWith(() => new Promise<Response>(() => undefined));
+
+    // When
+    renderSection();
+
+    // Then
+    expect(screen.getByRole('heading', { name: 'Households' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading households' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  test('given the households then the section draws one circle for each, with the three choices', async () => {
+    // Given
+    const canvas = recordCanvases();
+    const api = answerWith();
+
+    // When
+    renderSection();
+
+    // Then
+    await waitFor(() => expect(canvas.circleCount()).toBe(fewSurveyHouseholds().household_count));
+    expect(screen.getByRole('combobox', { name: 'Position' })).toHaveTextContent(
+      'Net income before the reform'
+    );
+    expect(screen.getByRole('combobox', { name: 'Size' })).toHaveTextContent(
+      'Households represented'
+    );
+    expect(screen.getByRole('combobox', { name: 'Color' })).toHaveTextContent(
+      'Change in net income'
+    );
+    expect(api.requests()[0].searchParams.get('run_id')).toBe(US_NATIONWIDE_RUN_ID);
+    expect(api.requests()[0].searchParams.has('year')).toBe(false);
+  });
+
+  test('given the information icon then it says what a circle is, and no sentence stands under the heading', async () => {
+    // Given
+    const user = userEvent.setup();
+    answerWith();
+    renderSection();
+    expect(screen.queryByText(CIRCLE_EXPLANATION)).not.toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: CIRCLE_EXPLANATION }));
+
+    // Then
+    expect(await screen.findByText(CIRCLE_EXPLANATION)).toBeInTheDocument();
+  });
+
+  test('given another colour chosen then the circles are drawn again by it', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvas = recordCanvases();
+    answerWith();
+    renderSection();
+    await waitFor(() => expect(canvas.circlesByColour()).toHaveLength(5));
+
+    // When
+    await choose(user, 'Color', 'People in the household');
+
+    // Then: 1, 2, 3, 4, and 5 or more people
+    await waitFor(() =>
+      expect(canvas.circlesByColour().map(([, circles]) => circles)).toEqual([2, 1, 1, 1, 2])
+    );
+  });
+
+  test('given another size, and then another position, then every circle is drawn again each time', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvas = recordCanvases();
+    answerWith();
+    renderSection();
+    const drawnRadii = () => {
+      const calls = vi.mocked(canvas.context.arc).mock.calls;
+      return calls.slice(-fewSurveyHouseholds().household_count).map(([, , radius]) => radius);
+    };
+    await waitFor(() => expect(new Set(drawnRadii()).size).toBeGreaterThan(1));
+
+    // When
+    await choose(user, 'Size', 'All the same');
+
+    // Then
+    await waitFor(() => expect(new Set(drawnRadii()).size).toBe(1));
+
+    // When
+    const drawnBefore = vi.mocked(canvas.context.clearRect).mock.calls.length;
+    await choose(user, 'Position', 'Net income after the reform');
+
+    // Then
+    await waitFor(() =>
+      expect(vi.mocked(canvas.context.clearRect).mock.calls.length).toBeGreaterThan(drawnBefore)
+    );
+    expect(canvas.circleCount()).toBe(fewSurveyHouseholds().household_count);
+  });
+
+  test('given a budget window’s year then it reads the window’s run for that year', async () => {
+    // Given: the year's own report run is not the window's
+    const api = answerWith();
+
+    // When
+    renderSection({
+      shown: usNationwideReport({ id: V2_BUDGET_WINDOW_REPORT_ID }),
+      budgetWindow: { reportId: V2_BUDGET_WINDOW_REPORT_ID, runId: V2_BUDGET_WINDOW_RUN_ID },
+    });
+
+    // Then
+    await waitFor(() => expect(api.requests()).toHaveLength(1));
+    const [request] = api.requests();
+    expect(request.pathname).toContain(surveyHouseholdsPath(V2_BUDGET_WINDOW_REPORT_ID));
+    expect(request.searchParams.get('run_id')).toBe(V2_BUDGET_WINDOW_RUN_ID);
+    expect(request.searchParams.get('year')).toBe(String(US_REPORT_YEAR));
+  });
+
+  test('given a run whose file is gone then the section says to run the report again, and offers it', async () => {
+    // Given
+    const user = userEvent.setup();
+    answerWith(() => jsonResponse(surveyHouseholdsRefusal('gone', 'simulation_output_gone'), 410));
+
+    // When
+    const { reportRerun } = renderSection({ shown: olderUsNationwideReport() });
+
+    // Then
+    expect(
+      await screen.findByText(
+        'This run’s households are no longer stored. Run the report again to see them.'
+      )
+    ).toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Re-run the report' }));
+
+    // Then
+    expect(reportRerun.rerun).toHaveBeenCalledWith({ force: false });
+  });
+
+  test('given a reader who may not run the report again then the section offers no button', async () => {
+    // Given
+    answerWith(() => jsonResponse(surveyHouseholdsRefusal('gone', 'simulation_output_gone'), 410));
+
+    // When
+    renderSection({ shown: olderUsNationwideReport(), rerun: { canRerun: false } });
+
+    // Then
+    expect(await screen.findByText(/no longer stored/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Re-run the report' })).not.toBeInTheDocument();
+  });
+
+  test('given a run already on the current version then the section offers no button, since it would change nothing', async () => {
+    // Given
+    answerWith(() => jsonResponse(surveyHouseholdsRefusal('gone', 'simulation_output_gone'), 410));
+
+    // When
+    renderSection();
+
+    // Then
+    expect(await screen.findByText(/no longer stored/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Re-run the report' })).not.toBeInTheDocument();
+  });
+
+  test('given a run whose version stored no households then the section says so', async () => {
+    // Given
+    answerWith(() =>
+      jsonResponse(
+        surveyHouseholdsRefusal('household_weight', 'survey_households_not_available'),
+        422
+      )
+    );
+
+    // When
+    renderSection({ shown: olderUsNationwideReport() });
+
+    // Then
+    expect(
+      await screen.findByText(
+        'This run’s version of the model didn’t store its households. Run the report again to see them.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  test('given a failed read then the section says so, and Try again reads the households', async () => {
+    // Given
+    const user = userEvent.setup();
+    let available = false;
+    answerWith(() =>
+      available
+        ? jsonResponse(surveyHouseholdsEnvelope())
+        : jsonResponse(surveyHouseholdsRefusal('V2 report storage is unavailable'), 503)
+    );
+    renderSection();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the households');
+
+    // When
+    available = true;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    // Then
+    expect(await screen.findByRole('img', { name: /households by net income/i })).toBeVisible();
+  });
+});
