@@ -266,6 +266,44 @@ describe('PopulationPicker', () => {
     expect(checkShown('Nationwide')).toBe('hidden');
   });
 
+  test("given a household's long name then the trigger keeps it on one line and says it in full on hover, and a place's name is not shortened", () => {
+    // Given
+    const longName = 'Our family of five with two earners and a grandparent';
+    const household = { onChooseNew: vi.fn(), savedHouseholds: () => null };
+    const { rerender } = render(
+      <PopulationPicker
+        value="state/ca"
+        onChange={vi.fn()}
+        regions={REGIONS}
+        household={{ ...household, chosen: { kind: 'saved', label: longName } }}
+      />
+    );
+
+    // Then
+    expect(screen.getByRole('button', { name: `Population: ${longName}` })).toHaveAttribute(
+      'title',
+      longName
+    );
+    expect(screen.getByText(longName)).toHaveClass('tw:truncate');
+    expect(screen.getByText(longName)).toHaveStyle({ maxWidth: '192px' });
+
+    // When
+    rerender(
+      <PopulationPicker
+        value="state/ca"
+        onChange={vi.fn()}
+        regions={REGIONS}
+        household={{ ...household, chosen: null }}
+      />
+    );
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Population: California' })).not.toHaveAttribute(
+      'title'
+    );
+    expect(screen.getByText('California')).not.toHaveClass('tw:truncate');
+  });
+
   test('given no household property, as in the Adjust panel, then no household is listed', async () => {
     // Given
     const user = userEvent.setup();
