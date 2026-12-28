@@ -323,7 +323,7 @@ interface HouseholdsApiOptions {
   /** The state of a run that isn't finished or failed, by its ID. */
   statuses?: Record<string, V2HouseholdReportItem['status']>;
   /** API v2's answer to a request for a chart, in place of finished calculations. */
-  answerCalculation?: (request: CalculationRequest) => Response | Promise<Response> | null;
+  answerCalculation?: (request: CalculationRequest) => Response | null | Promise<Response | null>;
   /** Households that the report no longer has, whose reports can still be read. */
   removed?: TestHousehold[];
 }
@@ -425,16 +425,22 @@ export function publishedWithHouseholds(
   options: HouseholdsApiOptions & {
     content: Schemas['PublicationItem']['content'];
     newerRun?: boolean;
+    /** The PolicyEngine.py version that calculated the report's newer run. */
+    newerRunVersion?: string;
   }
 ) {
   const { handlers, ...api } = householdsApi(options);
+  const newer = newerReport();
+  if (options.newerRunVersion) {
+    newer.run!.policyengine_version = options.newerRunVersion;
+  }
   const page = {
     publication: publicationItem({ content: options.content }),
     ownReport: ownReportItem({
       report_id: V2_ECONOMY_REPORT_ID,
       current_run_id: options.newerRun ? V2_OTHER_REPORT_RUN_ID : V2_REPORT_RUN_ID,
     }),
-    reports: [v2EconomyReport(), newerReport()],
+    reports: [v2EconomyReport(), newer],
     handlers,
   } satisfies AuthorsApiOptions;
   return { page, ...api };
