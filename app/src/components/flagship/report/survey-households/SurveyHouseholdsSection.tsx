@@ -39,11 +39,13 @@ import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 const CIRCLE_EXPLANATION =
   'Each circle is one household in the survey, sized by how many households it represents.';
 
-/** What API v2's refusals mean to a reader, by status: a run again stores the households. */
+/** What API v2's refusals mean to a reader, by status. */
 const REFUSAL_NOTES: Record<number, string> = {
-  410: 'This run’s households are no longer stored. Run the report again to see them.',
-  422: 'This run’s version of the model didn’t store its households. Run the report again to see them.',
+  410: 'This run’s households are no longer stored.',
+  422: 'This run’s version of the model didn’t store its households.',
 };
+/** Said of a run on an older version: a run on the current one stores the households. */
+const RUN_AGAIN_NOTE = 'Run the report again to see them.';
 
 /** One of the choices above the chart: its name, and a list of its options. */
 function HouseholdChoice<Value extends string>({
@@ -149,11 +151,9 @@ export default function SurveyHouseholdsSection({
 
   const refusalNote = isV2ApiError(error) ? REFUSAL_NOTES[error.status] : undefined;
   // On the current version a re-run answers the run there is, with nothing more stored.
+  const rerunStoresHouseholds = !!report && isRunOutOfDate(report.run, report.current_versions);
   const canRerun =
-    !!report &&
-    isRunOutOfDate(report.run, report.current_versions) &&
-    reportRerun?.canRerun &&
-    reportRerun.state.status === 'idle';
+    rerunStoresHouseholds && reportRerun?.canRerun && reportRerun.state.status === 'idle';
 
   return (
     <Stack style={{ gap: spacing.md }}>
@@ -166,7 +166,9 @@ export default function SurveyHouseholdsSection({
       {refusalNote && (
         <SectionPanel>
           <Stack style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
-            <Text style={SECTION_NOTE_STYLE}>{refusalNote}</Text>
+            <Text style={SECTION_NOTE_STYLE}>
+              {rerunStoresHouseholds ? `${refusalNote} ${RUN_AGAIN_NOTE}` : refusalNote}
+            </Text>
             {canRerun && (
               <Button
                 type="button"

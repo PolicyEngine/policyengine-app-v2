@@ -249,7 +249,7 @@ describe('SurveyHouseholdsSection', () => {
     expect(screen.queryByRole('button', { name: 'Re-run the report' })).not.toBeInTheDocument();
   });
 
-  test('given a run already on the current version then the section offers no button, since it would change nothing', async () => {
+  test('given a run already on the current version then the section neither asks for another run nor offers one, since it would change nothing', async () => {
     // Given
     answerWith(() => jsonResponse(surveyHouseholdsRefusal('gone', 'simulation_output_gone'), 410));
 
@@ -257,7 +257,9 @@ describe('SurveyHouseholdsSection', () => {
     renderSection();
 
     // Then
-    expect(await screen.findByText(/no longer stored/)).toBeInTheDocument();
+    expect(
+      await screen.findByText('This run’s households are no longer stored.')
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Re-run the report' })).not.toBeInTheDocument();
   });
 
