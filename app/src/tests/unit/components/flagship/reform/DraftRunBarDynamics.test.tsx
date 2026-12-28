@@ -551,6 +551,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
       finishCreate(
         savedDynamic({ id: 'dy-new', parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE] })
       );
+      await new Promise((done) => setTimeout(done, 0));
     });
 
     // Then

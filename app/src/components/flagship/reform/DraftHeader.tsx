@@ -632,10 +632,14 @@ export function DraftRunBar({
       }),
       regionChanged: region !== report.region,
       fromDraft: true,
+      draftStartedAt: runDraft.startedAt,
       // Trying again after a failure changes what this press saved.
       onDynamicsSaved: ({ saved, savedDynamic }: DynamicSave) => {
-        if (saved && savedDynamic.id) {
-          setDraftSavedDynamic({ id: savedDynamic.id, label: savedDynamic.label ?? '' });
+        if (saved) {
+          recordSavedAssumptions(savedDynamic, {
+            startedWith: runDraft.savedDynamic,
+            startedAt: runDraft.startedAt,
+          });
         }
       },
     };

@@ -59,6 +59,8 @@ export interface RecomputeRequest {
   regionChanged?: boolean;
   /** A run from the draft hands the draft over: its report clears it. */
   fromDraft?: boolean;
+  /** With `fromDraft`: when that draft began, so its report clears no draft started since. */
+  draftStartedAt?: number;
   /** Told what the dynamics were saved as, before anything runs. */
   onDynamicsSaved?: (dynamicSave: DynamicSave) => void;
 }
@@ -133,9 +135,10 @@ function updateFailureMessage(error: unknown, year: number): string {
  *   name, when it still has the report's and no other report of the
  *   reader's uses it, as its reform or as its comparison.
  * - Otherwise it stays as it is: another report runs its values, or it was
- *   edited after this one ran. The report is then filed under a saved
- *   reform that already has the new values (its own, if edited to them), or
- *   under a new one, saved before the record names it.
+ *   edited after this one ran, or archived. The report is then filed under
+ *   a saved reform that already has the new values (its own, if edited to
+ *   them), or under a new one, saved before the record names it. An
+ *   archived reform is never the one.
  *
  * A change of the years, the population or the dynamics writes no reform.
  * A draft of the same report left in Build keeps its own changes, and
@@ -225,7 +228,7 @@ export function useRecomputeReport(): {
     windowYears: request.windowYears && request.windowYears > 1 ? request.windowYears : undefined,
     dynamics: request.dynamics.length > 0 ? request.dynamics : undefined,
     dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
-    ...(request.fromDraft && { fromDraft: true }),
+    ...(request.fromDraft && { fromDraft: true, draftStartedAt: request.draftStartedAt }),
   });
 
   /** A new saved reform with these values, listed at once. */
@@ -259,7 +262,7 @@ export function useRecomputeReport(): {
       reportStore.findMine(countryId),
     ]);
     const ownReform = report.reformId
-      ? reforms.find((reform) => reform.id === report.reformId)
+      ? reforms.find((reform) => reform.id === report.reformId && !reform.archived)
       : undefined;
     if (ownReform?.parametersUnavailable) {
       throw new Error("The report's saved reform could not be read.");
