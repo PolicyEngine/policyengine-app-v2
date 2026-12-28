@@ -305,7 +305,7 @@ export interface paths {
     head?: never;
     /**
      * Update or repoint one of the current user's saved reports
-     * @description Updates the fields sent. Naming both report_id and legacy_report_id is refused with 400. A saved report the move of v1 report outputs left holding both, its v1 report output and the detailed-save report made of it, takes another detailed-save report (report_id) and drops its legacy_report_id; naming a legacy_report_id for it is refused with 400. A saved report that names a detailed-save report after the update, and whose report_id or last_run_at the request sends, answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null. current_run_id sets the run of the detailed-save report the page shows, which must be one of the runs of the report the update leaves named (400 otherwise), and null clears it; an update naming another report clears it unless it gives one of that report's runs. Only the owner can change it. A published saved report (/v2/user-reports/{id}/publication) can't name another report, or have its name, the page's title, cleared, until the page is withdrawn (409). An update naming another report moves the user-report association's household links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of the household it calculates, under the new report's baseline and reform policies and dynamics, with the variables its current run calculated, created through the simulation service. The new report must be an economy report or a budget window calculating every linked year (409 otherwise). A change to the association or its links while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
+     * @description Updates the fields sent. Naming both report_id and legacy_report_id is refused with 400. A saved report that names an API v1 report output, alone or beside the detailed-save report the move of API v1 report outputs made of it, drops its legacy_report_id when the update names a detailed-save report (report_id) that isn't the one it already names; naming a legacy_report_id for a saved report that names a detailed-save report is refused with 400. A saved report that names a detailed-save report after the update, and whose report_id or last_run_at the request sends, answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null. current_run_id sets the run of the detailed-save report the page shows, which must be one of the runs of the report the update leaves named (400 otherwise), and null clears it; an update naming another report clears it unless it gives one of that report's runs. Only the owner can change it. A published saved report (/v2/user-reports/{id}/publication) can't name another report, or have its name, the page's title, cleared, until the page is withdrawn (409). An update naming another report moves the user-report association's household links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of the household it calculates, under the new report's baseline and reform policies and dynamics, with the variables its current run calculated, created through the simulation service. The new report must be an economy report or a budget window (409 otherwise). A link for a year the new report doesn't calculate moves to that report's first year, where its household report calculates a copy of the household with the same values; the saved household stays as it was. When the same saved household has another link ending in that year, one of the two stays. A household that can't be copied answers 422. A change to the association or its links while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
      */
     patch: operations['patch_user_report_route_v2_user_reports__association_id__patch'];
     trace?: never;
@@ -319,7 +319,7 @@ export interface paths {
     };
     /**
      * Read a saved report by its shareable link
-     * @description Needs no credential: a saved report's ID is its link, and anyone holding it can read the report. The owner and the owner's saved-reform IDs are left out; the reform the report was compared with is named instead. current_run_id is the run of the detailed-save report the page shows. households lists the user-household associations linked to the user-report association, in the order they were added: each link's id, the user-household association's name, the year, the household report's report_id, the household_id it calculates, and current_run_id, the run of that household report the page shows. The owner's user_id and user_household_id are left out; the list is empty when there are none. owner_chooses_run is true when the saved report's runs change only when its owner chooses, and the user-report association it may be a copy of is left out.
+     * @description Needs no credential: a saved report's ID is its link, and anyone holding it can read the report. The owner and the owner's saved-reform IDs are left out; the reform the report was compared with is named instead. current_run_id is the run of the detailed-save report the page shows. households is always empty: only the owner reads the households linked to the user-report association, with GET /v2/user-reports/{association_id}/households. owner_chooses_run is true when the saved report's runs change only when its owner chooses, and the user-report association it may be a copy of is left out.
      */
     get: operations['get_shared_report_v2_shared_reports__association_id__get'];
     put?: never;
@@ -441,7 +441,7 @@ export interface paths {
     put?: never;
     /**
      * Publish one of the current user's saved reports
-     * @description Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key, each card at most once; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.
+     * @description Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). A card's household shows one of the saved report's households: the household report report_id, which must be on the saved report (404 otherwise), its succeeded run run_id and the name the page calls it (1 to 255 characters). A card's chart draws one variable of that run, by the calculations POST /v2/reports/{report_id}/runs/{run_id}/household-calculations started: across_earnings, with earnings varied, and at_own_earnings, without, or null; each names the baseline's and, unless the report has no reform, the reform's. They must be the run's own (404 otherwise), have succeeded and calculate the variable (409 otherwise). On a published household report, a chart is of the page's own run and names no household; on any other, it must name one (409). A card is on a page at most once, but may repeat for another household or another variable. With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.
      */
     post: operations['publish_report_v2_user_reports__association_id__publication_post'];
     /**
@@ -453,7 +453,7 @@ export interface paths {
     head?: never;
     /**
      * Edit the current user's published report
-     * @description Authors and admins only (403 below author). Sets the fields sent, checked as on publishing, and the others stay. None may be null but image_credit, the card image's credit, which null removes. hide_header_image true shows the card image only on the research page's card; false shows it at the top of the page as well. The content is the whole page's, for every version. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.
+     * @description Authors and admins only (403 below author). Sets the fields sent, checked as on publishing, and the others stay. None may be null but image_credit, the card image's credit, which null removes. hide_header_image true shows the card image only on the research page's card; false shows it at the top of the page as well. The content's arrangement, texts and household names are the whole page's, for every version; its household runs and charts are the newest version's, and earlier versions keep their own. A household already on the page may stay after it is taken off the saved report. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.
      */
     patch: operations['update_publication_v2_user_reports__association_id__publication_patch'];
     trace?: never;
@@ -469,7 +469,7 @@ export interface paths {
     put?: never;
     /**
      * Move the current user's published report to another run
-     * @description Authors and admins only (403 below author). The page shows the run run_id of its report from now on, as its new version, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's) and which it hasn't shown before (409). Earlier versions stay, and readers may open them while show_past_versions is on. Running the report again never moves the page.
+     * @description Authors and admins only (403 below author). The page shows the run run_id of its report from now on, as its new version, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's) and which it hasn't shown before (409). content replaces the page's content as it moves, checked as on publishing, such as with each household's newer run and charts; left out, the page keeps the content it has, and it can't be null. 404 for a published household report whose page would keep a chart of the run before. Earlier versions stay, each with the household runs and charts it showed, and readers may open them while show_past_versions is on. Running the report, or a household's, again never moves the page.
      */
     post: operations['add_publication_version_v2_user_reports__association_id__publication_versions_post'];
     delete?: never;
@@ -507,7 +507,7 @@ export interface paths {
     };
     /**
      * Read a published report
-     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.
+     * @description Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). An earlier version's content is the page's now, with the household runs and charts that version showed, and without the household cards and charts it didn't show. The owner, the owner's notes and the owner's saved-reform IDs are left out.
      */
     get: operations['get_published_report_v2_published_reports__user_report_id__get'];
     put?: never;
@@ -614,7 +614,7 @@ export interface paths {
     put?: never;
     /**
      * Save a household for the current user
-     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. Accepts legacy_household_id (a v1 household, checked in the v1 database) or household_id (a v2 household).
+     * @description Requires a bearer access token or the PolicyEngine-Unauthenticated-User header; the owner is taken from that credential. household_id must name a v2 household in the same country.
      */
     post: operations['create_user_household_v2_user_households_post'];
     delete?: never;
@@ -640,7 +640,7 @@ export interface paths {
     head?: never;
     /**
      * Update or repoint one of the current user's saved households
-     * @description The row keeps its id, owner and creation time. Changing legacy_household_id repoints the row and re-resolves household_id from the Stage 11 copy mapping, or clears it. Changing household_id alone points the row at that v2 household, which must exist in the same country, and clears legacy_household_id. Supplied together, both are stored, and household_id must be the copy of legacy_household_id when one exists. An update naming another household moves the user-household association's links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of that household, or of its copy into the link's year, under the policies and dynamics of the link's report, with the variables its current run calculated, created through the simulation service. A linked association can't be left naming only an API v1 household (409). A change to the association, its links or their user-report associations while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
+     * @description The row keeps its id, owner and creation time. Changing household_id points the row at that v2 household, which must exist in the same country, and clears legacy_household_id. An update naming another household moves the user-household association's links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of that household, or of its copy into the link's year, under the policies and dynamics of the link's report, with the variables its current run calculated, created through the simulation service. A change to the association, its links or their user-report associations while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.
      */
     patch: operations['patch_user_household_route_v2_user_households__association_id__patch'];
     trace?: never;
@@ -744,8 +744,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List immutable households */
-    get: operations['get_households_v2_households_get'];
+    get?: never;
     put?: never;
     /** Create or find an immutable household */
     post: operations['create_household_v2_households_post'];
@@ -2182,6 +2181,79 @@ export interface components {
       reform: string[] | null;
     };
     /**
+     * CardChart
+     * @description A chart of one variable of a household's run, by the calculations it draws.
+     *
+     *     ``across_earnings`` varies the head's employment income, and
+     *     ``at_own_earnings`` is at the household's own earnings, or None. Each is
+     *     an extra calculation API v2 stores (``household_run_calculations``).
+     */
+    CardChart: {
+      /** Variable */
+      variable: string;
+      across_earnings: components['schemas']['SideCalculations'];
+      at_own_earnings?: components['schemas']['SideCalculations'] | null;
+    };
+    /**
+     * CardChartItem
+     * @description The chart a card draws of a household's run.
+     *
+     *     ``variable`` is the variable drawn, ``across_earnings`` the calculations
+     *     with the head's employment income varied, and ``at_own_earnings`` those
+     *     at the household's own earnings, or null.
+     */
+    CardChartItem: {
+      /** Variable */
+      variable: string;
+      across_earnings: components['schemas']['SideCalculationsItem'];
+      at_own_earnings: components['schemas']['SideCalculationsItem'] | null;
+    };
+    /**
+     * CardHousehold
+     * @description The household a card shows, by its household report and that report's run.
+     *
+     *     ``report_id`` is the household report, ``run_id`` the run of it whose
+     *     results the card shows, and ``name`` what the page calls the household.
+     */
+    CardHousehold: {
+      /**
+       * Report Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      run_id: string;
+      /** Name */
+      name: string;
+    };
+    /**
+     * CardHouseholdItem
+     * @description The household a card shows.
+     *
+     *     ``report_id`` is its household report's ID, ``run_id`` the run of that
+     *     report whose results the card shows (``GET
+     *     /v2/reports/{report_id}?run_id=``), and ``name`` what the page calls it.
+     */
+    CardHouseholdItem: {
+      /**
+       * Report Id
+       * Format: uuid
+       */
+      report_id: string;
+      /**
+       * Run Id
+       * Format: uuid
+       */
+      run_id: string;
+      /** Name */
+      name: string;
+    };
+    /**
      * CliffCalculationItem
      * @description How far one side's cliff calculation of its simulation run has got.
      *
@@ -2992,38 +3064,6 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
-    };
-    /**
-     * HouseholdPageResponse
-     * @description Success response holding one page of households.
-     */
-    HouseholdPageResponse: {
-      /**
-       * Status
-       * @default ok
-       * @constant
-       */
-      status: 'ok';
-      /** Message */
-      message?: null;
-      result: components['schemas']['HouseholdPageResult'];
-    };
-    /**
-     * HouseholdPageResult
-     * @description One page of households, oldest first.
-     *
-     *     ``offset`` and ``limit`` echo the request; when ``has_more`` is true, ask
-     *     for the next page with ``offset + limit``.
-     */
-    HouseholdPageResult: {
-      /** Items */
-      items: components['schemas']['HouseholdItem'][];
-      /** Offset */
-      offset: number;
-      /** Limit */
-      limit: number;
-      /** Has More */
-      has_more: boolean;
     };
     /**
      * HouseholdPersonRecord
@@ -5023,6 +5063,11 @@ export interface components {
      *     the Markdown ``side_text`` beside the card: a half-width card always has
      *     some, so no page shows half a row empty, and a full-width one never does.
      *     ``caption`` is a line of Markdown below the card, or None.
+     *
+     *     ``household`` is the household the card shows, or None for a card of the
+     *     published report itself. ``chart`` is the chart it draws of the
+     *     household's run, or, on a published household report's page, of the
+     *     page's own run; None for a card that draws none.
      */
     OutputBlock: {
       /**
@@ -5042,6 +5087,8 @@ export interface components {
       caption?: string | null;
       /** Side Text */
       side_text?: string | null;
+      household?: components['schemas']['CardHousehold'] | null;
+      chart?: components['schemas']['CardChart'] | null;
     };
     /**
      * OutputBlockItem
@@ -5050,7 +5097,10 @@ export interface components {
      *     ``width`` is the width of the page's text, or half of it with the
      *     Markdown ``side_text`` beside the card; ``side_text`` is null for a
      *     full-width card. ``caption`` is a line of Markdown below the card, or
-     *     null.
+     *     null. ``household`` is the household the card shows, or null for a card
+     *     of the published report itself. ``chart`` is the chart it draws, of the
+     *     household's run or, on a published household report, of the page's own
+     *     run; it is null for a card that draws none.
      */
     OutputBlockItem: {
       /**
@@ -5069,6 +5119,8 @@ export interface components {
       caption: string | null;
       /** Side Text */
       side_text: string | null;
+      household: components['schemas']['CardHouseholdItem'] | null;
+      chart: components['schemas']['CardChartItem'] | null;
     };
     /**
      * PackageVersionsItem
@@ -5531,7 +5583,7 @@ export interface components {
     };
     /**
      * PublicationVersionRequest
-     * @description The run the published report moves to, as its new version.
+     * @description The run the published report moves to, as its new version, and its content.
      */
     PublicationVersionRequest: {
       /**
@@ -5540,6 +5592,8 @@ export interface components {
        * @description Exact resource UUID
        */
       run_id: string;
+      /** Content */
+      content?: (components['schemas']['MarkdownBlock'] | components['schemas']['OutputBlock'])[];
     };
     /**
      * PublishedImageItem
@@ -6500,14 +6554,15 @@ export interface components {
     };
     /**
      * SharedReportHouseholdItem
-     * @description A household linked to the user-report association, without the owner's IDs.
+     * @description A household linked to a user-report association, without the owner's IDs.
      *
-     *     ``id`` is the link's. ``name`` is the user-household association's name
-     *     and ``year`` the year the household is calculated in: the economy
-     *     report's year, or one year of the budget window. ``report_id`` is the
-     *     household report calculated for the link, which ``GET
-     *     /v2/reports/{report_id}`` reads, ``household_id`` the household that
-     *     report calculates, and ``current_run_id`` the run of it the page shows.
+     *     No shared report lists one now; the type stays so that clients' generated
+     *     types keep the field's shape. ``id`` is the link's. ``name`` is the
+     *     user-household association's name and ``year`` the year the household is
+     *     calculated in: the economy report's year, or one year of the budget
+     *     window. ``report_id`` is the household report calculated for the link,
+     *     which ``GET /v2/reports/{report_id}`` reads, ``household_id`` the household
+     *     that report calculates, and ``current_run_id`` the run of it the page shows.
      */
     SharedReportHouseholdItem: {
       /**
@@ -6565,10 +6620,10 @@ export interface components {
      *     ``legacy_report_id`` the v1 report output; one of them is set.
      *     ``current_run_id`` is the run of the detailed-save report its page shows,
      *     and ``provisions`` the growth settings of its reform's indexed changes, as
-     *     on the owner's read. ``households`` are the user-household associations
-     *     linked to the user-report association, in the order they were added;
-     *     empty when there are none. ``owner_chooses_run`` is as on the owner's
-     *     read; the saved report it may be a copy of is left out.
+     *     on the owner's read. ``households`` is always empty: only the owner reads
+     *     the households linked to the user-report association.
+     *     ``owner_chooses_run`` is as on the owner's read; the saved report it may
+     *     be a copy of is left out.
      */
     SharedUserReportItem: {
       /**
@@ -6614,6 +6669,38 @@ export interface components {
       updated_at: string;
       /** Households */
       households: components['schemas']['SharedReportHouseholdItem'][];
+    };
+    /**
+     * SideCalculations
+     * @description A household run's extra calculation of each side.
+     *
+     *     ``reform`` is None for a household report without a reform.
+     */
+    SideCalculations: {
+      /**
+       * Baseline
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      baseline: string;
+      /** Reform */
+      reform?: string | null;
+    };
+    /**
+     * SideCalculationsItem
+     * @description The calculation of each side of a household's run, by ID.
+     *
+     *     ``GET /v2/household-run-calculations/{calculation_id}`` reads one.
+     *     ``reform`` is null for a household report without a reform.
+     */
+    SideCalculationsItem: {
+      /**
+       * Baseline
+       * Format: uuid
+       */
+      baseline: string;
+      /** Reform */
+      reform: string | null;
     };
     /**
      * SimulationCreateRequest
@@ -6973,10 +7060,12 @@ export interface components {
        * @enum {string}
        */
       country_id: 'us' | 'uk';
-      /** Household Id */
-      household_id?: string | null;
-      /** Legacy Household Id */
-      legacy_household_id?: number | null;
+      /**
+       * Household Id
+       * Format: uuid
+       * @description Exact resource UUID
+       */
+      household_id: string;
       /** Name */
       name?: string | null;
       /** Description */
@@ -7086,8 +7175,6 @@ export interface components {
     UserHouseholdPatchRequest: {
       /** Household Id */
       household_id?: string | null;
-      /** Legacy Household Id */
-      legacy_household_id?: number | null;
       /** Name */
       name?: string | null;
       /** Description */
@@ -10108,7 +10195,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-report association has household links (/v2/user-reports/{user_report_id}/households) and the update names a report that isn't an economy report or a budget window calculating every linked year, or leaves it naming only an API v1 report; or the association or its links changed while the household reports its links move to were created. Nothing was changed. */
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-report association has household links (/v2/user-reports/{user_report_id}/households) and the update names a report that isn't an economy report or a budget window, or leaves it naming only an API v1 report; or the association or its links changed while the household reports its links move to were created. Nothing was changed. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -10126,7 +10213,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
+      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. Or a linked household can't be copied into the new report's first year (inputs for more than one year, or a value set by a period other than a year or ETERNITY), or the households service refuses the copy (the message says why). Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -11241,7 +11328,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The saved report does not exist or belongs to another user, or the run is not one of its report's runs. */
+      /** @description The saved report does not exist or belongs to another user; the run is not one of its report's runs; or a card names a household report that isn't on the saved report or its page, a run that isn't that report's or a calculation that isn't its run's. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -11250,7 +11337,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The saved report is published already, names only a v1 report output or has no name; the run has not succeeded; or another published report has the slug, or had it before. */
+      /** @description The saved report is published already, names only a v1 report output or has no name; the run has not succeeded; another published report has the slug, or had it before; a card names a household's run that has not succeeded or a calculation its chart can't draw; or a chart names no household on a society-wide report's page. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -11419,7 +11506,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The saved report does not exist, belongs to another user, or is not published. */
+      /** @description The saved report does not exist, belongs to another user or is not published; or a card names a household report that isn't on the saved report or its page, a run that isn't that report's or a calculation that isn't its run's. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -11428,7 +11515,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description Another published report has the slug, or had it before. */
+      /** @description Another published report has the slug, or had it before; a card names a household's run that has not succeeded or a calculation its chart can't draw; or a chart names no household on a society-wide report's page. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -11520,7 +11607,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The saved report does not exist, belongs to another user or is not published, or the run is not one of its report's runs. */
+      /** @description The saved report does not exist, belongs to another user or is not published; the run is not one of its report's runs; or a card names a household report that isn't on the saved report or its page, a run that isn't that report's or a calculation that isn't its run's. */
       404: {
         headers: {
           [name: string]: unknown;
@@ -11529,7 +11616,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The run has not succeeded, or the page has shown it already. */
+      /** @description The run has not succeeded, or the page has shown it already; a card names a household's run that has not succeeded or a calculation its chart can't draw; or a chart names no household on a society-wide report's page. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -12592,7 +12679,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -12700,7 +12787,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -12806,7 +12893,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -12910,7 +12997,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. */
+      /** @description The request does not match the schema. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -13002,7 +13089,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-household association is linked to user-report associations (/v2/user-reports/{user_report_id}/households) and the update leaves it naming only an API v1 household; or the association, its links or their user-report associations changed while the household reports its links move to were created. Nothing was changed. */
+      /** @description The change conflicts with stored state, such as a record maintained by the v1 saved-policy mirror. Or the user-household association is linked to user-report associations (/v2/user-reports/{user_report_id}/households), and the association, its links or their user-report associations changed while the household reports its links move to were created. Nothing was changed. */
       409: {
         headers: {
           [name: string]: unknown;
@@ -13020,7 +13107,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema, or a referenced v1 artifact or linked record does not exist. Or the household can't be copied into a link's year (inputs for more than one year, or a value set by a period other than a year or ETERNITY), or the households service refuses the copy (the message says why). Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
+      /** @description The request does not match the schema. Or the household can't be copied into a link's year (inputs for more than one year, or a value set by a period other than a year or ETERNITY), or the households service refuses the copy (the message says why). Or the household report a link moves to lists variables the running catalog version does not have (code unknown_variables), or the simulation service can't run it. Nothing was changed. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -14140,97 +14227,6 @@ export interface operations {
       };
     };
   };
-  get_households_v2_households_get: {
-    parameters: {
-      query: {
-        /** @description Zero-based result offset */
-        offset?: number;
-        /** @description Maximum number of returned resources */
-        limit?: number;
-        /** @description Supported PolicyEngine country ID */
-        country_id: 'us' | 'uk';
-        default_year?: number | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HouseholdPageResponse'];
-        };
-      };
-      /** @description The household content or country selection is invalid. */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The selected household does not exist. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Immutable household content conflicts with stored state. */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The household request body exceeds 1 MiB. */
-      413: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description The request does not match the household schema. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Stored household integrity validation failed. */
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-      /** @description Supabase household persistence is unavailable. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['V2ErrorResponse'];
-        };
-      };
-    };
-  };
   create_household_v2_households_post: {
     parameters: {
       query: {
@@ -14451,7 +14447,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema; the country does not offer household calculations; the household has no default year; a household given in the request gives a variable neither one plain value nor one plain value for each month of its year, holds axes, or has an axis in a period other than its year, which the message names; the policy or the dynamic sets parameters the running catalog version does not have (code missing_parameters, which names them; the policy is checked first); the request lists variables the running catalog version does not have (code unknown_variables, which names them; checked last); or the simulation service refuses the caller's data, with its reason in the message: its 422, such as a parameter both the policy and the dynamic set, or its 400 for a dynamic it does not find, with its code. */
+      /** @description The request does not match the schema; the country does not offer household calculations; the household has no default year; a household given in the request gives a variable neither one plain value nor one plain value for each month of its year, holds axes, or has an axis in a period other than its year, which the message names; the household, given or stored, has other text for a number, which the message names; the policy or the dynamic sets parameters the running catalog version does not have (code missing_parameters, which names them; the policy is checked first); the request lists variables the running catalog version does not have (code unknown_variables, which names them; checked last); or the simulation service refuses the caller's data, with its reason in the message: its 422, such as a parameter both the policy and the dynamic set, or its 400 for a dynamic it does not find, with its code. */
       422: {
         headers: {
           [name: string]: unknown;
@@ -15321,7 +15317,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description The request does not match the schema (such as a budget window of fewer than 1 or more than 75 years, or one ending after 2200, or a household report's empty list of variables, or one naming a variable twice); the country has no economy reports (such as a household-only country), for an economy report or budget window, or no household calculations, for a household report; a household report's household has no default year; a policy or dynamic the report names sets parameters the running catalog version does not have (code missing_parameters, which names them; the policies are checked before the dynamics, the baseline's first); a household report lists variables the running catalog version does not have (code unknown_variables, which names them; checked after the dynamics); or the simulation service cannot run the report: its 422, or its 400 for a region, dynamic or dataset it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. A simulation service that doesn't calculate cliffs per simulation run answers that 422 for include_cliffs: true. */
+      /** @description The request does not match the schema (such as a budget window of fewer than 1 or more than 75 years, or one ending after 2200, or a household report's empty list of variables, or one naming a variable twice); the country has no economy reports (such as a household-only country), for an economy report or budget window, or no household calculations, for a household report; a household report's household has no default year, or has other text for a number; a policy or dynamic the report names sets parameters the running catalog version does not have (code missing_parameters, which names them; the policies are checked before the dynamics, the baseline's first); a household report lists variables the running catalog version does not have (code unknown_variables, which names them; checked after the dynamics); or the simulation service cannot run the report: its 422, or its 400 for a region, dynamic or dataset it does not have. The message says which; for the simulation service's refusal, it gives the service's code, when it gave one, and its reason, but not its status. A simulation service that doesn't calculate cliffs per simulation run answers that 422 for include_cliffs: true. */
       422: {
         headers: {
           [name: string]: unknown;
