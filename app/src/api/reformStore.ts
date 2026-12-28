@@ -52,16 +52,21 @@ type UserPolicyPatchRequest = components['schemas']['UserPolicyPatchRequest'];
  * `legacy_policy_id` (ApiReformStore) at 'v1', and `policy_id`
  * (ApiV2ReformStore) at 'v2'. Both APIs deduplicate identical policies.
  */
-export type NewReform = Omit<Reform, 'id' | 'createdAt' | 'updatedAt'>;
-export type ReformUpdates = Partial<Omit<Reform, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>>;
+export type NewReform = Omit<Reform, 'id' | 'createdAt' | 'updatedAt' | 'archived'>;
+/** What an update changes. `archived` only ever archives: app v3 brings no reform back. */
+export type ReformUpdates = Partial<
+  Omit<Reform, 'id' | 'countryId' | 'createdAt' | 'updatedAt' | 'archived'>
+> & { archived?: true };
 
 export interface ReformStore {
   create: (reform: NewReform) => Promise<Reform>;
   /** This session's reforms, most recently updated first. */
   findMine: (countryId?: string) => Promise<Reform[]>;
   findById: (reformId: string) => Promise<Reform | null>;
+  /** Whether it is archived, read without its policy; false for one that isn't found. */
+  isArchived: (reformId: string) => Promise<boolean>;
+  /** Changes a reform, or archives it. App v3 deletes none. */
   update: (reformId: string, updates: ReformUpdates) => Promise<Reform>;
-  delete: (reformId: string) => Promise<void>;
 }
 
 /** Most recently updated first. */
@@ -231,6 +236,10 @@ export class LocalStorageReformStore implements ReformStore {
     return reform ? this.checked(reform) : null;
   }
 
+  async isArchived(reformId: string): Promise<boolean> {
+    return !!this.getStoredReforms().find((reform) => reform.id === reformId)?.archived;
+  }
+
   async update(reformId: string, updates: ReformUpdates): Promise<Reform> {
     const existing = this.getStoredReforms().find((reform) => reform.id === reformId);
     if (!existing) {
@@ -258,10 +267,6 @@ export class LocalStorageReformStore implements ReformStore {
     reforms[index] = updated;
     this.setStoredReforms(reforms);
     return updated;
-  }
-
-  async delete(reformId: string): Promise<void> {
-    this.setStoredReforms(this.getStoredReforms().filter((r) => r.id !== reformId));
   }
 
   private getStoredReforms(): Reform[] {
@@ -442,6 +447,11 @@ export class ApiReformStore implements ReformStore {
     return item && isAccountReform(item) ? this.toReform(item) : null;
   }
 
+  async isArchived(reformId: string): Promise<boolean> {
+    const item = await this.routes.get(reformId);
+    return !!item && isAccountReform(item) && !!this.reformFromItem(item, []).archived;
+  }
+
   async update(reformId: string, updates: ReformUpdates): Promise<Reform> {
     // Refuse a browser ID before creating a v1 policy for it.
     if (!isAccountId(reformId)) {
@@ -466,12 +476,17 @@ export class ApiReformStore implements ReformStore {
     } else if (updates.policyId !== undefined && isLegacyId(updates.policyId)) {
       body.legacy_policy_id = Number(updates.policyId);
     }
+    // Sent whenever given: a PATCH with an empty body is sent as a GET.
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     const item = await this.routes.patch(reformId, body);
-    return this.toReform(item, updates.parameters);
-  }
-
-  delete(reformId: string): Promise<void> {
-    return this.routes.delete(reformId);
+    // The change is saved: a reform whose policy can't be read comes back
+    // without its changes (flagged), as the list shows it.
+    return this.toReform(item, updates.parameters).catch(() => ({
+      ...this.reformFromItem(item, []),
+      parametersUnavailable: true,
+    }));
   }
 
   private async toReform(item: UserPolicyItem, knownParameters?: Parameter[]): Promise<Reform> {
@@ -497,6 +512,8 @@ export class ApiReformStore implements ReformStore {
       parameters,
       baseline: (item.baseline ?? 'current-law') as ReformBaseline,
       provenance: provenanceFromWire(item.provenance),
+      // Only an archived one carries the field: absent means not archived.
+      ...(item.archived === true ? { archived: true } : {}),
       createdAt: item.created_at,
       updatedAt: item.updated_at,
     };
@@ -827,6 +844,11 @@ export class ApiV2ReformStore implements ReformStore {
     return item && isV3Reform(item) ? this.toReform(item) : null;
   }
 
+  async isArchived(reformId: string): Promise<boolean> {
+    const item = await this.routes.get(reformId);
+    return !!item && isV3Reform(item) && !!this.reformFromItem(item, []).archived;
+  }
+
   async update(reformId: string, updates: ReformUpdates): Promise<Reform> {
     // Refuse a browser ID before creating a policy for it.
     if (!isAccountId(reformId)) {
@@ -850,14 +872,19 @@ export class ApiV2ReformStore implements ReformStore {
     } else if (isAccountId(updates.v2PolicyId)) {
       body.policy_id = updates.v2PolicyId;
     }
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     const item = await this.routes.patch(reformId, body);
-    return updates.parameters !== undefined
-      ? this.reformFromItem(item, updates.parameters)
-      : this.toReform(item);
-  }
-
-  delete(reformId: string): Promise<void> {
-    return this.routes.delete(reformId);
+    if (updates.parameters !== undefined) {
+      return this.reformFromItem(item, updates.parameters);
+    }
+    // The change is saved: a reform whose policy can't be read comes back
+    // without its changes (flagged), as the list shows it.
+    return this.toReform(item).catch(() => ({
+      ...this.reformFromItem(item, []),
+      parametersUnavailable: true,
+    }));
   }
 
   private async toReform(item: UserPolicyItem): Promise<Reform> {
@@ -888,6 +915,8 @@ export class ApiV2ReformStore implements ReformStore {
       parameters,
       baseline: (item.baseline ?? 'current-law') as ReformBaseline,
       provenance: provenanceFromWire(item.provenance),
+      // Only an archived one carries the field: absent means not archived.
+      ...(item.archived === true ? { archived: true } : {}),
       createdAt: item.created_at,
       updatedAt: item.updated_at,
     };

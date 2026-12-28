@@ -24,6 +24,11 @@ export interface SavedDynamic {
    * empty and must not be shown, run, matched or saved as its values.
    */
   parametersUnavailable?: boolean;
+  /**
+   * Set when its owner archived it: app v3 lists it nowhere, and Build
+   * neither changes nor reuses it. Absent means not archived.
+   */
+  archived?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

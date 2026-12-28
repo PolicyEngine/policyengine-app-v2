@@ -376,12 +376,6 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     'GET',
     `/v2/user-policies/${SAVED_RECORD_ID}`,
   ],
-  [
-    'a saved policy deletion',
-    () => savedRecords('user-policies').delete(SAVED_RECORD_ID),
-    'DELETE',
-    `/v2/user-policies/${SAVED_RECORD_ID}`,
-  ],
   ['the saved dynamics', () => savedRecords('user-dynamics').list(), 'GET', '/v2/user-dynamics'],
   [
     'a new saved dynamic',
@@ -399,12 +393,6 @@ const PUBLIC_API_CALLS: ReadonlyArray<[string, () => Promise<unknown>, string, s
     'a saved dynamic',
     () => savedRecords('user-dynamics').get(SAVED_RECORD_ID),
     'GET',
-    `/v2/user-dynamics/${SAVED_RECORD_ID}`,
-  ],
-  [
-    'a saved dynamic deletion',
-    () => savedRecords('user-dynamics').delete(SAVED_RECORD_ID),
-    'DELETE',
     `/v2/user-dynamics/${SAVED_RECORD_ID}`,
   ],
   [

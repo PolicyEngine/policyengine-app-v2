@@ -33,6 +33,7 @@ import {
   V2_OLDER_HOUSEHOLD_VERSIONS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
+import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
 import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -306,6 +307,7 @@ function renderSavedReport({
   const view = render(pageAt(search));
   return {
     navigation,
+    queryClient,
     openAt: (nextSearch: string) => view.rerender(pageAt(nextSearch)),
     /** Shows the page at a run's own link (`?run=`), as following the page's move there does. */
     openAtRun: (nextRunId: string) => view.rerender(pageAtRun(`?run=${nextRunId}`, nextRunId)),
@@ -364,6 +366,7 @@ describe('SavedHouseholdReportPage', () => {
   });
 
   beforeEach(() => {
+    localStorage.clear();
     vi.clearAllMocks();
     mockIsAccount = true;
     mockOwnRecord = null;
@@ -1899,6 +1902,22 @@ describe('SavedHouseholdReportPage', () => {
       ).toBeInTheDocument();
     });
 
+    test('given a report compared with a reform its reader archived then its cover says so, and its policy table only names it', async () => {
+      // Given
+      compareWithSavedReform('Plan B');
+      mockOwnRecord = {
+        ...savedReportRecord(),
+        baselineReformId: saveComparedReform({ archived: true }),
+      };
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText('Compared with Plan B (archived)')).toBeInTheDocument();
+      expect(await policyColumnHeadings()).toContain('Plan B');
+    });
+
     test('given a report on one policy other than current law then its cover compares it with nothing', async () => {
       // Given
       compareWithSavedReform(BASELINE_REFORM_NAME);
@@ -1934,6 +1953,24 @@ describe('SavedHouseholdReportPage', () => {
       expect(
         await screen.findByText('Compared with a baseline policy that could not be loaded')
       ).toBeInTheDocument();
+    });
+
+    test('given a baseline policy that could not be read, of a reform archived since, then the cover says only that it could not be loaded', async () => {
+      // Given: only the archived reform's ID says what the report is compared with
+      compareWithSavedReform(null);
+      mockOwnRecord = {
+        ...savedReportRecord(),
+        baselineReformId: saveComparedReform({ archived: true }),
+      };
+      mockFetchPolicy.mockRejectedValue(new V2ApiError(503, 'API v2 is unavailable.'));
+
+      // When
+      const { queryClient } = renderSavedReport({ link: SAVED_REPORT_ID });
+      await screen.findByText(/^Compared with a baseline policy that could not be loaded/);
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      // Then
+      expect(reportCover()).not.toHaveTextContent('archived');
     });
   });
 

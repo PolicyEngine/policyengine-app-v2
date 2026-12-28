@@ -62,6 +62,17 @@ describe('ReportCover', () => {
     expect(lines.map(textBoxOf)).toEqual(lines.map(() => TRIMMED_TO_LETTERS));
   });
 
+  test('given a comparison whose reform was archived then the cover says so after its name', () => {
+    // When
+    render(
+      <ReportCover title="Bigger CTC" customBaselineLabel="Plan B" customBaselineArchived />,
+      'us'
+    );
+
+    // Then
+    expect(screen.getByText('Compared with Plan B (archived)')).toBeInTheDocument();
+  });
+
   test('given a title and details then there is a gap between them', () => {
     // When
     renderCover({ withDetails: true });
