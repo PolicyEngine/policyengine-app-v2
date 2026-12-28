@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { INDEXED_CHANGE } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import {
   MOCK_VALUE_INTERVAL,
   MOCK_VALUE_INTERVAL_2,
@@ -133,6 +134,19 @@ describe('ValueIntervalCollection', () => {
       expect(collection.getIntervals()).toEqual([
         { startDate: '2026-01-01', endDate: '2027-12-31', value: ['ssi', 'tanf'] },
       ]);
+    });
+
+    test('given an indexed value beside its own start value then keeps both, and its indexing', () => {
+      // Given
+      const held = { startDate: '2024-01-01', endDate: '2025-12-31', value: 18000 };
+      const collection = new ValueIntervalCollection();
+
+      // When
+      collection.addInterval(held);
+      collection.addInterval(INDEXED_CHANGE);
+
+      // Then
+      expect(collection.getIntervals()).toEqual([held, INDEXED_CHANGE]);
     });
 
     test('given adjacent intervals holding different lists then keeps both', () => {

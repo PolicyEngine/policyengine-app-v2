@@ -112,6 +112,17 @@ describe('growthOptions with an index the menu does not offer', () => {
   });
 });
 
+describe('roundValue as core rounds', () => {
+  test('given a multiple finer than a cent then the value keeps its decimals', () => {
+    expect(roundValue(0.12345, { roundTo: 0.001, round: 'nearest' })).toBe(0.123);
+  });
+
+  test('given a half that a float puts just below one then it still rounds up', () => {
+    // 1.005 ÷ 0.01 is 100.49999999999999 in a float.
+    expect(roundValue(1.005, { roundTo: 0.01, round: 'nearest' })).toBe(1.01);
+  });
+});
+
 describe('valuesByYear', () => {
   const yearly = (change = {}, parameters = INDEXED_POLICY_METADATA) =>
     valuesByYear(STANDARD_DEDUCTION_PATH, [{ ...INDEXED_CHANGE, ...change }], parameters, 'us');
