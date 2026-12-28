@@ -175,14 +175,14 @@ export interface ReportViewProps {
   /**
    * The reader's own record of the report (their user-report association,
    * or this browser's record), which the adjust panel's Save renames when
-   * only the name changed. None for someone else's link, a team report, a
-   * tracked bill or the report page that opens API v1 reports: a new name
-   * is then saved with a recompute.
+   * only the name changed, and "Update existing report" changes. None for
+   * someone else's link, a team report or a tracked bill: a change, or a
+   * new name, then makes a new report ("Create new report").
    */
   ownRecord?: FlagshipReportRecord | null;
   /**
-   * The read of the reader's own record hasn't answered, or failed: the
-   * adjust panel's Save waits for it before a new name alone is saved.
+   * The read of the reader's own record hasn't answered, or failed: in the
+   * adjust panel a new name alone waits for it, neither saved nor run.
    */
   ownRecordUnknown?: boolean;
   year: string;

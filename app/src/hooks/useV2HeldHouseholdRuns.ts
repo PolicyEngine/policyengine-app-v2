@@ -4,8 +4,9 @@ import { sessionRerunHouseholds } from '@/libs/flagship/reportPageSession';
 
 export interface UseV2HeldHouseholdRunsInput {
   /**
-   * The page's saved report (its user-report association's ID), by which
-   * this session keeps what its re-runs read; none before it is known.
+   * The page's saved report with the report it names
+   * (savedReportSessionKey), by which this session keeps what its re-runs
+   * read; none before it is known.
    */
   sessionKey: string | undefined;
   /**

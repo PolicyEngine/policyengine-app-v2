@@ -1247,7 +1247,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     await renameReportComparedWith(held.handler);
 
     // Then
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
     expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
 
@@ -1257,7 +1257,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     await renameInAdjustPanel();
 
     // Then
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeEnabled();
   });
 
@@ -1276,7 +1276,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     // Then
     expect(await screen.findByText('Could not load the baseline policy')).toBeInTheDocument();
     expect(screen.getByText('Compared with Plan B')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(screen.getByText(/the baseline policy could not be loaded/i)).toBeInTheDocument();
   });
 

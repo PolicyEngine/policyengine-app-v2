@@ -26,8 +26,8 @@ function leaf(parameter: string, label: string, description?: string): Parameter
 }
 
 export const UK_PATHS = {
-  employeeNiMain: 'gov.hmrc.national_insurance.class_1.rates.employee.main',
-  employerNi: 'gov.hmrc.national_insurance.class_1.rates.employer',
+  employeeNiMain: 'gov.hmrc.national_insurance.class_1.employee_scale[1].rate',
+  employerNi: 'gov.hmrc.national_insurance.class_1.employer_scale[1].rate',
   niBusinessRates: 'gov.hmrc.business_rates.statistics.revenue.NORTHERN_IRELAND',
   londonBusinessRates: 'gov.hmrc.business_rates.statistics.revenue.LONDON',
   vatStandard: 'gov.hmrc.vat.standard_rate',
@@ -62,13 +62,13 @@ export function buildUkParameterCollection(): ParameterMetadataCollection {
     'gov.hmrc': node('gov.hmrc', 'HMRC'),
     'gov.hmrc.national_insurance': node('gov.hmrc.national_insurance', 'National Insurance'),
     'gov.hmrc.national_insurance.class_1': node('gov.hmrc.national_insurance.class_1', 'Class 1'),
-    'gov.hmrc.national_insurance.class_1.rates': node(
-      'gov.hmrc.national_insurance.class_1.rates',
-      'Rates'
+    'gov.hmrc.national_insurance.class_1.employee_scale': node(
+      'gov.hmrc.national_insurance.class_1.employee_scale',
+      'Class 1 employee marginal contribution schedule'
     ),
-    'gov.hmrc.national_insurance.class_1.rates.employee': node(
-      'gov.hmrc.national_insurance.class_1.rates.employee',
-      'Employee'
+    'gov.hmrc.national_insurance.class_1.employer_scale': node(
+      'gov.hmrc.national_insurance.class_1.employer_scale',
+      'Class 1 employer marginal contribution schedule'
     ),
     [p.employeeNiMain]: leaf(p.employeeNiMain, 'NI class 1 main rate'),
     [p.employerNi]: leaf(p.employerNi, 'NI employer rate'),

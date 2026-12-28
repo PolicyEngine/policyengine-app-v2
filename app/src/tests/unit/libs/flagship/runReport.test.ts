@@ -1107,7 +1107,10 @@ describe('runFlagshipReport', () => {
           accountReportStore: accountStore,
           savedReportId: REPORT_ROW_ID,
         })
-      ).rejects.toThrow('Saved work is temporarily unavailable.');
+      ).rejects.toMatchObject({
+        name: 'SavedReportMoveError',
+        cause: { message: 'Saved work is temporarily unavailable.' },
+      });
       expect(accountStore.create).not.toHaveBeenCalled();
     });
 
@@ -1154,7 +1157,10 @@ describe('runFlagshipReport', () => {
           currentLawId: 2,
           savedReportId: 'lfr-missing',
         })
-      ).rejects.toThrow('Report not found');
+      ).rejects.toMatchObject({
+        name: 'SavedReportMoveError',
+        cause: { message: 'Report not found' },
+      });
     });
   });
 });
