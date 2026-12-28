@@ -76,18 +76,18 @@ function valuesToList(
 /**
  * A key of the household model as words: "your first dependent" → "Your
  * first dependent", "employment_income" → "Employment income", and the
- * app's generated group keys, "taxUnit1" → "Tax unit 1". A name someone
- * typed keeps its own capitals.
+ * app's generated keys, "taxUnit1" → "Tax unit 1". Those start in lower
+ * case, so a name someone typed, "DeShawn", keeps its own capitals.
  */
 function readableKey(key: string): string {
-  return capitalizeFirst(
-    key
-      .replace(/_/g, ' ')
-      .replace(
+  const isGeneratedKey = /^[a-z][A-Za-z0-9]*$/.test(key);
+  const words = isGeneratedKey
+    ? key.replace(
         /([a-z])([A-Z0-9])/g,
         (_match, before: string, after: string) => `${before} ${after.toLowerCase()}`
       )
-  );
+    : key.replace(/_/g, ' ');
+  return capitalizeFirst(words);
 }
 
 /** The household model's group kinds, as a group's name says them. */

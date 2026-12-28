@@ -27,15 +27,20 @@ export function savedHouseholdName(saved: Pick<ListedSavedHousehold, 'label'>): 
   return saved.label || UNTITLED_HOUSEHOLD;
 }
 
-/** Who a household describes ("Married · 2 children · California"), in the year its inputs are in. */
+/**
+ * Who a household describes ("Married · 2 children · California"), in the year its inputs are in.
+ * It counts an input without a value in that year too, as `HouseholdInputsTable` lists it.
+ */
 export function householdSummary(
   household: Household,
   countryId: string,
   variables?: Record<string, VariableInfo>
 ): string {
-  return household.year === null
-    ? 'No year set'
-    : describeHousehold(household, String(household.year), countryId, variables);
+  if (household.year === null) {
+    return 'No year set';
+  }
+  const year = String(household.year);
+  return describeHousehold(household.withEveryInputInYear(year), year, countryId, variables);
 }
 
 /** Who a saved household describes (`householdSummary`); for one that cannot open, that it cannot. */
