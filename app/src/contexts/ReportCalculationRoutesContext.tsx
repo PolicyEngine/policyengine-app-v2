@@ -12,7 +12,8 @@ import type { V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
  * standalone household report page provide V3_API_ROUTES: the policies
  * are API v2 policies and the region a catalog code, so the window is an
  * API v2 budget-window report, and no section sends them to an API v1
- * calculation. Everything else, including an API v1 report on
+ * calculation. Only on 'v2' does a report have a Breakdowns tab, whose
+ * survey households API v2 alone answers. Everything else, including an API v1 report on
  * FlagshipReportPage at either setting, is 'v1', the default, and
  * calculates on API v1 as before.
  */

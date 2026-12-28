@@ -150,14 +150,18 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
 
   test('given a tap near a circle then its card shows, and a tap far from every circle closes it', async () => {
     // Given
+    stubPointerEvents();
     stubChartSize(PHONE_CHART);
     const canvas = recordCanvases();
     render(chart());
     await vi.waitFor(() => expect(canvas.circleCount()).toBe(HOUSEHOLDS.household_count));
     const centre = centreOf(FEW_HOUSEHOLDS.noChange);
 
+    const nearby = { ...centre, clientY: centre.clientY + 28 };
+
     // When
-    fireEvent.click(drawing(), { ...centre, clientY: centre.clientY + 15 });
+    fireEvent.pointerDown(drawing(), { pointerType: 'touch', ...nearby });
+    fireEvent.click(drawing(), nearby);
 
     // Then
     expect(screen.getByRole('tooltip', { name: 'Household' })).toHaveTextContent(

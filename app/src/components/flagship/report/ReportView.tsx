@@ -281,7 +281,7 @@ export interface ReportViewProps {
 
 /**
  * The flagship report layout shared by saved reports and tracked bills:
- * reform cover, overview, economic impacts, districts, household view,
+ * reform cover, overview, economic impacts, districts, breakdowns, household view,
  * and validation, with the adjust panel alongside.
  */
 export default function ReportView({

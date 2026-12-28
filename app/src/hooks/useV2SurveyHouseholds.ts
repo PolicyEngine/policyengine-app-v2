@@ -17,7 +17,7 @@ export interface SurveyHouseholdsRun {
 /** How often a failed read is sent again by itself. */
 const RETRIES = 2;
 
-/** Whether API v2 refused the read (a 4xx answer), as it would again. */
+/** Whether API v2 refused the read (a 4xx answer). Only the reader's own "Try again" sends it again. */
 const isRefusal = (error: unknown) =>
   isV2ApiError(error) && error.status >= 400 && error.status < 500;
 
