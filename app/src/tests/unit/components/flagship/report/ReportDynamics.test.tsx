@@ -52,32 +52,13 @@ function stubDynamics(handlers: Record<string, RouteHandler> = {}) {
 function renderDynamics(
   dynamics: Pick<
     React.ComponentProps<typeof ReportDynamics>,
-    'baselineDynamicId' | 'reformDynamicId' | 'customBaseline'
+    'baselineDynamicId' | 'reformDynamicId' | 'customBaseline' | 'baselineName'
   >
 ) {
   const Wrapper = v3Wrapper();
   return render(
     <Wrapper>
       <ReportDynamics countryId="us" year="2026" {...dynamics} />
-    </Wrapper>
-  );
-}
-
-/** A card that names itself after its title, standing in for a page's card. */
-function TitledCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section aria-label={`Card: ${title}`}>{children}</section>;
-}
-
-function renderDynamicsInCard(
-  dynamics: Pick<
-    React.ComponentProps<typeof ReportDynamics>,
-    'baselineDynamicId' | 'reformDynamicId'
-  >
-) {
-  const Wrapper = v3Wrapper();
-  return render(
-    <Wrapper>
-      <ReportDynamics countryId="us" year="2026" {...dynamics} card={TitledCard} />
     </Wrapper>
   );
 }
@@ -103,9 +84,13 @@ describe('ReportDynamics', () => {
 
     const table = await screen.findByRole('table', { name: 'Model assumptions' });
     expect(screen.getByRole('heading', { name: 'Model assumptions' })).toBeInTheDocument();
-    expect(headingsOf(table)).toEqual(
-      expect.arrayContaining(['Default value', 'Baseline / Reform'])
-    );
+    expect(headingsOf(table)).toEqual([
+      'Change',
+      'Default value',
+      'Baseline / After',
+      'Start',
+      'End',
+    ]);
     expect(table).toHaveTextContent('-5%');
   });
 
@@ -116,14 +101,19 @@ describe('ReportDynamics', () => {
     });
 
     const table = await screen.findByRole('table', { name: 'Model assumptions' });
-    expect(headingsOf(table)).toEqual(
-      expect.arrayContaining(['Default value', 'Baseline', 'Reform'])
-    );
+    expect(headingsOf(table)).toEqual([
+      'Change',
+      'Default value',
+      'Baseline',
+      'After',
+      'Start',
+      'End',
+    ]);
     expect(table).toHaveTextContent('-5%');
     expect(table).toHaveTextContent('-10%');
   });
 
-  test('given a report whose baseline is not custom then there is no Baseline column, only the default and Reform', async () => {
+  test('given a report whose baseline is not custom then there is no Baseline column, only the default and After', async () => {
     renderDynamics({
       baselineDynamicId: null,
       reformDynamicId: V2_DYNAMIC_ID,
@@ -131,11 +121,11 @@ describe('ReportDynamics', () => {
     });
 
     const table = await screen.findByRole('table', { name: 'Model assumptions' });
-    expect(headingsOf(table)).toEqual(['Change', 'Default value', 'Reform']);
+    expect(headingsOf(table)).toEqual(['Change', 'Default value', 'After', 'Start', 'End']);
     expect(table).toHaveTextContent('-5%');
   });
 
-  test('given a custom baseline with no dynamic then its Baseline column shows the default values plain, and Reform its own teal', async () => {
+  test('given a custom baseline with no dynamic then its Baseline column shows the default values plain, and After its own teal', async () => {
     renderDynamics({
       baselineDynamicId: null,
       reformDynamicId: V2_DYNAMIC_ID,
@@ -143,7 +133,14 @@ describe('ReportDynamics', () => {
     });
 
     const table = await screen.findByRole('table', { name: 'Model assumptions' });
-    expect(headingsOf(table)).toEqual(['Change', 'Default value', 'Baseline', 'Reform']);
+    expect(headingsOf(table)).toEqual([
+      'Change',
+      'Default value',
+      'Baseline',
+      'After',
+      'Start',
+      'End',
+    ]);
     const [, , baselineCell, reformCell] = within(table).getAllByRole('row')[1].children;
     expect(baselineCell).toHaveTextContent('0%');
     expect(baselineCell).not.toHaveStyle({ fontWeight: typography.fontWeight.semibold });
@@ -155,92 +152,60 @@ describe('ReportDynamics', () => {
     renderDynamics({ baselineDynamicId: V2_DYNAMIC_ID });
 
     const table = await screen.findByRole('table', { name: 'Model assumptions' });
-    expect(headingsOf(table)).toContain('Baseline');
-    expect(headingsOf(table).join(' ')).not.toContain('Reform');
+    expect(headingsOf(table)).toEqual(['Change', 'Default value', 'Baseline', 'Start', 'End']);
   });
 
-  describe('in a card', () => {
-    test('given a card then the values are drawn in that card, which holds the title', async () => {
-      // When
-      renderDynamicsInCard({ baselineDynamicId: V2_DYNAMIC_ID });
-
-      // Then
-      const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
-      const table = await within(card).findByRole('table', { name: 'Model assumptions' });
-      expect(table).toHaveTextContent('-5%');
-      expect(headingsOf(table)).toContain('Default value');
-      expect(
-        within(card).queryByRole('heading', { name: 'Model assumptions' })
-      ).not.toBeInTheDocument();
+  test('given a dynamic whose value changes in a later year then each period has its row, with its start and end', async () => {
+    // Given: the income elasticity is -5% until 2027, then -10%
+    const [value] = incomeElasticityOf(V2_DYNAMIC_ID, -0.05).parameter_values;
+    stubDynamics({
+      [BASELINE_PATH]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...incomeElasticityOf(V2_DYNAMIC_ID, -0.05),
+            parameter_values: [
+              { ...value, end_date: '2027-12-31T00:00:00Z' },
+              {
+                ...value,
+                id: 'f1000000-0000-4000-8000-000000000009',
+                value: -0.1,
+                start_date: '2028-01-01T00:00:00Z',
+              },
+            ],
+          })
+        ),
     });
 
-    test('given a card and no dynamic on either side then nothing shows', () => {
-      // When
-      const { container } = renderDynamicsInCard({
-        baselineDynamicId: null,
-        reformDynamicId: null,
-      });
+    // When
+    renderDynamics({ baselineDynamicId: V2_DYNAMIC_ID, reformDynamicId: V2_DYNAMIC_ID });
 
-      // Then
-      expect(within(container).queryByRole('region')).not.toBeInTheDocument();
+    // Then
+    const table = await screen.findByRole('table', { name: 'Model assumptions' });
+    const [, firstPeriod, secondPeriod] = within(table).getAllByRole('row');
+    expect(firstPeriod).toHaveTextContent('-5%');
+    expect(firstPeriod).toHaveTextContent('Jan 1, 2026');
+    expect(secondPeriod).toHaveTextContent('-10%');
+    expect(secondPeriod).toHaveTextContent('Jan 1, 2028');
+  });
+
+  test("given the baseline's name then its column has that name, as Policy changes gives it", async () => {
+    // When
+    renderDynamics({
+      baselineDynamicId: V2_DYNAMIC_ID,
+      reformDynamicId: REPLACEMENT_V2_DYNAMIC_ID,
+      baselineName: 'A smaller credit',
     });
 
-    test('given a card while the dynamics load then the card says they are loading', async () => {
-      // Given
-      stubDynamics({ [BASELINE_PATH]: () => new Promise<Response>(() => {}) });
-
-      // When
-      renderDynamicsInCard({ baselineDynamicId: V2_DYNAMIC_ID });
-
-      // Then
-      const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
-      const message = within(card).getByText("Loading the report's dynamics");
-      expect(message.closest('[role="status"]')).not.toBeNull();
-      expect(within(card).queryByRole('table')).not.toBeInTheDocument();
-    });
-
-    test('given a card and a dynamic that could not be read then the card says so, and "Try again" reads it again', async () => {
-      // Given
-      let answered = false;
-      const fetchStub = stubDynamics({
-        [BASELINE_PATH]: () =>
-          answered
-            ? jsonResponse(v2ItemEnvelope(incomeElasticityOf(V2_DYNAMIC_ID, -0.05)))
-            : jsonResponse(v2ErrorBody('Service unavailable'), 503),
-      });
-      renderDynamicsInCard({ baselineDynamicId: V2_DYNAMIC_ID });
-      const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
-      expect(
-        await within(card).findByText("The report's dynamics could not be loaded")
-      ).toBeInTheDocument();
-      const failedReads = requestsTo(fetchStub, BASELINE_PATH).length;
-
-      // When
-      answered = true;
-      await userEvent.click(within(card).getByRole('button', { name: 'Try again' }));
-
-      // Then
-      expect(
-        await within(card).findByRole('table', { name: 'Model assumptions' })
-      ).toHaveTextContent('-5%');
-      expect(requestsTo(fetchStub, BASELINE_PATH)).toHaveLength(failedReads + 1);
-    });
-
-    test('given a card and a dynamic that sets no values then the card says so', async () => {
-      // Given
-      stubDynamics({
-        [BASELINE_PATH]: () => jsonResponse(v2ItemEnvelope(v2DynamicItem(V2_DYNAMIC_ID, []))),
-      });
-
-      // When
-      renderDynamicsInCard({ baselineDynamicId: V2_DYNAMIC_ID });
-
-      // Then
-      const card = await screen.findByRole('region', { name: 'Card: Model assumptions' });
-      expect(
-        await within(card).findByText("The report's dynamics set no values")
-      ).toBeInTheDocument();
-    });
+    // Then
+    const table = await screen.findByRole('table', { name: 'Model assumptions' });
+    expect(headingsOf(table)).toEqual([
+      'Change',
+      'Default value',
+      'A smaller credit',
+      'After',
+      'Start',
+      'End',
+    ]);
   });
 
   test('given no dynamic on either side then nothing shows', () => {

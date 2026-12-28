@@ -1786,6 +1786,24 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.getByRole('tab', { name: 'Python' })).toHaveAttribute('aria-selected', 'true');
     });
 
+    test('given the Python tab then its heading is Python, with no other heading or sentence above the blocks', async () => {
+      // Given
+      mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+
+      // Then
+      const panel = await screen.findByRole('tabpanel', { name: 'Python' });
+      await within(panel).findByRole('region', { name: 'Baseline simulation' });
+      expect(
+        within(panel)
+          .getAllByRole('heading', { level: 2 })
+          .map((heading) => heading.textContent)
+      ).toEqual(['Python']);
+      expect(within(panel).queryByText(/separate, fresh Python notebook/)).not.toBeInTheDocument();
+    });
+
     test('given a stored household that lists its dependent first then the code lists its people in that order, as the calculation took them', async () => {
       // Given
       mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
@@ -2131,6 +2149,16 @@ describe('SavedHouseholdReportPage', () => {
     const firstRowCells = (table: HTMLElement) =>
       [...table.querySelectorAll('tbody tr:first-child > *')].map((cell) => cell.textContent ?? '');
 
+    /** A table's header cells with a baseline column: the name, the first value column, the baseline's, After, then the dates. */
+    const WITH_BASELINE = (firstColumn: string, baselineColumn: string) => [
+      'Change',
+      firstColumn,
+      baselineColumn,
+      'After',
+      'Start',
+      'End',
+    ];
+
     /** The Policy changes and Model assumptions tables, once each has drawn its values. */
     async function reportTables() {
       const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
@@ -2142,7 +2170,7 @@ describe('SavedHouseholdReportPage', () => {
       return { policyTable: within(policy).getByRole('table'), dynamicsTable };
     }
 
-    test('given the same dynamic on both sides then both tables show Baseline and Reform, each in its own column, as the baseline has a dynamic', async () => {
+    test('given the same dynamic on both sides then both tables show Baseline and After, each in its own column, with their dates, as the baseline has a dynamic', async () => {
       // Given
       mockModelAssumptionsLoaded = true;
       mockWaitForReport.mockResolvedValue(reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID));
@@ -2152,13 +2180,8 @@ describe('SavedHouseholdReportPage', () => {
 
       // Then
       const { policyTable, dynamicsTable } = await reportTables();
-      expect(headerRowCells(policyTable)).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
-      expect(headerRowCells(dynamicsTable)).toEqual([
-        'Change',
-        'Default value',
-        'Baseline',
-        'Reform',
-      ]);
+      expect(headerRowCells(policyTable)).toEqual(WITH_BASELINE('Current law', 'Baseline'));
+      expect(headerRowCells(dynamicsTable)).toEqual(WITH_BASELINE('Default value', 'Baseline'));
       // The baseline's policy is current law: its column holds current law's value.
       const [, currentLaw, baselineValue] = firstRowCells(policyTable);
       expect(baselineValue).toBe(currentLaw);
@@ -2174,8 +2197,20 @@ describe('SavedHouseholdReportPage', () => {
 
       // Then
       const { policyTable, dynamicsTable } = await reportTables();
-      expect(headerRowCells(policyTable)).toEqual(['Change', 'Current law', 'Reform']);
-      expect(headerRowCells(dynamicsTable)).toEqual(['Change', 'Default value', 'Reform']);
+      expect(headerRowCells(policyTable)).toEqual([
+        'Change',
+        'Current law',
+        'After',
+        'Start',
+        'End',
+      ]);
+      expect(headerRowCells(dynamicsTable)).toEqual([
+        'Change',
+        'Default value',
+        'After',
+        'Start',
+        'End',
+      ]);
     });
 
     test("given a different dynamic on each side then both tables show Baseline, and each column sits under the other table's", async () => {
@@ -2203,15 +2238,33 @@ describe('SavedHouseholdReportPage', () => {
       const { policyTable, dynamicsTable } = await reportTables();
       const columnWidths = (table: HTMLElement) =>
         [...table.querySelectorAll('col')].map((column) => column.style.width);
-      expect(headerRowCells(policyTable)).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
-      expect(headerRowCells(dynamicsTable)).toEqual([
-        'Change',
-        'Default value',
-        'Baseline',
-        'Reform',
-      ]);
-      expect(columnWidths(policyTable)).toHaveLength(4);
+      expect(headerRowCells(policyTable)).toEqual(WITH_BASELINE('Current law', 'Baseline'));
+      expect(headerRowCells(dynamicsTable)).toEqual(WITH_BASELINE('Default value', 'Baseline'));
+      expect(columnWidths(policyTable)).toHaveLength(6);
       expect(columnWidths(policyTable)).toEqual(columnWidths(dynamicsTable));
+    });
+
+    test("given a report compared with a saved reform, with a dynamic on both sides, then both tables name the baseline's column after that reform", async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      compareWithSavedReform(BASELINE_REFORM_NAME);
+      const report = reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID);
+      mockWaitForReport.mockResolvedValue({
+        ...report,
+        baseline_simulation: { ...report.baseline_simulation!, policy_id: BASELINE_POLICY_ID },
+      });
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const { policyTable, dynamicsTable } = await reportTables();
+      expect(headerRowCells(policyTable)).toEqual(
+        WITH_BASELINE('Current law', BASELINE_REFORM_NAME)
+      );
+      expect(headerRowCells(dynamicsTable)).toEqual(
+        WITH_BASELINE('Default value', BASELINE_REFORM_NAME)
+      );
     });
 
     test('given a report with no dynamic then it has no Model assumptions section', async () => {

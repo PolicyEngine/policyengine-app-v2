@@ -124,7 +124,6 @@ export const UK_HOUSEHOLD_REPRODUCIBILITY_PROPS = {
  * Expected text content for assertions
  */
 export const EXPECTED_TEXT = {
-  TITLE: 'Reproduce these results',
   INSTRUCTION_PREFIX: 'Run the code below in a',
   PYTHON_NOTEBOOK: 'Python notebook',
   EARNING_VARIATION_LABEL: 'Include earning variation',

@@ -20,24 +20,22 @@ describe('HouseholdReproducibility', () => {
   });
 
   describe('rendering', () => {
-    test('given valid props then renders title and instructions', () => {
+    test('given valid props then renders the instructions', () => {
       // When
       render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
 
       // Then
-      expect(screen.getByRole('heading', { name: EXPECTED_TEXT.TITLE })).toBeInTheDocument();
       expect(screen.getByText(/Run the code below in a/)).toBeInTheDocument();
       expect(screen.getByText(EXPECTED_TEXT.PYTHON_LABEL)).toBeInTheDocument();
     });
 
-    test('given valid props then the instructions name the dynamic each block uses', () => {
+    test('given valid props then no heading or sentence stands above the switches: the page heads the code', () => {
       // When
       render(<HouseholdReproducibility {...DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS} />);
 
       // Then
-      expect(
-        screen.getByText(/household, policy, dynamic, resolved package versions, and SPM settings/)
-      ).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+      expect(screen.queryByText(/separate, fresh Python notebook/)).not.toBeInTheDocument();
     });
 
     test('given valid props then renders Python notebook link', () => {

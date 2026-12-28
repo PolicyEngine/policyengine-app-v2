@@ -107,7 +107,6 @@ describe('Household report Python reproduction', () => {
     renderReport();
     const baseline = codeFor('Baseline');
     const reform = codeFor('Reform');
-    expect(screen.getByText(/separate, fresh Python notebook/)).toBeInTheDocument();
     expect(baseline).toContain('"policyengine[us]==9.1.0" "policyengine-us==8.1.0"');
     expect(reform).toContain('"policyengine[us]==9.2.0" "policyengine-us==8.2.0"');
     expect(baseline).toContain(sideReform('Baseline'));

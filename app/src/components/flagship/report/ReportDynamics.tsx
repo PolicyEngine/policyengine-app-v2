@@ -36,6 +36,8 @@ export default function ReportDynamics({
    * report's "Policy" table does; without it, always.
    */
   customBaseline?: boolean;
+  /** The baseline's name, as the report's "Policy changes" heads its column. */
+  baselineName?: string | null;
 }) {
   const modelAssumptions = useV3ModelAssumptions();
   const baseline = useV2ReportDynamic(countryId, baselineDynamicId, year);

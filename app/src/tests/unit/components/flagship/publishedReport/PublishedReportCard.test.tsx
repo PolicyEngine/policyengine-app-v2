@@ -328,7 +328,53 @@ describe('PublishedReportCard', () => {
       within(within(figure).getByRole('table'))
         .getAllByRole('columnheader')
         .map((heading) => heading.textContent)
-    ).toEqual(['Change', 'Default value', 'Reform']);
+    ).toEqual(['Change', 'Default value', 'After', 'Start', 'End']);
+  });
+
+  test("given a household report compared with a named reform, with a dynamic on both sides, then its Model assumptions card names the baseline's column as its Policy changes card does", async () => {
+    const report = householdReportItem();
+    renderCard(
+      'dynamics',
+      {
+        ...report,
+        baseline_simulation: {
+          ...report.baseline_simulation!,
+          policy_id: 'f0000000-0000-4000-8000-000000000001',
+          dynamic_id: V2_DYNAMIC_ID,
+        },
+        reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      },
+      { baselineName: 'A smaller credit' }
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    expect(
+      within(within(figure).getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Default value', 'A smaller credit / After', 'Start', 'End']);
+  });
+
+  test("given a society-wide report compared with a named reform, with a dynamic, then its Model assumptions card names the baseline's column after it", async () => {
+    renderCard(
+      'dynamics',
+      v2EconomyReport({
+        baseline_simulation: v2Simulation({
+          policy_id: 'f0000000-0000-4000-8000-000000000001',
+          dynamic_id: V2_DYNAMIC_ID,
+        }),
+      }),
+      { baselineName: 'A smaller credit' }
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    expect(
+      within(within(figure).getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toContain('A smaller credit');
   });
 
   test('given a household report without a year then its policy card shows each period, and reads no household', async () => {

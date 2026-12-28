@@ -776,6 +776,65 @@ describe('PolicyValuesTable', () => {
       expect(onePolicy).toHaveStyle({ tableLayout: 'fixed' });
     });
 
+    test('given two tables with dates in one column grid then their value and date columns share widths, the dates showing where the tables show theirs', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="One policy"
+            columns={[{ heading: 'After', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+          />
+          <PolicyValuesTable
+            label="Two policies"
+            currentLawHeading="Default value"
+            columns={[
+              { heading: 'Baseline', parameters: [EITC_BASELINE] },
+              { heading: 'After', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const onePolicy = screen.getByRole('table', { name: 'One policy' });
+      const twoPolicies = screen.getByRole('table', { name: 'Two policies' });
+      expect(headerRowCells(onePolicy)).toEqual([
+        'Change',
+        'Current law',
+        '',
+        'After',
+        'Start',
+        'End',
+      ]);
+      expect(headerRowCells(twoPolicies)).toEqual([
+        'Change',
+        'Default value',
+        'Baseline',
+        'After',
+        'Start',
+        'End',
+      ]);
+      const [bodyRow] = onePolicy.querySelectorAll('tbody tr');
+      expect(bodyRow.children).toHaveLength(6);
+      expect(bodyRow.children[2]).toHaveAttribute('aria-hidden', 'true');
+      expect(columnWidths(onePolicy)).toEqual(columnWidths(twoPolicies));
+      const [nameWidth, ...otherWidths] = columnWidths(onePolicy);
+      expect(nameWidth).toBe('');
+      expect(otherWidths).toHaveLength(5);
+      expect(otherWidths.every((width) => width !== '')).toBe(true);
+      // The date columns show from the width the date cells do, the values' from theirs.
+      const [, ...columns] = [...onePolicy.querySelectorAll('col')];
+      const startCell = within(onePolicy).getByRole('columnheader', { name: 'Start' });
+      const valueCell = within(onePolicy).getByRole('columnheader', { name: 'After' });
+      const shownFrom = (className: string) => className.match(/tw:(\w+):table-/)?.[1];
+      expect(shownFrom(columns[3].className)).toBe(shownFrom(startCell.className));
+      expect(shownFrom(columns[4].className)).toBe(shownFrom(startCell.className));
+      expect(shownFrom(columns[0].className)).toBe(shownFrom(valueCell.className));
+      expect(onePolicy).toHaveStyle({ tableLayout: 'fixed' });
+    });
+
     test('given two columns with the same values in a column grid then each keeps its own heading and column', () => {
       // When
       render(
