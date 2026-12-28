@@ -176,15 +176,8 @@ export function useFlagshipReportStore(): FlagshipReportStoreSelection {
  * This session's record a report link names — the account's row when
  * signed in (US/UK), signed out this browser's unauthenticated user's, and
  * otherwise this browser's — with the saved reform it was run from. Null
- * when there is none: a report someone else ran.
- */
-export function useReportRecord(link: string | undefined) {
-  return useReportRecordQuery(link).data ?? null;
-}
-
-/**
- * useReportRecord's query, for a reader that waits until the session's
- * record is known. With an account a UUID link is a saved report's ID, so
+ * when there is none: a report someone else ran. Until the read answers,
+ * whose report it is isn't known. With an account a UUID link is a saved report's ID, so
  * only that row is read; without one, the run the link names (`runId`)
  * picks this browser's record of that run (findReportRecordByLink).
  */

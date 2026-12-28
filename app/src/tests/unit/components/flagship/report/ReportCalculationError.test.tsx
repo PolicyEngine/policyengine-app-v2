@@ -35,7 +35,7 @@ describe('ReportCalculationError', () => {
     const onEdit = vi.fn();
     render(<ReportCalculationError message={SERVER_FAILURE} onEdit={onEdit} />);
 
-    await user.click(screen.getByRole('button', { name: 'Edit the reform' }));
+    await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
 
     expect(onEdit).toHaveBeenCalledTimes(1);
   });

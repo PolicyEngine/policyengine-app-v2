@@ -175,7 +175,10 @@ describe('FlagshipReportPage', () => {
 
     expect(screen.getByText('Calculating the nationwide results')).toBeInTheDocument();
     expect(screen.queryByText('Modify reform')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /recompute/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Create new report|Update existing report/ })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
   test('given the run failed then the error shows, without the adjust panel', () => {
@@ -333,7 +336,7 @@ describe('FlagshipReportPage', () => {
       const user = userEvent.setup();
 
       renderPage();
-      await user.click(screen.getByRole('button', { name: 'Edit the reform' }));
+      await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
 
       expect(getDraftReform()?.baselineReformId).toBe('rf-plan-b');
       clearDraftReform();

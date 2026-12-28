@@ -45,7 +45,7 @@ describe('AddParameterBar placeholder', () => {
     );
   });
 
-  test('given a phone then the bar only asks, without the example', () => {
+  test('given a phone then the bar asks with the same words', () => {
     // Given
     mockScreenWidth(SCREEN_WIDTHS.PHONE);
 
@@ -53,10 +53,15 @@ describe('AddParameterBar placeholder', () => {
     render(<AddParameterBar onPick={vi.fn()} />);
 
     // Then
-    expect(search()).toHaveAttribute('placeholder', 'Add a parameter');
+    expect(search()).toHaveAttribute(
+      'placeholder',
+      'Add a parameter — search by name, e.g. child tax credit'
+    );
+    // Where they don't fit, they end with "…".
+    expect(search()).toHaveClass('tw:text-ellipsis');
   });
 
-  test('given a phone and the bar at the foot of the reform then it asks for another', () => {
+  test('given a phone and the bar at the foot of the reform then it asks for another with the same words', () => {
     // Given
     mockScreenWidth(SCREEN_WIDTHS.PHONE);
 
@@ -64,7 +69,10 @@ describe('AddParameterBar placeholder', () => {
     render(<AddParameterBar onPick={vi.fn()} inTable />);
 
     // Then
-    expect(search()).toHaveAttribute('placeholder', 'Add another parameter');
+    expect(search()).toHaveAttribute(
+      'placeholder',
+      'Add another parameter — search by name, e.g. earned income tax credit'
+    );
   });
 });
 
@@ -101,6 +109,37 @@ describe('AddParameterBar analytics', () => {
       ],
     ]);
     expect(JSON.stringify(gtag.mock.calls)).not.toContain('exemption');
+  });
+
+  test('given a yes/no parameter found then its value reads as its switch does', async () => {
+    // Given
+    const user = userEvent.setup();
+    const path = 'gov.irs.credits.ctc.adult_ssn_requirement_applies';
+    seedMetadata({
+      countryId: 'us',
+      parameters: {
+        [path]: {
+          parameter: path,
+          label: 'Adult identification requirement applies',
+          type: 'parameter',
+          unit: 'bool',
+          economy: true,
+          household: true,
+          values: { '2025-01-01': true },
+        },
+      },
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2027,
+    });
+    render(<AddParameterBar onPick={vi.fn()} autoFocus />);
+
+    // When
+    await user.type(search(), 'adult identification');
+
+    // Then
+    const [found] = await screen.findAllByRole('option');
+    expect(found).toHaveTextContent('True');
   });
 });
 
