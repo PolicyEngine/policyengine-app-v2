@@ -556,6 +556,11 @@ describe("pages paused on purpose", () => {
           },
           async waitForLoadState() {},
           async waitForTimeout() {},
+          // A page with content and without the PolicyEngine header.
+          locator: () => ({
+            innerText: async () => "Calculator content. ".repeat(5),
+          }),
+          evaluate: async () => [],
           async close() {},
         };
       },
@@ -597,6 +602,16 @@ describe("pages paused on purpose", () => {
       assert.equal(result.ok, false);
       assert.equal(result.paused, undefined);
     }
+  });
+
+  test("a listed page that is served again fails without the PolicyEngine header", async () => {
+    const { result } = await auditAnswered(
+      pausedRoute,
+      [{ status: 200 }],
+      false,
+    );
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, "PolicyEngine brand missing from top shell");
   });
 
   test("a page that isn't listed fails when it is paused, and the reason says so", async () => {

@@ -914,7 +914,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     return 1;
   }
 
-  console.log("\nAll audited app-zone routes render the PolicyEngine shell.");
+  console.log("\nAll enforced app-zone routes render the PolicyEngine shell.");
   return 0;
 }
 
