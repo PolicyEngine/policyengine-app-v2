@@ -88,7 +88,9 @@ export default function LinkHouseholdsSwitch({
   return (
     <Stack style={{ gap: spacing.sm }}>
       <div className="tw:flex tw:items-center tw:justify-between tw:gap-4">
-        <Label htmlFor={switchId}>Show households to anyone with the link</Label>
+        <Label htmlFor={switchId} className="tw:leading-snug">
+          Show households to anyone with the link
+        </Label>
         {/* Unavailable, not disabled, while it saves: the keyboard's focus stays on it. */}
         <Switch
           id={switchId}
