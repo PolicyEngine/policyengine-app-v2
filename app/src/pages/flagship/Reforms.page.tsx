@@ -16,9 +16,11 @@ import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmation
 import BackToListLink from '@/components/flagship/BackToListLink';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
+import CurrentLawReportsView from '@/components/flagship/CurrentLawReportsView';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import MissingParametersTransferDialog from '@/components/flagship/MissingParametersTransferDialog';
 import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
+import { CURRENT_LAW_LABEL } from '@/components/flagship/reform/BaselinePicker';
 import { LatestReportBadge } from '@/components/flagship/ReformReports';
 import ReformRunBox from '@/components/flagship/ReformRunBox';
 import SavedDynamicsSection from '@/components/flagship/SavedDynamicsSection';
@@ -321,6 +323,8 @@ export default function ReformsPage() {
   const [billFilters, setBillFilters] = useState<BillFilters>(NO_BILL_FILTERS);
   // Deep links (?bill=<id>) open straight into that bill's detail.
   const [selectedId, setSelectedId] = useState<string | null>(() => urlParams.get('bill'));
+  // Your library's "Current law" is open. No reform has its place, so it is no reform's ID.
+  const [currentLawOpen, setCurrentLawOpen] = useState(false);
 
   const runReport = useRunFlagshipReport();
   const reformStore = useReformStore();
@@ -366,16 +370,20 @@ export default function ReformsPage() {
     reformId
       ? (reports ?? []).filter((report) => report.reformId === reformId && !report.archived)
       : [];
-  const latestReport = (reformId: string | undefined) => {
-    const runs = reportsFor(reformId);
-    return runs.length === 0 ? null : runs.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
-  };
-  const reportsLine = (reformId: string | undefined) => {
-    const latest = latestReport(reformId);
-    return latest
-      ? `Last run ${dayLabel(new Date(latest.createdAt), countryId)}`
-      : 'No reports yet';
-  };
+  // The reports that name no saved reform, which "Current law" lists: those
+  // of current law alone, and those whose saved reform was deleted.
+  const reportsWithoutReform = (reports ?? []).filter(
+    (report) => !report.reformId && !report.archived
+  );
+  const newestOf = (runs: FlagshipReportRecord[]) =>
+    runs.length === 0 ? null : runs.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
+  const newestWithoutReform = newestOf(reportsWithoutReform);
+  const reportsLine = (latest: FlagshipReportRecord | null) =>
+    latest ? `Last run ${dayLabel(new Date(latest.createdAt), countryId)}` : 'No reports yet';
+  const latestReportBadge = (latest: FlagshipReportRecord | null) =>
+    latest && (latest.apiReportId || readsV2Report(latest)) ? (
+      <LatestReportBadge countryId={countryId} report={latest} />
+    ) : undefined;
 
   // Archiving takes a reform out of every list, as if it had never been
   // saved; it changes no report.
@@ -442,6 +450,11 @@ export default function ReformsPage() {
 
   /** A saved reform of this session's, by its ID. */
   const savedReform = (reformId: string) => reforms?.find((reform) => reform.id === reformId);
+  /** A saved reform's name, for the reports compared with it. */
+  const savedReformName = (reformId: string) => {
+    const reform = savedReform(reformId);
+    return reform ? reform.label || 'Untitled reform' : undefined;
+  };
 
   // As on the bill's report: stored parameters that contradict the bill's
   // write-up (UT SB60's reform and baseline are swapped) would score
@@ -498,6 +511,8 @@ export default function ReformsPage() {
   const visibleReforms = listedReforms.filter((reform) =>
     matches(reform.label || 'Untitled reform')
   );
+  const currentLawListed = reportsWithoutReform.length > 0;
+  const currentLawShown = currentLawListed && matches(CURRENT_LAW_LABEL);
 
   const selectedBill = selectedId ? bills.find((bill) => bill.id === selectedId) : null;
   const selectedReform = selectedId
@@ -587,7 +602,16 @@ export default function ReformsPage() {
     return stats.length > 0 ? stats : undefined;
   };
 
-  const backLink = <BackToListLink onClick={() => setSelectedId(null)}>All reforms</BackToListLink>;
+  const backLink = (
+    <BackToListLink
+      onClick={() => {
+        setSelectedId(null);
+        setCurrentLawOpen(false);
+      }}
+    >
+      All reforms
+    </BackToListLink>
+  );
 
   // ---- Detail: a tracked bill ----
   if (selectedBill) {
@@ -964,10 +988,7 @@ export default function ReformsPage() {
             // Until the dynamics category loads, a report policy's dynamic
             // parameters would read as parameters the model lacks.
             rerunning: runReport.isRunning || rerunChecking || rerunStarting || dynamicsLoading,
-            reformName: (reformId) => {
-              const reform = savedReform(reformId);
-              return reform ? reform.label || 'Untitled reform' : undefined;
-            },
+            reformName: savedReformName,
             archive,
             onRerun: async (report) => {
               setRerunError(null);
@@ -1113,6 +1134,21 @@ export default function ReformsPage() {
               );
             },
           }}
+        />
+      </WorkspaceLayout>
+    );
+  }
+
+  // ---- Detail: the reports that name no saved reform ----
+  if (currentLawOpen) {
+    return (
+      <WorkspaceLayout>
+        <CurrentLawReportsView
+          lead={backLink}
+          countryId={countryId}
+          reports={reportsWithoutReform}
+          reformName={savedReformName}
+          archive={archive}
         />
       </WorkspaceLayout>
     );
@@ -1275,28 +1311,6 @@ export default function ReformsPage() {
             )}
           </>
         )}
-        {/* Saved reforms a search hides are a different empty from none at all. */}
-        {tab === 'yours' &&
-          !isPending &&
-          !isError &&
-          visibleReforms.length === 0 &&
-          (listedReforms.length === 0 ? (
-            <EmptyState
-              icon={<IconScale size={22} />}
-              title="No saved reforms yet."
-              action={buildAction}
-            />
-          ) : (
-            <EmptyState
-              title="No reforms match."
-              action={
-                <Button size="sm" variant="outline" onClick={() => setQuery('')}>
-                  Clear search
-                </Button>
-              }
-            />
-          ))}
-
         {tab === 'bills' && (
           <div style={CARD_GRID_STYLE}>
             {pagedBills.map((bill) => (
@@ -1319,7 +1333,7 @@ export default function ReformsPage() {
             ))}
           </div>
         )}
-        {tab === 'yours' && visibleReforms.length > 0 && (
+        {tab === 'yours' && !isPending && (currentLawShown || visibleReforms.length > 0) && (
           <SavedItemList
             removalFailure={
               archiveMutation.isError && archivingReform
@@ -1327,8 +1341,16 @@ export default function ReformsPage() {
                 : null
             }
           >
+            {currentLawShown && (
+              <SavedItemRow
+                name={CURRENT_LAW_LABEL}
+                description={`No reform · ${reportsWithoutReform.length} ${reportsWithoutReform.length === 1 ? 'report' : 'reports'} · ${reportsLine(newestWithoutReform)}`}
+                badge={latestReportBadge(newestWithoutReform)}
+                onOpen={() => setCurrentLawOpen(true)}
+              />
+            )}
             {visibleReforms.map((reform) => {
-              const latest = latestReport(reform.id);
+              const latest = newestOf(reportsFor(reform.id));
               return (
                 <SavedItemRow
                   key={reform.id}
@@ -1343,14 +1365,10 @@ export default function ReformsPage() {
                             : `${reform.parameters.length} provision${reform.parameters.length === 1 ? '' : 's'}`}
                       </span>
                       {' · '}
-                      <span>{reportsLine(reform.id)}</span>
+                      <span>{reportsLine(latest)}</span>
                     </>
                   }
-                  badge={
-                    latest?.apiReportId || (latest && readsV2Report(latest)) ? (
-                      <LatestReportBadge countryId={countryId} report={latest} />
-                    ) : undefined
-                  }
+                  badge={latestReportBadge(latest)}
                   onOpen={() => openReform(reform)}
                   onRename={() => openRename(reform)}
                   removal={{
@@ -1364,6 +1382,31 @@ export default function ReformsPage() {
             })}
           </SavedItemList>
         )}
+        {/* Saved reforms a search hides are a different empty from none at all.
+            "Current law" is no saved reform, so without one the message stays
+            under it. */}
+        {tab === 'yours' &&
+          !isPending &&
+          !isError &&
+          visibleReforms.length === 0 &&
+          (listedReforms.length === 0 && currentLawShown === currentLawListed ? (
+            <EmptyState
+              icon={<IconScale size={22} />}
+              title="No saved reforms yet."
+              action={buildAction}
+            />
+          ) : (
+            !currentLawShown && (
+              <EmptyState
+                title="No reforms match."
+                action={
+                  <Button size="sm" variant="outline" onClick={() => setQuery('')}>
+                    Clear search
+                  </Button>
+                }
+              />
+            )
+          ))}
         <RenameIngredientModal
           opened={!!renamingReform}
           onClose={() => setRenamingReform(null)}

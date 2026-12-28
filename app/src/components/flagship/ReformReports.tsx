@@ -11,6 +11,7 @@ import {
 import { fetchReportById } from '@/api/report';
 import { fetchSimulationById } from '@/api/simulation';
 import {
+  runsCurrentLawAlone,
   simulationPolicyId,
   V2_CURRENT_LAW_POLICY_ID,
   v2ReportYear,
@@ -118,6 +119,11 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
   if (onV2) {
     const v2Report = v2RunId ? v2ReportAtRun : v2Summary;
     const done = !!v2RunId && v2ReportAtRun?.status === 'succeeded';
+    // Current law runs no policy; any other baseline is a reform's.
+    const baselineRanPolicy =
+      !!v2Report && simulationPolicyId(v2Report.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID;
+    // A household report can have one side alone, which is its baseline.
+    const comparesNothing = !!v2Report && !v2Report.reform_simulation;
     return {
       known: !!v2Report,
       status: v2RunId ? v2ReportOutcome(v2ReportAtRun) : 'not_run',
@@ -129,10 +135,9 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
       kind: v2Report?.kind,
       finishedAt: done ? (v2ReportAtRun?.run?.completed_at ?? null) : null,
       baselineSimulationId: undefined,
-      // Current law runs no policy; any other baseline is a reform's.
-      baselineRanReform: v2Report
-        ? simulationPolicyId(v2Report.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID
-        : undefined,
+      baselineRanReform: v2Report ? baselineRanPolicy && !comparesNothing : undefined,
+      ranOneReformAlone: baselineRanPolicy && comparesNothing,
+      ranCurrentLawAlone: v2Report ? runsCurrentLawAlone(v2Report) : undefined,
     };
   }
   const done = v1Report?.status === 'complete';
@@ -145,6 +150,9 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
     finishedAt: done && v1Report?.finished_at ? v1Report.finished_at : null,
     baselineSimulationId: v1Report?.simulation_1_id,
     baselineRanReform: undefined,
+    ranOneReformAlone: false,
+    // An API v1 report's record doesn't say.
+    ranCurrentLawAlone: undefined,
   };
 }
 
@@ -195,19 +203,24 @@ function useBaselinePolicyId(countryId: CountryId, simulationId: string | undefi
  * record links the saved reform, named from this session's reforms. A
  * record that no longer links one (the reform was deleted, or the report
  * recomputed someone else's) shows its comparison by its baseline policy.
+ * A household report of one saved reform alone keeps that reform as its
+ * baseline and compares it with nothing, so its row gives only the name.
  */
 function ReportBaseline({
   countryId,
   report,
   baselineSimulationId,
   baselineRanReform,
+  ranOneReformAlone,
   reformName,
 }: {
   countryId: CountryId;
   report: FlagshipReportRecord;
   baselineSimulationId: string | undefined;
-  /** A v2 report's: whether its baseline ran a policy (current law runs none). */
+  /** A v2 report's: whether it was compared with a baseline that ran a policy (current law runs none). */
   baselineRanReform?: boolean;
+  /** Whether it ran its baseline's policy alone, compared with nothing. */
+  ranOneReformAlone: boolean;
   reformName?: (reformId: string) => string | null | undefined;
 }) {
   const namedLabel =
@@ -232,7 +245,7 @@ function ReportBaseline({
     (baselineRanReform || ranAgainstReform(baselinePolicyId, currentLawPolicyId)
       ? UNNAMED_COMPARISON
       : null);
-  if (!label) {
+  if (!label || (ranOneReformAlone && label === UNNAMED_COMPARISON)) {
     return null;
   }
   return (
@@ -240,7 +253,7 @@ function ReportBaseline({
       className="tw:truncate"
       style={{ minWidth: 0, fontSize: typography.fontSize.xs, color: colors.text.secondary }}
     >
-      Compared with {label}
+      {ranOneReformAlone ? label : `Compared with ${label}`}
     </span>
   );
 }
@@ -290,7 +303,8 @@ const ROW_COLUMNS_WITH_ARCHIVING =
  * on — its stored results as of that run, or a fresh run of the same
  * report on today's model. "Archive" is offered only when the row is given
  * that action; an archived report, which only the admin's views list, is
- * marked "Archived".
+ * marked "Archived". In the list of reports that name no saved reform, one
+ * that ran a reform says it is no longer saved.
  */
 function ReportRow({
   countryId,
@@ -303,6 +317,7 @@ function ReportRow({
   onArchive,
   archivePending = false,
   archiveColumn = !!onArchive,
+  currentLawList = false,
 }: {
   countryId: CountryId;
   report: FlagshipReportRecord;
@@ -320,6 +335,8 @@ function ReportRow({
    * that have a button there: by default, when it has one itself.
    */
   archiveColumn?: boolean;
+  /** The row is in the list of reports that name no saved reform (see ReformReports). */
+  currentLawList?: boolean;
 }) {
   const standing = useReportStanding(countryId, report);
   // A record saved through the API keeps no year (the report itself
@@ -337,6 +354,11 @@ function ReportRow({
   // own page (D2 · 5), so its row offers none.
   const rerun = standing.kind === 'household' ? undefined : onRerun;
   const finished = standing.finishedAt;
+  // A household report of one saved reform alone still names it, as its baseline.
+  const reformNoLongerSaved =
+    currentLawList &&
+    standing.ranCurrentLawAlone === false &&
+    !(standing.ranOneReformAlone && report.baselineReformId);
   return (
     <div
       data-report-row=""
@@ -369,6 +391,11 @@ function ReportRow({
               : 'Report'}
           {report.archived && <Badge variant="outline">Archived</Badge>}
         </span>
+        {reformNoLongerSaved && (
+          <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
+            Its reform is no longer saved
+          </span>
+        )}
         <span
           className="tw:truncate"
           style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
@@ -382,6 +409,7 @@ function ReportRow({
           report={report}
           baselineSimulationId={standing.baselineSimulationId}
           baselineRanReform={standing.baselineRanReform}
+          ranOneReformAlone={standing.ranOneReformAlone}
           reformName={reformName}
         />
       </div>
@@ -433,7 +461,8 @@ function ReportRow({
  * it ran, how it ended when the API knows, and a way back to it — the
  * reform is where its reports are found again. Given `archive`, each row
  * that isn't archived can be archived; the admin's views give none, so
- * their rows only mark an archived report.
+ * their rows only mark an archived report. With `currentLawList`, they are
+ * instead the reports that name no saved reform (CurrentLawReportsView).
  */
 export default function ReformReports({
   countryId,
@@ -445,6 +474,7 @@ export default function ReformReports({
   cannotOpenReason,
   emptyNote = 'No reports yet.',
   archive,
+  currentLawList = false,
 }: {
   countryId: CountryId;
   reports: FlagshipReportRecord[];
@@ -462,6 +492,11 @@ export default function ReformReports({
   emptyNote?: string;
   /** Archives a row's report; none shows no button. */
   archive?: ArchiveReport;
+  /**
+   * The reports name no saved reform: they ran current law alone, or a
+   * reform that is no longer saved, which their rows then say.
+   */
+  currentLawList?: boolean;
 }) {
   const nav = useAppNavigate();
   const headingId = useId();
@@ -496,7 +531,7 @@ export default function ReformReports({
           color: colors.text.primary,
         }}
       >
-        Reports that include this reform
+        {currentLawList ? 'Reports' : 'Reports that include this reform'}
       </Text>
       {sorted.length === 0 ? (
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
@@ -535,6 +570,7 @@ export default function ReformReports({
                 }
                 archivePending={!!archive?.pendingRecordIds.includes(report.id)}
                 archiveColumn={!!archive}
+                currentLawList={currentLawList}
               />
             ))}
           </Stack>

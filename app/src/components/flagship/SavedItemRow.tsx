@@ -28,8 +28,9 @@ export type SavedItemRemoval =
  * One row of v3's saved work, the same for every saved item a report is
  * made from: a saved household, a saved reform and a saved dynamic. The
  * row holds the item's name and a line about it, Rename, and a Delete or
- * an Archive that asks first. A row that opens the item's own page does so
- * from its name and line.
+ * an Archive that asks first; a row that is no saved item, such as Your
+ * library's "Current law", has neither. A row that opens the item's own page
+ * does so from its name and line.
  */
 export default function SavedItemRow({
   name,
@@ -47,10 +48,10 @@ export default function SavedItemRow({
   badge?: ReactNode;
   /** Opens the item's own page. Without it, the name is plain text. */
   onOpen?: () => void;
-  /** Opens the caller's rename dialog for the item. */
-  onRename: () => void;
-  /** Delete or Archive, the row's last button. */
-  removal: SavedItemRemoval;
+  /** Opens the caller's rename dialog for the item. Without it, there is no Rename. */
+  onRename?: () => void;
+  /** Delete or Archive, the row's last button. Without it, there is neither. */
+  removal?: SavedItemRemoval;
   /** A delete or archive is under way: Rename and the last button wait for it. */
   busy?: boolean;
 }) {
@@ -118,28 +119,33 @@ export default function SavedItemRow({
           {label}
         </span>
       )}
-      <span style={{ display: 'flex', gap: spacing.xs }}>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={onRename}>
-          <IconPencil size={14} aria-hidden />
-          Rename
-        </Button>
-        {removal.kind === 'delete' ? (
-          <DeleteConfirmationDialog
-            compact
-            name={name}
-            confirmLabel={removal.confirmLabel}
-            disabled={busy}
-            onConfirm={removal.onConfirm}
-          />
-        ) : (
-          <ArchiveConfirmationDialog
-            compact
-            ingredient={removal.ingredient}
-            disabled={busy}
-            onConfirm={removal.onConfirm}
-          />
-        )}
-      </span>
+      {(onRename || removal) && (
+        <span style={{ display: 'flex', gap: spacing.xs }}>
+          {onRename && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={onRename}>
+              <IconPencil size={14} aria-hidden />
+              Rename
+            </Button>
+          )}
+          {removal?.kind === 'delete' && (
+            <DeleteConfirmationDialog
+              compact
+              name={name}
+              confirmLabel={removal.confirmLabel}
+              disabled={busy}
+              onConfirm={removal.onConfirm}
+            />
+          )}
+          {removal?.kind === 'archive' && (
+            <ArchiveConfirmationDialog
+              compact
+              ingredient={removal.ingredient}
+              disabled={busy}
+              onConfirm={removal.onConfirm}
+            />
+          )}
+        </span>
+      )}
     </li>
   );
 }
