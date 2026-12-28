@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import SocietyWideReportSection, {
@@ -98,15 +99,19 @@ function renderSection(
     variables: HOUSEHOLD_TAB_VARIABLES,
     ...overrides,
   };
+  const queryClient = new QueryClient();
+  const refreshLists = vi.spyOn(queryClient, 'invalidateQueries');
   const section = (key: string) => (
-    <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
-      <SocietyWideReportSection key={key} {...props} />
-    </NavigationProvider>
+    <QueryClientProvider client={queryClient}>
+      <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
+        <SocietyWideReportSection key={key} {...props} />
+      </NavigationProvider>
+    </QueryClientProvider>
   );
   const { unmount, rerender, container } = render(section('first'));
   /** Mounts the section again in place, as the page does when its tabs appear. */
   const remount = () => rerender(section('second'));
-  return { requests, push, unmount, remount, container };
+  return { requests, push, unmount, remount, container, refreshLists };
 }
 
 /** A run that answers `link` only once `finish` is called. */
@@ -190,7 +195,7 @@ describe('SocietyWideReportSection', () => {
       return SOCIETY_WIDE_LINKS.NEW;
     });
     const user = userEvent.setup();
-    renderSection({}, foundHouseholdRoutes(SOCIETY_WIDE_LINKS.NEW));
+    const { refreshLists } = renderSection({}, foundHouseholdRoutes(SOCIETY_WIDE_LINKS.NEW));
 
     // When
     await user.click(await screen.findByRole('button', RUN_BUTTON));
@@ -204,6 +209,8 @@ describe('SocietyWideReportSection', () => {
         v2PolicyId: HOUSEHOLD_REPORT_POLICY_IDS.REFORM,
       })
     );
+    // The library lists the new saved reform at once.
+    expect(refreshLists).toHaveBeenCalledWith({ queryKey: ['reforms'] });
   });
 
   test('given a new report then the owner’s saved household goes on its Household tab, and then it opens', async () => {

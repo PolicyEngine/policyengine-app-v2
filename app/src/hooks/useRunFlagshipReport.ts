@@ -151,6 +151,7 @@ export function useRunFlagshipReport() {
       currentLink,
       dynamics,
       reuseExistingUserReport,
+      reformForNewReport,
       open = true,
       onReportLink,
     }: {
@@ -159,6 +160,8 @@ export function useRunFlagshipReport() {
        * they have one, instead of saving another (see runFlagshipReport).
        */
       reuseExistingUserReport?: boolean;
+      /** The saved reform a report saved anew goes under, in place of `reformId` (see runFlagshipReport). */
+      reformForNewReport?: () => Promise<string | null>;
       /**
        * Whether the run opens the report's page. A caller that opens it
        * itself, once it has added to the report, passes false: the run
@@ -257,6 +260,7 @@ export function useRunFlagshipReport() {
         savedReportId,
         savedReportChanges,
         reuseExistingUserReport,
+        reformForNewReport,
         // On the v2 routes the run's policies and region come from the catalog loaded on demand.
         v2: {
           catalog: selectV2Catalog(reduxStore.getState()),

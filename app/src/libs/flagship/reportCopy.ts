@@ -223,6 +223,25 @@ async function associationFor(
 }
 
 /**
+ * The saved reform to file a new report of the person's under: `reformId`,
+ * unless they archived it. The library lists a report only under its
+ * reform, and no archived one, so the report then goes under a saved
+ * reform that has the same policy (reused, else created), as a copy does.
+ */
+export async function listedReformId(
+  countryId: CountryId,
+  reformId: string | null,
+  policy: ReportCopyPolicy,
+  reformStore: ReformStore
+): Promise<string | null> {
+  if (!reformId || !(await reformStore.isArchived(reformId))) {
+    return reformId;
+  }
+  const reforms = await reformStore.findMine(countryId);
+  return (await associationFor(countryId, policy, reforms, reformStore)).id ?? null;
+}
+
+/**
  * Saves the reader's copy of a shared report: their user-policy
  * associations for its reform and its baseline (reused, else created),
  * then a new user-report association naming the same report and run, with

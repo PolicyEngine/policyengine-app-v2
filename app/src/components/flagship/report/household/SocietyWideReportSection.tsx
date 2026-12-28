@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconBuildingCommunity, IconChartBar } from '@tabler/icons-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { reportLinkPath } from '@/api/flagshipReportStore';
 import { ApiReportHouseholdStore } from '@/api/reportHouseholdStore';
@@ -12,9 +13,16 @@ import { RunLink } from '@/components/flagship/report/RunLink';
 import { Button, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import type { CountryId } from '@/libs/countries';
-import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
+import { UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
+import { listedReformId } from '@/libs/flagship/reportCopy';
+import {
+  provisionParameters,
+  type RunReportBaseline,
+  type RunReportProvision,
+} from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
 
 export interface SocietyWideReportSectionProps {
@@ -101,7 +109,9 @@ function messageOf(error: unknown): string {
  * whole country or a place chosen from Build's list. One press runs it
  * (useRunFlagshipReport), or finds the owner's own saved report of the
  * identical report, adds the household to its Household tab, and opens
- * it. The household goes on the tab as the owner's saved household that
+ * it. A new report goes under the household report's saved reform, or,
+ * once that is archived, under another with its policy (listedReformId).
+ * The household goes on the tab as the owner's saved household that
  * names it, or, when they have deleted that, as a new saved household
  * under the report's title. A household already on the report is not
  * added twice. If the household can't be added, the section says so, with
@@ -123,6 +133,8 @@ export default function SocietyWideReportSection({
   variables,
 }: SocietyWideReportSectionProps) {
   const nav = useAppNavigate();
+  const queryClient = useQueryClient();
+  const reformStore = useReformStore();
   const runReport = useRunFlagshipReport();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const [region, setRegion] = useState('');
@@ -196,7 +208,8 @@ export default function SocietyWideReportSection({
   };
 
   const run = async () => {
-    if (!provisions || !reformSide?.policy_id) {
+    const reformPolicyId = reformSide?.policy_id;
+    if (!provisions || !reformPolicyId) {
       return;
     }
     const baseline: RunReportBaseline | undefined = comparedPolicyId
@@ -206,11 +219,27 @@ export default function SocietyWideReportSection({
     const pagePath = window.location.pathname;
     let pathRunId: string | null = null;
     const link = await runReport.run(title, sourceNote, provisions, reformId, year, {
-      reformPolicies: { v2PolicyId: reformSide.policy_id },
+      reformPolicies: { v2PolicyId: reformPolicyId },
       baseline,
       dynamicId: reformSide.dynamic_id ?? null,
       region: region || undefined,
       reuseExistingUserReport: true,
+      reformForNewReport: async () => {
+        const listedId = await listedReformId(
+          countryId,
+          reformId,
+          {
+            policyId: reformPolicyId,
+            parameters: provisionParameters(provisions),
+            label: title || UNTITLED_REFORM,
+          },
+          reformStore
+        );
+        if (listedId !== reformId) {
+          void queryClient.invalidateQueries({ queryKey: ['reforms'] });
+        }
+        return listedId;
+      },
       open: false,
       onReportLink: (reportLink) => {
         pathRunId = reportLink.pathRunId;

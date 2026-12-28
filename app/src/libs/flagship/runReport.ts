@@ -409,6 +409,12 @@ export interface RunFlagshipReportArgs {
    * another run as current, for its page path to name (`?run=`), else null.
    */
   onV2UserReportReused?: (reused: { pathRunId: string | null }) => void;
+  /**
+   * With `reuseExistingUserReport`: answers the saved reform a new
+   * association goes under, in place of `reformId`. Asked only once the
+   * person is found to have no association to reuse. A failure fails the run.
+   */
+  reformForNewReport?: () => Promise<string | null>;
 }
 
 /** The fields of a saved report that its owner's change may set along with its new run. */
@@ -641,6 +647,7 @@ export async function runFlagshipReport({
   onV2RecordsCreated,
   reuseExistingUserReport,
   onV2UserReportReused,
+  reformForNewReport,
 }: RunFlagshipReportArgs): Promise<string> {
   if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
@@ -667,6 +674,7 @@ export async function runFlagshipReport({
         onV2RecordsCreated,
         reuseExistingUserReport,
         onV2UserReportReused,
+        reformForNewReport,
       },
       v2
     );
@@ -994,6 +1002,7 @@ async function runV2FlagshipReport(
     onV2RecordsCreated,
     reuseExistingUserReport,
     onV2UserReportReused,
+    reformForNewReport,
   }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
   context: V2ReportRunContext | undefined
 ): Promise<string> {
@@ -1038,6 +1047,7 @@ async function runV2FlagshipReport(
   if (!reportRunId) {
     throw new Error('API v2 answered the report without a run to show.');
   }
+  let newReportReformId = reformId ?? null;
   if (reuseExistingUserReport && accountReportStore && !savedReportId) {
     // A failed read fails the run, so no second row is saved while the
     // person's rows can't be read.
@@ -1054,6 +1064,9 @@ async function runV2FlagshipReport(
         pathRunId: existing.reportRunId === reportRunId ? null : reportRunId,
       });
       return existing.id;
+    }
+    if (reformForNewReport) {
+      newReportReformId = await reformForNewReport();
     }
   }
   // A saved report moved onto this run shows it: its page drops the re-run
@@ -1086,7 +1099,7 @@ async function runV2FlagshipReport(
     title: title || null,
     sourceNote: sourceNote || null,
     year: String(year),
-    reformId: reformId ?? null,
+    reformId: newReportReformId,
     budgetWindowYears: budgetWindow?.windowSize ?? null,
     baselineReformId: comparison?.reformId ?? null,
     ...(hasReportGrowthSettings(growthSettings) && { growthSettings }),
