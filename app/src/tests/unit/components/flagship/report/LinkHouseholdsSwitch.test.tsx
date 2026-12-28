@@ -16,6 +16,7 @@ import { DISABLED_AUTH, type AuthContextValue } from '@/libs/auth/AuthContext';
 import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { ASSOCIATION_IDS, errorResponse, itemResponse } from '@/tests/fixtures/api/v2UserMocks';
 import {
+  LINK_HOUSEHOLDS_DESCRIPTION,
   LINK_HOUSEHOLDS_LABEL,
   ownersReportItem,
   stubOwnersReport,
@@ -112,6 +113,20 @@ describe('LinkHouseholdsSwitch', () => {
     expect(queryClient.getQueryState(SHARED_READ_KEY)?.isInvalidated).toBe(true);
     expect(readSharedReport).toHaveBeenCalledTimes(1);
     closePage();
+  });
+
+  test("given the owner's report then a sentence under the switch says what it does", async () => {
+    // Given
+    stubOwnersReport(ownersReportItem());
+
+    // When
+    renderSwitch(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(
+      await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })
+    ).toHaveAccessibleDescription(LINK_HOUSEHOLDS_DESCRIPTION);
+    expect(screen.getByText(LINK_HOUSEHOLDS_DESCRIPTION)).toBeVisible();
   });
 
   test("given the change can't be saved then the switch goes back and says why", async () => {

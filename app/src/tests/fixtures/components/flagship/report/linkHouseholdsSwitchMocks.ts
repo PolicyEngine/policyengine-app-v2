@@ -10,6 +10,10 @@ import type { UserReportItem } from '@/types/v2User';
 /** The switch's label, which is also its name for assistive technology. */
 export const LINK_HOUSEHOLDS_LABEL = 'Show households to anyone with the link';
 
+/** The sentence under the switch, which assistive technology reads as its description. */
+export const LINK_HOUSEHOLDS_DESCRIPTION =
+  'When this is on, anyone who opens this report’s link sees the households on its Household tab.';
+
 /** The owner's saved society-wide report on API v2, whose households its link has never shown. */
 export function ownersReportItem(overrides: Partial<UserReportItem> = {}): UserReportItem {
   return reportItem({
