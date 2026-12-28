@@ -2244,7 +2244,7 @@
             }
           },
           "400": {
-            "description": "The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report.",
+            "description": "The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. Or an update of a team report sends archived: a team report can't be archived.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2337,6 +2337,7 @@
       },
       "get": {
         "summary": "List the current user's saved reports",
+        "description": "Archived saved reports are listed too; each item's archived says whether the user archived it.",
         "operationId": "get_user_reports_v2_user_reports_get",
         "security": [
           {
@@ -2657,7 +2658,7 @@
       },
       "patch": {
         "summary": "Update or repoint one of the current user's saved reports",
-        "description": "Updates the fields sent. Naming both report_id and legacy_report_id is refused with 400. A saved report that names an API v1 report output, alone or beside the detailed-save report the move of API v1 report outputs made of it, drops its legacy_report_id when the update names a detailed-save report (report_id) that isn't the one it already names; naming a legacy_report_id for a saved report that names a detailed-save report is refused with 400. A saved report that names a detailed-save report after the update, and whose report_id or last_run_at the request sends, answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null. current_run_id sets the run of the detailed-save report the page shows, which must be one of the runs of the report the update leaves named (400 otherwise), and null clears it; an update naming another report clears it unless it gives one of that report's runs. Only the owner can change it. A published saved report (/v2/user-reports/{id}/publication) can't name another report, or have its name, the page's title, cleared, until the page is withdrawn (409). An update naming another report moves the user-report association's household links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of the household it calculates, under the new report's baseline and reform policies and dynamics, with the variables its current run calculated, created through the simulation service. The new report must be an economy report or a budget window (409 otherwise). A link for a year the new report doesn't calculate moves to that report's first year, where its household report calculates a copy of the household with the same values; the saved household stays as it was. When the same saved household has another link ending in that year, one of the two stays. A household that can't be copied answers 422. A change to the association or its links while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.",
+        "description": "Updates the fields sent. Naming both report_id and legacy_report_id is refused with 400. A saved report that names an API v1 report output, alone or beside the detailed-save report the move of API v1 report outputs made of it, drops its legacy_report_id when the update names a detailed-save report (report_id) that isn't the one it already names; naming a legacy_report_id for a saved report that names a detailed-save report is refused with 400. A saved report that names a detailed-save report after the update, and whose report_id or last_run_at the request sends, answers last_run_at as the owner's newest request for one of that report's runs through /v2/reports, or null. current_run_id sets the run of the detailed-save report the page shows, which must be one of the runs of the report the update leaves named (400 otherwise), and null clears it; an update naming another report clears it unless it gives one of that report's runs. Only the owner can change it. archived true takes the saved report out of the user's lists in app v3 and false brings it back; the row, its report and its links stay, its shared and published reads say it, and archived can't be null. show_households true lists the households linked to the saved report at its link (GET /v2/shared-reports/{association_id}), including ones added later, and false hides them; it can't be null, and an update naming another report keeps it. A published saved report (/v2/user-reports/{id}/publication) can't name another report, or have its name, the page's title, cleared, until the page is withdrawn (409). An update naming another report moves the user-report association's household links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of the household it calculates, under the new report's baseline and reform policies and dynamics, with the variables its current run calculated, created through the simulation service. The new report must be an economy report or a budget window (409 otherwise). A link for a year the new report doesn't calculate moves to that report's first year, where its household report calculates a copy of the household with the same values; the saved household stays as it was. When the same saved household has another link ending in that year, one of the two stays. A household that can't be copied answers 422. A change to the association or its links while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.",
         "operationId": "patch_user_report_route_v2_user_reports__association_id__patch",
         "security": [
           {
@@ -2716,7 +2717,7 @@
             }
           },
           "400": {
-            "description": "The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report.",
+            "description": "The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. Or an update of a team report sends archived: a team report can't be archived.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2983,7 +2984,7 @@
     "/v2/shared-reports/{association_id}": {
       "get": {
         "summary": "Read a saved report by its shareable link",
-        "description": "Needs no credential: a saved report's ID is its link, and anyone holding it can read the report. The owner and the owner's saved-reform IDs are left out; the reform the report was compared with is named instead. current_run_id is the run of the detailed-save report the page shows. households is always empty: only the owner reads the households linked to the user-report association, with GET /v2/user-reports/{association_id}/households. owner_chooses_run is true when the saved report's runs change only when its owner chooses, and the user-report association it may be a copy of is left out.",
+        "description": "Needs no credential: a saved report's ID is its link, and anyone holding it can read the report. The owner and the owner's saved-reform IDs are left out; the reform the report was compared with is named instead. current_run_id is the run of the detailed-save report the page shows. households lists the households linked to the user-report association, in the order they were added, while its owner shows them (show_households, which PATCH /v2/user-reports/{association_id} sets), and is empty otherwise: each link's id, the user-household association's name, the year, the household report's report_id, the household_id it calculates, and current_run_id, the run of that household report the page shows. The owner's user_id and user_household_id are left out. owner_chooses_run is true when the saved report's runs change only when its owner chooses, and the user-report association it may be a copy of is left out. archived is true when the owner archived the saved report: app v3 still shows its page to anyone holding the link, saying it is archived.",
         "operationId": "get_shared_report_v2_shared_reports__association_id__get",
         "parameters": [
           {
@@ -3110,7 +3111,7 @@
             }
           },
           "400": {
-            "description": "The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report.",
+            "description": "The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. Or an update of a team report sends archived: a team report can't be archived.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3339,7 +3340,7 @@
       },
       "patch": {
         "summary": "Update or repoint a team report",
-        "description": "Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as PATCH /v2/user-reports/{id}, for team reports only.",
+        "description": "Requires a client-credentials token of a PolicyEngine server, carrying the internal_api:access permission, as every server's token must, and the team_reports:write permission: 401 without a valid credential or without internal_api:access, and 403 for a user's credential or a server without team_reports:write. A team report is a user-report association with no user; it records the client ID of the server that created it, and only that server reads, changes or deletes it here (404 for any other). No user's listing holds it, and anyone holding its ID reads it through GET /v2/shared-reports/{id}. It names a detailed-save report (report_id) or a v1 report output (legacy_report_id), as a user's association does, and links to no user-policy association (user_policy_id and baseline_user_policy_id are refused with 400). Its last_run_at is set by API v1, whatever the request sends: the time it was saved, or the time an update last changed its report_id, legacy_report_id or current run. Otherwise the same as PATCH /v2/user-reports/{id}, for team reports only, except that a team report can't be archived: an update sending archived is refused with 400.",
         "operationId": "patch_team_report_v2_team_reports__association_id__patch",
         "parameters": [
           {
@@ -3390,7 +3391,7 @@
             }
           },
           "400": {
-            "description": "The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report.",
+            "description": "The supplied references or countries contradict each other. Or budget_window_years disagrees with the budget window of the detailed-save report the saved report names. Or current_run_id is not a run of that report (a budget window's budget-window run, else one of its report runs), or the saved report names no detailed-save report. Or, on a create, the user-report association named by copied_from_user_report_id names another report. Or an update of a team report sends archived: a team report can't be archived.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4264,7 +4265,7 @@
     "/v2/user-reports/{association_id}/publication": {
       "post": {
         "summary": "Publish one of the current user's saved reports",
-        "description": "Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). A card's household shows one of the saved report's households: the household report report_id, which must be on the saved report (404 otherwise), its succeeded run run_id and the name the page calls it (1 to 255 characters). A card's chart draws one variable of that run, by the calculations POST /v2/reports/{report_id}/runs/{run_id}/household-calculations started: across_earnings, with earnings varied, and at_own_earnings, without, or null; each names the baseline's and, unless the report has no reform, the reform's. They must be the run's own (404 otherwise), have succeeded and calculate the variable (409 otherwise). On a published household report, a chart is of the page's own run and names no household; on any other, it must name one (409). A card is on a page at most once, but may repeat for another household or another variable. With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.",
+        "description": "Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). A card's household shows one of the saved report's households: the household report report_id, which must be on the saved report (404 otherwise), its succeeded run run_id and the name the page calls it (1 to 255 characters). A card's chart draws one variable of that run, by the calculations POST /v2/reports/{report_id}/runs/{run_id}/household-calculations started: across_earnings, with the head's employment income varied, and at_own_earnings, without axes, or null; each names the baseline's and, unless the report has no reform, the reform's. They must be the run's own (404 otherwise), have succeeded, calculate the variable, and have at least one axis in across_earnings and none in at_own_earnings (409 otherwise); which input varies, and whether both sides' axes are the same, isn't checked. On a published household report, a chart is of the page's own run and names no household; on any other, it must name one (409). A card is on a page at most once, but may repeat for another household or another variable. With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.",
         "operationId": "publish_report_v2_user_reports__association_id__publication_post",
         "security": [
           {
@@ -4767,7 +4768,7 @@
     "/v2/user-reports/{association_id}/publication/versions": {
       "post": {
         "summary": "Move the current user's published report to another run",
-        "description": "Authors and admins only (403 below author). The page shows the run run_id of its report from now on, as its new version, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's) and which it hasn't shown before (409). content replaces the page's content as it moves, checked as on publishing, such as with each household's newer run and charts; left out, the page keeps the content it has, and it can't be null. 404 for a published household report whose page would keep a chart of the run before. Earlier versions stay, each with the household runs and charts it showed, and readers may open them while show_past_versions is on. Running the report, or a household's, again never moves the page.",
+        "description": "Authors and admins only (403 below author). The page shows the run run_id of its report from now on, as its new version, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's) and which it hasn't shown before (409). content replaces the page's content as it moves, checked as on publishing, such as with each household's newer run and charts; left out, the page keeps the content it has, and it can't be null. A household already on the page may stay after it is taken off the saved report. 404 for a published household report whose page would keep a chart of the run before. Earlier versions stay, each with the household runs and charts it showed, and readers may open them while show_past_versions is on. Running the report, or a household's, again never moves the page.",
         "operationId": "add_publication_version_v2_user_reports__association_id__publication_versions_post",
         "security": [
           {
@@ -5024,7 +5025,7 @@
     "/v2/published-reports/{user_report_id}": {
       "get": {
         "summary": "Read a published report",
-        "description": "Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window and the name of the reform it was compared with; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). An earlier version's content is the page's now, with the household runs and charts that version showed, and without the household cards and charts it didn't show. The owner, the owner's notes and the owner's saved-reform IDs are left out.",
+        "description": "Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window, the name of the reform it was compared with, and archived, true when its owner archived it; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). An earlier version's content is the page's now, with the household runs and charts that version showed, and without the household cards and charts it didn't show. The owner, the owner's notes and the owner's saved-reform IDs are left out.",
         "operationId": "get_published_report_v2_published_reports__user_report_id__get",
         "parameters": [
           {
@@ -6459,6 +6460,7 @@
       },
       "get": {
         "summary": "List the current user's saved households",
+        "description": "Archived saved households are listed too; each item's archived says whether the user archived it.",
         "operationId": "get_user_households_v2_user_households_get",
         "security": [
           {
@@ -6797,7 +6799,7 @@
       },
       "patch": {
         "summary": "Update or repoint one of the current user's saved households",
-        "description": "The row keeps its id, owner and creation time. Changing household_id points the row at that v2 household, which must exist in the same country, and clears legacy_household_id. An update naming another household moves the user-household association's links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of that household, or of its copy into the link's year, under the policies and dynamics of the link's report, with the variables its current run calculated, created through the simulation service. A change to the association, its links or their user-report associations while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.",
+        "description": "The row keeps its id, owner and creation time. Changing household_id points the row at that v2 household, which must exist in the same country, and clears legacy_household_id. archived true takes the saved household out of the user's lists in app v3 and false brings it back; the row, its household and its links stay, and archived can't be null. An update naming another household moves the user-household association's links (/v2/user-reports/{user_report_id}/households): each comes to name a new household report of that household, or of its copy into the link's year, under the policies and dynamics of the link's report, with the variables its current run calculated, created through the simulation service. A change to the association, its links or their user-report associations while those household reports are created answers 409, and a failure creating them answers as adding a link does; either way nothing changes.",
         "operationId": "patch_user_household_route_v2_user_households__association_id__patch",
         "security": [
           {
@@ -7264,6 +7266,7 @@
       },
       "get": {
         "summary": "List the current user's saved policies",
+        "description": "Archived saved policies are listed too; each item's archived says whether the user archived it.",
         "operationId": "get_user_policies_v2_user_policies_get",
         "security": [
           {
@@ -7602,7 +7605,7 @@
       },
       "patch": {
         "summary": "Update or repoint one of the current user's saved policies",
-        "description": "The row keeps its id, owner and creation time. Changing legacy_policy_id repoints the row and re-resolves policy_id from the Stage 10 mirror mapping, or clears it. Changing policy_id alone points the row at that v2 policy, which must exist in the same country, and clears legacy_policy_id. Supplied together, both are stored, and policy_id must be the mirror copy of legacy_policy_id when one exists. Rows maintained by the v1 saved-policy mirror return 409.",
+        "description": "The row keeps its id, owner and creation time. Changing legacy_policy_id repoints the row and re-resolves policy_id from the Stage 10 mirror mapping, or clears it. Changing policy_id alone points the row at that v2 policy, which must exist in the same country, and clears legacy_policy_id. Supplied together, both are stored, and policy_id must be the mirror copy of legacy_policy_id when one exists. archived true takes the saved policy out of the user's lists in app v3 and false brings it back; the row, its policy and its links stay, and archived can't be null. Rows maintained by the v1 saved-policy mirror return 409.",
         "operationId": "patch_user_policy_route_v2_user_policies__association_id__patch",
         "security": [
           {
@@ -8032,7 +8035,7 @@
       },
       "get": {
         "summary": "List the current user's saved dynamics",
-        "description": "Oldest first. dynamic_id keeps only the saved dynamics that name that dynamic.",
+        "description": "Oldest first. dynamic_id keeps only the saved dynamics that name that dynamic. Archived saved dynamics are listed too; each item's archived says whether the user archived it.",
         "operationId": "get_user_dynamics_v2_user_dynamics_get",
         "security": [
           {
@@ -8351,8 +8354,8 @@
         }
       },
       "patch": {
-        "summary": "Rename or repoint one of the current user's saved dynamics",
-        "description": "The row keeps its id, owner and creation time. dynamic_id points it at another dynamic stored in the same country, and can't be null.",
+        "summary": "Rename, repoint or archive one of the current user's saved dynamics",
+        "description": "The row keeps its id, owner and creation time. dynamic_id points it at another dynamic stored in the same country, and can't be null. archived true takes the saved dynamic out of the user's lists in app v3 and false brings it back; the row and its dynamic stay, and archived can't be null.",
         "operationId": "patch_user_dynamic_route_v2_user_dynamics__association_id__patch",
         "security": [
           {
@@ -9276,7 +9279,7 @@
     "/v2/policies": {
       "post": {
         "summary": "Create or find an immutable policy",
-        "description": "Binds the policy to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores it once per content hash. A policy may not set the model's assumptions, the parameters under gov.simulation (plus simulation in the US and gov.dynamic in the UK): those answer 422 with code dynamic_parameters, and go in a dynamic through POST /v2/dynamics. Answers 201 when it creates the policy and 200 when identical content is already stored.",
+        "description": "Binds the policy to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores it once per content hash. The ID of a parameter's old name is stored as the ID of its current name in the same version; a policy that sets one parameter under both names with values that conflict answers 400. A policy may not set the model's assumptions, the parameters under gov.simulation (plus simulation in the US and gov.dynamic in the UK): those answer 422 with code dynamic_parameters, and go in a dynamic through POST /v2/dynamics. Answers 201 when it creates the policy and 200 when identical content is already stored.",
         "operationId": "create_policy_v2_policies_post",
         "parameters": [
           {
@@ -9707,7 +9710,7 @@
     "/v2/dynamics": {
       "post": {
         "summary": "Create or find an immutable dynamic",
-        "description": "Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.",
+        "description": "Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. The ID of a parameter's old name is stored as the ID of its current name in the same version; a dynamic that sets one parameter under both names with values that conflict answers 400. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.",
         "operationId": "create_dynamic_v2_dynamics_post",
         "parameters": [
           {
@@ -10449,6 +10452,190 @@
           },
           "503": {
             "description": "The v2 database or the simulation service is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/reports/{report_id}/survey-households": {
+      "get": {
+        "summary": "Read a US nationwide report's survey households",
+        "description": "Returns every survey household that one run of a US nationwide economy report calculated, as one list per value, each in the same household order: its weight (the number of real households it stands for), its people, its congressional district, its tenth of baseline net income, and its net income before and after the reform. Values are not rounded, so their weighted totals are the report's. No household ID is given. The run is the one GET /v2/reports/{report_id} answers for the same run_id and user credential; for a budget window, name one of its years with year, and the households are those of that year's report run. Every other report is refused with 422: a UK report's survey households are never given. A run that has not succeeded answers 409, and one whose simulation output no longer exists 410. Reading starts no run.",
+        "operationId": "get_survey_households_v2_reports__report_id__survey_households_get",
+        "security": [
+          {
+            "UserAccessToken": []
+          },
+          {
+            "UnauthenticatedUser": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Report Id"
+            }
+          },
+          {
+            "name": "country_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "us",
+                "uk"
+              ],
+              "type": "string",
+              "description": "Supported PolicyEngine country ID",
+              "title": "Country Id"
+            },
+            "description": "Supported PolicyEngine country ID"
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Exact resource UUID"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The report's run to read: one of its report runs, or a budget window's budget-window run. Without it, the requesting user's newest recorded run, else the newest succeeded run that wasn't forced, else the newest run that wasn't forced.",
+              "title": "Run Id"
+            },
+            "description": "The report's run to read: one of its report runs, or a budget window's budget-window run. Without it, the requesting user's newest recorded run, else the newest succeeded run that wasn't forced, else the newest run that wasn't forced."
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2200,
+                  "minimum": 1900,
+                  "description": "A year of the report's budget window"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it.",
+              "title": "Year"
+            },
+            "description": "A year of a budget window to read as an economy report: that year's report run of the window run read, and its result. Only a budget window takes it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SurveyHouseholdsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request sent a user credential that is not valid: a bearer access token that is invalid, or an unauthenticated-user header that is not a canonical UUID or names a signed-in user.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A server forwarded a machine client's token as the user's: reports are read as users see them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No report has this ID in this country, run_id is not one of the report's runs (a budget window's budget-window runs; any other report's own report runs), or year is not a year of the report's budget window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The run is pending, running or failed, or the report has no run (code report_run_not_succeeded).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2CodedErrorResponse"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The run's simulation output was not kept, as for runs before 2026-11-11, or no longer exists (code simulation_output_gone). Run the report again to get its households.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2CodedErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The report isn't a US nationwide economy report or a budget window of one, a budget window's year isn't named, or the run's simulation output lacks a value, which the message names (code survey_households_not_available). Or the request does not match the schema, or names a year of a report that isn't a budget window (no code).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/V2CodedErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/V2ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 422 Get Survey Households V2 Reports  Report Id  Survey Households Get"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run's simulation output cannot be read, the window run read has no run for the year named, or the operation could not be completed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V2ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The v2 database cannot be read, or the run's simulation output cannot be downloaded.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17227,7 +17414,7 @@
           "across_earnings"
         ],
         "title": "CardChart",
-        "description": "A chart of one variable of a household's run, by the calculations it draws.\n\n``across_earnings`` varies the head's employment income, and\n``at_own_earnings`` is at the household's own earnings, or None. Each is\nan extra calculation API v2 stores (``household_run_calculations``)."
+        "description": "A chart of one variable of a household's run, by the calculations it draws.\n\n``across_earnings`` varies the head's employment income, and\n``at_own_earnings`` is at the household's own earnings, or None. Each is\nan extra calculation API v2 stores (``household_run_calculations``). A\nwrite checks only that the first have axes and the second none, not which\ninput varies or that both sides' axes are the same."
       },
       "CardChartItem": {
         "properties": {
@@ -17257,7 +17444,7 @@
           "at_own_earnings"
         ],
         "title": "CardChartItem",
-        "description": "The chart a card draws of a household's run.\n\n``variable`` is the variable drawn, ``across_earnings`` the calculations\nwith the head's employment income varied, and ``at_own_earnings`` those\nat the household's own earnings, or null."
+        "description": "The chart a card draws of a household's run.\n\n``variable`` is the variable drawn, ``across_earnings`` the calculations\nwith the head's employment income varied, and ``at_own_earnings`` those\nat the household's own earnings, or null. API v2 checks that the first\nhave axes and the second none, not which input varies or that both sides'\naxes are the same."
       },
       "CardHousehold": {
         "properties": {
@@ -24938,6 +25125,10 @@
                 "type": "null"
               }
             ]
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
           }
         },
         "additionalProperties": false,
@@ -24946,10 +25137,11 @@
           "source_note",
           "validation",
           "budget_window_years",
-          "baseline_reform"
+          "baseline_reform",
+          "archived"
         ],
         "title": "PublishedSavedReportItem",
-        "description": "The saved report's presentation: as a shared report shows it, without IDs."
+        "description": "The saved report's presentation: as a shared report shows it, without IDs.\n\n``archived`` is the shared read's: true when the owner took the saved\nreport out of their lists in app v3."
       },
       "RacePoverty": {
         "properties": {
@@ -26786,7 +26978,7 @@
           "current_run_id"
         ],
         "title": "SharedReportHouseholdItem",
-        "description": "A household linked to a user-report association, without the owner's IDs.\n\nNo shared report lists one now; the type stays so that clients' generated\ntypes keep the field's shape. ``id`` is the link's. ``name`` is the\nuser-household association's name and ``year`` the year the household is\ncalculated in: the economy report's year, or one year of the budget\nwindow. ``report_id`` is the household report calculated for the link,\nwhich ``GET /v2/reports/{report_id}`` reads, ``household_id`` the household\nthat report calculates, and ``current_run_id`` the run of it the page shows."
+        "description": "A household linked to a user-report association, without the owner's IDs.\n\nA shared report lists them while its owner shows them. ``id`` is the\nlink's. ``name`` is the user-household association's name and ``year`` the\nyear the household is calculated in: the economy report's year, or one\nyear of the budget window. ``report_id`` is the household report\ncalculated for the link, which ``GET /v2/reports/{report_id}`` reads,\n``household_id`` the household that report calculates, and\n``current_run_id`` the run of it the page shows."
       },
       "SharedUserReportDetailResponse": {
         "properties": {
@@ -26960,6 +27152,10 @@
             "type": "boolean",
             "title": "Owner Chooses Run"
           },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -26994,12 +27190,13 @@
           "last_run_at",
           "current_run_id",
           "owner_chooses_run",
+          "archived",
           "created_at",
           "updated_at",
           "households"
         ],
         "title": "SharedUserReportItem",
-        "description": "A saved report as anyone holding its link reads it.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set.\n``current_run_id`` is the run of the detailed-save report its page shows,\nand ``provisions`` the growth settings of its reform's indexed changes, as\non the owner's read. ``households`` is always empty: only the owner reads\nthe households linked to the user-report association.\n``owner_chooses_run`` is as on the owner's read; the saved report it may\nbe a copy of is left out."
+        "description": "A saved report as anyone holding its link reads it.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set.\n``current_run_id`` is the run of the detailed-save report its page shows,\nand ``provisions`` the growth settings of its reform's indexed changes, as\non the owner's read. ``households`` are the households linked to the\nuser-report association, in the order they were added, while its owner\nshows them, and empty otherwise.\n``owner_chooses_run`` and ``archived`` are as on the owner's read: app v3\nshows an archived report's page to every reader, saying it is archived.\nThe saved report it may be a copy of is left out."
       },
       "SideCalculations": {
         "properties": {
@@ -27390,6 +27587,120 @@
         "title": "SimulationRunItem",
         "description": "One calculation of a simulation, for one year on one package version pair."
       },
+      "SurveyHouseholdsResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "message": {
+            "type": "null",
+            "title": "Message"
+          },
+          "result": {
+            "$ref": "#/components/schemas/SurveyHouseholdsResult"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "title": "SurveyHouseholdsResponse",
+        "description": "Success response holding a report run's survey households."
+      },
+      "SurveyHouseholdsResult": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "household_count": {
+            "type": "integer",
+            "title": "Household Count"
+          },
+          "household_weight": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Household Weight"
+          },
+          "household_count_people": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Household Count People",
+            "description": "The number of people in each household."
+          },
+          "congressional_district_geoid": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Congressional District Geoid",
+            "description": "Each household's congressional district: the state's FIPS code times 100, plus the district's number. A state's only district has number 0 here, and 01 in a report's district results. A value of 0 means that the dataset gives the household no district."
+          },
+          "household_income_decile": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Household Income Decile",
+            "description": "Each household's person-weighted tenth of baseline net income, 1 to 10, and -1 when that income is negative."
+          },
+          "baseline_household_net_income": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Baseline Household Net Income"
+          },
+          "reform_household_net_income": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Reform Household Net Income"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report_id",
+          "run_id",
+          "year",
+          "household_count",
+          "household_weight",
+          "household_count_people",
+          "congressional_district_geoid",
+          "household_income_decile",
+          "baseline_household_net_income",
+          "reform_household_net_income"
+        ],
+        "title": "SurveyHouseholdsResult",
+        "description": "The survey households a report run calculated, one list for each value.\n\nA survey household is one record of the national dataset, with a weight:\nthe number of real households it stands for. Every list has\n``household_count`` items and is in the same household order. ``run_id``\nis the report run the households are of: for a budget window, its year's."
+      },
       "UKHouseholdDocument": {
         "properties": {
           "people": {
@@ -27692,6 +28003,10 @@
             ],
             "title": "Description"
           },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -27712,11 +28027,12 @@
           "dynamic_id",
           "name",
           "description",
+          "archived",
           "created_at",
           "updated_at"
         ],
         "title": "UserDynamicItem",
-        "description": "A dynamic saved by a v2 user, with the user's name and description for it.\n\nUnlike dynamics, saved dynamics can be renamed, repointed or deleted."
+        "description": "A dynamic saved by a v2 user, with the user's name and description for it.\n\nUnlike dynamics, saved dynamics can be renamed, repointed or deleted.\n``archived`` is true when the user took the dynamic out of their lists in\napp v3; the saved dynamic and the dynamic stay, and every saved dynamic\nstarts false."
       },
       "UserDynamicPageResponse": {
         "properties": {
@@ -27813,12 +28129,24 @@
               }
             ],
             "title": "Description"
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived",
+            "description": "True takes the saved dynamic out of its owner's lists in app v3, and false brings it back; null is refused."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "UserDynamicPatchRequest",
-        "description": "Explicitly supplied fields to rename or repoint a saved dynamic."
+        "description": "Explicitly supplied fields to rename, repoint or archive a saved dynamic."
       },
       "UserHouseholdCreateRequest": {
         "properties": {
@@ -27975,6 +28303,10 @@
             ],
             "title": "Description"
           },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -27996,11 +28328,12 @@
           "legacy_household_id",
           "name",
           "description",
+          "archived",
           "created_at",
           "updated_at"
         ],
         "title": "UserHouseholdItem",
-        "description": "A household saved by a v2 user, with the user's name and description for it.\n\nUnlike households, associations can be renamed, pointed at another\nhousehold of the same country, or deleted."
+        "description": "A household saved by a v2 user, with the user's name and description for it.\n\nUnlike households, associations can be renamed, pointed at another\nhousehold of the same country, or deleted. ``archived`` is true when the\nuser took the household out of their lists in app v3; the association and\nthe household stay, and every association starts false."
       },
       "UserHouseholdPageResponse": {
         "properties": {
@@ -28097,6 +28430,18 @@
               }
             ],
             "title": "Description"
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived",
+            "description": "True takes the saved household out of its owner's lists in app v3, and false brings it back; null is refused."
           }
         },
         "additionalProperties": false,
@@ -28329,6 +28674,10 @@
               }
             ]
           },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -28352,11 +28701,12 @@
           "description",
           "baseline",
           "provenance",
+          "archived",
           "created_at",
           "updated_at"
         ],
         "title": "UserPolicyItem",
-        "description": "A policy saved by a v2 user, with the user's name and description for it.\n\nUnlike policies, associations can be renamed or deleted."
+        "description": "A policy saved by a v2 user, with the user's name and description for it.\n\nUnlike policies, associations can be renamed or deleted. ``archived`` is\ntrue when the user took the policy out of their lists in app v3; the\nassociation and the policy stay, and every association starts false."
       },
       "UserPolicyPageResponse": {
         "properties": {
@@ -28492,6 +28842,18 @@
                 "type": "null"
               }
             ]
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived",
+            "description": "True takes the saved policy out of its owner's lists in app v3, and false brings it back; null is refused."
           }
         },
         "additionalProperties": false,
@@ -29120,6 +29482,14 @@
             ],
             "title": "Copied From User Report Id"
           },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          },
+          "show_households": {
+            "type": "boolean",
+            "title": "Show Households"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -29151,11 +29521,13 @@
           "current_run_id",
           "owner_chooses_run",
           "copied_from_user_report_id",
+          "archived",
+          "show_households",
           "created_at",
           "updated_at"
         ],
         "title": "UserReportItem",
-        "description": "A report saved by a user, with the user's name, notes and saved presentation.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set, and only\nsaved reports the production migration wrote hold both. ``user_policy_id`` is\nthe user's saved reform the report was run from, and\n``baseline_user_policy_id`` the saved reform it was compared with instead of\ncurrent law; each is null when not set or once that reform is deleted.\n``budget_window_years`` is null for a report without a budget window.\n``current_run_id`` is the run of the detailed-save report the saved\nreport's page shows, as ``GET /v2/reports/{id}?run_id=`` takes it: one of\nits report runs, or a budget window's budget-window run; null when it has\nnone yet, which a saved report naming only a v1 report output never has.\n``provisions`` holds the growth settings of each indexed change in the\nreport's reform, which app v3 reads to reopen the change as indexed; a\npolicy keeps only the yearly values that growth gives. It is temporary:\nthe settings will move into policies. ``user_id`` is null only for a team\nreport, which only the team-report routes answer.\n``owner_chooses_run`` is true when the saved report's runs change only\nwhen its owner chooses: app v3 doesn't re-run it by itself, and its owner\nchooses the run its link shows. It is set when the saved report is\ncreated, or for one saved before API v1 recorded it, when that began,\nand never changes: true for an author's or admin's, a team report, or a\ncopy of a saved report where it is true.\n``copied_from_user_report_id`` is the user-report association it was\ncopied from; null for one that isn't a copy, whose source was deleted, or\nthat was saved before API v1 recorded sources."
+        "description": "A report saved by a user, with the user's name, notes and saved presentation.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set, and only\nsaved reports the production migration wrote hold both. ``user_policy_id`` is\nthe user's saved reform the report was run from, and\n``baseline_user_policy_id`` the saved reform it was compared with instead of\ncurrent law; each is null when not set or once that reform is deleted.\n``budget_window_years`` is null for a report without a budget window.\n``current_run_id`` is the run of the detailed-save report the saved\nreport's page shows, as ``GET /v2/reports/{id}?run_id=`` takes it: one of\nits report runs, or a budget window's budget-window run; null when it has\nnone yet, which a saved report naming only a v1 report output never has.\n``provisions`` holds the growth settings of each indexed change in the\nreport's reform, which app v3 reads to reopen the change as indexed; a\npolicy keeps only the yearly values that growth gives. It is temporary:\nthe settings will move into policies. ``user_id`` is null only for a team\nreport, which only the team-report routes answer.\n``owner_chooses_run`` is true when the saved report's runs change only\nwhen its owner chooses: app v3 doesn't re-run it by itself, and its owner\nchooses the run its link shows. It is set when the saved report is\ncreated, or for one saved before API v1 recorded it, when that began,\nand never changes: true for an author's or admin's, a team report, or a\ncopy of a saved report where it is true.\n``copied_from_user_report_id`` is the user-report association it was\ncopied from; null for one that isn't a copy, whose source was deleted, or\nthat was saved before API v1 recorded sources.\n``archived`` is true when the owner took the saved report out of their\nlists in app v3; the association, the report and their links stay, and\napp v3 shows on the report's page, to every reader, that it is archived.\nEvery saved report starts false, and a team report's is always false.\n``show_households`` is true while the owner shows the households linked to\nthe saved report at its link: ``GET /v2/shared-reports/{id}`` then lists\nthem. Every saved report starts false, a copy too. It has no effect on a\nhousehold report, a team report, or one naming only a v1 report output,\nwhich have no linked households."
       },
       "UserReportPageResponse": {
         "properties": {
@@ -29367,6 +29739,30 @@
               }
             ],
             "title": "Current Run Id"
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived",
+            "description": "True takes the saved report out of its owner's lists in app v3, and false brings it back; null is refused. A team report can't be archived (400)."
+          },
+          "show_households": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Households",
+            "description": "True lists the households linked to the saved report at its link, to anyone who has it (GET /v2/shared-reports/{association_id}), and false hides them; null is refused."
           }
         },
         "additionalProperties": false,

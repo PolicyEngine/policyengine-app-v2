@@ -69,6 +69,7 @@ export function publishedReportItem(
       validation: null,
       budget_window_years: null,
       baseline_reform: null,
+      archived: false,
     },
     version: NEWEST_VERSION,
     versions: [NEWEST_VERSION],

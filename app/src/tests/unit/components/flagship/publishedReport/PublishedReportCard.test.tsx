@@ -146,7 +146,7 @@ function renderCard(
           content: [outputBlock(cardKey, { caption, household, chart })],
           saved_report: {
             ...savedReport,
-            baseline_reform: baselineName ? { name: baselineName } : null,
+            baseline_reform: baselineName !== null ? { name: baselineName } : null,
           },
         })}
         authors={PUBLISHED_REPORT_AUTHORS}
@@ -256,6 +256,147 @@ describe('PublishedReportCard', () => {
     await waitFor(() => expect(table).toHaveTextContent('$2,250'));
   });
 
+  test("given a household report compared with an unnamed baseline policy, with a dynamic on both sides, then its Model assumptions card names the baseline's column as Policy changes does", async () => {
+    const baselinePolicyId = 'f0000000-0000-4000-8000-000000000001';
+    fetchStub = stubPublicApiFetch({
+      ...READS,
+      [`/v2/policies/${baselinePolicyId}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: baselinePolicyId,
+            parameter_values: [{ ...V2_REFORM_POLICY.parameter_values[0], value: 2250 }],
+          })
+        ),
+    });
+    const report = householdReportItem();
+    renderCard('dynamics', {
+      ...report,
+      baseline_simulation: {
+        ...report.baseline_simulation!,
+        policy_id: baselinePolicyId,
+        dynamic_id: V2_DYNAMIC_ID,
+      },
+      reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+    });
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() =>
+      expect(
+        within(within(figure).getByRole('table'))
+          .getAllByRole('columnheader')
+          .map((heading) => heading.textContent)
+      ).toContain('Custom baseline policy / After')
+    );
+  });
+
+  test("given a society-wide report compared with an unnamed baseline policy, with a dynamic, then its Model assumptions card names the baseline's column as Policy changes does", async () => {
+    const baselinePolicyId = 'f0000000-0000-4000-8000-000000000001';
+    fetchStub = stubPublicApiFetch({
+      ...READS,
+      [`/v2/policies/${baselinePolicyId}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: baselinePolicyId,
+            parameter_values: [{ ...V2_REFORM_POLICY.parameter_values[0], value: 2250 }],
+          })
+        ),
+    });
+    renderCard(
+      'dynamics',
+      v2EconomyReport({
+        baseline_simulation: v2Simulation({
+          policy_id: baselinePolicyId,
+          dynamic_id: V2_DYNAMIC_ID,
+        }),
+      })
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() =>
+      expect(
+        within(within(figure).getByRole('table'))
+          .getAllByRole('columnheader')
+          .map((heading) => heading.textContent)
+      ).toContain('Custom baseline policy')
+    );
+  });
+
+  test("given a household report compared with a saved reform stored with an empty name, with a dynamic on both sides, then its Model assumptions card heads the baseline's column Baseline, as Policy changes does", async () => {
+    const baselinePolicyId = 'f0000000-0000-4000-8000-000000000001';
+    fetchStub = stubPublicApiFetch({
+      ...READS,
+      [`/v2/policies/${baselinePolicyId}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: baselinePolicyId,
+            parameter_values: [{ ...V2_REFORM_POLICY.parameter_values[0], value: 2250 }],
+          })
+        ),
+    });
+    const report = householdReportItem();
+    renderCard(
+      'dynamics',
+      {
+        ...report,
+        baseline_simulation: {
+          ...report.baseline_simulation!,
+          policy_id: baselinePolicyId,
+          dynamic_id: V2_DYNAMIC_ID,
+        },
+        reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      },
+      { baselineName: '' }
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    expect(
+      within(within(figure).getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Default value', 'Baseline / After', 'Start', 'End']);
+  });
+
+  test("given a household report named after a saved reform whose baseline has a dynamic and no policy, then its Model assumptions card heads the baseline's column Baseline, as Policy changes does", async () => {
+    const report = householdReportItem();
+    renderCard(
+      'dynamics',
+      {
+        ...report,
+        baseline_simulation: { ...report.baseline_simulation!, dynamic_id: V2_DYNAMIC_ID },
+        reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      },
+      { baselineName: 'A smaller credit' }
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    expect(
+      within(within(figure).getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Default value', 'Baseline / After', 'Start', 'End']);
+  });
+
+  test("given a society-wide report named after a saved reform whose baseline has a dynamic and no policy, then its Model assumptions card heads the baseline's column Baseline", async () => {
+    renderCard(
+      'dynamics',
+      v2EconomyReport({ baseline_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }) }),
+      { baselineName: 'A smaller credit' }
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    const headings = within(within(figure).getByRole('table'))
+      .getAllByRole('columnheader')
+      .map((heading) => heading.textContent);
+    expect(headings).toContain('Baseline');
+    expect(headings).not.toContain('A smaller credit');
+  });
+
   test('given a report that ran with a dynamic then its card shows the dynamic’s values', async () => {
     renderCard(
       'dynamics',
@@ -318,6 +459,85 @@ describe('PublishedReportCard', () => {
         .getAllByRole('columnheader')
         .map((heading) => heading.textContent)
     ).toEqual(['Household details', '2026', 'You', '2026', 'Your first dependent', '2026']);
+  });
+
+  test('given a household report whose baseline has a dynamic alone then its Policy changes card shows a Baseline column, as its Model assumptions card does', async () => {
+    const report = householdReportItem();
+    renderCard('reform_changes', {
+      ...report,
+      baseline_simulation: { ...report.baseline_simulation!, dynamic_id: V2_DYNAMIC_ID },
+    });
+
+    const figure = await screen.findByRole('figure', { name: 'Policy changes' });
+    const table = await within(figure).findByRole('table');
+    await waitFor(() => expect(table).toHaveTextContent('$2,500'));
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Current law', 'Baseline', 'After', 'Start', 'End']);
+  });
+
+  test('given a household report with a current-law baseline and a dynamic on the reform alone then its Model assumptions card has no Baseline column, as its Policy changes card has none', async () => {
+    const report = householdReportItem();
+    renderCard('dynamics', {
+      ...report,
+      reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+    });
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    expect(
+      within(within(figure).getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Default value', 'After', 'Start', 'End']);
+  });
+
+  test("given a household report compared with a named reform, with a dynamic on both sides, then its Model assumptions card names the baseline's column as its Policy changes card does", async () => {
+    const report = householdReportItem();
+    renderCard(
+      'dynamics',
+      {
+        ...report,
+        baseline_simulation: {
+          ...report.baseline_simulation!,
+          policy_id: 'f0000000-0000-4000-8000-000000000001',
+          dynamic_id: V2_DYNAMIC_ID,
+        },
+        reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      },
+      { baselineName: 'A smaller credit' }
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    expect(
+      within(within(figure).getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Default value', 'A smaller credit / After', 'Start', 'End']);
+  });
+
+  test("given a society-wide report compared with a named reform, with a dynamic, then its Model assumptions card names the baseline's column after it", async () => {
+    renderCard(
+      'dynamics',
+      v2EconomyReport({
+        baseline_simulation: v2Simulation({
+          policy_id: 'f0000000-0000-4000-8000-000000000001',
+          dynamic_id: V2_DYNAMIC_ID,
+        }),
+      }),
+      { baselineName: 'A smaller credit' }
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    expect(
+      within(within(figure).getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toContain('A smaller credit');
   });
 
   test('given a household report without a year then its policy card shows each period, and reads no household', async () => {

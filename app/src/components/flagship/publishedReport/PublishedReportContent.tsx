@@ -216,6 +216,14 @@ function OlderVersionNotice({ shown }: { shown: PublishedReportShown }) {
   );
 }
 
+/**
+ * Says that the report's author archived the saved report it was published
+ * from (`saved_report.archived`). The page stays as it was published.
+ */
+function ArchivedPublicNotice() {
+  return <p style={olderVersionStyle}>Its author archived this report.</p>;
+}
+
 type CalculatedVersions = Partial<
   Pick<PublishedReportShown['version'], 'policyengine_version' | 'country_package_version'>
 >;
@@ -426,7 +434,14 @@ export function PublishedReportContent({
         // A page that hides its picture at the top, as a research post with
         // hideHeaderImage does, still has it on its card and as its og:image.
         image={picture && !shown.hide_header_image ? picture : undefined}
-        notice={isOlderVersion ? <OlderVersionNotice shown={shown} /> : undefined}
+        notice={
+          shown.saved_report.archived || isOlderVersion ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
+              {shown.saved_report.archived && <ArchivedPublicNotice />}
+              {isOlderVersion && <OlderVersionNotice shown={shown} />}
+            </div>
+          ) : undefined
+        }
         date={fullDate(shown.updated_at, shown.country_id)}
         readingTime={readingTimeForWords(wordsOf(blocks))}
         authors={authors}

@@ -34,18 +34,19 @@ type UserDynamicPatchRequest = components['schemas']['UserDynamicPatchRequest'];
  * new dynamic and point the saved dynamic at it; a rename keeps the
  * dynamic.
  */
-export type NewSavedDynamic = Omit<SavedDynamic, 'id' | 'createdAt' | 'updatedAt'>;
+export type NewSavedDynamic = Omit<SavedDynamic, 'id' | 'createdAt' | 'updatedAt' | 'archived'>;
+/** What an update changes. `archived` only ever archives: app v3 brings no saved dynamic back. */
 export type SavedDynamicUpdates = Partial<
-  Omit<SavedDynamic, 'id' | 'countryId' | 'createdAt' | 'updatedAt'>
->;
+  Omit<SavedDynamic, 'id' | 'countryId' | 'createdAt' | 'updatedAt' | 'archived'>
+> & { archived?: true };
 
 export interface SavedDynamicStore {
   create: (savedDynamic: NewSavedDynamic) => Promise<SavedDynamic>;
   /** This session's saved dynamics in the country, most recently updated first. */
   findMine: (countryId?: string) => Promise<SavedDynamic[]>;
   findById: (savedDynamicId: string) => Promise<SavedDynamic | null>;
+  /** Changes a saved dynamic, or archives it. App v3 deletes none. */
   update: (savedDynamicId: string, updates: SavedDynamicUpdates) => Promise<SavedDynamic>;
-  delete: (savedDynamicId: string) => Promise<void>;
 }
 
 /** The saved dynamic is not in this store: deleted, or saved in the other sign-in state. */
@@ -168,10 +169,6 @@ export class LocalStorageSavedDynamicStore implements SavedDynamicStore {
     return updated;
   }
 
-  async delete(savedDynamicId: string): Promise<void> {
-    this.setStored(this.getStored().filter((saved) => saved.id !== savedDynamicId));
-  }
-
   private getStored(): SavedDynamic[] {
     try {
       const stored = localStorage.getItem(this.STORAGE_KEY);
@@ -259,14 +256,19 @@ export class ApiV2SavedDynamicStore implements SavedDynamicStore {
     } else if (isAccountId(updates.dynamicId)) {
       body.dynamic_id = updates.dynamicId;
     }
+    if (updates.archived !== undefined) {
+      body.archived = updates.archived;
+    }
     const item = await this.routes.patch(savedDynamicId, body);
-    return updates.parameters !== undefined
-      ? this.fromItem(item, updates.parameters)
-      : this.withValues(item);
-  }
-
-  delete(savedDynamicId: string): Promise<void> {
-    return this.routes.delete(savedDynamicId);
+    if (updates.parameters !== undefined) {
+      return this.fromItem(item, updates.parameters);
+    }
+    // The change is saved: a dynamic that can't be read comes back without
+    // its values (flagged), as the list shows it.
+    return this.withValues(item).catch(() => ({
+      ...this.fromItem(item, []),
+      parametersUnavailable: true,
+    }));
   }
 
   private async withValues(item: UserDynamicItem): Promise<SavedDynamic> {
@@ -283,6 +285,8 @@ export class ApiV2SavedDynamicStore implements SavedDynamicStore {
       label: item.name ?? null,
       dynamicId: item.dynamic_id,
       parameters,
+      // Only an archived one carries the field: absent means not archived.
+      ...(item.archived === true ? { archived: true } : {}),
       createdAt: item.created_at,
       updatedAt: item.updated_at,
     };

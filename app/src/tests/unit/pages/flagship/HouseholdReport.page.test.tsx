@@ -446,6 +446,10 @@ describe('HouseholdReportPage', () => {
       'No policy changes for this report'
     );
     const reproduce = await screen.findByRole('region', { name: 'Reproduce in Python' });
+    // The section heads its code itself, as the Policy section does.
+    expect(
+      within(reproduce).getByRole('heading', { level: 2, name: 'Reproduce in Python' })
+    ).toBeVisible();
     expect(within(reproduce).getByRole('heading', { name: 'Baseline simulation' })).toBeVisible();
     expect(within(reproduce).getByRole('heading', { name: 'Reform simulation' })).toBeVisible();
     // The DataFrame code of issue #1095 is offered here.

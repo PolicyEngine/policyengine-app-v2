@@ -22,6 +22,7 @@ import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { useStoredEarningsChart } from '@/hooks/useV2HouseholdVariation';
+import { useV2ReportBaselineName } from '@/hooks/useV2ReportBaselineName';
 import type { CountryId } from '@/libs/countries';
 import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
 import {
@@ -200,6 +201,17 @@ export function HouseholdReportYear({
   return children(String(stored.data.default_year));
 }
 
+/**
+ * Whether the report's baseline has a policy or a dynamic of its own: its
+ * Policy and Model assumptions cards then both show a Baseline column.
+ */
+function hasCustomBaseline(report: HouseholdCardProperties['report']): boolean {
+  return (
+    Boolean(report.baseline_simulation?.policy_id) ||
+    Boolean(report.baseline_simulation?.dynamic_id)
+  );
+}
+
 function HouseholdPolicyCard({ countryId, report, baselineName }: HouseholdCardProperties) {
   return (
     <ReportFigure title={OUTPUT_CARD_TITLES.reform_changes}>
@@ -211,13 +223,19 @@ function HouseholdPolicyCard({ countryId, report, baselineName }: HouseholdCardP
             report.reform_simulation ? (report.reform_simulation.policy_id ?? null) : undefined
           }
           baselineName={baselineName}
+          customBaseline={hasCustomBaseline(report)}
         />
       </V3VariablesGate>
     </ReportFigure>
   );
 }
 
-function HouseholdDynamicsCard({ countryId, report }: HouseholdCardProperties) {
+function HouseholdDynamicsCard({ countryId, report, baselineName }: HouseholdCardProperties) {
+  const baselineColumnName = useV2ReportBaselineName(
+    countryId,
+    report.baseline_simulation?.policy_id,
+    baselineName
+  );
   return (
     <HouseholdReportYear countryId={countryId} report={report}>
       {(year) => (
@@ -228,6 +246,8 @@ function HouseholdDynamicsCard({ countryId, report }: HouseholdCardProperties) {
           reformDynamicId={
             report.reform_simulation ? (report.reform_simulation.dynamic_id ?? null) : undefined
           }
+          customBaseline={hasCustomBaseline(report)}
+          baselineName={baselineColumnName}
         />
       )}
     </HouseholdReportYear>

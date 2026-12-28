@@ -43,6 +43,9 @@ import HouseholdSwitcher, {
   type HouseholdSelection,
   type HouseholdStatus,
 } from '@/components/flagship/report/household/HouseholdSwitcher';
+import SaveFailureNotice, {
+  notSavedMessage,
+} from '@/components/flagship/report/household/SaveFailureNotice';
 import { ErrorState } from '@/components/flagship/states';
 import { Button, SegmentedControl, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
@@ -359,7 +362,8 @@ function useSuggestedInputs(paths: string[], countryId: string): string[] {
  * households: each built here becomes a saved household of its own at its
  * first calculation, named with the tab's title, and the owner can add
  * one of their saved households. They are listed when the report opens
- * again, and on its shared link; Remove takes one off the report.
+ * again, and on its shared link while the owner's report settings show
+ * them there (LinkHouseholdsSwitch); Remove takes one off the report.
  */
 export default function HouseholdImpactSection(props: HouseholdImpactSectionProps) {
   const { countryId, year, heading, savedHouseholds } = props;
@@ -507,10 +511,7 @@ function HouseholdTab({
   }, []);
   // A change to the saved report that failed: the tab keeps what it shows, and says so.
   const [saveError, setSaveError] = useState<string | null>(null);
-  const failedSave = (error: unknown) =>
-    setSaveError(
-      `The change was not saved: ${error instanceof Error ? error.message : String(error)}`
-    );
+  const failedSave = (error: unknown) => setSaveError(notSavedMessage(error));
   // The owner's saved households, offered to add to the report.
   const [picking, setPicking] = useState(false);
   const [addingSaved, setAddingSaved] = useState(false);
@@ -740,11 +741,7 @@ function HouseholdTab({
       onCancel={() => setCopyOffered(null)}
     />
   );
-  const saveNotice = saveError && (
-    <Text role="alert" style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}>
-      {saveError}
-    </Text>
-  );
+  const saveNotice = saveError && <SaveFailureNotice message={saveError} />;
 
   if (households.length === 0) {
     return (

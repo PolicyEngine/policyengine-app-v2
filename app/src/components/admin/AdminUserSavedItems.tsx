@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { UserSavedItems } from '@/api/v2AdminUserSavedItems';
-import { Button, Spinner, Stack, TableBody, TableRow, Text, Title } from '@/components/ui';
+import { Badge, Button, Spinner, Stack, TableBody, TableRow, Text, Title } from '@/components/ui';
 import { colors, typography } from '@/designTokens';
 import type { AdminSavedHousehold } from '@/hooks/useAdminSavedHousehold';
 import type { AdminSavedPolicy } from '@/hooks/useAdminSavedPolicy';
@@ -28,6 +28,8 @@ interface SavedItemRow {
   name: string | null;
   countryId: string;
   createdAt: string;
+  /** Whether its owner archived it; an item from an API without the field isn't. */
+  archived: boolean;
   /** Reports only: when it last ran, or null if it never has. */
   lastRunAt?: string | null;
   /** Policies and households: the record, which its name opens in the dialog. */
@@ -63,6 +65,7 @@ function savedItemKinds(savedItems: UserSavedItems): SavedItemKind[] {
         name: policy.name,
         countryId: policy.country_id,
         createdAt: policy.created_at,
+        archived: policy.archived === true,
         openedItem: { kind: 'policy', policy },
       })),
     },
@@ -76,6 +79,7 @@ function savedItemKinds(savedItems: UserSavedItems): SavedItemKind[] {
         name: household.name,
         countryId: household.country_id,
         createdAt: household.created_at,
+        archived: household.archived === true,
         openedItem: { kind: 'household', household },
       })),
     },
@@ -89,6 +93,7 @@ function savedItemKinds(savedItems: UserSavedItems): SavedItemKind[] {
         name: report.name,
         countryId: report.country_id,
         createdAt: report.created_at,
+        archived: report.archived === true,
         lastRunAt: report.last_run_at,
         // A saved report's own ID is its link, which anyone can open, in
         // the country it was saved in.
@@ -156,6 +161,13 @@ function SavedItemKindTable({
                 {/* A name without spaces wraps too, rather than widening the column. */}
                 <AdminTableCell style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                   <SavedItemName row={row} onOpen={onOpen} />
+                  {/* Marked only: an admin doesn't archive someone else's items. */}
+                  {row.archived && (
+                    <>
+                      {' '}
+                      <Badge variant="outline">Archived</Badge>
+                    </>
+                  )}
                 </AdminTableCell>
                 <AdminTableCell>{getCountryLabel(row.countryId)}</AdminTableCell>
                 <AdminTableCell>{formatAdminDate(row.createdAt, countryId)}</AdminTableCell>
