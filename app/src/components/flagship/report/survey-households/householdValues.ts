@@ -90,7 +90,7 @@ export interface HouseholdColours {
   classOf: Uint8Array;
 }
 
-/** The share of net income a change is from, up to and including, in each group but the first: .py's own bounds. */
+/** The groups of a change but the last, each with the share of net income that a change in it is above: .py's own bounds. */
 const CHANGE_GROUPS_BY_LEAST_SHARE = [
   { above: 0.05, category: 'Gain more than 5%' },
   { above: 0.001, category: 'Gain less than 5%' },
@@ -109,17 +109,24 @@ function changeClass(before: number, after: number): number {
   return WINNERS_LOSERS_CATEGORIES.indexOf(group?.category ?? 'Lose more than 5%');
 }
 
+/**
+ * The winners and losers chart's own colours, but for a darker grey for no
+ * change: that chart's grey cannot be seen on a circle a pixel wide.
+ */
 const CHANGE_CLASSES: HouseholdColourClass[] = WINNERS_LOSERS_CATEGORIES.map((category) => ({
   label: WINNERS_LOSERS_LABELS[category],
-  colour: WINNERS_LOSERS_COLORS[category],
+  colour: category === 'No change' ? colors.gray[300] : WINNERS_LOSERS_COLORS[category],
 }));
 
 const DECILE_COUNT = 10;
 const DECILE_CLASSES: HouseholdColourClass[] = Array.from({ length: DECILE_COUNT }, (_, index) => ({
   label: String(index + 1),
+  // Each step is about as much darker as the one before it.
   colour: interpolateColor(index, 0, DECILE_COUNT - 1, [
     colors.primary[300],
+    colors.primary[400],
     colors.primary[500],
+    colors.primary[600],
     colors.primary[700],
     colors.primary[900],
   ]),

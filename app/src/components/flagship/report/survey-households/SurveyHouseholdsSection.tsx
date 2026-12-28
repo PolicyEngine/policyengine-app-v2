@@ -65,7 +65,7 @@ function HouseholdChoice<Value extends string>({
     >
       <span
         id={labelId}
-        className="tw:max-sm:w-16"
+        className="tw:max-sm:w-14"
         style={{
           flex: 'none',
           fontFamily: typography.fontFamily.primary,
@@ -206,14 +206,17 @@ export default function SurveyHouseholdsSection({
                 onChange={setColour}
               />
             </div>
-            <HouseholdIncomeChart
-              // Another run's households start a new chart: none of its circles are the last one's.
-              key={`${households.run_id}:${households.year}`}
-              households={households}
-              position={position}
-              size={size}
-              colour={colour}
-            />
+            {/* As wide as the panel, whose own padding would leave a phone's chart too narrow. */}
+            <div style={{ marginInline: `-${spacing.lg}` }}>
+              <HouseholdIncomeChart
+                // Another run's households start a new chart: none of its circles are the last one's.
+                key={`${households.run_id}:${households.year}`}
+                households={households}
+                position={position}
+                size={size}
+                colour={colour}
+              />
+            </div>
           </Stack>
         </SectionPanel>
       )}

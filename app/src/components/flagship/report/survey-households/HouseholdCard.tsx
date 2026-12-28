@@ -61,17 +61,12 @@ export default function HouseholdCard({ rows, circle, chart }: HouseholdCardProp
           pointerEvents: 'none',
         }}
       >
-        <dl
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'auto auto',
-            columnGap: spacing.md,
-            rowGap: spacing.xs,
-            margin: 0,
-          }}
-        >
+        <dl style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs, margin: 0 }}>
           {rows.map(({ label, value }) => (
-            <div key={label} style={{ display: 'contents' }}>
+            <div
+              key={label}
+              style={{ display: 'flex', justifyContent: 'space-between', gap: spacing.md }}
+            >
               <dt style={{ color: colors.text.secondary }}>{label}</dt>
               <dd
                 style={{

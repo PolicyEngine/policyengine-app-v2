@@ -14,7 +14,7 @@ export default function HouseholdLegend({ classes }: { classes: readonly Househo
         flexWrap: 'wrap',
         gap: `${spacing.sm} ${spacing.lg}`,
         margin: 0,
-        padding: 0,
+        padding: `0 ${spacing.lg}`,
         listStyle: 'none',
         fontFamily: typography.fontFamily.primary,
         fontSize: typography.fontSize.xs,
