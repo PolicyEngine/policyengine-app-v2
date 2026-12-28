@@ -24,6 +24,7 @@ import {
   ReportTabList,
   ReportTabPanel,
   RUN_HISTORY_SECTION,
+  SETTINGS_SECTION,
   useReportTabs,
 } from '@/components/flagship/report/ReportTabs';
 import ReportValidation from '@/components/flagship/report/ReportValidation';
@@ -213,8 +214,8 @@ export interface ReportViewProps {
   yearSwitcher?: ReactNode;
   /**
    * In place of the sections, e.g. a budget window's all-years view: alone,
-   * or, with `pythonCode` or `runHistory`, in an Overview tab beside the
-   * Python or Run history tab.
+   * or, with `pythonCode`, `runHistory` or `settings`, in an Overview tab
+   * beside theirs.
    */
   sectionsOverride?: ReactNode;
   /** The cover's year as written, when it differs from `year` (a window's span). */
@@ -237,10 +238,16 @@ export interface ReportViewProps {
   pythonCode?: ReactNode;
   /**
    * The report's runs (ReportRunHistory), in a "Run history" tab after the
-   * other sections. Without it the report has no such tab, and an address
+   * other sections and before "Report settings". Without it the report has no such tab, and an address
    * naming it opens the Overview.
    */
   runHistory?: ReactNode;
+  /**
+   * The owner's settings of their saved report, in a "Report settings" tab
+   * after every other. Without them (for anyone but the owner) the report
+   * has no such tab, and an address naming it opens the Overview.
+   */
+  settings?: ReactNode;
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
   /**
@@ -310,6 +317,7 @@ export default function ReportView({
   coverRunDetails,
   pythonCode,
   runHistory,
+  settings,
   notice,
   coverActions,
   calibration,
@@ -339,7 +347,7 @@ export default function ReportView({
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
   // A view in place of the sections shows as the Overview, which is
-  // then the only section beside the Python code and the run history.
+  // then the only section beside the Python code, the run history and the settings.
   const sections = [
     ...(sectionsOverride
       ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
@@ -351,6 +359,7 @@ export default function ReportView({
         )),
     ...(pythonCode ? [PYTHON_CODE_SECTION] : []),
     ...(runHistory ? [RUN_HISTORY_SECTION] : []),
+    ...(settings ? [SETTINGS_SECTION] : []),
   ];
   // The open section is in the URL, so Back and Forward move between the
   // sections opened. One this report doesn't have opens the Overview. Each
@@ -465,7 +474,7 @@ export default function ReportView({
 
             {yearSwitcher}
 
-            {sectionsOverride && !pythonCode && !runHistory ? (
+            {sectionsOverride && !pythonCode && !runHistory && !settings ? (
               sectionsOverride
             ) : (
               <Tabs value={activeTab} onValueChange={selectTab} style={{ gap: spacing.xl }}>
@@ -735,6 +744,17 @@ export default function ReportView({
                   tabPanel(
                     RUN_HISTORY_SECTION.id,
                     <ReportRunHistorySection>{runHistory}</ReportRunHistorySection>
+                  )}
+                {settings &&
+                  tabPanel(
+                    SETTINGS_SECTION.id,
+                    <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
+                      <ReportSectionHeading
+                        id={SETTINGS_SECTION.id}
+                        title={SETTINGS_SECTION.label}
+                      />
+                      {settings}
+                    </Stack>
                   )}
               </Tabs>
             )}

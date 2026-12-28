@@ -32,6 +32,8 @@ export interface PythonPackageHouseholdVariationAxis {
   min: number;
   max: number;
   count: number;
+  /** The varied person's place among the people; left out, the first person. */
+  index?: number;
 }
 
 export type PythonPackageHouseholdWithAxes = PythonPackageHouseholdData & {

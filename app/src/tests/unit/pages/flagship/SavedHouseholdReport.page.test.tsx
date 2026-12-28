@@ -5,6 +5,7 @@ import { act, cleanup, render, screen, userEvent, waitFor, within } from '@test-
 import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
+import type { V2HouseholdCalculationOutput } from '@/api/v2HouseholdCalculations';
 import {
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
@@ -25,10 +26,21 @@ import {
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
+import {
+  US_INCOME_ELASTICITY,
+  US_INCOME_ELASTICITY_ID,
+} from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { TEST_CURRENT_LAW_ID } from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
+import {
+  REPLACEMENT_V2_DYNAMIC_ID,
+  V2_DYNAMIC_ID,
+  v2DynamicItem,
+} from '@/tests/fixtures/api/savedDynamicMocks';
 import {
   V2_CALCULATION_COUNTRY_PACKAGE_VERSION,
   V2_CALCULATION_POLICYENGINE_VERSION,
+  V2_SPM_CONFIG,
+  V2_SPM_PROVENANCE,
 } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
 import {
   householdReportItem,
@@ -40,6 +52,7 @@ import {
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
+import { loadedUsModelAssumptions } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
@@ -103,6 +116,13 @@ const mockRerunReport = vi.fn();
 const mockListRuns = vi.fn();
 const mockFetchStoredHousehold = vi.fn();
 const mockFetchPolicy = vi.fn();
+const mockFetchDynamic = vi.fn();
+/**
+ * Whether the model assumptions' category has loaded, as on API v2's
+ * routes: on API v1's, which these tests use, it is empty, so the
+ * dynamics' section can't name their parameters.
+ */
+let mockModelAssumptionsLoaded = false;
 
 /**
  * App v3 on API v1's routes: V3_API_ROUTES is 'v1', so the parameters the
@@ -157,6 +177,18 @@ vi.mock('@/api/reformStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/reformStore')>()),
   fetchV2PolicyItem: (...args: unknown[]) => mockFetchPolicy(...args),
 }));
+vi.mock('@/api/v2Dynamics', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/v2Dynamics')>()),
+  fetchV2DynamicItem: (...args: unknown[]) => mockFetchDynamic(...args),
+}));
+vi.mock('@/hooks/useV3ModelAssumptions', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/hooks/useV3ModelAssumptions')>();
+  return {
+    ...original,
+    useV3ModelAssumptions: () =>
+      mockModelAssumptionsLoaded ? loadedUsModelAssumptions() : original.useV3ModelAssumptions(),
+  };
+});
 let mockVariablesStatus: 'ready' | 'loading' | 'error' = 'ready';
 vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
@@ -398,6 +430,8 @@ describe('SavedHouseholdReportPage', () => {
       storedV2Household('us', US_SINGLE_PARENT_V2_BODY.household_data)
     );
     mockFetchPolicy.mockResolvedValue(reformPolicyItem);
+    mockFetchDynamic.mockResolvedValue(v2DynamicItem());
+    mockModelAssumptionsLoaded = false;
   });
 
   test("given a saved report's link then its report is read at the saved report's current run, and shows under its name", async () => {
@@ -1648,11 +1682,21 @@ describe('SavedHouseholdReportPage', () => {
   describe('page tabs', () => {
     /** The `?tab=` value of the Run history tab. */
     const RUN_HISTORY_TAB = 'runs';
+    /** The `?tab=` value of the Python tab. */
+    const PYTHON_TAB = 'python';
+    /** The SPM calculation's runtime versions a full receipt records (synthetic). */
+    const SPM_RUNTIME_VERSIONS = { CORE: '3.23.0', SPM_CALCULATOR: '0.4.0' } as const;
     const SHOWN_RUN_ENTRY = `December 3, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · Shown · Current`;
     const OTHER_RUN_ENTRY = `December 10, 2026 · Complete · PolicyEngine.py ${V2_CALCULATION_POLICYENGINE_VERSION}, policyengine-us ${V2_CALCULATION_COUNTRY_PACKAGE_VERSION} · View`;
 
     /** The tabs of a report whose results are read. */
-    const OUTPUT_TABS = ['Overview', 'Net income', 'Varying earnings', 'Marginal tax rates'];
+    const OUTPUT_TABS = [
+      'Overview',
+      'Net income',
+      'Varying earnings',
+      'Marginal tax rates',
+      'Python',
+    ];
 
     const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
 
@@ -1831,6 +1875,142 @@ describe('SavedHouseholdReportPage', () => {
       // Then
       expect(await screen.findByLabelText('Breakdown')).toBeVisible();
       expect(screen.queryByText('Calculating this household report')).not.toBeInTheDocument();
+    });
+
+    test('given the household still being read then the page has no tabs', async () => {
+      // Given
+      mockFetchStoredHousehold.mockReturnValue(new Promise(() => undefined));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await waitFor(() => expect(mockFetchStoredHousehold).toHaveBeenCalled());
+      expect(
+        screen.getByRole('heading', { level: 1, name: SAVED_REPORT_NAME })
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('tablist', { name: 'Report sections' })).not.toBeInTheDocument();
+    });
+
+    /**
+     * The report with each side's SPM settings and receipt as the
+     * simulation service records them: settings naming the forecast's hash,
+     * and a receipt with every runtime version, which its code pins.
+     */
+    function reportWithFullSpmRecords() {
+      const report = householdReportItem();
+      const full = (output: V2HouseholdCalculationOutput): V2HouseholdCalculationOutput => ({
+        ...output,
+        spm_config: {
+          ...V2_SPM_CONFIG,
+          forecast_content_sha256: V2_SPM_PROVENANCE.forecast_sha256,
+        } as V2HouseholdCalculationOutput['spm_config'],
+        spm_provenance: {
+          ...V2_SPM_PROVENANCE,
+          runtime_versions: {
+            ...V2_SPM_PROVENANCE.runtime_versions,
+            'policyengine-core': SPM_RUNTIME_VERSIONS.CORE,
+            'spm-calculator': SPM_RUNTIME_VERSIONS.SPM_CALCULATOR,
+          },
+        } as unknown as V2HouseholdCalculationOutput['spm_provenance'],
+      });
+      return {
+        ...report,
+        result: { baseline: full(report.result!.baseline), reform: full(report.result!.reform!) },
+      };
+    }
+
+    test("given the Python tab's address then each side's block calculates the household with .py, the reform with its policy", async () => {
+      // Given
+      mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+
+      // Then
+      const reform = await screen.findByRole('region', { name: 'Reform simulation' });
+      await waitFor(() =>
+        expect(reform).toHaveTextContent('reform={**reform_policy, **reform_dynamic},')
+      );
+      expect(reform).toHaveTextContent('result = pe.us.calculate_household(');
+      expect(reform).toHaveTextContent(CTC_AMOUNT);
+      expect(reform).toHaveTextContent(
+        `"policyengine[us]==${V2_CALCULATION_POLICYENGINE_VERSION}" "policyengine-us==${V2_CALCULATION_COUNTRY_PACKAGE_VERSION}" "policyengine-core==${SPM_RUNTIME_VERSIONS.CORE}" "spm-calculator==${SPM_RUNTIME_VERSIONS.SPM_CALCULATOR}"`
+      );
+      const baseline = screen.getByRole('region', { name: 'Baseline simulation' });
+      expect(baseline).toHaveTextContent('result = pe.us.calculate_household(');
+      expect(baseline).not.toHaveTextContent('reform=');
+      expect(screen.getByRole('tab', { name: 'Python' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    test('given the Python tab then its heading is Python, with no other heading or sentence above the blocks', async () => {
+      // Given
+      mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+
+      // Then
+      const panel = await screen.findByRole('tabpanel', { name: 'Python' });
+      await within(panel).findByRole('region', { name: 'Baseline simulation' });
+      expect(
+        within(panel)
+          .getAllByRole('heading', { level: 2 })
+          .map((heading) => heading.textContent)
+      ).toEqual(['Python']);
+      expect(within(panel).queryByText(/separate, fresh Python notebook/)).not.toBeInTheDocument();
+    });
+
+    test('given a stored household that lists its dependent first then the code lists its people in that order, as the calculation took them', async () => {
+      // Given
+      mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
+      const document = US_SINGLE_PARENT_V2_BODY.household_data;
+      mockFetchStoredHousehold.mockResolvedValue(
+        storedV2Household('us', { ...document, people: [...document.people].reverse() })
+      );
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+
+      // Then
+      const baseline = await screen.findByRole('region', { name: 'Baseline simulation' });
+      await waitFor(() => expect(baseline).toHaveTextContent('pe.us.calculate_household('));
+      const code = baseline.textContent ?? '';
+      const dependentRow = code.search(/#\s+your first dependent/);
+      const youRow = code.search(/#\s+you\s+"age"/);
+      expect(dependentRow).toBeGreaterThan(-1);
+      expect(youRow).toBeGreaterThan(dependentRow);
+    });
+
+    test("given the report's policies and dynamics fail to load then the tab says so, and Try again reads them again", async () => {
+      // Given
+      const user = userEvent.setup();
+      const report = reportWithFullSpmRecords();
+      mockWaitForReport.mockResolvedValue({
+        ...report,
+        reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      });
+      mockFetchDynamic.mockRejectedValue(new Error('The dynamic could not be read.'));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+
+      // Then
+      const panel = await screen.findByRole('tabpanel', { name: 'Python' });
+      expect(
+        await within(panel).findByText("Could not load the report's policies and dynamics")
+      ).toBeInTheDocument();
+      const readsBefore = mockFetchDynamic.mock.calls.length;
+      mockFetchDynamic.mockResolvedValue(v2DynamicItem());
+      await user.click(within(panel).getByRole('button', { name: 'Try again' }));
+      const reform = within(panel).getByRole('region', { name: 'Reform simulation' });
+      await waitFor(() =>
+        expect(reform).toHaveTextContent('reform={**reform_policy, **reform_dynamic},')
+      );
+      expect(mockFetchDynamic.mock.calls.length).toBeGreaterThan(readsBefore);
+      expect(
+        within(panel).queryByText("Could not load the report's policies and dynamics")
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -2088,6 +2268,248 @@ describe('SavedHouseholdReportPage', () => {
 
       // Then
       expect(await policyColumnHeadings()).toContain('Custom baseline policy');
+    });
+  });
+
+  describe('dynamics', () => {
+    /** The report with these dynamics, null for none, on its sides. */
+    function reportWithDynamics(baselineDynamicId: string | null, reformDynamicId: string) {
+      const report = householdReportItem();
+      return {
+        ...report,
+        baseline_simulation: { ...report.baseline_simulation!, dynamic_id: baselineDynamicId },
+        reform_simulation: { ...report.reform_simulation!, dynamic_id: reformDynamicId },
+      };
+    }
+
+    test('given a report whose sides have a dynamic then a Model assumptions section follows Policy changes, listing its values', async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockWaitForReport.mockResolvedValue(reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
+      expect((await within(dynamics).findAllByText('-5%')).length).toBeGreaterThan(0);
+      const policy = screen.getByRole('region', { name: 'Policy changes' });
+      expect(
+        policy.compareDocumentPosition(dynamics) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(mockFetchDynamic).toHaveBeenCalledWith('us', V2_DYNAMIC_ID);
+    });
+
+    test('given a report whose sides have a dynamic then Model assumptions is drawn by the same card component as Policy changes, with "Default value" in place of "Current law"', async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockWaitForReport.mockResolvedValue(reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
+      await within(dynamics).findAllByText('-5%');
+      const policy = screen.getByRole('region', { name: 'Policy changes' });
+      const policyHeading = within(policy).getByRole('heading', {
+        level: 2,
+        name: 'Policy changes',
+      });
+      const dynamicsHeading = within(dynamics).getByRole('heading', {
+        level: 2,
+        name: 'Model assumptions',
+      });
+      expect(dynamics.tagName).toBe(policy.tagName);
+      expect(dynamics.getAttribute('style')).toBe(policy.getAttribute('style'));
+      expect(dynamicsHeading.className).toBe(policyHeading.className);
+      expect(dynamicsHeading.getAttribute('style')).toBe(policyHeading.getAttribute('style'));
+      expect(dynamicsHeading.innerHTML).toBe(
+        policyHeading.innerHTML.replace('Policy changes', 'Model assumptions')
+      );
+      expect(within(dynamics).getByRole('columnheader', { name: 'Default value' })).toBeVisible();
+      expect(
+        within(dynamics).queryByRole('columnheader', { name: 'Current law' })
+      ).not.toBeInTheDocument();
+    });
+
+    /** The header row's cells as text, blank ones included: where each column sits. */
+    const headerRowCells = (table: HTMLElement) =>
+      [...table.querySelectorAll('thead tr > *')].map((cell) => cell.textContent ?? '');
+    /** The first body row's cells as text. */
+    const firstRowCells = (table: HTMLElement) =>
+      [...table.querySelectorAll('tbody tr:first-child > *')].map((cell) => cell.textContent ?? '');
+
+    /** A table's header cells with a baseline column: the name, the first value column, the baseline's, After, then the dates. */
+    const WITH_BASELINE = (firstColumn: string, baselineColumn: string) => [
+      'Change',
+      firstColumn,
+      baselineColumn,
+      'After',
+      'Start',
+      'End',
+    ];
+
+    /** The Policy changes and Model assumptions tables, once each has drawn its values. */
+    async function reportTables() {
+      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
+      const dynamicsTable = await within(dynamics).findByRole('table', {
+        name: 'Model assumptions',
+      });
+      const policy = screen.getByRole('region', { name: 'Policy changes' });
+      await within(policy).findByText(CTC_AMOUNT);
+      return { policyTable: within(policy).getByRole('table'), dynamicsTable };
+    }
+
+    test('given the same dynamic on both sides then both tables show Baseline and After, each in its own column, with their dates, as the baseline has a dynamic', async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockWaitForReport.mockResolvedValue(reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const { policyTable, dynamicsTable } = await reportTables();
+      expect(headerRowCells(policyTable)).toEqual(WITH_BASELINE('Current law', 'Baseline'));
+      expect(headerRowCells(dynamicsTable)).toEqual(WITH_BASELINE('Default value', 'Baseline'));
+      // The baseline's policy is current law: its column holds current law's value.
+      const [, currentLaw, baselineValue] = firstRowCells(policyTable);
+      expect(baselineValue).toBe(currentLaw);
+    });
+
+    test('given a dynamic on the reform alone and a current-law baseline then neither table shows Baseline', async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockWaitForReport.mockResolvedValue(reportWithDynamics(null, V2_DYNAMIC_ID));
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const { policyTable, dynamicsTable } = await reportTables();
+      expect(headerRowCells(policyTable)).toEqual([
+        'Change',
+        'Current law',
+        'After',
+        'Start',
+        'End',
+      ]);
+      expect(headerRowCells(dynamicsTable)).toEqual([
+        'Change',
+        'Default value',
+        'After',
+        'Start',
+        'End',
+      ]);
+    });
+
+    test("given a different dynamic on each side then both tables show Baseline, and each column sits under the other table's", async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      mockFetchDynamic.mockImplementation(async (_countryId: string, dynamicId: string) =>
+        dynamicId === V2_DYNAMIC_ID
+          ? v2DynamicItem()
+          : v2DynamicItem(REPLACEMENT_V2_DYNAMIC_ID, [
+              {
+                parameterId: US_INCOME_ELASTICITY_ID,
+                parameterName: US_INCOME_ELASTICITY,
+                value: -0.1,
+              },
+            ])
+      );
+      mockWaitForReport.mockResolvedValue(
+        reportWithDynamics(V2_DYNAMIC_ID, REPLACEMENT_V2_DYNAMIC_ID)
+      );
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const { policyTable, dynamicsTable } = await reportTables();
+      const columnWidths = (table: HTMLElement) =>
+        [...table.querySelectorAll('col')].map((column) => column.style.width);
+      expect(headerRowCells(policyTable)).toEqual(WITH_BASELINE('Current law', 'Baseline'));
+      expect(headerRowCells(dynamicsTable)).toEqual(WITH_BASELINE('Default value', 'Baseline'));
+      expect(columnWidths(policyTable)).toHaveLength(6);
+      expect(columnWidths(policyTable)).toEqual(columnWidths(dynamicsTable));
+    });
+
+    test("given a report compared with a saved reform, with a dynamic on both sides, then both tables name the baseline's column after that reform", async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      compareWithSavedReform(BASELINE_REFORM_NAME);
+      const report = reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID);
+      mockWaitForReport.mockResolvedValue({
+        ...report,
+        baseline_simulation: { ...report.baseline_simulation!, policy_id: BASELINE_POLICY_ID },
+      });
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const { policyTable, dynamicsTable } = await reportTables();
+      expect(headerRowCells(policyTable)).toEqual(
+        WITH_BASELINE('Current law', BASELINE_REFORM_NAME)
+      );
+      expect(headerRowCells(dynamicsTable)).toEqual(
+        WITH_BASELINE('Default value', BASELINE_REFORM_NAME)
+      );
+    });
+
+    test("given a baseline policy that could not be loaded, with a dynamic on both sides, then Model assumptions heads the baseline's column Baseline, alone on the page", async () => {
+      // Given
+      mockModelAssumptionsLoaded = true;
+      const report = reportWithDynamics(V2_DYNAMIC_ID, V2_DYNAMIC_ID);
+      mockWaitForReport.mockResolvedValue({
+        ...report,
+        baseline_simulation: { ...report.baseline_simulation!, policy_id: BASELINE_POLICY_ID },
+      });
+      mockFetchPolicy.mockImplementation(async (_countryId: string, policyId: string) => {
+        if (policyId === BASELINE_POLICY_ID) {
+          throw new Error('The policy could not be read.');
+        }
+        return reformPolicyItem;
+      });
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const dynamics = await screen.findByRole('region', { name: 'Model assumptions' });
+      const table = await within(dynamics).findByRole('table', { name: 'Model assumptions' });
+      const policy = screen.getByRole('region', { name: 'Policy changes' });
+      await within(policy).findByRole('button', { name: 'Try again' });
+      expect(headerRowCells(table)).toEqual([
+        'Change',
+        'Default value',
+        'Baseline / After',
+        'Start',
+        'End',
+      ]);
+    });
+
+    test("given a report with no dynamic then its Policy changes table takes the widths its contents need, as a society-wide report's does", async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const policy = await screen.findByRole('region', { name: 'Policy changes' });
+      await within(policy).findByText(CTC_AMOUNT);
+      const table = within(policy).getByRole('table');
+      expect(table.querySelector('col')).toBeNull();
+      expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
+    });
+
+    test('given a report with no dynamic then it has no Model assumptions section', async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByRole('region', { name: 'Policy changes' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Model assumptions' })).not.toBeInTheDocument();
+      expect(mockFetchDynamic).not.toHaveBeenCalled();
     });
   });
 });
