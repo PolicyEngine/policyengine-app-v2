@@ -81,8 +81,8 @@ interface ClientOutcome<Data> {
 /**
  * The body of a successful response, for routes that return a document
  * without the v2 envelope (such as the parameter search file). A failed
- * response throws V2ApiError with its status and the API's message, and a
- * request that never reached the API throws status 0.
+ * response throws V2ApiError with its status and the API's message and
+ * error code, and a request that never reached the API throws status 0.
  */
 export async function requireBody<Body>(call: Promise<ClientOutcome<Body>>): Promise<Body> {
   let outcome: ClientOutcome<Body>;
@@ -99,11 +99,16 @@ export async function requireBody<Body>(call: Promise<ClientOutcome<Body>>): Pro
   }
   const { data, error, response } = outcome;
   if (!response.ok || data === undefined) {
-    const apiMessage =
-      error && typeof error === 'object' && 'message' in error
-        ? String((error as { message: unknown }).message)
-        : null;
-    throw new V2ApiError(response.status, failureMessage(response.status, apiMessage));
+    const envelope: { message?: unknown; code?: unknown } =
+      error && typeof error === 'object' ? error : {};
+    throw new V2ApiError(
+      response.status,
+      failureMessage(
+        response.status,
+        envelope.message === undefined ? null : String(envelope.message)
+      ),
+      { code: typeof envelope.code === 'string' ? envelope.code : null }
+    );
   }
   return data;
 }

@@ -22,6 +22,8 @@ export interface SearchableSelectOption {
 interface SearchableSelectProps {
   id?: string;
   'aria-label'?: string;
+  /** The ID of the text beside it that names it. */
+  'aria-labelledby'?: string;
   /** The chosen option's value; '' when none is chosen. */
   value: string;
   onValueChange: (value: string) => void;
@@ -32,7 +34,12 @@ interface SearchableSelectProps {
   /** Shown when the search matches no option. */
   emptyMessage: string;
   disabled?: boolean;
+  /** As the shared Select's. */
+  size?: 'sm' | 'default';
   className?: string;
+  style?: React.CSSProperties;
+  /** The rows' own classes, such as a height to tap. */
+  optionClassName?: string;
 }
 
 /**
@@ -108,6 +115,7 @@ function optionFilter(search: string, option: SearchableSelectOption): number {
 function SearchableSelect({
   id,
   'aria-label': ariaLabel,
+  'aria-labelledby': ariaLabelledBy,
   value,
   onValueChange,
   options,
@@ -115,7 +123,10 @@ function SearchableSelect({
   searchPlaceholder,
   emptyMessage,
   disabled,
+  size = 'default',
   className,
+  style,
+  optionClassName,
 }: SearchableSelectProps) {
   const [open, setOpen] = React.useState(false);
   // Radix names the open list in aria-controls too; this states it here.
@@ -158,13 +169,15 @@ function SearchableSelect({
           type="button"
           role="combobox"
           aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
           aria-expanded={open}
           aria-controls={listId}
           disabled={disabled}
           data-slot="select-trigger"
-          data-size="default"
+          data-size={size}
           data-placeholder={chosen ? undefined : ''}
           className={cn(selectTriggerClassName, className)}
+          style={style}
         >
           <span data-slot="select-value">{chosen ? chosen.label : placeholder}</span>
           <ChevronDownIcon aria-hidden className={selectChevronClassName} />
@@ -194,7 +207,7 @@ function SearchableSelect({
                     onValueChange(option.value);
                     setListOpen(false);
                   }}
-                  className="tw:pr-8"
+                  className={cn('tw:pr-8', optionClassName)}
                 >
                   {option.label}
                   {option.value === value && (

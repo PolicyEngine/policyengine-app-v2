@@ -173,6 +173,9 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // (api/v2Reports.ts). POST is a re-run, which carries the reader's
   // credential so API v2 records it for them (api/v2ReportRuns.ts).
   operation('v2 report runs', ['GET', 'POST'], `/v2/reports/${UUID}/runs`),
+  // The survey households a US nationwide report's run calculated, for its
+  // Breakdowns tab (api/v2SurveyHouseholds.ts).
+  operation('v2 report survey households', ['GET'], `/v2/reports/${UUID}/survey-households`),
 
   // The signed-in account (api/v2Me.ts).
   operation('account', ['GET', 'DELETE'], '/v2/me'),
