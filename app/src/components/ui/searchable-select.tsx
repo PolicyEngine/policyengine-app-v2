@@ -38,6 +38,8 @@ interface SearchableSelectProps {
   size?: 'sm' | 'default';
   className?: string;
   style?: React.CSSProperties;
+  /** The rows' own classes, such as a height to tap. */
+  optionClassName?: string;
 }
 
 /**
@@ -124,6 +126,7 @@ function SearchableSelect({
   size = 'default',
   className,
   style,
+  optionClassName,
 }: SearchableSelectProps) {
   const [open, setOpen] = React.useState(false);
   // Radix names the open list in aria-controls too; this states it here.
@@ -204,7 +207,7 @@ function SearchableSelect({
                     onValueChange(option.value);
                     setListOpen(false);
                   }}
-                  className="tw:pr-8"
+                  className={cn('tw:pr-8', optionClassName)}
                 >
                   {option.label}
                   {option.value === value && (

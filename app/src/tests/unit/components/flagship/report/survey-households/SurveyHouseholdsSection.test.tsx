@@ -6,6 +6,7 @@ import SurveyHouseholdsSection from '@/components/flagship/report/survey-househo
 import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
 import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
+import { colors } from '@/designTokens';
 import { jsonResponse } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
@@ -192,14 +193,27 @@ describe('SurveyHouseholdsSection', () => {
     // When
     await user.click(stateMenu);
     await user.type(screen.getByPlaceholderText('Search states'), 'tx');
-    await user.click(screen.getByRole('option', { name: 'Texas' }));
+    const texas = screen.getByRole('option', { name: 'Texas' });
+    // As tall on a phone as the other menus' rows.
+    expect(texas).toHaveClass('tw:max-sm:min-h-10', 'tw:cursor-pointer');
+    await user.click(texas);
 
-    // Then
+    // Then: its circles are drawn over the edges of the grey ones
     await waitFor(() =>
-      expect(canvas.circlesByColour().map(([, circles]) => circles)).toEqual([1, 6])
+      expect(canvas.circlesByColour()).toEqual([
+        [colors.gray[200], 6],
+        [colors.primary[800], 1],
+      ])
     );
     expect(stateMenu).toHaveTextContent('Texas');
     expect(screen.getByText('All other households')).toBeInTheDocument();
+
+    // When
+    await choose(user, 'Color', 'Income decile');
+    await choose(user, 'Color', 'State');
+
+    // Then
+    expect(screen.getByRole('combobox', { name: 'State' })).toHaveTextContent('Texas');
   });
 
   test('given another size, and then another position, then every circle is drawn again each time', async () => {

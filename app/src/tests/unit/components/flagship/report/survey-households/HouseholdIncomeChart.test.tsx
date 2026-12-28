@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@test-utils';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@test-utils';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import HouseholdIncomeChart from '@/components/flagship/report/survey-households/HouseholdIncomeChart';
 import type {
   HouseholdColourChoice,
@@ -8,6 +8,7 @@ import type {
 } from '@/components/flagship/report/survey-households/householdValues';
 import { layoutSwarm } from '@/components/flagship/report/survey-households/swarmLayout';
 import {
+  FakeLayoutWorker,
   PHONE_CHART,
   recordCanvases,
   stubChartSize,
@@ -27,10 +28,16 @@ interface Choices {
   position?: HouseholdPosition;
   size?: HouseholdSizeChoice;
   colour?: HouseholdColourChoice;
+  highlightedState?: string;
 }
 
 const chart = (
-  { position = 'before', size = 'households', colour = 'change' }: Choices = {},
+  {
+    position = 'before',
+    size = 'households',
+    colour = 'change',
+    highlightedState = 'TX',
+  }: Choices = {},
   households = HOUSEHOLDS
 ) => (
   <HouseholdIncomeChart
@@ -38,7 +45,7 @@ const chart = (
     position={position}
     size={size}
     colour={colour}
-    highlightedState="TX"
+    highlightedState={highlightedState}
   />
 );
 
@@ -219,6 +226,27 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
     await vi.waitFor(() =>
       expect(screen.queryByRole('tooltip', { name: 'Household' })).not.toBeInTheDocument()
     );
+  });
+
+  test('given another state highlighted then the circles change colour where they are, with no new layout', async () => {
+    // Given
+    FakeLayoutWorker.started = [];
+    vi.stubGlobal('Worker', FakeLayoutWorker);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    stubChartSize(PHONE_CHART);
+    const canvas = recordCanvases();
+    const { rerender } = render(chart({ colour: 'state', highlightedState: 'AL' }));
+    act(() => FakeLayoutWorker.started[0].answer());
+    expect(canvas.circlesByColour()).toHaveLength(1);
+
+    // When
+    rerender(chart({ colour: 'state', highlightedState: 'TX' }));
+
+    // Then
+    expect(canvas.circlesByColour()).toHaveLength(2);
+    expect(FakeLayoutWorker.started).toHaveLength(1);
   });
 
   test('given a narrower window then every household is drawn again', async () => {

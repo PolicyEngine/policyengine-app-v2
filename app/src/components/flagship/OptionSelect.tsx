@@ -7,6 +7,12 @@ export interface SelectOption<Value extends string = string> {
   label: string;
 }
 
+/** The look of every such menu, closed: also of one with a search (SearchableSelect). */
+export const OPTION_MENU_CLASS =
+  'tw:cursor-pointer tw:hover:border-primary-500 tw:max-sm:min-h-10 tw:max-sm:min-w-0';
+/** The look of its rows. */
+export const OPTION_ROW_CLASS = 'tw:cursor-pointer tw:max-sm:min-h-10';
+
 interface OptionSelectProps<Value extends string> {
   /** Its name for a screen reader, where no text beside it names it. */
   label?: string;
@@ -38,21 +44,14 @@ export default function OptionSelect<Value extends string>({
         aria-label={label}
         aria-labelledby={labelledBy}
         size={size}
-        className={cn(
-          'tw:w-auto tw:cursor-pointer tw:hover:border-primary-500 tw:max-sm:min-h-10 tw:max-sm:min-w-0',
-          className
-        )}
+        className={cn('tw:w-auto', OPTION_MENU_CLASS, className)}
         style={style}
       >
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="start">
         {options.map((option) => (
-          <SelectItem
-            key={option.value}
-            value={option.value}
-            className="tw:cursor-pointer tw:max-sm:min-h-10"
-          >
+          <SelectItem key={option.value} value={option.value} className={OPTION_ROW_CLASS}>
             {option.label}
           </SelectItem>
         ))}

@@ -2,7 +2,11 @@ import { useId, useState, type ReactNode } from 'react';
 import type { V2EconomyReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
-import OptionSelect, { type SelectOption } from '@/components/flagship/OptionSelect';
+import OptionSelect, {
+  OPTION_MENU_CLASS,
+  OPTION_ROW_CLASS,
+  type SelectOption,
+} from '@/components/flagship/OptionSelect';
 import { ReportSectionHeading } from '@/components/flagship/report/ReportTabs';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
 import SectionPanel, { SECTION_NOTE_STYLE } from '@/components/flagship/report/SectionPanel';
@@ -26,6 +30,7 @@ import {
 import { useV2ShownReport } from '@/contexts/V2ShownReportContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useV2SurveyHouseholds, type SurveyHouseholdsRun } from '@/hooks/useV2SurveyHouseholds';
+import { cn } from '@/lib/utils';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 
 const CIRCLE_EXPLANATION =
@@ -123,8 +128,9 @@ function HighlightedStateChoice({
           searchPlaceholder="Search states"
           emptyMessage="No matching state"
           size="sm"
-          // Styled as the other menus (OptionSelect), and as wide as the longest name.
-          className="tw:w-[200px] tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:max-sm:min-h-10 tw:max-sm:min-w-0 tw:max-sm:flex-1"
+          // As wide as the longest name.
+          className={cn(OPTION_MENU_CLASS, 'tw:w-[200px] tw:bg-white tw:max-sm:flex-1')}
+          optionClassName={OPTION_ROW_CLASS}
           style={MENU_STYLE}
         />
       )}

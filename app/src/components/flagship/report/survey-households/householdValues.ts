@@ -108,7 +108,7 @@ function changeClass(before: number, after: number): number {
 
 /**
  * The winners and losers chart's own colours, but for a darker grey for no
- * change: that chart's grey cannot be seen on a circle a pixel wide.
+ * change: that chart's grey is faint on a circle a pixel wide.
  */
 const CHANGE_CLASSES: HouseholdColourClass[] = WINNERS_LOSERS_CATEGORIES.map((category) => ({
   label: WINNERS_LOSERS_LABELS[category],
@@ -161,7 +161,10 @@ export const HIGHLIGHTED_STATE_OPTIONS: SearchableSelectOption[] = US_STATES.map
   ([, code, name]) => ({ value: code, label: name, keywords: [code] })
 ).sort((left, right) => left.label.localeCompare(right.label));
 
-/** Far enough apart that a small state's few circles, a pixel or two wide on a phone, can be seen. */
+/**
+ * The others are faint on purpose, and the state dark: a small state's few
+ * circles are a pixel or two wide on a phone.
+ */
 const HIGHLIGHTED_STATE_COLOUR = colors.primary[800];
 const OTHER_STATES_CLASS: HouseholdColourClass = {
   label: 'All other households',
@@ -206,9 +209,10 @@ export function householdColours(
     case 'state': {
       const name = US_STATES.find(([, code]) => code === highlightedState)?.[2] ?? highlightedState;
       return {
-        classes: [{ label: name, colour: HIGHLIGHTED_STATE_COLOUR }, OTHER_STATES_CLASS],
+        // The state's circles are drawn last, over the edges of the grey ones they touch.
+        classes: [OTHER_STATES_CLASS, { label: name, colour: HIGHLIGHTED_STATE_COLOUR }],
         classOf: Uint8Array.from(households.congressional_district_geoid, (districtGeoid) =>
-          stateOf(districtGeoid)?.code === highlightedState ? 0 : 1
+          stateOf(districtGeoid)?.code === highlightedState ? 1 : 0
         ),
       };
     }
