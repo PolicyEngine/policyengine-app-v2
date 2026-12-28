@@ -290,6 +290,21 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     expect(edit).toHaveAttribute('data-variant', 'secondary');
   });
 
+  test('given the owner in their account then the society-wide section shares a row of three with the two variation cards', async () => {
+    // When
+    renderPage();
+
+    // Then: no column is narrower than a third, so no more fit
+    const section = await screen.findByRole('region', { name: 'Society-wide report section' });
+    const row = section.parentElement!;
+    expect([...row.children]).toEqual([
+      screen.getByRole('button', { name: 'Explore varying earnings' }),
+      screen.getByRole('button', { name: 'Explore marginal tax rates' }),
+      section,
+    ]);
+    expect(row.style.gridTemplateColumns).toContain('/ 3)');
+  });
+
   test('given a reader who is not the owner then neither the section nor Edit in Build shows', async () => {
     // Given
     mockOwnRecord = null;
