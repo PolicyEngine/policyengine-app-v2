@@ -50,14 +50,9 @@ export default function LinkHouseholdsSwitch({ userReportId }: { userReportId: s
     onSettled: () => {
       // The record is read again: a read that began before the change must
       // not put the old value back, and a change whose answer was lost may
-      // have been stored.
+      // have been stored. So is what the link lists, which changes with it.
       void queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.record });
-      // What the link lists may have changed too, but not on the owner's
-      // tab: the next page to read it reads it again.
-      void queryClient.invalidateQueries({
-        queryKey: savedReportQueryKeys.shared,
-        refetchType: 'none',
-      });
+      void queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.shared });
     },
   });
   const lastChange = useMutationState({
