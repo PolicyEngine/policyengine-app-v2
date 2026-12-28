@@ -352,6 +352,42 @@ describe('SurveyHouseholdsSection', () => {
     expect(timesDrawn(districtChart)).toBe(districtDrawnBefore);
   });
 
+  test('given the households then a third chart draws those that change by income decile, and the choices of size and color change it', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvases = recordCanvasesApart();
+    answerWith();
+
+    // When
+    renderSection();
+
+    // Then
+    const changeChart = await screen.findByRole('img', {
+      name: '4 households by change in net income and income decile',
+    });
+    const recording = canvases.recordingOf(changeChart);
+    await waitFor(() => expect(recording.circleCount()).toBe(4));
+    expect(screen.getByRole('heading', { name: 'By income decile' })).toBeInTheDocument();
+
+    // When
+    await choose(user, 'Color', 'People in the household');
+
+    // Then: 1, 3, 4, and 5 or more people
+    await waitFor(() =>
+      expect(recording.circlesByColour().map(([, circles]) => circles)).toEqual([1, 1, 1, 1])
+    );
+
+    // When
+    const unchangedShares = screen.getByRole('list', { name: 'No change (not drawn)' });
+    expect(within(unchangedShares).getAllByRole('listitem')[7]).toHaveTextContent('–');
+    await choose(user, 'Size', 'All the same');
+
+    // Then
+    await waitFor(() =>
+      expect(within(unchangedShares).getAllByRole('listitem')[7]).toHaveTextContent('100%')
+    );
+  });
+
   test('given a budget window’s year then it reads the window’s run for that year', async () => {
     // Given: the year's own report run is not the window's
     const api = answerWith();

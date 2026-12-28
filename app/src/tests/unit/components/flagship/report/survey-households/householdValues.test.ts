@@ -1,15 +1,19 @@
 import { describe, expect, test } from 'vitest';
 import {
   HIGHLIGHTED_STATE_OPTIONS,
+  HOUSEHOLD_SIZE_OPTIONS,
   householdCard,
+  householdChanges,
   householdColours,
   householdIncomes,
   householdSizes,
+  unchangedShares,
   type HouseholdColourChoice,
 } from '@/components/flagship/report/survey-households/householdValues';
 import {
   FEW_HOUSEHOLDS,
   fewSurveyHouseholds,
+  nationalSurveyHouseholds,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
 
 const HOUSEHOLDS = fewSurveyHouseholds();
@@ -187,6 +191,86 @@ describe('householdColours', () => {
       expect(new Set(classes.map(({ colour }) => colour)).size).toBe(classes.length);
     }
   );
+});
+
+describe('householdChanges', () => {
+  test('given the households then each has its change as a percentage of its net income before the reform', () => {
+    // When
+    const { percents } = householdChanges(HOUSEHOLDS);
+
+    // Then
+    expect(percents[FEW_HOUSEHOLDS.gainsALot]).toBeCloseTo(10, 1);
+    expect(percents[FEW_HOUSEHOLDS.losesALittle]).toBeCloseTo(-0.83, 2);
+    expect(percents[FEW_HOUSEHOLDS.losesALot]).toBeCloseTo(-11.11, 2);
+  });
+
+  test('given the households then those that change have their decile’s column, and those with no change or a negative net income none', () => {
+    // When
+    const { columns } = householdChanges(HOUSEHOLDS);
+
+    // Then
+    expect([...columns]).toEqual([0, 4, -1, 6, 2, -1, -1]);
+  });
+
+  test('given a negative net income that changes then the household still has no column', () => {
+    // Given
+    const households = { ...householdWithIncomes(-5_000, -4_000), household_income_decile: [-1] };
+
+    // Then
+    expect([...householdChanges(households).columns]).toEqual([-1]);
+  });
+
+  test('given no net income before the reform then the change is taken from $1, as .py does', () => {
+    expect(householdChanges(householdWithIncomes(0, 30)).percents[0]).toBe(3_000);
+  });
+});
+
+describe('unchangedShares', () => {
+  test.each(HOUSEHOLD_SIZE_OPTIONS)(
+    'given the size $label then each decile’s share with no change and its drawn households add up to the whole decile',
+    ({ value: size }) => {
+      // Given
+      const households = nationalSurveyHouseholds();
+      const changes = householdChanges(households);
+      const sizes = householdSizes(households, size);
+
+      // When
+      const shares = unchangedShares(households, changes, sizes);
+
+      // Then
+      shares.forEach((share, column) => {
+        const sizeOf = (isCounted: (household: number) => boolean) =>
+          sizes.reduce((total, one, household) => total + (isCounted(household) ? one : 0), 0);
+        const drawn = sizeOf((household) => changes.columns[household] === column);
+        const whole = sizeOf(
+          (household) => households.household_income_decile[household] === column + 1
+        );
+        expect(drawn).toBeGreaterThan(0);
+        expect((share ?? 0) + drawn / whole).toBeCloseTo(1, 9);
+      });
+    }
+  );
+
+  test('given a decile’s households then its share is by their sizes, and a decile of no size has none', () => {
+    // Given
+    const households = fewSurveyHouseholds({
+      household_income_decile: [1, 1, 1, 7, 7, -1, 8],
+      household_weight: [100, 100, 600, 800, 200, 50, 0],
+    });
+
+    // When
+    const shares = unchangedShares(
+      households,
+      householdChanges(households),
+      households.household_weight
+    );
+
+    // Then
+    expect(shares[0]).toBeCloseTo(0.75, 5);
+    expect(shares[6]).toBe(0);
+    expect(shares[7]).toBeNull();
+    expect(shares).toHaveLength(10);
+  });
 });
 
 describe('HIGHLIGHTED_STATE_OPTIONS', () => {
