@@ -878,8 +878,7 @@ function SavedHouseholdReportContent({
             <ReportSectionCard key={id} {...card} onOpen={() => reportTabs.selectTab(id)} />
           ))}
         </div>
-        {/* API v2 refuses a run whose policies set a parameter the model no longer has. */}
-        {ownAccountRecord && account && missingParameters.length === 0 && (
+        {ownAccountRecord && account && (
           <SocietyWideReportSection
             countryId={countryId as CountryId}
             account={account}
@@ -889,6 +888,10 @@ function SavedHouseholdReportContent({
             report={report.data}
             provisions={policiesRead ? sidePolicies.provisions : null}
             provisionsFailed={policiesFailed}
+            missingParameters={[
+              ...missingParameters,
+              ...(reformDynamic.status === 'ready' ? reformDynamic.missingParameters : []),
+            ]}
             reformId={ownAccountRecord.reformId ?? null}
             baselineReformId={ownAccountRecord.baselineReformId ?? null}
             baselineLabel={customBaselineLabel ?? ''}

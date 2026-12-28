@@ -33,6 +33,8 @@ export interface SocietyWideReportSectionProps {
   provisions: RunReportProvision[] | null;
   /** A policy of the report, or their parameters, could not be read. */
   provisionsFailed: boolean;
+  /** The parameters its policies or its dynamic set that the model no longer has. */
+  missingParameters: readonly string[];
   /** The household report's saved reform (a user-policy association), if any. */
   reformId: string | null;
   /** The saved reform the household report is compared with, if any. */
@@ -62,21 +64,28 @@ type HouseholdStep =
  * Whether a household report offers a society-wide report. It doesn't
  * without a reform, when its two sides use different dynamics (Build and a
  * society-wide report from app v3 use one dynamic for both sides), when its
- * reform side runs current law, when a policy it runs can't be read, or
- * when its reform changes nothing. The section then isn't shown, with no
- * sentence in its place: app v3's pages carry no explanatory sentences.
+ * reform side runs current law, when a policy it runs can't be read, when
+ * its reform changes nothing, or when it sets a parameter the model no
+ * longer has, which API v2 refuses to run. The section then isn't shown,
+ * with no sentence in its place: app v3's pages carry no explanatory
+ * sentences.
  */
-export function offersSocietyWideRun(
-  report: SocietyWideReportSectionProps['report'],
-  provisions: RunReportProvision[] | null,
-  provisionsFailed: boolean
-): boolean {
+export function offersSocietyWideRun({
+  report,
+  provisions,
+  provisionsFailed,
+  missingParameters,
+}: Pick<
+  SocietyWideReportSectionProps,
+  'report' | 'provisions' | 'provisionsFailed' | 'missingParameters'
+>): boolean {
   const { baseline_simulation: baseline, reform_simulation: reform } = report;
   return Boolean(
     reform &&
     (baseline?.dynamic_id ?? null) === (reform.dynamic_id ?? null) &&
     reform.policy_id &&
     !provisionsFailed &&
+    missingParameters.length === 0 &&
     !(provisions && provisions.length === 0)
   );
 }
@@ -107,6 +116,7 @@ export default function SocietyWideReportSection({
   report,
   provisions,
   provisionsFailed,
+  missingParameters,
   reformId,
   baselineReformId,
   baselineLabel,
@@ -133,7 +143,12 @@ export default function SocietyWideReportSection({
     }
   };
 
-  const offered = offersSocietyWideRun(report, provisions, provisionsFailed);
+  const offered = offersSocietyWideRun({
+    report,
+    provisions,
+    provisionsFailed,
+    missingParameters,
+  });
   const reformSide = report.reform_simulation;
   const comparedPolicyId = report.baseline_simulation?.policy_id ?? null;
   const adding = step.status === 'adding';

@@ -138,6 +138,9 @@ function updateFailureMessage(error: unknown, year: number): string {
  *   under a new one, saved before the record names it.
  *
  * A change of the years, the population or the dynamics writes no reform.
+ * A report of one policy, whose record holds that policy's saved reform as
+ * its comparison (`reformStoredAsComparison`), names it as its reform after
+ * any change, if it is still saved.
  * A draft of the same report left in Build keeps its own changes, and
  * tells them from the report as it is now.
  *
@@ -304,6 +307,12 @@ export function useRecomputeReport(): {
     return { reformId: created.id!, reformPolicies: created };
   };
 
+  /** The saved reform's ID, or null once its owner has deleted it, which API v2 refuses to name. */
+  const reformIdIfSaved = async (reformId: string | null): Promise<string | null> => {
+    const reforms = reformId ? await reformStore.findMine(countryId) : [];
+    return reforms.some((reform) => reform.id === reformId) ? reformId : null;
+  };
+
   return {
     recompute: ({ report, currentLink, ...request }) => {
       const failureMessage = (error: unknown) => updateFailureMessage(error, firstYear(request));
@@ -312,9 +321,11 @@ export function useRecomputeReport(): {
         const filed = request.valuesChanged ? await reformAfterChange(report, request) : null;
         const savedReportChanges: SavedReportChanges = {
           ...(request.name !== null && { title: request.name }),
-          ...((filed || report.reformStoredAsComparison) && {
-            reformId: filed?.reformId ?? report.reformId,
-          }),
+          ...(filed && { reformId: filed.reformId }),
+          ...(!filed &&
+            report.reformStoredAsComparison && {
+              reformId: await reformIdIfSaved(report.reformId),
+            }),
           ...(request.baselineReformId !== undefined && {
             baselineReformId: request.baselineReformId,
           }),
