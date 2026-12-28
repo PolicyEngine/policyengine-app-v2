@@ -85,6 +85,9 @@ vi.mock('@/api/v2HouseholdReports', async (importOriginal) => ({
   saveV2HouseholdReport: (...args: unknown[]) => mockSaveReport(...args),
 }));
 
+/** The API client a report is asked for with. BuildHouseholdReport.test.tsx checks whose request it is. */
+const SESSION_CLIENT = expect.objectContaining({ POST: expect.any(Function) });
+
 const mockPrepare = vi.fn();
 vi.mock('@/libs/flagship/runReport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/runReport')>()),
@@ -129,6 +132,8 @@ describe('useRunHouseholdReport', () => {
     vi.clearAllMocks();
     mockSession.accounts = true;
     localStorage.clear();
+    // An earlier test's report no longer waits to clear the draft.
+    clearDraftAfterRun(SAVED_USER_REPORT_ID);
     clearDraftReform();
     mockHouseholdStore.save.mockResolvedValue(NEW_SAVED_HOUSEHOLD);
     mockHouseholdStore.get.mockResolvedValue(SAVED_FAMILY);
@@ -166,7 +171,8 @@ describe('useRunHouseholdReport', () => {
         householdId: NEW_STORED_HOUSEHOLD_ID,
         reformPolicyId: PREPARED_REFORM_POLICY_ID,
         baselinePolicyId: null,
-      })
+      }),
+      SESSION_CLIENT
     );
     expect(
       queryClient.getQueryState(savedHouseholdKeys.list(HOUSEHOLD_RUN_SCOPE, 'us'))?.isInvalidated
@@ -201,7 +207,8 @@ describe('useRunHouseholdReport', () => {
     expect(mockHouseholdStore.get).toHaveBeenCalledWith(PICKED_FAMILY.savedHouseholdId);
     expect(mockHouseholdStore.save).not.toHaveBeenCalled();
     expect(mockSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ householdId: V2_HOUSEHOLD_IDS.FAMILY })
+      expect.objectContaining({ householdId: V2_HOUSEHOLD_IDS.FAMILY }),
+      SESSION_CLIENT
     );
   });
 
@@ -220,7 +227,8 @@ describe('useRunHouseholdReport', () => {
       EDITED_FAMILY_HOUSEHOLD.toJSON().householdData
     );
     expect(mockSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ householdId: NEW_STORED_HOUSEHOLD_ID })
+      expect.objectContaining({ householdId: NEW_STORED_HOUSEHOLD_ID }),
+      SESSION_CLIENT
     );
     expect(getDraftReform()?.population.savedHouseholdId).toBe(NEW_SAVED_HOUSEHOLD_ID);
   });
@@ -308,7 +316,8 @@ describe('useRunHouseholdReport', () => {
     expect(mockStoreHousehold).toHaveBeenCalledTimes(1);
     expect(mockHouseholdStore.save).not.toHaveBeenCalled();
     expect(mockSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ householdId: NEW_STORED_HOUSEHOLD_ID })
+      expect.objectContaining({ householdId: NEW_STORED_HOUSEHOLD_ID }),
+      SESSION_CLIENT
     );
     expect(mockSaveReport).toHaveBeenCalledWith(mockBrowserReportStore, expect.anything());
     expect(push).toHaveBeenCalledWith(SAVED_USER_REPORT_PATH);
@@ -336,7 +345,8 @@ describe('useRunHouseholdReport', () => {
       expect.objectContaining({ dynamicId: PREPARED_DYNAMIC_ID })
     );
     expect(mockSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ dynamicId: PREPARED_DYNAMIC_ID })
+      expect.objectContaining({ dynamicId: PREPARED_DYNAMIC_ID }),
+      SESSION_CLIENT
     );
   });
 
