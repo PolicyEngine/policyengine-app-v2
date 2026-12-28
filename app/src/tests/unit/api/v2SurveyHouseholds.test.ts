@@ -9,6 +9,7 @@ import {
   fewSurveyHouseholds,
   surveyHouseholdsEnvelope,
   surveyHouseholdsPath,
+  surveyHouseholdsRefusal,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
 import {
   US_NATIONWIDE_REPORT_ID,
@@ -84,15 +85,20 @@ describe('fetchV2SurveyHouseholds', () => {
     }
   );
 
-  test('given a refusal then it fails with the status and the message', async () => {
+  test('given a refusal then it fails with the status, the code and the message', async () => {
     // Given
     stubPublicApiFetch({
-      [PATH]: () => jsonResponse({ status: 'error', message: 'The file no longer exists' }, 410),
+      [PATH]: () =>
+        jsonResponse(
+          surveyHouseholdsRefusal('The file no longer exists', 'simulation_output_gone'),
+          410
+        ),
     });
 
     // Then
     await expect(readHouseholds()).rejects.toMatchObject({
       status: 410,
+      code: 'simulation_output_gone',
       message: 'The file no longer exists',
     });
   });

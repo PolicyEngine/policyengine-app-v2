@@ -10999,7 +10999,7 @@
             }
           },
           "409": {
-            "description": "report_run_not_succeeded: the run read has not succeeded, so it has no households.",
+            "description": "The run is pending, running or failed, or the report has no run (code report_run_not_succeeded).",
             "content": {
               "application/json": {
                 "schema": {
@@ -11009,7 +11009,7 @@
             }
           },
           "410": {
-            "description": "simulation_output_gone: the file that held the run's households no longer exists. Run the report again.",
+            "description": "The run's simulation output was not kept, as for runs before 2026-11-11, or no longer exists (code simulation_output_gone). Run the report again to get its households.",
             "content": {
               "application/json": {
                 "schema": {
@@ -27567,7 +27567,14 @@
             "title": "Run Id"
           },
           "year": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Year"
           },
           "household_count": {

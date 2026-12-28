@@ -6799,7 +6799,7 @@ export interface components {
        */
       run_id: string;
       /** Year */
-      year: number;
+      year: number | null;
       /**
        * Household Count
        * @description How many values each list has.
@@ -15770,7 +15770,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description report_run_not_succeeded: the run read has not succeeded, so it has no households. */
+      /** @description The run is pending, running or failed, or the report has no run (code report_run_not_succeeded). */
       409: {
         headers: {
           [name: string]: unknown;
@@ -15779,7 +15779,7 @@ export interface operations {
           'application/json': components['schemas']['V2ErrorResponse'];
         };
       };
-      /** @description simulation_output_gone: the file that held the run's households no longer exists. Run the report again. */
+      /** @description The run's simulation output was not kept, as for runs before 2026-11-11, or no longer exists (code simulation_output_gone). Run the report again to get its households. */
       410: {
         headers: {
           [name: string]: unknown;

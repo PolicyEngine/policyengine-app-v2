@@ -283,6 +283,18 @@ describe('SurveyHouseholdsSection', () => {
     ).toBeInTheDocument();
   });
 
+  test('given a request API v2 finds malformed then the section says the read failed, not that the run is too old', async () => {
+    // Given
+    answerWith(() => jsonResponse(surveyHouseholdsRefusal('year is not an integer'), 422));
+
+    // When
+    renderSection({ shown: olderUsNationwideReport() });
+
+    // Then
+    expect(await screen.findByText('Could not load the households')).toBeInTheDocument();
+    expect(screen.queryByText(/didn’t store its households/)).not.toBeInTheDocument();
+  });
+
   test('given a failed read then the section says so, and Try again reads the households', async () => {
     // Given
     const user = userEvent.setup();

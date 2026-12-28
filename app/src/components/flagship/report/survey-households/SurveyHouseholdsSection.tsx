@@ -39,10 +39,10 @@ import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 const CIRCLE_EXPLANATION =
   'Each circle is one household in the survey, sized by how many households it represents.';
 
-/** What API v2's refusals mean to a reader, by status. */
-const REFUSAL_NOTES: Record<number, string> = {
-  410: 'This run’s households are no longer stored.',
-  422: 'This run’s version of the model didn’t store its households.',
+/** What API v2's refusals mean to a reader, by code. */
+const REFUSAL_NOTES: Record<string, string> = {
+  simulation_output_gone: 'This run’s households are no longer stored.',
+  survey_households_not_available: 'This run’s version of the model didn’t store its households.',
 };
 /** Said of a run on an older version: a run on the current one stores the households. */
 const RUN_AGAIN_NOTE = 'Run the report again to see them.';
@@ -149,7 +149,7 @@ export default function SurveyHouseholdsSection({
   const [size, setSize] = useState<HouseholdSizeChoice>('households');
   const [colour, setColour] = useState<HouseholdColourChoice>('change');
 
-  const refusalNote = isV2ApiError(error) ? REFUSAL_NOTES[error.status] : undefined;
+  const refusalNote = isV2ApiError(error) ? REFUSAL_NOTES[error.code ?? ''] : undefined;
   // On the current version a re-run answers the run there is, with nothing more stored.
   const rerunStoresHouseholds = !!report && isRunOutOfDate(report.run, report.current_versions);
   const canRerun =
