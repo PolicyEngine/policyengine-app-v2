@@ -113,7 +113,7 @@ In two states, the renter saves more on state income tax than the homeowner does
 
 ## How the savings change with earnings
 
-At low earnings, both filers owe little or no state income tax, so the gift saves them little or nothing. In 25 of the 30 states where the homeowner saves at $100,000, they save nothing at $22,500 or less, because their other deductions already cover all or nearly all of their income.
+At low earnings, both filers owe little or no state income tax, so the gift saves them little or nothing. In 25 of the 30 states where the homeowner saves at $100,000, they save nothing at $22,500 or less, because deductions, credits and tax-free amounts already bring their state tax to zero or nearly zero, gift or no gift.
 
 From $50,000 to $200,000 of earnings, the homeowner's savings vary by 1 cent per $1 or less in 21 of those 30 states. They vary most in California, which taxes higher incomes at higher rates: the homeowner there saves 2.0 cents per $1 at $50,000 and 9.3 cents from $105,000 to $200,000. In some states, savings fall as earnings rise. For example, Maine phases out itemized deductions once income passes $102,250. The homeowner there saves 6.4 cents at $100,000, 2.2 cents at $150,000 and nothing from $177,500.
 
