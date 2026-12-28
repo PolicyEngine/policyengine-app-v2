@@ -1592,13 +1592,13 @@ describe('DraftHeader', () => {
       }));
     });
 
-    test('then saving changes saves a new reform and leaves the archived one as it is', async () => {
+    test('then Save reform saves a new reform and leaves the archived one as it is', async () => {
       // Given
       const user = userEvent.setup();
       renderHeader();
 
       // When
-      await user.click(screen.getByRole('button', { name: 'Update reform' }));
+      await user.click(await screen.findByRole('button', { name: 'Save reform' }));
 
       // Then
       await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
@@ -1609,6 +1609,33 @@ describe('DraftHeader', () => {
         })
       );
       expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    test('then with every value back at current law there is nothing to save', async () => {
+      // Given
+      seedDeductionMetadata();
+      loadReformIntoDraft(
+        {
+          ...ARCHIVED_REFORM,
+          parameters: [
+            {
+              name: SEEDED_CHANGE.path,
+              values: [
+                { startDate: '2026-01-01', endDate: '2100-12-31', value: SEEDED_CHANGE.value },
+              ],
+            },
+          ],
+        },
+        () => SEEDED_CHANGE
+      );
+      renderHeader();
+      expect(await screen.findByRole('button', { name: 'Save reform' })).toBeEnabled();
+
+      // When
+      act(() => updateDraftProvisionValue(SEEDED_CHANGE.path, SEEDED_CHANGE.baselineValue));
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Save reform' })).toBeDisabled();
     });
 
     test('then changes saved as it is archived elsewhere are kept as a new reform', async () => {

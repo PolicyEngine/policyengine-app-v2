@@ -499,6 +499,30 @@ describe('useRecomputeReport', () => {
       expect(result.current.error).toBeNull();
     });
 
+    test('given the saved reform is archived while the report is calculated then pressing again names a new reform', async () => {
+      // Given: listed when the change starts, archived by the time its new values arrive
+      const archivedReform = { ...REPORT_REFORM, parameters: CHANGED_PARAMETERS, archived: true };
+      mockReformStore.update.mockImplementation(async () => {
+        mockReformStore.findMine.mockResolvedValue([archivedReform]);
+        return archivedReform;
+      });
+      const { result } = renderRecompute();
+      const change = { ...VALUE_CHANGE, report: REPORT_TO_CHANGE };
+      await act(() => result.current.recompute(change));
+      expect(result.current.error).toBe('Could not update the report. Try again.');
+
+      // When
+      await act(() => result.current.recompute(change));
+
+      // Then
+      expect(mockReformStore.update).toHaveBeenCalledTimes(1);
+      expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ parameters: CHANGED_PARAMETERS })
+      );
+      expect(runArguments(1).savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
+      expect(result.current.error).toBeNull();
+    });
+
     test.each([
       [
         '409 for a published report',
