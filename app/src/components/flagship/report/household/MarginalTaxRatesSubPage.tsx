@@ -1,4 +1,4 @@
-import { useContext, useId, useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import {
   Area,
@@ -15,11 +15,16 @@ import {
   YAxis,
 } from 'recharts';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
-import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
+import { TOOLTIP_STYLE } from '@/components/charts';
+import ChartExplanation from '@/components/flagship/report/ChartExplanation';
+import HouseholdChartBody, {
+  HOUSEHOLD_CHART_BOTTOM,
+} from '@/components/flagship/report/household/HouseholdChartBody';
+import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import HouseholdVariationError from '@/components/household/HouseholdVariationError';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
-import { Group, RadioGroup, RadioGroupItem, Spinner, Stack, Text } from '@/components/ui';
-import { ReportLookContext } from '@/contexts/ReportLookContext';
+import { Group, SegmentedControl, Spinner, Stack, Text } from '@/components/ui';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, typography } from '@/designTokens';
 import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -41,8 +46,6 @@ import { currencySymbol } from '@/utils/formatters';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
 import { variationChartEarnings, type EarningsAxis } from '@/utils/householdVariationAxes';
-import { useHouseholdResultSwitch, type HouseholdResultSwitches } from './householdResultSwitches';
-import { useHouseholdChartHeight } from './useHouseholdChartHeight';
 
 interface Props {
   baseline: HouseholdCalculationOutput;
@@ -69,7 +72,12 @@ interface Props {
   earningsAxis?: EarningsAxis | null;
 }
 
-type ViewMode = HouseholdResultSwitches['taxRatesChart'];
+type ViewMode = 'both' | 'difference';
+
+const VIEW_MODE_OPTIONS = [
+  { value: 'both', label: 'Both' },
+  { value: 'difference', label: 'Difference' },
+];
 
 /**
  * Rate ticks that fit the rates shown, with a little room above and below,
@@ -137,16 +145,14 @@ export default function MarginalTaxRatesSubPage({
   tidyChart = false,
   earningsAxis,
 }: Props) {
-  const [viewMode, setViewMode] = useHouseholdResultSwitch('taxRatesChart', 'both');
-  const { look } = useContext(ReportLookContext);
-  // A published page can have two of these charts, each with its own buttons.
-  const id = useId();
+  // The link of this chart opens it in the view that was shared.
+  const [, linkedViewMode] = useSharedChart('household_result', 'marginal-tax-rates').positions;
+  const [viewMode, setViewMode] = useState((linkedViewMode as ViewMode | undefined) ?? 'both');
+  const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
   const reportYear = useReportYear();
   const normalizedReportYear = reportYear ?? '';
   const metadata = useSelector((state: RootState) => state.metadata);
-  const chartHeight = useHouseholdChartHeight();
-  const isAnimationActive = useChartAnimation();
   const baselineFocusPersonName = useMemo(
     () => getHeadOfHouseholdPersonName(baseline, normalizedReportYear),
     [baseline, normalizedReportYear]
@@ -282,10 +288,17 @@ export default function MarginalTaxRatesSubPage({
       ...(reformMTRClipped && { reform: reformMTRClipped[index] }),
       ...(mtrDifference && { difference: mtrDifference[index] }),
     }));
+    // The file has each rate as calculated: only the chart limits them.
+    const csvRows = xValues.map((earnings, index) =>
+      Array.isArray(reformMTR)
+        ? [earnings, baselineMTR[index], reformMTR[index], reformMTR[index] - baselineMTR[index]]
+        : [earnings, baselineMTR[index]]
+    );
     const diffValues = mtrDifference ? mtrDifference.filter((value) => value !== undefined) : [0];
 
     return {
       chartData,
+      csvRows,
       currentEarnings,
       currentBaselineMTR:
         typeof exactCurrentBaselineMTR === 'number'
@@ -375,15 +388,25 @@ export default function MarginalTaxRatesSubPage({
   const formatMTRTick = (value: number) => `${(value * 100).toFixed(0)}%`;
   const mtrYAxis = getYAxisLayout(chartSeries.mtrTicks, true, formatMTRTick);
   const diffYAxis = getYAxisLayout(chartSeries.diffTicks, true, formatMTR);
-  const bothChartMargin = { top: 20, right: 20, bottom: 80, left: mtrYAxis.marginLeft };
-  const diffChartMargin = { top: 20, right: 20, bottom: 80, left: diffYAxis.marginLeft };
+  const bothChartMargin = {
+    top: 20,
+    right: 20,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
+    left: mtrYAxis.marginLeft,
+  };
+  const diffChartMargin = {
+    top: 20,
+    right: 20,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
+    left: diffYAxis.marginLeft,
+  };
 
   const renderChart = () => {
     if (!reform || !chartSeries.reformMTRClipped || viewMode === 'both') {
       const baselineStroke =
         reform && chartSeries.reformMTRClipped ? colors.gray[600] : colors.primary[500];
       return (
-        <ResponsiveContainer width="100%" height={chartHeight}>
+        <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartSeries.chartData} margin={bothChartMargin}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
@@ -472,7 +495,7 @@ export default function MarginalTaxRatesSubPage({
     }
 
     return (
-      <ResponsiveContainer width="100%" height={chartHeight}>
+      <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={chartSeries.chartData} margin={diffChartMargin}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis
@@ -526,31 +549,42 @@ export default function MarginalTaxRatesSubPage({
 
   return (
     <Stack gap="lg">
-      {look !== 'picture' && (
-        <Text size="sm" c="dimmed">
-          {marginalTaxRateExplainer(countryId, currencyAwareText)}
-        </Text>
-      )}
-
-      {reform && look !== 'picture' && (
-        <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
-          <div className="tw:flex tw:gap-md tw:items-center">
-            <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="both" id={`${id}-both`} />
-              <label htmlFor={`${id}-both`}>Baseline and reform</label>
-            </div>
-            <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="difference" id={`${id}-difference`} />
-              <label htmlFor={`${id}-difference`}>Difference</label>
-            </div>
-          </div>
-        </RadioGroup>
-      )}
-
-      <div style={{ width: '100%', position: 'relative' }}>
-        {renderChart()}
-        <ChartWatermark />
-      </div>
+      <ReportChartCard
+        title="Marginal tax rates"
+        fullWidth
+        contentHeight="alone"
+        share={{ card: 'household_result', positions: ['marginal-tax-rates', viewMode] }}
+        controls={
+          reform && (
+            <SegmentedControl
+              animated
+              value={viewMode}
+              onValueChange={(value) => setViewMode(value as ViewMode)}
+              size="xs"
+              options={VIEW_MODE_OPTIONS}
+            />
+          )
+        }
+        downloadFilename="marginal-tax-rates.svg"
+        csvFilename="marginal-tax-rates.csv"
+        csvData={[
+          chartSeries.mtrDifference
+            ? ['Employment income', 'Baseline', 'Reform', 'Difference']
+            : ['Employment income', 'Baseline'],
+          ...chartSeries.csvRows,
+        ]}
+      >
+        <HouseholdChartBody
+          key={viewMode}
+          footer={
+            <ChartExplanation compact>
+              {marginalTaxRateExplainer(countryId, currencyAwareText)}
+            </ChartExplanation>
+          }
+        >
+          {renderChart()}
+        </HouseholdChartBody>
+      </ReportChartCard>
       {!hideSpmFootnote && (
         <SPMMethodologyFootnote
           output={[resolvedBaselineVariation, reform ? resolvedReformVariation : null]}

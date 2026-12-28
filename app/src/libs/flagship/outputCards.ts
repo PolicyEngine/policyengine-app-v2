@@ -86,13 +86,12 @@ const LINKED_HOUSEHOLD_CARDS: readonly OutputCardKey[] = [
   'household_inputs',
 ];
 
-/** The titles that depend on the report: the household report's page has these names for them. */
+/** The titles that depend on the report, as the household report's page names them. */
 function titlesFor(
-  report: Pick<V2ReportItem, 'kind' | 'reform_simulation'>
+  report: Pick<V2ReportItem, 'reform_simulation'>
 ): Partial<Record<OutputCardKey, string>> {
   return {
     household_result: report.reform_simulation ? 'Household impact' : 'Household net income',
-    ...(report.kind === 'household' ? { reform_changes: 'Policy' } : {}),
   };
 }
 
@@ -160,7 +159,7 @@ export function chartedAmountLabel(variable: string, variables: LabelledVariable
  */
 export function outputCardTitle(
   { output, household, chart }: CardOfPage,
-  report: Pick<V2ReportItem, 'kind' | 'reform_simulation'>,
+  report: Pick<V2ReportItem, 'reform_simulation'>,
   variables: LabelledVariables
 ): string {
   const key = output as OutputCardKey;

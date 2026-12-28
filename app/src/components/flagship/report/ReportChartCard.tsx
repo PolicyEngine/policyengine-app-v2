@@ -35,6 +35,12 @@ interface ReportChartCardProps {
   controls?: ReactNode;
   /** Span every grid column. */
   fullWidth?: boolean;
+  /**
+   * How tall the content is: a chart that shares its page with others, a
+   * chart alone in its tab, or content such as a tree of amounts, which is
+   * as tall as it is long and has no enlarged copy.
+   */
+  contentHeight?: 'shared' | 'alone' | 'own';
   /** SVG download filename; "Download" offers the chart as an SVG when set. */
   downloadFilename?: string;
   csvData?: CsvData;
@@ -91,6 +97,7 @@ export default function ReportChartCard({
   focusedChartHeight = 440,
   controls,
   fullWidth = false,
+  contentHeight = 'shared',
   downloadFilename,
   csvData,
   csvFilename,
@@ -99,7 +106,7 @@ export default function ReportChartCard({
 }: ReportChartCardProps) {
   const { look } = useContext(ReportLookContext);
   const [focused, setFocused] = useState(false);
-  const { ref: linkedCardRef } = useSharedChart(share?.card);
+  const { ref: linkedCardRef } = useSharedChart(share?.card, share?.positions[0]);
   const controlsRow = controls && (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm }}>
       {controls}
@@ -108,7 +115,14 @@ export default function ReportChartCard({
   if (look === 'picture') {
     return (
       <ReportFigure title={title}>
-        <div style={{ height: PICTURE_CHART_HEIGHT, minWidth: 0 }}>{children}</div>
+        <div
+          style={{
+            height: contentHeight === 'own' ? undefined : PICTURE_CHART_HEIGHT,
+            minWidth: 0,
+          }}
+        >
+          {children}
+        </div>
       </ReportFigure>
     );
   }
@@ -116,7 +130,14 @@ export default function ReportChartCard({
     return (
       <ReportFigure title={title}>
         {controlsRow}
-        <div style={{ height: ARTICLE_CHART_HEIGHT, minWidth: 0 }}>{children}</div>
+        <div
+          style={{
+            height: contentHeight === 'own' ? undefined : ARTICLE_CHART_HEIGHT,
+            minWidth: 0,
+          }}
+        >
+          {children}
+        </div>
       </ReportFigure>
     );
   }
@@ -131,25 +152,29 @@ export default function ReportChartCard({
         !enlarged && (
           <>
             {share && <ShareChartButton {...share} />}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Expand ${title}`}
-                  onClick={() => setFocused(true)}
-                >
-                  <IconArrowsMaximize size={18} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Expand chart</TooltipContent>
-            </Tooltip>
+            {contentHeight !== 'own' && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Expand ${title}`}
+                    onClick={() => setFocused(true)}
+                  >
+                    <IconArrowsMaximize size={18} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Expand chart</TooltipContent>
+              </Tooltip>
+            )}
           </>
         )
       }
     >
       {controlsRow}
-      {enlarged ? (
+      {contentHeight === 'own' ? (
+        <div style={{ minWidth: 0 }}>{children}</div>
+      ) : enlarged ? (
         <div style={{ height: `min(55dvh, ${focusedChartHeight}px)`, minWidth: 0 }}>
           {focusedContent ?? children}
         </div>
@@ -162,7 +187,12 @@ export default function ReportChartCard({
           style={{
             position: 'relative',
             flex: '1 1 auto',
-            minHeight: fullWidth ? '280px' : 'clamp(210px, calc((100vh - 620px) / 2), 280px)',
+            minHeight:
+              contentHeight === 'alone'
+                ? 'clamp(320px, 50vh, 480px)'
+                : fullWidth
+                  ? '280px'
+                  : 'clamp(210px, calc((100vh - 620px) / 2), 280px)',
             minWidth: 0,
           }}
         >

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import { fetchV2Household } from '@/api/v2Households';
+import HouseholdInputsTable from '@/components/flagship/household/HouseholdInputsTable';
 import HouseholdBreakdowns, {
   useBreakdownInputs,
   type HouseholdBreakdownSource,
@@ -14,7 +15,6 @@ import {
 import HouseholdReportPolicies from '@/components/flagship/report/household/HouseholdReportPolicies';
 import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
 import { LoadingStatus } from '@/components/flagship/report/household/householdResultParts';
-import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
 import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
 import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
 import ReportDynamics from '@/components/flagship/report/ReportDynamics';
@@ -40,9 +40,14 @@ export interface HouseholdCardProperties {
   countryId: CountryId;
   /** The report at the run the page shows. */
   report: V2HouseholdReportItem;
+  /** The name of the reform the report was compared with; null when it has no custom baseline. */
+  baselineName: string | null;
   /** What a chart across earnings draws; none for the other cards. */
   chart?: CardChart | null;
 }
+
+/** What the household a report calculated is read from. */
+type HouseholdSource = Pick<HouseholdCardProperties, 'countryId' | 'report'>;
 
 interface OpenedHousehold extends HouseholdReportDetails {
   run: FlagshipHouseholdRun;
@@ -55,7 +60,7 @@ interface OpenedHousehold extends HouseholdReportDetails {
  * run lacks, because an older model calculated it, stays missing.
  */
 /** The read of the household a report calculated; every card shares it. */
-function storedHouseholdQuery({ countryId, report }: HouseholdCardProperties) {
+function storedHouseholdQuery({ countryId, report }: HouseholdSource) {
   return {
     queryKey: v2StoredHouseholdKeys.byId(countryId, report.household_id),
     queryFn: () => fetchV2Household(countryId, report.household_id),
@@ -79,8 +84,13 @@ export function HouseholdReadError({ error, onRetry }: { error: unknown; onRetry
 export function HouseholdRead({
   countryId,
   report,
+  whileUnread = (content) => content,
   children,
-}: HouseholdCardProperties & { children: (opened: OpenedHousehold) => ReactNode }) {
+}: HouseholdSource & {
+  /** Draws what shows until the household is read, for `children` that draw their own card. */
+  whileUnread?: (content: ReactNode) => ReactNode;
+  children: (opened: OpenedHousehold) => ReactNode;
+}) {
   const metadata = useSelector((state: RootState) => state.metadata);
   const stored = useQuery(storedHouseholdQuery({ countryId, report }));
   const opened = useMemo((): OpenedHousehold | Error | null => {
@@ -107,13 +117,17 @@ export function HouseholdRead({
     }
   }, [countryId, report, stored.data, metadata]);
   if (stored.isError) {
-    return <HouseholdReadError error={stored.error} onRetry={() => stored.refetch()} />;
+    return whileUnread(
+      <HouseholdReadError error={stored.error} onRetry={() => stored.refetch()} />
+    );
   }
   if (!opened) {
-    return <LoadingStatus>Reading the household</LoadingStatus>;
+    return whileUnread(<LoadingStatus>Reading the household</LoadingStatus>);
   }
   if (opened instanceof Error) {
-    return <ErrorState compact title="Could not read the household" description={opened.message} />;
+    return whileUnread(
+      <ErrorState compact title="Could not read the household" description={opened.message} />
+    );
   }
   return children(opened);
 }
@@ -148,11 +162,12 @@ function HouseholdNetIncomeCard({ countryId, report }: HouseholdCardProperties) 
 }
 
 function HouseholdInputsCard({ countryId, report }: HouseholdCardProperties) {
+  const variables = useSelector((state: RootState) => state.metadata.variables);
   return (
     <ReportFigure title={OUTPUT_CARD_TITLES.household_inputs}>
       <V3VariablesGate label="Loading the household report">
         <HouseholdRead countryId={countryId} report={report}>
-          {({ household }) => <HouseholdSubPage baselineHousehold={household} />}
+          {({ household }) => <HouseholdInputsTable household={household} variables={variables} />}
         </HouseholdRead>
       </V3VariablesGate>
     </ReportFigure>
@@ -168,7 +183,7 @@ export function HouseholdReportYear({
   countryId,
   report,
   children,
-}: HouseholdCardProperties & { children: (year: string) => ReactNode }) {
+}: HouseholdSource & { children: (year: string) => ReactNode }) {
   const stored = useQuery({
     ...storedHouseholdQuery({ countryId, report }),
     enabled: report.year === null,
@@ -185,22 +200,18 @@ export function HouseholdReportYear({
   return children(String(stored.data.default_year));
 }
 
-function HouseholdPolicyCard({ countryId, report }: HouseholdCardProperties) {
+function HouseholdPolicyCard({ countryId, report, baselineName }: HouseholdCardProperties) {
   return (
-    <ReportFigure title="Policy">
+    <ReportFigure title={OUTPUT_CARD_TITLES.reform_changes}>
       <V3VariablesGate label="Loading the household report">
-        <HouseholdReportYear countryId={countryId} report={report}>
-          {(year) => (
-            <HouseholdReportPolicies
-              countryId={countryId}
-              year={year}
-              baselinePolicyId={report.baseline_simulation?.policy_id ?? null}
-              reformPolicyId={
-                report.reform_simulation ? (report.reform_simulation.policy_id ?? null) : undefined
-              }
-            />
-          )}
-        </HouseholdReportYear>
+        <HouseholdReportPolicies
+          countryId={countryId}
+          baselinePolicyId={report.baseline_simulation?.policy_id ?? null}
+          reformPolicyId={
+            report.reform_simulation ? (report.reform_simulation.policy_id ?? null) : undefined
+          }
+          baselineName={baselineName}
+        />
       </V3VariablesGate>
     </ReportFigure>
   );
@@ -223,6 +234,11 @@ function HouseholdDynamicsCard({ countryId, report }: HouseholdCardProperties) {
   );
 }
 
+/** What a chart's card shows until its chart, which draws a card of its own, is there. */
+const inChartFigure = (content: ReactNode) => (
+  <ReportFigure title={OUTPUT_CARD_TITLES.household_earnings_chart}>{content}</ReportFigure>
+);
+
 /**
  * A chart across the household's earnings, from the calculations that the
  * page names: it reads them, and asks for none. The page draws it once the
@@ -230,15 +246,11 @@ function HouseholdDynamicsCard({ countryId, report }: HouseholdCardProperties) {
  */
 function HouseholdEarningsChartCard({ countryId, report, chart }: HouseholdCardProperties) {
   return (
-    <ReportFigure title={OUTPUT_CARD_TITLES.household_earnings_chart}>
-      <HouseholdRead countryId={countryId} report={report}>
-        {({ breakdowns }) =>
-          chart && (
-            <StoredEarningsChart countryId={countryId} breakdowns={breakdowns} chart={chart} />
-          )
-        }
-      </HouseholdRead>
-    </ReportFigure>
+    <HouseholdRead countryId={countryId} report={report} whileUnread={inChartFigure}>
+      {({ breakdowns }) =>
+        chart && <StoredEarningsChart countryId={countryId} breakdowns={breakdowns} chart={chart} />
+      }
+    </HouseholdRead>
   );
 }
 
@@ -254,7 +266,7 @@ function StoredEarningsChart({
   const { baseline, reform, simulations } = useBreakdownInputs(breakdowns);
   const stored = useStoredEarningsChart(countryId, breakdowns.householdId, chart);
   if (stored.isError) {
-    return (
+    return inChartFigure(
       <ErrorState
         compact
         title="Could not load the chart"
@@ -264,7 +276,7 @@ function StoredEarningsChart({
     );
   }
   if (!stored.data) {
-    return <LoadingStatus>Reading the chart</LoadingStatus>;
+    return inChartFigure(<LoadingStatus>Reading the chart</LoadingStatus>);
   }
   const { acrossEarnings, atOwnEarnings, axis } = stored.data;
   return (

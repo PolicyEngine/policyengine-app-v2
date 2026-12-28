@@ -74,12 +74,20 @@ export function PublishedReportCard({
         cardKey={cardKey}
         countryId={countryId}
         household={household}
+        baselineName={baselineName}
         chart={chart}
       />
     );
   } else if (report.kind === 'household') {
     const HouseholdCard = householdOutputCards[cardKey];
-    card = HouseholdCard && <HouseholdCard countryId={countryId} report={report} chart={chart} />;
+    card = HouseholdCard && (
+      <HouseholdCard
+        countryId={countryId}
+        report={report}
+        baselineName={baselineName}
+        chart={chart}
+      />
+    );
   } else {
     const EconomyCard = economyOutputCards[cardKey];
     card = EconomyCard && (
@@ -112,8 +120,9 @@ function LinkedHouseholdCard({
   cardKey,
   countryId,
   household,
+  baselineName,
   chart,
-}: Pick<PublishedReportCardProperties, 'cardKey' | 'countryId' | 'chart'> & {
+}: Pick<PublishedReportCardProperties, 'cardKey' | 'countryId' | 'baselineName' | 'chart'> & {
   household: CardHousehold;
 }) {
   const {
@@ -126,7 +135,14 @@ function LinkedHouseholdCard({
     return null;
   }
   if (report) {
-    return <HouseholdCard countryId={countryId} report={report} chart={chart} />;
+    return (
+      <HouseholdCard
+        countryId={countryId}
+        report={report}
+        baselineName={baselineName}
+        chart={chart}
+      />
+    );
   }
   return (
     <ReportFigure title={OUTPUT_CARD_TITLES[cardKey]}>

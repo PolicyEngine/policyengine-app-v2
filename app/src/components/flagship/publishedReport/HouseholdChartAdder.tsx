@@ -199,7 +199,7 @@ function ChartRow({
             </SelectContent>
           </Select>
         )}
-        <div role="group" aria-label="Amount" className="tw:flex tw:min-w-0 tw:flex-[0_1_320px]">
+        <div className="tw:flex tw:min-w-0 tw:flex-[0_1_320px]">
           <VariablePicker options={left} selected={amount} onSelect={setChosenAmount} />
         </div>
         <Button

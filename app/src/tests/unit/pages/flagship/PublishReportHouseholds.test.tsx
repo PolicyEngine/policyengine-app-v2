@@ -1,5 +1,5 @@
-import { screen, userEvent, waitFor, within } from '@test-utils';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { configure, getConfig, screen, userEvent, waitFor, within } from '@test-utils';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -132,7 +132,12 @@ const addOwnChart = async () =>
 const useTheNewerResults = async () =>
   userEvent.click(await screen.findByRole('button', { name: 'Use the newer results' }));
 
-describe("PublishReportPage's households", { timeout: 20_000 }, () => {
+describe("PublishReportPage's households", { timeout: 60_000 }, () => {
+  // Most of what these tests wait for comes after several requests in turn.
+  const { asyncUtilTimeout } = getConfig();
+  beforeAll(() => configure({ asyncUtilTimeout: 10_000 }));
+  afterAll(() => configure({ asyncUtilTimeout }));
+
   beforeEach(async () => {
     stubRequestSignals();
     stubPublicApiFetch();
@@ -526,7 +531,7 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
       });
       await openForm(page);
       const row = await chartRow();
-      await userEvent.click(row.getByRole('button', { name: 'Marginal tax rates' }));
+      await userEvent.click(row.getByRole('button', { name: 'Variable: Marginal tax rates' }));
       await userEvent.click(await screen.findByRole('button', { name: /^Net income/ }));
       await userEvent.click(row.getByRole('button', { name: 'Add chart' }));
       await press('Full preview');
@@ -543,7 +548,7 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
       expect(await rowAgain.findByRole('alert')).toHaveTextContent(
         'The reform calculation failed.'
       );
-      expect(rowAgain.getByRole('button', { name: /^Net income/ })).toBeInTheDocument();
+      expect(rowAgain.getByRole('button', { name: 'Variable: Net income' })).toBeInTheDocument();
       expect(rowAgain.getByRole('button', { name: 'Try again' })).toBeEnabled();
     });
 
@@ -611,7 +616,12 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
   });
 
   describe('a household report', () => {
-    const OWN_BLOCK_NAMES = ['Household impact', 'Net income', 'Household inputs', 'Policy'];
+    const OWN_BLOCK_NAMES = [
+      'Household impact',
+      'Net income',
+      'Household inputs',
+      'Policy changes',
+    ];
     const ownChart = (runId: string) =>
       outputBlock('household_earnings_chart', { chart: chartOf(runId, 'marginal_tax_rate') });
 

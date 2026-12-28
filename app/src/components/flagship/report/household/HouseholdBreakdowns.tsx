@@ -2,10 +2,11 @@ import { useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
+import ReportChartCard from '@/components/flagship/report/ReportChartCard';
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import HouseholdBreakdown from '@/components/household/HouseholdBreakdown';
-import { Spinner, Stack, Text } from '@/components/ui';
+import { Spinner, Text } from '@/components/ui';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { ReportYearProvider } from '@/contexts/ReportYearContext';
@@ -23,6 +24,7 @@ import type {
   HouseholdCalculationOutput,
 } from '@/types/calculation/household';
 import type { Simulation } from '@/types/ingredients/Simulation';
+import type { HouseholdOutputTab } from '@/utils/analytics';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import V2HouseholdVariation from './V2HouseholdVariation';
 
@@ -35,18 +37,26 @@ export const HOUSEHOLD_BREAKDOWN_VIEWS = [
 
 export type HouseholdBreakdownView = (typeof HOUSEHOLD_BREAKDOWN_VIEWS)[number]['value'];
 
+/** Each view as analytics names it. */
+export const HOUSEHOLD_BREAKDOWN_ANALYTICS_NAMES: Record<
+  HouseholdBreakdownView,
+  HouseholdOutputTab
+> = {
+  'net-income': 'net_income',
+  'earnings-variation': 'varying_earnings',
+  'marginal-tax-rates': 'marginal_tax_rates',
+};
+
 /**
  * A variation calculates the household across a range of earnings under
  * each policy: like a household run, a few minutes on the API today.
  */
 const VARIATION_EXPECTED_MS = 3 * 60 * 1000;
 
-/** How a variation's progress is shown: from when it started, and whether one view alone uses it. */
+/** How a variation's progress is shown. */
 export interface VariationProgress {
   /** When the calculation shown started, if not when the caller started the variation. */
   startedAt?: number;
-  /** A picked variable's calculation, which only Varying earnings uses. */
-  forOneView?: boolean;
 }
 
 /** What the v2 breakdowns read: the household run, its policies and its year. */
@@ -259,6 +269,7 @@ export default function HouseholdBreakdowns({
   source,
   variationStartedAt,
   onVariationOpen,
+  onVariationRestart,
 }: {
   view: HouseholdBreakdownView;
   source: HouseholdBreakdownSource;
@@ -266,6 +277,11 @@ export default function HouseholdBreakdowns({
   variationStartedAt?: number;
   /** Called when a variation output opens: the run starts, or carries on. */
   onVariationOpen?: () => void;
+  /**
+   * Called when Try again starts the variation run again, by a page that
+   * draws each output on its own, so that both count its progress from then.
+   */
+  onVariationRestart?: () => void;
 }) {
   const { countryId, year } = source;
   const { look } = useContext(ReportLookContext);
@@ -292,9 +308,9 @@ export default function HouseholdBreakdowns({
   // a calculation started again (Try again) counts from then, and a
   // variable picked on Varying earnings that the variation lacks is
   // calculated on its own, from when it was picked, for that view alone.
-  const renderVariationLoading = ({ startedAt, forOneView = false }: VariationProgress = {}) => (
+  const renderVariationLoading = ({ startedAt }: VariationProgress = {}) => (
     <RunProgress
-      key={startedAt ?? 'variation'}
+      key={startedAt ?? variationStartedAt ?? 'variation'}
       title={
         view === 'earnings-variation'
           ? 'Calculating the household across earnings'
@@ -302,36 +318,33 @@ export default function HouseholdBreakdowns({
       }
       expectedMs={VARIATION_EXPECTED_MS}
       startedAt={startedAt ?? variationStartedAt}
-      note={
-        forOneView ? undefined : 'Both views use this one calculation, so the other opens at once.'
-      }
     />
   );
 
   let content: ReactNode;
   if (view === 'net-income') {
-    content = (
-      <Stack style={{ gap: spacing.md }}>
-        <HouseholdBreakdown
-          baseline={baseline}
-          reform={reform}
-          borderColor={source.gains ? colors.primary[700] : colors.text.secondary}
-          unchangedShowsValue
-        />
-        {look !== 'picture' && (
-          <Text
-            style={{
-              margin: 0,
-              fontSize: typography.fontSize.xs,
-              color: colors.text.tertiary,
-              textAlign: 'center',
-            }}
-          >
-            Click on any item to see its detailed breakdown
-          </Text>
-        )}
-      </Stack>
+    const tree = (
+      <HouseholdBreakdown
+        baseline={baseline}
+        reform={reform}
+        borderColor={source.gains ? colors.primary[700] : colors.text.secondary}
+        unchangedShowsValue
+      />
     );
+    content =
+      // A published report's figure has the title, from its own card.
+      look === 'article' ? (
+        tree
+      ) : (
+        <ReportChartCard
+          title="Net income"
+          fullWidth
+          contentHeight="own"
+          share={{ card: 'household_result', positions: ['net-income'] }}
+        >
+          {tree}
+        </ReportChartCard>
+      );
   } else if (routes === 'v2') {
     content = (
       <V2HouseholdVariation
@@ -343,6 +356,7 @@ export default function HouseholdBreakdowns({
         reform={reform}
         simulations={simulations}
         renderLoading={renderVariationLoading}
+        onRestart={onVariationRestart}
       />
     );
   } else if (policyQuery.error) {

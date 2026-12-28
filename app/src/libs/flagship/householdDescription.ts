@@ -55,6 +55,20 @@ export function householdPlace(
   return null;
 }
 
+/**
+ * A person's name as a country's builder shows it: a UK household's
+ * dependants are its children ("your first child"), as the UK model's
+ * benefits count them; the US keeps "dependent", which a tax unit's
+ * dependants are called. Only the name shown changes, never the key.
+ */
+export function householdPersonNameOf(
+  countryId: string
+): ((personKey: string) => string) | undefined {
+  return countryId === 'uk'
+    ? (personKey) => personKey.replace(/\bdependent\b/, 'child')
+    : undefined;
+}
+
 /** "Married · 2 children · New York", "Single · no children · Scotland": who a result is for. */
 export function describeHousehold(
   household: Household,

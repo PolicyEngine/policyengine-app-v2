@@ -28,6 +28,7 @@ import type { UserPolicy } from '@/types/ingredients/UserPolicy';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
 import type { EarningsAxis } from '@/utils/householdVariationAxes';
+import { capitalizeFirst } from '@/utils/parameterLabels';
 import { normalizeVariableValueType } from '@/utils/variableMetadata';
 import BaselineAndReformChart from './BaselineAndReformChart';
 import BaselineOnlyChart from './BaselineOnlyChart';
@@ -63,6 +64,12 @@ interface Props {
   selectedVariable?: string;
   /** Called with the variable a reader picks. */
   onSelectedVariableChange?: (variable: string) => void;
+  /**
+   * What the card shows where its chart would be, while the owner calculates
+   * the variable picked or could not: the card, its menu and the enlarged
+   * chart stay as the reader left them.
+   */
+  inPlaceOfChart?: ReactNode;
   /** The earnings that a stored calculation varied; the app's own axis without one. */
   earningsAxis?: EarningsAxis | null;
 }
@@ -72,7 +79,11 @@ interface VariableOption {
   label: string;
 }
 
-/** The menu of the variable charted, with its search. */
+/**
+ * The menu of the variable charted, with its search. It holds whether it is
+ * open and what is searched, because the chart's card draws it twice while
+ * the chart is enlarged: in the card, and in the dialog over it.
+ */
 export function VariablePicker({
   options,
   selected,
@@ -129,7 +140,10 @@ export function VariablePicker({
   };
 
   return (
+    // Modal, so that in the enlarged chart's dialog too its search has the
+    // keyboard and its list scrolls: the dialog keeps both to itself otherwise.
     <Popover
+      modal
       open={searchOpen}
       onOpenChange={(nextOpen) => {
         setSearchOpen(nextOpen);
@@ -142,7 +156,10 @@ export function VariablePicker({
         <Button
           type="button"
           variant="outline"
-          className="tw:flex-1 tw:justify-between tw:font-normal tw:min-w-0"
+          size="sm"
+          aria-label={`Variable: ${selected.label}`}
+          className="tw:justify-between tw:font-normal tw:min-w-0"
+          style={{ width: 'min(100%, 320px)' }}
         >
           <span className="tw:truncate">{selected.label}</span>
           <IconChevronDown size={16} />
@@ -152,7 +169,6 @@ export function VariablePicker({
         className="tw:p-0"
         style={{ width: 'var(--radix-popover-trigger-width)' }}
         align="start"
-        onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <div className="tw:p-sm tw:border-b tw:border-gray-200">
           <div className="tw:relative">
@@ -167,7 +183,6 @@ export function VariablePicker({
               onChange={(event) => setSearchQuery(event.target.value)}
               className="tw:pl-8 tw:h-8"
               style={{ fontSize: typography.fontSize.sm }}
-              autoFocus
             />
           </div>
           <Text className="tw:text-xs tw:mt-xs" style={{ color: colors.text.secondary }}>
@@ -263,7 +278,7 @@ export function useEarningsVariableOptions({
       })
       .map((varName) => ({
         value: varName,
-        label: metadata.variables[varName]?.label || varName,
+        label: capitalizeFirst(metadata.variables[varName]?.label || varName),
       }))
       .sort(
         (left, right) =>
@@ -293,6 +308,7 @@ export default function EarningsVariationSubPage({
   offerUncalculatedVariables = false,
   selectedVariable: ownerSelectedVariable,
   onSelectedVariableChange,
+  inPlaceOfChart,
   earningsAxis,
 }: Props) {
   const [ownSelectedVariable, setOwnSelectedVariable] = useState('household_net_income');
@@ -380,11 +396,10 @@ export default function EarningsVariationSubPage({
     () =>
       variableOptions.find((option) => option.value === selectedVariable) ?? {
         value: selectedVariable,
-        label: metadata.variables[selectedVariable]?.label || selectedVariable,
+        label: capitalizeFirst(metadata.variables[selectedVariable]?.label || selectedVariable),
       },
     [metadata, selectedVariable, variableOptions]
   );
-
   // Show loading if either query is still loading
   const isLoading = shouldFetchInternally && (baselineLoading || (reform && reformLoading));
 
@@ -434,25 +449,20 @@ export default function EarningsVariationSubPage({
     );
   }
 
+  // On a published page the variable is its author's choice.
+  const variablePicker = look !== 'article' && (
+    <VariablePicker
+      options={variableOptions}
+      selected={selectedVariableOption}
+      onSelect={(value) => {
+        setOwnSelectedVariable(value);
+        onSelectedVariableChange?.(value);
+      }}
+    />
+  );
+
   return (
     <Stack gap="lg">
-      {/* On a published page the variable is its author's choice. */}
-      {look === 'app' && (
-        <div className="tw:flex tw:items-end tw:gap-md">
-          <Text className="tw:font-medium tw:text-sm tw:whitespace-nowrap tw:pb-2">
-            Select variable to display:
-          </Text>
-          <VariablePicker
-            options={variableOptions}
-            selected={selectedVariableOption}
-            onSelect={(value) => {
-              setOwnSelectedVariable(value);
-              onSelectedVariableChange?.(value);
-            }}
-          />
-        </div>
-      )}
-
       {reform && resolvedReformVariation ? (
         <BaselineAndReformChart
           baseline={baseline}
@@ -463,6 +473,8 @@ export default function EarningsVariationSubPage({
           variableName={selectedVariable}
           year={normalizedReportYear}
           tidyChart={tidyChart}
+          variablePicker={variablePicker}
+          inPlaceOfChart={inPlaceOfChart}
           earningsAxis={earningsAxis}
         />
       ) : (
@@ -473,6 +485,8 @@ export default function EarningsVariationSubPage({
           variableName={selectedVariable}
           year={normalizedReportYear}
           tidyChart={tidyChart}
+          variablePicker={variablePicker}
+          inPlaceOfChart={inPlaceOfChart}
           earningsAxis={earningsAxis}
         />
       )}
