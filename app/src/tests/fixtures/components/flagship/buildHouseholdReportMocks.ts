@@ -1,7 +1,7 @@
 import { UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
 import type { DraftProvision } from '@/libs/draftReform';
 import type { ReportToChange } from '@/libs/flagship/reportToChange';
-import type { RunReportProvision } from '@/libs/flagship/runReport';
+import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import {
   modelCatalogEnvelope,
   US_MODEL_CATALOG_WITH_SPM,
@@ -27,6 +27,7 @@ import {
 import {
   changeableReportRoutes,
   CHANGED_BASE_REPORT_ID,
+  CHANGED_POLICY_ID,
   CHANGED_REFORM_ID,
   CHANGED_REFORM_PATH,
   CHANGED_REPORT_NAME,
@@ -67,6 +68,24 @@ export const OWN_SOCIETY_WIDE_REPORT: ReportToChange = {
     },
   ],
 };
+
+/** What the report is compared with: a saved reform of the person's own, archived since. */
+export const ARCHIVED_COMPARISON = {
+  reformId: '31313131-3131-4131-8131-313131313131',
+  label: 'Put away plan',
+  v2PolicyId: CHANGED_POLICY_ID,
+} satisfies RunReportBaseline;
+
+/** That saved reform, as API v2 lists it. */
+const archivedReformItem = () =>
+  policyItem({
+    id: ARCHIVED_COMPARISON.reformId,
+    policy_id: ARCHIVED_COMPARISON.v2PolicyId,
+    legacy_policy_id: null,
+    name: ARCHIVED_COMPARISON.label,
+    provenance: { source: 'manual', ref: null, confidence: null },
+    archived: true,
+  });
 
 /** The association a new report makes. */
 export const NEW_ROW_ID = '21212121-2121-4121-8121-212121212121';
@@ -117,7 +136,8 @@ export const noHouseholdWrites = (): SentHouseholdWrites => ({
  * person's own, whose association can be changed (changeableReportRoutes),
  * or another made. With `hasHouseholds`, API v2 refuses the change; with
  * `failFirstReformWrite`, it is unavailable for the first write of the
- * report's reform.
+ * report's reform. The person's saved reforms are the report's own and
+ * ARCHIVED_COMPARISON's.
  */
 export function buildHouseholdReportRoutes(
   writes: SentHouseholdWrites,
@@ -154,7 +174,8 @@ export function buildHouseholdReportRoutes(
     },
     '/v2/user-policies': async (url, request) => {
       if (request.method === 'GET') {
-        return routes['/v2/user-policies'](url, request);
+        const ownReforms = await (await routes['/v2/user-policies'](url, request)).json();
+        return pageResponse([...ownReforms.result.items, archivedReformItem()]);
       }
       return itemResponse(policyItem({ ...(await request.clone().json()) }), 201);
     },

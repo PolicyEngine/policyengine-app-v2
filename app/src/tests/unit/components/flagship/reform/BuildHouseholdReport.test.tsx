@@ -11,7 +11,11 @@ import {
   updateDraftProvisionValue,
   useDraftReform,
 } from '@/libs/draftReform';
-import { forgetAccountReportMeta, readReportMeta } from '@/libs/flagship/runReport';
+import {
+  forgetAccountReportMeta,
+  readReportMeta,
+  type RunReportBaseline,
+} from '@/libs/flagship/runReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
@@ -20,6 +24,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { SAVED_HOUSEHOLD_YEAR, V2_HOUSEHOLD_IDS } from '@/tests/fixtures/api/savedHouseholdMocks';
 import {
+  ARCHIVED_COMPARISON,
   buildHouseholdReportRoutes,
   NEW_ROW_ID,
   noHouseholdWrites,
@@ -74,6 +79,19 @@ function renderRunBar() {
   return { ...navigation, unmount };
 }
 
+/** The report's Edit in Build, then the saved family chosen as the population. */
+function openOwnReportInBuild(comparison?: RunReportBaseline) {
+  loadProvisionsIntoDraft('us', [OWN_REPORT_CHANGE], {
+    label: OWN_SOCIETY_WIDE_REPORT.name,
+    year: Number(SAVED_HOUSEHOLD_YEAR),
+    region: OWN_SOCIETY_WIDE_REPORT.region,
+    reformId: OWN_SOCIETY_WIDE_REPORT.reformId,
+    comparison,
+    report: OWN_SOCIETY_WIDE_REPORT,
+  });
+  setDraftHousehold('us', PICKED_FAMILY);
+}
+
 /** The requests that change or make a user-report association. */
 const associationWrites = (fetchStub: ReturnType<typeof stubPublicApiFetch>) =>
   requestsSent(fetchStub).filter(
@@ -88,15 +106,7 @@ describe("Build running a household report from a report of the person's own", (
     forgetAccountReportMeta();
     stubPublicApiFetch(buildHouseholdReportRoutes(noHouseholdWrites()));
     await seedV2ModelCatalog();
-    // The report's Edit in Build, then the saved family chosen as the population.
-    loadProvisionsIntoDraft('us', [OWN_REPORT_CHANGE], {
-      label: OWN_SOCIETY_WIDE_REPORT.name,
-      year: Number(SAVED_HOUSEHOLD_YEAR),
-      region: OWN_SOCIETY_WIDE_REPORT.region,
-      reformId: OWN_SOCIETY_WIDE_REPORT.reformId,
-      report: OWN_SOCIETY_WIDE_REPORT,
-    });
-    setDraftHousehold('us', PICKED_FAMILY);
+    openOwnReportInBuild();
   });
 
   afterEach(() => {
@@ -230,6 +240,55 @@ describe("Build running a household report from a report of the person's own", (
       current_run_id: CHANGED_RUN_ID,
     });
     expect(writes.reformPatches).toEqual([]);
+  });
+
+  test('given a report compared with a reform archived since then Create new report compares the household with it, and the new association names it', async () => {
+    // Given
+    openOwnReportInBuild(ARCHIVED_COMPARISON);
+    const writes = noHouseholdWrites();
+    stubPublicApiFetch(buildHouseholdReportRoutes(writes));
+    const user = userEvent.setup();
+    const navigation = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', CREATE_REPORT)).toBeEnabled());
+
+    // When
+    await user.click(screen.getByRole('button', CREATE_REPORT));
+
+    // Then
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledTimes(1));
+    expect(writes.submissions).toEqual([
+      expect.objectContaining({
+        kind: 'household',
+        baseline: { policy_id: ARCHIVED_COMPARISON.v2PolicyId },
+      }),
+    ]);
+    expect(writes.rowPosts).toEqual([
+      expect.objectContaining({ baseline_user_policy_id: ARCHIVED_COMPARISON.reformId }),
+    ]);
+  });
+
+  test('given a report compared with a reform archived since then Update existing report compares the household with it, and the association keeps its comparison', async () => {
+    // Given
+    openOwnReportInBuild(ARCHIVED_COMPARISON);
+    const writes = noHouseholdWrites();
+    stubPublicApiFetch(buildHouseholdReportRoutes(writes));
+    const user = userEvent.setup();
+    const navigation = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', UPDATE_REPORT)).toBeEnabled());
+
+    // When
+    await user.click(screen.getByRole('button', UPDATE_REPORT));
+
+    // Then
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledTimes(1));
+    expect(writes.submissions).toEqual([
+      expect.objectContaining({
+        kind: 'household',
+        baseline: { policy_id: ARCHIVED_COMPARISON.v2PolicyId },
+      }),
+    ]);
+    expect(writes.rowPatches).toHaveLength(1);
+    expect(writes.rowPatches[0]).not.toHaveProperty('baseline_user_policy_id');
   });
 
   test('given the report has households then the bar says to create a new report, and nothing opens', async () => {
