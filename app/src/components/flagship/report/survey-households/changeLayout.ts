@@ -18,8 +18,8 @@ const PERCENT_TICKS = [-100, -50, -20, -10, -5, -2, -1, 0, 1, 2, 5, 10, 20, 50, 
 /** The share of the changes that the axis fits at each end. The few beyond it draw past its last tick. */
 const SHARE_PAST_TICKS = 0.001;
 
-/** How far past a tick a change still counts as at it: "5%" is 5.000000000000004 for some incomes. */
-const ROUNDING = 1e-9;
+/** How far past a tick a change still counts as at it: API v2's incomes are 32-bit numbers, so "5%" can be 5.000009. */
+const ROUNDING = 1e-4;
 
 /** The room past the first tick and past the last, in pixels. The largest circle fits it, so that one at a tick is drawn there. */
 const ROOM_PAST_TICKS = 14;

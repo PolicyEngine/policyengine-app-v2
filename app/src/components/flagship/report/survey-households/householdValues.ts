@@ -309,14 +309,14 @@ function representedText(weight: number): string {
     : formatNumber(weight, COUNTRY_ID, { maximumFractionDigits: 0 });
 }
 
-/** "+$2,000 (+10.0%)". A net income of zero or less has no share to take. */
+/** "+$2,000 (+10.0%)". A negative net income has no share to take. */
 function changeText(before: number, after: number): string {
   const change = after - before;
   const amount = signedMoney(change, COUNTRY_ID);
-  if (Math.round(change) === 0 || before <= 0) {
+  if (Math.round(change) === 0 || before < 0) {
     return amount;
   }
-  const percent = Math.abs(change / before) * 100;
+  const percent = Math.abs(changeShare(before, after)) * 100;
   const sign = change > 0 ? '+' : '−';
   return `${amount} (${sign}${percent < 0.1 ? '<0.1' : formatNumber(percent, COUNTRY_ID, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)`;
 }

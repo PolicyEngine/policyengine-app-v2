@@ -249,6 +249,8 @@ thousands of households on a canvas. For a chart like them:
 - Place the marks in a Web Worker (`useCircleLayout.ts`), so the page keeps answering.
 - Find the mark under the pointer by its position, with a wider reach for a finger than a mouse
   (`useHouseholdCard.ts`).
+- Draw a chart that doesn't zoom with `HouseholdCanvas.tsx`, which joins the canvas, the card and its
+  ring, rather than with a copy of that code.
 - Give a map `useMapZoom` and `MapZoomControls`, as the app's other maps have.
 - It has no `ChartContainer` and no CSV download.
 
