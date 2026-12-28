@@ -202,7 +202,8 @@ async function associationFor(
   countryId: CountryId,
   policy: ReportCopyPolicy,
   reforms: Reform[],
-  reformStore: ReformStore
+  reformStore: ReformStore,
+  provenance: ReformProvenance = COPY_PROVENANCE
 ): Promise<Reform> {
   const reused = reusableAssociation(reforms, policy);
   if (reused) {
@@ -218,15 +219,20 @@ async function associationFor(
       : { policyId: policy.policyId }),
     parameters: policy.parameters ?? [],
     baseline: 'current-law',
-    provenance: COPY_PROVENANCE,
+    provenance,
   });
 }
 
+/** Where a saved reform made for a report run from a household report came from. */
+const HOUSEHOLD_REPORT_PROVENANCE: ReformProvenance = { source: 'manual', ref: 'household-report' };
+
 /**
- * The saved reform to file a new report of the person's under: `reformId`,
- * unless they archived it. The library lists a report only under its
- * reform, and no archived one, so the report then goes under a saved
- * reform that has the same policy (reused, else created), as a copy does.
+ * The saved reform to file a society-wide report under when it is run from
+ * a household report: that report's own (`reformId`), unless it names none,
+ * as once the reform was deleted, or the person archived it. The library
+ * lists a report only under its reform, and no archived one, so the new
+ * report then goes under a saved reform that has the same policy (reused,
+ * else created), as a copy does.
  */
 export async function listedReformId(
   countryId: CountryId,
@@ -234,11 +240,18 @@ export async function listedReformId(
   policy: ReportCopyPolicy,
   reformStore: ReformStore
 ): Promise<string | null> {
-  if (!reformId || !(await reformStore.isArchived(reformId))) {
+  if (reformId && !(await reformStore.isArchived(reformId))) {
     return reformId;
   }
   const reforms = await reformStore.findMine(countryId);
-  return (await associationFor(countryId, policy, reforms, reformStore)).id ?? null;
+  const listed = await associationFor(
+    countryId,
+    policy,
+    reforms,
+    reformStore,
+    HOUSEHOLD_REPORT_PROVENANCE
+  );
+  return listed.id ?? null;
 }
 
 /**

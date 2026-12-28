@@ -13,6 +13,8 @@ import {
   type RunReportBaseline,
   type RunReportProvision,
 } from '@/libs/flagship/runReport';
+import type { HouseholdModelData } from '@/models/Household';
+import { deepEqual } from '@/models/household/utils';
 import type { Reform } from '@/types/ingredients/Reform';
 
 /**
@@ -35,6 +37,8 @@ export interface ReportToChange {
   reformStoredAsComparison?: true;
   /** The state or congressional district it ran on; the whole country when unset. */
   region?: string;
+  /** The household it ran on, for a household report, in place of a place. */
+  household?: HouseholdModelData;
   /** The reform's changes as the report ran them, which its saved reform may no longer hold. */
   parameters: Reform['parameters'];
 }
@@ -55,11 +59,13 @@ export function reportToChange(
   {
     name,
     region,
+    household,
     provisions,
     onePolicy = false,
   }: {
     name: string;
     region: string | undefined;
+    household?: HouseholdModelData;
     provisions: ReportProvisions;
     /** The report runs one policy alone (see ReportForBuild). */
     onePolicy?: boolean;
@@ -72,8 +78,20 @@ export function reportToChange(
     reformId: recordReformId(record, onePolicy),
     ...(onePolicy && { reformStoredAsComparison: true }),
     ...(region && { region }),
+    ...(household && { household }),
     parameters: provisionParameters(provisions),
   };
+}
+
+/** Whether a draft runs on another population than the report did: another place, or another household. */
+export function populationDiffers(
+  report: Pick<ReportToChange, 'region' | 'household'>,
+  runsOn: Pick<ReportToChange, 'region' | 'household'>
+): boolean {
+  return (
+    report.region !== runsOn.region ||
+    !deepEqual(report.household ?? null, runsOn.household ?? null)
+  );
 }
 
 /** A report as its page opens it in Build. */
@@ -146,7 +164,15 @@ export function loadReportIntoDraft(
     household: report.household,
     windowYears: settings.windowYears,
     reformId: ownRecord && recordReformId(ownRecord, onePolicy),
-    report: ownRecord && reportToChange(ownRecord, { name: title, region, provisions, onePolicy }),
+    report:
+      ownRecord &&
+      reportToChange(ownRecord, {
+        name: title,
+        region,
+        household: report.household?.household,
+        provisions,
+        onePolicy,
+      }),
     baselineReformId: baseline?.reformId,
     // Without its values it can't be checked against the model or the draft.
     ...(baseline &&

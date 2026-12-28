@@ -440,6 +440,7 @@ export function useRecomputeReport(): {
             name: request.name ?? report.name,
             reformId: filed?.reformId ?? report.reformId,
             region: request.region,
+            household: request.householdDraft?.population?.household,
             parameters: request.parameters,
           });
         }

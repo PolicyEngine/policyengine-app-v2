@@ -110,7 +110,8 @@ function messageOf(error: unknown): string {
  * (useRunFlagshipReport), or finds the owner's own saved report of the
  * identical report, adds the household to its Household tab, and opens
  * it. A new report goes under the household report's saved reform, or,
- * once that is archived, under another with its policy (listedReformId).
+ * once that is archived or deleted, under another with its policy
+ * (listedReformId).
  * The household goes on the tab as the owner's saved household that
  * names it, or, when they have deleted that, as a new saved household
  * under the report's title. A household already on the report is not
