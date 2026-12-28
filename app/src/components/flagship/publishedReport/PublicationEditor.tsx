@@ -388,8 +388,8 @@ export default function PublicationEditor({
   };
   /**
    * Moves the public page, as it is published, to the newer results of its
-   * report and of the households on it. Its blocks are sent only when one of
-   * them changes: API v2 keeps them otherwise.
+   * report and of the households on it. Its blocks are sent only when a
+   * household's results move: API v2 keeps them otherwise.
    */
   const sendNewerResults = async ({ stored: { content: unsavedContent } }: Request) => {
     const reportRunId = currentRunIsNewer ? record.reportRunId! : null;
@@ -513,6 +513,12 @@ export default function PublicationEditor({
   // A chart being calculated is of a run that the page may be about to leave.
   const addingChart = useIsMutating({ mutationKey: ADD_CHART_KEY }) > 0;
   const changingRuns = pendingAction === 'newerResults';
+
+  // What came of the last action. A household that kept its earlier results is
+  // named while there is something else to save, too.
+  const outcome = sending.isSuccess
+    ? [...(unsaved ? [] : [DONE_MESSAGES[sending.variables.action]]), ...(sending.data.kept ?? [])]
+    : [];
 
   const [asking, setAsking] = useState<'leave' | 'takeDown' | null>(null);
   // A disabled "Publish" or "Save" is described by what stops it.
@@ -781,10 +787,14 @@ export default function PublicationEditor({
           {failure.message}
         </Text>
       )}
-      {sending.isSuccess && !unsaved && (
-        <Text role="status" size="sm" style={quietStyle}>
-          {[DONE_MESSAGES[sending.variables.action], ...(sending.data.kept ?? [])].join(' ')}
-        </Text>
+      {outcome.length > 0 && (
+        <Stack role="status" gap="xs">
+          {outcome.map((sentence) => (
+            <Text key={sentence} size="sm" style={quietStyle}>
+              {sentence}
+            </Text>
+          ))}
+        </Stack>
       )}
       {refusalShown && (
         <Text id={refusalId} size="sm" style={quietStyle}>
