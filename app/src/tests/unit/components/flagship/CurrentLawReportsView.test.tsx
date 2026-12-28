@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, within } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import CurrentLawReportsView from '@/components/flagship/CurrentLawReportsView';
 import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
@@ -45,7 +45,7 @@ function renderView(archive = archiveReportMock()) {
 /** The view's rows, once both reports are read. */
 async function reportRows(): Promise<HTMLElement[]> {
   const list = screen.getByRole('region', { name: CURRENT_LAW_TEXT.LIST });
-  expect(await within(list).findAllByText('Done')).toHaveLength(2);
+  await waitFor(() => expect(within(list).getAllByText('Done')).toHaveLength(2));
   return [...list.querySelectorAll<HTMLElement>('[data-report-row]')];
 }
 

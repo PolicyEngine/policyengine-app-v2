@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@test-utils';
+import { render, screen, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import ReformReports from '@/components/flagship/ReformReports';
@@ -69,7 +69,7 @@ describe('ReformReports as the list of reports that name no saved reform', () =>
     renderList([CURRENT_LAW_RECORD, CURRENT_LAW_HOUSEHOLD_RECORD]);
 
     // Then
-    expect(await within(currentLawList()).findAllByText('Done')).toHaveLength(2);
+    await waitFor(() => expect(within(currentLawList()).getAllByText('Done')).toHaveLength(2));
     expect(screen.queryByText(CURRENT_LAW_TEXT.REFORM_NOT_SAVED)).not.toBeInTheDocument();
   });
 
