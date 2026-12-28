@@ -24,6 +24,7 @@ import {
   type V2HouseholdReportRun,
 } from '@/libs/flagship/v2HouseholdRun';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { policyParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { policyKeys, v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
@@ -543,13 +544,7 @@ function useV2HouseholdPolicies({
     enabled ? uniqueIds.filter((policyId) => !isV2CurrentLawPolicy(policyId, currentLawId)) : []
   );
   const parameterNames = useMemo(
-    () => [
-      ...new Set(
-        read.policies.flatMap(
-          (policy) => policy.parameters?.map((parameter) => parameter.name) ?? []
-        )
-      ),
-    ],
+    () => policyParameterNames(read.policies.flatMap((policy) => policy.parameters ?? [])),
     [read.policies]
   );
   const parameterStatus = useEnsureV3Parameters(parameterNames);

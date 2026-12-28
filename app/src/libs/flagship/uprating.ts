@@ -8,8 +8,13 @@ import {
   setDraftProvisionIntervals,
   yearReadDate,
 } from '@/libs/draftReform';
+import { indexingOfProvision } from '@/libs/flagship/storedPolicyValues';
 import { ParameterMetadata, ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
-import { ValueInterval, ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
+import {
+  effectiveIntervals,
+  ValueInterval,
+  ValueIntervalCollection,
+} from '@/types/subIngredients/valueInterval';
 
 /**
  * How a value set from one year on moves in the years after it.
@@ -126,19 +131,31 @@ export function availableIndexes(
 export function growthOptions(
   countryId: string,
   params: Array<ParameterMetadata | undefined>,
-  parameters: ParameterMetadataCollection
+  parameters: ParameterMetadataCollection,
+  /** How the value is indexed now: listed even when a new value isn't offered it. */
+  chosen?: Growth
 ): Array<{ value: Growth; label: string }> {
   const money = params.filter(canGrow);
   if (money.length === 0) {
     return [];
   }
-  return [
+  const currentLaw = { value: 'current_law', label: "Current law's rate" };
+  const offered = [
     { value: 'fixed', label: 'None' },
-    ...(money.some(alreadyGrows) ? [{ value: 'current_law', label: "Current law's rate" }] : []),
+    ...(money.some(alreadyGrows) ? [currentLaw] : []),
     ...availableIndexes(countryId, parameters).map((index) => ({
       value: index.path,
       label: index.label,
     })),
+  ];
+  if (!chosen || offered.some((option) => option.value === chosen)) {
+    return offered;
+  }
+  return [
+    ...offered,
+    chosen === 'current_law'
+      ? currentLaw
+      : { value: chosen, label: parameters[chosen]?.label || chosen },
   ];
 }
 
@@ -217,14 +234,17 @@ export function growthRounding(
 
 export function roundValue(value: number, { roundTo, round }: GrowthRounding): number {
   const steps = value / roundTo;
-  // A hair of tolerance, so 2050.0000001 rounds down to 2,050, not 2,000.
+  // A hair of tolerance, so 2050.0000001 rounds down to 2,050, not 2,000, and
+  // a half that a float puts just below one still rounds up, as core rounds it.
   const whole =
     round === 'down'
       ? Math.floor(steps + 1e-9)
       : round === 'up'
         ? Math.ceil(steps - 1e-9)
-        : Math.round(steps);
-  return Number((whole * roundTo).toFixed(2));
+        : Math.round(steps + 1e-9);
+  // To cents, or finer where the multiple itself is, without a float's stray digits.
+  const decimals = Math.max(2, String(roundTo).split('.')[1]?.length ?? 0);
+  return Number((whole * roundTo).toFixed(decimals));
 }
 
 /**
@@ -313,6 +333,61 @@ export function grownIntervals(
     });
   }
   return intervals;
+}
+
+/**
+ * A parameter's stored values with each indexed one written out as its value
+ * in each year, as policyengine-core works it out; years with the same value
+ * share one interval, as Build writes them. Where the index's values are not
+ * loaded, the value stays as it is, with its indexing.
+ */
+export function valuesByYear(
+  parameterName: string,
+  values: ValueInterval[],
+  parameters: ParameterMetadataCollection,
+  countryId: string
+): ValueInterval[] {
+  if (!values.some((interval) => interval.indexing)) {
+    return values;
+  }
+  const param = parameters[parameterName];
+  const byYear = values.flatMap((interval): ValueInterval[] => {
+    const settings = indexingOfProvision(interval);
+    const series = settings?.growth === 'current_law' ? param : parameters[settings?.growth ?? ''];
+    if (!settings || Object.keys(series?.values ?? {}).length === 0) {
+      return [interval];
+    }
+    const startYear = Number(interval.startDate.slice(0, 4));
+    const years: ValueInterval[] = [];
+    for (const year of grownIntervals(
+      interval.value as number,
+      startYear,
+      startYear,
+      settings.growth,
+      param,
+      parameters,
+      { start: settings.growthStart, base: settings.growthBase },
+      { roundTo: settings.growthRoundTo, round: settings.growthRound },
+      countryId
+    )) {
+      const previous = years.at(-1);
+      if (previous?.value === year.value) {
+        previous.endDate = year.endDate;
+      } else {
+        years.push(year);
+      }
+    }
+    // Growth moves on 1 January; the value keeps its own first and last day.
+    return years
+      .filter(({ startDate }) => startDate <= interval.endDate)
+      .map((year, position) => ({
+        ...year,
+        startDate: position === 0 ? interval.startDate : year.startDate,
+        endDate: year.endDate < interval.endDate ? year.endDate : interval.endDate,
+      }));
+  });
+  // A later value replaces the years of an indexed one that it covers.
+  return effectiveIntervals(byYear);
 }
 
 /**

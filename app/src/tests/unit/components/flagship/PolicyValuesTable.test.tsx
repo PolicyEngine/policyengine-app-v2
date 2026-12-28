@@ -122,14 +122,13 @@ describe('PolicyValuesTable', () => {
   describe('an indexed value', () => {
     const column = { heading: 'Your reform', parameters: INDEXED_PARAMETERS };
 
-    test('given one with no end date then it has a row for each year, as an indexed reform has', () => {
+    test('given one with no end date then it has the yearly values Build writes for an indexed change', () => {
       // When
       render(<PolicyValuesTable columns={[column]} parameters={INDEXED_POLICY_METADATA} />);
 
       // Then
       expect(cellRows()).toEqual([
-        ['$16,100', '$18,000', 'Jan 1, 2026', 'Dec 31, 2026'],
-        ['$16,500', '$18,000', 'Jan 1, 2027', 'Dec 31, 2027'],
+        ['$16,100', '$18,000', 'Jan 1, 2026', 'Dec 31, 2027'],
         ['$16,950', '$19,050', 'Jan 1, 2028', 'Dec 31, 2028'],
         ['$17,400', '$19,800', 'Jan 1, 2029', 'No end date'],
       ]);

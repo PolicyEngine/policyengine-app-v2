@@ -33,6 +33,7 @@ import {
   type ReportGrowthSettings,
 } from '@/libs/flagship/reportGrowthSettings';
 import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
+import { readStoredValue, storedValueOf } from '@/libs/flagship/storedPolicyValues';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import type { MetadataRegionEntry, V2CatalogReference } from '@/types/metadata';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -451,7 +452,8 @@ export interface FlagshipRunRecords extends ReportRecords {
 
 /**
  * The API's per-parameter period map: each dated change keyed
- * "start.end", or the single value from the current year onward.
+ * "start.end", with its indexing when a policy it was read from has one,
+ * or the single value from the current year onward.
  */
 export function provisionPeriods(
   provision: Pick<RunReportProvision, 'value' | 'intervals'>
@@ -460,7 +462,7 @@ export function provisionPeriods(
     return Object.fromEntries(
       provision.intervals.map((interval) => [
         `${interval.startDate}.${interval.endDate}`,
-        interval.value,
+        storedValueOf(interval),
       ])
     );
   }
@@ -484,10 +486,13 @@ function coercePeriods(
   }
   const spec = resolvePolicyParameterValueSpec(path, parameters!);
   return Object.fromEntries(
-    Object.entries(periods).map(([period, value]) => [
-      period,
-      coercePolicyParameterValue(value, spec, path),
-    ])
+    Object.entries(periods).map(([period, stored]) => {
+      const { value, indexing } = readStoredValue(stored);
+      return [
+        period,
+        storedValueOf({ value: coercePolicyParameterValue(value, spec, path), indexing }),
+      ];
+    })
   );
 }
 

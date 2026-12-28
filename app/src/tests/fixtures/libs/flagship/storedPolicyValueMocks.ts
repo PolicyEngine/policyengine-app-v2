@@ -65,10 +65,13 @@ export const INDEXED_PARAMETERS: Parameter[] = [
   { name: STANDARD_DEDUCTION_PATH, values: [INDEXED_CHANGE] },
 ];
 
-/** The value core gives INDEXED_CHANGE each year: 18,000 × 106.09 ÷ 100, then × 110 ÷ 100, down to $50. */
+/**
+ * The value core gives INDEXED_CHANGE each year: 18,000 × 106.09 ÷ 100, then
+ * × 110 ÷ 100, down to $50. Years with the same value share one interval, as
+ * Build writes them.
+ */
 export const INDEXED_CHANGE_BY_YEAR: ValueInterval[] = [
-  { startDate: '2026-01-01', endDate: '2026-12-31', value: 18000 },
-  { startDate: '2027-01-01', endDate: '2027-12-31', value: 18000 },
+  { startDate: '2026-01-01', endDate: '2027-12-31', value: 18000 },
   { startDate: '2028-01-01', endDate: '2028-12-31', value: 19050 },
   { startDate: '2029-01-01', endDate: FOREVER, value: 19800 },
 ];

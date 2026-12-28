@@ -5,6 +5,7 @@ import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { reportBaselineLabel } from '@/libs/flagship/reportBaseline';
+import { policyParameterNames } from '@/libs/flagship/v3ParameterNames';
 
 /**
  * The policies a household report ran, in the card a society-wide report
@@ -34,13 +35,8 @@ export default function HouseholdReportPolicies({
     { retryOnMount: false }
   );
   const parameterNames = useMemo(
-    () => [
-      ...new Set(
-        reportPolicies.policies.flatMap(
-          (policy) => policy.parameters?.map((parameter) => parameter.name) ?? []
-        )
-      ),
-    ],
+    () =>
+      policyParameterNames(reportPolicies.policies.flatMap((policy) => policy.parameters ?? [])),
     [reportPolicies.policies]
   );
   const parameters = useEnsureV3Parameters(parameterNames);

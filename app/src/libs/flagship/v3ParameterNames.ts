@@ -1,6 +1,7 @@
 import { groupKeyFromPath } from '@/libs/flagship/parameterGroups';
 import { growthIndexPaths } from '@/libs/flagship/uprating';
 import type { Reform } from '@/types/ingredients/Reform';
+import type { Parameter } from '@/types/subIngredients/parameter';
 
 /**
  * Which parameters a v3 view needs from the metadata store, so that on the
@@ -54,9 +55,16 @@ export function draftParameterNames(
   return [...names].sort();
 }
 
-/** Every parameter the reforms change. */
+/** Every parameter a policy changes, and the indexes its values grow with. */
+export function policyParameterNames(parameters: readonly Parameter[]): string[] {
+  const names = parameters.flatMap(({ name, values }) => [
+    name,
+    ...values.flatMap(({ indexing }) => indexing?.index?.parameter ?? []),
+  ]);
+  return [...new Set(names)].filter((name) => name !== 'current_law').sort();
+}
+
+/** Every parameter the reforms change, and the indexes their values grow with. */
 export function reformParameterNames(reforms: ReadonlyArray<Pick<Reform, 'parameters'>>): string[] {
-  return [
-    ...new Set(reforms.flatMap((reform) => reform.parameters.map((parameter) => parameter.name))),
-  ].sort();
+  return policyParameterNames(reforms.flatMap((reform) => reform.parameters));
 }

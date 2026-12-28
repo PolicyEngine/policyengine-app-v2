@@ -130,10 +130,17 @@ describe('valuesByYear', () => {
 
   test('given a change within a year and an end then it keeps its own first and last day', () => {
     expect(yearly({ startDate: '2026-07-01', endDate: '2028-06-30' })).toEqual([
-      { startDate: '2026-07-01', endDate: '2026-12-31', value: 18000 },
-      { startDate: '2027-01-01', endDate: '2027-12-31', value: 18000 },
+      { startDate: '2026-07-01', endDate: '2027-12-31', value: 18000 },
       { startDate: '2028-01-01', endDate: '2028-06-30', value: 19050 },
     ]);
+  });
+
+  test('given a later value then it replaces the years of the indexed one that it covers', () => {
+    const later = { startDate: '2028-01-01', endDate: '2028-12-31', value: 30000 };
+
+    expect(
+      valuesByYear(STANDARD_DEDUCTION_PATH, [INDEXED_CHANGE, later], INDEXED_POLICY_METADATA, 'us')
+    ).toEqual([INDEXED_CHANGE_BY_YEAR[0], later, INDEXED_CHANGE_BY_YEAR[2]]);
   });
 
   test("given no index and no timing then it grows at current law's rate from its own year", () => {

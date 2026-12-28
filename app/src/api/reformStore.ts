@@ -14,10 +14,10 @@ import {
   isLegacyId,
   type ApiStoreContext,
 } from '@/api/v2Associations';
-import { FOREVER } from '@/constants';
 import { policyMissingParameters } from '@/libs/flagship/missingParameters';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { createReformPolicy } from '@/libs/flagship/runReport';
+import { readStoredInterval } from '@/libs/flagship/storedPolicyValues';
 import { clampStoreText } from '@/libs/flagship/storeText';
 import { V3_API_ROUTES, type V3ApiRoutes } from '@/libs/flagship/v3ApiRoutes';
 import { Reform, ReformBaseline, ReformProvenance } from '@/types/ingredients/Reform';
@@ -284,16 +284,16 @@ export class LocalStorageReformStore implements ReformStore {
 
 /** A v1 policy's date-range map back to dated values, without metadata coercion. */
 function rawIntervals(dateValueMap: Record<string, unknown>): ValueInterval[] {
-  return Object.entries(dateValueMap).map(([dateRange, value]) => {
-    const [startDate, endDate] = dateRange.split('.');
-    return { startDate, endDate, value: value as ValueInterval['value'] };
-  });
+  return Object.entries(dateValueMap).map(([dateKey, stored]) =>
+    readStoredInterval(dateKey, stored)
+  );
 }
 
 /**
  * A v1 policy's `policy_json` as reform parameters. Uses the app's
  * policy → parameter conversion (with value coercion) when the parameter's
- * metadata is loaded, and the stored values as-is otherwise.
+ * metadata is loaded, and the stored values as-is otherwise. Throws when a
+ * date or an indexed value is in a form the app cannot read.
  */
 export function parametersFromPolicyJson(
   policyJson: PolicyMetadataParams,
@@ -594,6 +594,7 @@ export function v2ParameterValueInputs(
       ),
       start_date: utcMidnight(interval.startDate),
       end_date: utcMidnight(interval.endDate),
+      ...(interval.indexing && { indexing: interval.indexing }),
     }));
   });
 }
@@ -664,18 +665,29 @@ export async function fetchV2PolicyItem(
   return result.item;
 }
 
-/** A v2 policy's values as reform parameters, each oldest first; an open end is v1's forever. */
-export function parametersFromV2Policy(
-  policy: Pick<V2PolicyItem, 'parameter_values'>
-): Parameter[] {
+/**
+ * A stored v2 value, with how it is indexed. The API's own types gain
+ * `indexing` when API v2 stores it.
+ */
+type StoredV2Value = V2PolicyItem['parameter_values'][number] & { indexing?: unknown };
+
+/**
+ * A v2 policy's values as reform parameters, each oldest first; an open end
+ * is v1's forever. Throws when a date or an indexed value is in a form the
+ * app cannot read.
+ */
+export function parametersFromV2Policy(policy: { parameter_values: StoredV2Value[] }): Parameter[] {
   const byName = new Map<string, ValueInterval[]>();
   for (const parameterValue of policy.parameter_values) {
     const intervals = byName.get(parameterValue.parameter_name) ?? [];
-    intervals.push({
-      startDate: parameterValue.start_date.slice(0, 10),
-      endDate: parameterValue.end_date ? parameterValue.end_date.slice(0, 10) : FOREVER,
-      value: parameterValueFromApi(parameterValue.value, parameterValue.parameter_name),
-    });
+    const { start_date: start, end_date: end, value, indexing } = parameterValue;
+    intervals.push(
+      readStoredInterval(
+        `${start.slice(0, 10)}.${end ? end.slice(0, 10) : 'onward'}`,
+        { value, indexing },
+        (stored) => parameterValueFromApi(stored, parameterValue.parameter_name)
+      )
+    );
     byName.set(parameterValue.parameter_name, intervals);
   }
   return [...byName].map(([name, values]) => ({

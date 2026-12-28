@@ -2,12 +2,14 @@ import { useMemo } from 'react';
 import { useQueries, useQueryClient, type QueryObserverResult } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters';
+import { parametersFromPolicyJson } from '@/api/reformStore';
 import { useParameterMetadata } from '@/hooks/useParameterMetadata';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useParallelQueries } from '@/hooks/utils/queryUtils';
 import { mergedParameterPaths, pathsMissingFromModel } from '@/libs/flagship/missingParameters';
 import { fetchV1Policy, readV1Policy } from '@/libs/flagship/policyChecks';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
+import { policyParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { policyKeys, V1_POLICY_GC_TIME, v1PolicyKey } from '@/libs/queryKeys';
 import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
@@ -102,6 +104,16 @@ function namedParameters(stored: PolicyMetadata | undefined): string[] {
   return stored ? Object.keys(stored.policy_json ?? {}) : [];
 }
 
+/** What shows a stored policy: its parameters, and the indexes its values grow with. */
+function shownParameters(stored: PolicyMetadata | undefined): string[] {
+  try {
+    return policyParameterNames(parametersFromPolicyJson(stored?.policy_json ?? {}));
+  } catch {
+    // It cannot be read, which `parse` then answers.
+    return namedParameters(stored);
+  }
+}
+
 function parse(
   stored: PolicyMetadata,
   parameters: RootState['metadata']['parameters'],
@@ -127,7 +139,7 @@ function useV2Policies(countryId: string, policyIds: string[], enabled: boolean)
     })),
     combine: combineStoredPolicies,
   });
-  const names = [...new Set(stored.data.flatMap(namedParameters))];
+  const names = [...new Set(stored.data.flatMap(shownParameters))];
   const parameterStatus = useEnsureV3Parameters(names);
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
   const catalogMissingNames = useSelector(

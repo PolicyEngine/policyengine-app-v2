@@ -1,3 +1,4 @@
+import { FOREVER } from '@/constants';
 import type { Household } from '@/models/Household';
 import {
   addVariationAxesToPythonPackageHouseholdData,
@@ -377,9 +378,18 @@ export interface StoredParameterValue {
   value: unknown;
   start_date: string;
   end_date: string | null;
+  /** How the value grows after its start, as the policy stores it. */
+  indexing?: unknown;
 }
 
-/** The last day a value without an end date runs to: the simulation service's `OPEN_ENDED_STOP`. */
+/** A value as .py takes it: with its `indexing`, when it has one. */
+const printedValue = (value: unknown, indexing: unknown): unknown =>
+  indexing ? { value, indexing } : value;
+
+/**
+ * The last day a value without an end date runs to: the simulation service's
+ * `OPEN_ENDED_STOP`. Every core version reads it, as not every one reads `onward`.
+ */
 const OPEN_ENDED_STOP_DAY = '2200-12-31';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -406,7 +416,7 @@ function utcDay(moment: number): string {
  * its UTC day; a value with an end date runs to it; one without stops the
  * day before the same parameter's next later start, or else at the end of
  * 2200; and a value whose period would end before it starts is left out.
- * Each value is kept as API v2 returns it.
+ * Each value is kept as API v2 returns it, with its `indexing` when it has one.
  */
 export function reformDictFromV2Values(values: readonly StoredParameterValue[]): ReformDict {
   const ordered = values
@@ -435,7 +445,10 @@ export function reformDictFromV2Values(values: readonly StoredParameterValue[]):
         return;
       }
     }
-    (reform[stored.parameter_name] ??= {})[`${startDay}.${stopDay}`] = stored.value;
+    (reform[stored.parameter_name] ??= {})[`${startDay}.${stopDay}`] = printedValue(
+      stored.value,
+      stored.indexing
+    );
   });
   return reform;
 }
@@ -819,8 +832,11 @@ export function convertPoliciesToV1Format(policies?: any[]): {
     for (const param of baselinePolicy.parameters) {
       const paramData: Record<string, any> = {};
       for (const interval of param.values || []) {
-        const key = `${interval.startDate}.${interval.endDate}`;
-        paramData[key] = interval.value;
+        const stopDay = interval.endDate === FOREVER ? OPEN_ENDED_STOP_DAY : interval.endDate;
+        paramData[`${interval.startDate}.${stopDay}`] = printedValue(
+          interval.value,
+          interval.indexing
+        );
       }
       if (Object.keys(paramData).length > 0) {
         result.baseline.data[param.name] = paramData;
@@ -833,8 +849,11 @@ export function convertPoliciesToV1Format(policies?: any[]): {
     for (const param of reformPolicy.parameters) {
       const paramData: Record<string, any> = {};
       for (const interval of param.values || []) {
-        const key = `${interval.startDate}.${interval.endDate}`;
-        paramData[key] = interval.value;
+        const stopDay = interval.endDate === FOREVER ? OPEN_ENDED_STOP_DAY : interval.endDate;
+        paramData[`${interval.startDate}.${stopDay}`] = printedValue(
+          interval.value,
+          interval.indexing
+        );
       }
       if (Object.keys(paramData).length > 0) {
         result.reform.data[param.name] = paramData;

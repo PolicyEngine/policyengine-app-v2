@@ -22,12 +22,16 @@ import { listWords, NO_CHANGE } from '@/libs/flagship/nameLabels';
 import { sameNames } from '@/libs/flagship/nameList';
 import { currentLawIn } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
+import { growthPhrase, valuesByYear } from '@/libs/flagship/uprating';
 import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { Parameter } from '@/types/subIngredients/parameter';
 import {
+  effectiveIntervals,
+  shiftedDate,
   ValueIntervalCollection,
+  type ValueIndexing,
   type ValueInterval,
   type ValuesList,
 } from '@/types/subIngredients/valueInterval';
@@ -325,6 +329,8 @@ interface CellValue {
   value: unknown;
   /** The policy sets no value here: the cell holds current law. */
   currentLaw: boolean;
+  /** Set for an indexed value whose later years are not known here. */
+  indexing?: ValueIndexing;
 }
 
 /** One line of a parameter: a dated value, or, with a year, its value that year. */
@@ -386,41 +392,6 @@ const withFullDates = (intervals: ValueInterval[]): ValueInterval[] =>
     endDate: fullDate(interval.endDate),
   }));
 
-const byStartDate = (a: ValueInterval, b: ValueInterval) =>
-  a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
-
-/**
- * A parameter's values as the model reads them, in date order: each value
- * replaces those before it in the list over its own dates, so values that
- * overlap (a phase-in whose values each run to no end) end where the next
- * starts. ValueIntervalCollection.addInterval does the same, but also
- * joins equal neighbours and throws on dates it can't read, which a
- * read-only table must not.
- */
-function effectiveIntervals(intervals: ValueInterval[]): ValueInterval[] {
-  let effective: ValueInterval[] = [];
-  for (const interval of intervals) {
-    effective = [
-      ...effective.flatMap((earlier) => {
-        if (earlier.endDate < interval.startDate || earlier.startDate > interval.endDate) {
-          return [earlier];
-        }
-        const before =
-          earlier.startDate < interval.startDate
-            ? [{ ...earlier, endDate: shiftedDate(interval.startDate, -1) }]
-            : [];
-        const after =
-          earlier.endDate > interval.endDate
-            ? [{ ...earlier, startDate: shiftedDate(interval.endDate, 1) }]
-            : [];
-        return [...before, ...after];
-      }),
-      interval,
-    ];
-  }
-  return effective.sort(byStartDate);
-}
-
 /** A column's values by parameter, in a form two columns with the same values share. */
 function columnKey(values: Map<string, ValueInterval[]>): string {
   return JSON.stringify(
@@ -428,13 +399,26 @@ function columnKey(values: Map<string, ValueInterval[]>): string {
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([name, intervals]) => [
         name,
-        intervals.map((interval) => [interval.startDate, interval.endDate, interval.value]),
+        intervals.map((interval) => [
+          interval.startDate,
+          interval.endDate,
+          interval.value,
+          interval.indexing,
+        ]),
       ])
   );
 }
 
-/** The columns to show: those holding the same values share one, under each heading. */
-function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
+/**
+ * The columns to show: those holding the same values share one, under each
+ * heading. An indexed value shows as its value in each year, or stays one
+ * value where `metadata` lacks its index.
+ */
+function joinEqualColumns(
+  columns: PolicyValuesColumn[],
+  metadata: ParameterMetadataCollection,
+  countryId: string
+): ShownColumn[] {
   const shown: Array<{
     headings: string[];
     key: string;
@@ -445,7 +429,9 @@ function joinEqualColumns(columns: PolicyValuesColumn[]): ShownColumn[] {
     const values = new Map(
       column.parameters.map((parameter) => [
         parameter.name,
-        effectiveIntervals(withFullDates(parameter.values)),
+        effectiveIntervals(
+          valuesByYear(parameter.name, withFullDates(parameter.values), metadata, countryId)
+        ),
       ])
     );
     const key = columnKey(values);
@@ -473,16 +459,6 @@ function parameterNames(columns: ShownColumn[]): string[] {
 /** `text` with its first letter lower case: "Current law" reads "current law" in brackets. */
 function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
-}
-
-/** The ISO date `days` days from `date`; `date` itself when it isn't one. */
-function shiftedDate(date: string, days: number): string {
-  const day = new Date(`${date.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(day.getTime())) {
-    return date;
-  }
-  day.setUTCDate(day.getUTCDate() + days);
-  return day.toISOString().slice(0, 10);
 }
 
 /**
@@ -595,7 +571,7 @@ export default function PolicyValuesTable({
   // The variables that name a list's entries are this country's: another's lists keep their codes.
   const inPageCountry = countryId === pageCountryId;
 
-  const shownColumns = joinEqualColumns(columns);
+  const shownColumns = joinEqualColumns(columns, metadata, countryId);
   const recordedByPath = new Map(
     (recorded ?? []).map((provision) => [
       provision.path,
@@ -664,10 +640,12 @@ export default function PolicyValuesTable({
   ): CellValue => {
     const intervals = column.values.get(path);
     // By the dates' text: ValueIntervalCollection.getValueAtDate throws on a date it can't read.
-    const value = intervals ? intervalValueAt(intervals, date) : undefined;
-    return value === undefined
+    const inForce = intervals?.find(
+      (interval) => interval.startDate <= date && date <= interval.endDate
+    );
+    return inForce?.value === undefined
       ? { value: currentLaw, currentLaw: true }
-      : { value, currentLaw: false };
+      : { value: inForce.value, currentLaw: false, indexing: inForce.indexing };
   };
 
   const rowsFor = (path: string): PeriodRow[] => {
@@ -715,7 +693,7 @@ export default function PolicyValuesTable({
                 interval.startDate === period.startDate && interval.endDate === period.endDate
             );
           return own
-            ? { value: own.value, currentLaw: false }
+            ? { value: own.value, currentLaw: false, indexing: own.indexing }
             : cellOn(column, path, period.startDate, currentLaw);
         }),
       };
@@ -880,9 +858,13 @@ export default function PolicyValuesTable({
         );
       }
     }
-    return cell.currentLaw
-      ? currentLawText(cell.value, group.unit, countryId)
-      : displayValue(cell.value, group.unit, countryId);
+    if (cell.currentLaw) {
+      return currentLawText(cell.value, group.unit, countryId);
+    }
+    const text = displayValue(cell.value, group.unit, countryId);
+    return cell.indexing
+      ? `${text}, ${growthPhrase(cell.indexing.index?.parameter ?? 'current_law', countryId)}`
+      : text;
   };
 
   /**

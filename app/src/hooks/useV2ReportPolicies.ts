@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { fetchV2PolicyItem, parametersFromV2Policy } from '@/api/reformStore';
+import { fetchV2PolicyItem, parametersFromV2Policy, type V2PolicyItem } from '@/api/reformStore';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import { V2_POLICY_GC_TIME, v2PolicyKey } from '@/libs/queryKeys';
 import type { Policy } from '@/types/ingredients/Policy';
@@ -8,7 +8,7 @@ import type { Policy } from '@/types/ingredients/Policy';
 export interface V2ReportPolicies {
   /** The policies read, in the app's model; current law is none of them. */
   policies: Policy[];
-  /** The policies that failed to load, with nothing to show. */
+  /** The policies that failed to load, or hold a change the app cannot read: nothing to show. */
   failedPolicyIds: string[];
   /**
    * The parameters the policies set that the current model no longer has,
@@ -35,6 +35,19 @@ export interface V2ReportPolicies {
   isLoading: boolean;
   /** Asks again for whatever failed. */
   retry: () => Promise<unknown>;
+}
+
+/** A stored policy in the app's model; null when it holds a change the app cannot read. */
+function readPolicy(item: V2PolicyItem): Policy | null {
+  try {
+    return {
+      id: item.id,
+      countryId: item.country_id as Policy['countryId'],
+      parameters: parametersFromV2Policy(item),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -81,28 +94,16 @@ export function useV2ReportPolicies(
         Promise.all(results.filter((result) => result.error).map((result) => result.refetch())),
     }),
   });
-  const policies = useMemo(
-    () =>
-      stored.items.flatMap((item): Policy[] =>
-        item
-          ? [
-              {
-                id: item.id,
-                countryId: item.country_id as Policy['countryId'],
-                parameters: parametersFromV2Policy(item),
-              },
-            ]
-          : []
-      ),
-    [stored.items]
-  );
+  // Undefined: not read yet; null: it holds a change in a form the app cannot read.
+  const read = useMemo(() => stored.items.map((item) => item && readPolicy(item)), [stored.items]);
+  const policies = useMemo(() => read.flatMap((policy) => policy ?? []), [read]);
   const missingParameters = useMemo(
     () => [...new Set(stored.items.flatMap((item) => item?.missing_parameters ?? []))].sort(),
     [stored.items]
   );
   return {
     policies,
-    failedPolicyIds: ids.filter((_, index) => stored.failed[index]),
+    failedPolicyIds: ids.filter((_, index) => stored.failed[index] || read[index] === null),
     missingParameters,
     missingParametersChecked: stored.checked,
     firstAnswerPending: stored.firstAnswerPending,

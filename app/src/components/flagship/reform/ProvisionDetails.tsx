@@ -406,7 +406,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const growthMenu = growthOptions(
     draft.countryId,
     members.map((member) => parameters[member.path]),
-    parameters
+    parameters,
+    growthChoice
   );
   const changeGrowth = (choice: Growth, when: GrowthTiming, rounding: GrowthRounding) => {
     setGrowthChoice(choice);

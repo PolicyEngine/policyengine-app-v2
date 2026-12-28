@@ -205,8 +205,9 @@ export function provisionAdjusts(
 /**
  * Whether dated values differ from current law on some day they cover:
  * on each interval's first day, and on every day current law changes
- * inside it. Without current law to compare, any value counts. Reforms'
- * provisions and dynamics' values both leave out what this finds equal.
+ * inside it. An indexed value counts, whatever it starts at. Without current
+ * law to compare, any value counts. Reforms' provisions and dynamics' values
+ * both leave out what this finds equal.
  */
 export function intervalsDifferFromCurrentLaw(
   intervals: ValueInterval[],
@@ -217,12 +218,14 @@ export function intervalsDifferFromCurrentLaw(
   }
   const baseline = new ValueIntervalCollection(currentLaw as Record<string, any>);
   const changeDates = Object.keys(currentLaw);
-  return intervals.some((interval) =>
-    [
-      interval.startDate,
-      // Every day current law changes inside the interval, too.
-      ...changeDates.filter((date) => date > interval.startDate && date <= interval.endDate),
-    ].some((date) => !sameInEffect(interval.value, baseline.getValueAtDate(date)))
+  return intervals.some(
+    (interval) =>
+      !!interval.indexing ||
+      [
+        interval.startDate,
+        // Every day current law changes inside the interval, too.
+        ...changeDates.filter((date) => date > interval.startDate && date <= interval.endDate),
+      ].some((date) => !sameInEffect(interval.value, baseline.getValueAtDate(date)))
   );
 }
 
@@ -1008,14 +1011,15 @@ export function reformToProvisions(reform: Reform, resolve: ProvisionDetails): D
     const single =
       parameter.values.length === 1 &&
       parameter.values[0].startDate === `${CURRENT_YEAR}-01-01` &&
-      parameter.values[0].endDate === FOREVER;
+      parameter.values[0].endDate === FOREVER &&
+      !parameter.values[0].indexing;
     return {
       path: parameter.name,
       breadcrumb,
       unit,
       baselineValue,
       value: parameter.values[0]?.value ?? baselineValue,
-      // Anything but one value from this year on keeps its dates.
+      // Anything but one value from this year on keeps its dates, and its indexing.
       ...(!single && parameter.values.length > 0 && { intervals: parameter.values }),
     };
   });

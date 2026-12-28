@@ -1,4 +1,5 @@
 import { intervalsDifferFromCurrentLaw } from '@/libs/draftReform';
+import { indexingOfProvision } from '@/libs/flagship/storedPolicyValues';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
@@ -9,10 +10,12 @@ const sortedParameters = (parameters: ReformParameters) =>
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((parameter) => ({
       name: parameter.name,
-      values: parameter.values.map(({ startDate, endDate, value }) => ({
-        startDate,
-        endDate,
-        value,
+      values: parameter.values.map((interval) => ({
+        startDate: interval.startDate,
+        endDate: interval.endDate,
+        value: interval.value,
+        // In one form, whatever order it was written in and whichever defaults it states.
+        indexing: indexingOfProvision(interval),
       })),
     }));
 

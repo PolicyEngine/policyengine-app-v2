@@ -1,3 +1,4 @@
+import { readStoredInterval, storedValueOf } from '@/libs/flagship/storedPolicyValues';
 import { ReportOutput } from '@/types/ingredients/Report';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import {
@@ -10,7 +11,8 @@ import { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { coercePolicyParameterValue, resolvePolicyParameterValueSpec } from '@/utils/valueCoercion';
 
 /**
- * Converts PolicyMetadataParamValues (with "startDate.endDate" keys) into ValueInterval array
+ * Converts PolicyMetadataParamValues (with "startDate.endDate" keys) into ValueInterval array.
+ * Throws on a date key or an indexed value in a form the app cannot read.
  * Copied from src/libs/policyParameterTransform.ts
  *
  * Null `parameterMetadata` is for a parameter the model no longer has:
@@ -23,23 +25,13 @@ export function convertDateRangeMapToValueIntervals(
 ): ValueInterval[] {
   const valueSpec =
     parameterMetadata && resolvePolicyParameterValueSpec(parameterName, parameterMetadata);
-  return Object.entries(paramValues).map(([dateRange, value]) => {
-    const [startDate, endDate] = dateRange.split('.');
-
-    if (!startDate || !endDate) {
-      throw new Error(
-        `Invalid date range format: ${dateRange}. Expected format: "YYYY-MM-DD.YYYY-MM-DD"`
-      );
-    }
-
-    return {
-      startDate,
-      endDate,
-      value: valueSpec
-        ? coercePolicyParameterValue(value, valueSpec, parameterName)
-        : (value as ValueInterval['value']),
-    };
-  });
+  return Object.entries(paramValues).map(([dateKey, stored]) =>
+    readStoredInterval(
+      dateKey,
+      stored,
+      valueSpec ? (value) => coercePolicyParameterValue(value, valueSpec, parameterName) : undefined
+    )
+  );
 }
 
 /**
@@ -82,11 +74,10 @@ export function convertParametersToPolicyJson(
     data[param.name] = param.values.reduce(
       (acc, cur) => ({
         ...acc,
-        [`${cur.startDate}.${cur.endDate}`]: coercePolicyParameterValue(
-          cur.value,
-          valueSpec,
-          param.name
-        ),
+        [`${cur.startDate}.${cur.endDate}`]: storedValueOf({
+          value: coercePolicyParameterValue(cur.value, valueSpec, param.name),
+          indexing: cur.indexing,
+        }),
       }),
       {}
     );

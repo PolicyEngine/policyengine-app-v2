@@ -1,6 +1,30 @@
 import { FOREVER } from '../../constants';
 import type { PolicyParameterValue } from '../metadata/policyMetadata';
 
+/**
+ * How a value grows after its start, as a policy stores it and as
+ * policyengine-core reads it. A part left out takes core's default. Read it
+ * with `indexingOfProvision`, and write it back as it is.
+ */
+export type ValueIndexing = {
+  /** The parameter it grows with; `current_law` grows as current law's own values do. */
+  index?: { parameter?: string | null } | null;
+  /** The year whose level of the index it grows from, and the first year it grows in. */
+  grow_from?: {
+    base?: {
+      period?: number | string | null;
+      value?: number | null;
+      first_year?: number | null;
+    } | null;
+  } | null;
+  rounding?: {
+    type?: string | null;
+    interval?: number | null;
+    halves?: string | null;
+    applies_to?: string | null;
+  } | null;
+};
+
 // This is the standard way of serializing intervals, including
 // for parameter values within a given policy
 export interface ValueInterval {
@@ -8,12 +32,59 @@ export interface ValueInterval {
   startDate: string; // ISO date string (YYYY-MM-DD)
   endDate: string; // ISO date string (YYYY-MM-DD)
   value: PolicyParameterValue;
+  /** Set when the value grows from its start: `value` is then the amount at the start. */
+  indexing?: ValueIndexing;
 }
 
 // These are used when reading parameter metadata, as
 // the API returns values as map of start dates to values, no intervals
 export interface ValuesList {
   [startDate: string]: PolicyParameterValue; // Maps ISO-formatted date string to value
+}
+
+/** The ISO date `days` days from `date`; `date` itself when it isn't one. */
+export function shiftedDate(date: string, days: number): string {
+  const day = new Date(`${date.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) {
+    return date;
+  }
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
+const byStartDate = (a: ValueInterval, b: ValueInterval) =>
+  a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
+
+/**
+ * A parameter's values as the model reads them, in date order: each value
+ * replaces those before it in the list over its own dates, so values that
+ * overlap (a phase-in whose values each run to no end) end where the next
+ * starts. ValueIntervalCollection.addInterval does the same, but also
+ * joins equal neighbours and throws on dates it can't read, which a
+ * read-only table must not.
+ */
+export function effectiveIntervals(intervals: ValueInterval[]): ValueInterval[] {
+  let effective: ValueInterval[] = [];
+  for (const interval of intervals) {
+    effective = [
+      ...effective.flatMap((earlier) => {
+        if (earlier.endDate < interval.startDate || earlier.startDate > interval.endDate) {
+          return [earlier];
+        }
+        const before =
+          earlier.startDate < interval.startDate
+            ? [{ ...earlier, endDate: shiftedDate(interval.startDate, -1) }]
+            : [];
+        const after =
+          earlier.endDate > interval.endDate
+            ? [{ ...earlier, startDate: shiftedDate(interval.endDate, 1) }]
+            : [];
+        return [...before, ...after];
+      }),
+      interval,
+    ];
+  }
+  return effective.sort(byStartDate);
 }
 
 export enum OverlapType {
@@ -55,13 +126,18 @@ export class ValueIntervalCollection {
 
   // addInterval(startDate: string, endDate: string, value: any): void {
   addInterval(interval: ValueInterval): void {
-    const { startDate, endDate, value } = interval;
+    const { startDate, endDate, value, indexing } = interval;
     this.validateISODateString(startDate);
     this.validateISODateString(endDate);
 
     this.validateValidInterval(startDate, endDate);
 
-    const newInterval: ValueInterval = { startDate, endDate, value };
+    const newInterval: ValueInterval = {
+      startDate,
+      endDate,
+      value,
+      ...(indexing && { indexing }),
+    };
 
     if (this.intervals.length === 0) {
       this.intervals.push(newInterval);
@@ -313,11 +389,14 @@ export class ValueIntervalCollection {
       const isAdjacent =
         this.parseDate(nextInterval.startDate) === this.parseDate(dayAfterCurrentEnd);
       // By content: two intervals can hold equal lists as separate arrays.
+      // An indexed value's later years have other values, so it joins nothing.
       const hasSameValue =
-        currentInterval.value === nextInterval.value ||
-        (Array.isArray(currentInterval.value) &&
-          Array.isArray(nextInterval.value) &&
-          JSON.stringify(currentInterval.value) === JSON.stringify(nextInterval.value));
+        !currentInterval.indexing &&
+        !nextInterval.indexing &&
+        (currentInterval.value === nextInterval.value ||
+          (Array.isArray(currentInterval.value) &&
+            Array.isArray(nextInterval.value) &&
+            JSON.stringify(currentInterval.value) === JSON.stringify(nextInterval.value)));
 
       if (isAdjacent && hasSameValue) {
         // Merge: extend current interval's end date to include next interval
