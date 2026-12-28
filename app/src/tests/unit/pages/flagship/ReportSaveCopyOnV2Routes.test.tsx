@@ -246,6 +246,30 @@ describe('FlagshipReportPage on the API v2 routes: Save to my reports', () => {
     expect(created.reforms).toHaveLength(0);
   });
 
+  test('given the reader archived their copy of the report then the cover offers Save to my reports again, which saves a new copy and leaves the archived one archived', async () => {
+    // Given: app v3 lists the archived copy nowhere, and API v2 lets a
+    // person save a second user-report association naming the same report
+    const user = userEvent.setup();
+    const { created, fetchStub } = stubSharedReportRoutes([
+      { ...readerReportOf(COPY_ASSOCIATION_IDS.EARLIER_COPY, V2_REPORT_RUN_ID), archived: true },
+    ]);
+    renderSignedIn(OWNER_LINK);
+
+    // When
+    await user.click(await screen.findByRole('button', SAVE_BUTTON));
+
+    // Then
+    await waitFor(() => expect(created.reports).toHaveLength(1));
+    expect(created.reports[0]).toEqual(
+      expect.objectContaining({ report_id: V2_ECONOMY_REPORT_ID, current_run_id: V2_REPORT_RUN_ID })
+    );
+    expect(screen.queryByRole('button', OPEN_COPY_BUTTON)).not.toBeInTheDocument();
+    const patchRequests = fetchStub.mock.calls.filter(
+      ([input, init]) => (input instanceof Request ? input.method : init?.method) === 'PATCH'
+    );
+    expect(patchRequests).toHaveLength(0);
+  });
+
   test("given the reader's user-report association names another run of the same report then the cover still says In your reports and opens it", async () => {
     // Given: the reader's copy re-ran by itself since they saved it, as a
     // standard user's report does when its run is out of date
