@@ -26,6 +26,7 @@ import {
   UK_LOCAL_AUTHORITY_BOUNDARY_PATH,
 } from '@/tests/fixtures/components/visualization/choropleth/ukAreaChoroplethMapMocks';
 import { NO_DATA_TEXT } from '@/tests/fixtures/components/visualization/hexMapMocks';
+import { InPicture } from '@/tests/fixtures/contexts/sharedChartMocks';
 
 const NO_DATA_FILL = colors.gray[300];
 
@@ -331,6 +332,51 @@ describe('UKAreaChoroplethMap', () => {
     expect(exportRef.current).toContainElement(
       screen.getByText(UK_BOUNDARY_ATTRIBUTION.constituency)
     );
+  });
+
+  test("given boundaries that fail to load then the map's message is an alert, so no picture is taken of it", async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve({ ok: false, status: 503 }))
+    );
+
+    render(
+      <InPicture>
+        <UKAreaChoroplethMap
+          data={MOCK_UK_CONSTITUENCY_POINTS}
+          level="constituency"
+          geoDataPath="/data/geojson/unavailable.geojson"
+        />
+      </InPicture>
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load geo data: 503');
+  });
+
+  test('given a navigable map then its zoom and reset buttons are left out of a downloaded picture', async () => {
+    // Given
+    const exportRef = createRef<HTMLDivElement>();
+
+    // When
+    render(
+      <UKAreaChoroplethMap
+        data={MOCK_UK_CONSTITUENCY_POINTS}
+        level="constituency"
+        navigable
+        exportRef={exportRef}
+      />
+    );
+
+    // Then: the download hides what is marked inside the exported node, and the map isn't.
+    const area = await boundary(GOWER_CODE);
+    expect(area.closest('[data-export-exclude]')).toBeNull();
+    for (const name of ['Zoom in', 'Zoom out', 'Reset view']) {
+      const excluded = screen
+        .getByRole('button', { name })
+        .closest<HTMLElement>('[data-export-exclude]');
+      expect(excluded, `${name} is marked to be left out`).not.toBeNull();
+      expect(exportRef.current).toContainElement(excluded);
+    }
   });
 
   test('given boundaries that fail to load then the map says so', async () => {

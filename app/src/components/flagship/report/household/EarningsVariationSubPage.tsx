@@ -26,6 +26,7 @@ import type { Simulation } from '@/types/ingredients/Simulation';
 import type { UserPolicy } from '@/types/ingredients/UserPolicy';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
+import { capitalizeFirst } from '@/utils/parameterLabels';
 import { normalizeVariableValueType } from '@/utils/variableMetadata';
 import BaselineAndReformChart from './BaselineAndReformChart';
 import BaselineOnlyChart from './BaselineOnlyChart';
@@ -61,6 +62,170 @@ interface Props {
   selectedVariable?: string;
   /** Called with the variable a reader picks. */
   onSelectedVariableChange?: (variable: string) => void;
+  /**
+   * What the card shows where its chart would be, while the owner calculates
+   * the variable picked or could not: the card, its menu and the enlarged
+   * chart stay as the reader left them.
+   */
+  inPlaceOfChart?: ReactNode;
+}
+
+interface VariableOption {
+  value: string;
+  label: string;
+}
+
+/**
+ * The menu of the variable charted, with its search. It holds whether it is
+ * open and what is searched, because the chart's card draws it twice while
+ * the chart is enlarged: in the card, and in the dialog over it.
+ */
+function VariablePicker({
+  options,
+  selected,
+  onSelect,
+}: {
+  options: VariableOption[];
+  selected: VariableOption;
+  onSelect: (value: string) => void;
+}) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery.trim().toLowerCase());
+  const visibleVariableOptions = useMemo(() => {
+    if (!deferredSearchQuery) {
+      return [
+        selected,
+        ...options.filter((option) => option.value !== selected.value).slice(0, 49),
+      ];
+    }
+
+    return options
+      .filter((option) => {
+        const normalizedLabel = option.label.toLowerCase();
+        const normalizedValue = option.value.toLowerCase();
+        return (
+          normalizedLabel.includes(deferredSearchQuery) ||
+          normalizedValue.includes(deferredSearchQuery)
+        );
+      })
+      .slice(0, 50);
+  }, [deferredSearchQuery, selected, options]);
+  const totalMatchingVariableCount = useMemo(() => {
+    if (!deferredSearchQuery) {
+      return options.length;
+    }
+
+    return options.filter((option) => {
+      const normalizedLabel = option.label.toLowerCase();
+      const normalizedValue = option.value.toLowerCase();
+      return (
+        normalizedLabel.includes(deferredSearchQuery) ||
+        normalizedValue.includes(deferredSearchQuery)
+      );
+    }).length;
+  }, [deferredSearchQuery, options]);
+  const resultSummary = deferredSearchQuery
+    ? `Showing ${visibleVariableOptions.length} of ${totalMatchingVariableCount} matching variables`
+    : `Showing the current selection plus ${Math.max(0, visibleVariableOptions.length - 1)} more variables`;
+
+  const selectVariable = (value: string) => {
+    onSelect(value);
+    setSearchQuery('');
+    setSearchOpen(false);
+  };
+
+  return (
+    // Modal, so that in the enlarged chart's dialog too its search has the
+    // keyboard and its list scrolls: the dialog keeps both to itself otherwise.
+    <Popover
+      modal
+      open={searchOpen}
+      onOpenChange={(nextOpen) => {
+        setSearchOpen(nextOpen);
+        if (!nextOpen) {
+          setSearchQuery('');
+        }
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`Variable: ${selected.label}`}
+          className="tw:justify-between tw:font-normal tw:min-w-0"
+          style={{ width: 'min(100%, 320px)' }}
+        >
+          <span className="tw:truncate">{selected.label}</span>
+          <IconChevronDown size={16} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        className="tw:p-0"
+        style={{ width: 'var(--radix-popover-trigger-width)' }}
+        align="start"
+      >
+        <div className="tw:p-sm tw:border-b tw:border-gray-200">
+          <div className="tw:relative">
+            <IconSearch
+              size={14}
+              className="tw:absolute tw:left-2.5 tw:top-1/2 tw:-translate-y-1/2"
+              color={colors.gray[400]}
+            />
+            <Input
+              placeholder="Search variables..."
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              className="tw:pl-8 tw:h-8"
+              style={{ fontSize: typography.fontSize.sm }}
+            />
+          </div>
+          <Text className="tw:text-xs tw:mt-xs" style={{ color: colors.text.secondary }}>
+            {resultSummary}
+          </Text>
+        </div>
+        <div className="tw:max-h-[280px] tw:overflow-y-auto">
+          {visibleVariableOptions.length > 0 ? (
+            visibleVariableOptions.map((option) => {
+              const isSelected = option.value === selected.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => selectVariable(option.value)}
+                  className="tw:w-full tw:flex tw:items-start tw:justify-between tw:gap-sm tw:px-sm tw:py-sm tw:text-left tw:border-none tw:bg-transparent tw:hover:bg-gray-50"
+                >
+                  <div className="tw:min-w-0">
+                    <Text className="tw:text-sm tw:truncate">{option.label}</Text>
+                    <Text
+                      className="tw:text-xs tw:truncate"
+                      style={{ color: colors.text.secondary }}
+                    >
+                      {option.value}
+                    </Text>
+                  </div>
+                  {isSelected ? (
+                    <IconCheck
+                      size={16}
+                      color={colors.primary[500]}
+                      className="tw:shrink-0 tw:mt-1"
+                    />
+                  ) : null}
+                </button>
+              );
+            })
+          ) : (
+            <div className="tw:px-sm tw:py-md">
+              <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
+                No matching variables
+              </Text>
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
 }
 
 /**
@@ -84,15 +249,13 @@ export default function EarningsVariationSubPage({
   offerUncalculatedVariables = false,
   selectedVariable: ownerSelectedVariable,
   onSelectedVariableChange,
+  inPlaceOfChart,
 }: Props) {
   const [ownSelectedVariable, setOwnSelectedVariable] = useState('household_net_income');
   const selectedVariable = ownerSelectedVariable ?? ownSelectedVariable;
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const countryId = useCurrentCountry();
   const reportYear = useReportYear();
   const normalizedReportYear = reportYear ?? '';
-  const deferredSearchQuery = useDeferredValue(searchQuery.trim().toLowerCase());
   const metadata = useSelector((state: RootState) => state.metadata);
   const baselineFocusPersonName = useMemo(
     () => getHeadOfHouseholdPersonName(baseline, normalizedReportYear),
@@ -201,7 +364,7 @@ export default function EarningsVariationSubPage({
       })
       .map((varName) => ({
         value: varName,
-        label: metadata.variables[varName]?.label || varName,
+        label: capitalizeFirst(metadata.variables[varName]?.label || varName),
       }));
   }, [
     metadata,
@@ -223,55 +386,16 @@ export default function EarningsVariationSubPage({
     () =>
       sortedVariableOptions.find((option) => option.value === selectedVariable) ?? {
         value: selectedVariable,
-        label: metadata.variables[selectedVariable]?.label || selectedVariable,
+        label: capitalizeFirst(metadata.variables[selectedVariable]?.label || selectedVariable),
       },
     [metadata, selectedVariable, sortedVariableOptions]
   );
-  const visibleVariableOptions = useMemo(() => {
-    if (!deferredSearchQuery) {
-      return [
-        selectedVariableOption,
-        ...sortedVariableOptions
-          .filter((option) => option.value !== selectedVariableOption.value)
-          .slice(0, 49),
-      ];
-    }
-
-    return sortedVariableOptions
-      .filter((option) => {
-        const normalizedLabel = option.label.toLowerCase();
-        const normalizedValue = option.value.toLowerCase();
-        return (
-          normalizedLabel.includes(deferredSearchQuery) ||
-          normalizedValue.includes(deferredSearchQuery)
-        );
-      })
-      .slice(0, 50);
-  }, [deferredSearchQuery, selectedVariableOption, sortedVariableOptions]);
-  const totalMatchingVariableCount = useMemo(() => {
-    if (!deferredSearchQuery) {
-      return sortedVariableOptions.length;
-    }
-
-    return sortedVariableOptions.filter((option) => {
-      const normalizedLabel = option.label.toLowerCase();
-      const normalizedValue = option.value.toLowerCase();
-      return (
-        normalizedLabel.includes(deferredSearchQuery) ||
-        normalizedValue.includes(deferredSearchQuery)
-      );
-    }).length;
-  }, [deferredSearchQuery, sortedVariableOptions]);
-  const resultSummary = deferredSearchQuery
-    ? `Showing ${visibleVariableOptions.length} of ${totalMatchingVariableCount} matching variables`
-    : `Showing the current selection plus ${Math.max(0, visibleVariableOptions.length - 1)} more variables`;
-
   // Show loading if either query is still loading
   const isLoading = shouldFetchInternally && (baselineLoading || (reform && reformLoading));
 
   if (!reportYear) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Error: Report year not available</Text>
       </Stack>
     );
@@ -300,7 +424,7 @@ export default function EarningsVariationSubPage({
   // Verify baseline data exists and has required structure
   if (!resolvedBaselineVariation || !resolvedBaselineVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">No baseline variation data available</Text>
       </Stack>
     );
@@ -309,112 +433,25 @@ export default function EarningsVariationSubPage({
   // If reform exists, verify reform data has required structure
   if (reform && resolvedReformVariation && !resolvedReformVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Invalid reform variation data</Text>
       </Stack>
     );
   }
 
-  const handleVariableSelect = (value: string) => {
-    setOwnSelectedVariable(value);
-    onSelectedVariableChange?.(value);
-    setSearchQuery('');
-    setSearchOpen(false);
-  };
+  const variablePicker = (
+    <VariablePicker
+      options={sortedVariableOptions}
+      selected={selectedVariableOption}
+      onSelect={(value) => {
+        setOwnSelectedVariable(value);
+        onSelectedVariableChange?.(value);
+      }}
+    />
+  );
 
   return (
     <Stack gap="lg">
-      <div className="tw:flex tw:items-end tw:gap-md">
-        <Text className="tw:font-medium tw:text-sm tw:whitespace-nowrap tw:pb-2">
-          Select variable to display:
-        </Text>
-        <Popover
-          open={searchOpen}
-          onOpenChange={(nextOpen) => {
-            setSearchOpen(nextOpen);
-            if (!nextOpen) {
-              setSearchQuery('');
-            }
-          }}
-        >
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              className="tw:flex-1 tw:justify-between tw:font-normal tw:min-w-0"
-            >
-              <span className="tw:truncate">{selectedVariableOption.label}</span>
-              <IconChevronDown size={16} />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            className="tw:p-0"
-            style={{ width: 'var(--radix-popover-trigger-width)' }}
-            align="start"
-            onOpenAutoFocus={(event) => event.preventDefault()}
-          >
-            <div className="tw:p-sm tw:border-b tw:border-gray-200">
-              <div className="tw:relative">
-                <IconSearch
-                  size={14}
-                  className="tw:absolute tw:left-2.5 tw:top-1/2 tw:-translate-y-1/2"
-                  color={colors.gray[400]}
-                />
-                <Input
-                  placeholder="Search variables..."
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  className="tw:pl-8 tw:h-8"
-                  style={{ fontSize: typography.fontSize.sm }}
-                  autoFocus
-                />
-              </div>
-              <Text className="tw:text-xs tw:mt-xs" style={{ color: colors.text.secondary }}>
-                {resultSummary}
-              </Text>
-            </div>
-            <div className="tw:max-h-[280px] tw:overflow-y-auto">
-              {visibleVariableOptions.length > 0 ? (
-                visibleVariableOptions.map((option) => {
-                  const isSelected = option.value === selectedVariable;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      onClick={() => handleVariableSelect(option.value)}
-                      className="tw:w-full tw:flex tw:items-start tw:justify-between tw:gap-sm tw:px-sm tw:py-sm tw:text-left tw:border-none tw:bg-transparent tw:hover:bg-gray-50"
-                    >
-                      <div className="tw:min-w-0">
-                        <Text className="tw:text-sm tw:truncate">{option.label}</Text>
-                        <Text
-                          className="tw:text-xs tw:truncate"
-                          style={{ color: colors.text.secondary }}
-                        >
-                          {option.value}
-                        </Text>
-                      </div>
-                      {isSelected ? (
-                        <IconCheck
-                          size={16}
-                          color={colors.primary[500]}
-                          className="tw:shrink-0 tw:mt-1"
-                        />
-                      ) : null}
-                    </button>
-                  );
-                })
-              ) : (
-                <div className="tw:px-sm tw:py-md">
-                  <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
-                    No matching variables
-                  </Text>
-                </div>
-              )}
-            </div>
-          </PopoverContent>
-        </Popover>
-      </div>
-
       {reform && resolvedReformVariation ? (
         <BaselineAndReformChart
           baseline={baseline}
@@ -425,6 +462,8 @@ export default function EarningsVariationSubPage({
           variableName={selectedVariable}
           year={normalizedReportYear}
           tidyChart={tidyChart}
+          variablePicker={variablePicker}
+          inPlaceOfChart={inPlaceOfChart}
         />
       ) : (
         <BaselineOnlyChart
@@ -434,6 +473,8 @@ export default function EarningsVariationSubPage({
           variableName={selectedVariable}
           year={normalizedReportYear}
           tidyChart={tidyChart}
+          variablePicker={variablePicker}
+          inPlaceOfChart={inPlaceOfChart}
         />
       )}
       {!hideSpmFootnote && (

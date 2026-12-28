@@ -153,7 +153,7 @@ describe('Earnings variation of a tax unit variable under the group name the API
 
     // When
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Net income' }));
+    await user.click(screen.getByRole('button', { name: 'Variable: Net income' }));
     const offered = screen.getAllByRole('button').map((button) => button.textContent ?? '');
 
     // Then

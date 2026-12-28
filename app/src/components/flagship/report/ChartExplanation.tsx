@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { IconInfoCircle } from '@tabler/icons-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 
+/** A chart's note on what it shows. A picture, which nobody can open a note in, has none. */
 export default function ChartExplanation({
   children,
   compact = false,
@@ -10,6 +12,10 @@ export default function ChartExplanation({
   children: ReactNode;
   compact?: boolean;
 }) {
+  const { look } = useContext(ReportLookContext);
+  if (look === 'picture') {
+    return null;
+  }
   if (!compact) {
     return <>{children}</>;
   }
