@@ -66,6 +66,8 @@ export interface TestHousehold {
   runId: string;
   /** The run that a later re-run of the report gave it. */
   newerRunId: string;
+  /** The year it is on the report for, when that isn't the report's first. */
+  year?: number;
 }
 
 export const NAMED_HOUSEHOLD: TestHousehold = {
@@ -337,6 +339,7 @@ export function householdsApi({
           report_id: household.reportId,
           current_run_id: currentRuns === 'newer' ? household.newerRunId : household.runId,
           household_id: household.storedHouseholdId,
+          ...(household.year ? { year: household.year } : {}),
         })
       ),
     }),
@@ -402,6 +405,41 @@ export function publishedWithHouseholds(
       current_run_id: options.newerRun ? V2_OTHER_REPORT_RUN_ID : V2_REPORT_RUN_ID,
     }),
     reports: [v2EconomyReport(), newerReport()],
+    handlers,
+  } satisfies AuthorsApiOptions;
+  return { page, calculated };
+}
+
+/**
+ * A household report of one of these households, with nothing of a
+ * society-wide report: published with `content`, or not published yet.
+ */
+export function householdReportToPublish(
+  household: TestHousehold,
+  {
+    content,
+    currentRuns = 'published',
+    answerCalculation,
+  }: Pick<HouseholdsApiOptions, 'currentRuns' | 'answerCalculation'> & {
+    content?: Schemas['PublicationItem']['content'];
+  } = {}
+) {
+  const { handlers, calculated } = householdsApi({
+    households: [],
+    removed: [household],
+    answerCalculation,
+  });
+  const page = {
+    publication: content
+      ? publicationItem({
+          content,
+          versions: [{ ...publicationItem().versions[0], run_id: household.runId }],
+        })
+      : null,
+    ownReport: ownReportItem({
+      report_id: household.reportId,
+      current_run_id: currentRuns === 'newer' ? household.newerRunId : household.runId,
+    }),
     handlers,
   } satisfies AuthorsApiOptions;
   return { page, calculated };

@@ -7,7 +7,12 @@ import {
   stubPublicApiFetch,
   stubRequestSignals,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { V2_OTHER_REPORT_RUN_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  V2_BUDGET_WINDOW_REPORT_ID,
+  V2_BUDGET_WINDOW_RUN_ID,
+  V2_OTHER_REPORT_RUN_ID,
+  v2FinishedBudgetWindowReport,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   runCalculationItem,
   runCalculationPairResponse,
@@ -19,6 +24,7 @@ import {
   chartBlock,
   chartOf,
   householdBlock,
+  householdReportToPublish,
   NAMED_HOUSEHOLD,
   olderVersionResponse,
   publishedWithHouseholds,
@@ -26,6 +32,7 @@ import {
   UNNAMED_HOUSEHOLD,
 } from '@/tests/fixtures/pages/flagship/publishReportHouseholdMocks';
 import {
+  ownReportItem,
   PUBLICATION_PATH,
   USER_REPORT_PATH,
   VERSIONS_PATH,
@@ -106,6 +113,31 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
       'Add Household impact: Household 2',
       'Add Net income: Household 2',
       'Add Household inputs: Household 2',
+    ]);
+  });
+
+  test('given a report over several years then each household is named with its year', async () => {
+    const { page } = reportWithHouseholds({
+      households: [NAMED_HOUSEHOLD, { ...UNNAMED_HOUSEHOLD, year: 2027 }],
+    });
+
+    await openForm({
+      ...page,
+      ownReport: ownReportItem({
+        report_id: V2_BUDGET_WINDOW_REPORT_ID,
+        current_run_id: V2_BUDGET_WINDOW_RUN_ID,
+        budget_window_years: 3,
+      }),
+      reports: [v2FinishedBudgetWindowReport()],
+    });
+
+    expect(offeredHouseholdCards()).toEqual([
+      'Add Household impact: Rivera family (2026)',
+      'Add Net income: Rivera family (2026)',
+      'Add Household inputs: Rivera family (2026)',
+      'Add Household impact: Household 1 (2027)',
+      'Add Net income: Household 1 (2027)',
+      'Add Household inputs: Household 1 (2027)',
     ]);
   });
 
@@ -338,6 +370,65 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
     });
   });
 
+  describe('a household report', () => {
+    const OWN_BLOCK_NAMES = ['Household impact', 'Net income', 'Household inputs', 'Policy'];
+    const ownChart = (runId: string) =>
+      outputBlock('household_earnings_chart', { chart: chartOf(runId, 'marginal_tax_rate') });
+
+    test('given a household report then a chart is added for its own household, with no other choice about households', async () => {
+      const { page } = householdReportToPublish(NAMED_HOUSEHOLD);
+      const { sent } = await openForm(page);
+      expect(screen.queryByRole('group', { name: 'Households' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: LINK_SWITCH })).not.toBeInTheDocument();
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Add chart' }));
+      await waitFor(() => expect(blockNames()).toEqual([...OWN_BLOCK_NAMES, 'Marginal tax rates']));
+      await writeWhatIsNeeded();
+      await press('Publish');
+      await screen.findByText('Published.');
+
+      const content = bodyOf(sent, PUBLISH).content as unknown[];
+      expect(content.at(-1)).toEqual(ownChart(NAMED_HOUSEHOLD.runId));
+    });
+
+    test("given a published chart then it is calculated again on the report's newer run", async () => {
+      const { page } = householdReportToPublish(NAMED_HOUSEHOLD, {
+        content: [outputBlock('household_result'), ownChart(NAMED_HOUSEHOLD.runId)],
+        currentRuns: 'newer',
+      });
+      const { sent } = await openForm(page);
+
+      await useTheNewerResults();
+
+      await screen.findByText('The public page shows the newer results.');
+      expect(sent).toEqual([
+        {
+          request: USE_NEWER_RESULTS,
+          body: {
+            run_id: NAMED_HOUSEHOLD.newerRunId,
+            content: [outputBlock('household_result'), ownChart(NAMED_HOUSEHOLD.newerRunId)],
+          },
+        },
+      ]);
+    });
+
+    test("given a published chart that can't be calculated on the newer run then nothing is sent, and the reason shows", async () => {
+      const { page } = householdReportToPublish(NAMED_HOUSEHOLD, {
+        content: [ownChart(NAMED_HOUSEHOLD.runId)],
+        currentRuns: 'newer',
+        answerCalculation: olderVersionResponse,
+      });
+      const { sent } = await openForm(page);
+
+      await useTheNewerResults();
+
+      expect(
+        await screen.findByText('Recalculate the report to use its newer results.')
+      ).toBeInTheDocument();
+      expect(sent).toEqual([]);
+    });
+  });
+
   describe('newer results', () => {
     test("given newer results then each household's card and chart move with the report's run", async () => {
       const { page } = publishedWithHouseholds({
@@ -408,6 +499,34 @@ describe("PublishReportPage's households", { timeout: 20_000 }, () => {
       expect(
         screen.queryByRole('button', { name: 'Use the newer results' })
       ).not.toBeInTheDocument();
+    });
+
+    test("given a chart that can't be calculated on a household's newer run then the household keeps its results, and the page says why", async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        currentRuns: 'newer',
+        newerRun: true,
+        answerCalculation: olderVersionResponse,
+        content: [
+          householdBlock('household_result', NAMED_HOUSEHOLD),
+          chartBlock(NAMED_HOUSEHOLD, 'marginal_tax_rate'),
+        ],
+      });
+      const { sent } = await openForm(page);
+      // Said while there is something else to save, too.
+      await press('Remove Household impact: Rivera family');
+
+      await useTheNewerResults();
+
+      expect(
+        await screen.findByText(
+          'Rivera family keeps its earlier results. Recalculate the report to use its newer results.'
+        )
+      ).toBeInTheDocument();
+      expect(sent).toEqual([
+        { request: USE_NEWER_RESULTS, body: { run_id: V2_OTHER_REPORT_RUN_ID } },
+      ]);
+      expect(button('Save')).toBeEnabled();
     });
 
     test('given newer results used then the page has nothing left to save', async () => {
