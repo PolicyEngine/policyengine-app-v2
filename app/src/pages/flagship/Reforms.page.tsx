@@ -422,7 +422,7 @@ export default function ReformsPage() {
   // write-up (UT SB60's reform and baseline are swapped) would score
   // another change, so neither a report nor a draft starts from them.
   const billScoresOtherChange = (bill: TrackedBill) =>
-    !billIsLaw(bill) && billScoresOtherThanWriteUp(bill.provisions, bill.changes);
+    !billIsLaw(bill) && billScoresOtherThanWriteUp(bill.provisions, bill.changes, parameters);
 
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (haystack: string) =>

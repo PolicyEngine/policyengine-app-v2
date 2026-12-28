@@ -22,7 +22,8 @@ import { listWords, NO_CHANGE } from '@/libs/flagship/nameLabels';
 import { sameNames } from '@/libs/flagship/nameList';
 import { currentLawIn } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
-import { growthPhrase, valuesByYear } from '@/libs/flagship/uprating';
+import { indexingOfProvision } from '@/libs/flagship/storedPolicyValues';
+import { growthPhrase, valuesByYear, type Growth } from '@/libs/flagship/uprating';
 import type { RootState } from '@/store';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -31,7 +32,6 @@ import {
   effectiveIntervals,
   shiftedDate,
   ValueIntervalCollection,
-  type ValueIndexing,
   type ValueInterval,
   type ValuesList,
 } from '@/types/subIngredients/valueInterval';
@@ -330,7 +330,28 @@ interface CellValue {
   /** The policy sets no value here: the cell holds current law. */
   currentLaw: boolean;
   /** Set for an indexed value whose later years are not known here. */
-  indexing?: ValueIndexing;
+  indexing?: {
+    index: Growth;
+    /** The year `value` is the amount of, where it has grown since. */
+    amountYear?: number;
+  };
+}
+
+/** The cell of a value the policy sets, on a date it covers. */
+function policyCell(interval: ValueInterval, date: string): CellValue {
+  const settings = indexingOfProvision(interval);
+  return {
+    value: interval.value,
+    currentLaw: false,
+    ...(settings && {
+      indexing: {
+        index: settings.growth,
+        ...(settings.growthStart <= Number(date.slice(0, 4)) && {
+          amountYear: settings.growthBase,
+        }),
+      },
+    }),
+  };
 }
 
 /** One line of a parameter: a dated value, or, with a year, its value that year. */
@@ -645,7 +666,7 @@ export default function PolicyValuesTable({
     );
     return inForce?.value === undefined
       ? { value: currentLaw, currentLaw: true }
-      : { value: inForce.value, currentLaw: false, indexing: inForce.indexing };
+      : policyCell(inForce, date);
   };
 
   const rowsFor = (path: string): PeriodRow[] => {
@@ -693,7 +714,7 @@ export default function PolicyValuesTable({
                 interval.startDate === period.startDate && interval.endDate === period.endDate
             );
           return own
-            ? { value: own.value, currentLaw: false, indexing: own.indexing }
+            ? policyCell(own, period.startDate)
             : cellOn(column, path, period.startDate, currentLaw);
         }),
       };
@@ -862,9 +883,12 @@ export default function PolicyValuesTable({
       return currentLawText(cell.value, group.unit, countryId);
     }
     const text = displayValue(cell.value, group.unit, countryId);
-    return cell.indexing
-      ? `${text}, ${growthPhrase(cell.indexing.index?.parameter ?? 'current_law', countryId)}`
-      : text;
+    if (!cell.indexing) {
+      return text;
+    }
+    const { index, amountYear } = cell.indexing;
+    const amount = amountYear === undefined ? text : `${text} in ${amountYear}`;
+    return `${amount}, ${growthPhrase(index, countryId)}`;
   };
 
   /**

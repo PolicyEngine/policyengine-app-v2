@@ -84,7 +84,8 @@ export function billReportProvisions(
  * run year on — an enacted bill. Each dated value is checked against the
  * law over its own dates, so a one-year change that matches that year's
  * law counts, and a bill that freezes a value current law schedules to
- * change does not.
+ * change does not. Nor does an indexed value whose index isn't loaded, as
+ * its later years are not known.
  */
 export function billAlreadyCurrentLaw(
   provisions: TrackedBillProvision[],
@@ -92,25 +93,31 @@ export function billAlreadyCurrentLaw(
   year: number
 ): boolean {
   const runStart = `${year}-01-01`;
+  const scored = provisions.map((provision) => ({
+    provision,
+    lawByDate: parameters?.[provision.path]?.values,
+    // Dates before the run year are not scored.
+    intervals:
+      provision.intervals &&
+      datedValuesByYear(provision.path, provision.intervals, parameters).filter(
+        (interval) => interval.endDate >= runStart
+      ),
+  }));
+  if (scored.some(({ intervals }) => intervals?.some((interval) => interval.indexing))) {
+    return false;
+  }
   return isAlreadyCurrentLaw(
-    provisions.flatMap((provision) => {
-      const values = parameters?.[provision.path]?.values;
-      if (!provision.intervals) {
-        return [{ value: provision.value, lawValues: lawValuesFrom(values, runStart) }];
-      }
-      return (
-        datedValuesByYear(provision.path, provision.intervals, parameters)
-          // Dates before the run year are not scored.
-          .filter((interval) => interval.endDate >= runStart)
-          .map((interval) => {
+    scored.flatMap(({ provision, lawByDate, intervals }) =>
+      intervals
+        ? intervals.map((interval) => {
             const from = interval.startDate > runStart ? interval.startDate : runStart;
             return {
               value: interval.value,
-              lawValues: lawValuesFrom(values, from, interval.endDate),
+              lawValues: lawValuesFrom(lawByDate, from, interval.endDate),
             };
           })
-      );
-    })
+        : [{ value: provision.value, lawValues: lawValuesFrom(lawByDate, runStart) }]
+    )
   );
 }
 
@@ -169,11 +176,13 @@ const writtenForms = (value: number) => [value, value * 100, value / 100];
  * step ("+1%" from "4%") is not checked. A written value agrees with a
  * stored one as written or as a percent ("4.45%" is 0.0445), within the
  * write-up's rounding. A value in other units ("$1,000" a year for 83.33
- * a month) agrees with neither, so it flags nothing.
+ * a month) agrees with neither, so it flags nothing. An indexed value is
+ * checked by its value in each year, which needs its index in `parameters`.
  */
 export function billScoresOtherThanWriteUp(
   provisions: Array<Pick<TrackedBillProvision, 'path' | 'value' | 'intervals'>>,
-  changes: BillChange[] | undefined
+  changes: BillChange[] | undefined,
+  parameters?: ParameterMetadataCollection | null
 ): boolean {
   if (!changes || changes.length === 0) {
     return false;
@@ -189,11 +198,17 @@ export function billScoresOtherThanWriteUp(
       : provisions.length === 1 && changes.length === 1
         ? provisions
         : [];
-    const scored = described
-      .flatMap((provision) => [
-        provision.value,
-        ...(provision.intervals ?? []).map((interval) => interval.value),
-      ])
+    const dated = described.map((provision) =>
+      provision.intervals
+        ? datedValuesByYear(provision.path, provision.intervals, parameters)
+        : [{ value: provision.value, indexing: undefined }]
+    );
+    if (dated.flat().some((interval) => interval.indexing)) {
+      return false;
+    }
+    const scored = dated
+      .flat()
+      .map((interval) => interval.value)
       .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
     const holds = (written: WriteUpNumber) =>
       scored.some((value) =>

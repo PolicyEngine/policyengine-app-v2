@@ -290,7 +290,8 @@ export default function BillReportPage({ billId: propId }: BillReportPageProps) 
   // stored parameters. When they disagree (a tracker row with its reform
   // and baseline swapped), a run would contradict the table above it.
   const writeUpMismatch =
-    !alreadyCurrentLaw && billScoresOtherThanWriteUp(bill?.provisions ?? [], bill?.changes);
+    !alreadyCurrentLaw &&
+    billScoresOtherThanWriteUp(bill?.provisions ?? [], bill?.changes, parameters);
 
   const billPaths = provisions.map((p) => p.path);
   const trackRecord = useModelTrackRecord(billPaths, countryId);

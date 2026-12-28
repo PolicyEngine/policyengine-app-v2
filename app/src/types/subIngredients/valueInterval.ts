@@ -32,7 +32,10 @@ export interface ValueInterval {
   startDate: string; // ISO date string (YYYY-MM-DD)
   endDate: string; // ISO date string (YYYY-MM-DD)
   value: PolicyParameterValue;
-  /** Set when the value grows from its start: `value` is then the amount at the start. */
+  /**
+   * Set when the value grows by year: `value` is then the amount it grows
+   * from. That is its value on its first day, unless it had grown before it.
+   */
   indexing?: ValueIndexing;
 }
 
@@ -57,6 +60,35 @@ export const byStartDate = (a: ValueInterval, b: ValueInterval) =>
   a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0;
 
 /**
+ * The part of a value from `startDate` on. An indexed one goes on growing as
+ * if nothing had come before this part, so its `indexing` states the amount
+ * and the years the whole value grows from, as policyengine-core writes it.
+ */
+function partFrom(interval: ValueInterval, startDate: string): ValueInterval {
+  const { indexing, value } = interval;
+  if (!indexing || typeof value !== 'number') {
+    return { ...interval, startDate };
+  }
+  const startYear = Number(interval.startDate.slice(0, 4));
+  const base = indexing.grow_from?.base;
+  return {
+    ...interval,
+    startDate,
+    indexing: {
+      ...indexing,
+      grow_from: {
+        ...indexing.grow_from,
+        base: {
+          period: base?.period ?? startYear,
+          value,
+          first_year: base?.first_year ?? startYear + 1,
+        },
+      },
+    },
+  };
+}
+
+/**
  * A parameter's values as the model reads them, in date order: each value
  * replaces those before it in the list over its own dates, so values that
  * overlap (a phase-in whose values each run to no end) end where the next
@@ -78,7 +110,7 @@ export function effectiveIntervals(intervals: ValueInterval[]): ValueInterval[] 
             : [];
         const after =
           earlier.endDate > interval.endDate
-            ? [{ ...earlier, startDate: shiftedDate(interval.endDate, 1) }]
+            ? [partFrom(earlier, shiftedDate(interval.endDate, 1))]
             : [];
         return [...before, ...after];
       }),
@@ -302,11 +334,9 @@ export class ValueIntervalCollection {
     newDate: string,
     shortenFrom: 'start' | 'end'
   ): ValueInterval {
-    return {
-      ...interval,
-      startDate: shortenFrom === 'start' ? newDate : interval.startDate,
-      endDate: shortenFrom === 'end' ? newDate : interval.endDate,
-    };
+    return shortenFrom === 'start'
+      ? partFrom(interval, newDate)
+      : { ...interval, endDate: newDate };
   }
 
   private createInvalidInterval(): ValueInterval {
