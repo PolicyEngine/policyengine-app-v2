@@ -4,8 +4,15 @@ import HouseholdInputsTable, {
   householdInputGroups,
   householdInputValue,
 } from '@/components/flagship/household/HouseholdInputsTable';
+import { colors, spacing, typography } from '@/designTokens';
 import { Household } from '@/models/Household';
 import { householdInputsIn } from '@/tests/fixtures/components/flagship/household/householdInputsTableRows';
+import {
+  boxCells,
+  groupBox,
+  linesBetweenRows,
+  shownRows,
+} from '@/tests/fixtures/components/flagship/report/groupedTableBoxes';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 const YEAR = '2026';
@@ -53,6 +60,9 @@ const COUPLE = Household.starter('us', YEAR)
 const usHousehold = (
   data: Parameters<typeof Household.fromV1CreationPayload>[0]['data']
 ): Household => Household.fromV1CreationPayload({ country_id: 'us', data });
+
+/** The couple, with your age too: two inputs under "You". */
+const COUPLE_WITH_AGE = COUPLE.setPersonVariableAtYear('you', 'age', YEAR, 40);
 
 /** Each group's heading, with the names of the inputs under it. */
 const namesByGroup = (household: Household) =>
@@ -337,7 +347,7 @@ describe('HouseholdInputsTable', () => {
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
-  test("given a household then its table's rows, the heading row included, show the page behind them", () => {
+  test("given a household then its table's rows, the heading row included, have no background of their own", () => {
     render(<HouseholdInputsTable household={COUPLE} variables={VARIABLES} />);
 
     const table = screen.getByRole('table', { name: 'Household inputs' });
@@ -360,5 +370,109 @@ describe('HouseholdInputsTable', () => {
     render(<HouseholdInputsTable household={Household.starter('uk', YEAR)} />);
 
     expect(screen.getByRole('columnheader', { name: '2026-27' })).toBeInTheDocument();
+  });
+
+  // Anthony's visual review of bd85c71a2, 2026-12-28: "increase the size of each person and
+  // don't make them faded gray. Each variable within a person should be like 8px to the right.
+  // Don't use the separator line you have between vars for a given person. Put them into
+  // rounded-off boxes, one per person". Then, comparing it with a saved reform's page: "I
+  // think we want to bring over more styling": its "Create a report for this reform" box is
+  // white, with 8px corners and 16px inside it.
+  test("given two people then each person's inputs are in a rounded box of their own", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const groups = within(screen.getByRole('table', { name: 'Household inputs' })).getAllByRole(
+      'rowgroup'
+    );
+    expect(groups).toHaveLength(2);
+    for (const group of groups) {
+      expect(groupBox(group)).toEqual({
+        top: true,
+        bottom: true,
+        left: true,
+        right: true,
+        corners: Array(4).fill(spacing.radius.container),
+      });
+    }
+  });
+
+  test("given a person's box then it is white, as a saved reform's page's box is", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personGroup = screen.getByRole('columnheader', { name: 'You' }).closest('tbody')!;
+    for (const cell of boxCells(personGroup)) {
+      expect(cell).toHaveStyle({ backgroundColor: colors.background.primary });
+    }
+  });
+
+  test("given a person's box then it has 16px inside it, as a saved reform's page's box has", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personName = screen.getByRole('columnheader', { name: 'You' });
+    const rows = shownRows(personName.closest('tbody')!);
+    const lastRowCells = [...rows[rows.length - 1].querySelectorAll<HTMLElement>('th, td')];
+    expect(personName).toHaveStyle({ paddingTop: spacing.lg, paddingLeft: spacing.lg });
+    for (const cell of lastRowCells) {
+      expect(cell).toHaveStyle({ paddingBottom: spacing.lg });
+    }
+    expect(lastRowCells[lastRowCells.length - 1]).toHaveStyle({ paddingRight: spacing.lg });
+  });
+
+  test("given a person's name over their inputs then it is larger than the inputs and not grey", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    expect(screen.getByRole('columnheader', { name: 'You' })).toHaveStyle({
+      fontSize: typography.fontSize.base,
+      fontWeight: String(typography.fontWeight.semibold),
+      color: colors.text.primary,
+    });
+  });
+
+  // Anthony's visual review of 5535712d3, 2026-12-29: "Make the year the same style as, e.g.,
+  // \"Your second dependent\"".
+  test("given a person's box then the year over its values has the person's name's style", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personGroup = screen.getByRole('columnheader', { name: 'You' }).closest('tbody')!;
+    expect(within(personGroup).getByRole('columnheader', { name: YEAR })).toHaveStyle({
+      fontSize: typography.fontSize.base,
+      fontWeight: String(typography.fontWeight.semibold),
+      color: colors.text.primary,
+    });
+  });
+
+  test("given a person's inputs then each sits 8px further right than the person's name", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personName = screen.getByRole('columnheader', { name: 'You' });
+    const inputNames = within(personName.closest('tbody')!).getAllByRole('rowheader');
+    expect(inputNames.length).toBeGreaterThan(1);
+    for (const inputName of inputNames) {
+      expect(
+        parseFloat(inputName.style.paddingLeft) - parseFloat(personName.style.paddingLeft)
+      ).toBe(8);
+    }
+  });
+
+  test("given a person's inputs then no line is drawn between them", () => {
+    // When
+    render(<HouseholdInputsTable household={COUPLE_WITH_AGE} variables={VARIABLES} />);
+
+    // Then
+    const personGroup = screen.getByRole('columnheader', { name: 'You' }).closest('tbody')!;
+    expect(shownRows(personGroup).length).toBeGreaterThan(2);
+    expect(linesBetweenRows(personGroup)).not.toContain(true);
   });
 });
