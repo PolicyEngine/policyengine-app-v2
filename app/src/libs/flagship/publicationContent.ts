@@ -1,5 +1,5 @@
 import type { components } from '@/api/publicApi/schema';
-import type { OutputCard } from './outputCards';
+import type { CardChart, CardHousehold, OutputCard } from './outputCards';
 
 /**
  * The blocks of a public page as its author arranges them: their own texts and
@@ -27,13 +27,43 @@ function withKey<Block extends ContentBlock>(block: Block): ArrangedBlock<Block>
   return { key: crypto.randomUUID(), block };
 }
 
-function cardBlock(output: string): OutputBlock {
-  return { type: 'output', output, width: 'full', caption: null, side_text: null };
+function cardBlock({ key, household, chart }: OutputCard): OutputBlock {
+  return {
+    type: 'output',
+    output: key,
+    width: 'full',
+    caption: null,
+    side_text: null,
+    household: household ?? null,
+    chart: chart ?? null,
+  };
+}
+
+/**
+ * What tells one card of a page from another, as API v2 does: which card it
+ * is, of which household, and which variable it charts. A page has each once.
+ */
+export function cardIdentity({
+  output,
+  household,
+  chart,
+}: {
+  output: string;
+  household?: Pick<CardHousehold, 'report_id'> | null;
+  chart?: Pick<CardChart, 'variable'> | null;
+}): string {
+  return JSON.stringify([output, household?.report_id ?? null, chart?.variable ?? null]);
+}
+
+/** The block that shows `card`, when the page has it. */
+export function blockOfCard(blocks: ArrangedBlock[], card: OutputCard): ArrangedBlock | undefined {
+  const identity = cardIdentity(cardBlock(card));
+  return blocks.find(({ block }) => block.type === 'output' && cardIdentity(block) === identity);
 }
 
 /** The blocks a new page starts with: every card of the report, at full width. */
 export function standardBlocks(cards: OutputCard[]): ArrangedBlock[] {
-  return cards.map((card) => withKey(cardBlock(card.key)));
+  return cards.map((card) => withKey(cardBlock(card)));
 }
 
 /** The blocks of a page that is published already. */
@@ -57,8 +87,8 @@ export function withBlockBelow(
 }
 
 /** A card at full width, with its key. */
-export function cardBlockFor(output: string): ArrangedBlock<OutputBlock> {
-  return withKey(cardBlock(output));
+export function cardBlockFor(card: OutputCard): ArrangedBlock<OutputBlock> {
+  return withKey(cardBlock(card));
 }
 
 export function withoutBlock(blocks: ArrangedBlock[], key: string): ArrangedBlock[] {
@@ -144,12 +174,75 @@ export function withCardWidth(
   });
 }
 
-/** The cards of the report that the page leaves out, in their standard order. */
+/** The cards that the page leaves out, in the order given. */
 export function cardsLeftOut(blocks: ArrangedBlock[], cards: OutputCard[]): OutputCard[] {
-  const shown = new Set(
-    blocks.flatMap(({ block }) => (block.type === 'output' ? [block.output] : []))
+  return cards.filter((card) => !blockOfCard(blocks, card));
+}
+
+/** The households on the page, each once, as its first card names it. */
+export function householdsOnPage(blocks: ContentBlock[]): CardHousehold[] {
+  const byReport = new Map<string, CardHousehold>();
+  for (const block of blocks) {
+    if (block.type === 'output' && block.household && !byReport.has(block.household.report_id)) {
+      byReport.set(block.household.report_id, block.household);
+    }
+  }
+  return [...byReport.values()];
+}
+
+/** Changes each block that shows a card of the report or of its households. */
+const withCards = (
+  blocks: ArrangedBlock[],
+  update: (block: OutputBlock) => OutputBlock
+): ArrangedBlock[] =>
+  blocks.map((arranged) =>
+    arranged.block.type === 'output' ? { ...arranged, block: update(arranged.block) } : arranged
   );
-  return cards.filter((card) => !shown.has(card.key));
+
+/**
+ * Puts the households' present names in their cards. Only one that its owner
+ * named changes: "Household 2" is a place in the report's list, which changes
+ * when an earlier household is taken off the report.
+ */
+export function withLinkedNames(
+  blocks: ArrangedBlock[],
+  households: ReadonlyArray<{ card: CardHousehold; hasOwnName: boolean }>
+): ArrangedBlock[] {
+  const nameByReport = new Map(
+    households.flatMap(({ card, hasOwnName }) => (hasOwnName ? [[card.report_id, card.name]] : []))
+  );
+  return withCards(blocks, (block) => {
+    const name = block.household && nameByReport.get(block.household.report_id);
+    return name ? { ...block, household: { ...block.household!, name } } : block;
+  });
+}
+
+/** A household's results at a newer run, for the cards of a page. */
+export interface NewerResults {
+  /** The household's report; null for the page's own, when it is a household report's. */
+  reportId: string | null;
+  runId: string;
+  /** Its charts across earnings, calculated on that run, by the variable charted. */
+  charts: ReadonlyMap<string, CardChart>;
+}
+
+/** Moves the cards and charts of the households given to their newer runs. */
+export function withNewerRuns(
+  blocks: ArrangedBlock[],
+  results: readonly NewerResults[]
+): ArrangedBlock[] {
+  const resultsByReport = new Map(results.map((moved) => [moved.reportId, moved]));
+  return withCards(blocks, (block) => {
+    const moved = resultsByReport.get(block.household?.report_id ?? null);
+    if (!moved) {
+      return block;
+    }
+    return {
+      ...block,
+      household: block.household && { ...block.household, run_id: moved.runId },
+      chart: block.chart && (moved.charts.get(block.chart.variable) ?? block.chart),
+    };
+  });
 }
 
 /** The blocks as API v2 stores them: a caption or a text of only blanks is none. */
@@ -163,6 +256,8 @@ export function storedContent(blocks: ArrangedBlock[]): ContentBlock[] {
           width: block.width,
           caption: block.caption?.trim() ? block.caption : null,
           side_text: block.side_text?.trim() ? block.side_text : null,
+          household: block.household ?? null,
+          chart: block.chart ?? null,
         }
   );
 }

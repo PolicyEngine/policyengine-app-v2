@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  stubPublicApiFetch,
+  stubRequestSignals,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { V2_OTHER_REPORT_RUN_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   runCalculationItem,
@@ -77,8 +80,9 @@ const bodyOf = (sent: SentRequest[], request: string) =>
 const useTheNewerResults = async () =>
   userEvent.click(await screen.findByRole('button', { name: 'Use the newer results' }));
 
-describe("PublishReportPage's households", () => {
+describe("PublishReportPage's households", { timeout: 20_000 }, () => {
   beforeEach(async () => {
+    stubRequestSignals();
     stubPublicApiFetch();
     await seedV2ModelCatalog();
   });

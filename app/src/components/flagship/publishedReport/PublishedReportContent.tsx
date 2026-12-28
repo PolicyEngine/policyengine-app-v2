@@ -17,8 +17,9 @@ import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunCont
 import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
 import { getTopicLabel, locationLabels, topicLabels } from '@/data/posts/tagLabels';
 import { colors, spacing, typography } from '@/designTokens';
-import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
-import { outputCardsFor, type OutputCardKey } from '@/libs/flagship/outputCards';
+import { useV2ReportAtRun, v2ReportQueryKeys } from '@/hooks/useV2Reports';
+import { drawsCard, type CardHousehold, type OutputCardKey } from '@/libs/flagship/outputCards';
+import { householdsOnPage } from '@/libs/flagship/publicationContent';
 import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
 import { publishedReportImagePath } from '@/libs/flagship/publishedReportImage';
 import { localeCode } from '@/utils/formatters';
@@ -126,11 +127,11 @@ function fullDate(timestamp: string, countryId: PublishedReportShown['country_id
   });
 }
 
-/** The blocks this kind of report can show: every text, and each card it offers. */
+/** The blocks this report's page can show: every text, and each card of the report or its households. */
 function offeredBlocks({ content, report, country_id: countryId }: PublishedReportShown) {
-  const offered = new Set<string>(outputCardsFor(report, countryId).map((card) => card.key));
   return content.filter(
-    (block): block is OfferedBlock => block.type === 'markdown' || offered.has(block.output)
+    (block): block is OfferedBlock =>
+      block.type === 'markdown' || drawsCard(block, report, countryId)
   );
 }
 
@@ -258,27 +259,70 @@ function OlderVersionNotice({ shown }: { shown: PublishedReportShown }) {
   );
 }
 
+type CalculatedVersions = Partial<
+  Pick<PublishedReportShown['version'], 'policyengine_version' | 'country_package_version'>
+>;
+
 /**
- * "Calculated with policyengine.py v. 6.25.2 and policyengine-us 1.653.0. ",
- * naming only the versions that the published version names; API v2 gives
- * null for one it didn't record. Empty when it names neither.
+ * "policyengine.py v. 6.25.2 and policyengine-us 1.653.0", naming only the
+ * versions known: API v2 gives null for one it didn't record. Empty when
+ * neither is.
  */
-function calculatedWithText(version: PublishedReportShown['version'], countryPackage: string) {
-  const named = [
-    version.policyengine_version && `policyengine.py v. ${version.policyengine_version}`,
-    version.country_package_version && `${countryPackage} ${version.country_package_version}`,
-  ].filter(Boolean);
-  return named.length > 0 ? `Calculated with ${named.join(' and ')}. ` : '';
+function versionsText(versions: CalculatedVersions, countryPackage: string) {
+  return [
+    versions.policyengine_version && `policyengine.py v. ${versions.policyengine_version}`,
+    versions.country_package_version && `${countryPackage} ${versions.country_package_version}`,
+  ]
+    .filter(Boolean)
+    .join(' and ');
+}
+
+/** Which versions calculated a household on the page, when they aren't the page's own. */
+function HouseholdVersions({
+  countryId,
+  countryPackage,
+  household,
+  pageVersions,
+}: {
+  countryId: string;
+  countryPackage: string;
+  household: CardHousehold;
+  /** The versions that calculated the page's report, in words. */
+  pageVersions: string;
+}) {
+  const { data } = useV2ReportAtRun(countryId, household.report_id, household.run_id);
+  const householdVersions = data?.run ? versionsText(data.run, countryPackage) : '';
+  return householdVersions && householdVersions !== pageVersions
+    ? `${household.name} was calculated with ${householdVersions}. `
+    : null;
 }
 
 /** What calculated the report, when it was published, its other versions, and the report itself. */
-function ReportDetails({ shown }: { shown: PublishedReportShown }) {
+function ReportDetails({
+  shown,
+  households,
+}: {
+  shown: PublishedReportShown;
+  /** The households whose cards the page draws. */
+  households: CardHousehold[];
+}) {
   const { country_id: countryId, version, versions } = shown;
   const countryPackage = `policyengine-${countryId}`;
+  const calculatedWith = versionsText(version, countryPackage);
   return (
     <div style={detailsStyle}>
       <p style={noteStyle}>
-        {`${calculatedWithText(version, countryPackage)}Published ${fullDate(version.published_at, shown.country_id)}.`}
+        {calculatedWith && `Calculated with ${calculatedWith}. `}
+        {households.map((household) => (
+          <HouseholdVersions
+            key={household.report_id}
+            countryId={countryId}
+            countryPackage={countryPackage}
+            household={household}
+            pageVersions={calculatedWith}
+          />
+        ))}
+        {`Published ${fullDate(version.published_at, shown.country_id)}.`}
       </p>
       {shown.show_past_versions && versions.length > 1 && (
         <nav aria-label="Versions of this page">
@@ -335,6 +379,7 @@ export function PublishedReportContent({
   imageAddress,
 }: PublishedReportContentProperties) {
   const blocks = useMemo(() => offeredBlocks(shown), [shown]);
+  const households = useMemo(() => householdsOnPage(blocks), [blocks]);
   const picture =
     imageAddress !== undefined
       ? imageAddress
@@ -358,6 +403,8 @@ export function PublishedReportContent({
       report={shown.report}
       version={shown.version}
       baselineName={baselineName}
+      household={block.household}
+      chart={block.chart}
     />
   );
   const drawHalfWidthRow = (card: ReactNode, beside: ReactNode, key: Key) => (
@@ -434,7 +481,7 @@ export function PublishedReportContent({
           ? drawBlocks(drawnBlocks())
           : blocks.map((block, position) => drawBlock(block, position))}
         <ArticleFootnotes texts={blockTexts} />
-        <ReportDetails shown={shown} />
+        <ReportDetails shown={shown} households={households} />
       </ArticleLayout>
     </ReportProviders>
   );

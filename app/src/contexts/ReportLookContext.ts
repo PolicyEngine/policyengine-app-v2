@@ -9,6 +9,8 @@ export interface ReportLook {
   look: 'app' | 'article';
   /** What the page's author wrote under the figure. Only an article has one. */
   caption?: ReactNode;
+  /** The figure's title, in place of its own: whose household it is about, or what it charts. */
+  title?: string;
 }
 
 /** How the charts and tables of a report below are drawn. */

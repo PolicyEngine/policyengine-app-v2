@@ -109,7 +109,8 @@ export class V2HouseholdReportNotRunError extends Error {
   }
 }
 
-function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
+/** A report that is a household report; any other kind throws V2NotHouseholdReportError. */
+export function asHouseholdReport(item: V2ReportItem): V2HouseholdReportItem {
   if (item.kind !== 'household') {
     throw new V2NotHouseholdReportError();
   }

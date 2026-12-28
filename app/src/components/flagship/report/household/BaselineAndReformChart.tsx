@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import {
   Area,
@@ -35,10 +35,9 @@ import { currencySymbol } from '@/utils/formatters';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
 import {
-  buildHouseholdVariationEarningsAxis,
-  getHouseholdVariationIndexForEarnings,
-  getHouseholdVariationMaxEarnings,
   valueAtOwnEarnings,
+  variationChartEarnings,
+  type EarningsAxis,
 } from '@/utils/householdVariationAxes';
 
 interface Props {
@@ -51,6 +50,8 @@ interface Props {
   year: string;
   /** The legend above the plot on the right, in the ticks' size, and the axis title closer (the v3 report). */
   tidyChart?: boolean;
+  /** The earnings that a stored calculation varied; the app's own axis without one. */
+  earningsAxis?: EarningsAxis | null;
 }
 
 type ViewMode = 'both' | 'absolute' | 'relative';
@@ -113,8 +114,11 @@ export default function BaselineAndReformChart({
   variableName,
   year,
   tidyChart = false,
+  earningsAxis,
 }: Props) {
   const [viewMode, setViewMode] = useState<ViewMode>('both');
+  // A published page can have two of these charts, each with its own buttons.
+  const id = useId();
   const mobile = useMobileChartLayout();
   const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
@@ -151,9 +155,10 @@ export default function BaselineAndReformChart({
       metadata
     ) as number;
 
-    const maxEarnings = getHouseholdVariationMaxEarnings(currentEarnings);
-    const xValues = buildHouseholdVariationEarningsAxis(maxEarnings);
-    const currentIndex = getHouseholdVariationIndexForEarnings(currentEarnings, maxEarnings);
+    const { maxEarnings, xValues, currentIndex } = variationChartEarnings(
+      currentEarnings,
+      earningsAxis
+    );
     const absoluteDiff = baselineYValues.map(
       (baseValue, index) => reformYValues[index] - baseValue
     );
@@ -198,7 +203,7 @@ export default function BaselineAndReformChart({
       relativeDiff,
       xTicks: getNiceTicks([0, maxEarnings]),
     };
-  }, [baseline, baselineVariation, metadata, reformVariation, variableName, year]);
+  }, [baseline, baselineVariation, earningsAxis, metadata, reformVariation, variableName, year]);
 
   if (!variable) {
     return <div>Variable not found</div>;
@@ -421,16 +426,16 @@ export default function BaselineAndReformChart({
       <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
         <div className="tw:flex tw:gap-md tw:items-center">
           <div className="tw:flex tw:items-center tw:gap-xs">
-            <RadioGroupItem value="both" id="ev-both" />
-            <label htmlFor="ev-both">Baseline and reform</label>
+            <RadioGroupItem value="both" id={`${id}-both`} />
+            <label htmlFor={`${id}-both`}>Baseline and reform</label>
           </div>
           <div className="tw:flex tw:items-center tw:gap-xs">
-            <RadioGroupItem value="absolute" id="ev-absolute" />
-            <label htmlFor="ev-absolute">Absolute change</label>
+            <RadioGroupItem value="absolute" id={`${id}-absolute`} />
+            <label htmlFor={`${id}-absolute`}>Absolute change</label>
           </div>
           <div className="tw:flex tw:items-center tw:gap-xs">
-            <RadioGroupItem value="relative" id="ev-relative" />
-            <label htmlFor="ev-relative">Relative change</label>
+            <RadioGroupItem value="relative" id={`${id}-relative`} />
+            <label htmlFor={`${id}-relative`}>Relative change</label>
           </div>
         </div>
       </RadioGroup>

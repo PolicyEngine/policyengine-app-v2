@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
   ApiReportHouseholdStore,
+  defaultHouseholdName,
   ReportHouseholdCopyNotRemovedError,
   type OwnedReportHousehold,
   type ReportHousehold,
@@ -468,7 +469,7 @@ function HouseholdTab({
   const [households, setHouseholds] = useState<TabHousehold[]>(() =>
     listed.map((entry, index) => ({
       key: index + 1,
-      name: entry.name || defaultName(index + 1),
+      name: entry.name || defaultHouseholdName(index + 1),
       entry,
     }))
   );
@@ -525,7 +526,7 @@ function HouseholdTab({
     trackHouseholdAdded({ countryId, householdCount: currentHouseholds.current.length + 1 });
     changeHouseholds((current) => [
       ...current,
-      { key, name: name || defaultName(key), ...(entry ? { entry } : {}) },
+      { key, name: name || defaultHouseholdName(key), ...(entry ? { entry } : {}) },
     ]);
     select(key);
   };
@@ -922,9 +923,6 @@ function SavedHouseholdChoice({
   );
 }
 
-/** The name an emptied name field falls back to. */
-const defaultName = (householdKey: number) => `Household ${householdKey}`;
-
 /**
  * The household's name, edited in place: a plain heading until hovered or
  * focused. An emptied name goes back to "Household 2".
@@ -941,7 +939,7 @@ function HouseholdNameInput({
   const [draft, setDraft] = useState(name);
   useEffect(() => setDraft(name), [name]);
   const commit = () => {
-    const next = draft.trim() || defaultName(householdKey);
+    const next = draft.trim() || defaultHouseholdName(householdKey);
     setDraft(next);
     if (next !== name) {
       onRename(next);

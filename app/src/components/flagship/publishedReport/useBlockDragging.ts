@@ -1,5 +1,7 @@
 import { useRef, useState, type DragEvent } from 'react';
+import type { OutputCard } from '@/libs/flagship/outputCards';
 import {
+  blockOfCard,
   cardBlockFor,
   withBlockBelow,
   withBlockPlacedBelow,
@@ -7,7 +9,7 @@ import {
 } from '@/libs/flagship/publicationContent';
 
 /** What is being dragged: a block of the page, or a chart left out of it. */
-export type Dragged = { kind: 'block'; key: string } | { kind: 'card'; output: string };
+export type Dragged = { kind: 'block'; key: string } | { kind: 'card'; card: OutputCard };
 
 /**
  * Dragging the page's blocks, and the charts left out of it, onto the gaps
@@ -76,10 +78,10 @@ export function useBlockDragging(
     } else {
       onChange((blocks) =>
         // Once on the page, or once its place is gone, it isn't added.
-        blocks.some(({ block }) => block.type === 'output' && block.output === item.output) ||
+        blockOfCard(blocks, item.card) ||
         (belowKey !== null && !blocks.some(({ key }) => key === belowKey))
           ? blocks
-          : withBlockBelow(blocks, belowKey, cardBlockFor(item.output))
+          : withBlockBelow(blocks, belowKey, cardBlockFor(item.card))
       );
     }
   };

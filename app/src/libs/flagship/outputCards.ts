@@ -1,5 +1,6 @@
 import type { components } from '@/api/publicApi/schema';
 import type { V2ReportItem } from '@/api/v2Reports';
+import { capitalizeFirst } from '@/utils/parameterLabels';
 
 /** One of a society-wide report's households, as API v2 stores it with a card: its report's run, and its name. */
 export type CardHousehold = components['schemas']['CardHouseholdItem'];
@@ -34,6 +35,7 @@ export const OUTPUT_CARD_TITLES = {
   household_result: 'Household impact',
   household_net_income: 'Net income',
   household_inputs: 'Household inputs',
+  household_earnings_chart: 'Chart across earnings',
 } as const;
 
 export type OutputCardKey = keyof typeof OUTPUT_CARD_TITLES;
@@ -60,6 +62,7 @@ export const OUTPUT_CARD_HEIGHTS: Record<OutputCardKey, number> = {
   household_result: 550,
   household_net_income: 330,
   household_inputs: 760,
+  household_earnings_chart: 560,
 };
 
 const ECONOMY_CARDS: readonly OutputCardKey[] = [
@@ -76,6 +79,23 @@ const WEALTH_CARDS: readonly OutputCardKey[] = [
   'winners_and_losers_by_wealth_decile',
 ];
 
+/** The cards that a society-wide report's page can show of one of its households, in their order. */
+const LINKED_HOUSEHOLD_CARDS: readonly OutputCardKey[] = [
+  'household_result',
+  'household_net_income',
+  'household_inputs',
+];
+
+/** The titles that depend on the report: the household report's page has these names for them. */
+function titlesFor(
+  report: Pick<V2ReportItem, 'kind' | 'reform_simulation'>
+): Partial<Record<OutputCardKey, string>> {
+  return {
+    household_result: report.reform_simulation ? 'Household impact' : 'Household net income',
+    ...(report.kind === 'household' ? { reform_changes: 'Policy' } : {}),
+  };
+}
+
 /** The cards that a published page can show for this report, in their standard order. */
 export function outputCardsFor(report: V2ReportItem, countryId: string): OutputCard[] {
   const dynamics: OutputCardKey[] =
@@ -83,22 +103,9 @@ export function outputCardsFor(report: V2ReportItem, countryId: string): OutputC
       ? ['dynamics']
       : [];
   if (report.kind === 'household') {
-    return cards(
-      [
-        'household_result',
-        'household_net_income',
-        'household_inputs',
-        'reform_changes',
-        ...dynamics,
-      ],
-      {
-        // The household report's page has these two names for them.
-        household_result: report.reform_simulation ? 'Household impact' : 'Household net income',
-        reform_changes: 'Policy',
-      }
-    );
+    return cards(report, [...LINKED_HOUSEHOLD_CARDS, 'reform_changes', ...dynamics]);
   }
-  return cards([
+  return cards(report, [
     'reform_changes',
     ...dynamics,
     ...(report.kind === 'budget_window'
@@ -107,17 +114,83 @@ export function outputCardsFor(report: V2ReportItem, countryId: string): OutputC
   ]);
 }
 
-/** The cards of a society-wide report's households, each titled with its household's name. */
-export function linkedHouseholdCards(
-  _households: readonly CardHousehold[],
-  _report: V2ReportItem
-): OutputCard[] {
-  return [];
+function cards(report: V2ReportItem, keys: readonly OutputCardKey[]): OutputCard[] {
+  const titles = titlesFor(report);
+  return keys.map((key) => ({ key, title: titles[key] ?? OUTPUT_CARD_TITLES[key] }));
 }
 
-function cards(
-  keys: readonly OutputCardKey[],
-  titles: Partial<Record<OutputCardKey, string>> = {}
+const titleOfHousehold = (title: string, household: CardHousehold | null | undefined) =>
+  household ? `${title}: ${household.name}` : title;
+
+/**
+ * The cards of a society-wide report's households, each titled with its
+ * household's name. The policy and the dynamics are the report's own, which
+ * has a card of each.
+ */
+export function linkedHouseholdCards(
+  households: readonly CardHousehold[],
+  report: V2ReportItem
 ): OutputCard[] {
-  return keys.map((key) => ({ key, title: titles[key] ?? OUTPUT_CARD_TITLES[key] }));
+  return households.flatMap((household) =>
+    cards(report, LINKED_HOUSEHOLD_CARDS).map(({ key, title }) => ({
+      key,
+      title: titleOfHousehold(title, household),
+      household,
+    }))
+  );
+}
+
+/** A card as a page's `content` names it. */
+type CardOfPage = Pick<components['schemas']['OutputBlockItem'], 'output' | 'household' | 'chart'>;
+
+/** Variables by name, with the label of each, as the model's metadata has them. */
+type LabelledVariables = Record<string, { label?: string | null } | undefined>;
+
+/** What a chart of this variable across earnings is of: "Marginal tax rates", or the variable's label. */
+export function chartedAmountLabel(variable: string, variables: LabelledVariables): string {
+  return variable === 'marginal_tax_rate'
+    ? 'Marginal tax rates'
+    : capitalizeFirst(variables[variable]?.label || variable);
+}
+
+/**
+ * A card's title, as its page and its editor show it: which amount a chart
+ * across earnings is of, and whose household a card of a society-wide report
+ * is about. A card that this app doesn't have is called by its key.
+ */
+export function outputCardTitle(
+  { output, household, chart }: CardOfPage,
+  report: Pick<V2ReportItem, 'kind' | 'reform_simulation'>,
+  variables: LabelledVariables
+): string {
+  const key = output as OutputCardKey;
+  if (key === 'household_earnings_chart' && chart) {
+    const amount = chartedAmountLabel(chart.variable, variables);
+    return titleOfHousehold(
+      chart.variable === 'marginal_tax_rate' ? amount : `${amount} across earnings`,
+      household
+    );
+  }
+  return titleOfHousehold(
+    titlesFor(report)[key] ?? (OUTPUT_CARD_TITLES as Record<string, string>)[output] ?? output,
+    household
+  );
+}
+
+/**
+ * Whether a page of this report draws the card: one that `outputCardsFor`
+ * offers; on a society-wide report's page, a household's own cards; and a
+ * chart across earnings of either.
+ */
+export function drawsCard(card: CardOfPage, report: V2ReportItem, countryId: string): boolean {
+  const key = card.output as OutputCardKey;
+  // A household report's page is about one household, which its cards don't name.
+  const namesHousehold = report.kind !== 'household';
+  if (key === 'household_earnings_chart') {
+    return !!card.chart && !!card.household === namesHousehold;
+  }
+  if (card.household) {
+    return namesHousehold && LINKED_HOUSEHOLD_CARDS.includes(key);
+  }
+  return outputCardsFor(report, countryId).some((offered) => offered.key === key);
 }

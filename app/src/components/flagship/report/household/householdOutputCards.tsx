@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import { fetchV2Household } from '@/api/v2Households';
-import HouseholdBreakdowns from '@/components/flagship/report/household/HouseholdBreakdowns';
+import HouseholdBreakdowns, {
+  useBreakdownInputs,
+  type HouseholdBreakdownSource,
+} from '@/components/flagship/report/household/HouseholdBreakdowns';
 import {
   householdReportDetails,
   type HouseholdReportDetails,
@@ -12,13 +15,20 @@ import HouseholdReportPolicies from '@/components/flagship/report/household/Hous
 import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
 import { LoadingStatus } from '@/components/flagship/report/household/householdResultParts';
 import HouseholdSubPage from '@/components/flagship/report/household/HouseholdSubPage';
+import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
 import { ReportFigure } from '@/components/flagship/report/ReportChartCard';
 import ReportDynamics from '@/components/flagship/report/ReportDynamics';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
+import { ReportYearProvider } from '@/contexts/ReportYearContext';
+import { useStoredEarningsChart } from '@/hooks/useV2HouseholdVariation';
 import type { CountryId } from '@/libs/countries';
 import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
-import { OUTPUT_CARD_TITLES, type OutputCardKey } from '@/libs/flagship/outputCards';
+import {
+  OUTPUT_CARD_TITLES,
+  type CardChart,
+  type OutputCardKey,
+} from '@/libs/flagship/outputCards';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
@@ -30,6 +40,8 @@ export interface HouseholdCardProperties {
   countryId: CountryId;
   /** The report at the run the page shows. */
   report: V2HouseholdReportItem;
+  /** What a chart across earnings draws; none for the other cards. */
+  chart?: CardChart | null;
 }
 
 interface OpenedHousehold extends HouseholdReportDetails {
@@ -53,7 +65,7 @@ function storedHouseholdQuery({ countryId, report }: HouseholdCardProperties) {
 }
 
 /** Says that the household could not be read, with a button to read it again. */
-function HouseholdReadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+export function HouseholdReadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
     <ErrorState
       compact
@@ -152,7 +164,7 @@ function HouseholdInputsCard({ countryId, report }: HouseholdCardProperties) {
  * report that names none, its household's default year, as the saved
  * household report page has it. Reads the household only in that case.
  */
-function HouseholdReportYear({
+export function HouseholdReportYear({
   countryId,
   report,
   children,
@@ -211,6 +223,67 @@ function HouseholdDynamicsCard({ countryId, report }: HouseholdCardProperties) {
   );
 }
 
+/**
+ * A chart across the household's earnings, from the calculations that the
+ * page names: it reads them, and asks for none. The page draws it once the
+ * model's variables are read, whose labels its title has.
+ */
+function HouseholdEarningsChartCard({ countryId, report, chart }: HouseholdCardProperties) {
+  return (
+    <ReportFigure title={OUTPUT_CARD_TITLES.household_earnings_chart}>
+      <HouseholdRead countryId={countryId} report={report}>
+        {({ breakdowns }) =>
+          chart && (
+            <StoredEarningsChart countryId={countryId} breakdowns={breakdowns} chart={chart} />
+          )
+        }
+      </HouseholdRead>
+    </ReportFigure>
+  );
+}
+
+function StoredEarningsChart({
+  countryId,
+  breakdowns,
+  chart,
+}: {
+  countryId: CountryId;
+  breakdowns: HouseholdBreakdownSource;
+  chart: CardChart;
+}) {
+  const { baseline, reform, simulations } = useBreakdownInputs(breakdowns);
+  const stored = useStoredEarningsChart(countryId, breakdowns.householdId, chart);
+  if (stored.isError) {
+    return (
+      <ErrorState
+        compact
+        title="Could not load the chart"
+        description={stored.error.message}
+        onRetry={() => stored.refetch()}
+      />
+    );
+  }
+  if (!stored.data) {
+    return <LoadingStatus>Reading the chart</LoadingStatus>;
+  }
+  const { acrossEarnings, atOwnEarnings, axis } = stored.data;
+  return (
+    <ReportYearProvider year={breakdowns.year}>
+      <HouseholdVariationPage
+        view={chart.variable === 'marginal_tax_rate' ? 'marginal-tax-rates' : 'earnings-variation'}
+        // The marginal tax rates mark each side's rate at the household's own earnings.
+        baseline={atOwnEarnings?.baseline ?? baseline}
+        reform={reform && (atOwnEarnings?.reform ?? reform)}
+        simulations={simulations}
+        baselineVariation={acrossEarnings.baseline}
+        reformVariation={reform && acrossEarnings.reform}
+        selectedVariable={chart.variable}
+        earningsAxis={axis}
+      />
+    </ReportYearProvider>
+  );
+}
+
 /** The cards of a household report, by their keys. */
 export const householdOutputCards: Partial<
   Record<OutputCardKey, ComponentType<HouseholdCardProperties>>
@@ -220,4 +293,5 @@ export const householdOutputCards: Partial<
   household_inputs: HouseholdInputsCard,
   reform_changes: HouseholdPolicyCard,
   dynamics: HouseholdDynamicsCard,
+  household_earnings_chart: HouseholdEarningsChartCard,
 };

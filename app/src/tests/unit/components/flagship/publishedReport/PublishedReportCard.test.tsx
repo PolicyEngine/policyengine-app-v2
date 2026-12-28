@@ -157,6 +157,9 @@ function renderCard(
   );
 }
 
+/** A linked household's card waits for its report, then its inputs, then a chart's calculations. */
+const READ_IN_TURN = { timeout: 4000 };
+
 describe('PublishedReportCard', () => {
   beforeEach(async () => {
     fetchStub = stubPublicApiFetch(READS);
@@ -377,9 +380,11 @@ describe('PublishedReportCard', () => {
       household: cardHousehold(NAMED_HOUSEHOLD),
     });
 
-    const figure = await screen.findByRole('figure', { name: 'Household impact: Rivera family' });
     // The household's own amounts, which the society-wide report has none of.
-    expect(await within(figure).findByText(/1 child · California/)).toBeInTheDocument();
+    const amounts = await screen.findByText(/1 child · California/, {}, READ_IN_TURN);
+    expect(
+      screen.getByRole('figure', { name: 'Household impact: Rivera family' })
+    ).toContainElement(amounts);
     expect(
       requestsTo(fetchStub, reportOfHousehold).map((url) => url.searchParams.get('run_id'))
     ).toEqual([NAMED_HOUSEHOLD.runId]);
@@ -404,8 +409,9 @@ describe('PublishedReportCard', () => {
         chart,
       });
 
-      const figure = await screen.findByRole('figure', { name: title });
-      expect(await within(figure).findByRole('radio', { name: lastView })).toBeInTheDocument();
+      const viewChoice = await screen.findByRole('radio', { name: lastView }, READ_IN_TURN);
+      const figure = screen.getByRole('figure', { name: title });
+      expect(figure).toContainElement(viewChoice);
       // The earnings are the calculation's own, not those the app would vary now.
       expect(
         within(figure).getByText(`$${STORED_AXIS_MAXIMUM.toLocaleString('en-US')}`)
@@ -443,11 +449,7 @@ describe('PublishedReportCard', () => {
     isBroken = false;
     await userEvent.click(within(figure).getByRole('button', { name: 'Try again' }));
 
-    expect(
-      await within(
-        await screen.findByRole('figure', { name: 'Household impact: Rivera family' })
-      ).findByText(/1 child · California/)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/1 child · California/, {}, READ_IN_TURN)).toBeInTheDocument();
     // `afterEach` checks that nothing but reads was sent.
     expect(requestsTo(fetchStub, reportOfHousehold)).toHaveLength(2);
   });

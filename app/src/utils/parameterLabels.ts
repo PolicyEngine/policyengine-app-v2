@@ -23,7 +23,7 @@ function buildCumulativePaths(parts: string[]): string[] {
 /**
  * Capitalizes only the first character of a string, leaving the rest unchanged.
  */
-function capitalizeFirst(text: string): string {
+export function capitalizeFirst(text: string): string {
   if (!text) {
     return text;
   }

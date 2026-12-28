@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import {
   Area,
@@ -41,11 +41,7 @@ import {
 import { currencySymbol } from '@/utils/formatters';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
-import {
-  buildHouseholdVariationEarningsAxis,
-  getHouseholdVariationIndexForEarnings,
-  getHouseholdVariationMaxEarnings,
-} from '@/utils/householdVariationAxes';
+import { variationChartEarnings, type EarningsAxis } from '@/utils/householdVariationAxes';
 
 interface Props {
   baseline: HouseholdCalculationOutput;
@@ -68,6 +64,8 @@ interface Props {
    * the rates shown (0% always in view). The v2 report keeps -200% to 200%.
    */
   tidyChart?: boolean;
+  /** The earnings that a stored calculation varied; the app's own axis without one. */
+  earningsAxis?: EarningsAxis | null;
 }
 
 type ViewMode = 'both' | 'difference';
@@ -136,8 +134,11 @@ export default function MarginalTaxRatesSubPage({
   hideSpmFootnote = false,
   currencyAwareText = false,
   tidyChart = false,
+  earningsAxis,
 }: Props) {
   const [viewMode, setViewMode] = useState<ViewMode>('both');
+  // A published page can have two of these charts, each with its own buttons.
+  const id = useId();
   const mobile = useMobileChartLayout();
   const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
@@ -267,9 +268,10 @@ export default function MarginalTaxRatesSubPage({
             metadata
           )
         : null;
-    const maxEarnings = getHouseholdVariationMaxEarnings(currentEarnings);
-    const xValues = buildHouseholdVariationEarningsAxis(maxEarnings);
-    const currentIndex = getHouseholdVariationIndexForEarnings(currentEarnings, maxEarnings);
+    const { maxEarnings, xValues, currentIndex } = variationChartEarnings(
+      currentEarnings,
+      earningsAxis
+    );
     const mtrDifference = reformMTRClipped
       ? baselineMTRClipped.map((baseValue, index) => reformMTRClipped[index] - baseValue)
       : null;
@@ -303,6 +305,7 @@ export default function MarginalTaxRatesSubPage({
     };
   }, [
     baseline,
+    earningsAxis,
     metadata,
     normalizedReportYear,
     reform,
@@ -527,12 +530,12 @@ export default function MarginalTaxRatesSubPage({
         <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
           <div className="tw:flex tw:gap-md tw:items-center">
             <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="both" id="mtr-both" />
-              <label htmlFor="mtr-both">Baseline and reform</label>
+              <RadioGroupItem value="both" id={`${id}-both`} />
+              <label htmlFor={`${id}-both`}>Baseline and reform</label>
             </div>
             <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="difference" id="mtr-difference" />
-              <label htmlFor="mtr-difference">Difference</label>
+              <RadioGroupItem value="difference" id={`${id}-difference`} />
+              <label htmlFor={`${id}-difference`}>Difference</label>
             </div>
           </div>
         </RadioGroup>

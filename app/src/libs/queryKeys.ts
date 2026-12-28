@@ -148,4 +148,7 @@ export const v2HouseholdVariationKeys = {
   /** A household report's run calculated again for more variables, the household as entered (no axes). */
   pointByRun: (countryId: string, reportId: string, runId: string, variables: readonly string[]) =>
     [...v2HouseholdVariationKeys.all, 'point', countryId, reportId, runId, variables] as const,
+  /** A published chart's stored calculations, which `chart` names by their IDs. */
+  stored: (countryId: string, householdId: string, chart: object) =>
+    [...v2HouseholdVariationKeys.all, 'stored', countryId, householdId, chart] as const,
 };

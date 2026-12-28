@@ -87,7 +87,7 @@ export function toAppCalculationData(data: HouseholdCalculationData): HouseholdC
 }
 
 /** The household run as the v2 outputs hold it: calculation outputs and simulations. */
-function useBreakdownInputs(source: HouseholdBreakdownSource) {
+export function useBreakdownInputs(source: HouseholdBreakdownSource) {
   const { countryId, householdId, baselinePolicyId, reformPolicyId } = source;
   const samePolicy = baselinePolicyId === reformPolicyId;
   const baseline = useMemo<HouseholdCalculationOutput>(

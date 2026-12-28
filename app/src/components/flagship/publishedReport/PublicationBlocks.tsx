@@ -15,7 +15,16 @@ import {
   IconTextCaption,
   IconTrash,
 } from '@tabler/icons-react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import type { V2ReportItem } from '@/api/v2Reports';
 import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
+import HouseholdChartAdder, {
+  type ChartableHousehold,
+} from '@/components/flagship/publishedReport/HouseholdChartAdder';
+import HouseholdsLeftOut, {
+  householdsWithResults,
+  type HouseholdsOffered,
+} from '@/components/flagship/publishedReport/HouseholdsLeftOut';
 import PublicationField from '@/components/flagship/publishedReport/PublicationField';
 import type { DrawnBlock } from '@/components/flagship/publishedReport/PublishedReportContent';
 import { useBlockDragging } from '@/components/flagship/publishedReport/useBlockDragging';
@@ -36,9 +45,15 @@ import {
   TooltipProvider,
 } from '@/components/ui';
 import { colors } from '@/designTokens';
-import { OUTPUT_CARD_TITLES, type OutputCard } from '@/libs/flagship/outputCards';
 import {
+  linkedHouseholdCards,
+  type CardHousehold,
+  type OutputCard,
+} from '@/libs/flagship/outputCards';
+import {
+  blockOfCard,
   cardBlockFor,
+  cardIdentity,
   cardsLeftOut,
   MAXIMUM_CAPTION_LENGTH,
   MAXIMUM_CONTENT_BLOCKS,
@@ -76,6 +91,16 @@ export interface PublicationBlocksProps {
   arranged: ArrangedBlock[];
   /** The report's cards, in their standard order. */
   cards: OutputCard[];
+  /** What a card on the page is called. */
+  titleOf: (card: OutputBlock) => string;
+  /** What the page can show of the report's households. */
+  offered: HouseholdsOffered & {
+    report: V2ReportItem;
+    /** A household report's own household, to chart; null for another report. */
+    ownHousehold: ChartableHousehold | null;
+    /** The page is being moved to other runs, so no chart of these can be added. */
+    changingRuns: boolean;
+  };
   /** The markdown being written; null when none is. */
   draft: MarkdownDraft | null;
   onDraftChange: (draft: MarkdownDraft | null) => void;
@@ -104,21 +129,12 @@ const BLOCK_CONTROLS_ON = '[data-block-control]:not(:disabled)';
 /** The controls of a block that take the focus back after a change. */
 type BlockControl = 'edit' | 'edit-beside' | 'add-beside' | 'add-below' | 'up' | 'down';
 
-/** A card's name; its key, when the report no longer has the card. */
-export function cardTitle(cards: OutputCard[], output: string): string {
-  return (
-    cards.find((card) => card.key === output)?.title ??
-    (OUTPUT_CARD_TITLES as Record<string, string>)[output] ??
-    output
-  );
-}
-
 /** Each block's name: a card's title, or "Text" with its number among the texts. */
-function blockNames(blocks: ArrangedBlock[], cards: OutputCard[]): string[] {
+function blockNames(blocks: ArrangedBlock[], titleOf: PublicationBlocksProps['titleOf']): string[] {
   let textCount = 0;
   return blocks.map(({ block }) => {
     if (block.type === 'output') {
-      return cardTitle(cards, block.output);
+      return titleOf(block);
     }
     textCount += 1;
     return `Text ${textCount}`;
@@ -165,13 +181,23 @@ export default function PublicationBlocks({
   drawnBlocks,
   arranged,
   cards,
+  titleOf,
+  offered,
   draft,
   onDraftChange,
   written,
   onChange,
 }: PublicationBlocksProps) {
-  const names = blockNames(arranged, cards);
+  const names = blockNames(arranged, titleOf);
   const leftOut = cardsLeftOut(arranged, cards);
+  const { households, report, ownHousehold } = offered;
+  const householdCardsLeftOut = cardsLeftOut(
+    arranged,
+    linkedHouseholdCards(
+      householdsWithResults(households).map(({ card }) => card),
+      report
+    )
+  );
   const full = arranged.length >= MAXIMUM_CONTENT_BLOCKS;
   // One thing at a time: while markdown is being written, the other controls wait.
   const writing = draft !== null;
@@ -237,20 +263,35 @@ export default function PublicationBlocks({
         return controlOf(items[position] ?? items[position - 1]);
       }
     );
-  const addCard = (output: string) => () => {
-    const added = cardBlockFor(output);
+  const addCard = (card: OutputCard) => () => {
+    const added = cardBlockFor(card);
     let addedKey = added.key;
     change(
       (blocks) => {
         // A second press can come before the preview draws the card: it is there once.
-        const present = blocks.find(
-          ({ block }) => block.type === 'output' && block.output === output
-        );
+        const present = blockOfCard(blocks, card);
         addedKey = present?.key ?? added.key;
         return present ? blocks : [...blocks, added];
       },
       (root) => controlOf(itemOf(root, addedKey))
     );
+  };
+  // It comes once it is calculated, when its author may be elsewhere on the
+  // page, so the focus stays where it is.
+  const chartAdder = {
+    isOnPage: (household: CardHousehold | null, variable: string) => {
+      const identity = cardIdentity({
+        output: 'household_earnings_chart',
+        household,
+        chart: { variable },
+      });
+      return arranged.some(
+        ({ block }) => block.type === 'output' && cardIdentity(block) === identity
+      );
+    },
+    disabled: writing || full || offered.changingRuns,
+    onAdd: (card: OutputCard) =>
+      onChange((blocks) => (blockOfCard(blocks, card) ? blocks : [...blocks, cardBlockFor(card)])),
   };
 
   const { dropGap, startDrag, endDrag, dragOverGap, dropInGap, gapNearPointer, pageHandlers } =
@@ -338,6 +379,35 @@ export default function PublicationBlocks({
         onDragOver={(event) => dragOverGap(event, gap)}
         onDrop={(event) => dropInGap(event, gap)}
       />
+    );
+
+  const drawLeftOut = (leftOutCards: OutputCard[]) =>
+    leftOutCards.length > 0 && (
+      <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] tw:gap-sm">
+        {leftOutCards.map((card) => (
+          // Dragged onto a gap, it goes there; added, it goes at the end. A
+          // browser may not start a drag on a button, so its box is dragged.
+          <div
+            key={`${card.key} ${card.household?.report_id ?? ''}`}
+            draggable={!writing && !full}
+            className="tw:flex tw:items-center tw:gap-xs"
+            onDragStart={(event) => startDrag(event, { kind: 'card', card }, event.currentTarget)}
+            onDragEnd={endDrag}
+          >
+            {!writing && !full && <DragHandle />}
+            <Button
+              variant="outline"
+              size="sm"
+              className="tw:flex-1"
+              disabled={writing || full}
+              onClick={addCard(card)}
+            >
+              <IconPlus aria-hidden />
+              {`Add ${card.title}`}
+            </Button>
+          </div>
+        ))}
+      </div>
     );
 
   return (
@@ -476,7 +546,7 @@ export default function PublicationBlocks({
             );
           })}
         </ol>
-        {leftOut.length > 0 && (
+        {(leftOut.length > 0 || households.length > 0 || ownHousehold) && (
           <div
             role="group"
             aria-label="Charts and tables left out"
@@ -485,33 +555,26 @@ export default function PublicationBlocks({
             <Text size="sm" weight="medium" style={{ margin: 0 }}>
               Left out of the page
             </Text>
-            <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] tw:gap-sm">
-              {leftOut.map((card) => (
-                // Dragged onto a gap, it goes there; added, it goes at the end. A
-                // browser may not start a drag on a button, so its box is dragged.
-                <div
-                  key={card.key}
-                  draggable={!writing && !full}
-                  className="tw:flex tw:items-center tw:gap-xs"
-                  onDragStart={(event) =>
-                    startDrag(event, { kind: 'card', output: card.key }, event.currentTarget)
-                  }
-                  onDragEnd={endDrag}
-                >
-                  {!writing && !full && <DragHandle />}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="tw:flex-1"
-                    disabled={writing || full}
-                    onClick={addCard(card.key)}
-                  >
-                    <IconPlus aria-hidden />
-                    {`Add ${card.title}`}
-                  </Button>
-                </div>
-              ))}
-            </div>
+            {drawLeftOut(leftOut)}
+            {households.length > 0 && (
+              <HouseholdsLeftOut
+                {...offered}
+                isOnPage={chartAdder.isOnPage}
+                disabled={chartAdder.disabled}
+                onAddChart={chartAdder.onAdd}
+              >
+                {drawLeftOut(householdCardsLeftOut)}
+              </HouseholdsLeftOut>
+            )}
+            {ownHousehold && (
+              <QueryClientProvider client={offered.queryClient}>
+                <HouseholdChartAdder
+                  countryId={offered.countryId}
+                  households={[ownHousehold]}
+                  {...chartAdder}
+                />
+              </QueryClientProvider>
+            )}
           </div>
         )}
       </div>

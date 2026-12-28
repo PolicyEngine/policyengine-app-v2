@@ -23,6 +23,7 @@ import { spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, useSharedReport } from '@/hooks/useFlagshipStores';
 import { useMe } from '@/hooks/useMe';
+import { useReportHouseholdCards } from '@/hooks/useReportHouseholdCards';
 import { useUserType } from '@/hooks/useUserType';
 import { useV2Report, useV2ReportAtRun } from '@/hooks/useV2Reports';
 
@@ -116,7 +117,7 @@ function useReportOfAnyKind(
 ): ReportRead {
   const read = useV2Report(countryId, reportId && runId ? reportId : undefined, { runId });
   const isHousehold = read.kind === 'household';
-  const household = useV2ReportAtRun(countryId, isHousehold ? reportId : null, runId);
+  const household = useV2ReportAtRun(countryId, isHousehold ? reportId : null, runId).data;
   return {
     report: read.report ?? household,
     // A household report reads as not found there, so its kind comes first.
@@ -175,6 +176,18 @@ function OwnReportPublisher({
     setOpenedReport(shown.report);
   }
 
+  const reportHouseholds = useReportHouseholdCards({
+    countryId,
+    userReportId: publishable ? userReportId : null,
+    report: openedReport,
+    publication,
+  });
+  // Once they are read, the form stays open too while one is read again.
+  const [householdsRead, setHouseholdsRead] = useState(false);
+  if (!householdsRead && reportHouseholds.ready) {
+    setHouseholdsRead(true);
+  }
+
   if (record === null) {
     return <ToReport countryId={countryId} userReportId={userReportId} />;
   }
@@ -188,7 +201,21 @@ function OwnReportPublisher({
       </WithoutForm>
     );
   }
-  if (record && publication !== undefined && sharedQuery.data && publishable && openedReport) {
+  if (!householdsRead && reportHouseholds.failed) {
+    return (
+      <WithoutForm countryId={countryId} userReportId={userReportId}>
+        <ErrorState title="Could not load the report" onRetry={() => reportHouseholds.refetch()} />
+      </WithoutForm>
+    );
+  }
+  if (
+    record &&
+    publication !== undefined &&
+    sharedQuery.data &&
+    publishable &&
+    openedReport &&
+    householdsRead
+  ) {
     return (
       <PublicationEditor
         countryId={countryId}
@@ -196,6 +223,7 @@ function OwnReportPublisher({
         shared={sharedQuery.data}
         publication={publication}
         openedReport={openedReport}
+        households={reportHouseholds.households}
         shown={shown}
         currentRunRefusal={currentRunRefusal(publishable, current)}
         authors={authors}

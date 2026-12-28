@@ -111,7 +111,7 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
   const catalogOnApiV2 = useSelector((state: RootState) => state.metadata.routes === 'v2');
   const v1Report = useApiReport(countryId, onV2 ? null : report.apiReportId);
   const v2RunId = onV2 ? (report.reportRunId ?? null) : null;
-  const v2ReportAtRun = useV2ReportAtRun(countryId, onV2 ? report.reportId : null, v2RunId);
+  const v2ReportAtRun = useV2ReportAtRun(countryId, onV2 ? report.reportId : null, v2RunId).data;
   const v2Summary = useV2ReportSummary(countryId, onV2 && !v2RunId ? report.reportId : null);
   if (onV2) {
     const v2Report = v2RunId ? v2ReportAtRun : v2Summary;
