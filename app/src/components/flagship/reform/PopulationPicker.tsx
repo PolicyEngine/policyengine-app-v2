@@ -333,7 +333,7 @@ export default function PopulationPicker({
           choice={currentLabel}
           // A household's name can be long: the bar shows what fits, in one line.
           choiceMaxWidth={chosenHousehold ? 192 : undefined}
-          title={chosenHousehold ? currentLabel : undefined}
+          choiceTitle={chosenHousehold ? currentLabel : undefined}
           open={open}
         />
       </PopoverTrigger>

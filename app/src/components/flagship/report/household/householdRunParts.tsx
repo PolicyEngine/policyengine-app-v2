@@ -2,9 +2,9 @@ import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 
 /**
- * What v3's household calculations show around a run, in the report
- * section and the saved household report alike: the run's progress and
- * its failure.
+ * What app v3's report section shows around a household's run: its
+ * progress and its failure. The saved household report uses only the
+ * time a run is expected to take.
  */
 
 /** Both policies run at once; a household new to API v1 takes about three minutes. */
