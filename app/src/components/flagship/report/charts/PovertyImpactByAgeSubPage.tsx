@@ -34,6 +34,7 @@ import { usePlotSize } from '@/components/flagship/report/charts/usePlotSize';
 import { Stack, Text } from '@/components/ui';
 import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
 import { colors } from '@/designTokens/colors';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useViewportSize } from '@/hooks/useViewportSize';
 import { tooltipText } from '@/libs/flagship/tooltipText';
@@ -64,6 +65,7 @@ export default function PovertyImpactByAgeSubPage({
   compact = false,
 }: Props) {
   const mobile = useMobileChartLayout();
+  const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
   const { height: viewportHeight } = useViewportSize();
@@ -174,7 +176,11 @@ export default function PovertyImpactByAgeSubPage({
       </YAxis>
       <ReferenceLine y={0} stroke={colors.gray[600]} strokeWidth={1} />
       <Tooltip content={<ImpactTooltip />} />
-      <Bar dataKey="value" label={<ReportBarLabel data={chartData} layout={layout} />}>
+      <Bar
+        dataKey="value"
+        isAnimationActive={isAnimationActive}
+        label={<ReportBarLabel data={chartData} layout={layout} />}
+      >
         {chartData.map((entry, index) => (
           <Cell key={index} fill={entry.value < 0 ? colors.primary[500] : colors.gray[600]} />
         ))}

@@ -4,11 +4,17 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BudgetWindowResponse } from '@/api/budgetWindow';
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import { MAX_FAILED_POLLS } from '@/libs/calculations/polledRun';
+import { v2FinishedBudgetWindowReport } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   expectAppTable,
   expectPostTable,
   InArticle,
 } from '@/tests/fixtures/contexts/reportLookMocks';
+import {
+  chartSharedBy,
+  InPicture,
+  InSharedReport,
+} from '@/tests/fixtures/contexts/sharedChartMocks';
 import {
   BUDGET_WINDOW_CHECK_FAILURE,
   BUDGET_WINDOW_COMPUTING,
@@ -232,5 +238,49 @@ describe('BudgetWindowCard', () => {
       expect(note.parentElement).toBe(table.parentElement);
       expect(table.parentElement).toHaveStyle({ overflowX: 'auto' });
     });
+  });
+});
+
+describe('BudgetWindowCard shared from a report', () => {
+  const card = (
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <BudgetWindowCard
+        countryId="us"
+        reformPolicyId="123"
+        baselinePolicyId="2"
+        window={THREE_YEARS}
+      />
+    </QueryClientProvider>
+  );
+
+  beforeEach(() => {
+    mockFetchBudgetWindow.mockReset().mockResolvedValue(COMPLETE);
+  });
+
+  test('given a finished window then "Share" beside its title posts it, with the year shown', async () => {
+    // When
+    render(
+      <InSharedReport report={v2FinishedBudgetWindowReport()} shownYear={2027}>
+        {card}
+      </InSharedReport>
+    );
+
+    // Then
+    await screen.findByRole('table');
+    const section = screen.getByRole('region', { name: 'Budget window' });
+    expect(await chartSharedBy(section)).toBe('budget_by_year.2027');
+  });
+
+  test("given a link's picture then it is the table alone, without its explanation", async () => {
+    // When
+    render(<InPicture>{card}</InPicture>);
+
+    // Then
+    await screen.findByRole('table');
+    expect(screen.getByRole('heading', { name: 'A chart: as it is set' })).toBeInTheDocument();
+    expect(screen.queryByText(/^Budgetary impact is the change in/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

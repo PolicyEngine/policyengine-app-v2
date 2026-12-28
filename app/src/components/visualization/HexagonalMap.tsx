@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChartWatermark } from '@/components/charts';
 import { Button } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { HexMapConfig } from '@/types/visualization/HexMapConfig';
 import type { HexMapDataPoint, HexMapMissingArea } from '@/types/visualization/HexMapDataPoint';
@@ -414,6 +415,7 @@ export function HexagonalMap({
   centered = false,
   fillWidth = false,
 }: HexagonalMapProps) {
+  const { look } = useContext(ReportLookContext);
   const mapId = useId().replace(/:/g, '');
   const clipId = `hex-map-clip-${mapId}`;
   const hatchingId = `hex-map-missing-area-hatching-${mapId}`;
@@ -682,7 +684,7 @@ export function HexagonalMap({
         position: 'relative',
       }}
     >
-      {zoom.controls}
+      {look !== 'picture' && zoom.controls}
       <svg
         ref={svgRefCallback}
         width="100%"
