@@ -2,6 +2,12 @@ import { describe, expect, test, vi } from 'vitest';
 import type { Household } from '@/models/Household';
 import { DEFAULT_HOUSEHOLD_REPRODUCIBILITY_PROPS } from '@/tests/fixtures/components/flagship/report/household/reproducibilityMocks';
 import { TEST_COUNTRIES } from '@/tests/fixtures/constants';
+import {
+  CPI_INDEXING,
+  CPI_U_PATH,
+  INDEXED_PARAMETERS,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
 import {
   COMPLEX_HOUSEHOLD,
@@ -187,9 +193,33 @@ describe('reproducibilityCode', () => {
       expect(result.baseline.data).toEqual({});
       expect(result.reform.data).toEqual({
         'gov.irs.credits.ctc.amount.base': {
-          '2024-01-01.2100-12-31': 3000,
+          '2024-01-01.2200-12-31': 3000,
         },
       });
+    });
+
+    test('given an indexed value then its indexing is printed with it', () => {
+      // When
+      const result = convertPoliciesToV1Format([{ parameters: INDEXED_PARAMETERS }]);
+
+      // Then
+      expect(result.baseline.data).toEqual({
+        [STANDARD_DEDUCTION_PATH]: {
+          '2026-01-01.2200-12-31': { value: 18000, indexing: CPI_INDEXING },
+        },
+      });
+      const code = getHouseholdReproducibilityCode(
+        TEST_COUNTRIES.US,
+        {
+          role: 'baseline',
+          household: SIMPLE_HOUSEHOLD,
+          policy: result.baseline.data,
+          modelVersion: '8.1.0',
+        },
+        TEST_YEARS.DEFAULT
+      ).join('\n');
+      expect(code).toContain('"2026-01-01.2200-12-31": {');
+      expect(code).toContain(`"parameter": "${CPI_U_PATH}"`);
     });
 
     test('given policies with both baseline and reform then converts both', () => {
@@ -199,12 +229,12 @@ describe('reproducibilityCode', () => {
       // Then
       expect(result.baseline.data).toEqual({
         'gov.irs.income.standard_deduction.amount': {
-          '2024-01-01.2100-12-31': 15000,
+          '2024-01-01.2200-12-31': 15000,
         },
       });
       expect(result.reform.data).toEqual({
         'gov.irs.credits.ctc.amount.base': {
-          '2024-01-01.2100-12-31': 3000,
+          '2024-01-01.2200-12-31': 3000,
         },
       });
     });
@@ -445,6 +475,25 @@ describe("reformDictFromV2Values (the simulation service's periods)", () => {
 
     // Then
     expect(reform).toEqual({ [CTC_BASE_AMOUNT]: { '2026-01-01.2200-12-31': 3000 } });
+  });
+
+  test('given an indexed value then its indexing is kept with it', () => {
+    // When
+    const reform = reformDictFromV2Values([
+      {
+        ...storedParameterValue(CTC_BASE_AMOUNT, 3000, '2026-01-01T00:00:00Z'),
+        indexing: CPI_INDEXING,
+      },
+      { ...storedParameterValue(INCOME_ELASTICITY, -0.05, '2026-01-01T00:00:00Z'), indexing: null },
+    ]);
+
+    // Then
+    expect(reform).toEqual({
+      [CTC_BASE_AMOUNT]: {
+        '2026-01-01.2200-12-31': { value: 3000, indexing: CPI_INDEXING },
+      },
+      [INCOME_ELASTICITY]: { '2026-01-01.2200-12-31': -0.05 },
+    });
   });
 
   test('given an open value followed by a later one then the first stops the day before the second starts', () => {

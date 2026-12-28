@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { FOREVER } from '@/constants';
 import { sameReformChanges } from '@/libs/flagship/reformMatch';
+import { CPI_INDEXING } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
+import type { ValueIndexing, ValueInterval } from '@/types/subIngredients/valueInterval';
 
 const CREDIT = 'gov.irs.credits.ctc.amount.base[0].amount';
 const REFUNDABLE = 'gov.irs.credits.ctc.refundable.fully_refundable';
@@ -15,7 +17,10 @@ const CURRENT_LAW = {
   [STATES]: { values: { '2020-01-01': ['CA', 'NY'] } },
 } as unknown as ParameterMetadataCollection;
 
-const from2026 = (value: unknown, endDate: string = FOREVER) => ({
+const from2026 = (
+  value: unknown,
+  endDate: string = FOREVER
+): Omit<ValueInterval, 'value'> & { value: unknown } => ({
   startDate: '2026-01-01',
   endDate,
   value,
@@ -29,6 +34,28 @@ const same = (first: Reform['parameters'], second: Reform['parameters']) =>
     currentLaw: CURRENT_LAW,
     isDynamic: (path) => path.startsWith('gov.simulation.'),
   });
+
+describe('sameReformChanges with indexed values', () => {
+  const indexed = (indexing: ValueIndexing) => sets(CREDIT, { ...from2026(3000), indexing });
+
+  test('given the same indexing written in another order then they are the same', () => {
+    const { index, grow_from, rounding } = CPI_INDEXING;
+
+    expect(same([indexed(CPI_INDEXING)], [indexed({ rounding, grow_from, index })])).toBe(true);
+  });
+
+  test('given one is indexed and the other holds its value then they are not the same', () => {
+    expect(same([indexed(CPI_INDEXING)], [sets(CREDIT, from2026(3000))])).toBe(false);
+  });
+
+  test("given an indexed value that starts at current law's then it still is a change", () => {
+    const held = sets(REFUNDABLE, from2026(false));
+
+    expect(
+      same([sets(CREDIT, { ...from2026(2200, '2028-12-31'), indexing: CPI_INDEXING })], [held])
+    ).toBe(false);
+  });
+});
 
 describe('sameReformChanges', () => {
   test('given the same switches, lists and dated values in another order then they are the same', () => {

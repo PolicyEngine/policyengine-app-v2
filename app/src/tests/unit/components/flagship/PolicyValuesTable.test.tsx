@@ -61,6 +61,10 @@ import {
   expectPostTable,
   InArticle,
 } from '@/tests/fixtures/contexts/reportLookMocks';
+import {
+  INDEXED_PARAMETERS,
+  INDEXED_POLICY_METADATA,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -113,6 +117,58 @@ function columnHeadings(table: HTMLElement = screen.getByRole('table')): string[
 describe('PolicyValuesTable', () => {
   afterEach(() => {
     store.dispatch(clearMetadata());
+  });
+
+  describe('an indexed value', () => {
+    const column = { heading: 'Your reform', parameters: INDEXED_PARAMETERS };
+
+    test('given one with no end date then it has a row for each year, as an indexed reform has', () => {
+      // When
+      render(<PolicyValuesTable columns={[column]} parameters={INDEXED_POLICY_METADATA} />);
+
+      // Then
+      expect(cellRows()).toEqual([
+        ['$16,100', '$18,000', 'Jan 1, 2026', 'Dec 31, 2026'],
+        ['$16,500', '$18,000', 'Jan 1, 2027', 'Dec 31, 2027'],
+        ['$16,950', '$19,050', 'Jan 1, 2028', 'Dec 31, 2028'],
+        ['$17,400', '$19,800', 'Jan 1, 2029', 'No end date'],
+      ]);
+    });
+
+    test('given a year then it shows its value that year', () => {
+      // When
+      render(
+        <PolicyValuesTable columns={[column]} parameters={INDEXED_POLICY_METADATA} year="2028" />
+      );
+
+      // Then
+      expect(cellRows()).toEqual([['$16,950', '$19,050']]);
+    });
+
+    test('given its index is not loaded then it says how it is indexed', () => {
+      // When: another country's policy, shown without that country's metadata
+      render(<PolicyValuesTable columns={[column]} parameters={{}} />);
+
+      // Then
+      expect(cellRows()).toEqual([['—', '18000, indexed to CPI-U', 'Jan 1, 2026', 'No end date']]);
+    });
+
+    test('given a policy that holds the same value then the two keep their own columns', () => {
+      // When
+      const held = INDEXED_PARAMETERS.map(({ name, values }) => ({
+        name,
+        values: values.map(({ startDate, endDate, value }) => ({ startDate, endDate, value })),
+      }));
+      render(
+        <PolicyValuesTable
+          columns={[column, { heading: 'Held', parameters: held }]}
+          parameters={{}}
+        />
+      );
+
+      // Then
+      expect(columnHeadings()).toEqual(expect.arrayContaining(['Your reform', 'Held']));
+    });
   });
 
   describe('dated values', () => {

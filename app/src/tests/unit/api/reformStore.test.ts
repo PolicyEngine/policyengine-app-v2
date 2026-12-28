@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { convertParametersToPolicyJson } from '@/adapters/conversionHelpers';
 import {
   ApiReformStore,
   getReformStore,
@@ -7,6 +8,8 @@ import {
   ReformNotFoundError,
 } from '@/api/reformStore';
 import { FOREVER } from '@/constants';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { provisionPeriods } from '@/libs/flagship/runReport';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import {
   ASSOCIATION_IDS,
@@ -23,6 +26,15 @@ import {
   v1PolicyContent,
 } from '@/tests/fixtures/libs/flagship/missingParametersMocks';
 import { KEPT_PARAMETER_CHANGE } from '@/tests/fixtures/libs/flagship/missingParameterTransferMocks';
+import {
+  CPI_GROWTH_SETTINGS,
+  CPI_INDEXING,
+  INDEXED_CHANGE_BY_YEAR,
+  INDEXED_PARAMETERS,
+  INDEXED_POLICY_JSON,
+  INDEXED_POLICY_METADATA,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
 const mockReformInput: Omit<Reform, 'id' | 'createdAt' | 'updatedAt'> = {
@@ -325,6 +337,19 @@ describe('ApiReformStore', () => {
     });
   });
 
+  it('given a v1 policy with a change in an unknown form, when listed, then the reform says its changes could not be loaded', async () => {
+    // Given
+    const { store, fetchMock, fetchPolicy } = apiReformStore();
+    fetchMock.mockResolvedValue(pageResponse([reformRow]));
+    fetchPolicy.mockResolvedValue(v1PolicyContent({ 'gov.example': { ETERNITY: 1 } }));
+
+    // When
+    const [reform] = await store.findMine('us');
+
+    // Then
+    expect(reform).toMatchObject({ parameters: [], parametersUnavailable: true });
+  });
+
   it('given a v1 policy that sets parameters the model no longer has, when listed, then the reform names them', async () => {
     // Given
     const { store, fetchMock, fetchPolicy } = apiReformStore();
@@ -430,6 +455,52 @@ describe('parametersFromPolicyJson', () => {
       },
     ]);
     expect(read).toEqual(parametersFromPolicyJson(farEnd));
+  });
+
+  it('reads an indexed value as one change', () => {
+    // When
+    const parameters = parametersFromPolicyJson(INDEXED_POLICY_JSON, INDEXED_POLICY_METADATA);
+
+    // Then: one change, which Build opens in Indexed mode with the values core gives each year
+    expect(parameters).toEqual(INDEXED_PARAMETERS);
+    expect(parametersFromPolicyJson(INDEXED_POLICY_JSON)).toEqual(INDEXED_PARAMETERS);
+    expect(provisionsFromPolicy({ parameters }, INDEXED_POLICY_METADATA, '2028')).toEqual([
+      expect.objectContaining({
+        path: STANDARD_DEDUCTION_PATH,
+        value: 19050,
+        intervals: INDEXED_CHANGE_BY_YEAR,
+        ...CPI_GROWTH_SETTINGS,
+      }),
+    ]);
+  });
+
+  it('keeps the indexing of a value it read when it writes it again', () => {
+    // Given
+    const parameters = parametersFromPolicyJson(INDEXED_POLICY_JSON, INDEXED_POLICY_METADATA);
+    const written = {
+      [STANDARD_DEDUCTION_PATH]: {
+        [`2026-01-01.${FOREVER}`]: { value: 18000, indexing: CPI_INDEXING },
+      },
+    };
+
+    // Then: in a household calculation's policy, and in one a run or a saved reform makes
+    expect(convertParametersToPolicyJson(parameters, INDEXED_POLICY_METADATA)).toEqual(written);
+    expect(provisionPeriods({ value: 18000, intervals: parameters[0].values })).toEqual(
+      written[STANDARD_DEDUCTION_PATH]
+    );
+  });
+
+  it.each([
+    ['a date key', { 'year:2026:2': 18000 }],
+    [
+      'indexing',
+      { '2026-01-01.onward': { value: 18000, indexing: { grow_from: 'previous_value' } } },
+    ],
+  ])('given %s in an unknown form, then the policy cannot be read', (_part, dateValueMap) => {
+    const policyJson = { [STANDARD_DEDUCTION_PATH]: dateValueMap };
+
+    expect(() => parametersFromPolicyJson(policyJson)).toThrow();
+    expect(() => parametersFromPolicyJson(policyJson, INDEXED_POLICY_METADATA)).toThrow();
   });
 });
 

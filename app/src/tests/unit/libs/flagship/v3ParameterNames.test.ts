@@ -3,8 +3,16 @@ import { growthIndexPaths } from '@/libs/flagship/uprating';
 import {
   draftParameterNames,
   groupMemberPaths,
+  policyParameterNames,
   reformParameterNames,
 } from '@/libs/flagship/v3ParameterNames';
+import {
+  CPI_INDEXING,
+  CPI_U_PATH,
+  INDEXED_CHANGE,
+  INDEXED_PARAMETERS,
+  STANDARD_DEDUCTION_PATH,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 
 const SINGLE = 'gov.irs.deductions.standard.amount.SINGLE';
 const JOINT = 'gov.irs.deductions.standard.amount.JOINT';
@@ -50,7 +58,28 @@ describe('draftParameterNames', () => {
   });
 });
 
+describe('policyParameterNames', () => {
+  test('given an indexed change then the index it grows with is named too', () => {
+    expect(
+      policyParameterNames([...INDEXED_PARAMETERS, { name: CTC_REFUNDABLE, values: [] }])
+    ).toEqual([CPI_U_PATH, CTC_REFUNDABLE, STANDARD_DEDUCTION_PATH].sort());
+  });
+
+  test("given a change that grows at current law's rate then no index is named", () => {
+    const values = [{ ...INDEXED_CHANGE, indexing: { rounding: CPI_INDEXING.rounding } }];
+
+    expect(policyParameterNames([{ name: SINGLE, values }])).toEqual([SINGLE]);
+  });
+});
+
 describe('reformParameterNames', () => {
+  test('given a reform with an indexed change then its index is named too', () => {
+    expect(reformParameterNames([{ parameters: INDEXED_PARAMETERS }])).toEqual([
+      CPI_U_PATH,
+      STANDARD_DEDUCTION_PATH,
+    ]);
+  });
+
   test('given reforms then each changed parameter is named once', () => {
     const names = reformParameterNames([
       { parameters: [{ name: SINGLE, values: [] }] },

@@ -20,12 +20,17 @@ import {
   provisionsToRun,
   provisionValueInYear,
   provisionVariesOverTime,
+  reformToProvisions,
   setDraftProvisionIntervals,
   setDraftYear,
   startDraftReform,
   updateDraftProvisionValue,
   yearReadDate,
 } from '@/libs/draftReform';
+import {
+  INDEXED_CHANGE,
+  INDEXED_PARAMETERS,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import { Reform } from '@/types/ingredients/Reform';
 
 const SINGLE = {
@@ -206,6 +211,17 @@ describe('draft provisions over time', () => {
     setDraftYear(2027);
 
     expect(getDraftReform()!.provisions[0].value).toBe(17000);
+  });
+});
+
+describe('reformToProvisions with an indexed change', () => {
+  test('given one from this year on with no end then the provision keeps its indexing', () => {
+    const [provision] = reformToProvisions(
+      { parameters: INDEXED_PARAMETERS } as Reform,
+      () => SINGLE
+    );
+
+    expect(provision.intervals).toEqual([INDEXED_CHANGE]);
   });
 });
 

@@ -270,12 +270,23 @@ describe('PolicyAdapter', () => {
 
     it('given a parameter gone from the model with a malformed date range then rejects the policy', () => {
       const metadata = mockPolicyMetadata({
-        policy_json: { unknown_parameter: { '2024-01-01': 1 } },
+        policy_json: { unknown_parameter: { 'year:2024:1': 1 } },
       });
 
       expect(() =>
         PolicyAdapter.fromMetadata(metadata, parameterMetadata, ['unknown_parameter'])
-      ).toThrow('Invalid date range format: 2024-01-01');
+      ).toThrow('Invalid date range format: year:2024:1');
+    });
+
+    it('given a date key with a single date then the value has no end date, as core reads it', () => {
+      const metadata = mockPolicyMetadata({ policy_json: { tax_rate: { '2024-01-01': 0.25 } } });
+
+      expect(PolicyAdapter.fromMetadata(metadata, parameterMetadata).parameters).toEqual([
+        {
+          name: 'tax_rate',
+          values: [{ startDate: '2024-01-01', endDate: '2100-12-31', value: 0.25 }],
+        },
+      ]);
     });
 
     it('given parameter metadata without typed values then rejects the policy', () => {

@@ -57,6 +57,22 @@ describe('provisionsFromReformParams', () => {
     ]);
   });
 
+  test('given a date with no end as core writes it then it runs from that day on', () => {
+    const [provision] = provisionsFromReformParams({
+      'gov.states.ut.tax.income.rate': { '2026-01-01.onward': 0.0445 },
+    });
+
+    expect(provision.intervals).toEqual([
+      { startDate: '2026-01-01', endDate: '2100-12-31', value: 0.0445 },
+    ]);
+  });
+
+  test('given dates that cannot be read then the bill has no changes to run', () => {
+    expect(
+      provisionsFromReformParams({ 'gov.states.ut.tax.income.rate': { ETERNITY: 0.0445 } })
+    ).toEqual([]);
+  });
+
   test('given a phased change then every year is kept and the value is the run year’s', () => {
     const [provision] = provisionsFromReformParams({
       'gov.states.ca.tax.income.credits.young_child.ineligible_age': {
