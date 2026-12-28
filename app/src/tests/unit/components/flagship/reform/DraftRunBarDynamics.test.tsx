@@ -514,6 +514,50 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(getDraftReform()?.savedDynamic).toBeUndefined();
   });
 
+  test("given another draft started while a report's draft stores its model assumptions then the new draft does not take the saved ones", async () => {
+    // Given: a draft opened from the person's own report, its assumptions' save held open
+    const user = userEvent.setup();
+    let finishCreate: (saved: SavedDynamic) => void = () => {};
+    mockCreateDynamic.mockReturnValue(
+      new Promise<SavedDynamic>((resolve) => {
+        finishCreate = resolve;
+      })
+    );
+    clearDraftReform();
+    loadProvisionsIntoDraft('us', [EXEMPTION_CHANGE], {
+      dynamics: [{ ...US_INCOME_ELASTICITY_SET, value: -0.1 }],
+      report: {
+        id: 'ur-family',
+        link: 'ur-family',
+        name: 'Family credit',
+        reformId: null,
+        parameters: [],
+      },
+    });
+    renderRunBar();
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
+    await waitFor(() => expect(mockCreateDynamic).toHaveBeenCalledTimes(1));
+
+    // When: the draft is discarded, another started a minute later, then the save ends
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    act(() => {
+      clearDraftReform();
+      startDraftReform('us', 'manual');
+      setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+    });
+    clock.mockRestore();
+    await act(async () => {
+      finishCreate(
+        savedDynamic({ id: 'dy-new', parameters: [INCOME_ELASTICITY_AT_MINUS_POINT_ONE] })
+      );
+    });
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(getDraftReform()?.savedDynamic).toBeUndefined();
+  });
+
   test('given dynamics set then Create new report passes them to the run apart from the reform', async () => {
     // Given
     const user = userEvent.setup();

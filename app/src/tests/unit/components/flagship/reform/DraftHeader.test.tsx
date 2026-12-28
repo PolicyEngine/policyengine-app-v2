@@ -213,6 +213,26 @@ describe('DraftHeader', () => {
       expect(mockUpdate).not.toHaveBeenCalled();
     });
 
+    test.each(['Update existing report', 'Create new report'])(
+      'then %s tells the run which draft it runs',
+      async (buttonName) => {
+        // Given
+        const user = userEvent.setup();
+        renderHeader();
+
+        // When
+        await user.click(screen.getByRole('button', { name: buttonName }));
+
+        // Then: its report then clears that draft, and none started since
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        expect(getDraftReform()?.startedAt).toEqual(expect.any(Number));
+        expect(mockRun.mock.calls[0][5]).toMatchObject({
+          fromDraft: true,
+          draftStartedAt: getDraftReform()?.startedAt,
+        });
+      }
+    );
+
     test('then only the year changed updates the report without writing a reform', async () => {
       // Given
       const user = userEvent.setup();

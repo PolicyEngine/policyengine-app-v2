@@ -7,7 +7,12 @@ import { V2ApiError } from '@/api/v2UserClient';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { useRecomputeReport, type RecomputeRequest } from '@/hooks/useRecomputeReport';
-import { clearDraftReform, getDraftReform, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import {
+  clearDraftAfterRun,
+  clearDraftReform,
+  getDraftReform,
+  loadProvisionsIntoDraft,
+} from '@/libs/draftReform';
 import { SavedReportMoveError } from '@/libs/flagship/runReport';
 import { store } from '@/store';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
@@ -316,6 +321,51 @@ describe('useRecomputeReport', () => {
       expect(mockReformStore.create).not.toHaveBeenCalled();
     });
 
+    test.each([
+      ["with the report's values", REPORT_REFORM.parameters],
+      ['with the new values', CHANGED_PARAMETERS],
+    ])(
+      'given the saved reform was archived %s then it stays as it is and the report names a new reform',
+      async (_values, parameters) => {
+        // Given: no other report names it
+        mockReformStore.findMine.mockResolvedValue([
+          { ...REPORT_REFORM, parameters, archived: true },
+        ]);
+        const { result } = renderRecompute();
+
+        // When
+        await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+
+        // Then
+        expect(mockReformStore.update).not.toHaveBeenCalled();
+        expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ parameters: CHANGED_PARAMETERS })
+        );
+        expect(runArguments().savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
+      }
+    );
+
+    test('given a run from the draft then the page of its report clears that draft', async () => {
+      // Given
+      loadProvisionsIntoDraft('us', [FLAT_CTC_PROVISION], { report: REPORT_TO_CHANGE });
+      const { result } = renderRecompute();
+      await act(() =>
+        result.current.recompute({
+          ...VALUE_CHANGE,
+          report: REPORT_TO_CHANGE,
+          fromDraft: true,
+          draftStartedAt: getDraftReform()?.startedAt,
+        })
+      );
+      expect(getDraftReform()).not.toBeNull();
+
+      // When
+      act(() => clearDraftAfterRun(REPORT_TO_CHANGE.link));
+
+      // Then
+      expect(getDraftReform()).toBeNull();
+    });
+
     test('given a draft of the same report left in Build then the draft compares with the changed report', async () => {
       // Given: Build holds the report as it was before this change
       loadProvisionsIntoDraft('us', [FLAT_CTC_PROVISION], { report: REPORT_TO_CHANGE });
@@ -563,6 +613,26 @@ describe('useRecomputeReport', () => {
       expect(mockReformStore.update).not.toHaveBeenCalled();
       expect(mockReportStore.update).not.toHaveBeenCalled();
       expect(push).toHaveBeenCalledWith(`/us/report/${NEW_REPORT_LINK}`);
+    });
+
+    test('given only an archived reform has the new values then it is not used, and a new reform is saved', async () => {
+      // Given
+      mockReformStore.findMine.mockResolvedValue([
+        REPORT_REFORM,
+        { ...MATCHING_REFORM, archived: true },
+      ]);
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.createReport({ ...VALUE_CHANGE, title: OWN_REPORT_TITLE, sourceNote: '' })
+      );
+
+      // Then
+      expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ parameters: CHANGED_PARAMETERS })
+      );
+      expect(runArguments().reformId).toBe(NEW_REFORM_ID);
     });
 
     test('given it cannot start then the message says so', async () => {
