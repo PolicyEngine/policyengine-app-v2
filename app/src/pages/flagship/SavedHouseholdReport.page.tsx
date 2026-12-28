@@ -64,6 +64,7 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { SharedChartProvider, type SharedChartPage } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { useComparisonArchived } from '@/hooks/useComparisonArchived';
 import {
   useFlagshipReportStore,
   useReportRecordQuery,
@@ -457,6 +458,9 @@ function SavedHouseholdReportContent({
               null,
               reportPolicies.policies.find((policy) => policy.id === baselinePolicyId)
             );
+  const customBaselineArchived = useComparisonArchived(
+    customBaselineLabel ? ownRecord?.baselineReformId : null
+  );
 
   // A report whose policies set parameters the current model no longer has
   // cannot be run again, and until its policies are read, none is offered;
@@ -732,6 +736,7 @@ function SavedHouseholdReportContent({
       title={name}
       // A report on one policy alone compares nothing: "Policy changes" names that policy.
       customBaselineLabel={knownReport?.reform_simulation ? customBaselineLabel : null}
+      customBaselineArchived={customBaselineArchived}
       details={[coverSummary]}
       runDetails={knownReport?.run ? runDetailsParts(knownReport.run, countryId) : undefined}
       actions={

@@ -154,6 +154,8 @@ export interface ReportViewProps {
   provisionsLoading?: boolean;
   /** What the results are compared with, by name; current law when unset. */
   customBaselineLabel?: string | null;
+  /** Whether that reform was archived since (ReportCover). */
+  customBaselineArchived?: boolean;
   /**
    * What that saved reform changes, against current law: the changes
    * card shows its values in a column of their own, under its name.
@@ -280,6 +282,7 @@ export default function ReportView({
   priorLawBaseline = false,
   provisionsLoading = false,
   customBaselineLabel,
+  customBaselineArchived,
   baselineProvisions,
   baselineStatus,
   baseline,
@@ -446,6 +449,7 @@ export default function ReportView({
             <ReportCover
               title={title}
               customBaselineLabel={customBaselineLabel}
+              customBaselineArchived={customBaselineArchived}
               details={
                 populationLabel
                   ? [populationLabel, coverYear ?? reportYearLabel(year, countryId)]
