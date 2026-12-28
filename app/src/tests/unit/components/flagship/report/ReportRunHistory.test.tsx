@@ -1,7 +1,7 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
-import ReportRunVersions from '@/components/flagship/report/ReportRunVersions';
+import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
 import {
   budgetWindowRunItem,
   CURRENT_RUN_ID,
@@ -47,22 +47,17 @@ describe('ReportRunHistory', () => {
 
     // When
     render(
-      <>
-        <ReportRunVersions countryId="us" shownRun={run} />
-        <ReportRunHistory
-          countryId="us"
-          shownRunId={run.id}
-          runs={[run]}
-          runsFailed={false}
-          onRetryRuns={vi.fn()}
-        />
-      </>
+      <ReportRunHistory
+        countryId="us"
+        shownRunId={run.id}
+        runs={[run]}
+        runsFailed={false}
+        onRetryRuns={vi.fn()}
+      />
     );
 
     // Then
-    expect(
-      screen.getByText('policyengine.py v. 4.18.11 · Calculated Nov. 13, 2026')
-    ).toBeInTheDocument();
+    expect(runDetailsParts(run, 'us')).toContain('Calculated Nov. 13, 2026');
     expect(screen.getByRole('listitem')).toHaveTextContent(/^November 13, 2026 · Complete/);
   });
 

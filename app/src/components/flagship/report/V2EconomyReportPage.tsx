@@ -19,15 +19,20 @@ import RecalculateButton from '@/components/flagship/report/RecalculateButton';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportCopyButton from '@/components/flagship/report/ReportCopyButton';
 import ReportCopySavedNotice from '@/components/flagship/report/ReportCopySavedNotice';
+import ReportCover from '@/components/flagship/report/ReportCover';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
 import ReportView from '@/components/flagship/report/ReportView';
 import ReportYearSwitcher, { ALL_YEARS } from '@/components/flagship/report/ReportYearSwitcher';
-import RunProgress, { RunLoading, runStartedAt } from '@/components/flagship/report/RunProgress';
+import RunProgress, {
+  RunLoading,
+  runStartedAt,
+  RunWait,
+} from '@/components/flagship/report/RunProgress';
 import { leadsWithStateRevenue } from '@/components/flagship/ReportContents';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
-import { Group, Stack, Title } from '@/components/ui';
+import { Group, Stack } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -722,26 +727,33 @@ export default function V2EconomyReportPage({
   const archivedNotice = (
     <ArchivedReportNotice archived={archived} ownRecord={ownRecord} archive={archive} />
   );
-  const withTitle = (content: React.ReactNode) =>
+  // The place and the years the report shows, as its cover says them, with results or without.
+  const placeLabel = reportPlaceLabel(region, countryId, economyRegions);
+  const coverYear = !year
+    ? null
+    : allYears
+      ? reportYearSpanLabel(windowYears[0], windowYears[windowYears.length - 1], countryId)
+      : reportYearLabel(shownYear, countryId);
+  // The report's cover, before its results and in place of them.
+  const withCover = (content: React.ReactNode) =>
     layout(
       <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: spacing.md,
-          }}
-        >
-          <Title order={1} style={{ margin: 0 }}>
-            {title}
-          </Title>
-          <Group gap="sm" wrap="wrap" className="tw:empty:hidden">
-            {publishButton}
-            {archiveButton}
-          </Group>
-        </div>
+        <ReportCover
+          title={title}
+          customBaselineLabel={customBaselineLabel}
+          details={[
+            // Neither is known until the report is read.
+            report ? placeLabel : null,
+            coverYear,
+          ]}
+          runDetails={report?.run ? runDetailsParts(report.run, countryId) : undefined}
+          actions={
+            <Group gap="sm" wrap="wrap">
+              {publishButton}
+              {archiveButton}
+            </Group>
+          }
+        />
         {archivedNotice}
         {content}
       </Stack>
@@ -759,20 +771,16 @@ export default function V2EconomyReportPage({
       // Whether the reader owns the saved report is unknown: its first run
       // waits until its record can be read.
       if (ownerUnknown) {
-        return withTitle(
+        return withCover(
           <ReportLoadError notFound={false} onRetry={() => void recordQuery.refetch()} />
         );
       }
       // Until the look-up has answered, as the first run waits for it.
       if (recordQuery.isPending) {
-        return layout(
-          <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
-            <RunLoading label="Loading report" />
-          </Stack>
-        );
+        return withCover(<RunLoading label="Loading report" />);
       }
       return rerunState.status === 'failed'
-        ? withTitle(
+        ? withCover(
             <ReportCalculationError
               message={rerunState.message}
               scope={scopeLabel}
@@ -781,25 +789,21 @@ export default function V2EconomyReportPage({
               onRetry={mayRerun ? runAgain : undefined}
             />
           )
-        : layout(
-            <Stack style={{ padding: spacing['2xl'], alignItems: 'center' }}>
-              <RunLoading label="Starting the calculation" />
-            </Stack>
-          );
+        : withCover(<RunLoading label="Starting the calculation" />);
     }
     if (reportRead.error || reportRead.notFound) {
-      return withTitle(
+      return withCover(
         <ReportLoadError notFound={reportRead.notFound} onRetry={() => reportRead.refetch()} />
       );
     }
     // A window's first year calculated, but its result could not be read.
     if (firstYear?.readError) {
-      return withTitle(<ReportLoadError notFound={false} onRetry={firstYear.retry} />);
+      return withCover(<ReportLoadError notFound={false} onRetry={firstYear.retry} />);
     }
     // A report with no run (one the one-time migration created) has not
     // been calculated: nothing failed, and trying again would change nothing.
     if (report?.status === 'not_run') {
-      return withTitle(<EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />);
+      return withCover(<EmptyState title="Not calculated yet" description={NOT_RUN_MESSAGE} />);
     }
     // A run that failed with nothing earlier to show: "Try again" re-runs
     // the report, and its progress shows here until it switches. A report
@@ -811,11 +815,11 @@ export default function V2EconomyReportPage({
       !reportPolicies.firstAnswerPending
     ) {
       if (runsBlocked) {
-        return withTitle(
+        return withCover(
           <MissingParametersNotice subject="This report" parameterPaths={missingParameters} />
         );
       }
-      return withTitle(
+      return withCover(
         <>
           {dynamicsLoadError(
             'The reform can be edited in Build with the dynamic parameter values it ran with once they load.'
@@ -853,21 +857,8 @@ export default function V2EconomyReportPage({
         </>
       );
     }
-    return layout(
-      <Stack
-        style={{
-          maxWidth: 1080,
-          margin: '0 auto',
-          padding: spacing['2xl'],
-          gap: spacing.md,
-          alignItems: 'center',
-        }}
-      >
-        <Group gap="sm" wrap="wrap" className="tw:empty:hidden">
-          {publishButton}
-          {archiveButton}
-        </Group>
-        {archivedNotice}
+    return withCover(
+      <RunWait>
         {!firstYearUnread &&
         (state?.status === 'pending' || (rerunState.status === 'running' && !!report)) ? (
           <RunProgress
@@ -890,7 +881,7 @@ export default function V2EconomyReportPage({
         ) : (
           <RunLoading label="Loading report" />
         )}
-      </Stack>
+      </RunWait>
     );
   }
 
@@ -989,11 +980,6 @@ export default function V2EconomyReportPage({
     </Stack>
   );
 
-  // The place and the year, as the cover has them.
-  const placeLabel = reportPlaceLabel(region, countryId, economyRegions);
-  const coverYear = allYears
-    ? reportYearSpanLabel(windowYears[0], windowYears[windowYears.length - 1], countryId)
-    : reportYearLabel(shownYear, countryId);
   // What "Share" on a chart posts, once the run shown has finished.
   const sharedChartPage: SharedChartPage | null =
     shownRunId && report?.status === 'succeeded'
@@ -1100,7 +1086,7 @@ export default function V2EconomyReportPage({
                   savedHouseholds={savedHouseholds}
                   output={shownOutput}
                   pending={yearPending}
-                  coverYear={coverYear}
+                  coverYear={coverYear ?? undefined}
                   yearSwitcher={
                     windowYears.length > 1 ? (
                       <ReportYearSwitcher

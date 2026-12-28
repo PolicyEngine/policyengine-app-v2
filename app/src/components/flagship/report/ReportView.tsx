@@ -9,13 +9,13 @@ import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/Polic
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
-import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
 import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
 import HouseholdImpactSection, {
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
+import ReportCover from '@/components/flagship/report/ReportCover';
 import {
   OVERVIEW_SECTION,
   PYTHON_CODE_SECTION,
@@ -39,7 +39,7 @@ import ReportContents, {
 } from '@/components/flagship/ReportContents';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import type { ModelTrackRecord } from '@/components/flagship/ValidationPanel';
-import { Stack, Tabs, Text, Title } from '@/components/ui';
+import { Stack, Tabs, Text } from '@/components/ui';
 import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
@@ -49,7 +49,7 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { REPORT_OVERVIEW_TAB } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
 import { canShowCongressionalDistrictImpactCard } from '@/libs/flagship/districtOutcomes';
-import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
+import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
@@ -64,41 +64,6 @@ const SECTIONS = [
   { id: 'household', label: 'Household' },
   { id: 'validation', label: 'Validation' },
 ];
-
-/**
- * The cover's padding, the same on every side, and the gap between its title
- * and details and its actions: the actions sit as far from the details as
- * from the bottom and left edges.
- */
-const COVER_PADDING = spacing['2xl'];
-/**
- * The least height of the cover's actions' row: a small Button's (its
- * `tw:h-8`), as every state of ReportCopyButton is (its tests check the
- * size). The row keeps it when empty, so a cover is as tall without its
- * actions as with a button alone, and nothing under it moves when the
- * button appears. A message under the button makes the row taller.
- */
-const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
-/**
- * Every button in the cover's actions' row, whichever page put it there,
- * drawn for the cover's dark background (Anthony's choice, 2026-12-25): a
- * faint white fill, a thin white border and white words, brighter on hover,
- * with a white focus ring. Each overrides the button's own variant, its
- * selector being the more specific. The hover is Tailwind's `hover:`, as
- * the buttons' own is, so it applies only where a pointer can hover. The
- * same buttons elsewhere on a page, on its light background, keep their
- * own look.
- */
-const LIGHT_BUTTONS_ON_COVER = [
-  'tw:[&_[data-slot=button]]:bg-white/10',
-  'tw:[&_[data-slot=button]]:border',
-  'tw:[&_[data-slot=button]]:border-white/25',
-  'tw:[&_[data-slot=button]]:text-white',
-  'tw:[&_[data-slot=button]]:shadow-none',
-  'tw:[&_[data-slot=button]]:hover:bg-white/20',
-  'tw:[&_[data-slot=button]]:focus-visible:border-white',
-  'tw:[&_[data-slot=button]]:focus-visible:ring-white/50',
-].join(' ');
 
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
@@ -281,9 +246,9 @@ export interface ReportViewProps {
    * reader's "Save to my reports": in the bottom left corner, as far from
    * the details as from the bottom and left edges. The row is there, at least
    * a small button's height, with or without them. Every `Button` in it is
-   * drawn light, for the cover's dark background (LIGHT_BUTTONS_ON_COVER).
-   * Anything else in it styles itself for that background; text outside
-   * its buttons, such as a message under a button, should be trimmed to its
+   * drawn light, for the cover's dark background (ReportCover). Anything
+   * else in it styles itself for that background; text outside its
+   * buttons, such as a message under a button, should be trimmed to its
    * letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */
   coverActions?: ReactNode;
@@ -366,11 +331,9 @@ export default function ReportView({
   const shownV2Report = useV2ShownReport()?.report;
   const shownRunOutOfDate =
     !!shownV2Report && isRunOutOfDate(shownV2Report.run, shownV2Report.current_versions);
-  const isUK = countryId === 'uk';
-  /** Whether any detail shows under the cover's title. */
-  const coverHasDetails = Boolean(customBaselineLabel || populationLabel || isUK);
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
+  const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
   // A view in place of the sections shows as the Overview, which is
   // then the only section beside the Python code and the run history.
@@ -482,91 +445,17 @@ export default function ReportView({
       >
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
-            {/*
-              The title, then each detail 8px apart in one column, the first
-              16px under the title, each trimmed to its letters so the space
-              is between the letters (a large title's descenders reach about
-              8px into the space under it), then
-              the actions' row in the bottom left corner: as tall as the
-              actions, and never less than a small button, so the row keeps
-              that height when it's empty. A detail that's missing leaves no
-              gap.
-            */}
-            <header
-              style={{
-                display: 'grid',
-                gridTemplateRows: `1fr minmax(${COVER_ACTIONS_MIN_HEIGHT}, min-content)`,
-                rowGap: COVER_PADDING,
-                borderRadius: spacing.radius.feature,
-                padding: COVER_PADDING,
-                background: `linear-gradient(105deg, ${colors.primary[900]} 0%, ${colors.primary[800]} 55%, ${colors.primary[700]} 100%)`,
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignContent: 'space-around',
-                  gap: spacing.sm,
-                }}
-              >
-                <Title
-                  order={1}
-                  style={{
-                    ...TRIMMED_TO_LETTERS,
-                    margin: 0,
-                    // With the column's 8px gap, the details sit 16px under
-                    // it; a title alone has nothing under it.
-                    marginBottom: coverHasDetails ? spacing.sm : 0,
-                    maxWidth: '32ch',
-                    color: colors.text.inverse,
-                    fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
-                    lineHeight: typography.lineHeight.tight,
-                    letterSpacing: '-0.035em',
-                  }}
-                >
-                  {title}
-                </Title>
-                {customBaselineLabel && (
-                  <Text style={{ ...TRIMMED_TO_LETTERS, margin: 0, color: colors.primary[100] }}>
-                    Compared with {customBaselineLabel}
-                  </Text>
-                )}
-                {populationLabel && (
-                  <Text
-                    style={{
-                      ...TRIMMED_TO_LETTERS,
-                      margin: 0,
-                      color: colors.primary[100],
-                      fontSize: typography.fontSize.sm,
-                    }}
-                  >
-                    {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    {coverRunDetails && coverRunDetails.length > 0 && (
-                      <>
-                        {' · '}
-                        <span>{coverRunDetails.join(' · ')}</span>
-                      </>
-                    )}
-                  </Text>
-                )}
-                {isUK && (
-                  <Text
-                    style={{
-                      ...TRIMMED_TO_LETTERS,
-                      margin: 0,
-                      color: colors.primary[100],
-                      fontSize: typography.fontSize.xs,
-                    }}
-                  >
-                    {UK_FISCAL_YEAR_NOTE}
-                  </Text>
-                )}
-              </div>
-              {coverActions && <div className={LIGHT_BUTTONS_ON_COVER}>{coverActions}</div>}
-            </header>
+            <ReportCover
+              title={title}
+              customBaselineLabel={customBaselineLabel}
+              details={
+                populationLabel
+                  ? [populationLabel, coverYear ?? reportYearLabel(year, countryId)]
+                  : undefined
+              }
+              runDetails={populationLabel ? coverRunDetails : undefined}
+              actions={coverActions}
+            />
 
             {notice}
 
