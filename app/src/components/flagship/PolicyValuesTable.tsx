@@ -893,9 +893,10 @@ export default function PolicyValuesTable({
   // others keep the grid's layout while it loads. One loaded with nothing to
   // show, or that failed, does not, nor does a failed one read again ("Try
   // again") until it has rows: its last finished read is kept for that.
-  const [lastFinishedStatus, setLastFinishedStatus] = useState<PolicyValuesStatus | null>(
-    status === 'loading' ? null : status
-  );
+  const [lastFinishedStatus, setLastFinishedStatus] = useState<Exclude<
+    PolicyValuesStatus,
+    'loading'
+  > | null>(status === 'loading' ? null : status);
   if (status !== 'loading' && status !== lastFinishedStatus) {
     setLastFinishedStatus(status);
   }
