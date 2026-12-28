@@ -27,6 +27,7 @@ import { dynamicValues } from '@/libs/flagship/dynamicMatch';
 import type { DynamicParameterCatalog } from '@/libs/flagship/modelAssumptionCatalog';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import { findReportCopy } from '@/libs/flagship/reportCopy';
 import {
   hasReportGrowthSettings,
   reportGrowthSettingsOf,
@@ -393,6 +394,27 @@ export interface RunFlagshipReportArgs {
    * back.
    */
   onV2RecordsCreated?: (records: V2FlagshipRunRecords) => void;
+  /**
+   * With accounts, on API v2's routes: once API v2 answers the report,
+   * the run answers the person's own user-report association naming it, if
+   * they have one (findReportCopy), instead of saving another. It keeps its
+   * own title: the run saves nothing for it. API v2 answers the base report
+   * it already stores for the same policies, dynamic, place and year, so
+   * running the same report twice gives the person one row, not two.
+   */
+  reuseExistingUserReport?: boolean;
+  /**
+   * Called when `reuseExistingUserReport` answers the person's association:
+   * `pathRunId` is the run API v2 answered when the association stores
+   * another run as current, for its page path to name (`?run=`), else null.
+   */
+  onV2UserReportReused?: (reused: { pathRunId: string | null }) => void;
+  /**
+   * With `reuseExistingUserReport`: answers the saved reform a new
+   * association goes under, in place of `reformId`. Asked only once the
+   * person is found to have no association to reuse. A failure fails the run.
+   */
+  reformForNewReport?: () => Promise<string | null>;
 }
 
 /** The fields of a saved report that its owner's change may set along with its new run. */
@@ -623,6 +645,9 @@ export async function runFlagshipReport({
   onRecordsCreated,
   reformV2PolicyId,
   onV2RecordsCreated,
+  reuseExistingUserReport,
+  onV2UserReportReused,
+  reformForNewReport,
 }: RunFlagshipReportArgs): Promise<string> {
   if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
@@ -647,6 +672,9 @@ export async function runFlagshipReport({
         savedReportChanges,
         reformV2PolicyId,
         onV2RecordsCreated,
+        reuseExistingUserReport,
+        onV2UserReportReused,
+        reformForNewReport,
       },
       v2
     );
@@ -972,6 +1000,9 @@ async function runV2FlagshipReport(
     savedReportChanges,
     reformV2PolicyId,
     onV2RecordsCreated,
+    reuseExistingUserReport,
+    onV2UserReportReused,
+    reformForNewReport,
   }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
   context: V2ReportRunContext | undefined
 ): Promise<string> {
@@ -1016,6 +1047,28 @@ async function runV2FlagshipReport(
   if (!reportRunId) {
     throw new Error('API v2 answered the report without a run to show.');
   }
+  let newReportReformId = reformId ?? null;
+  if (reuseExistingUserReport && accountReportStore && !savedReportId) {
+    // A failed read fails the run, so no second row is saved while the
+    // person's rows can't be read.
+    const existing = findReportCopy(await accountReportStore.findMine(countryId), {
+      apiReportId: null,
+      reportId: report.id,
+      reportRunId,
+      budgetWindowYears: budgetWindow?.windowSize ?? null,
+    });
+    if (existing) {
+      // The association's page shows the run it stores; another run is
+      // named in its path, as the person chooses which run is current.
+      onV2UserReportReused?.({
+        pathRunId: existing.reportRunId === reportRunId ? null : reportRunId,
+      });
+      return existing.id;
+    }
+    if (reformForNewReport) {
+      newReportReformId = await reformForNewReport();
+    }
+  }
   // A saved report moved onto this run shows it: its page drops the re-run
   // it kept of this report, from before or from a time it named it earlier.
   if (savedReportId) {
@@ -1046,7 +1099,7 @@ async function runV2FlagshipReport(
     title: title || null,
     sourceNote: sourceNote || null,
     year: String(year),
-    reformId: reformId ?? null,
+    reformId: newReportReformId,
     budgetWindowYears: budgetWindow?.windowSize ?? null,
     baselineReformId: comparison?.reformId ?? null,
     ...(hasReportGrowthSettings(growthSettings) && { growthSettings }),
