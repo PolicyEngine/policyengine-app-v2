@@ -12,6 +12,7 @@ import {
   clearDraftReform,
   getDraftReform,
   loadProvisionsIntoDraft,
+  setDraftHousehold,
 } from '@/libs/draftReform';
 import { SavedReportMoveError } from '@/libs/flagship/runReport';
 import { store } from '@/store';
@@ -45,11 +46,21 @@ import {
   SAME_REFORM_REPORT_RECORD,
   seedCreditMaximumMetadata,
 } from '@/tests/fixtures/hooks/useRecomputeReportMocks';
+import { PICKED_FAMILY } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
 
 const mockRunFlagshipReport = vi.fn();
 vi.mock('@/libs/flagship/runReport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/flagship/runReport')>()),
   runFlagshipReport: (...args: unknown[]) => mockRunFlagshipReport(...args),
+}));
+
+const mockHouseholdRun = vi.hoisted(() => ({
+  run: vi.fn(),
+  isRunning: false,
+  error: null as string | null,
+}));
+vi.mock('@/hooks/useRunHouseholdReport', () => ({
+  useRunHouseholdReport: () => mockHouseholdRun,
 }));
 
 const mockReformStore = vi.hoisted(() => ({
@@ -129,6 +140,7 @@ describe('useRecomputeReport', () => {
     mockRunFlagshipReport.mockImplementation(async ({ savedReportId }) =>
       savedReportId ? savedReportId : NEW_REPORT_LINK
     );
+    mockHouseholdRun.error = null;
     mockReformStore.findMine.mockResolvedValue([REPORT_REFORM]);
     mockReformStore.create.mockImplementation(async (reform) => ({
       ...reform,
@@ -675,6 +687,100 @@ describe('useRecomputeReport', () => {
 
       // Then
       expect(result.current.error).toBe('Could not start the report. Try again.');
+    });
+  });
+
+  describe("given a draft's household to calculate", () => {
+    /** The draft Build runs: the report's changes, on the saved family. */
+    const householdDraft = () => {
+      loadProvisionsIntoDraft('us', [FLAT_CTC_PROVISION], { report: REPORT_TO_CHANGE });
+      setDraftHousehold('us', PICKED_FAMILY);
+      return getDraftReform()!;
+    };
+
+    test('then a change of the report moves it onto a household report, not a society-wide one', async () => {
+      // Given
+      mockHouseholdRun.run.mockImplementation(async ({ afterSavedReportMoved }) => {
+        await afterSavedReportMoved?.();
+        return REPORT_TO_CHANGE.link;
+      });
+      const draft = householdDraft();
+      const { result } = renderRecompute();
+
+      // When
+      let link: string | null = null;
+      await act(async () => {
+        link = await result.current.recompute({
+          ...VALUE_CHANGE,
+          householdDraft: draft,
+          report: REPORT_TO_CHANGE,
+        });
+      });
+
+      // Then
+      expect(link).toBe(REPORT_TO_CHANGE.link);
+      expect(mockRunFlagshipReport).not.toHaveBeenCalled();
+      expect(mockHouseholdRun.run).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          draft,
+          title: OWN_REPORT_TITLE,
+          provisions: [CHANGED_PROVISION],
+          savedReportId: REPORT_TO_CHANGE.id,
+          savedReportChanges: { reformId: REPORT_REFORM_ID },
+        })
+      );
+      expect(mockReformStore.update).toHaveBeenCalledExactlyOnceWith(REPORT_REFORM_ID, {
+        parameters: CHANGED_PARAMETERS,
+      });
+    });
+
+    test('then a new report is a household report of its own', async () => {
+      // Given
+      mockHouseholdRun.run.mockResolvedValue(NEW_REPORT_LINK);
+      const draft = householdDraft();
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.createReport({
+          ...VALUE_CHANGE,
+          householdDraft: draft,
+          title: OWN_REPORT_TITLE,
+          sourceNote: '',
+        })
+      );
+
+      // Then
+      expect(mockRunFlagshipReport).not.toHaveBeenCalled();
+      expect(mockHouseholdRun.run).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          draft,
+          title: `${OWN_REPORT_TITLE} (adjusted)`,
+          reformId: NEW_REFORM_ID,
+        })
+      );
+      expect(mockHouseholdRun.run.mock.calls[0][0].savedReportId).toBeUndefined();
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+    });
+
+    test("then the household run's error shows, and not one of an earlier society-wide run", async () => {
+      // Given
+      mockRunFlagshipReport.mockRejectedValue(new V2ApiError(503, 'Unavailable'));
+      mockHouseholdRun.run.mockResolvedValue(null);
+      const draft = householdDraft();
+      const { result, rerender } = renderRecompute();
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: REPORT_TO_CHANGE }));
+      expect(result.current.error).toBe('Could not update the report. Try again.');
+
+      // When
+      const change = { ...VALUE_CHANGE, householdDraft: draft, report: REPORT_TO_CHANGE };
+      await act(() => result.current.recompute(change));
+
+      // Then
+      expect(result.current.error).toBeNull();
+      mockHouseholdRun.error = 'The household report could not start.';
+      rerender();
+      expect(result.current.error).toBe('The household report could not start.');
     });
   });
 });

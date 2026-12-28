@@ -6,6 +6,7 @@ import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { colors } from '@/designTokens';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { takeAssumptionsPanelRequest } from '@/libs/flagship/assumptionsPanelRequest';
+import { SAVED_DYNAMIC_NAME_MAX_LENGTH } from '@/libs/flagship/draftLabels';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import {
@@ -157,7 +158,38 @@ describe('ReportAdjustPanel with v3 on the v2 routes', () => {
     expect(
       within(section).getByRole('button', { name: `Remove ${INCOME_ELASTICITY_LABEL}` })
     ).toBeInTheDocument();
-    expect(within(section).getByText('1 changed')).toBeInTheDocument();
+    // Its rows show which differ from their default values; its header doesn't count them.
+    expect(within(section).queryByText(/\d changed/)).not.toBeInTheDocument();
+  });
+
+  test("given model assumptions then their name box is the same as the reform's, but for its words and its length limit", async () => {
+    // Given
+    const user = await renderPanel([CTC_PROVISION], [US_INCOME_ELASTICITY_SET]);
+    /** The field as drawn, less what each says and how long a name it takes. */
+    const drawn = (name: string) => {
+      const field = screen.getByRole('textbox', { name }).closest('label')!.cloneNode(true);
+      const label = field as HTMLElement;
+      const box = label.querySelector('input')!;
+      label.querySelector('span')!.textContent = '';
+      for (const attribute of ['value', 'placeholder', 'maxlength']) {
+        box.removeAttribute(attribute);
+      }
+      return label.outerHTML;
+    };
+
+    // Then
+    expect(drawn('Assumptions name')).toBe(drawn('Reform name'));
+    const reformName = screen.getByRole('textbox', { name: 'Reform name' });
+    const assumptionsName = screen.getByRole('textbox', { name: 'Assumptions name' });
+    expect(reformName).not.toHaveAttribute('maxlength');
+    expect(assumptionsName).toHaveAttribute('maxlength', String(SAVED_DYNAMIC_NAME_MAX_LENGTH));
+    expect(assumptionsName).toHaveAttribute('placeholder', 'Untitled assumptions');
+
+    // And each changes its own name.
+    await user.type(assumptionsName, 'CBO');
+    await user.type(reformName, ' again');
+    expect(assumptionsName).toHaveValue('CBO');
+    expect(reformName).toHaveValue('CTC expansion again');
   });
 
   test("given an assumption whose value differs from the model's own then the section shows that as the default value, as the reform's rows show their current law", async () => {
