@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
+import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
 import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { loadReportIntoDraft, populationDiffers } from '@/libs/flagship/reportToChange';
 import {
   EDITED_FAMILY_HOUSEHOLD,
   FAMILY_HOUSEHOLD,
+  LATER_REPORT_YEAR,
   SAVED_HOUSEHOLD_IDS,
+  SAVED_HOUSEHOLD_YEAR,
+  TWO_YEAR_FAMILY_HOUSEHOLD,
 } from '@/tests/fixtures/api/savedHouseholdMocks';
 
 const OWN_RECORD = {
@@ -129,6 +133,10 @@ describe('populationDiffers', () => {
   const family = FAMILY_HOUSEHOLD.toJSON();
   /** The same household, as a draft stored in this browser holds it. */
   const storedFamily = JSON.parse(JSON.stringify(family));
+  /** Build copies the household when the draft's year changes. */
+  const inLaterYear = copyHouseholdToYear(FAMILY_HOUSEHOLD, LATER_REPORT_YEAR);
+  const editedInLaterYear = copyHouseholdToYear(EDITED_FAMILY_HOUSEHOLD, LATER_REPORT_YEAR);
+  const twoYearFamily = TWO_YEAR_FAMILY_HOUSEHOLD.toJSON();
 
   test.each([
     ['the same place', { region: 'state/ca' }, { region: 'state/ca' }, false],
@@ -140,6 +148,30 @@ describe('populationDiffers', () => {
       { household: family },
       { household: EDITED_FAMILY_HOUSEHOLD.toJSON() },
       true,
+    ],
+    [
+      'the same household, copied to another year,',
+      { household: family },
+      { household: inLaterYear.toJSON() },
+      false,
+    ],
+    [
+      'the same household, copied to another year and back,',
+      { household: family },
+      { household: copyHouseholdToYear(inLaterYear, SAVED_HOUSEHOLD_YEAR).toJSON() },
+      false,
+    ],
+    [
+      'a household changed and copied to another year,',
+      { household: family },
+      { household: editedInLaterYear.toJSON() },
+      true,
+    ],
+    [
+      'the same household with inputs in two years',
+      { household: twoYearFamily },
+      { household: JSON.parse(JSON.stringify(twoYearFamily)) },
+      false,
     ],
     ['a place, where the report ran on a household,', { household: family }, {}, true],
     ['a household, where the report ran on a place,', {}, { household: family }, true],
