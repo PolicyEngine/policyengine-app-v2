@@ -16,6 +16,12 @@ import { V2ApiError } from '@/api/v2UserClient';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
+import {
+  clearDraftReform,
+  getDraftReform,
+  markDraftRun,
+  startDraftReform,
+} from '@/libs/draftReform';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
@@ -394,6 +400,26 @@ describe('SavedHouseholdReportPage', () => {
     expect(runsRead()).toEqual([V2_HOUSEHOLD_REPORT_IDS.RUN]);
     expect(mockWaitForReport.mock.calls[0][1]).toBe(V2_HOUSEHOLD_REPORT_IDS.REPORT);
   });
+
+  test.each([
+    { ranFor: 'this report', runReport: SAVED_REPORT_ID, draftLeft: false },
+    { ranFor: 'another report', runReport: 'another-report', draftLeft: true },
+  ])(
+    "given Build's draft ran for $ranFor then the draft is left: $draftLeft",
+    async ({ runReport, draftLeft }) => {
+      // Given
+      startDraftReform('us', 'manual');
+      markDraftRun(runReport);
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('button', { name: RESULT_CARD });
+      expect(getDraftReform() !== null).toBe(draftLeft);
+      clearDraftReform();
+    }
+  );
 
   test("given a saved report's link naming another run then that run is read", async () => {
     // When
