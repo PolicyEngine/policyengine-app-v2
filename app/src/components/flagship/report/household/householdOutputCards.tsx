@@ -208,7 +208,7 @@ function HouseholdPolicyCard({ countryId, report, baselineName }: HouseholdCardP
   );
 }
 
-function HouseholdDynamicsCard({ countryId, report }: HouseholdCardProperties) {
+function HouseholdDynamicsCard({ countryId, report, baselineName }: HouseholdCardProperties) {
   return (
     <HouseholdReportYear countryId={countryId} report={report}>
       {(year) => (
@@ -220,6 +220,7 @@ function HouseholdDynamicsCard({ countryId, report }: HouseholdCardProperties) {
             report.reform_simulation ? (report.reform_simulation.dynamic_id ?? null) : undefined
           }
           customBaseline={hasCustomBaseline(report)}
+          baselineName={baselineName}
         />
       )}
     </HouseholdReportYear>

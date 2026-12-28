@@ -570,13 +570,20 @@ const GRID_VALUE_COLUMN_WIDTH = '9rem';
 /** A column of a column grid: wide screens only, as its cells are. */
 const GRID_COLUMN = 'tw:hidden tw:sm:table-column tw:@max-[48rem]/article:hidden';
 
+/** A date column's width in a column grid, which holds "Jan 1, 2026" or "No end date". */
+const GRID_DATE_COLUMN_WIDTH = '7rem';
+
+/** A date column of a column grid: from the width at which the dates show (`DATES_WIDE`). */
+const GRID_DATE_COLUMN = 'tw:hidden tw:md:table-column tw:@max-[62rem]/article:hidden';
+
 /**
- * Lays the tables inside it, each with a year, on one column grid, so that
- * each value column sits under the one above: every value column has one
- * width, and a table with fewer value columns than the widest leaves blank
- * columns after its first. The first value column (current law, or a
- * dynamic's default) and the last (the reform) are then aligned in every
- * table. Columns with the same values keep their own headings and columns,
+ * Lays the tables inside it on one column grid, so that each value column
+ * sits under the one above: every value column has one width, and a table
+ * with fewer value columns than the widest leaves blank columns after its
+ * first. The first value column (current law, or a dynamic's default) and
+ * the last (the reform) are then aligned in every table, and so are the
+ * dates ("Start" and "End") of tables with dates, which each have one width
+ * too. The tables are either all with a year or all with dates. Columns with the same values keep their own headings and columns,
  * not one joined heading ("Baseline / Reform"). Each table records its
  * count while it is drawn, even in its loading or empty state. A heading
  * must fit the grid's column width, as the household report's ("Default
@@ -659,14 +666,15 @@ export default function PolicyValuesTable({
   const inPageCountry = countryId === pageCountryId;
 
   const dated = year === undefined;
-  // In a column grid (`PolicyValuesGrid`), a table with a year gives its
-  // value columns the grid's width, and leaves blank columns after its first
-  // when another table in the grid shows more. It records its count before
+  // In a column grid (`PolicyValuesGrid`), a table gives its value columns,
+  // and its date columns when it has dates, the grid's widths, and leaves
+  // blank columns after its first value column when another table in the
+  // grid shows more. It records its count before
   // the browser draws, so no table is drawn once without its blank columns.
   // Its columns keep their own headings, so a heading sits in the same place
   // in every table of the grid.
   const grid = useContext(ColumnGridContext);
-  const inGrid = grid !== null && !dated;
+  const inGrid = grid !== null;
   const shownColumns = joinEqualColumns(columns, !inGrid);
   const recordedByPath = new Map(
     (recorded ?? []).map((provision) => [
@@ -1184,6 +1192,14 @@ export default function PolicyValuesTable({
                   style={{ width: GRID_VALUE_COLUMN_WIDTH }}
                 />
               ))}
+              {dated &&
+                ['start', 'end'].map((date) => (
+                  <col
+                    key={date}
+                    className={GRID_DATE_COLUMN}
+                    style={{ width: GRID_DATE_COLUMN_WIDTH }}
+                  />
+                ))}
             </colgroup>
           )}
           <thead>

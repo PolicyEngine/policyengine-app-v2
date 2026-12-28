@@ -738,6 +738,7 @@ function SavedHouseholdReportContent({
             baselineDynamicId={baseline?.dynamic_id ?? null}
             reformDynamicId={reform ? (reform.dynamic_id ?? null) : undefined}
             customBaseline={customBaseline}
+            baselineName={customBaselineLabel}
           />
         </PolicyValuesGrid>
         <HouseholdReportResult

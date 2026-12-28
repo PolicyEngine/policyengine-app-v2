@@ -403,13 +403,14 @@ function ReformChangesCard({ countryId, report, baselineName }: EconomyCardPrope
   );
 }
 
-function DynamicsCard({ countryId, report }: EconomyCardProperties) {
+function DynamicsCard({ countryId, report, baselineName }: EconomyCardProperties) {
   return (
     <ReportDynamics
       countryId={countryId}
       year={String(report.year)}
       baselineDynamicId={report.baseline_simulation?.dynamic_id}
       reformDynamicId={report.reform_simulation?.dynamic_id ?? null}
+      baselineName={baselineName}
     />
   );
 }
