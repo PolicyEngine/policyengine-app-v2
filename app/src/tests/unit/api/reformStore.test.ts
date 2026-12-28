@@ -483,7 +483,7 @@ describe('parametersFromPolicyJson', () => {
     // Then
     const [provision] = provisionsFromPolicy({ parameters }, INDEXED_POLICY_METADATA, '2029');
     expect(provision).toMatchObject({ value: 19800, intervals: INTERRUPTED_CHANGE_BY_YEAR });
-    expect(convertParametersToPolicyJson(parameters)).toEqual({
+    expect(convertParametersToPolicyJson(parameters, INDEXED_POLICY_METADATA)).toEqual({
       [STANDARD_DEDUCTION_PATH]: {
         '2026-01-01.2027-12-31': { value: 18000, indexing: CPI_INDEXING },
         '2028-01-01.2028-12-31': 20000,

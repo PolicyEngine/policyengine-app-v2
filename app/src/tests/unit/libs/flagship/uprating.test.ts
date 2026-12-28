@@ -183,6 +183,21 @@ describe('valuesByYear', () => {
     }
   );
 
+  test("given a part that resumes and first grew in the index's last year then it starts at the value it had grown to", () => {
+    const grewIn2029 = {
+      ...RESUMED_CHANGE,
+      startDate: '2032-01-01',
+      indexing: {
+        ...CPI_INDEXING,
+        grow_from: { base: { period: 2026, value: 18000, first_year: 2029 } },
+      },
+    };
+
+    expect(
+      valuesByYear(STANDARD_DEDUCTION_PATH, [grewIn2029], INDEXED_POLICY_METADATA, 'us')
+    ).toEqual([{ startDate: '2032-01-01', endDate: FOREVER, value: 19800 }]);
+  });
+
   test('given a year in which the index has no value then the value of the year before holds', () => {
     const cpi = INDEXED_POLICY_METADATA[CPI_U_PATH];
     const missingIn2029 = {
