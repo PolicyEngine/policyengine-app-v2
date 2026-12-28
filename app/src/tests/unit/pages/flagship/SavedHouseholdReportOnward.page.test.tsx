@@ -497,6 +497,38 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     );
   });
 
+  test('given the dynamic is still being read then the society-wide section waits for it', async () => {
+    // Given: API v2 answers that it had no published model to check the dynamic against
+    const item = householdReportItem();
+    mockWaitForReport.mockResolvedValue({
+      ...item,
+      baseline_simulation: { ...item.baseline_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      reform_simulation: { ...item.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+    });
+    let answerDynamic: (dynamic: ReturnType<typeof v2DynamicItem>) => void = () => {};
+    mockFetchDynamic.mockReturnValue(
+      new Promise((resolve) => {
+        answerDynamic = resolve;
+      })
+    );
+
+    // When
+    renderPage();
+
+    // Then
+    const section = await screen.findByRole('region', { name: 'Society-wide report section' });
+    const edit = screen.getByRole('button', EDIT_IN_BUILD);
+    await waitFor(() => expect(edit).toHaveAttribute('title', 'Reading the dynamic'));
+    expect(section).toHaveTextContent('Waiting for the reform');
+
+    // When
+    answerDynamic(v2DynamicItem());
+
+    // Then
+    await waitFor(() => expect(section).toHaveTextContent(CTC_AMOUNT));
+    expect(section).toHaveTextContent('Missing from the model: none');
+  });
+
   test('given the stored household could not be read then Edit in Build says the report could not be read', async () => {
     // Given
     mockFetchStoredHousehold.mockRejectedValue(new Error('Households are unavailable.'));
