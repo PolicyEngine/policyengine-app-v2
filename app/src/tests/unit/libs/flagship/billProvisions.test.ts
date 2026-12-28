@@ -150,6 +150,12 @@ describe('a tracked bill with an indexed value', () => {
     expect(provision.baselineIntervals?.map(({ value }) => value)).toEqual([16100, 17050, 17700]);
   });
 
+  test('given it starts before the year the bill runs then it has the value of that year', () => {
+    const indexed = { path: STANDARD_DEDUCTION_PATH, value: 18000, intervals: [INDEXED_CHANGE] };
+
+    expect(billReportProvisions([indexed], INDEXED_POLICY_METADATA, 2028)[0].value).toBe(19050);
+  });
+
   test("given it comes to current law's value in each year then the bill is law already, and not when only its first value does", () => {
     const provision = {
       path: STANDARD_DEDUCTION_PATH,
