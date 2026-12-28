@@ -14,13 +14,15 @@ export function useV2ReportBaselineName(
   baselineName: string | null | undefined
 ): string | null {
   // The policy is read only when the saved report doesn't name the baseline.
+  // A name it stores empty is still its name, as "Policy changes" takes it
+  // (`??`): the column then reads "Baseline".
   const reportPolicies = useV2ReportPolicies(
     countryId,
-    [baselineName ? undefined : (baselinePolicyId ?? undefined)],
+    [baselineName != null ? undefined : (baselinePolicyId ?? undefined)],
     { retryOnMount: false }
   );
   return (
-    baselineName ||
+    baselineName ??
     reportBaselineLabel(
       null,
       reportPolicies.policies.find((policy) => policy.id === baselinePolicyId)
