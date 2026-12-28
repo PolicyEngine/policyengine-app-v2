@@ -24,11 +24,15 @@ import {
   v2ItemEnvelope,
   v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 import { meItemOfType } from '@/tests/fixtures/api/v2UserMocks';
 import { US_CURRENT_LAW_OUTPUT } from '@/tests/fixtures/components/flagship/report/currentLawOverviewMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
-import { PUBLICATION_PATH } from '@/tests/fixtures/pages/flagship/publishReportMocks';
+import {
+  PUBLICATION_PATH,
+  publicationItem,
+} from '@/tests/fixtures/pages/flagship/publishReportMocks';
 import {
   policyRoutes,
   reportRoutes,
@@ -100,12 +104,17 @@ function renderPage(link: string, search = '', { signedIn = true } = {}) {
 }
 
 /** The report's page, opened by its owner, whose account may publish reports. */
-function openAuthorsReport(currentRead: () => V2EconomyReportItem, search?: string) {
+function openAuthorsReport(
+  currentRead: () => V2EconomyReportItem,
+  search?: string,
+  routes: Parameters<typeof stubPublicApiFetch>[0] = {}
+) {
   const fetchStub = stubPublicApiFetch({
     ...policyRoutes(),
     ...reportRoutes({ currentRead }),
     '/v2/me': () => jsonResponse(v2ItemEnvelope(meItemOfType('author'))),
     [PUBLICATION_PATH]: () => jsonResponse(v2ErrorBody('This report is not published.'), 404),
+    ...routes,
   });
   renderPage(ROW_ID, search);
   return fetchStub;
@@ -153,6 +162,42 @@ describe('FlagshipReportPage on the API v2 routes, a report of current law alone
     expect(await screen.findByRole('button', { name: 'Archive' })).toBeInTheDocument();
     expect(await screen.findByText('The simulation did not finish')).toBeInTheDocument();
     expect(publishButton()).not.toBeInTheDocument();
+  });
+
+  test('given it has a public page then its author can still edit that page', async () => {
+    // When
+    openAuthorsReport(() => currentLawReport(), undefined, {
+      [PUBLICATION_PATH]: () => jsonResponse(v2ItemEnvelope(publicationItem())),
+    });
+
+    // Then
+    expect(await screen.findByText('Total household net income')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Edit public page' })).toBeInTheDocument();
+  });
+
+  test("given the dynamic it ran with can't be read then its Overview says so, above the figures", async () => {
+    // Given
+    const withDynamic = { dynamic_id: V2_DYNAMIC_ID };
+
+    // When
+    openAuthorsReport(
+      () =>
+        currentLawReport({
+          baseline_simulation: v2Simulation(withDynamic),
+          reform_simulation: v2Simulation({ id: V2_REFORM_SIMULATION_ID, ...withDynamic }),
+        }),
+      undefined,
+      {
+        [`/v2/dynamics/${V2_DYNAMIC_ID}`]: () =>
+          jsonResponse(v2ErrorBody('Something went wrong'), 500),
+      }
+    );
+
+    // Then
+    expect(await screen.findByText('Total household net income')).toBeInTheDocument();
+    expect(
+      await screen.findByText("Could not load the report's dynamics", undefined, { timeout: 4000 })
+    ).toBeInTheDocument();
   });
 
   test('given its Python tab then the code makes one simulation of current law', async () => {

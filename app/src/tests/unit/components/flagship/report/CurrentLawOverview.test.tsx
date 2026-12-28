@@ -52,6 +52,12 @@ const rowsOf = (group: HTMLElement): string[][] =>
     .slice(1)
     .map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent ?? ''));
 
+/** The texts of a group's heading row. */
+const headingsOf = (group: HTMLElement): string[] =>
+  within(group)
+    .getAllByRole('columnheader')
+    .map((heading) => heading.textContent ?? '');
+
 /** A headline number's text, which its label is under. */
 const headlineNumber = (label: string) =>
   screen.getByText(label).previousElementSibling?.textContent;
@@ -88,9 +94,14 @@ describe('CurrentLawOverview', () => {
     expect(onOpenValidation).toHaveBeenCalledOnce();
   });
 
-  test('given a US report then each program is under Taxes or Benefits, with its total and the name the model gives it', async () => {
+  test('given a US report then each program is under Taxes or Benefits, with its total and the name the model gives it, capitalized', async () => {
     // Given
-    await seedVariableLabels('us', { income_tax: 'Federal income tax', snap: 'SNAP' });
+    await seedVariableLabels('us', {
+      income_tax: 'Federal income tax',
+      employee_payroll_tax: 'employee-side payroll tax',
+      snap: 'SNAP',
+      medicare_cost: 'Medicare cost',
+    });
 
     // When
     renderOverview();
@@ -98,11 +109,11 @@ describe('CurrentLawOverview', () => {
     // Then
     expect(rowsOf(groupOf('Taxes and benefits', 'Taxes'))).toEqual([
       ['Federal income tax', '$2.3tn'],
-      ['employee_payroll_tax', '$905.4bn'],
+      ['Employee-side payroll tax', '$905.4bn'],
     ]);
     expect(rowsOf(groupOf('Taxes and benefits', 'Benefits'))).toEqual([
       ['SNAP', '$98.7bn'],
-      ['medicare_cost', '$1.0tn'],
+      ['Medicare cost', '$1.0tn'],
     ]);
   });
 
@@ -141,6 +152,11 @@ describe('CurrentLawOverview', () => {
     renderOverview();
 
     // Then
+    expect(headingsOf(groupOf('Poverty', 'By age'))).toEqual([
+      'By age',
+      'Poverty rate',
+      'Deep poverty rate',
+    ]);
     expect(rowsOf(groupOf('Poverty', 'By age'))).toEqual([
       ['All', '13.9%', '3.1%'],
       ['Children', '18.0%', '2.4%'],
@@ -161,16 +177,19 @@ describe('CurrentLawOverview', () => {
     expect(screen.getByRole('heading', { name: /Supplemental Poverty Measure/ })).toBeVisible();
   });
 
-  test('given a UK report then poverty has no race rows, and is named as absolute poverty before housing costs', () => {
+  test('given a UK report then poverty is relative and absolute, before housing costs, with no race rows', () => {
     // When
     renderOverview({ output: UK_CURRENT_LAW_OUTPUT, countryId: 'uk' });
 
-    // Then
+    // Then: API v2 answers relative poverty as `poverty`, and absolute poverty as `deep_poverty`.
+    expect(headingsOf(groupOf('Poverty', 'By gender'))).toEqual([
+      'By gender',
+      'Relative poverty rate',
+      'Absolute poverty rate',
+    ]);
     expect(rowsOf(groupOf('Poverty', 'By gender'))).toHaveLength(2);
     expect(screen.queryByText('By race')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { name: /absolute poverty before housing costs/i })
-    ).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Poverty · before housing costs' })).toBeVisible();
   });
 
   test('given a report then its inequality shows the Gini index and the top income shares', () => {

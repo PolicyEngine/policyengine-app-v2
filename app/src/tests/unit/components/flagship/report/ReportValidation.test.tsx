@@ -97,6 +97,49 @@ describe('ReportValidation', () => {
     ).toBeInTheDocument();
   });
 
+  test.each([
+    {
+      country: 'US',
+      countryId: 'us',
+      calibration: { ...mockCalibrationMatches, matches: [], reachedCount: 0 },
+    },
+    {
+      country: 'UK',
+      countryId: 'uk',
+      calibration: {
+        ...mockWalesCalibrationMatches,
+        geography: 'United Kingdom',
+        geographies: undefined,
+        matches: [],
+        reachedCount: 0,
+      },
+    },
+  ])(
+    'given a $country report of current law alone then no card speaks of a reform',
+    async ({ countryId, calibration }) => {
+      // When
+      await renderValidation({
+        countryId,
+        paths: [],
+        region: countryId,
+        calibration,
+        currentLawAlone: true,
+      });
+
+      // Then
+      expect(card('External estimates')).toHaveTextContent(
+        'No external estimate is available for this report.'
+      );
+      expect(card('Data calibration')).toHaveTextContent(
+        'No calibration target is matched to this report.'
+      );
+      expect(card('Baseline comparisons')).toHaveTextContent(
+        'No scorecard comparison is matched to this report.'
+      );
+      expect(screen.queryByText(/reform/)).not.toBeInTheDocument();
+    }
+  );
+
   test('given a custom report with scorer estimates then they show instead of the plain line', async () => {
     mockUseScorecardComparisons.mockReturnValue({
       ...NO_SCORECARD_ROWS,

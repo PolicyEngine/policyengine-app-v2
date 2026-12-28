@@ -47,10 +47,20 @@ const OWN_RECORD: FlagshipReportRecord = {
 
 function renderButton({
   ownRecord = OWN_RECORD,
+  offersPublish,
   session,
-}: { ownRecord?: FlagshipReportRecord | null; session?: AuthContextValue } = {}) {
+}: {
+  ownRecord?: FlagshipReportRecord | null;
+  offersPublish?: boolean;
+  session?: AuthContextValue;
+} = {}) {
   return renderForAuthor(
-    <PublishReportButton countryId="us" userReportId={OWN_REPORT_ID} ownRecord={ownRecord} />,
+    <PublishReportButton
+      countryId="us"
+      userReportId={OWN_REPORT_ID}
+      ownRecord={ownRecord}
+      offersPublish={offersPublish}
+    />,
     { pathname: REPORT_PAGE, session }
   );
 }
@@ -404,6 +414,31 @@ describe('PublishReportButton', () => {
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Edit public page' }));
     expect(navigation.push).toHaveBeenCalledWith(PUBLISH_PAGE);
+  });
+
+  test("given a report that isn't offered publishing, and has no public page, then its author sees nothing", async () => {
+    // Given
+    const { fetchStub } = stubAuthorsApi();
+
+    // When
+    const { queryClient } = renderButton({ offersPublish: false });
+
+    // Then
+    await waitFor(() => expect(requestsTo(fetchStub, PUBLICATION_PATH)).toHaveLength(1));
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test("given a report that isn't offered publishing, but has a public page, then its author can still edit the page", async () => {
+    // Given
+    stubAuthorsApi({ publication: publicationItem() });
+
+    // When
+    renderButton({ offersPublish: false });
+
+    // Then
+    expect(await screen.findByRole('button', { name: 'Edit public page' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open public page' })).toBeInTheDocument();
   });
 
   test("given the public page can't be read then it says so, and reads it again when asked", async () => {
