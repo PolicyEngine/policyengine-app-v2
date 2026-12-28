@@ -3,6 +3,7 @@ import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { V2EconomyReportItem } from '@/api/v2Reports';
 import SurveyHouseholdsSection from '@/components/flagship/report/survey-households/SurveyHouseholdsSection';
+import { useGeoJSONLoader } from '@/components/visualization/choropleth/useGeoJSONLoader';
 import { ReportRerunContext, type ReportRerun } from '@/contexts/ReportRerunContext';
 import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
@@ -12,9 +13,11 @@ import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { hexMapFile } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
   PHONE_CHART,
   recordCanvases,
+  recordCanvasesApart,
   stubChartSize,
 } from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
 import {
@@ -41,7 +44,14 @@ vi.mock('@/hooks/useV2Reports', async (importOriginal) => {
   };
 });
 
+vi.mock('@/components/visualization/choropleth/useGeoJSONLoader');
+
+const HEX_MAP = hexMapFile();
+
 const CIRCLE_EXPLANATION = 'Each circle is one household in the survey.';
+
+const DISTRICT_CHART_EXPLANATION =
+  'These are the national survey’s households, about 130 in each district. The Districts tab uses a larger survey, so its figures differ.';
 
 interface SectionOptions {
   shown?: V2EconomyReportItem;
@@ -95,6 +105,7 @@ describe('SurveyHouseholdsSection', () => {
 
   beforeEach(() => {
     stubChartSize(PHONE_CHART);
+    vi.mocked(useGeoJSONLoader).mockReturnValue({ geoJSON: HEX_MAP, loading: false, error: null });
   });
 
   afterEach(() => {
@@ -205,10 +216,16 @@ describe('SurveyHouseholdsSection', () => {
       ])
     );
     expect(stateMenu).toHaveTextContent('Texas');
-    const legend = within(screen.getByRole('list', { name: 'Legend' }));
-    expect(legend.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
-      'Texas',
-      'All other households',
+    const legends = screen.getAllByRole('list', { name: 'Legend' });
+    expect(
+      legends.map((legend) =>
+        within(legend)
+          .getAllByRole('listitem')
+          .map(({ textContent }) => textContent)
+      )
+    ).toEqual([
+      ['Texas', 'All other households'],
+      ['Texas', 'All other households'],
     ]);
 
     // When
@@ -246,6 +263,93 @@ describe('SurveyHouseholdsSection', () => {
       expect(vi.mocked(canvas.context.clearRect).mock.calls.length).toBeGreaterThan(drawnBefore)
     );
     expect(canvas.circleCount()).toBe(fewSurveyHouseholds().household_count);
+  });
+
+  test('given a state highlighted then both charts colour its households alone', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvases = recordCanvasesApart();
+    answerWith();
+    renderSection();
+    const charts = [
+      await screen.findByRole('img', { name: /households by net income/i }),
+      screen.getByRole('img', { name: /households by congressional district/i }),
+    ].map(canvases.recordingOf);
+
+    // When
+    await choose(user, 'Color', 'State');
+    await user.click(screen.getByRole('combobox', { name: 'State' }));
+    await user.click(screen.getByRole('option', { name: 'Texas' }));
+
+    // Then
+    for (const recording of charts) {
+      await waitFor(() =>
+        expect(recording.circlesByColour().map(([, circles]) => circles)).toEqual([6, 1])
+      );
+    }
+  });
+
+  test('given the households then a second chart draws them by congressional district, and its heading’s icon says which survey they are from', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvases = recordCanvasesApart();
+    answerWith();
+
+    // When
+    renderSection();
+
+    // Then
+    const districtChart = await screen.findByRole('img', {
+      name: '7 households by congressional district',
+    });
+    await waitFor(() =>
+      expect(canvases.recordingOf(districtChart).circleCount()).toBe(
+        fewSurveyHouseholds().household_count
+      )
+    );
+    expect(screen.getByRole('heading', { name: 'By congressional district' })).toBeInTheDocument();
+    expect(screen.queryByText(DISTRICT_CHART_EXPLANATION)).not.toBeInTheDocument();
+
+    // When
+    await user.click(screen.getByRole('button', { name: DISTRICT_CHART_EXPLANATION }));
+
+    // Then
+    expect(await screen.findByText(DISTRICT_CHART_EXPLANATION)).toBeInTheDocument();
+  });
+
+  test('given one color chosen then both charts are drawn again by it, and another position moves only the circles by income', async () => {
+    // Given
+    const user = userEvent.setup();
+    const canvases = recordCanvasesApart();
+    answerWith();
+    renderSection();
+    const incomeChart = canvases.recordingOf(
+      await screen.findByRole('img', { name: /households by net income/i })
+    );
+    const districtChart = canvases.recordingOf(
+      screen.getByRole('img', { name: /households by congressional district/i })
+    );
+    const circlesOf = (recording: typeof incomeChart) =>
+      recording.circlesByColour().map(([, circles]) => circles);
+    const timesDrawn = ({ context }: typeof incomeChart) =>
+      vi.mocked(context.clearRect).mock.calls.length;
+
+    // When
+    await choose(user, 'Color', 'People in the household');
+
+    // Then: 1, 2, 3, 4, and 5 or more people
+    for (const recording of [incomeChart, districtChart]) {
+      await waitFor(() => expect(circlesOf(recording)).toEqual([2, 1, 1, 1, 2]));
+    }
+
+    // When
+    const incomeDrawnBefore = timesDrawn(incomeChart);
+    const districtDrawnBefore = timesDrawn(districtChart);
+    await choose(user, 'Position', 'Net income after the reform');
+
+    // Then
+    await waitFor(() => expect(timesDrawn(incomeChart)).toBeGreaterThan(incomeDrawnBefore));
+    expect(timesDrawn(districtChart)).toBe(districtDrawnBefore);
   });
 
   test('given a budget window’s year then it reads the window’s run for that year', async () => {

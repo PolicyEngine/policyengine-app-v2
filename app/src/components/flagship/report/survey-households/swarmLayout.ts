@@ -1,8 +1,9 @@
 import type { HouseholdCircles } from '@/components/flagship/report/survey-households/householdCircles';
+import { radiusShares } from './circleRadii';
 
 /**
  * Where the chart of households by net income draws each circle. It imports
- * no code, so that a Web Worker can run it without the rest of the app.
+ * next to no code, so that a Web Worker can run it without the rest of the app.
  */
 
 /** The axis's labelled incomes. */
@@ -60,8 +61,6 @@ export interface SwarmInput {
 const COVERED_SHARE = 0.5;
 /** The largest a circle of average size is drawn, in pixels, for a report with few households. */
 const GREATEST_AVERAGE_RADIUS = 10;
-/** A circle's least radius, as a share of the average circle's, so that a household of no weight still shows. */
-const LEAST_RADIUS_SHARE = 0.35;
 /** Sideways steps a circle may take from its income's place to lie lower in its stack, in radii. */
 const SIDE_STEPS = [0, -0.5, 0.5, -1, 1];
 /** The most a circle may step sideways, in pixels: under what a reader can see on the axis. */
@@ -111,20 +110,13 @@ export function layoutSwarm({ incomes, sizes, width, height }: SwarmInput): Hous
   }
 
   const places = Float64Array.from(incomes, (income) => incomePosition(income, width));
-  let totalSize = 0;
-  for (let household = 0; household < count; household += 1) {
-    totalSize += sizes[household];
-  }
-  const averageSize = totalSize > 0 ? totalSize / count : 1;
   /** Each radius as a multiple of the average circle's. */
-  const radiusShares = Float64Array.from(sizes, (size) =>
-    Math.max(LEAST_RADIUS_SHARE, Math.sqrt(size / averageSize))
-  );
+  const shares = radiusShares(sizes);
   let sumOfSquares = 0;
   let largestShare = 0;
   for (let household = 0; household < count; household += 1) {
-    sumOfSquares += radiusShares[household] ** 2;
-    largestShare = Math.max(largestShare, radiusShares[household]);
+    sumOfSquares += shares[household] ** 2;
+    largestShare = Math.max(largestShare, shares[household]);
   }
 
   const order = shuffledOrder(count);
@@ -135,11 +127,11 @@ export function layoutSwarm({ incomes, sizes, width, height }: SwarmInput): Hous
     // The largest circle fits the chart by itself.
     Math.min(middle, width / 2) / largestShare
   );
-  let tallestStack = stackCircles(circles, { places, radiusShares, order, averageRadius, width });
+  let tallestStack = stackCircles(circles, { places, shares, order, averageRadius, width });
   for (let tries = 1; tallestStack > middle && tries < GREATEST_TRIES; tries += 1) {
     // A stack's height grows with its circles' area: a little less than that, so that it converges.
     averageRadius *= Math.min(0.98, Math.sqrt(middle / tallestStack) * 0.995);
-    tallestStack = stackCircles(circles, { places, radiusShares, order, averageRadius, width });
+    tallestStack = stackCircles(circles, { places, shares, order, averageRadius, width });
   }
   for (let household = 0; household < count; household += 1) {
     circles.y[household] += middle;
@@ -155,13 +147,13 @@ function stackCircles(
   circles: HouseholdCircles,
   {
     places,
-    radiusShares,
+    shares,
     order,
     averageRadius,
     width,
   }: {
     places: Float64Array;
-    radiusShares: Float64Array;
+    shares: Float64Array;
     order: Uint32Array;
     averageRadius: number;
     width: number;
@@ -183,7 +175,7 @@ function stackCircles(
   };
 
   for (const household of order) {
-    const radius = radiusShares[household] * averageRadius;
+    const radius = shares[household] * averageRadius;
     const place = Math.min(Math.max(places[household], radius), width - radius);
     let bestCentre = place;
     let bestY = Infinity;

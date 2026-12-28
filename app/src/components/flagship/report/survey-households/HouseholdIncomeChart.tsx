@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { V2SurveyHouseholds } from '@/api/v2SurveyHouseholds';
-import { RunLoading } from '@/components/flagship/report/RunProgress';
+import { clearedCanvas } from '@/components/flagship/report/survey-households/clearedCanvas';
+import DrawingHouseholds from '@/components/flagship/report/survey-households/DrawingHouseholds';
 import HouseholdCard from '@/components/flagship/report/survey-households/HouseholdCard';
 import {
   createNearestHouseholdSearch,
   drawHouseholdCircles,
 } from '@/components/flagship/report/survey-households/householdCircles';
 import HouseholdLegend from '@/components/flagship/report/survey-households/HouseholdLegend';
+import HouseholdRing from '@/components/flagship/report/survey-households/HouseholdRing';
 import {
   householdCard,
   householdColours,
@@ -20,18 +22,13 @@ import {
   INCOME_TICKS,
   incomePosition,
 } from '@/components/flagship/report/survey-households/swarmLayout';
-import {
-  useSwarmLayout,
-  type SwarmLayout,
-} from '@/components/flagship/report/survey-households/useSwarmLayout';
+import { useElementSize } from '@/components/flagship/report/survey-households/useElementSize';
+import { useHouseholdCard } from '@/components/flagship/report/survey-households/useHouseholdCard';
+import { useSwarmLayout } from '@/components/flagship/report/survey-households/useSwarmLayout';
 import { Stack } from '@/components/ui';
 import { usePhoneLayout } from '@/contexts/ColumnWidthContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { formatNumber } from '@/utils/formatters';
-
-/** How far from a circle a mouse, and a finger, still finds it, in pixels. */
-const MOUSE_REACH = 12;
-const FINGER_REACH = 24;
 
 /** Under the circles: the ticks' labels, in pixels. */
 const TICK_ROW_HEIGHT = 24;
@@ -42,29 +39,6 @@ function tickLabel(income: number): string {
   const amount =
     income === 0 ? '$0' : thousands >= 1_000 ? `$${thousands / 1_000}M` : `$${thousands}k`;
   return income < 0 ? `−${amount}` : amount;
-}
-
-/** An element's size, kept as it changes; null until the browser has laid it out. */
-function useElementSize() {
-  const element = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  useEffect(() => {
-    if (!element.current) {
-      return;
-    }
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      // A tab that is hidden gives its content no size: the last one stands until it shows again.
-      if (width > 0 && height > 0) {
-        setSize((last) =>
-          last?.width === width && last.height === height ? last : { width, height }
-        );
-      }
-    });
-    observer.observe(element.current);
-    return () => observer.disconnect();
-  }, []);
-  return { element, size };
 }
 
 interface HouseholdIncomeChartProps {
@@ -107,52 +81,23 @@ export default function HouseholdIncomeChart({
   const layout = useSwarmLayout(layoutInput);
 
   useEffect(() => {
-    const context = canvas.current?.getContext('2d');
-    if (!layout || !canvas.current || !context) {
-      return;
+    const context = layout && canvas.current && clearedCanvas(canvas.current, layout.input);
+    if (context) {
+      drawHouseholdCircles(context, layout.circles, colours);
     }
-    const { width, height } = layout.input;
-    const pixelRatio = window.devicePixelRatio || 1;
-    canvas.current.width = Math.round(width * pixelRatio);
-    canvas.current.height = Math.round(height * pixelRatio);
-    context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    context.clearRect(0, 0, width, height);
-    drawHouseholdCircles(context, layout.circles, colours);
   }, [layout, colours]);
 
   const nearestHousehold = useMemo(
     () => (layout ? createNearestHouseholdSearch(layout.circles) : () => null),
     [layout]
   );
-  // A card belongs to the layout it was opened on: once the circles move, it closes.
-  const [opened, setOpened] = useState<{ household: number; layout: SwarmLayout } | null>(null);
-  const shown = opened && opened.layout === layout ? opened : null;
-
-  const openNearest = (event: { clientX: number; clientY: number }, reach: number) => {
-    if (!layout || !canvas.current) {
-      return;
-    }
-    const { left, top } = canvas.current.getBoundingClientRect();
-    const household = nearestHousehold(event.clientX - left, event.clientY - top, reach);
-    if (household !== shown?.household) {
-      setOpened(household === null ? null : { household, layout });
-    }
-  };
-  // A finger opens a card with a tap, and drags the page: only a mouse or a pen opens one by moving.
-  const followPointer = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch') {
-      openNearest(event, MOUSE_REACH);
-    }
-  };
-  // What pressed last: an older browser's click doesn't say what clicked.
-  const lastPointerType = useRef('touch');
-  const openClicked = (event: MouseEvent) =>
-    openNearest(event, lastPointerType.current === 'touch' ? FINGER_REACH : MOUSE_REACH);
-  const closeCard = (event: PointerEvent) => {
-    if (event.pointerType !== 'touch') {
-      setOpened(null);
-    }
-  };
+  const { household: shown, handlers } = useHouseholdCard(layout, nearestHousehold);
+  const shownCircle = layout &&
+    shown !== null && {
+      x: layout.circles.x[shown],
+      y: layout.circles.y[shown],
+      radius: layout.circles.radius[shown],
+    };
 
   return (
     <Stack style={{ gap: spacing.md }}>
@@ -182,12 +127,7 @@ export default function HouseholdIncomeChart({
             ref={canvas}
             role="img"
             aria-label={`${formatNumber(households.household_count, 'us')} households by net income ${position} the reform`}
-            onPointerDown={(event) => {
-              lastPointerType.current = event.pointerType;
-            }}
-            onPointerMove={followPointer}
-            onPointerLeave={closeCard}
-            onClick={openClicked}
+            {...handlers}
             style={{
               position: 'absolute',
               top: 0,
@@ -196,21 +136,16 @@ export default function HouseholdIncomeChart({
               height: layout?.input.height ?? '100%',
             }}
           />
-          {!layout && (
-            <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
-              <RunLoading label="Drawing households" />
-            </div>
-          )}
-          {shown && layout && (
-            <HouseholdCard
-              rows={householdCard(households, shown.household)}
-              circle={{
-                x: layout.circles.x[shown.household],
-                y: layout.circles.y[shown.household],
-                radius: layout.circles.radius[shown.household],
-              }}
-              chart={layout.input}
-            />
+          {!layout && <DrawingHouseholds />}
+          {shown !== null && shownCircle && (
+            <>
+              <HouseholdRing circle={shownCircle} />
+              <HouseholdCard
+                rows={householdCard(households, shown)}
+                circle={shownCircle}
+                chart={layout.input}
+              />
+            </>
           )}
         </div>
         <div style={{ position: 'relative', flex: 'none', height: TICK_ROW_HEIGHT }}>
