@@ -113,7 +113,7 @@ In two states, the renter saves more on state income tax than the homeowner does
 
 ## How the savings change with earnings
 
-At low earnings, both filers owe little or no state income tax, so the gift saves them little or nothing. In 25 of the 30 states where the homeowner saves at $100,000, they save nothing at $22,500 or less, because deductions, credits and tax-free amounts already bring their state tax to zero or nearly zero, gift or no gift.
+At low earnings, the gift often saves nothing. In 25 of the 30 states where the homeowner saves at $100,000, they save nothing at $22,500 or less, because they owe little or no state income tax at those earnings. Massachusetts and Vermont are exceptions: at $22,500, both filers save 5 cents per $1, the same as at $100,000.
 
 From $50,000 to $200,000 of earnings, the homeowner's savings vary by 1 cent per $1 or less in 21 of those 30 states. They vary most in California, which taxes higher incomes at higher rates: the homeowner there saves 2.0 cents per $1 at $50,000 and 9.3 cents from $105,000 to $200,000. In some states, savings fall as earnings rise. For example, Maine phases out itemized deductions once income passes $102,250. The homeowner there saves 6.4 cents at $100,000, 2.2 cents at $150,000 and nothing from $177,500.
 
@@ -154,7 +154,7 @@ From $50,000 to $200,000 of earnings, the homeowner's savings vary by 1 cent per
 
 ## How we calculated the savings
 
-We calculated each filer's 2026 state income tax with and without the gift and divided the difference by $5,000. The renter takes the federal standard deduction at every income, although above $150,000 a renter in California, Hawaii, Maryland or Oregon could pay less by itemizing. We used each state's rate schedule. Some states print tax tables that round, so a return can differ by a few dollars. We left out local income taxes and the extra deductions and credits some states give for gifts to particular organizations or causes. The figures come from version 2.239.23 of PolicyEngine's US model, the version GiveCalc ran on December 23, 2026. We publish the [code and results](https://github.com/PolicyEngine/state-charitable-deductions-2026), with a page on [each state's law](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/main/law) and its sources.
+We calculated each filer's 2026 state income tax with and without the gift and divided the difference by $5,000. The renter takes the federal standard deduction at every income, although above $150,000 a renter in California, Hawaii, Maryland or Oregon could pay less federal and state income tax in total by itemizing. We used each state's rate schedule. Some states print tax tables that round, so a return can differ by a few dollars. We left out local income taxes and the extra deductions and credits some states give for gifts to particular organizations or causes. The figures come from version 2.239.23 of PolicyEngine's US model, the version GiveCalc ran on December 23, 2026. We publish the [code and results](https://github.com/PolicyEngine/state-charitable-deductions-2026), with a page on [each state's law](https://github.com/PolicyEngine/state-charitable-deductions-2026/tree/main/law) and its sources.
 
 <div style="text-align: center; margin: 24px 0;"><a class="cta-button" href="https://www.policyengine.org/us/givecalc">Try GiveCalc →</a></div>
 
