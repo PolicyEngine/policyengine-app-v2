@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import {
   Area,
@@ -14,9 +14,14 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
-import { RadioGroup, RadioGroupItem, Stack } from '@/components/ui';
-import { ReportLookContext } from '@/contexts/ReportLookContext';
+import { TOOLTIP_STYLE } from '@/components/charts';
+import HouseholdChartBody, {
+  HOUSEHOLD_CHART_BOTTOM,
+  InPlaceOfChart,
+} from '@/components/flagship/report/household/HouseholdChartBody';
+import ReportChartCard from '@/components/flagship/report/ReportChartCard';
+import { SegmentedControl } from '@/components/ui';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, typography } from '@/designTokens';
 import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
@@ -39,8 +44,7 @@ import {
   getHouseholdVariationMaxEarnings,
   valueAtOwnEarnings,
 } from '@/utils/householdVariationAxes';
-import { useHouseholdResultSwitch, type HouseholdResultSwitches } from './householdResultSwitches';
-import { useHouseholdChartHeight } from './useHouseholdChartHeight';
+import { capitalizeFirst } from '@/utils/parameterLabels';
 
 interface Props {
   baseline: HouseholdCalculationOutput;
@@ -52,9 +56,20 @@ interface Props {
   year: string;
   /** The legend above the plot on the right, in the ticks' size, and the axis title closer (the v3 report). */
   tidyChart?: boolean;
+  /** Chooses the variable charted, before the view switch. */
+  variablePicker?: ReactNode;
+  /** What the card shows where its chart would be, while there is no chart to draw. */
+  inPlaceOfChart?: ReactNode;
 }
 
-type ViewMode = HouseholdResultSwitches['earningsChart'];
+type ViewMode = 'both' | 'absolute' | 'relative';
+
+const VIEW_MODE_OPTIONS = [
+  { value: 'both', label: 'Both' },
+  { value: 'absolute', label: 'Absolute' },
+  { value: 'relative', label: 'Relative' },
+];
+
 function EarningsTooltip({ active, payload, label, formatValue, symbol }: any) {
   if (!active || !payload?.length) {
     return null;
@@ -114,13 +129,15 @@ export default function BaselineAndReformChart({
   variableName,
   year,
   tidyChart = false,
+  variablePicker,
+  inPlaceOfChart,
 }: Props) {
-  const [viewMode, setViewMode] = useHouseholdResultSwitch('earningsChart', 'both');
-  const { look } = useContext(ReportLookContext);
+  // The link of this chart opens it in the view that was shared.
+  const [, linkedViewMode] = useSharedChart('household_result', 'earnings-variation').positions;
+  const [viewMode, setViewMode] = useState((linkedViewMode as ViewMode | undefined) ?? 'both');
+  const isAnimationActive = useChartAnimation();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
-  const chartHeight = useHouseholdChartHeight();
-  const isAnimationActive = useChartAnimation();
   const variable = metadata.variables[variableName];
 
   const chartSeries = useMemo(() => {
@@ -205,11 +222,39 @@ export default function BaselineAndReformChart({
     return <div role="alert">Variable not found</div>;
   }
 
-  if (!chartSeries) {
-    return <div role="alert">No variation data available</div>;
+  const card = {
+    title: 'Varying earnings',
+    fullWidth: true,
+    contentHeight: 'alone',
+    share: {
+      card: 'household_result',
+      positions: ['earnings-variation', viewMode, variableName],
+    },
+    controls: (
+      <>
+        {variablePicker}
+        <SegmentedControl
+          animated
+          value={viewMode}
+          onValueChange={(value) => setViewMode(value as ViewMode)}
+          size="xs"
+          options={VIEW_MODE_OPTIONS}
+        />
+      </>
+    ),
+  } as const;
+
+  // The card stays, with its menu, so the reader can pick another variable.
+  if (inPlaceOfChart || !chartSeries) {
+    return (
+      <ReportChartCard {...card}>
+        <InPlaceOfChart>{inPlaceOfChart}</InPlaceOfChart>
+      </ReportChartCard>
+    );
   }
 
   const symbol = currencySymbol(countryId);
+  const variableLabel = capitalizeFirst(variable.label);
   const formatValue = (value: number) => formatChartValueForVariable(value, variable, countryId);
   const bothYAxis = getYAxisLayout(chartSeries.bothYTicks, true, formatValue);
   const absoluteYAxis = getYAxisLayout(chartSeries.absDiffTicks, true, formatValue);
@@ -218,24 +263,29 @@ export default function BaselineAndReformChart({
     true,
     (value: number) => `${(value * 100).toFixed(1)}%`
   );
-  const bothChartMargin = { top: 20, right: 20, bottom: 80, left: bothYAxis.marginLeft };
+  const bothChartMargin = {
+    top: 20,
+    right: 20,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
+    left: bothYAxis.marginLeft,
+  };
   const absoluteChartMargin = {
     top: 20,
     right: 20,
-    bottom: 80,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
     left: absoluteYAxis.marginLeft,
   };
   const relativeChartMargin = {
     top: 20,
     right: 20,
-    bottom: 80,
+    bottom: HOUSEHOLD_CHART_BOTTOM,
     left: relativeYAxis.marginLeft,
   };
 
   const renderChart = () => {
     if (viewMode === 'both') {
       return (
-        <ResponsiveContainer width="100%" height={chartHeight}>
+        <ResponsiveContainer width="100%" height="100%">
           <LineChart data={chartSeries.chartData} margin={bothChartMargin}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
@@ -264,7 +314,7 @@ export default function BaselineAndReformChart({
               width={bothYAxis.yAxisWidth}
             >
               <Label
-                value={variable.label}
+                value={variableLabel}
                 angle={-90}
                 position="center"
                 dx={householdChartLabelDx(bothYAxis.labelDx, tidyChart)}
@@ -316,7 +366,7 @@ export default function BaselineAndReformChart({
 
     if (viewMode === 'absolute') {
       return (
-        <ResponsiveContainer width="100%" height={chartHeight}>
+        <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={chartSeries.chartData} margin={absoluteChartMargin}>
             <CartesianGrid strokeDasharray="3 3" />
             <XAxis
@@ -369,7 +419,7 @@ export default function BaselineAndReformChart({
     }
 
     return (
-      <ResponsiveContainer width="100%" height={chartHeight}>
+      <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={chartSeries.chartData} margin={relativeChartMargin}>
           <CartesianGrid strokeDasharray="3 3" />
           <XAxis
@@ -422,30 +472,23 @@ export default function BaselineAndReformChart({
   };
 
   return (
-    <Stack gap="md">
-      {look !== 'picture' && (
-        <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
-          <div className="tw:flex tw:gap-md tw:items-center">
-            <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="both" id="ev-both" />
-              <label htmlFor="ev-both">Baseline and reform</label>
-            </div>
-            <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="absolute" id="ev-absolute" />
-              <label htmlFor="ev-absolute">Absolute change</label>
-            </div>
-            <div className="tw:flex tw:items-center tw:gap-xs">
-              <RadioGroupItem value="relative" id="ev-relative" />
-              <label htmlFor="ev-relative">Relative change</label>
-            </div>
-          </div>
-        </RadioGroup>
-      )}
-
-      <div style={{ width: '100%', position: 'relative' }}>
-        {renderChart()}
-        <ChartWatermark />
-      </div>
-    </Stack>
+    <ReportChartCard
+      {...card}
+      downloadFilename={`varying-earnings-${variableName}.svg`}
+      csvFilename={`varying-earnings-${variableName}.csv`}
+      csvData={[
+        ['Employment income', 'Baseline', 'Reform', 'Absolute change', 'Relative change'],
+        ...chartSeries.chartData.map((point) => [
+          point.earnings,
+          point.baseline,
+          point.reform,
+          point.absoluteDiff,
+          // A change from nothing has no relative size, which the chart draws as none.
+          point.baseline === 0 ? null : point.relativeDiff,
+        ]),
+      ]}
+    >
+      <HouseholdChartBody key={viewMode}>{renderChart()}</HouseholdChartBody>
+    </ReportChartCard>
   );
 }

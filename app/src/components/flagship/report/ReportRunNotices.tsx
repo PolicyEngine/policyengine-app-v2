@@ -67,6 +67,8 @@ interface ReportRunNoticesProps {
    * when the page offers no such button.
    */
   showOnLink?: { onShowOnLink: () => void; saving: boolean } | null;
+  /** Takes no room while there is nothing to show; by default the gap stays. */
+  collapseWhenEmpty?: boolean;
 }
 
 /**
@@ -100,9 +102,13 @@ export default function ReportRunNotices({
   ownerChoosesCurrentRun = false,
   newRunQuestion = null,
   showOnLink = null,
+  collapseWhenEmpty = false,
 }: ReportRunNoticesProps) {
   return (
-    <Stack style={{ gap: spacing.sm }}>
+    <Stack
+      className={collapseWhenEmpty ? 'tw:empty:hidden' : undefined}
+      style={{ gap: spacing.sm }}
+    >
       {leadingNotice}
       {currentRunHref && (
         <ReportOtherRunNotice
