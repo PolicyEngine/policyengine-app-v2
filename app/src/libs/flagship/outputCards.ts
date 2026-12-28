@@ -62,7 +62,7 @@ export const OUTPUT_CARD_HEIGHTS: Record<OutputCardKey, number> = {
   household_result: 550,
   household_net_income: 330,
   household_inputs: 760,
-  household_earnings_chart: 560,
+  household_earnings_chart: CHART_CARD_HEIGHT,
 };
 
 const ECONOMY_CARDS: readonly OutputCardKey[] = [
