@@ -6,6 +6,7 @@ import {
   type DraftProvision,
   type DraftSavedDynamic,
 } from '@/libs/draftReform';
+import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
 import { isUntitledReform } from '@/libs/flagship/draftLabels';
 import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import {
@@ -13,8 +14,8 @@ import {
   type RunReportBaseline,
   type RunReportProvision,
 } from '@/libs/flagship/runReport';
-import type { HouseholdModelData } from '@/models/Household';
-import { deepEqual } from '@/models/household/utils';
+import { Household, type HouseholdModelData } from '@/models/Household';
+import { wouldStoreSameContent } from '@/models/household/v2DocumentCodec';
 import type { Reform } from '@/types/ingredients/Reform';
 
 /**
@@ -83,15 +84,33 @@ export function reportToChange(
   };
 }
 
+/**
+ * Whether two household choices are of the same household, whatever its ID,
+ * name and year: a change of the draft's year copies its household into it.
+ */
+function isSameHousehold(first?: HouseholdModelData, second?: HouseholdModelData): boolean {
+  if (!first || !second) {
+    return !first && !second;
+  }
+  const other = Household.fromAppInput(second);
+  let household = Household.fromAppInput(first);
+  if (household.year !== other.year) {
+    try {
+      household = copyHouseholdToYear(household, String(other.year));
+    } catch {
+      // One that can't be copied into the year isn't the one that is of it.
+      return false;
+    }
+  }
+  return wouldStoreSameContent(household, other);
+}
+
 /** Whether a draft runs on another population than the report did: another place, or another household. */
 export function populationDiffers(
   report: Pick<ReportToChange, 'region' | 'household'>,
   runsOn: Pick<ReportToChange, 'region' | 'household'>
 ): boolean {
-  return (
-    report.region !== runsOn.region ||
-    !deepEqual(report.household ?? null, runsOn.household ?? null)
-  );
+  return report.region !== runsOn.region || !isSameHousehold(report.household, runsOn.household);
 }
 
 /** A report as its page opens it in Build. */
