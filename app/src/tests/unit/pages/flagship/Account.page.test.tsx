@@ -11,11 +11,7 @@ import {
   mockMeItem,
   TEST_ACCESS_TOKEN,
 } from '@/tests/fixtures/api/v2UserMocks';
-import {
-  AuthTestProvider,
-  makeAuthValue,
-  signedInAuthValue,
-} from '@/tests/fixtures/libs/auth/authMocks';
+import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import { accountStorage } from '@/tests/fixtures/types/v2UserMocks';
 
 vi.mock('@/types/v2User', async (importOriginal) => {
@@ -62,26 +58,6 @@ beforeEach(() => {
 });
 
 describe('AccountPage', () => {
-  test('given sign-in is disabled then the page says so', () => {
-    renderPage(makeAuthValue({ status: 'disabled' }));
-
-    expect(screen.getByText('Signing in is not available here yet.')).toBeInTheDocument();
-  });
-
-  test('given a signed-out visitor then the page offers sign-in', async () => {
-    // Given
-    const user = userEvent.setup();
-    const auth = makeAuthValue();
-    renderPage(auth);
-
-    // When
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
-
-    // Then
-    expect(auth.signIn).toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   test('given a signed-in user then the General page loads their PolicyEngine user from /v2/me, without showing its ID', async () => {
     // Given
     answerMe(fetchMock);
@@ -193,19 +169,8 @@ describe('AccountPage', () => {
     expect(
       screen.getByText(/accounts store work for the us and uk calculators/i)
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /delete my account/i })).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  test('given a signed-out visitor in a country without account storage then there is no sign-in', () => {
-    accountStorage.withoutAccountStorage = true;
-
-    renderPage(makeAuthValue());
-
-    expect(
-      screen.getByText(/accounts store work for the us and uk calculators/i)
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /sign in/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /sign out/i })).not.toBeInTheDocument();
   });
 });

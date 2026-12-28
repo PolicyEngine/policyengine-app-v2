@@ -5,7 +5,7 @@ import type { ReportRerunState } from '@/hooks/useV2PageRerun';
 import type { RerunOffer } from '@/libs/flagship/reportRunVersions';
 import { currentVersions } from '@/tests/fixtures/api/publicApi/v2ReportRunMocks';
 
-const RECALCULATE = 'Recalculate on the same version';
+const RECALCULATE = 'Re-run on the same version';
 const IDLE: ReportRerunState = { status: 'idle' };
 
 describe('RecalculateButton', () => {

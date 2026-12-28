@@ -1,6 +1,7 @@
-import { useRef } from 'react';
+import { useContext, useRef } from 'react';
 import { IconInfoCircle } from '@tabler/icons-react';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors } from '@/designTokens';
 import { useInfoTipOpenState } from '@/hooks/useInfoTipOpenState';
 
@@ -9,7 +10,8 @@ import { useInfoTipOpenState } from '@/hooks/useInfoTipOpenState';
  * ("Per year"), then what the variable is, from the country model's
  * description. It opens on hover, on keyboard focus and on a click or a
  * tap (a tooltip alone does not open on a phone), and a second click,
- * Escape or a click elsewhere closes it. With neither, it shows nothing.
+ * Escape or a click elsewhere closes it. With neither, or in a link's
+ * picture, it shows nothing.
  */
 export default function VariableInfoTip({
   label,
@@ -22,10 +24,11 @@ export default function VariableInfoTip({
   period?: string | null;
   description?: string | null;
 }) {
+  const { look } = useContext(ReportLookContext);
   const { open, close, togglePinned, anchorHandlers, tipHandlers } = useInfoTipOpenState();
   const button = useRef<HTMLButtonElement>(null);
   const text = description?.trim();
-  if (!text && !period) {
+  if ((!text && !period) || look === 'picture') {
     return null;
   }
   return (

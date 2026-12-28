@@ -10,7 +10,7 @@ import { CountryProvider } from '@/contexts/CountryContext';
 import {
   useFlagshipReportStore,
   useReformStore,
-  useReportRecord,
+  useReportRecordQuery,
   useSharedReport,
   useV3SavedWork,
 } from '@/hooks/useFlagshipStores';
@@ -199,7 +199,7 @@ describe('useReformStore', () => {
   });
 });
 
-describe('useReportRecord', () => {
+describe('useReportRecordQuery', () => {
   test('given a run kept in this browser then its record names the reform it was run from', async () => {
     // Given
     localStorage.clear();
@@ -213,7 +213,7 @@ describe('useReportRecord', () => {
     });
 
     // When: sign-in off, so records are this browser's
-    const { result } = renderHook(() => useReportRecord('615'), {
+    const { result } = renderHook(() => useReportRecordQuery('615').data, {
       wrapper: wrapperFor(makeAuthValue({ status: 'disabled' })),
     });
 
@@ -223,7 +223,7 @@ describe('useReportRecord', () => {
   });
 });
 
-describe('useReportRecord by link', () => {
+describe('useReportRecordQuery by link', () => {
   test("given a signed-in session and its saved report's link then it reads the account's row", async () => {
     // Given
     fetchMock.mockImplementation(async (url: string) =>
@@ -233,12 +233,12 @@ describe('useReportRecord by link', () => {
     );
 
     // When
-    const { result } = renderHook(() => useReportRecord(ASSOCIATION_IDS.REPORT), {
+    const { result } = renderHook(() => useReportRecordQuery(ASSOCIATION_IDS.REPORT), {
       wrapper: wrapperFor(signedInAuthValue()),
     });
 
     // Then
-    await waitFor(() => expect(result.current?.reformId).toBe(ASSOCIATION_IDS.REFORM));
+    await waitFor(() => expect(result.current.data?.reformId).toBe(ASSOCIATION_IDS.REFORM));
   });
 
   test("given someone else's saved report then this session has no record of it", async () => {
@@ -246,13 +246,13 @@ describe('useReportRecord by link', () => {
     fetchMock.mockResolvedValue(errorResponse(404, 'not found'));
 
     // When
-    const { result } = renderHook(() => useReportRecord(ASSOCIATION_IDS.REPORT), {
+    const { result } = renderHook(() => useReportRecordQuery(ASSOCIATION_IDS.REPORT), {
       wrapper: wrapperFor(signedInAuthValue()),
     });
 
     // Then
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(result.current).toBeNull();
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toBeNull();
   });
 });
 

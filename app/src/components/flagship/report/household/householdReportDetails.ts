@@ -1,5 +1,6 @@
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
+import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
 import { householdAmountInputs } from '@/libs/flagship/householdReport';
 import type { FlagshipHouseholdRun } from '@/libs/flagship/householdRun';
@@ -16,6 +17,19 @@ export interface HouseholdReportDetails {
   /** Who the result is for, e.g. "Married · 2 children · California · 2026". */
   summary: string;
   breakdowns: HouseholdBreakdownSource;
+}
+
+/** Who a report's household is, and its year: "Married · 2 children · California · 2026". */
+export function householdReportSummary(
+  household: Household,
+  year: string,
+  countryId: string,
+  variables?: Parameters<typeof describeHousehold>[3]
+): string {
+  return [
+    describeHousehold(household, year, countryId, variables),
+    reportYearLabel(year, countryId),
+  ].join(' · ');
 }
 
 export function householdReportDetails({
@@ -43,7 +57,7 @@ export function householdReportDetails({
   return {
     year,
     runsReform,
-    summary: `${describeHousehold(household, year, countryId, metadata.variables)} · ${year}`,
+    summary: householdReportSummary(household, year, countryId, metadata.variables),
     breakdowns: {
       countryId,
       year,

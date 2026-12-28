@@ -93,6 +93,8 @@ const UPDATING_NOTE =
   'this report was calculated. The results below are from the earlier run until the new one finishes.';
 /** What API v2 answers when the simulation service refuses to start the run. */
 const REFUSAL = 'The simulation service is unavailable.';
+/** A run of what the saved report named before its owner changed it. */
+const RUN_BEFORE_CHANGE_ID = '0d6f2f0e-6f0b-4c53-9a55-3f1d5e0b7a41';
 
 interface RenderPageOptions {
   /** The session; null when sign-in is off and reports are saved only in this browser. */
@@ -216,6 +218,26 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
         ])
       );
       expect(await rerunRequests(fetchStub)).toEqual([AUTOMATIC_RERUN]);
+    });
+
+    test("given the owner's link names a run of the report before a change then the page re-runs the current one, as at the report's own link", async () => {
+      // Given: the report, changed since, has no such run
+      const fetchStub = stubPublicApiFetch({
+        ...policyRoutes(),
+        ...reportRoutes({
+          currentRead: outOfDateReport,
+          readByRun: { [NEW_RUN_ID]: pendingNewReport },
+          rerun: pendingNewReport,
+        }),
+      });
+
+      // When
+      renderPage({ search: `?run=${RUN_BEFORE_CHANGE_ID}` });
+
+      // Then
+      await waitFor(async () => expect(await rerunRequests(fetchStub)).toEqual([AUTOMATIC_RERUN]));
+      expect(await screen.findByText(UPDATING_TITLE)).toBeInTheDocument();
+      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
     });
 
     test('given the re-run joins the run already shown then nothing changes and the page asks no more', async () => {

@@ -3,8 +3,23 @@
  * height, zoom buttons, reset, and trackpad pinch (Ctrl+wheel) support.
  */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  ComposableMap,
+  Geographies,
+  Geography,
+  useMapContext,
+  ZoomableGroup,
+} from 'react-simple-maps';
 import { ChartWatermark } from '@/components/charts';
 import { Button, Spinner, Stack, Text } from '@/components/ui';
 import type {
@@ -19,6 +34,7 @@ import {
   mergeConfig,
   STATE_ABBREV_TO_FIPS,
 } from '@/components/visualization/choropleth/utils';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 
 /** GeoJSON cache to avoid re-fetching (keyed by path) */
@@ -298,6 +314,30 @@ function useGeoJSONFitProjection(
   }, [enabled, geoJSON, svgWidth, svgHeight]);
 }
 
+/** The part of a picture that its map may fill. */
+const PICTURE_FILL = 0.92;
+
+/** The shapes of a picture's map, as large as all of them fit: nobody can move or zoom a picture. */
+function FittedShapes({
+  geoJSON,
+  children,
+}: {
+  geoJSON: GeoJSONFeatureCollection;
+  children: ReactNode;
+}) {
+  const { path, width, height } = useMapContext();
+  const transform = useMemo(() => {
+    const [[left, top], [right, bottom]] = path.bounds(
+      geoJSON as unknown as Parameters<typeof path.bounds>[0]
+    );
+    const scale = PICTURE_FILL * Math.min(width / (right - left), height / (bottom - top));
+    return Number.isFinite(scale)
+      ? `translate(${(width - scale * (left + right)) / 2} ${(height - scale * (top + bottom)) / 2}) scale(${scale})`
+      : undefined;
+  }, [geoJSON, path, width, height]);
+  return <g transform={transform}>{children}</g>;
+}
+
 const SVG_WIDTH = 800;
 
 const DEFAULT_US_CENTER: [number, number] = [-96, 38.5];
@@ -320,6 +360,7 @@ export function DistrictChoroplethMap({
   selectedDistrict,
   onDistrictClick,
 }: DistrictChoroplethMapProps) {
+  const { look } = useContext(ReportLookContext);
   const uniqueId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const isHexMap = visualizationType === 'hex';
@@ -473,7 +514,9 @@ export function DistrictChoroplethMap({
         className="tw:flex tw:items-center tw:justify-center"
         style={{ height: fullConfig.height }}
       >
-        <Text style={{ color: colors.error }}>{error}</Text>
+        <Text role="alert" style={{ color: colors.error }}>
+          {error}
+        </Text>
       </div>
     );
   }
@@ -492,6 +535,67 @@ export function DistrictChoroplethMap({
 
   const geoSource = filteredGeoJSON ?? geoJSON;
   const gradientId = `choropleth-gradient-${uniqueId.replace(/:/g, '')}`;
+  const shapes = geoSource && (
+    <Geographies geography={geoSource as unknown as Record<string, unknown>}>
+      {({ geographies }) =>
+        // The selected district draws last, so no neighbor covers its outline.
+        [...geographies]
+          .sort(
+            (a, b) =>
+              Number(a.properties?.DISTRICT_ID === selectedDistrict) -
+              Number(b.properties?.DISTRICT_ID === selectedDistrict)
+          )
+          .map((geo) => {
+            const districtId = geo.properties?.DISTRICT_ID as string | undefined;
+            const stateAbbr = districtId?.split('-')[0]?.toUpperCase();
+            const isErrorState = stateAbbr ? errorStateSet.has(stateAbbr) : false;
+            const dataPoint = districtId ? dataMap.get(districtId) : undefined;
+            const isSelected = !!districtId && districtId === selectedDistrict;
+            const isClickable = !!onDistrictClick && !!dataPoint && !isErrorState;
+
+            const fillColor = isErrorState
+              ? 'rgba(220, 53, 69, 0.5)'
+              : dataPoint
+                ? getDistrictColor(dataPoint.value, colorRange, fullConfig.colorScale.colors)
+                : NO_DATA_FILL;
+
+            return (
+              <Geography
+                key={geo.rsmKey ?? districtId ?? geo.id}
+                geography={geo}
+                // react-simple-maps makes every shape a tab stop; the lists beside
+                // the map open a district's details from the keyboard instead.
+                tabIndex={-1}
+                fill={fillColor}
+                stroke={isSelected ? SELECTED_BORDER_COLOR : BORDER_COLOR}
+                strokeWidth={isSelected ? SELECTED_BORDER_WIDTH : BORDER_WIDTH}
+                // The map scales its shapes to zoom; the outline keeps its width.
+                vectorEffect={isSelected ? 'non-scaling-stroke' : undefined}
+                style={{
+                  default: { outline: 'none' },
+                  hover: {
+                    outline: 'none',
+                    opacity: 0.85,
+                    cursor: isClickable ? 'pointer' : undefined,
+                  },
+                  pressed: { outline: 'none' },
+                }}
+                onClick={isClickable && districtId ? () => onDistrictClick(districtId) : undefined}
+                data-selected={isSelected || undefined}
+                onMouseEnter={(event) => {
+                  if (districtId) {
+                    handleMouseEnter(event, districtId);
+                  }
+                }}
+                onMouseMove={handleMouseMove}
+                onMouseLeave={handleMouseLeave}
+                data-testid={districtId ? `district-${districtId}` : undefined}
+              />
+            );
+          })
+      }
+    </Geographies>
+  );
 
   return (
     <div
@@ -506,48 +610,50 @@ export function DistrictChoroplethMap({
         position: 'relative',
       }}
     >
-      {/* On a phone the buttons keep their size on wider screens, not the
-          shell's 40px phone minimum. */}
-      <div
-        className="tw:max-sm:[&_[data-slot=button]]:min-h-0! tw:max-sm:[&_[data-slot=button]]:min-w-0!"
-        style={{
-          position: 'absolute',
-          top: spacing.sm,
-          left: spacing.sm,
-          zIndex: 1,
-          display: 'flex',
-          gap: spacing.xs,
-          background: colors.background.primary,
-          borderRadius: spacing.radius.container,
-          padding: spacing.xs,
-        }}
-      >
-        <Button
-          variant="outline"
-          size="icon-xs"
-          aria-label="Zoom in"
-          disabled={view.zoom >= 20}
-          onClick={() =>
-            setView((current) => ({ ...current, zoom: Math.min(20, current.zoom * 1.5) }))
-          }
+      {look !== 'picture' && (
+        // On a phone the buttons keep their size on wider screens, not the
+        // shell's 40px phone minimum.
+        <div
+          className="tw:max-sm:[&_[data-slot=button]]:min-h-0! tw:max-sm:[&_[data-slot=button]]:min-w-0!"
+          style={{
+            position: 'absolute',
+            top: spacing.sm,
+            left: spacing.sm,
+            zIndex: 1,
+            display: 'flex',
+            gap: spacing.xs,
+            background: colors.background.primary,
+            borderRadius: spacing.radius.container,
+            padding: spacing.xs,
+          }}
         >
-          +
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-xs"
-          aria-label="Zoom out"
-          disabled={view.zoom <= 0.5}
-          onClick={() =>
-            setView((current) => ({ ...current, zoom: Math.max(0.5, current.zoom / 1.5) }))
-          }
-        >
-          −
-        </Button>
-        <Button variant="outline" size="xs" onClick={() => setView(initialView)}>
-          Reset view
-        </Button>
-      </div>
+          <Button
+            variant="outline"
+            size="icon-xs"
+            aria-label="Zoom in"
+            disabled={view.zoom >= 20}
+            onClick={() =>
+              setView((current) => ({ ...current, zoom: Math.min(20, current.zoom * 1.5) }))
+            }
+          >
+            +
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-xs"
+            aria-label="Zoom out"
+            disabled={view.zoom <= 0.5}
+            onClick={() =>
+              setView((current) => ({ ...current, zoom: Math.max(0.5, current.zoom / 1.5) }))
+            }
+          >
+            −
+          </Button>
+          <Button variant="outline" size="xs" onClick={() => setView(initialView)}>
+            Reset view
+          </Button>
+        </div>
+      )}
       {/* Map */}
       <div style={{ flex: 1, minWidth: 0 }}>
         <ComposableMap
@@ -564,89 +670,25 @@ export function DistrictChoroplethMap({
           role="img"
           aria-label={MAP_LABEL}
         >
-          <ZoomableGroup
-            center={view.center}
-            zoom={view.zoom}
-            // Browsers report trackpad pinch gestures as Ctrl+wheel.
-            filterZoomEvent={(event) => {
-              // react-simple-maps types this as SVGElement, but passes the native event.
-              const input = event as unknown as MouseEvent;
-              return (!input.ctrlKey || input.type === 'wheel') && !input.button;
-            }}
-            onMoveEnd={({ coordinates, zoom }) => setView({ center: coordinates, zoom })}
-            minZoom={0.5}
-            maxZoom={20}
-          >
-            {geoSource && (
-              <Geographies geography={geoSource as unknown as Record<string, unknown>}>
-                {({ geographies }) =>
-                  // The selected district draws last, so no neighbor covers its outline.
-                  [...geographies]
-                    .sort(
-                      (a, b) =>
-                        Number(a.properties?.DISTRICT_ID === selectedDistrict) -
-                        Number(b.properties?.DISTRICT_ID === selectedDistrict)
-                    )
-                    .map((geo) => {
-                      const districtId = geo.properties?.DISTRICT_ID as string | undefined;
-                      const stateAbbr = districtId?.split('-')[0]?.toUpperCase();
-                      const isErrorState = stateAbbr ? errorStateSet.has(stateAbbr) : false;
-                      const dataPoint = districtId ? dataMap.get(districtId) : undefined;
-                      const isSelected = !!districtId && districtId === selectedDistrict;
-                      const isClickable = !!onDistrictClick && !!dataPoint && !isErrorState;
-
-                      const fillColor = isErrorState
-                        ? 'rgba(220, 53, 69, 0.5)'
-                        : dataPoint
-                          ? getDistrictColor(
-                              dataPoint.value,
-                              colorRange,
-                              fullConfig.colorScale.colors
-                            )
-                          : NO_DATA_FILL;
-
-                      return (
-                        <Geography
-                          key={geo.rsmKey ?? districtId ?? geo.id}
-                          geography={geo}
-                          // react-simple-maps makes every shape a tab stop; the lists beside
-                          // the map open a district's details from the keyboard instead.
-                          tabIndex={-1}
-                          fill={fillColor}
-                          stroke={isSelected ? SELECTED_BORDER_COLOR : BORDER_COLOR}
-                          strokeWidth={isSelected ? SELECTED_BORDER_WIDTH : BORDER_WIDTH}
-                          // The map scales its shapes to zoom; the outline keeps its width.
-                          vectorEffect={isSelected ? 'non-scaling-stroke' : undefined}
-                          style={{
-                            default: { outline: 'none' },
-                            hover: {
-                              outline: 'none',
-                              opacity: 0.85,
-                              cursor: isClickable ? 'pointer' : undefined,
-                            },
-                            pressed: { outline: 'none' },
-                          }}
-                          onClick={
-                            isClickable && districtId
-                              ? () => onDistrictClick(districtId)
-                              : undefined
-                          }
-                          data-selected={isSelected || undefined}
-                          onMouseEnter={(event) => {
-                            if (districtId) {
-                              handleMouseEnter(event, districtId);
-                            }
-                          }}
-                          onMouseMove={handleMouseMove}
-                          onMouseLeave={handleMouseLeave}
-                          data-testid={districtId ? `district-${districtId}` : undefined}
-                        />
-                      );
-                    })
-                }
-              </Geographies>
-            )}
-          </ZoomableGroup>
+          {look === 'picture' && geoSource ? (
+            <FittedShapes geoJSON={geoSource}>{shapes}</FittedShapes>
+          ) : (
+            <ZoomableGroup
+              center={view.center}
+              zoom={view.zoom}
+              // Browsers report trackpad pinch gestures as Ctrl+wheel.
+              filterZoomEvent={(event) => {
+                // react-simple-maps types this as SVGElement, but passes the native event.
+                const input = event as unknown as MouseEvent;
+                return (!input.ctrlKey || input.type === 'wheel') && !input.button;
+              }}
+              onMoveEnd={({ coordinates, zoom }) => setView({ center: coordinates, zoom })}
+              minZoom={0.5}
+              maxZoom={20}
+            >
+              {shapes}
+            </ZoomableGroup>
+          )}
         </ComposableMap>
       </div>
 
