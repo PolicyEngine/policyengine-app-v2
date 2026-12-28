@@ -127,7 +127,7 @@ function renderCard(
           content: [outputBlock(cardKey, { caption })],
           saved_report: {
             ...savedReport,
-            baseline_reform: baselineName ? { name: baselineName } : null,
+            baseline_reform: baselineName !== null ? { name: baselineName } : null,
           },
         })}
         authors={PUBLISHED_REPORT_AUTHORS}
@@ -299,6 +299,43 @@ describe('PublishedReportCard', () => {
           .map((heading) => heading.textContent)
       ).toContain('Custom baseline policy')
     );
+  });
+
+  test("given a household report compared with a saved reform stored with an empty name, with a dynamic on both sides, then its Model assumptions card heads the baseline's column as Policy changes does", async () => {
+    const baselinePolicyId = 'f0000000-0000-4000-8000-000000000001';
+    fetchStub = stubPublicApiFetch({
+      ...READS,
+      [`/v2/policies/${baselinePolicyId}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: baselinePolicyId,
+            parameter_values: [{ ...V2_REFORM_POLICY.parameter_values[0], value: 2250 }],
+          })
+        ),
+    });
+    const report = householdReportItem();
+    renderCard(
+      'dynamics',
+      {
+        ...report,
+        baseline_simulation: {
+          ...report.baseline_simulation!,
+          policy_id: baselinePolicyId,
+          dynamic_id: V2_DYNAMIC_ID,
+        },
+        reform_simulation: { ...report.reform_simulation!, dynamic_id: V2_DYNAMIC_ID },
+      },
+      { baselineName: '' }
+    );
+
+    const figure = await screen.findByRole('figure', { name: 'Model assumptions' });
+    await waitFor(() => expect(figure).toHaveTextContent('-5%'));
+    expect(
+      within(within(figure).getByRole('table'))
+        .getAllByRole('columnheader')
+        .map((heading) => heading.textContent)
+    ).toEqual(['Change', 'Default value', 'Baseline / After', 'Start', 'End']);
   });
 
   test('given a report that ran with a dynamic then its card shows the dynamic’s values', async () => {
