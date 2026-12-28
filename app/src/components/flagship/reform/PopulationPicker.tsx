@@ -16,6 +16,8 @@ import {
   PopoverTrigger,
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
+import type { MetadataRegionEntry } from '@/types/metadata';
 import PickerButton from './PickerButton';
 
 /** A region as the model's metadata lists it: "state/ca", "California". */
@@ -162,6 +164,17 @@ export function populationLabel(
         ? (UK_COUNTRY_NAMES[rest] ?? rest)
         : rest;
   return kind?.kindName ? `${name} (${kind.kindName})` : name;
+}
+
+/** Where a report is calculated for, as its cover names it: "California", or "Nationwide" and "UK-wide". */
+export function reportPlaceLabel(
+  region: string | null | undefined,
+  countryId: string,
+  regions: MetadataRegionEntry[]
+): string {
+  return region && region !== catalogRegionCode(undefined, countryId, regions)
+    ? populationLabel(region, regions)
+    : nationalPopulationLabel(countryId);
 }
 
 /**

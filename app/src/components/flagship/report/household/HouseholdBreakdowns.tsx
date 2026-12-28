@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import { PolicyAdapter } from '@/adapters/PolicyAdapter';
 import HouseholdVariationPage from '@/components/flagship/report/household/HouseholdVariationPage';
@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/flagship/states';
 import HouseholdBreakdown from '@/components/household/HouseholdBreakdown';
 import { Spinner, Stack, Text } from '@/components/ui';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { ReportYearProvider } from '@/contexts/ReportYearContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useFlagshipHouseholdPolicies } from '@/hooks/useFlagshipHousehold';
@@ -267,6 +268,7 @@ export default function HouseholdBreakdowns({
   onVariationOpen?: () => void;
 }) {
   const { countryId, year } = source;
+  const { look } = useContext(ReportLookContext);
   const { baseline, reform, simulations, policyIds } = useBreakdownInputs(source);
   // Only the variation outputs send the policies; fetched when one opens.
   const needsPolicies = view === 'earnings-variation' || view === 'marginal-tax-rates';
@@ -316,16 +318,18 @@ export default function HouseholdBreakdowns({
           borderColor={source.gains ? colors.primary[700] : colors.text.secondary}
           unchangedShowsValue
         />
-        <Text
-          style={{
-            margin: 0,
-            fontSize: typography.fontSize.xs,
-            color: colors.text.tertiary,
-            textAlign: 'center',
-          }}
-        >
-          Click on any item to see its detailed breakdown
-        </Text>
+        {look !== 'picture' && (
+          <Text
+            style={{
+              margin: 0,
+              fontSize: typography.fontSize.xs,
+              color: colors.text.tertiary,
+              textAlign: 'center',
+            }}
+          >
+            Click on any item to see its detailed breakdown
+          </Text>
+        )}
       </Stack>
     );
   } else if (routes === 'v2') {
