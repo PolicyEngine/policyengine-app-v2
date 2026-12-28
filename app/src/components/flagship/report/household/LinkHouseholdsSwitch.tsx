@@ -5,10 +5,10 @@ import { isAccountId } from '@/api/v2Associations';
 import SaveFailureNotice, {
   notSavedMessage,
 } from '@/components/flagship/report/household/SaveFailureNotice';
-import { Stack } from '@/components/ui';
+import { Stack, Text } from '@/components/ui';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { spacing } from '@/designTokens';
+import { colors, spacing, typography } from '@/designTokens';
 import {
   savedReportQueryKeys,
   useFlagshipReportStore,
@@ -22,7 +22,7 @@ import {
  * that value alone, at once; until API v2 answers, the switch shows the
  * new position and presses do nothing, so two quick presses can't be
  * stored in the wrong order. A change that fails leaves the switch as it
- * was, with the reason under it.
+ * was, with the reason under its description.
  *
  * It reads the owner's record under the key the report page reads it, and
  * draws nothing for a report with no account's record: someone else's, or
@@ -30,6 +30,7 @@ import {
  */
 export default function LinkHouseholdsSwitch({ userReportId }: { userReportId: string }) {
   const switchId = useId();
+  const descriptionId = useId();
   const queryClient = useQueryClient();
   const { store, scope } = useFlagshipReportStore();
   const record = useReportRecordQuery(userReportId).data;
@@ -87,6 +88,7 @@ export default function LinkHouseholdsSwitch({ userReportId }: { userReportId: s
         <Switch
           id={switchId}
           checked={saving ? lastChange.showHouseholds : stored}
+          aria-describedby={descriptionId}
           aria-disabled={saving}
           className="tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
           onCheckedChange={(checked) => {
@@ -96,6 +98,13 @@ export default function LinkHouseholdsSwitch({ userReportId }: { userReportId: s
           }}
         />
       </div>
+      <Text
+        id={descriptionId}
+        style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
+      >
+        When this is on, anyone who opens this report’s link sees the households on its Household
+        tab.
+      </Text>
       {failed && <SaveFailureNotice message={notSavedMessage(lastChange.error)} />}
     </Stack>
   );
