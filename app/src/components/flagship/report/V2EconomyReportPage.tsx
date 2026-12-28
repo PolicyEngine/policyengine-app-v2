@@ -3,7 +3,12 @@ import { useSelector, useStore } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
 import { ApiReportHouseholdStore, type OwnedReportHousehold } from '@/api/reportHouseholdStore';
 import { isAccountId } from '@/api/v2Associations';
-import { NOT_RUN_MESSAGE, V2_CURRENT_LAW_POLICY_ID, windowYearRun } from '@/api/v2Reports';
+import {
+  NOT_RUN_MESSAGE,
+  runsCurrentLawAlone,
+  V2_CURRENT_LAW_POLICY_ID,
+  windowYearRun,
+} from '@/api/v2Reports';
 import SavedHouseholdPicker from '@/components/flagship/household/SavedHouseholdPicker';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
@@ -12,6 +17,7 @@ import AllYearsView from '@/components/flagship/report/AllYearsView';
 import ArchivedReportNotice, {
   ArchiveReportButton,
 } from '@/components/flagship/report/ArchivedReportNotice';
+import CurrentLawOverview from '@/components/flagship/report/CurrentLawOverview';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import LeadError from '@/components/flagship/report/LeadError';
@@ -168,6 +174,9 @@ export default function V2EconomyReportPage({
   });
   const report = reportRead.report;
   const windowReport = report?.kind === 'budget_window' ? report : undefined;
+  // A one-year report with no reform and the same dynamic on both sides, whose
+  // Overview shows current law's own figures. False until the report is read.
+  const currentLawAlone = report?.kind === 'economy' && runsCurrentLawAlone(report);
   const recordQuery = useReportRecordQuery(link, runId);
   const reportRecord = recordQuery.data ?? null;
   // The reader's own saved report of this report: an account's row reads
@@ -708,7 +717,9 @@ export default function V2EconomyReportPage({
   // The owner's controls for the report's public page, in every state of the
   // page, so that its owner can edit or take down a published page while its
   // current run calculates, after it fails, or when it can't be read.
-  const publishButton = (
+  // A report of current law alone has none: a public page is made of cards
+  // that each show a change.
+  const publishButton = currentLawAlone ? null : (
     <PublishReportButton
       countryId={countryId}
       userReportId={link}
@@ -951,6 +962,8 @@ export default function V2EconomyReportPage({
   // first figure: the state revenue change when the overview leads with it,
   // decided from the same region and changes. While the changes load, which
   // figure leads isn't known, so the code waits for them too.
+  // A report of current law alone has no such figure: its code prints the
+  // total household net income its Overview shows.
   const sidesLoaded = sideValues.status === 'ready' && !provisionsLoading;
   const reproduction: EconomyReproduction = {
     countryId,
@@ -963,6 +976,7 @@ export default function V2EconomyReportPage({
     baseline: sidesLoaded ? sideValues.baseline : null,
     reform: sidesLoaded ? sideValues.reform : null,
     stateRevenue: leadsWithStateRevenue(region, provisions),
+    currentLawAlone,
   };
   const pythonCode = (
     <Stack style={{ gap: spacing.md }}>
@@ -976,7 +990,7 @@ export default function V2EconomyReportPage({
       )}
       <PythonCodeBlock
         countryId={countryId}
-        title="Baseline and reform simulations"
+        title={currentLawAlone ? 'Current-law simulation' : 'Baseline and reform simulations'}
         lines={getEconomyReproducibilityCode(reproduction)}
         unavailableReason={getEconomyReproductionUnavailableReason(reproduction)}
         policyengineVersion={reproduction.policyengineVersion}
@@ -1078,6 +1092,18 @@ export default function V2EconomyReportPage({
                         </LeadError>
                       )}
                     </>
+                  }
+                  currentLawResults={
+                    currentLawAlone && shownOutput
+                      ? (openSection) => (
+                          <CurrentLawOverview
+                            output={shownOutput}
+                            countryId={countryId}
+                            year={shownYear}
+                            onOpenValidation={() => openSection('validation')}
+                          />
+                        )
+                      : undefined
                   }
                   customBaselineLabel={customBaselineLabel}
                   customBaselineArchived={customBaselineArchived}

@@ -814,6 +814,11 @@ export interface EconomyReproduction {
   reform: EconomyReproductionSide | null;
   /** The page's overview leads with state revenue (`leadsWithStateRevenue`). */
   stateRevenue: boolean;
+  /**
+   * The report runs current law alone (`runsCurrentLawAlone`): its code makes
+   * the baseline's simulation, and needs no reform side.
+   */
+  currentLawAlone?: boolean;
 }
 
 /** A variable whose change counts towards a US run's tax revenue, and the entity whose table holds it. */
@@ -922,7 +927,7 @@ export function getEconomyReproductionUnavailableReason(
   if (!policyengineVersion || !countryPackageVersion) {
     return ECONOMY_REPRODUCTION_REASONS.NO_VERSIONS;
   }
-  if (!reproduction.baseline || !reproduction.reform) {
+  if (!reproduction.baseline || !(reproduction.reform || reproduction.currentLawAlone)) {
     return ECONOMY_REPRODUCTION_REASONS.NOT_LOADED;
   }
   if (!reproduction.datasetName) {
@@ -931,6 +936,10 @@ export function getEconomyReproductionUnavailableReason(
   const spm = reproduction.options.spm;
   if (spm !== undefined && spm !== null) {
     return ECONOMY_REPRODUCTION_REASONS.SPM;
+  }
+  // The rest are about the budget figure, which code for current law alone doesn't print.
+  if (reproduction.currentLawAlone) {
+    return null;
   }
   if (countryId === 'uk') {
     const runVersion = versionNumbers(policyengineVersion);
@@ -989,6 +998,32 @@ function getChangeSumCode(name: string, variables: readonly string[]): string[] 
   ];
 }
 
+/** The function every report with a reform adds up its budget figure with. */
+const CHANGE_FUNCTION_CODE = [
+  'def change(baseline, reformed, variable):',
+  '    """The weighted total of the reform\'s values minus the baseline\'s."""',
+  '    aggregate = ChangeAggregate(',
+  '        baseline_simulation=baseline,',
+  '        reform_simulation=reformed,',
+  '        variable=variable,',
+  '        aggregate_type=ChangeAggregateType.SUM,',
+  '    )',
+  '    aggregate.run()',
+  '    return aggregate.result',
+];
+
+/** What code for current law alone prints: the simulation service's total of household net income. */
+const NET_INCOME_TOTAL_CODE = [
+  '    net_income = Aggregate(',
+  '        simulation=baseline,',
+  '        variable="household_net_income",',
+  '        entity="household",',
+  '        aggregate_type=AggregateType.SUM,',
+  '    )',
+  '    net_income.run()',
+  '    print(year, "total household net income:", round(net_income.result))',
+];
+
 /**
  * Python code that calculates an API v2 economy report as the simulation
  * service did: each side's policy and dynamic, the region and dataset, and
@@ -997,7 +1032,8 @@ function getChangeSumCode(name: string, variables: readonly string[]): string[] 
  * window's totals for more than one year. The code pins the run's .py and
  * country package versions. None when the run can't be reproduced
  * (`getEconomyReproductionUnavailableReason`). A US run's tax variables come
- * from `usTaxTable` by its .py version.
+ * from `usTaxTable` by its .py version. A report of current law alone gets the
+ * baseline's simulation alone, and its total household net income.
  */
 export function getEconomyReproducibilityCode(
   reproduction: EconomyReproduction,
@@ -1008,23 +1044,23 @@ export function getEconomyReproducibilityCode(
   }
   const { countryId, regionCode, years, stateRevenue } = reproduction;
   const baseline = reproduction.baseline!;
-  const reform = reproduction.reform!;
+  const reform = reproduction.currentLawAlone ? null : reproduction.reform!;
   const isUK = countryId === 'uk';
   const country = `pe.${isUK ? 'uk' : 'us'}`;
   const scoped = !!regionCode && regionCode !== countryId;
-  const window = years.length > 1;
+  const window = !!reform && years.length > 1;
   const reportsStateRevenue = stateRevenue && !isUK;
   const usesInfinity = [baseline, reform].some(
-    (side) => holdsInfiniteValue(side.policy) || holdsInfiniteValue(side.dynamic)
+    (side) => holdsInfiniteValue(side?.policy) || holdsInfiniteValue(side?.dynamic)
   );
-  const usTaxTerms = isUK
-    ? []
-    : usBudgetTaxVariables(reproduction.policyengineVersion!, usTaxTable)!;
+  const usTaxTerms =
+    isUK || !reform ? [] : usBudgetTaxVariables(reproduction.policyengineVersion!, usTaxTable)!;
   const taxVariables = isUK ? ['gov_tax'] : usTaxTerms.map(({ variable }) => variable);
   const benefitVariables = isUK
     ? ['household_benefits', 'lifetime_isa_bonus', 'other_public_spending_budget_change']
     : ['household_benefits'];
-  const extraVariables = isUK ? UK_BUDGET_EXTRA_VARIABLES : getUsBudgetExtraVariables(usTaxTerms);
+  const extraVariables =
+    isUK && reform ? UK_BUDGET_EXTRA_VARIABLES : getUsBudgetExtraVariables(usTaxTerms);
   const asksForExtraVariables = Object.keys(extraVariables).length > 0;
   const simulationCode = (name: string, side: 'baseline' | 'reform') => [
     `    ${name} = pe.Simulation(`,
@@ -1051,51 +1087,7 @@ export function getEconomyReproducibilityCode(
         '    print(year, "state revenue change:", round(state_revenue_change))',
       ]
     : [];
-  return [
-    '# Run this block in a fresh Python notebook.',
-    getPackageInstallCode(
-      countryId,
-      reproduction.policyengineVersion,
-      reproduction.countryPackageVersion
-    )!,
-    'import policyengine as pe',
-    'from policyengine.outputs import ChangeAggregate, ChangeAggregateType',
-    ...(usesInfinity ? ['import numpy as np'] : []),
-    '',
-    ...getSideReformCode('baseline', baseline.policy, baseline.dynamic),
-    '',
-    ...getSideReformCode('reform', reform.policy, reform.dynamic),
-    ...(asksForExtraVariables
-      ? [
-          '',
-          "# Variables the budgetary impact adds up that policyengine.py doesn't calculate by default.",
-          ...`extra_variables = ${JSON.stringify(extraVariables, null, 2)}`.split('\n'),
-        ]
-      : []),
-    ...(scoped ? ['', `region = ${country}.model.get_region(${JSON.stringify(regionCode)})`] : []),
-    '',
-    '',
-    'def change(baseline, reformed, variable):',
-    '    """The weighted total of the reform\'s values minus the baseline\'s."""',
-    '    aggregate = ChangeAggregate(',
-    '        baseline_simulation=baseline,',
-    '        reform_simulation=reformed,',
-    '        variable=variable,',
-    '        aggregate_type=ChangeAggregateType.SUM,',
-    '    )',
-    '    aggregate.run()',
-    '    return aggregate.result',
-    '',
-    '',
-    ...(window ? ['total_budgetary_impact = 0'] : []),
-    ...(window && reportsStateRevenue ? ['total_state_revenue_change = 0'] : []),
-    `for year in [${years.join(', ')}]:`,
-    `    datasets = ${country}.ensure_datasets(years=[year], datasets=[${JSON.stringify(reproduction.datasetName)}])`,
-    '    dataset = next(iter(datasets.values()))',
-    ...simulationCode('baseline', 'baseline'),
-    ...simulationCode('reformed', 'reform'),
-    '    baseline.ensure()',
-    '    reformed.ensure()',
+  const budgetCode = [
     ...getChangeSumCode('tax_revenue_change', taxVariables),
     ...getChangeSumCode('benefit_spending_change', benefitVariables),
     ...(window
@@ -1108,6 +1100,39 @@ export function getEconomyReproducibilityCode(
           '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
         ]),
     ...stateRevenueCode,
+  ];
+  return [
+    '# Run this block in a fresh Python notebook.',
+    getPackageInstallCode(
+      countryId,
+      reproduction.policyengineVersion,
+      reproduction.countryPackageVersion
+    )!,
+    'import policyengine as pe',
+    `from policyengine.outputs import ${reform ? 'ChangeAggregate, ChangeAggregateType' : 'Aggregate, AggregateType'}`,
+    ...(usesInfinity ? ['import numpy as np'] : []),
+    '',
+    ...getSideReformCode('baseline', baseline.policy, baseline.dynamic),
+    ...(reform ? ['', ...getSideReformCode('reform', reform.policy, reform.dynamic)] : []),
+    ...(asksForExtraVariables
+      ? [
+          '',
+          "# Variables the budgetary impact adds up that policyengine.py doesn't calculate by default.",
+          ...`extra_variables = ${JSON.stringify(extraVariables, null, 2)}`.split('\n'),
+        ]
+      : []),
+    ...(scoped ? ['', `region = ${country}.model.get_region(${JSON.stringify(regionCode)})`] : []),
+    '',
+    ...(reform ? ['', ...CHANGE_FUNCTION_CODE, '', ''] : []),
+    ...(window ? ['total_budgetary_impact = 0'] : []),
+    ...(window && reportsStateRevenue ? ['total_state_revenue_change = 0'] : []),
+    `for year in [${years.join(', ')}]:`,
+    `    datasets = ${country}.ensure_datasets(years=[year], datasets=[${JSON.stringify(reproduction.datasetName)}])`,
+    '    dataset = next(iter(datasets.values()))',
+    ...simulationCode('baseline', 'baseline'),
+    ...(reform ? simulationCode('reformed', 'reform') : []),
+    '    baseline.ensure()',
+    ...(reform ? ['    reformed.ensure()', ...budgetCode] : NET_INCOME_TOTAL_CODE),
     ...(window
       ? [
           'print("Total budgetary impact:", round(total_budgetary_impact))',

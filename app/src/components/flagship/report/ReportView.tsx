@@ -212,6 +212,12 @@ export interface ReportViewProps {
   districtsPending?: ReactNode;
   /** Content above the overview's section cards, e.g. a bill's summary. */
   overviewLead?: ReactNode;
+  /**
+   * The Overview of a report of current law alone (CurrentLawOverview), given
+   * what opens another section. With it, the Overview shows these figures in
+   * place of the reform's changes, and the sections of changes are left out.
+   */
+  currentLawResults?: (openSection: (section: string) => void) => ReactNode;
   /** Above the section tabs: which year the results show, for a budget window. */
   yearSwitcher?: ReactNode;
   /**
@@ -312,6 +318,7 @@ export default function ReportView({
   economyPending = pending,
   districtsPending = pending,
   overviewLead,
+  currentLawResults,
   yearSwitcher,
   sectionsOverride,
   coverYear,
@@ -344,14 +351,18 @@ export default function ReportView({
   const shownV2Report = useV2ShownReport()?.report;
   const shownRunOutOfDate =
     !!shownV2Report && isRunOutOfDate(shownV2Report.run, shownV2Report.current_versions);
+  // Every figure in Economic impacts, Districts and Breakdowns is a change,
+  // so a report of current law alone has none of the three.
+  const showChangeSections = !currentLawResults;
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
-  const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
+  const showDistrictsSection = showChangeSections && !(isUK && isUKLocalLevelRegion(region));
   // Only the US's survey households are ever shown, only a nationwide report
   // calculates the national survey, and only API v2 answers its households:
   // a report saved on API v1 has none.
   const showBreakdownsSection =
+    showChangeSections &&
     countryId === 'us' &&
     congressionalDistrictScope(region) === 'nationwide' &&
     calculationRoutes === 'v2';
@@ -362,6 +373,7 @@ export default function ReportView({
       ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
       : SECTIONS.filter(
           ({ id }) =>
+            (id !== 'economy' || showChangeSections) &&
             (id !== 'districts' || showDistrictsSection) &&
             (id !== 'breakdowns' || showBreakdownsSection)
         ).map((section) =>
@@ -495,77 +507,83 @@ export default function ReportView({
                 {sectionPanel(
                   'policy',
                   <Stack style={{ gap: spacing.xl }}>
-                    {/* Said first, before a page of results that all read "no change". */}
-                    {output && isSocietyWideReportNoOp(output) && (
-                      <NoChangeNotice
-                        year={year}
-                        provisions={provisions}
-                        baselineLabel={customBaselineLabel}
-                      />
-                    )}
-                    {overviewLead}
-                    <PolicyValuesTable
-                      title="Policy changes"
-                      columns={
-                        comparedProvisions
-                          ? [
-                              {
-                                ...provisionsColumn(comparedProvisions, customBaselineLabel!),
-                                comparedWith: true,
-                              },
-                              provisionsColumn(provisions, 'After'),
-                            ]
-                          : [provisionsColumn(provisions, 'After')]
-                      }
-                      recorded={
-                        comparedProvisions ? [...comparedProvisions, ...provisions] : provisions
-                      }
-                      billChanges={changes}
-                      priorLawBaseline={priorLawBaseline}
-                      currentLawHeading={priorLawBaseline ? 'Before the bill' : undefined}
-                      status={provisionsLoading ? 'loading' : 'ready'}
-                    />
-                    <ReportContents
-                      metrics={metrics}
-                      metricsNote={output ? undefined : storedMetricsNote}
-                      districtAvailable={districtScope || isUK}
-                      districtsCopy={
-                        isUK
-                          ? output && !runsBlocked && !hasUKLocalAreaImpacts(output)
-                            ? // API v2 results name no .py version: their tab finds or creates the areas.
-                              localAreasOnOpen
-                              ? shownRunOutOfDate
-                                ? UK_DISTRICTS_CARD_COPY
-                                : UK_DISTRICTS_ON_OPEN_CARD_COPY
-                              : outputServesLocalAreaBreakdowns(output)
-                                ? UK_DISTRICTS_COMPUTE_CARD_COPY
+                    {currentLawResults ? (
+                      currentLawResults(openReportSection)
+                    ) : (
+                      <>
+                        {/* Said first, before a page of results that all read "no change". */}
+                        {output && isSocietyWideReportNoOp(output) && (
+                          <NoChangeNotice
+                            year={year}
+                            provisions={provisions}
+                            baselineLabel={customBaselineLabel}
+                          />
+                        )}
+                        {overviewLead}
+                        <PolicyValuesTable
+                          title="Policy changes"
+                          columns={
+                            comparedProvisions
+                              ? [
+                                  {
+                                    ...provisionsColumn(comparedProvisions, customBaselineLabel!),
+                                    comparedWith: true,
+                                  },
+                                  provisionsColumn(provisions, 'After'),
+                                ]
+                              : [provisionsColumn(provisions, 'After')]
+                          }
+                          recorded={
+                            comparedProvisions ? [...comparedProvisions, ...provisions] : provisions
+                          }
+                          billChanges={changes}
+                          priorLawBaseline={priorLawBaseline}
+                          currentLawHeading={priorLawBaseline ? 'Before the bill' : undefined}
+                          status={provisionsLoading ? 'loading' : 'ready'}
+                        />
+                        <ReportContents
+                          metrics={metrics}
+                          metricsNote={output ? undefined : storedMetricsNote}
+                          districtAvailable={districtScope || isUK}
+                          districtsCopy={
+                            isUK
+                              ? output && !runsBlocked && !hasUKLocalAreaImpacts(output)
+                                ? // API v2 results name no .py version: their tab finds or creates the areas.
+                                  localAreasOnOpen
+                                  ? shownRunOutOfDate
+                                    ? UK_DISTRICTS_CARD_COPY
+                                    : UK_DISTRICTS_ON_OPEN_CARD_COPY
+                                  : outputServesLocalAreaBreakdowns(output)
+                                    ? UK_DISTRICTS_COMPUTE_CARD_COPY
+                                    : UK_DISTRICTS_CARD_COPY
                                 : UK_DISTRICTS_CARD_COPY
-                            : UK_DISTRICTS_CARD_COPY
-                          : output &&
-                              !runsBlocked &&
-                              showUSDistricts &&
-                              congressionalDistrictScope(region) === 'nationwide'
-                            ? calculationRoutes === 'v1'
-                              ? US_DISTRICTS_COMPUTE_CARD_COPY
-                              : // On an API v2 report page the tab asks for each state's report when it opens.
-                                shownV2Report && !shownRunOutOfDate
-                                ? US_DISTRICTS_ON_OPEN_CARD_COPY
+                              : output &&
+                                  !runsBlocked &&
+                                  showUSDistricts &&
+                                  congressionalDistrictScope(region) === 'nationwide'
+                                ? calculationRoutes === 'v1'
+                                  ? US_DISTRICTS_COMPUTE_CARD_COPY
+                                  : // On an API v2 report page the tab asks for each state's report when it opens.
+                                    shownV2Report && !shownRunOutOfDate
+                                    ? US_DISTRICTS_ON_OPEN_CARD_COPY
+                                    : undefined
                                 : undefined
-                            : undefined
-                      }
-                      showDistricts={showDistrictsSection}
-                      onOpen={openReportSection}
-                    />
-                    {/* A window asked for in Build: its progress, then its total, here too. */}
-                    {budgetWindow && !yearSwitcher && reformPolicyId && baselinePolicyId && (
-                      <BudgetWindowSummary
-                        countryId={countryId}
-                        reformPolicyId={reformPolicyId}
-                        baselinePolicyId={baselinePolicyId}
-                        region={region}
-                        window={budgetWindow}
-                        onOpen={openBudgetWindow}
-                      />
+                          }
+                          showDistricts={showDistrictsSection}
+                          onOpen={openReportSection}
+                        />
+                        {/* A window asked for in Build: its progress, then its total, here too. */}
+                        {budgetWindow && !yearSwitcher && reformPolicyId && baselinePolicyId && (
+                          <BudgetWindowSummary
+                            countryId={countryId}
+                            reformPolicyId={reformPolicyId}
+                            baselinePolicyId={baselinePolicyId}
+                            region={region}
+                            window={budgetWindow}
+                            onOpen={openBudgetWindow}
+                          />
+                        )}
+                      </>
                     )}
                     {overviewFooter}
                   </Stack>
@@ -585,22 +603,23 @@ export default function ReportView({
                       baselinePolicyId={baselinePolicyId}
                     />
                   )}
-                {sectionPanel(
-                  'economy',
-                  <Stack style={{ gap: spacing.md }}>
-                    {output ? <EconomicImpactCharts output={output} /> : economyPending}
-                    {/* The budget over the report's years, when it scores more than one. */}
-                    {budgetWindow && reformPolicyId && baselinePolicyId && (
-                      <BudgetWindowCard
-                        countryId={countryId}
-                        reformPolicyId={reformPolicyId}
-                        baselinePolicyId={baselinePolicyId}
-                        region={region}
-                        window={budgetWindow}
-                      />
-                    )}
-                  </Stack>
-                )}
+                {showChangeSections &&
+                  sectionPanel(
+                    'economy',
+                    <Stack style={{ gap: spacing.md }}>
+                      {output ? <EconomicImpactCharts output={output} /> : economyPending}
+                      {/* The budget over the report's years, when it scores more than one. */}
+                      {budgetWindow && reformPolicyId && baselinePolicyId && (
+                        <BudgetWindowCard
+                          countryId={countryId}
+                          reformPolicyId={reformPolicyId}
+                          baselinePolicyId={baselinePolicyId}
+                          region={region}
+                          window={budgetWindow}
+                        />
+                      )}
+                    </Stack>
+                  )}
                 {showDistrictsSection &&
                   sectionPanel(
                     'districts',

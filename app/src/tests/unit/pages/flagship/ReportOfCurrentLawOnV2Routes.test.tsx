@@ -24,7 +24,6 @@ import {
   v2ItemEnvelope,
   v2Simulation,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { meItemOfType } from '@/tests/fixtures/api/v2UserMocks';
 import { US_CURRENT_LAW_OUTPUT } from '@/tests/fixtures/components/flagship/report/currentLawOverviewMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';

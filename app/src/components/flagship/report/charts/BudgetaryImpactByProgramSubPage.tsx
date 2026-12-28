@@ -32,7 +32,7 @@ interface Props {
   fillHeight?: boolean;
 }
 
-interface ProgramBudgetItem {
+export interface ProgramBudgetItem {
   baseline: number;
   difference: number;
   reform: number;
@@ -102,7 +102,7 @@ const REPEATED_ROWS: Record<string, string[]> = {
 };
 
 /** Whether a row repeats others the detailed budget lists. */
-function isRepeatedRow(key: string, detailedBudget: Record<string, unknown>): boolean {
+export function isRepeatedRow(key: string, detailedBudget: Record<string, unknown>): boolean {
   return (REPEATED_ROWS[key] ?? []).some((repeated) => repeated in detailedBudget);
 }
 
@@ -111,7 +111,7 @@ function isRepeatedRow(key: string, detailedBudget: Record<string, unknown>): bo
  * one, which covers every programme the model reports, otherwise the
  * fixed list.
  */
-function isBenefit(key: string, values: ProgramBudgetItem): boolean {
+export function isBenefit(key: string, values: ProgramBudgetItem): boolean {
   return typeof values.is_tax === 'boolean' ? !values.is_tax : BENEFIT_PROGRAMS.has(key);
 }
 
