@@ -706,7 +706,7 @@ export default function PolicyValuesTable({
    */
   const currentLawFor = (
     path: string,
-    lawYear: string | number,
+    lawYear: string,
     recordedDate: string = yearReadDate(lawYear, countryId)
   ): unknown => {
     const recordedProvision = recordedByPath.get(path);
@@ -715,7 +715,7 @@ export default function PolicyValuesTable({
     }
     const values = metadata[path]?.values;
     if (values) {
-      return currentLawIn(values, String(lawYear), countryId);
+      return currentLawIn(values, lawYear, countryId);
     }
     return recordedProvision ? recordedLawOn(recordedProvision, recordedDate) : undefined;
   };

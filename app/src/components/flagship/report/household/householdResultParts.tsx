@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Spinner, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 
-/** Parts app v3's household results share. Their money formatting is in householdMoney.ts. */
+/** Small parts of app v3's household results. Their money formatting is in householdMoney.ts. */
 
 /** A short wait the page names, such as reading the household. */
 export function LoadingStatus({ children }: { children: ReactNode }) {

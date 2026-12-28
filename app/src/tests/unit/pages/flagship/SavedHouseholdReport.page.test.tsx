@@ -1961,6 +1961,24 @@ describe('SavedHouseholdReportPage', () => {
       expect(within(panel).queryByText(/separate, fresh Python notebook/)).not.toBeInTheDocument();
     });
 
+    test('given the pandas DataFrame switch turned on then each block ends with a DataFrame of its results', async () => {
+      // Given
+      const user = userEvent.setup();
+      mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+      const baseline = await screen.findByRole('region', { name: 'Baseline simulation' });
+      const reform = screen.getByRole('region', { name: 'Reform simulation' });
+      await waitFor(() => expect(reform).toHaveTextContent('calculate_household('));
+      expect(baseline).not.toHaveTextContent('pd.DataFrame(');
+
+      // When
+      await user.click(screen.getByRole('switch', { name: 'Include a pandas DataFrame' }));
+
+      // Then
+      expect(baseline).toHaveTextContent('df = pd.DataFrame(');
+      expect(reform).toHaveTextContent('df = pd.DataFrame(');
+    });
+
     test('given a stored household that lists its dependent first then the code lists its people in that order, as the calculation took them', async () => {
       // Given
       mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
