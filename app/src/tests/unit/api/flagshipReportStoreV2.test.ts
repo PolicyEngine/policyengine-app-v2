@@ -197,6 +197,23 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(record.title).toBe('A larger credit');
   });
 
+  test("given showHouseholds then update sends only show_households, and the row's value is its record's", async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(v2ReportRow({ show_households: true })));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, { showHouseholds: true });
+
+    // Then
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
+    expect(call.body).toEqual({ show_households: true });
+    expect(record.showHouseholds).toBe(true);
+  });
+
   test('given a saved report archived then the update sends only that, and the record reads it back', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();

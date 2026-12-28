@@ -13,6 +13,7 @@ import ArchivedReportNotice, {
   ArchiveReportButton,
 } from '@/components/flagship/report/ArchivedReportNotice';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
+import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import LeadError from '@/components/flagship/report/LeadError';
 import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
 import RecalculateButton from '@/components/flagship/report/RecalculateButton';
@@ -47,6 +48,7 @@ import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2Bu
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
 import { useArchiveReport } from '@/hooks/useArchiveReport';
+import { useComparisonArchived } from '@/hooks/useComparisonArchived';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, useV3SavedWork, type SharedReport } from '@/hooks/useFlagshipStores';
 import { useReportCopy } from '@/hooks/useReportCopy';
@@ -481,6 +483,7 @@ export default function V2EconomyReportPage({
           v2PolicyId: baselinePolicyId,
         }
       : undefined;
+  const customBaselineArchived = useComparisonArchived(runBaseline?.reformId);
   const regionLabel =
     region && region !== nationalRegion ? populationLabel(region, economyRegions) : undefined;
 
@@ -741,6 +744,7 @@ export default function V2EconomyReportPage({
         <ReportCover
           title={title}
           customBaselineLabel={customBaselineLabel}
+          customBaselineArchived={customBaselineArchived}
           details={[
             // Neither is known until the report is read.
             report ? placeLabel : null,
@@ -1076,6 +1080,7 @@ export default function V2EconomyReportPage({
                     </>
                   }
                   customBaselineLabel={customBaselineLabel}
+                  customBaselineArchived={customBaselineArchived}
                   baselineProvisions={baselineProvisions}
                   baselineStatus={baselineStatus}
                   baseline={runBaseline}
@@ -1143,6 +1148,11 @@ export default function V2EconomyReportPage({
                         }
                         onOpenRun={nav.push}
                       />
+                    ) : undefined
+                  }
+                  settings={
+                    householdOwnerReportId ? (
+                      <LinkHouseholdsSwitch userReportId={householdOwnerReportId} />
                     ) : undefined
                   }
                   notice={
