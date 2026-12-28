@@ -27,6 +27,12 @@ export interface ReportToChange {
   name: string;
   /** The saved reform it was run from; null when it names none. */
   reformId: string | null;
+  /**
+   * Its record holds that reform as the one it is compared with, as a
+   * household report of one policy is stored: a change files the report
+   * under the reform.
+   */
+  reformStoredAsComparison?: true;
   /** The state or congressional district it ran on; the whole country when unset. */
   region?: string;
   /** The reform's changes as the report ran them, which its saved reform may no longer hold. */
@@ -36,6 +42,13 @@ export interface ReportToChange {
 /** A report's own changes, as its page reads them from its policy. */
 type ReportProvisions = Array<Pick<RunReportProvision, 'path' | 'value' | 'intervals'>>;
 
+/**
+ * The saved reform a report ran: its record's, or, for a household report
+ * of one policy, the one its record holds as its comparison.
+ */
+const recordReformId = (record: FlagshipReportRecord, onePolicy: boolean): string | null =>
+  (onePolicy ? record.baselineReformId : record.reformId) ?? null;
+
 /** The reader's own record of a report, under the name its page shows. */
 export function reportToChange(
   record: FlagshipReportRecord,
@@ -43,13 +56,21 @@ export function reportToChange(
     name,
     region,
     provisions,
-  }: { name: string; region: string | undefined; provisions: ReportProvisions }
+    onePolicy = false,
+  }: {
+    name: string;
+    region: string | undefined;
+    provisions: ReportProvisions;
+    /** The report runs one policy alone (see ReportForBuild). */
+    onePolicy?: boolean;
+  }
 ): ReportToChange {
   return {
     id: record.id,
     link: reportLink(record),
     name,
-    reformId: record.reformId ?? null,
+    reformId: recordReformId(record, onePolicy),
+    ...(onePolicy && { reformStoredAsComparison: true }),
     ...(region && { region }),
     parameters: provisionParameters(provisions),
   };
@@ -70,6 +91,11 @@ export interface ReportForBuild {
   windowYears?: number;
   /** The reform's changes as the report ran them. */
   provisions: DraftProvision[];
+  /**
+   * A household report without a reform, which runs one policy alone:
+   * `provisions` are that policy's, and Build gets it as the reform.
+   */
+  onePolicy?: boolean;
   /** What the report is compared with; current law when unset. */
   baseline?: RunReportBaseline;
   /** What that comparison changes, against current law. */
@@ -109,7 +135,7 @@ export function loadReportIntoDraft(
   report: ReportForBuild,
   { name, dynamics, savedDynamic, changed }: ReportDraftStart
 ): void {
-  const { countryId, title, region, provisions, baseline } = report;
+  const { countryId, title, region, provisions, onePolicy = false, baseline } = report;
   const ownRecord = report.baselineStatus === 'ready' ? report.ownRecord : null;
   const settings = changed ?? report;
   const comparisonParameters = provisionParameters(report.baselineProvisions ?? []);
@@ -119,8 +145,8 @@ export function loadReportIntoDraft(
     region: settings.region,
     household: report.household,
     windowYears: settings.windowYears,
-    reformId: ownRecord?.reformId,
-    report: ownRecord ? reportToChange(ownRecord, { name: title, region, provisions }) : undefined,
+    reformId: ownRecord && recordReformId(ownRecord, onePolicy),
+    report: ownRecord && reportToChange(ownRecord, { name: title, region, provisions, onePolicy }),
     baselineReformId: baseline?.reformId,
     // Without its values it can't be checked against the model or the draft.
     ...(baseline &&

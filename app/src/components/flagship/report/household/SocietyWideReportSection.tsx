@@ -29,9 +29,9 @@ export interface SocietyWideReportSectionProps {
   year: number;
   /** The household report's two sides and its stored household, as API v2 answers it. */
   report: Pick<V2HouseholdReportItem, 'baseline_simulation' | 'reform_simulation' | 'household_id'>;
-  /** What the reform policy changes; null until it has been read. */
+  /** What the reform policy changes; null until the report's policies have been read. */
   provisions: RunReportProvision[] | null;
-  /** The reform policy, or its parameters, could not be read. */
+  /** A policy of the report, or their parameters, could not be read. */
   provisionsFailed: boolean;
   /** The household report's saved reform (a user-policy association), if any. */
   reformId: string | null;
@@ -62,9 +62,9 @@ type HouseholdStep =
  * Whether a household report offers a society-wide report. It doesn't
  * without a reform, when its two sides use different dynamics (Build and a
  * society-wide report from app v3 use one dynamic for both sides), when its
- * reform side runs current law, or when its reform's values can't be read
- * or change nothing. The section then isn't shown, with no sentence in its
- * place: app v3's pages carry no explanatory sentences.
+ * reform side runs current law, when a policy it runs can't be read, or
+ * when its reform changes nothing. The section then isn't shown, with no
+ * sentence in its place: app v3's pages carry no explanatory sentences.
  */
 export function offersSocietyWideRun(
   report: SocietyWideReportSectionProps['report'],
@@ -117,9 +117,9 @@ export default function SocietyWideReportSection({
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const [region, setRegion] = useState('');
   const [step, setStep] = useState<HouseholdStep>({ status: 'idle' });
-  // A run can outlast this section: the page mounts it again when its run
-  // history tabs appear, and the person may leave the page. What is left
-  // shows only while it is mounted (showStep).
+  // A run can outlast this section: the person may leave the page, or open
+  // another of the report's runs. What is left shows only while it is
+  // mounted (showStep).
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -230,7 +230,7 @@ export default function SocietyWideReportSection({
             className="tw:h-11 tw:max-sm:w-full"
             onClick={() => void run()}
             disabled={busy || !provisions}
-            title={!provisions ? 'Reading the reform’s values' : undefined}
+            title={!provisions ? 'Reading the policies' : undefined}
           >
             <IconChartBar size={16} aria-hidden />
             Create society-wide report

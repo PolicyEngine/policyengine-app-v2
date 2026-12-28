@@ -312,7 +312,9 @@ export function useRecomputeReport(): {
         const filed = request.valuesChanged ? await reformAfterChange(report, request) : null;
         const savedReportChanges: SavedReportChanges = {
           ...(request.name !== null && { title: request.name }),
-          ...(filed && { reformId: filed.reformId }),
+          ...((filed || report.reformStoredAsComparison) && {
+            reformId: filed?.reformId ?? report.reformId,
+          }),
           ...(request.baselineReformId !== undefined && {
             baselineReformId: request.baselineReformId,
           }),

@@ -555,8 +555,13 @@ function SavedHouseholdReportContent({
     retry: false,
     refetchOnWindowFocus: false,
   });
+  const reportUnread =
+    !opened?.household &&
+    (!!opened?.error || completion.isError || stored.isError || variablesStatus.status === 'error');
   const editInBuildWaitsFor = !opened?.household
-    ? 'the household'
+    ? reportUnread
+      ? null
+      : 'the report'
     : !policiesRead
       ? policiesFailed
         ? null
@@ -566,7 +571,11 @@ function SavedHouseholdReportContent({
         : ownAccountRecord && (ownSavedHousehold.isPending || ownSavedHousehold.isFetching)
           ? 'your saved household'
           : null;
-  const editInBuildFailure = policiesFailed ? 'The policies could not be read.' : null;
+  const editInBuildFailure = reportUnread
+    ? 'The report could not be read.'
+    : policiesFailed
+      ? 'The policies could not be read.'
+      : null;
   // A failed read of the dynamic, or of the saved household, is read again
   // on the next press: the dynamic's alone, the saved household's on the
   // way to Build.
@@ -590,11 +599,6 @@ function SavedHouseholdReportContent({
       }
       savedHousehold = read.data ?? null;
     }
-    // A report without a reform shows its one policy as the reform: Build
-    // gets it as the reform, under its saved reform, compared with current law.
-    const record = report.data?.reform_simulation
-      ? ownRecord
-      : { ...ownRecord, reformId: ownRecord.baselineReformId, baselineReformId: null };
     loadReportIntoDraft(
       {
         countryId: countryId as CountryId,
@@ -606,14 +610,15 @@ function SavedHouseholdReportContent({
           ...(savedHousehold ? { savedHouseholdId: savedHousehold.id } : {}),
         },
         provisions: sidePolicies.provisions,
+        onePolicy: !report.data?.reform_simulation,
         baseline: sidePolicies.baselinePolicy && {
-          reformId: record.baselineReformId ?? null,
+          reformId: ownRecord.baselineReformId ?? null,
           label: customBaselineLabel ?? '',
           v2PolicyId: sidePolicies.baselinePolicy.id,
         },
         baselineProvisions: sidePolicies.baselineProvisions,
         baselineStatus: comparisonStatus,
-        ownRecord: record,
+        ownRecord,
         isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
       },
       { name: recordTitle, dynamics: reformDynamic.dynamics }
@@ -873,7 +878,8 @@ function SavedHouseholdReportContent({
             <ReportSectionCard key={id} {...card} onOpen={() => reportTabs.selectTab(id)} />
           ))}
         </div>
-        {ownAccountRecord && account && (
+        {/* API v2 refuses a run whose policies set a parameter the model no longer has. */}
+        {ownAccountRecord && account && missingParameters.length === 0 && (
           <SocietyWideReportSection
             countryId={countryId as CountryId}
             account={account}
