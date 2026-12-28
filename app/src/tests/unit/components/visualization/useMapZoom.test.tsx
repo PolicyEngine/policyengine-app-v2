@@ -177,6 +177,19 @@ describe('useMapZoom', () => {
     expect(shownView()).toEqual(FIRST_VIEW);
   });
 
+  test('given one of two fingers that the browser takes over then the other goes on moving the map from where the pinch began', () => {
+    render(<TestMap />);
+
+    finger(1).press([40, 50]);
+    finger(2).press([60, 50]);
+    finger(2).move([80, 50]);
+    finger(2).takenByPage();
+    expect(shownView()).toEqual(FIRST_VIEW);
+    finger(1).move([50, 70]);
+
+    expect(shownView()).toEqual({ k: 1, x: 10, y: 20 });
+  });
+
   test.each([
     ['mouse', mouse],
     ['pen', pen],

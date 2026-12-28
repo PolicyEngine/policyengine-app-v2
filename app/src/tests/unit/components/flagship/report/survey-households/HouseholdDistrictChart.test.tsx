@@ -55,6 +55,7 @@ function centreOf(index: number, zoom = 1) {
 
 const drawing = () => screen.getByRole('img', { name: '7 households by congressional district' });
 const card = () => screen.queryByRole('tooltip', { name: 'Household' });
+const ring = () => screen.queryByTestId('household-ring');
 const label = (state: string) => screen.getByText(state, { ignore: 'title' });
 
 function tap(place: { clientX: number; clientY: number }) {
@@ -262,6 +263,54 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     expect(canvas.circleCount()).toBe(1);
     fireEvent.pointerMove(drawing(), { ...mouse, buttons: 0, ...middle });
     expect(card()).toHaveTextContent('Texas, district 7');
+  });
+
+  test('given a card open when the map zooms then its ring stays around the household’s circle', async () => {
+    // Given
+    const user = userEvent.setup();
+    await renderPhoneChart();
+    tap(centreOf(FEW_HOUSEHOLDS.losesALot));
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+
+    // Then
+    const { left, top, width } = ring()!.style;
+    const { clientX, clientY } = centreOf(FEW_HOUSEHOLDS.losesALot, 1.5);
+    expect(parseFloat(left) + parseFloat(width) / 2).toBeCloseTo(clientX);
+    expect(parseFloat(top) + parseFloat(width) / 2).toBeCloseTo(clientY);
+  });
+
+  test('given a circle partly past the chart’s edge then the part in view opens its card, with a ring that ends at the edge', async () => {
+    // Given: Texas's circle, enlarged, with its middle 2 px left of the chart
+    const user = userEvent.setup();
+    await renderPhoneChart();
+    const mouse = { pointerId: 1, pointerType: 'mouse' };
+    const middle = { clientX: PHONE_MAP.width / 2, clientY: PHONE_MAP.height / 2 };
+    const drag = (from: typeof middle, to: typeof middle) => {
+      fireEvent.pointerDown(drawing(), { ...mouse, ...from });
+      fireEvent.pointerMove(drawing(), { ...mouse, buttons: 1, ...to });
+      fireEvent.pointerUp(drawing(), { ...mouse, ...to });
+    };
+    drag(centreOf(FEW_HOUSEHOLDS.losesALot), middle);
+    for (let press = 0; press < 5; press += 1) {
+      await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+    }
+    drag(middle, { ...middle, clientX: -2 });
+
+    // When
+    fireEvent.pointerMove(drawing(), { ...mouse, buttons: 0, clientX: 8, clientY: middle.clientY });
+
+    // Then
+    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(parseFloat(ring()!.style.left)).toBeLessThan(0);
+    expect(ring()!.parentElement!.style.overflow).toBe('hidden');
+
+    // When: the whole circle leaves the chart
+    drag(middle, { ...middle, clientX: middle.clientX - 200 });
+
+    // Then
+    expect(card()).not.toBeInTheDocument();
   });
 
   test('given a finger’s drag that the browser takes over, as to scroll the page, then the map goes back to where it was', async () => {
