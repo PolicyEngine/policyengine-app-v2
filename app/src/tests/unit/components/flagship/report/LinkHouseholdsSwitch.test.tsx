@@ -117,7 +117,7 @@ describe('LinkHouseholdsSwitch', () => {
   test('given no network connection then the change fails at once and the switch says why', async () => {
     // Given
     const user = userEvent.setup();
-    stubOwnersReport(ownersReportItem({ show_households: true }), () => {
+    const requests = stubOwnersReport(ownersReportItem({ show_households: true }), () => {
       throw noAnswer();
     });
     renderSwitch(ASSOCIATION_IDS.REPORT);
@@ -130,6 +130,12 @@ describe('LinkHouseholdsSwitch', () => {
     // Then
     expect(await screen.findByRole('alert')).toHaveTextContent('The change was not saved: ');
     expect(linkSwitch).toBeChecked();
+
+    // Then: the record is read again once the connection is back
+    onlineManager.setOnline(true);
+    await waitFor(() =>
+      expect(requests.map(({ method }) => method)).toEqual(['GET', 'PATCH', 'GET'])
+    );
   });
 
   test('given the change is stored but its answer is lost then the switch shows what is stored', async () => {

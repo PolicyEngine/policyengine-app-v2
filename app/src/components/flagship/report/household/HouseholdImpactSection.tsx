@@ -170,7 +170,7 @@ interface HouseholdImpactSectionProps {
   reformPaths?: string[];
   /** The report found the reform changes nothing in its year: no input is suggested. */
   reformChangesNothing?: boolean;
-  /** The section's heading: "Compare all" sits at its right, wrapping under it on a phone. */
+  /** The section's heading: the tab's controls sit at its right, wrapping under it on a phone. */
   heading?: ReactNode;
   /** On API v2, the saved report the households are saved on and listed from; absent, nothing is saved. */
   savedHouseholds?: ReportHouseholdsSource;
@@ -378,7 +378,8 @@ function useSuggestedInputs(paths: string[], countryId: string): string[] {
  * households: each built here becomes a saved household of its own at its
  * first calculation, named with the tab's title, and the owner can add
  * one of their saved households. They are listed when the report opens
- * again, and on its shared link; Remove takes one off the report.
+ * again, and on its shared link while the owner's switch shows them there
+ * (LinkHouseholdsSwitch); Remove takes one off the report.
  */
 export default function HouseholdImpactSection(props: HouseholdImpactSectionProps) {
   const { countryId, year, heading, savedHouseholds } = props;

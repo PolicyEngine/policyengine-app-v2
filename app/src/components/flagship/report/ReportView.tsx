@@ -754,7 +754,7 @@ export default function ReportView({
                         heading={householdHeading}
                       >
                         <HouseholdImpactSection
-                          // The section sets its heading's line, with "Compare all" at the right.
+                          // The section sets its heading's row, with its controls at the right.
                           heading={householdHeading}
                           // New policies, year or region start a new form, with nothing run.
                           key={`${year}:${baselinePolicyId}:${reformPolicyId}:${region ?? ''}`}

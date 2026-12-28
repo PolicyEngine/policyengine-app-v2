@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import { isAccountId } from '@/api/v2Associations';
 import SaveFailureNotice, {
@@ -19,9 +19,9 @@ import {
  * the report's owner to choose: `show_households` of their user-report
  * association (`userReportId`), off until they turn it on. A press saves
  * that value alone, at once; until API v2 answers, the switch shows the
- * new position and can't be pressed, so two quick presses can't be stored
- * in the wrong order. A change that fails leaves the switch as it was,
- * with the reason beside it.
+ * new position and presses do nothing, so two quick presses can't be
+ * stored in the wrong order. A change that fails leaves the switch as it
+ * was, with the reason beside it.
  *
  * It reads the owner's record under the key the report page reads it, and
  * draws nothing for a report with no account's record: someone else's, or
@@ -30,42 +30,69 @@ import {
 export default function LinkHouseholdsSwitch({ userReportId }: { userReportId: string }) {
   const switchId = useId();
   const queryClient = useQueryClient();
-  const { store } = useFlagshipReportStore();
+  const { store, scope } = useFlagshipReportStore();
   const record = useReportRecordQuery(userReportId).data;
-  const saving = useMutation({
+  // The change and its outcome live in the query client under this key, not
+  // in this switch, which the report page draws anew for each year it shows.
+  const mutationKey = ['report-link-households', scope, userReportId];
+  const { mutate: save } = useMutation({
+    mutationKey,
+    // Without a network connection the change fails and says so, instead of
+    // waiting unsent while the switch shows its new position.
+    networkMode: 'always',
     mutationFn: (showHouseholds: boolean) => store.update(userReportId, { showHouseholds }),
     onSuccess: ({ showHouseholds }) => {
       queryClient.setQueriesData<FlagshipReportRecord | null>(
         { queryKey: savedReportQueryKeys.record },
         (cached) => (cached?.id === userReportId ? { ...cached, showHouseholds } : cached)
       );
-      // A read of the record that began before the change must not put the
-      // old value back, so it is made again.
+    },
+    onSettled: () => {
+      // The record is read again: a read that began before the change must
+      // not put the old value back, and a change whose answer was lost may
+      // have been stored.
       void queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.record });
-      // What the link lists has changed too, but not on the owner's tab: the
-      // next page to read it reads it again.
+      // What the link lists may have changed too, but not on the owner's
+      // tab: the next page to read it reads it again.
       void queryClient.invalidateQueries({
         queryKey: savedReportQueryKeys.shared,
         refetchType: 'none',
       });
     },
   });
+  const lastChange = useMutationState({
+    filters: { mutationKey, exact: true },
+    select: ({ state: { status, variables, error } }) => ({
+      status,
+      showHouseholds: variables === true,
+      error,
+    }),
+  }).at(-1);
 
   if (!record || !isAccountId(record.id)) {
     return null;
   }
+  const stored = record.showHouseholds === true;
+  const saving = lastChange?.status === 'pending';
+  const failed = lastChange?.status === 'error' && lastChange.showHouseholds !== stored;
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
       <div className="tw:flex tw:items-center tw:gap-2">
+        <Label htmlFor={switchId}>Show households to anyone with the link</Label>
+        {/* Unavailable, not disabled, while it saves: the keyboard's focus stays on it. */}
         <Switch
           id={switchId}
-          checked={saving.isPending ? saving.variables : record.showHouseholds === true}
-          disabled={saving.isPending}
-          onCheckedChange={(checked) => saving.mutate(checked)}
+          checked={saving ? lastChange.showHouseholds : stored}
+          aria-disabled={saving}
+          className="tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
+          onCheckedChange={(checked) => {
+            if (!saving) {
+              save(checked);
+            }
+          }}
         />
-        <Label htmlFor={switchId}>Show households to anyone with the link</Label>
       </div>
-      {saving.isError && <SaveFailureNotice message={notSavedMessage(saving.error)} />}
+      {failed && <SaveFailureNotice message={notSavedMessage(lastChange.error)} />}
     </div>
   );
 }
