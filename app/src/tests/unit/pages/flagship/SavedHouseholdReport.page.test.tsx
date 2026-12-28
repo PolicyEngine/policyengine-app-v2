@@ -1571,7 +1571,7 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument();
     });
 
-    test('given an archived report that has not been calculated then the notice shows under its cover', async () => {
+    test('given an archived report that has not been calculated then the notice shows', async () => {
       // Given
       mockSharedReport.mockReturnValue(archivedSharedReport(null));
 
@@ -1583,7 +1583,7 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
     });
 
-    test('given an archived report whose run failed then the notice shows under its cover', async () => {
+    test('given an archived report whose run failed then the notice shows', async () => {
       // Given
       const reason = 'The model has no input named eitc_bonus.';
       mockSharedReport.mockReturnValue(archivedSharedReport());

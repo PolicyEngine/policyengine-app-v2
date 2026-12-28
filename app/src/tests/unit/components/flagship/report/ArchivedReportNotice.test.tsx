@@ -33,7 +33,9 @@ describe('ArchivedReportNotice', () => {
     render(<ArchivedReportNotice archived ownRecord={null} archive={archiveReportMock()} />);
 
     // Then
-    expect(screen.getByRole('status')).toHaveTextContent(/^This report was archived by its owner\.$/);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /^This report was archived by its owner\.$/
+    );
     expect(screen.getByRole('status')).toHaveTextContent(ARCHIVE_TEXT.READER_NOTICE);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
