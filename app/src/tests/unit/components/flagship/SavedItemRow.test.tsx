@@ -69,6 +69,19 @@ describe('SavedItemRow', () => {
     ).not.toBeInTheDocument();
   });
 
+  test('given neither Rename nor a removal then the row has no button but its name', () => {
+    render(
+      <SavedItemList>
+        <SavedItemRow name={ITEM_NAME} description={ITEM_DESCRIPTION} onOpen={vi.fn()} />
+      </SavedItemList>
+    );
+
+    const row = screen.getByRole('listitem', { name: ITEM_NAME });
+    expect(within(row).getAllByRole('button')).toEqual([
+      within(row).getByRole('button', { name: new RegExp(`^${ITEM_NAME}`) }),
+    ]);
+  });
+
   test('given Rename then the item is renamed through its caller', async () => {
     const user = userEvent.setup();
     const { row, onRename } = renderRow();
