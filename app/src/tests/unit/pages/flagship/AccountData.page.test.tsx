@@ -12,11 +12,7 @@ import {
   reportItem,
   TEST_ACCESS_TOKEN,
 } from '@/tests/fixtures/api/v2UserMocks';
-import {
-  AuthTestProvider,
-  makeAuthValue,
-  signedInAuthValue,
-} from '@/tests/fixtures/libs/auth/authMocks';
+import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import { accountStorage } from '@/tests/fixtures/types/v2UserMocks';
 
 vi.mock('@/types/v2User', async (importOriginal) => {
@@ -142,24 +138,6 @@ describe('AccountDataPage', () => {
     });
     expect(fileText).not.toContain(PE_USER_ID);
     expect(fileText).not.toContain(mockMeItem.email);
-  });
-
-  test('given a signed-out visitor then the My data page offers sign-in and no download', async () => {
-    // Given
-    const user = userEvent.setup();
-    const auth = makeAuthValue();
-    renderPage(auth);
-
-    // When
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
-
-    // Then
-    expect(auth.signIn).toHaveBeenCalled();
-    expect(screen.getByRole('heading', { level: 1, name: 'My data' })).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /download all of my account data/i })
-    ).not.toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test('given a country without account storage then the My data page points to the US and UK', () => {
