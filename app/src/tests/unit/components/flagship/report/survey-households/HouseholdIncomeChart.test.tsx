@@ -12,7 +12,6 @@ import {
   PHONE_CHART,
   recordCanvases,
   stubChartSize,
-  stubPointerEvents,
   WIDE_CHART,
 } from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
 import {
@@ -21,6 +20,7 @@ import {
   NATIONAL_HOUSEHOLD_COUNT,
   nationalSurveyHouseholds,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
+import { stubPointerEvents } from '@/tests/fixtures/components/visualization/pointerEventMocks';
 
 const HOUSEHOLDS = fewSurveyHouseholds();
 
