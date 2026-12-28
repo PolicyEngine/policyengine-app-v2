@@ -127,14 +127,21 @@ export function useSharedChartPage(): SharedChartPage | null {
 /**
  * A card's part in sharing: the positions its switches start at when the
  * address names this card's chart (none otherwise), and the `ref` that then
- * scrolls the card into view, once.
+ * scrolls the card into view, once. Each output of a household's result is a
+ * card of its own, so `household_result` is asked for with the output, the
+ * first of its positions; no other card is told apart by it.
  */
-export function useSharedChart(card: SharedChartCard | undefined): {
+export function useSharedChart(
+  card: SharedChartCard | undefined,
+  householdOutput?: string
+): {
   positions: readonly string[];
   ref: ((element: HTMLElement | null) => void) | undefined;
 } {
   const { named, revealNamed } = useContext(SharedChartContext);
-  return named && named.card === card
+  return named &&
+    named.card === card &&
+    (card !== 'household_result' || named.positions[0] === householdOutput)
     ? { positions: named.positions, ref: revealNamed }
     : { positions: [], ref: undefined };
 }

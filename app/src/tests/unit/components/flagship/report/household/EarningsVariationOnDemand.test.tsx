@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
@@ -13,9 +14,14 @@ import {
 } from '@/tests/fixtures/libs/flagship/householdReportMocks';
 
 vi.mock('@/hooks/useReportYear', () => ({ useReportYear: () => REPORT_YEAR }));
-// The chart is tested on its own; here only the variable choice matters.
+// The chart is tested on its own; here only the variable choice, among its controls, matters.
 vi.mock('@/components/flagship/report/household/BaselineOnlyChart', () => ({
-  default: () => <p>Earnings chart</p>,
+  default: ({ variablePicker }: { variablePicker?: ReactNode }) => (
+    <div>
+      {variablePicker}
+      <p>Earnings chart</p>
+    </div>
+  ),
 }));
 
 /**
@@ -81,7 +87,7 @@ function renderSubPage(
 /** Opens the chart's variable menu from its current choice, and lists what it offers. */
 async function offeredVariables(currentChoice = 'Net income') {
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: currentChoice }));
+  await user.click(screen.getByRole('button', { name: `Variable: ${currentChoice}` }));
   return screen.getAllByRole('button').map((button) => button.textContent ?? '');
 }
 
@@ -132,7 +138,7 @@ describe('EarningsVariationSubPage with variables calculated when picked', () =>
     });
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Net income' }));
+    await user.click(screen.getByRole('button', { name: 'Variable: Net income' }));
     await user.click(screen.getByRole('button', { name: /SNAP/ }));
 
     // Then
@@ -144,6 +150,6 @@ describe('EarningsVariationSubPage with variables calculated when picked', () =>
     renderSubPage({ selectedVariable: 'employment_income', onSelectedVariableChange: vi.fn() });
 
     // Then
-    expect(screen.getByRole('button', { name: 'Employment income' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Variable: Employment income' })).toBeInTheDocument();
   });
 });

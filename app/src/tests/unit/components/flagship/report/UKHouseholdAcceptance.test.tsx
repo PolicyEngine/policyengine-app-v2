@@ -133,8 +133,8 @@ describe('UK households in the report section (issues #358 and #562)', () => {
     });
     const result = await screen.findByRole('region', { name: 'Household impact' });
     expect(
-      within(result).getByRole('group', { name: 'Change in annual net income' })
-    ).toHaveTextContent('+£500');
+      within(result).getByText('Annual net income gain').previousElementSibling
+    ).toHaveTextContent('£500');
   });
 
   test('given a couple and a child then all three share one benefit unit and one household', async () => {
@@ -170,7 +170,7 @@ describe('UK households in the report section (issues #358 and #562)', () => {
       ])
     );
     const result = await screen.findByRole('region', { name: 'Household impact' });
-    expect(within(result).getByRole('table', { name: 'Taxes and benefits' })).toHaveTextContent(
+    expect(within(result).getByRole('table', { name: 'What changes' })).toHaveTextContent(
       'Income Tax'
     );
     expect(result).not.toHaveTextContent('$');

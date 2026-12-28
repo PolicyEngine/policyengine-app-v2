@@ -7,6 +7,9 @@ import {
   economyOutputCards,
   type EconomyCardProperties,
 } from '@/components/flagship/report/economyOutputCards';
+import HouseholdBreakdowns, {
+  type HouseholdBreakdownView,
+} from '@/components/flagship/report/household/HouseholdBreakdowns';
 import { HouseholdRead } from '@/components/flagship/report/household/householdOutputCards';
 import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
 import ReadReportProviders from '@/components/flagship/report/ReadReportProviders';
@@ -122,6 +125,7 @@ function EconomyPicture({
  * and when, with PolicyEngine's mark.
  */
 export default function ChartPicture({ countryId, report, runId, chart }: ChartPictureProperties) {
+  const [output] = chart.positions;
   return (
     <ReadReportProviders countryId={countryId} report={report} runId={runId}>
       <NamedChartProvider chart={chart}>
@@ -130,13 +134,19 @@ export default function ChartPicture({ countryId, report, runId, chart }: ChartP
             <HouseholdRead countryId={countryId} report={report}>
               {({ run, summary, runsReform, breakdowns }) => (
                 <PictureLook title={sharedChartTitle(report, chart)} details={summary}>
-                  <HouseholdReportResult
-                    run={run}
-                    countryId={countryId}
-                    summary={summary}
-                    runsReform={runsReform}
-                    breakdowns={breakdowns}
-                  />
+                  {output === 'summary' ? (
+                    <HouseholdReportResult
+                      run={run}
+                      countryId={countryId}
+                      summary={summary}
+                      runsReform={runsReform}
+                    />
+                  ) : (
+                    <HouseholdBreakdowns
+                      view={output as HouseholdBreakdownView}
+                      source={breakdowns}
+                    />
+                  )}
                 </PictureLook>
               )}
             </HouseholdRead>

@@ -10,8 +10,8 @@ import {
 
 /**
  * The page tabs of a report: an economy report's sections (ReportView),
- * and a household report's Overview and Run history. Each tab opened is in
- * the URL (`?tab=`), so Back and Forward move between them.
+ * and a household report's Overview, outputs and Run history. Each tab
+ * opened is in the URL (`?tab=`), so Back and Forward move between them.
  */
 
 /** One of a report page's tabs. */

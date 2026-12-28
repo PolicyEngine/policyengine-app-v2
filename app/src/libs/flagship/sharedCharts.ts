@@ -51,7 +51,7 @@ interface SwitchPosition {
 type ChartSwitch = Readonly<Record<string, SwitchPosition>> | 'variable';
 
 interface SharedChartEntry {
-  /** The report page's tab that the chart is on; a household report's result is on none. */
+  /** The report page's tab that the chart is on; a household's result is on several (`sharedChartTab`). */
   tab: 'economy' | 'districts' | null;
   firstSwitch?: ChartSwitch;
 }
@@ -273,6 +273,16 @@ export function sharedChartVariable({ card, positions }: SharedChart): string | 
   return card === 'household_result' && output === 'earnings-variation' ? variable : null;
 }
 
+/**
+ * The report page's tab that the chart is on; null for the Overview, which
+ * has a household's summary. Each other output of a household's result is on
+ * the tab of its name.
+ */
+export function sharedChartTab({ card, positions }: SharedChart): string | null {
+  const [output] = positions;
+  return card === 'household_result' && output !== 'summary' ? output : SHARED_CHARTS[card].tab;
+}
+
 /** What each map's title starts with: the areas it shows. */
 function mapTitle({ card, positions }: SharedChart): string | undefined {
   if (card === 'districts_map') {
@@ -316,7 +326,7 @@ export function sharedChartLink({
   runId: string | null;
   chart: SharedChart;
 }): string {
-  const { tab } = SHARED_CHARTS[chart.card];
+  const tab = sharedChartTab(chart);
   const parameters = new URLSearchParams({
     ...(tab ? { tab } : {}),
     chart: sharedChartValue(chart),
