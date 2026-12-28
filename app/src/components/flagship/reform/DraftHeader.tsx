@@ -646,7 +646,7 @@ export function DraftRunBar({
       ? null
       : lastRunOnHousehold
         ? runHouseholdReport.error
-        : (reportCalculation.error ?? runReport.error);
+        : runReport.error;
   // Why the household cannot run yet, as the household builder checks it;
   // a household outside the report's year says so in its own section.
   const householdValidation = useMemo(
@@ -662,8 +662,6 @@ export function DraftRunBar({
     [household, draft.countryId, year, spmMetadata]
   );
   const householdNotReady = forHousehold && (!householdRunnable || !householdValidation?.isValid);
-  // A household's run makes a report of its own.
-  const ownReport = forHousehold ? undefined : draft.report;
 
   /** One press of either report button, as analytics counts it. */
   const countRun = () =>
@@ -682,6 +680,8 @@ export function DraftRunBar({
    */
   const calculateFromReport = (action: 'update' | 'create', report: ReportToChange) => {
     saveMutation.reset();
+    setLastRunOnHousehold(null);
+    setWaitingChoice(null);
     countRun();
     const runDraft = structuredClone(draft);
     const { parameters: draftParameters } = draftToReform(runDraft, currentLawValues);
@@ -690,8 +690,9 @@ export function DraftRunBar({
       provisions: provisionsToRun(runDraft.provisions, year, parameters, runDraft.countryId),
       parameters: draftParameters,
       year,
-      region,
+      region: forHousehold ? undefined : region,
       windowYears,
+      householdDraft: forHousehold ? runDraft : undefined,
       baseline: baseline.forRun,
       // The report's own comparison, unchanged, is left as its record has it.
       baselineReformId: baseline.comparesAsReport ? undefined : (baseline.forRun?.reformId ?? null),
@@ -702,7 +703,8 @@ export function DraftRunBar({
         currentLaw: parameters,
         isDynamic: (path) => isDynamicParameter(modelAssumptions.catalog, path),
       }),
-      regionChanged: region !== report.region,
+      // Build opens society-wide reports only, so a household is another population.
+      regionChanged: forHousehold || region !== report.region,
       fromDraft: true,
       // Trying again after a failure changes what this press saved.
       onDynamicsSaved: ({ saved, savedDynamic }: DynamicSave) => {
@@ -843,16 +845,17 @@ export function DraftRunBar({
           <ReportRunButtons
             layout="bar"
             countryId={draft.countryId}
-            reportId={ownReport?.id ?? null}
+            reportId={draft.report?.id ?? null}
             working={reportCalculation.working ?? (starting ? 'create' : null)}
-            onUpdate={() => ownReport && calculateFromReport('update', ownReport)}
+            onUpdate={() => draft.report && calculateFromReport('update', draft.report)}
             onCreate={() => {
-              setLastRunOnHousehold(forHousehold);
-              setWaitingChoice(null);
-              if (ownReport) {
-                calculateFromReport('create', ownReport);
+              if (draft.report) {
+                calculateFromReport('create', draft.report);
                 return;
               }
+              reportCalculation.clearError();
+              setLastRunOnHousehold(forHousehold);
+              setWaitingChoice(null);
               countRun();
               saveAndRunMutation.mutate({
                 runDraft: structuredClone(draft),
@@ -987,7 +990,7 @@ export function DraftRunBar({
         </p>
       )}
 
-      {(runError || saveError) && (
+      {(reportCalculation.error || runError || saveError) && (
         <p
           role="alert"
           style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
@@ -996,7 +999,7 @@ export function DraftRunBar({
             ? 'Could not save the model assumptions. Try again.'
             : saveError
               ? 'Could not save the reform. Try again.'
-              : runError}
+              : (reportCalculation.error ?? runError)}
         </p>
       )}
     </section>

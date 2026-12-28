@@ -409,7 +409,7 @@ export class SavedReportMoveError extends Error {
 }
 
 /** Repoints a saved report's record, its failure told apart from the run's (SavedReportMoveError). */
-async function moveSavedReport(
+export async function moveSavedReport(
   store: FlagshipReportStore,
   savedReportId: string,
   updates: FlagshipReportUpdates

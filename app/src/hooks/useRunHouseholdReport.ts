@@ -11,8 +11,14 @@ import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { saveV2HouseholdReport, submitV2HouseholdReport } from '@/api/v2HouseholdReports';
 import { storeV2Household } from '@/api/v2Households';
 import { useAppNavigate } from '@/contexts/NavigationContext';
-import { useFlagshipReportStore, useResolveV2ParameterIds } from '@/hooks/useFlagshipStores';
+import {
+  savedReportQueryKeys,
+  useFlagshipReportStore,
+  useResolveV2ParameterIds,
+} from '@/hooks/useFlagshipStores';
+import { cacheV2RunRecords } from '@/hooks/useRunFlagshipReport';
 import { useInvalidateSavedHouseholds, useSavedHouseholdStore } from '@/hooks/useSavedHouseholds';
+import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { fetchModelAssumptionCatalog } from '@/hooks/useV3ModelAssumptions';
 import {
   draftHousehold,
@@ -22,11 +28,14 @@ import {
   type DraftReform,
 } from '@/libs/draftReform';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
+import { reportGrowthSettingsOf } from '@/libs/flagship/reportGrowthSettings';
+import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import {
   flagshipReportQueryKeys,
   prepareV2RunRecords,
   type RunReportBaseline,
   type RunReportProvision,
+  type SavedReportChanges,
 } from '@/libs/flagship/runReport';
 import type { Household } from '@/models/Household';
 import { haveSameStoredContent } from '@/models/household/v2DocumentCodec';
@@ -52,6 +61,18 @@ export interface HouseholdReportRunRequest {
   dynamics?: RunReportProvision[];
   /** The API v2 dynamic the save of `dynamics` made, or the saved dynamic's: the run names it. */
   dynamicId?: string | null;
+  /** A saved report to move onto this run, instead of saving a new one. */
+  savedReportId?: string;
+  /** What else of that saved report changes in the same write (its owner's change). */
+  savedReportChanges?: SavedReportChanges;
+  /**
+   * What the change of that saved report still has to write once the
+   * report has moved, before its page opens. A failure fails the run, and
+   * running again repeats both writes.
+   */
+  afterSavedReportMoved?: () => Promise<void>;
+  /** What `error` says when the run fails. */
+  failureMessage?: (error: unknown) => string;
 }
 
 /** No household in the draft: Build offers its report buttons only with one. */
@@ -103,6 +124,8 @@ async function savedHouseholdIfOpens(
  * report saved from its page is (saveV2HouseholdReport): with accounts a
  * user-report association with this run as current, whose ID is the
  * report's link. The draft is handed to the report, whose page clears it.
+ * With `savedReportId` the saved report it names is moved onto this run
+ * instead, and keeps its link; its page then reads it afresh.
  *
  * A run answers the report's link, or null when it did not start.
  */
@@ -112,6 +135,8 @@ export function useRunHouseholdReport() {
   const reduxStore = useStore<RootState>();
   const resolveParameterIds = useResolveV2ParameterIds();
   const reportStore = useFlagshipReportStore();
+  // Asked as the session's user, so API v2 dates the saved report by the run.
+  const reportClient = useV2ReportClient();
   const savedHouseholds = useSavedHouseholdStore();
   const invalidateSavedHouseholds = useInvalidateSavedHouseholds();
   const [isRunning, setIsRunning] = useState(false);
@@ -150,6 +175,10 @@ export function useRunHouseholdReport() {
     baseline,
     dynamics,
     dynamicId,
+    savedReportId,
+    savedReportChanges,
+    afterSavedReportMoved,
+    failureMessage = () => 'Could not start the report. Try again.',
   }: HouseholdReportRunRequest): Promise<string | null> => {
     if (isRunning) {
       return null;
@@ -194,14 +223,17 @@ export function useRunHouseholdReport() {
             ),
         }
       );
-      const report = await submitV2HouseholdReport({
-        countryId,
-        householdId,
-        baselinePolicyId: prepared.baselinePolicyId,
-        reformPolicyId: prepared.reformPolicyId,
-        dynamicId: prepared.dynamicId,
-        variables: householdTabVariables(countryId, String(year), metadata),
-      });
+      const report = await submitV2HouseholdReport(
+        {
+          countryId,
+          householdId,
+          baselinePolicyId: prepared.baselinePolicyId,
+          reformPolicyId: prepared.reformPolicyId,
+          dynamicId: prepared.dynamicId,
+          variables: householdTabVariables(countryId, String(year), metadata),
+        },
+        reportClient
+      );
       // API v2 answers a submission with the run it started, or the run of
       // the same report it joined: the run the saved report shows.
       const runId = report.run?.id;
@@ -215,16 +247,44 @@ export function useRunHouseholdReport() {
         name: title,
         reformId: reformId ?? null,
         baselineReformId: prepared.comparison?.reformId ?? null,
+        growthSettings: reportGrowthSettingsOf(provisions),
+        savedReportId,
+        savedReportChanges,
       });
+      if (savedReportId) {
+        // It names this report now: a re-run its page kept of it, from a time
+        // it named it earlier, is not this run's.
+        sessionPageReruns.forget(savedReportSessionKey({ id: savedReportId, reportId: report.id }));
+      }
+      await afterSavedReportMoved?.();
       const link = reportLink(record);
       markDraftRun(link);
       // The report list shows the new report at once, not when its cache goes stale.
       void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
       void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.statuses });
+      if (savedReportId) {
+        // The link stays, so what its page read of the earlier report is
+        // dropped, and the saved report as it is now is put in its place.
+        void queryClient.resetQueries({ queryKey: savedReportQueryKeys.shared });
+        void queryClient.resetQueries({ queryKey: savedReportQueryKeys.record });
+        cacheV2RunRecords(
+          queryClient,
+          countryId,
+          reportStore.scope,
+          link,
+          {
+            savedReport: reportStore.isAccount ? record : null,
+            policies: prepared.policies,
+            pathRunId: reportStore.isAccount ? null : runId,
+          },
+          true
+        );
+        setIsRunning(false);
+      }
       nav.push(path);
       return link;
-    } catch {
-      setError('Could not start the report. Try again.');
+    } catch (failure) {
+      setError(failureMessage(failure));
       setIsRunning(false);
       return null;
     }

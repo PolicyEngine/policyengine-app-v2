@@ -23,6 +23,11 @@ import { pollUntilFinished } from '@/api/v2Polling';
 import { UnexpectedReportKindError, type V2ReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import type { CountryId } from '@/libs/countries';
+import {
+  hasReportGrowthSettings,
+  type ReportGrowthSettings,
+} from '@/libs/flagship/reportGrowthSettings';
+import { moveSavedReport, type SavedReportChanges } from '@/libs/flagship/runReport';
 import { clampStoreText } from '@/libs/flagship/storeText';
 
 /**
@@ -254,6 +259,11 @@ export interface SavedV2HouseholdReport {
  * recorded as an economy report's are, so the report list shows it under
  * its reform. It holds no parameter values: its page reads the report's
  * own policies.
+ *
+ * With `savedReportId`, that saved report is moved onto this one instead:
+ * it keeps its ID, so its link, and drops its earlier report's budget
+ * window and growth settings. A move that is refused throws a
+ * SavedReportMoveError.
  */
 export async function saveV2HouseholdReport(
   store: FlagshipReportStore,
@@ -264,6 +274,9 @@ export async function saveV2HouseholdReport(
     name,
     reformId = null,
     baselineReformId = null,
+    growthSettings = {},
+    savedReportId,
+    savedReportChanges,
   }: {
     countryId: CountryId;
     year: string;
@@ -273,20 +286,36 @@ export async function saveV2HouseholdReport(
     reformId?: string | null;
     /** The saved reform the report was compared with; null for current law. */
     baselineReformId?: string | null;
+    /** How the reform's indexed changes were worked out, which its policy doesn't hold. */
+    growthSettings?: ReportGrowthSettings;
+    /** A saved report to move onto this one, instead of saving a new one. */
+    savedReportId?: string;
+    /** What else of that saved report changes; its name and saved reforms stay without it. */
+    savedReportChanges?: SavedReportChanges;
   }
 ): Promise<SavedV2HouseholdReport> {
-  const record = await store.create({
-    countryId,
+  const atRun = {
     apiReportId: null,
     reportId: report.reportId,
     reportRunId: report.runId,
-    title: clampStoreText(name.trim()) || null,
-    sourceNote: null,
     year,
-    reformId,
     budgetWindowYears: null,
-    baselineReformId,
-  });
+  };
+  const record = savedReportId
+    ? await moveSavedReport(store, savedReportId, {
+        ...atRun,
+        growthSettings,
+        ...savedReportChanges,
+      })
+    : await store.create({
+        ...atRun,
+        countryId,
+        title: clampStoreText(name.trim()) || null,
+        sourceNote: null,
+        reformId,
+        baselineReformId,
+        ...(hasReportGrowthSettings(growthSettings) && { growthSettings }),
+      });
   return { record, path: reportPath(countryId, record) };
 }
 

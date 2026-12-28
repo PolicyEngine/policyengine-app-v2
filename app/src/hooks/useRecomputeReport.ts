@@ -8,10 +8,16 @@ import { CURRENT_YEAR } from '@/constants';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipReportStore, useReformStore } from '@/hooks/useFlagshipStores';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { useRunHouseholdReport } from '@/hooks/useRunHouseholdReport';
 import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/useSaveDynamics';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useLoadV3Parameters } from '@/hooks/useV3Parameters';
-import { setDraftReport, type DraftProvision, type DraftSavedDynamic } from '@/libs/draftReform';
+import {
+  setDraftReport,
+  type DraftProvision,
+  type DraftReform,
+  type DraftSavedDynamic,
+} from '@/libs/draftReform';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform, sameReformChanges } from '@/libs/flagship/reformMatch';
 import type { ReportToChange } from '@/libs/flagship/reportToChange';
@@ -43,6 +49,8 @@ export interface RecomputeRequest {
   region?: string;
   /** Years of budget to score from that year; the year alone when unset or 1. */
   windowYears?: number;
+  /** The draft whose household is calculated (Build), in place of a place's population: a household report. */
+  householdDraft?: DraftReform;
   /** What the reform is compared with; current law when unset. */
   baseline?: RunReportBaseline;
   /** Where the comparison can be changed (Build): its saved reform, or null for current law. */
@@ -55,7 +63,7 @@ export interface RecomputeRequest {
   name: string | null;
   /** Whether the reform's values differ from the report's own. */
   valuesChanged: boolean;
-  /** Whether the population differs from the report's own. */
+  /** Whether the population, a place or a household, differs from the report's own. */
   regionChanged?: boolean;
   /** A run from the draft hands the draft over: its report clears it. */
   fromDraft?: boolean;
@@ -138,6 +146,8 @@ function updateFailureMessage(error: unknown, year: number): string {
  *   under a new one, saved before the record names it.
  *
  * A change of the years, the population or the dynamics writes no reform.
+ * With `householdDraft` (Build) both calculate a household report on that
+ * draft's household, saved and shown as any other.
  * A draft of the same report left in Build keeps its own changes, and
  * tells them from the report as it is now.
  *
@@ -167,6 +177,7 @@ export function useRecomputeReport(): {
   const countryId = useCurrentCountry();
   const queryClient = useQueryClient();
   const runReport = useRunFlagshipReport();
+  const runHouseholdReport = useRunHouseholdReport();
   const saveDynamics = useSaveDynamics();
   const reformStore = useReformStore();
   const { store: reportStore } = useFlagshipReportStore();
@@ -180,6 +191,8 @@ export function useRecomputeReport(): {
   // The run hook keeps its error until its next run: it is hidden from the
   // moment something else starts until that run does.
   const [runErrorShown, setRunErrorShown] = useState(true);
+  // Each kind of run keeps its own error: the one last started shows its.
+  const [lastRunOnHousehold, setLastRunOnHousehold] = useState(false);
 
   const reformsChanged = () => queryClient.invalidateQueries({ queryKey: ['reforms'] });
 
@@ -227,6 +240,51 @@ export function useRecomputeReport(): {
     dynamicId: dynamicSave?.savedDynamic.dynamicId ?? undefined,
     ...(request.fromDraft && { fromDraft: true }),
   });
+
+  /** Starts the run: a household report on the draft's household, else a society-wide one. */
+  const startRun = (
+    request: RecomputeRequest,
+    dynamicSave: DynamicSave | null,
+    {
+      title,
+      sourceNote,
+      reformId,
+    }: { title: string; sourceNote: string; reformId?: string | null },
+    options: Pick<
+      NonNullable<Parameters<typeof runReport.run>[5]>,
+      | 'reformPolicies'
+      | 'savedReportId'
+      | 'savedReportChanges'
+      | 'afterSavedReportMoved'
+      | 'currentLink'
+      | 'failureMessage'
+    >
+  ): Promise<string | null> => {
+    const { householdDraft, provisions, year } = request;
+    const settings = runSettings(request, dynamicSave);
+    setRunErrorShown(true);
+    setLastRunOnHousehold(!!householdDraft);
+    if (!householdDraft) {
+      return runReport.run(title, sourceNote, provisions, reformId, year, {
+        ...settings,
+        ...options,
+      });
+    }
+    return runHouseholdReport.run({
+      draft: householdDraft,
+      title,
+      provisions,
+      reformId,
+      reformV2PolicyId: options.reformPolicies?.v2PolicyId,
+      baseline: settings.baseline,
+      dynamics: settings.dynamics,
+      dynamicId: settings.dynamicId,
+      savedReportId: options.savedReportId,
+      savedReportChanges: options.savedReportChanges,
+      afterSavedReportMoved: options.afterSavedReportMoved,
+      failureMessage: options.failureMessage,
+    });
+  };
 
   /** A new saved reform with these values, listed at once. */
   const saveAsNewReform = async (label: string, parameters: Reform['parameters']) => {
@@ -318,16 +376,16 @@ export function useRecomputeReport(): {
           }),
         };
         let publishedMeanwhile = false;
-        setRunErrorShown(true);
-        const link = await runReport.run(
-          request.name ?? report.name,
-          // The report keeps its own source note, which its record holds.
-          '',
-          request.provisions,
-          filed?.reformId ?? report.reformId,
-          request.year,
+        const link = await startRun(
+          request,
+          dynamicSave,
           {
-            ...runSettings(request, dynamicSave),
+            title: request.name ?? report.name,
+            // The report keeps its own source note, which its record holds.
+            sourceNote: '',
+            reformId: filed?.reformId ?? report.reformId,
+          },
+          {
             reformPolicies: filed?.reformPolicies,
             savedReportId: report.id,
             savedReportChanges,
@@ -381,19 +439,25 @@ export function useRecomputeReport(): {
           // The policies the save makes, for the run to reuse. A reused
           // reform's policy may predate typed saves, so the run makes its own.
           const created = match ? undefined : await saveAsNewReform(label, request.parameters);
-          setRunErrorShown(true);
-          return runReport.run(
-            match ? (request.name ?? (match.label || label)) : created?.label || label,
-            sourceNote,
-            request.provisions,
-            match ? match.id : created?.id,
-            request.year,
-            { ...runSettings(request, dynamicSave), reformPolicies: created }
+          return startRun(
+            request,
+            dynamicSave,
+            {
+              title: match ? (request.name ?? (match.label || label)) : created?.label || label,
+              sourceNote,
+              reformId: match ? match.id : created?.id,
+            },
+            { reformPolicies: created }
           );
         }
       ),
-    working: isPreparing || runReport.isRunning || isOpening ? action : null,
-    error: preparationError ?? (runErrorShown ? runReport.error : null),
+    working:
+      isPreparing || runReport.isRunning || runHouseholdReport.isRunning || isOpening
+        ? action
+        : null,
+    error:
+      preparationError ??
+      (runErrorShown ? (lastRunOnHousehold ? runHouseholdReport : runReport).error : null),
     clearError: () => {
       setPreparationError(null);
       setRunErrorShown(false);
