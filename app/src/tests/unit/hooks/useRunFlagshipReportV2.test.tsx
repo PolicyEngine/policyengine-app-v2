@@ -3,9 +3,12 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { UNAUTHENTICATED_USER_HEADER } from '@/api/v2UserClient';
 import { CountryProvider } from '@/contexts/CountryContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import type { AuthContextValue } from '@/libs/auth/AuthContext';
+import { getBrowserUserId } from '@/libs/auth/browserUser';
 import type { RunFlagshipReportArgs, V2ReportRunContext } from '@/libs/flagship/runReport';
 import { store } from '@/store';
 import {
@@ -17,8 +20,13 @@ import {
   V2_ECONOMY_REPORT_ID,
   V2_REPORT_RUN_ID,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { TEST_ACCESS_TOKEN } from '@/tests/fixtures/api/v2UserMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
-import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
+import {
+  AuthTestProvider,
+  makeAuthValue,
+  signedInAuthValue,
+} from '@/tests/fixtures/libs/auth/authMocks';
 
 const mockRunFlagshipReport = vi.fn();
 
@@ -37,13 +45,13 @@ const PROVISIONS = [
   },
 ];
 
-function renderRun(push = vi.fn()) {
+function renderRun(push = vi.fn(), auth: AuthContextValue = makeAuthValue({ status: 'disabled' })) {
   const queryClient = testQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <ReduxProvider store={store}>
         <CountryProvider value="us">
-          <AuthTestProvider value={makeAuthValue({ status: 'disabled' })}>
+          <AuthTestProvider value={auth}>
             <NavigationProvider value={{ push, replace: vi.fn(), back: vi.fn() }}>
               {children}
             </NavigationProvider>
@@ -84,6 +92,52 @@ describe('useRunFlagshipReport and the v2 routes', () => {
     expect(context.regions.map((region) => region.name)).toContain('state/ca');
     expect(push).toHaveBeenCalledWith(`/us/report/${V2_ECONOMY_REPORT_ID}`);
   });
+
+  test.each([
+    {
+      session: 'signed in',
+      auth: signedInAuthValue(),
+      header: 'Authorization',
+      owner: () => `Bearer ${TEST_ACCESS_TOKEN}`,
+    },
+    {
+      session: 'signed out',
+      auth: makeAuthValue(),
+      header: UNAUTHENTICATED_USER_HEADER,
+      owner: () => getBrowserUserId(),
+    },
+  ])(
+    'given a person $session then the run is asked for as theirs, so API v2 dates it on their report',
+    async ({ auth, header, owner }) => {
+      // Given
+      const fetchStub = stubPublicApiFetch();
+      const { result } = renderRun(vi.fn(), auth);
+
+      // When: the run submits its report through the client the hook gives it
+      await act(() => result.current.run('CTC', 'Draft', PROVISIONS, null, 2026));
+      const context: V2ReportRunContext = mockRunFlagshipReport.mock.calls[0][0].v2;
+      await context.client?.POST('/v2/reports', {
+        params: { query: { country_id: 'us' } },
+        body: {
+          kind: 'economy',
+          country_id: 'us',
+          year: 2026,
+          region_code: 'us',
+          baseline: {},
+          reform: {},
+          include_cliffs: false,
+        },
+      });
+
+      // Then
+      const submission = fetchStub.mock.calls
+        .map(([input]) => input)
+        .find((input) => input instanceof Request && input.method === 'POST') as
+        | Request
+        | undefined;
+      expect(submission?.headers.get(header)).toBe(owner());
+    }
+  );
 
   test('given a run kept only in this browser then its report page opens at the run API v2 started', async () => {
     // Given: the run hands back no saved row, and the run its link must name
