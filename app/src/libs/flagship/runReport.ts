@@ -120,6 +120,11 @@ function rememberAccountReportMeta(userReportId: string, meta: FlagshipReportMet
   accountReportMeta.set(userReportId, meta);
 }
 
+/** Drops one report's provenance, which its record replaces: a household report keeps none here. */
+export function forgetAccountReportMetaOf(userReportId: string): void {
+  accountReportMeta.delete(userReportId);
+}
+
 /** Drops the signed-in session's report provenance (on sign-out). */
 export function forgetAccountReportMeta(): void {
   accountReportMeta.clear();

@@ -261,9 +261,9 @@ export interface SavedV2HouseholdReport {
  * own policies.
  *
  * With `savedReportId`, that saved report is moved onto this one instead:
- * it keeps its ID, so its link, and drops its earlier report's budget
- * window and growth settings. A move that is refused throws a
- * SavedReportMoveError.
+ * it keeps its ID, which with an account is its link, and drops its
+ * earlier report's budget window and growth settings. A move that is
+ * refused throws a SavedReportMoveError.
  */
 export async function saveV2HouseholdReport(
   store: FlagshipReportStore,

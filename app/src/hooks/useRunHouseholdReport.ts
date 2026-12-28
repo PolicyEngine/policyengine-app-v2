@@ -32,6 +32,7 @@ import { reportGrowthSettingsOf } from '@/libs/flagship/reportGrowthSettings';
 import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import {
   flagshipReportQueryKeys,
+  forgetAccountReportMetaOf,
   prepareV2RunRecords,
   type RunReportBaseline,
   type RunReportProvision,
@@ -125,7 +126,8 @@ async function savedHouseholdIfOpens(
  * user-report association with this run as current, whose ID is the
  * report's link. The draft is handed to the report, whose page clears it.
  * With `savedReportId` the saved report it names is moved onto this run
- * instead, and keeps its link; its page then reads it afresh.
+ * instead. With accounts it keeps its link, whose page opens on the moved
+ * report; without them the link names the new report and its run.
  *
  * A run answers the report's link, or null when it did not start.
  */
@@ -251,20 +253,20 @@ export function useRunHouseholdReport() {
         savedReportId,
         savedReportChanges,
       });
-      if (savedReportId) {
-        // It names this report now: a re-run its page kept of it, from a time
-        // it named it earlier, is not this run's.
-        sessionPageReruns.forget(savedReportSessionKey({ id: savedReportId, reportId: report.id }));
-      }
-      await afterSavedReportMoved?.();
       const link = reportLink(record);
-      markDraftRun(link);
-      // The report list shows the new report at once, not when its cache goes stale.
+      // The report list shows the report at once, not when its cache goes stale.
       void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
       void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.statuses });
       if (savedReportId) {
-        // The link stays, so what its page read of the earlier report is
-        // dropped, and the saved report as it is now is put in its place.
+        // It names this report now: a re-run its page kept of it, from a time
+        // it named it earlier, is not this run's, and neither are the details
+        // kept of an earlier society-wide run.
+        sessionPageReruns.forget(savedReportSessionKey({ id: savedReportId, reportId: report.id }));
+        forgetAccountReportMetaOf(link);
+        // With accounts the link stays, so what its page read of the earlier
+        // report is dropped, and the saved report as it is now is put in its
+        // place: before what is left to write, as the report has moved
+        // whether or not that succeeds.
         void queryClient.resetQueries({ queryKey: savedReportQueryKeys.shared });
         void queryClient.resetQueries({ queryKey: savedReportQueryKeys.record });
         cacheV2RunRecords(
@@ -279,6 +281,10 @@ export function useRunHouseholdReport() {
           },
           true
         );
+      }
+      await afterSavedReportMoved?.();
+      markDraftRun(link);
+      if (savedReportId) {
         setIsRunning(false);
       }
       nav.push(path);

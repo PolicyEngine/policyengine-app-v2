@@ -131,11 +131,13 @@ function updateFailureMessage(error: unknown, year: number): string {
  * keeps its record and its link, and `createReport` makes another one and
  * leaves the first as it is (Anthony, 2026-12-26).
  *
- * `recompute` writes in this order: the dynamics, the policies, the report,
- * the saved report's record (which then names the new report and its run),
- * and last the saved reform. Each write can be repeated, so after a failure
- * at any of them the same press again finishes the change. What happens to
- * the saved reform when its values changed (Anthony, 2026-12-26):
+ * `recompute` writes in this order: the dynamics, a new saved reform if it
+ * needs one, the draft's household if it runs on one, the policies, the
+ * report, the saved report's record (which then names the new report and
+ * its run), and last the report's own saved reform. Each write can be
+ * repeated, so after a failure at any of them the same press again finishes
+ * the change. What happens to the saved reform when its values changed
+ * (Anthony, 2026-12-26):
  *
  * - The report's own saved reform takes the new values, under its ID and
  *   name, when it still has the report's and no other report of the
