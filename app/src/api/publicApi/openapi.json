@@ -24964,8 +24964,7 @@
           },
           "archived": {
             "type": "boolean",
-            "title": "Archived",
-            "description": "Whether the saved report's owner archived it; the public page says so."
+            "title": "Archived"
           }
         },
         "additionalProperties": false,
@@ -27008,8 +27007,7 @@
           },
           "archived": {
             "type": "boolean",
-            "title": "Archived",
-            "description": "Whether the owner archived the saved report; app v3 says so on its page."
+            "title": "Archived"
           }
         },
         "additionalProperties": false,
@@ -27680,8 +27678,7 @@
           },
           "archived": {
             "type": "boolean",
-            "title": "Archived",
-            "description": "Whether the owner archived the saved dynamic: app v3 takes it out of the owner's lists. The row and its ID stay."
+            "title": "Archived"
           }
         },
         "additionalProperties": false,
@@ -27806,7 +27803,7 @@
               }
             ],
             "title": "Archived",
-            "description": "True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused."
+            "description": "True takes the saved dynamic out of its owner's lists in app v3, and false brings it back; null is refused."
           }
         },
         "additionalProperties": false,
@@ -28001,8 +27998,7 @@
           },
           "archived": {
             "type": "boolean",
-            "title": "Archived",
-            "description": "Whether the owner archived the saved household: app v3 takes it out of the owner's lists. The row and its ID stay."
+            "title": "Archived"
           }
         },
         "additionalProperties": false,
@@ -28142,7 +28138,7 @@
               }
             ],
             "title": "Archived",
-            "description": "True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused."
+            "description": "True takes the saved household out of its owner's lists in app v3, and false brings it back; null is refused."
           }
         },
         "additionalProperties": false,
@@ -28387,8 +28383,7 @@
           },
           "archived": {
             "type": "boolean",
-            "title": "Archived",
-            "description": "Whether the owner archived the saved policy: app v3 takes it out of the owner's lists. The row and its ID stay."
+            "title": "Archived"
           }
         },
         "additionalProperties": false,
@@ -28555,7 +28550,7 @@
               }
             ],
             "title": "Archived",
-            "description": "True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused."
+            "description": "True takes the saved policy out of its owner's lists in app v3, and false brings it back; null is refused."
           }
         },
         "additionalProperties": false,
@@ -29196,8 +29191,7 @@
           },
           "archived": {
             "type": "boolean",
-            "title": "Archived",
-            "description": "Whether the owner archived the saved report: app v3 takes it out of the owner's lists, and its page says so to every reader. The row, its ID and its link stay."
+            "title": "Archived"
           }
         },
         "additionalProperties": false,
@@ -29448,7 +29442,7 @@
               }
             ],
             "title": "Archived",
-            "description": "True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused."
+            "description": "True takes the saved report out of its owner's lists in app v3, and false brings it back; null is refused. A team report can't be archived (400)."
           }
         },
         "additionalProperties": false,

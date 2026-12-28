@@ -5731,10 +5731,7 @@ export interface components {
       /** Budget Window Years */
       budget_window_years: number | null;
       baseline_reform: components['schemas']['SharedBaselineReformItem'] | null;
-      /**
-       * Archived
-       * @description Whether the saved report's owner archived it; the public page says so.
-       */
+      /** Archived */
       archived: boolean;
     };
     /**
@@ -6619,10 +6616,7 @@ export interface components {
       updated_at: string;
       /** Households */
       households: components['schemas']['SharedReportHouseholdItem'][];
-      /**
-       * Archived
-       * @description Whether the owner archived the saved report; app v3 says so on its page.
-       */
+      /** Archived */
       archived: boolean;
     };
     /**
@@ -6927,10 +6921,7 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
-      /**
-       * Archived
-       * @description Whether the owner archived the saved dynamic: app v3 takes it out of the owner's lists. The row and its ID stay.
-       */
+      /** Archived */
       archived: boolean;
     };
     /**
@@ -6978,7 +6969,7 @@ export interface components {
       description?: string | null;
       /**
        * Archived
-       * @description True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused.
+       * @description True takes the saved dynamic out of its owner's lists in app v3, and false brings it back; null is refused.
        */
       archived?: boolean | null;
     };
@@ -7066,10 +7057,7 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
-      /**
-       * Archived
-       * @description Whether the owner archived the saved household: app v3 takes it out of the owner's lists. The row and its ID stay.
-       */
+      /** Archived */
       archived: boolean;
     };
     /**
@@ -7119,7 +7107,7 @@ export interface components {
       description?: string | null;
       /**
        * Archived
-       * @description True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused.
+       * @description True takes the saved household out of its owner's lists in app v3, and false brings it back; null is refused.
        */
       archived?: boolean | null;
     };
@@ -7212,10 +7200,7 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
-      /**
-       * Archived
-       * @description Whether the owner archived the saved policy: app v3 takes it out of the owner's lists. The row and its ID stay.
-       */
+      /** Archived */
       archived: boolean;
     };
     /**
@@ -7268,7 +7253,7 @@ export interface components {
       provenance?: components['schemas']['PolicyProvenance'] | null;
       /**
        * Archived
-       * @description True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused.
+       * @description True takes the saved policy out of its owner's lists in app v3, and false brings it back; null is refused.
        */
       archived?: boolean | null;
     };
@@ -7551,10 +7536,7 @@ export interface components {
        * Format: date-time
        */
       updated_at: string;
-      /**
-       * Archived
-       * @description Whether the owner archived the saved report: app v3 takes it out of the owner's lists, and its page says so to every reader. The row, its ID and its link stay.
-       */
+      /** Archived */
       archived: boolean;
     };
     /**
@@ -7622,7 +7604,7 @@ export interface components {
       current_run_id?: string | null;
       /**
        * Archived
-       * @description True takes the item out of the owner's lists in app v3, and false brings it back. Null is refused.
+       * @description True takes the saved report out of its owner's lists in app v3, and false brings it back; null is refused. A team report can't be archived (400).
        */
       archived?: boolean | null;
     };
