@@ -18,7 +18,10 @@ const PERCENT_TICKS = [-100, -50, -20, -10, -5, -2, -1, 0, 1, 2, 5, 10, 20, 50, 
 /** The share of the changes that the axis fits at each end. The few beyond it draw past its last tick. */
 const SHARE_PAST_TICKS = 0.001;
 
-/** The room past the first tick and past the last, in pixels. */
+/** How far past a tick a change still counts as at it: "5%" is 5.000000000000004 for some incomes. */
+const ROUNDING = 1e-9;
+
+/** The room past the first tick and past the last, in pixels. The largest circle fits it, so that one at a tick is drawn there. */
 const ROOM_PAST_TICKS = 14;
 
 /** The share of a column's width that its circles can fill: the rest is between the columns. */
@@ -43,8 +46,8 @@ export function percentAxis({ percents, columns }: HouseholdChanges): PercentAxi
   const pastEachEnd = Math.floor(drawn.length * SHARE_PAST_TICKS);
   const least = Math.min(0, drawn[pastEachEnd]);
   const greatest = Math.max(0, drawn[drawn.length - 1 - pastEachEnd]);
-  const first = PERCENT_TICKS.findLastIndex((tick) => tick <= least);
-  const last = PERCENT_TICKS.findIndex((tick) => tick >= greatest);
+  const first = PERCENT_TICKS.findLastIndex((tick) => tick <= least + ROUNDING);
+  const last = PERCENT_TICKS.findIndex((tick) => tick >= greatest - ROUNDING);
   return {
     ticks: PERCENT_TICKS.slice(Math.max(first, 0), last < 0 ? PERCENT_TICKS.length : last + 1),
   };
@@ -141,7 +144,7 @@ export function layoutChanges({
         order,
         width,
         height,
-        room: Math.min(halfColumn, height / 2),
+        room: Math.min(halfColumn, ROOM_PAST_TICKS),
       }),
       room: halfColumn,
     }

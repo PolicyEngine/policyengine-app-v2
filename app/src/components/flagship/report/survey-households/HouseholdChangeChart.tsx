@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef } from 'react';
+import { useId, useMemo } from 'react';
 import type { V2SurveyHouseholds } from '@/api/v2SurveyHouseholds';
 import {
   DECILE_COUNT,
@@ -7,18 +7,10 @@ import {
   percentPosition,
   type ChangeLayoutInput,
 } from '@/components/flagship/report/survey-households/changeLayout';
-import { clearedCanvas } from '@/components/flagship/report/survey-households/clearedCanvas';
-import DrawingHouseholds from '@/components/flagship/report/survey-households/DrawingHouseholds';
-import HouseholdCard from '@/components/flagship/report/survey-households/HouseholdCard';
-import {
-  createNearestHouseholdSearch,
-  drawHouseholdCircles,
-} from '@/components/flagship/report/survey-households/householdCircles';
+import HouseholdCanvas from '@/components/flagship/report/survey-households/HouseholdCanvas';
 import HouseholdLegend from '@/components/flagship/report/survey-households/HouseholdLegend';
-import HouseholdRing from '@/components/flagship/report/survey-households/HouseholdRing';
 import {
   CLASSES_WITHOUT_CHANGES,
-  householdCard,
   householdChanges,
   householdColours,
   householdSizes,
@@ -31,7 +23,6 @@ import {
   type CircleLayoutMethod,
 } from '@/components/flagship/report/survey-households/useCircleLayout';
 import { useElementSize } from '@/components/flagship/report/survey-households/useElementSize';
-import { useHouseholdCard } from '@/components/flagship/report/survey-households/useHouseholdCard';
 import { Stack } from '@/components/ui';
 import { usePhoneLayout } from '@/contexts/ColumnWidthContext';
 import { colors, spacing, typography } from '@/designTokens';
@@ -53,7 +44,7 @@ const tickLabel = (percent: number) =>
 
 const DECILE_LABELS = Array.from({ length: DECILE_COUNT }, (_, column) => String(column + 1));
 
-/** "86%". Never "100%" for a decile where a household changes, nor "0%" where one doesn't. */
+/** "86%". Never "100%" for a share below it, nor "0%" for one above it. */
 function shareLabel(share: number | null): string {
   if (share === null) {
     return '–';
@@ -63,7 +54,16 @@ function shareLabel(share: number | null): string {
 }
 
 /** A value under each column, and the row's name under them. */
-function ColumnRow({ name, values }: { name: string; values: string[] }) {
+function ColumnRow({
+  name,
+  values,
+  saysDecile,
+}: {
+  name: string;
+  values: string[];
+  /** Whether a screen reader hears each column's decile before its value. */
+  saysDecile?: boolean;
+}) {
   const isPhone = usePhoneLayout();
   const nameId = useId();
   const style = {
@@ -86,7 +86,10 @@ function ColumnRow({ name, values }: { name: string; values: string[] }) {
         }}
       >
         {values.map((value, column) => (
-          <li key={DECILE_LABELS[column]}>{value}</li>
+          <li key={DECILE_LABELS[column]}>
+            {saysDecile && <span className="tw:sr-only">Decile {DECILE_LABELS[column]}: </span>}
+            {value}
+          </li>
         ))}
       </ul>
       <div id={nameId} style={{ color: colors.text.primary }}>
@@ -121,7 +124,6 @@ export default function HouseholdChangeChart({
 }: HouseholdChangeChartProps) {
   const isPhone = usePhoneLayout();
   const { element: plot, size: plotSize } = useElementSize();
-  const canvas = useRef<HTMLCanvasElement>(null);
 
   const changes = useMemo(() => householdChanges(households), [households]);
   const axis = useMemo(() => percentAxis(changes), [changes]);
@@ -143,25 +145,6 @@ export default function HouseholdChangeChart({
     [changes, axis, sizes, plotSize]
   );
   const layout = useCircleLayout(layoutInput, CHANGE_LAYOUT);
-
-  useEffect(() => {
-    const context = layout && canvas.current && clearedCanvas(canvas.current, layout.input);
-    if (context) {
-      drawHouseholdCircles(context, layout.circles, colours);
-    }
-  }, [layout, colours]);
-
-  const nearestHousehold = useMemo(
-    () => (layout ? createNearestHouseholdSearch(layout.circles) : () => null),
-    [layout]
-  );
-  const { household: shown, handlers } = useHouseholdCard(layout, nearestHousehold);
-  const shownCircle = layout &&
-    shown !== null && {
-      x: layout.circles.x[shown],
-      y: layout.circles.y[shown],
-      radius: layout.circles.radius[shown],
-    };
 
   return (
     <Stack style={{ gap: spacing.md }}>
@@ -204,34 +187,16 @@ export default function HouseholdChangeChart({
               </div>
             ))}
           <div ref={plot} style={{ position: 'absolute', inset: `0 0 0 ${AXIS_WIDTH}px` }}>
-            <canvas
-              ref={canvas}
-              role="img"
-              aria-label={`${formatNumber(drawnCount, 'us')} households by change in net income and income decile`}
-              {...handlers}
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                width: layout?.input.width ?? '100%',
-                height: layout?.input.height ?? '100%',
-              }}
+            <HouseholdCanvas
+              households={households}
+              layout={layout}
+              colours={colours}
+              label={`${formatNumber(drawnCount, 'us')} ${drawnCount === 1 ? 'household' : 'households'} by change in net income and income decile`}
             />
-            {!layout && <DrawingHouseholds />}
-            {shown !== null && shownCircle && (
-              <>
-                <HouseholdRing circle={shownCircle} />
-                <HouseholdCard
-                  rows={householdCard(households, shown)}
-                  circle={shownCircle}
-                  chart={layout.input}
-                />
-              </>
-            )}
           </div>
         </div>
         <ColumnRow name="Income decile" values={DECILE_LABELS} />
-        <ColumnRow name="No change (not drawn)" values={unchanged.map(shareLabel)} />
+        <ColumnRow name="No change (not drawn)" values={unchanged.map(shareLabel)} saysDecile />
       </Stack>
       <HouseholdLegend
         classes={colours.classes.filter((colourClass) => !CLASSES_WITHOUT_CHANGES.has(colourClass))}

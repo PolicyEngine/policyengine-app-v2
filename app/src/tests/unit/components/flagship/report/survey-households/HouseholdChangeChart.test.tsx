@@ -44,7 +44,7 @@ const chart = (
 );
 
 const drawing = () =>
-  screen.getByRole('img', { name: /households by change in net income and income decile/i });
+  screen.getByRole('img', { name: /households? by change in net income and income decile/i });
 const card = () => screen.queryByRole('tooltip', { name: 'Household' });
 const legend = () => within(screen.getByRole('list', { name: 'Legend' }));
 /** The texts under the columns, without the decile that a screen reader hears before a share. */
