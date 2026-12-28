@@ -1731,7 +1731,10 @@ describe('SavedHouseholdReportPage', () => {
       renderSavedReport({ link: SAVED_REPORT_ID });
 
       // Then
-      expect(await screen.findByText('Reading the household')).toBeInTheDocument();
+      await waitFor(() => expect(mockFetchStoredHousehold).toHaveBeenCalled());
+      expect(
+        screen.getByRole('heading', { level: 1, name: SAVED_REPORT_NAME })
+      ).toBeInTheDocument();
       expect(screen.queryByRole('tablist', { name: 'Report sections' })).not.toBeInTheDocument();
     });
 
