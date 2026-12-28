@@ -219,6 +219,8 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
   test('given a mouse dragged from the map then no text of the page is selected', async () => {
     await renderPhoneChart();
     expect(drawing().style.userSelect).toBe('none');
+    // Safari's name for it.
+    expect(drawing().style.webkitUserSelect).toBe('none');
   });
 
   test('given a map zoomed in then only the circles in view are drawn', async () => {
@@ -239,6 +241,43 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
 
     // Then
     expect(canvas.circleCount()).toBe(HOUSEHOLDS.household_count);
+  });
+
+  test('given Texas dragged to the middle and zoomed in then its household is the only one drawn', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { canvas } = await renderPhoneChart();
+    const mouse = { pointerId: 1, pointerType: 'mouse' };
+    const middle = { clientX: PHONE_MAP.width / 2, clientY: PHONE_MAP.height / 2 };
+    fireEvent.pointerDown(drawing(), { ...mouse, ...centreOf(FEW_HOUSEHOLDS.losesALot) });
+    fireEvent.pointerMove(drawing(), { ...mouse, buttons: 1, ...middle });
+    fireEvent.pointerUp(drawing(), { ...mouse, ...middle });
+
+    // When
+    for (let press = 0; press < 5; press += 1) {
+      await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+    }
+
+    // Then
+    expect(canvas.circleCount()).toBe(1);
+    fireEvent.pointerMove(drawing(), { ...mouse, buttons: 0, ...middle });
+    expect(card()).toHaveTextContent('Texas, district 7');
+  });
+
+  test('given a finger’s drag that the browser takes over, as to scroll the page, then the map goes back to where it was', async () => {
+    // Given
+    await renderPhoneChart();
+    const finger = { pointerId: 1, pointerType: 'touch', buttons: 1 };
+    const texasBefore = label('TX').style.left;
+    fireEvent.pointerDown(drawing(), { ...finger, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(drawing(), { ...finger, clientX: 120, clientY: 95 });
+    expect(label('TX').style.left).not.toBe(texasBefore);
+
+    // When
+    fireEvent.pointerCancel(drawing(), finger);
+
+    // Then
+    expect(label('TX').style.left).toBe(texasBefore);
   });
 
   test('given the map’s file still loading then the zoom buttons wait for it, since there is no middle to zoom about', () => {

@@ -54,17 +54,19 @@ function turnWheel(init: WheelEventInit) {
 type Place = [x: number, y: number];
 
 /** One finger's or a mouse's events on the map. */
-function pointer(init: { pointerId: number; pointerType: 'mouse' | 'touch' }) {
+function pointer(init: { pointerId: number; pointerType: 'mouse' | 'pen' | 'touch' }) {
   const at = ([clientX, clientY]: Place, buttons = 1) => ({ ...init, clientX, clientY, buttons });
   return {
     press: (place: Place) => fireEvent.pointerDown(map(), { ...at(place), button: 0 }),
     move: (place: Place) => fireEvent.pointerMove(map(), at(place)),
     moveUnpressed: (place: Place) => fireEvent.pointerMove(map(), at(place, 0)),
+    release: (place: Place) => fireEvent.pointerUp(map(), at(place, 0)),
     takenByPage: () => fireEvent.pointerCancel(map(), init),
   };
 }
 const finger = (pointerId = 1) => pointer({ pointerId, pointerType: 'touch' });
 const mouse = () => pointer({ pointerId: 1, pointerType: 'mouse' });
+const pen = () => pointer({ pointerId: 1, pointerType: 'pen' });
 
 describe('useMapZoom', () => {
   beforeEach(stubPointerEvents);
@@ -118,6 +120,38 @@ describe('useMapZoom', () => {
     expect(shownView()).toEqual({ k: 1, x: 40, y: -20 });
   });
 
+  test('given a map that lets the page scroll then a finger that starts a little upward and goes on sideways moves the map', () => {
+    render(<TestMap letsPageScroll />);
+
+    const dragging = finger();
+    dragging.press([50, 80]);
+    dragging.move([52, 75]);
+    dragging.move([90, 70]);
+
+    expect(shownView()).toEqual({ k: 1, x: 40, y: -10 });
+  });
+
+  test('given a map that lets the page scroll then a second finger put down after the first moved up starts a pinch from where both are', () => {
+    render(<TestMap letsPageScroll />);
+
+    finger(1).press([50, 90]);
+    finger(1).move([50, 80]);
+    finger(1).move([50, 50]);
+    finger(2).press([70, 50]);
+    finger(2).move([90, 50]);
+
+    expect(shownView()).toEqual({ k: 2, x: -60, y: -50 });
+  });
+
+  test('given a map that lets the page scroll then a mouse dragged up still moves it', () => {
+    render(<TestMap letsPageScroll />);
+
+    mouse().press([50, 80]);
+    mouse().move([50, 40]);
+
+    expect(shownView()).toEqual({ k: 1, x: 0, y: -40 });
+  });
+
   test('given a map that lets the page scroll, zoomed in, then a finger moved up moves the map', () => {
     render(<TestMap letsPageScroll />);
     fireEvent.click(screen.getByRole('button', { name: 'Zoom to 2' }));
@@ -143,15 +177,21 @@ describe('useMapZoom', () => {
     expect(shownView()).toEqual(FIRST_VIEW);
   });
 
-  test('given a mouse released outside the map then the map stays where it is when the mouse comes back', () => {
-    render(<TestMap />);
+  test.each([
+    ['mouse', mouse],
+    ['pen', pen],
+  ])(
+    'given a %s released outside the map then the map stays where it is when it comes back',
+    (_, pointerOf) => {
+      render(<TestMap />);
 
-    mouse().press([2, 50]);
-    mouse().moveUnpressed([80, 90]);
-    mouse().moveUnpressed([120, 20]);
+      pointerOf().press([2, 50]);
+      pointerOf().moveUnpressed([80, 90]);
+      pointerOf().moveUnpressed([120, 20]);
 
-    expect(shownView()).toEqual(FIRST_VIEW);
-  });
+      expect(shownView()).toEqual(FIRST_VIEW);
+    }
+  );
 
   test('given two fingers that move apart then the map zooms about the place between them', () => {
     render(<TestMap />);
@@ -162,5 +202,17 @@ describe('useMapZoom', () => {
     finger(2).move([70, 50]);
 
     expect(shownView()).toEqual({ k: 2, x: -50, y: -50 });
+  });
+
+  test('given a pinch that ends with one finger still down then that finger moves the zoomed map on from there', () => {
+    render(<TestMap />);
+
+    finger(1).press([40, 50]);
+    finger(2).press([60, 50]);
+    finger(2).move([80, 50]);
+    finger(2).release([80, 50]);
+    finger(1).move([50, 60]);
+
+    expect(shownView()).toEqual({ k: 2, x: -40, y: -40 });
   });
 });
