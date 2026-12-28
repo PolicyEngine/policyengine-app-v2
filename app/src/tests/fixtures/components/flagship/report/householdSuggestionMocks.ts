@@ -3,6 +3,10 @@ import type { VariableInfo } from '@/utils/VariableResolver';
 /** Universal Credit's child element: a UK reform's parameter. */
 export const UK_CHILD_ELEMENT_PATH = 'gov.dwp.universal_credit.elements.child.amount';
 
+/** The employee National Insurance main rate, as the policy editor names it: a bracket of a scale. */
+export const UK_EMPLOYEE_NI_MAIN_RATE_PATH =
+  'gov.hmrc.national_insurance.class_1.employee_scale[1].rate';
+
 /** The Child Tax Credit's base amount: a US reform's parameter. */
 export const US_CTC_BASE_PATH = 'gov.irs.credits.ctc.amount.base';
 
@@ -29,6 +33,7 @@ function ukInput(name: string, entity: string, documentation?: string): Variable
 export const UK_INPUT_VARIABLES: VariableInfo[] = [
   ukInput('age', 'person'),
   ukInput('employment_income', 'person'),
+  ukInput('employment_income_before_lsr', 'person'),
   ukInput('childcare_expenses', 'person'),
   ukInput('is_disabled_for_benefits', 'person'),
   ukInput('rent', 'household'),

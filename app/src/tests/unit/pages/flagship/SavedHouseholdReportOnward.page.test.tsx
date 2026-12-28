@@ -259,7 +259,7 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
     renderPage();
 
     // Then
-    await screen.findByRole('region', { name: 'Household impact' });
+    await screen.findByRole('button', { name: 'Explore net income' });
     expect(
       screen.queryByRole('region', { name: 'Society-wide report section' })
     ).not.toBeInTheDocument();

@@ -5,6 +5,7 @@ import {
   MOCK_DISTRICT_CHOROPLETH_DATA,
   MOCK_GEOJSON_FEATURE_COLLECTION,
 } from '@/tests/fixtures/components/visualization/usDistrictChoroplethMapMocks';
+import { InPicture } from '@/tests/fixtures/contexts/sharedChartMocks';
 
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
@@ -16,6 +17,18 @@ describe('DistrictChoroplethMap', () => {
       ok: true,
       json: () => Promise.resolve(MOCK_GEOJSON_FEATURE_COLLECTION),
     });
+  });
+
+  test("given boundaries that fail to load then the map's message is an alert, so no picture is taken of it", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 503 });
+
+    render(
+      <InPicture>
+        <DistrictChoroplethMap data={MOCK_DISTRICT_CHOROPLETH_DATA} />
+      </InPicture>
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to load geo data: 503');
   });
 
   test('given a trackpad pinch then the map zooms and reset restores the initial view', async () => {
@@ -120,4 +133,64 @@ describe('DistrictChoroplethMap', () => {
     const paths = container.querySelectorAll('path.rsm-geography');
     expect(paths[paths.length - 1]).toBe(selected);
   });
+
+  test.each(['geographic', 'hex'] as const)(
+    "given a link's picture of one state then all of the state is in the %s map, and fills its height",
+    async (visualizationType) => {
+      const height = 310;
+      const [west, east, south, north] = [-114, -109, 37, 42];
+      const state = {
+        type: 'Feature',
+        id: 'UT-01',
+        properties: { DISTRICT_ID: 'UT-01' },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [west, north],
+              [east, north],
+              [east, south],
+              [west, south],
+              [west, north],
+            ],
+          ],
+        },
+      };
+      mockFetch.mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            type: 'FeatureCollection',
+            features: [...MOCK_GEOJSON_FEATURE_COLLECTION.features, state],
+          }),
+      });
+
+      const { container } = render(
+        <InPicture>
+          <DistrictChoroplethMap
+            data={[{ geoId: 'UT-01', label: "Utah's 1st", value: 100 }]}
+            geoDataPath={`/one-state-${visualizationType}.geojson`}
+            focusState="ut"
+            visualizationType={visualizationType}
+            config={{ height }}
+          />
+        </InPicture>
+      );
+      await waitFor(() => expect(container.querySelectorAll('path.rsm-geography')).toHaveLength(1));
+
+      const shape = container.querySelector('path.rsm-geography')!;
+      const numbersIn = (text: string | null) => (text?.match(/-?[\d.]+/g) ?? []).map(Number);
+      const [left, top, scale] = numbersIn(
+        shape.closest('g[transform]')!.getAttribute('transform')
+      );
+      const corners = numbersIn(shape.getAttribute('d'));
+      const across = corners.filter((_, index) => index % 2 === 0).map((x) => left + scale * x);
+      const down = corners.filter((_, index) => index % 2 === 1).map((y) => top + scale * y);
+      expect(Math.min(...across)).toBeGreaterThan(0);
+      expect(Math.max(...across)).toBeLessThan(800);
+      expect(Math.min(...down)).toBeGreaterThan(0);
+      expect(Math.max(...down)).toBeLessThan(height);
+      expect(Math.max(...down) - Math.min(...down)).toBeGreaterThan(0.8 * height);
+    }
+  );
 });
