@@ -122,6 +122,8 @@ export function useReformStore(): ReformStore {
             queryFn: () => fetchV2PolicyItem(countryId, policyId),
             staleTime: Infinity,
             gcTime: V2_POLICY_GC_TIME,
+            // A save lists the reforms too: offline, it fails rather than waits.
+            networkMode: 'always',
           }),
         // The policy a save makes goes where the report page reads it, so
         // a run that reuses it opens a page that need not read it back.
