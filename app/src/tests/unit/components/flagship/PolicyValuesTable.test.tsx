@@ -914,6 +914,38 @@ describe('PolicyValuesTable', () => {
       expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Baseline / Reform']);
     });
 
+    test('given a table still loading in a column grid then the other is laid out in the grid from its first drawing', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="Loaded"
+            columns={[
+              { heading: 'Baseline', parameters: [EITC_BASELINE] },
+              { heading: 'Reform', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+          <PolicyValuesTable
+            label="Loading"
+            columns={[
+              { heading: 'Baseline', parameters: [] },
+              { heading: 'Reform', parameters: [] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+            status="loading"
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table', { name: 'Loaded' });
+      expect(table.querySelectorAll('col')).toHaveLength(4);
+      expect(table).toHaveStyle({ tableLayout: 'fixed' });
+    });
+
     test("given a baseline's name in a column grid then its heading may wrap, to stay within its column", () => {
       // When
       render(
