@@ -25,6 +25,7 @@ import {
   publishedReportWithPastVersion,
   type PublishedReportItem,
 } from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
+import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import PublishedReportError from '../../../../../calculator-app/src/app/[countryId]/(public)/research/[slug]/error';
 import PublishedReportNotFound from '../../../../../calculator-app/src/app/[countryId]/(public)/research/[slug]/not-found';
@@ -143,6 +144,16 @@ describe('PublishedReportPage', () => {
       ]);
     }
   );
+
+  test('given a report its author archived then the public page says so', async () => {
+    const shown = publishedReportItem();
+    answerWith({ ...shown, saved_report: { ...shown.saved_report, archived: true } });
+
+    await renderPage();
+
+    expect(screen.getByText(ARCHIVE_TEXT.PUBLIC_NOTICE)).toBeInTheDocument();
+    expect(cardsShown()).toEqual(['budgetary_impact', 'poverty_impact']);
+  });
 
   test("given a card the page doesn't offer then it is left out and the others show", async () => {
     answerWith(

@@ -708,20 +708,22 @@ describe('SavedHouseholdReportPage, going on from the report', () => {
         },
       })
     );
-    mockFetchDynamic.mockRejectedValueOnce(new Error('Dynamics are unavailable.'));
+    mockFetchDynamic.mockRejectedValue(new Error('Dynamics are unavailable.'));
     const user = userEvent.setup();
     const { navigation } = renderPage();
     const edit = await screen.findByRole('button', EDIT_IN_BUILD);
-    await waitFor(() => expect(mockFetchDynamic).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(edit).toBeEnabled());
-    expect(edit).toHaveAttribute('title', expect.stringMatching(/dynamic could not be read/));
+    await waitFor(() =>
+      expect(edit).toHaveAttribute('title', expect.stringMatching(/dynamic could not be read/))
+    );
+    expect(edit).toBeEnabled();
 
     // When
+    mockFetchDynamic.mockResolvedValue(v2DynamicItem());
     await user.click(edit);
 
     // Then
-    await waitFor(() => expect(mockFetchDynamic).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(edit).not.toHaveAttribute('title'));
+    expect(navigation.push).not.toHaveBeenCalled();
 
     // When
     await user.click(edit);

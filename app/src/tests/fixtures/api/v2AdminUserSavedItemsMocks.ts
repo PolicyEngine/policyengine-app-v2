@@ -60,6 +60,7 @@ const savedRecordBase = {
   user_id: ADMIN_USER_IDS.GRACE,
   name: null,
   description: null,
+  archived: false,
   created_at: TIMESTAMPS.CREATED,
   updated_at: TIMESTAMPS.UPDATED,
 };
@@ -103,6 +104,7 @@ export function savedReport(overrides: Partial<SavedReport> = {}): SavedReport {
     report_id: null,
     current_run_id: null,
     owner_chooses_run: false,
+    show_households: false,
     copied_from_user_report_id: null,
     legacy_report_id: null,
     user_policy_id: null,

@@ -263,6 +263,19 @@ describe('V2ReportLinkPage for household reports', () => {
     expect(screen.queryByLabelText('Household report page')).not.toBeInTheDocument();
   });
 
+  test('given a saved report that is shown and a later read of it that fails then the report stays', async () => {
+    // Given: the query keeps the report it read before
+    mockSharedReport.mockReturnValue({ ...sharedReport(), isError: true });
+    mockReportRead.mockReturnValue(readOfKind('economy'));
+
+    // When
+    renderLink(SAVED_REPORT_ID);
+
+    // Then
+    expect(await screen.findByLabelText('Economy report page')).toBeInTheDocument();
+    expect(screen.queryByText('Could not load the report')).not.toBeInTheDocument();
+  });
+
   test('given a link without accounts to a household report naming no run then the household report page opens its newest run', async () => {
     // Given
     mockIsAccount = false;

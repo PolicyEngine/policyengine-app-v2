@@ -10,7 +10,8 @@ export const REPORT_OVERVIEW_TAB = 'policy';
 
 /**
  * The section listing a report's runs ("Run history"), which a report
- * page given its run history has, after the other sections.
+ * page given its run history has, after the other sections and before
+ * "Report settings".
  */
 export const REPORT_RUN_HISTORY_TAB = 'runs';
 
@@ -19,6 +20,12 @@ export const REPORT_RUN_HISTORY_TAB = 'runs';
  * which a report page given its code has, before "Run history".
  */
 export const REPORT_PYTHON_CODE_TAB = 'python';
+
+/**
+ * The section holding the owner's settings of their saved report ("Report
+ * settings"), which a report page given them has, after every other section.
+ */
+export const REPORT_SETTINGS_TAB = 'settings';
 
 /**
  * The current page's URL with this section open. Other query parameters
