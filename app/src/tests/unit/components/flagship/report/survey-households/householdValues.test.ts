@@ -311,6 +311,20 @@ describe('householdCard', () => {
     expect(cardOf(0, householdWithIncomes(100_000, 100_020)).Change).toBe('+$20 (+<0.1%)');
   });
 
+  test.each([
+    { before: 0, after: 1_200, change: '+$1,200 (+120,000.0%)' },
+    { before: 0.5, after: 100.5, change: '+$100 (+10,000.0%)' },
+  ])(
+    'given a net income of $before before the reform then the share is the one that the household is placed by',
+    ({ before, after, change }) => {
+      // Given
+      const households = householdWithIncomes(before, after);
+
+      // Then
+      expect(cardOf(0, households).Change).toBe(change);
+    }
+  );
+
   test('given a state with one district, or DC, then the card names no district number', () => {
     expect(cardOf(FEW_HOUSEHOLDS.noChange).District).toBe('Alaska, at large');
     expect(cardOf(FEW_HOUSEHOLDS.losesALittle).District).toBe('District of Columbia');

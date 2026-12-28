@@ -103,6 +103,10 @@ describe('HouseholdChangeChart', { timeout: 30_000 }, () => {
     );
     expect(places).toEqual([...places].sort((first, second) => first - second));
     expect(new Set(places).size).toBe(fromTheTop.length);
+    // The axis comes before the shares, where "0%" is also a text.
+    const ruleOf = (tick: string) => screen.getAllByText(tick)[0].nextElementSibling;
+    expect(ruleOf('0%')).toHaveStyle(`border-top: 1px solid ${colors.gray[400]}`);
+    expect(ruleOf('+1%')).toHaveStyle(`border-top: 1px solid ${colors.border.light}`);
     expect(rowTexts('Income decile')).toEqual(Array.from({ length: 10 }, (_, i) => `${i + 1}`));
     // Decile 8's one household represents nobody, and 2, 4, 6 and 9 have none.
     expect(rowTexts('No change (not drawn)')).toEqual([
@@ -220,7 +224,9 @@ describe('HouseholdChangeChart', { timeout: 30_000 }, () => {
     const { rerender } = render(chart());
     expect(scripts[0]).toContain('changeLayout.worker');
     expect(inputOf(0).sizes).toEqual(HOUSEHOLDS.household_weight);
+    expect(screen.getByRole('status', { name: 'Drawing households' })).toBeInTheDocument();
     answer(0);
+    expect(screen.queryByRole('status', { name: 'Drawing households' })).not.toBeInTheDocument();
 
     // When
     rerender(chart('change', 'same'));
@@ -281,12 +287,14 @@ describe('HouseholdChangeChart', { timeout: 30_000 }, () => {
 
     // Then
     expect(card()).toHaveTextContent('−$5,000 (−11.1%)');
+    expect(screen.getByTestId('household-ring')).toBeInTheDocument();
 
     // When
     fireEvent.pointerLeave(drawing(), { pointerType: 'mouse' });
 
     // Then
     expect(card()).not.toBeInTheDocument();
+    expect(screen.queryByTestId('household-ring')).not.toBeInTheDocument();
   });
 
   test('given a tap in the chart’s corner, where a household it leaves out has no circle, then no card opens', async () => {

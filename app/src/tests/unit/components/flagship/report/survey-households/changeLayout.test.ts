@@ -211,6 +211,32 @@ describe('percentAxis', () => {
     expect(ticksFor(...percents)).toEqual([-5, -2, -1, 0, 1, 2, 5]);
   });
 
+  test('given incomes as API v2 stores them, in 32 bits, that all change by a mark then the axis ends at that mark', () => {
+    // Given
+    const before = Array.from({ length: 1_000 }, (_, index) => Math.fround(20_000 + 37.13 * index));
+    const { percents } = householdChanges(
+      fewSurveyHouseholds({
+        household_income_decile: before.map(() => 1),
+        baseline_household_net_income: before,
+        reform_household_net_income: before.map((income) => Math.fround(income * 1.05)),
+      })
+    );
+    expect(percents.filter((percent) => percent > 5).length).toBeGreaterThan(100);
+
+    // Then
+    expect(ticksFor(...percents)).toEqual([0, 1, 2, 5]);
+  });
+
+  test('given one in a thousand far past the others at each end then the axis leaves those out, and no more', () => {
+    // Given: gains and losses of 1.5%, and some of 8%
+    const usual = Array.from({ length: 10_000 }, (_, index) => (index % 2 ? 1.5 : -1.5));
+    const farOut = (count: number) => Array.from({ length: count }, () => [8, -8]).flat();
+
+    // Then
+    expect(ticksFor(...usual, ...farOut(10))).toEqual([-2, -1, 0, 1, 2]);
+    expect(ticksFor(...usual, ...farOut(11))).toEqual([-10, -5, -2, -1, 0, 1, 2, 5, 10]);
+  });
+
   test('given a household that is in no column then the axis doesn’t count it', () => {
     // Given
     const { axis } = fewChanges([
@@ -233,6 +259,18 @@ describe('percentPosition', () => {
     // Then
     expect(positions).toEqual([...positions].sort((first, second) => second - first));
     expect(positions[3]).toBeCloseTo(250, 5);
+  });
+
+  test('given the scale then one percent takes more room the nearer it is to zero, above and below', () => {
+    // When
+    const roomFrom = (nearer: number, farther: number) =>
+      Math.abs(percentPosition(nearer, axis, 500) - percentPosition(farther, axis, 500));
+
+    // Then
+    expect(roomFrom(0, 1)).toBeGreaterThan(1.5 * roomFrom(1, 2));
+    expect(roomFrom(1, 2)).toBeGreaterThan(1.5 * roomFrom(4, 5));
+    expect(roomFrom(0, -1)).toBeCloseTo(roomFrom(0, 1), 5);
+    expect(roomFrom(-4, -5)).toBeCloseTo(roomFrom(4, 5), 5);
   });
 
   test('given a percentage past either end of the ticks then it is inside the chart, past that tick', () => {

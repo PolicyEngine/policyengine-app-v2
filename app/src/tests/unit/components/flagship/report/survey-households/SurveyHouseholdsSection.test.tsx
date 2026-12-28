@@ -16,7 +16,6 @@ import {
 import { hexMapFile } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import {
   PHONE_CHART,
-  recordCanvases,
   recordCanvasesApart,
   stubChartSize,
 } from '@/tests/fixtures/components/flagship/report/survey-households/householdChartMocks';
@@ -100,6 +99,10 @@ async function choose(user: ReturnType<typeof userEvent.setup>, choice: string, 
   await user.click(await screen.findByRole('option', { name: option }));
 }
 
+/** The circles of the chart by income: each chart has a canvas of its own. */
+const recordIncomeChart = async (canvases: ReturnType<typeof recordCanvasesApart>) =>
+  canvases.recordingOf(await screen.findByRole('img', { name: /households by net income/i }));
+
 describe('SurveyHouseholdsSection', () => {
   beforeAll(allowSharedSelectPointerEvents);
 
@@ -127,13 +130,14 @@ describe('SurveyHouseholdsSection', () => {
 
   test('given the households then the section draws one circle for each, with the three choices', async () => {
     // Given
-    const canvas = recordCanvases();
+    const canvases = recordCanvasesApart();
     const api = answerWith();
 
     // When
     renderSection();
 
     // Then
+    const canvas = await recordIncomeChart(canvases);
     await waitFor(() => expect(canvas.circleCount()).toBe(fewSurveyHouseholds().household_count));
     expect(screen.getByRole('combobox', { name: 'Position' })).toHaveTextContent(
       'Net income before the reform'
@@ -165,9 +169,10 @@ describe('SurveyHouseholdsSection', () => {
   test('given another colour chosen then the circles are drawn again by it', async () => {
     // Given
     const user = userEvent.setup();
-    const canvas = recordCanvases();
+    const canvases = recordCanvasesApart();
     answerWith();
     renderSection();
+    const canvas = await recordIncomeChart(canvases);
     await waitFor(() => expect(canvas.circlesByColour()).toHaveLength(5));
 
     // When
@@ -182,9 +187,10 @@ describe('SurveyHouseholdsSection', () => {
   test('given colour by state then a menu names the states, and the one chosen is coloured', async () => {
     // Given
     const user = userEvent.setup();
-    const canvas = recordCanvases();
+    const canvases = recordCanvasesApart();
     answerWith();
     renderSection();
+    const canvas = await recordIncomeChart(canvases);
     await waitFor(() => expect(canvas.circlesByColour()).toHaveLength(5));
     expect(screen.queryByRole('combobox', { name: 'State' })).not.toBeInTheDocument();
 
@@ -226,6 +232,7 @@ describe('SurveyHouseholdsSection', () => {
     ).toEqual([
       ['Texas', 'All other households'],
       ['Texas', 'All other households'],
+      ['Texas', 'All other households'],
     ]);
 
     // When
@@ -239,9 +246,10 @@ describe('SurveyHouseholdsSection', () => {
   test('given another size, and then another position, then every circle is drawn again each time', async () => {
     // Given
     const user = userEvent.setup();
-    const canvas = recordCanvases();
+    const canvases = recordCanvasesApart();
     answerWith();
     renderSection();
+    const canvas = await recordIncomeChart(canvases);
     const drawnRadii = () => {
       const calls = vi.mocked(canvas.context.arc).mock.calls;
       return calls.slice(-fewSurveyHouseholds().household_count).map(([, , radius]) => radius);
@@ -265,7 +273,7 @@ describe('SurveyHouseholdsSection', () => {
     expect(canvas.circleCount()).toBe(fewSurveyHouseholds().household_count);
   });
 
-  test('given a state highlighted then both charts colour its households alone', async () => {
+  test('given a state highlighted then every chart colours its households alone', async () => {
     // Given
     const user = userEvent.setup();
     const canvases = recordCanvasesApart();
@@ -274,6 +282,7 @@ describe('SurveyHouseholdsSection', () => {
     const charts = [
       await screen.findByRole('img', { name: /households by net income/i }),
       screen.getByRole('img', { name: /households by congressional district/i }),
+      screen.getByRole('img', { name: /households by change in net income and income decile/i }),
     ].map(canvases.recordingOf);
 
     // When
@@ -281,10 +290,10 @@ describe('SurveyHouseholdsSection', () => {
     await user.click(screen.getByRole('combobox', { name: 'State' }));
     await user.click(screen.getByRole('option', { name: 'Texas' }));
 
-    // Then
-    for (const recording of charts) {
+    // Then: the third chart draws the four that change, of which one is in Texas
+    for (const [chart, others] of [6, 6, 3].entries()) {
       await waitFor(() =>
-        expect(recording.circlesByColour().map(([, circles]) => circles)).toEqual([6, 1])
+        expect(charts[chart].circlesByColour().map(([, circles]) => circles)).toEqual([others, 1])
       );
     }
   });
