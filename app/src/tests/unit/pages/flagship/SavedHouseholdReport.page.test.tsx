@@ -2270,6 +2270,18 @@ describe('SavedHouseholdReportPage', () => {
       );
     });
 
+    test("given a report with no dynamic then its Policy changes table takes the widths its contents need, as a society-wide report's does", async () => {
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      const policy = await screen.findByRole('region', { name: 'Policy changes' });
+      await within(policy).findByText(CTC_AMOUNT);
+      const table = within(policy).getByRole('table');
+      expect(table.querySelector('col')).toBeNull();
+      expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
+    });
+
     test('given a report with no dynamic then it has no Model assumptions section', async () => {
       // When
       renderSavedReport({ link: SAVED_REPORT_ID });

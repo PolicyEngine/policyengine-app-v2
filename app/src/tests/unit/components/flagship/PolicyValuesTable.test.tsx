@@ -856,6 +856,24 @@ describe('PolicyValuesTable', () => {
       expect(cellRows(table)).toEqual([['$632', '$2,000', '$2,000']]);
     });
 
+    test('given one table alone in a column grid then it is laid out as outside one: nothing to line up with', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            columns={[{ heading: 'After', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table');
+      expect(table.querySelector('col')).toBeNull();
+      expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
+      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
+    });
+
     test('given a table outside a column grid then its columns take the widths their contents need', () => {
       // When
       render(
