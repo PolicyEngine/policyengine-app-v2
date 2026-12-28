@@ -99,6 +99,8 @@ function renderPage(
 
 /** Opens Modify reform once its rows have loaded, and types a new name in "Reform name". */
 async function renameInAdjustPanel(user: ReturnType<typeof userEvent.setup>) {
+  // The cover shows before the results, so its title doesn't say they have loaded.
+  await screen.findByRole('table', { name: 'Policy changes' });
   await user.click(await screen.findByRole('button', { name: /open modify reform/i }));
   await screen.findByRole('button', { name: /^remove /i });
   const field = screen.getByRole('textbox', { name: 'Reform name' });
@@ -293,12 +295,12 @@ describe('FlagshipReportPage on the v2 routes, a name-only Save (finding 74)', (
 
     // Then: neither a rename nor a new report under the new name
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled());
-    expect(screen.queryByRole('button', { name: 'Save and recompute' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create new report' })).not.toBeInTheDocument();
     expect(writesAfter(fetchStub, sentBefore)).toEqual([]);
     expect(navigation.push).not.toHaveBeenCalled();
   });
 
-  test("given a reader of someone else's link changes only the name then the button reads Save and recompute", async () => {
+  test("given a reader of someone else's link changes only the name then the button reads Create new report", async () => {
     // Given: the link's row is another user's, which the reader can't read as theirs
     stubPublicApiFetch({
       ...ownSavedReportRoutes([]),
@@ -313,7 +315,7 @@ describe('FlagshipReportPage on the v2 routes, a name-only Save (finding 74)', (
 
     // Then
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Save and recompute' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled()
     );
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });

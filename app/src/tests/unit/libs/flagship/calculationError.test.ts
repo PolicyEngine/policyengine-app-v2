@@ -42,6 +42,7 @@ describe('describeCalculationError', () => {
 
     expect(summary.retryable).toBe(false);
     expect(summary.body).toContain('Unknown parameter gov.x');
+    expect(summary.body).toMatch(/Change the reform in Build\.$/);
   });
 
   test('given a 400 because the API worker is not ready then it is a retryable server fault', () => {
@@ -51,7 +52,7 @@ describe('describeCalculationError', () => {
 
     expect(summary.retryable).toBe(true);
     expect(summary.title).toBe('The API could not run this right now');
-    expect(summary.body).not.toContain('Edit the reform');
+    expect(summary.body).not.toContain('Change the reform');
   });
 
   test('given a 400 because the year is outside the model data then the body is the API message as it came', () => {

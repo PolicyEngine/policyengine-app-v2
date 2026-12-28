@@ -15,10 +15,11 @@
  * exactly to the areas shown.
  */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
 import { ChartWatermark } from '@/components/charts';
 import { Button, Spinner, Stack, Text } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { ChoroplethColorBar } from './ChoroplethColorBar';
 import type { UKAreaChoroplethDataPoint, UKAreaChoroplethMapProps } from './types';
@@ -96,6 +97,7 @@ export function UKAreaChoroplethMap({
   onAreaClick,
   ariaLabel,
 }: UKAreaChoroplethMapProps) {
+  const { look } = useContext(ReportLookContext);
   const uniqueId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
   const boundaryFile = UK_BOUNDARY_FILES[level];
@@ -241,7 +243,9 @@ export function UKAreaChoroplethMap({
         className="tw:flex tw:items-center tw:justify-center"
         style={{ height: fullConfig.height }}
       >
-        <Text style={{ color: colors.error }}>{error}</Text>
+        <Text role="alert" style={{ color: colors.error }}>
+          {error}
+        </Text>
       </div>
     );
   }
@@ -274,11 +278,12 @@ export function UKAreaChoroplethMap({
           position: 'relative',
         }}
       >
-        {navigable && (
+        {navigable && look !== 'picture' && (
           <div
             // On a phone the buttons keep their size on wider screens, not the
             // shell's 40px phone minimum, as on the US district map.
             className="tw:max-sm:[&_[data-slot=button]]:min-h-0! tw:max-sm:[&_[data-slot=button]]:min-w-0!"
+            data-export-exclude
             style={{
               position: 'absolute',
               top: spacing.sm,

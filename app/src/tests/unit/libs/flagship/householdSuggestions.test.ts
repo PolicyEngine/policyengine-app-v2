@@ -6,6 +6,7 @@ import {
 } from '@/libs/flagship/parameterDependencies';
 import {
   UK_CHILD_ELEMENT_PATH,
+  UK_EMPLOYEE_NI_MAIN_RATE_PATH,
   UK_HOUSEHOLD_INPUT_NAMES,
 } from '@/tests/fixtures/components/flagship/report/householdSuggestionMocks';
 
@@ -114,5 +115,21 @@ describe('suggestedHouseholdInputs for the UK', () => {
 
     expect(suggested).toContain('age');
     expect(suggested).toContain('childcare_expenses');
+  });
+
+  test('given a change to the employee National Insurance main rate then earnings and age are suggested', async () => {
+    const map = await loadParameterDependencies('uk');
+
+    const suggested = suggestedHouseholdInputs(
+      [UK_EMPLOYEE_NI_MAIN_RATE_PATH],
+      map,
+      UK_HOUSEHOLD_INPUT_NAMES,
+      'uk'
+    );
+
+    expect(suggested).toContain('employment_income');
+    // policyengine-uk's own input for earnings, which employment_income adds up.
+    expect(suggested).toContain('employment_income_before_lsr');
+    expect(suggested).toContain('age');
   });
 });

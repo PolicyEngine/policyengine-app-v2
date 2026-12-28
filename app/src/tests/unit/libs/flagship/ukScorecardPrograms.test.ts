@@ -20,7 +20,7 @@ describe('ukScorecardPrograms', () => {
   test('given parameter paths then it names the programmes whose folders hold them', () => {
     expect(
       ukScorecardPrograms([
-        'gov.hmrc.national_insurance.class_1.thresholds.primary_threshold',
+        'gov.hmrc.national_insurance.class_1.employee_scale[1].threshold',
         'gov.hmrc.income_tax.rates.uk[1].threshold',
         'gov.dwp.benefit_cap.single.in_london',
       ])

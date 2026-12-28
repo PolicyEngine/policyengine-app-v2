@@ -95,9 +95,7 @@ describe('HouseholdBreakdowns SPM methodology', () => {
   test('given a variation calculated with SPM settings then the marginal tax rates show no SPM methodology', async () => {
     renderBreakdowns('marginal-tax-rates');
 
-    expect(
-      await screen.findByText(/Marginal tax rates show the percentage of the next dollar/)
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'About this chart' })).toBeInTheDocument();
     expect(variationMethodology()).not.toBeInTheDocument();
   });
 });

@@ -1788,7 +1788,7 @@ describe('PolicyValuesTable', () => {
 
       // Then
       const name = screen.getByRole('rowheader');
-      expect(foldLines(name)).toEqual(['Current law: $632', 'Baseline: $1,000', 'Reform: $2,000']);
+      expect(foldLines(name)).toEqual(['Current law: $632', 'Baseline: $1,000', 'After: $2,000']);
       expect(boldTexts(name)).toEqual(['$2,000']);
       const [, baseline, reform] = within(screen.getAllByRole('row')[1]).getAllByRole('cell');
       expectPlain(baseline);
@@ -1937,7 +1937,7 @@ describe('reportPolicyColumns', () => {
     });
 
     // Then
-    expect(columns).toEqual([{ heading: 'Reform', parameters: [CTC_SCHEDULE] }]);
+    expect(columns).toEqual([{ heading: 'After', parameters: [CTC_SCHEDULE] }]);
   });
 
   test('given another baseline then it comes first, then the reform', () => {
@@ -1950,10 +1950,24 @@ describe('reportPolicyColumns', () => {
     });
 
     // Then
-    expect(columns.map((column) => column.heading)).toEqual(['Baseline', 'Reform']);
+    expect(columns.map((column) => column.heading)).toEqual(['Baseline', 'After']);
     // The report is compared with the baseline: its values show plain.
     expect(columns.map((column) => column.comparedWith ?? false)).toEqual([true, false]);
     expect(columns[0].parameters).toEqual(REPORT_POLICIES[0].parameters);
+  });
+
+  test("given the baseline's name then its column is headed with it", () => {
+    // When
+    const columns = reportPolicyColumns({
+      baselinePolicyId: 'baseline',
+      reformPolicyId: 'reform',
+      currentLawPolicyId: '2',
+      policies: REPORT_POLICIES,
+      baselineName: 'A smaller credit',
+    });
+
+    // Then
+    expect(columns.map((column) => column.heading)).toEqual(['A smaller credit', 'After']);
   });
 
   test('given no reform then only the baseline has a column, and a policy not loaded sets nothing', () => {

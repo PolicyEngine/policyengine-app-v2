@@ -355,6 +355,11 @@ export interface V2EconomyReportState {
 /** What a report with no run says: nothing has calculated it, so nothing failed. */
 export const NOT_RUN_MESSAGE =
   'This report has not been calculated yet, on this or any earlier model version.';
+/**
+ * What a saved report with no current run says to its reader. Its report may
+ * well have been calculated, so this doesn't say that it never was.
+ */
+export const NO_CURRENT_RUN_MESSAGE = 'This saved report has no results yet.';
 const MISSING_RESULT_MESSAGE = 'The report finished without a result.';
 const FAILED_MESSAGE = 'The calculation failed.';
 
