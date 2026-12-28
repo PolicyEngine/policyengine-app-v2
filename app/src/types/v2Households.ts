@@ -71,6 +71,12 @@ export interface UserHouseholdItem {
   legacy_household_id: number | null;
   name: string | null;
   description: string | null;
+  /**
+   * Whether the owner archived it, as API v2 task F3 · 1 adds it: app v3
+   * takes an archived item out of its owner's lists. An API v2 without
+   * F3 · 1 leaves it out, which reads as not archived.
+   */
+  archived: boolean;
   created_at: string;
   updated_at: string;
 }

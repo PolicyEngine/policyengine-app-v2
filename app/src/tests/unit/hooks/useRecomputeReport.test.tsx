@@ -166,9 +166,13 @@ describe('useRecomputeReport', () => {
       expect(result.current.error).toBeNull();
     });
 
+    // An archived report still runs the saved reform's values from its link,
+    // so it counts as using the reform, though no list shows it.
     test.each([
       ['as its reform', SAME_REFORM_REPORT_RECORD],
       ['as its comparison', COMPARED_REPORT_RECORD],
+      ['as its reform, archived', { ...SAME_REFORM_REPORT_RECORD, archived: true }],
+      ['as its comparison, archived', { ...COMPARED_REPORT_RECORD, archived: true }],
     ])(
       'given another report names it %s then it stays and this report names another reform',
       async (_use, otherReport) => {
