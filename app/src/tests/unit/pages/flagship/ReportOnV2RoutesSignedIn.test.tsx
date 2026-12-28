@@ -404,7 +404,41 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
     expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
   });
 
-  test("given a reader opens someone else's archived report with no current run then its first run starts, and the notice shows under its title while it calculates", async () => {
+  test("given the reader's own saved report could not be read then an archived report says nothing about who archived it, as the reader may be its owner", async () => {
+    // Given: the shared read says it is archived; both reads of the
+    // reader's own saved report fail
+    stubPublicApiFetch({
+      ...stubbedSavedReportRoutes(V2_REPORT_RUN_ID),
+      [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            sharedReportItem({
+              report_id: V2_ECONOMY_REPORT_ID,
+              current_run_id: V2_REPORT_RUN_ID,
+              legacy_report_id: null,
+              archived: true,
+            })
+          )
+        ),
+      [`${SAVED_REPORTS_PATH}/${ASSOCIATION_IDS.REPORT}`]: () => errorResponse(500, 'Unavailable'),
+    });
+
+    // When
+    renderSignedIn(ASSOCIATION_IDS.REPORT);
+
+    // Then
+    expect(
+      await screen.findByText(
+        'Could not check whether this saved report is yours',
+        {},
+        { timeout: 5000 }
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(ARCHIVE_TEXT.READER_NOTICE)).not.toBeInTheDocument();
+    expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument();
+  });
+
+  test("given a reader opens someone else's archived report with no current run then its first run starts, and the notice shows while it calculates", async () => {
     // Given: another user's archived row, with no current run, whose first
     // run, once asked for, is running (F1 · 1: a reader's page asks for it)
     const firstRunReport = () =>

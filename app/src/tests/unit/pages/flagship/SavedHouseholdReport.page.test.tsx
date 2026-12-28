@@ -66,6 +66,8 @@ const reformPolicyItem = { ...V2_REFORM_POLICY, id: REFORM_POLICY_ID };
 let mockIsAccount = true;
 /** The reader's own saved report the link names; null for a reader who isn't its owner. */
 let mockOwnRecord: FlagshipReportRecord | null = null;
+/** The reader's own saved report could not be read, on both tries. */
+let mockOwnRecordFailed = false;
 let mockIsAdmin = false;
 const mockSharedReport = vi.fn();
 const mockUpdateRecord = vi.fn();
@@ -97,9 +99,10 @@ vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
   }),
   useSharedReport: (link: string | undefined) => mockSharedReport(link),
   useReportRecordQuery: () => ({
-    data: mockOwnRecord,
+    data: mockOwnRecordFailed ? undefined : mockOwnRecord,
     isLoading: false,
-    isError: false,
+    isPending: mockOwnRecordFailed,
+    isError: mockOwnRecordFailed,
     refetch: vi.fn(),
   }),
 }));
@@ -266,6 +269,7 @@ describe('SavedHouseholdReportPage', () => {
     vi.clearAllMocks();
     mockIsAccount = true;
     mockOwnRecord = null;
+    mockOwnRecordFailed = false;
     mockIsAdmin = false;
     modelVariables = {};
     mockVariablesStatus = 'ready';
@@ -1414,6 +1418,20 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
+    });
+
+    test("given the reader's own saved report could not be read then an archived report says nothing about who archived it, as the reader may be its owner", async () => {
+      // Given
+      mockOwnRecordFailed = true;
+      mockSharedReport.mockReturnValue(archivedSharedReport());
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('region', { name: 'Household impact' });
+      expect(screen.queryByText(ARCHIVE_TEXT.READER_NOTICE)).not.toBeInTheDocument();
+      expect(screen.queryByText(ARCHIVE_TEXT.OWNER_NOTICE)).not.toBeInTheDocument();
     });
 
     test('given an archived report that has not been calculated then the notice shows under its title', async () => {
