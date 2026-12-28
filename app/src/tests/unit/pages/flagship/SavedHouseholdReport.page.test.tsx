@@ -32,6 +32,7 @@ import {
   V2_HOUSEHOLD_RERUN_ID,
   V2_OLDER_HOUSEHOLD_VERSIONS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import {
   storedV2Household,
@@ -356,6 +357,7 @@ describe('SavedHouseholdReportPage', () => {
   });
 
   beforeEach(() => {
+    localStorage.clear();
     vi.clearAllMocks();
     mockIsAccount = true;
     mockOwnRecord = null;
@@ -1772,6 +1774,22 @@ describe('SavedHouseholdReportPage', () => {
       expect(
         within(reportCover()).getByText(`Compared with ${BASELINE_REFORM_NAME}`)
       ).toBeInTheDocument();
+    });
+
+    test('given a report compared with a reform its reader archived then its cover says so, and its policy table only names it', async () => {
+      // Given
+      compareWithSavedReform('Plan B');
+      mockOwnRecord = {
+        ...savedReportRecord(),
+        baselineReformId: saveComparedReform({ archived: true }),
+      };
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      expect(await screen.findByText('Compared with Plan B (archived)')).toBeInTheDocument();
+      expect(await policyColumnHeadings()).toContain('Plan B');
     });
 
     test('given a report on one policy other than current law then its cover compares it with nothing', async () => {

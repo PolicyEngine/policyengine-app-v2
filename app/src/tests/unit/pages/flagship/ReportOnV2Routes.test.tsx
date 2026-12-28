@@ -40,6 +40,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { ASSOCIATION_IDS, LEGACY_IDS, sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
+import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
@@ -1238,8 +1239,8 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
       })
     );
 
-  /** Opens a report compared with that reform, its policy answered by `baselinePolicy`, and renames it. */
-  async function renameReportComparedWith(baselinePolicy: RouteHandler) {
+  /** Opens a report compared with that reform, its policy answered by `baselinePolicy`. */
+  function openReportComparedWith(baselinePolicy: RouteHandler) {
     stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
       '/v2/model-catalog/parameters': catalogWithCtc,
@@ -1254,6 +1255,11 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
         ),
     });
     renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+  }
+
+  /** Opens it as openReportComparedWith does, and renames it. */
+  async function renameReportComparedWith(baselinePolicy: RouteHandler) {
+    openReportComparedWith(baselinePolicy);
     await screen.findByRole('tab', { name: 'Validation' });
     await renameInAdjustPanel();
   }
@@ -1303,6 +1309,27 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     expect(screen.getByText('Compared with Plan B')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(screen.getByText(/the baseline policy could not be loaded/i)).toBeInTheDocument();
+  });
+
+  test('given a comparison with a reform its reader archived then the page says so, and its changes only name it', async () => {
+    // Given
+    saveReportMeta(V2_ECONOMY_REPORT_ID, {
+      title: 'Larger credit',
+      sourceNote: '',
+      createdAt: '2026-12-01T12:00:00.000Z',
+      baseline: {
+        reformId: saveComparedReform({ archived: true }),
+        policyId: V2_SAVED_BASELINE_POLICY_ID,
+        label: 'Plan B',
+      },
+    });
+
+    // When
+    openReportComparedWith(savedBaselinePolicy);
+
+    // Then
+    expect(await screen.findByText('Compared with Plan B (archived)')).toBeInTheDocument();
+    expect(await screen.findByRole('columnheader', { name: 'Plan B' })).toBeInTheDocument();
   });
 
   test("given a saved report whose row keeps a copy of the changes then the page's changes come from the reform policy", async () => {
