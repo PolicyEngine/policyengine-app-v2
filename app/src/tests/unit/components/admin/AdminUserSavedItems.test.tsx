@@ -44,6 +44,7 @@ import {
 } from '@/tests/fixtures/api/v2AdminUserSavedItemsMocks';
 import { errorResponse, TIMESTAMPS } from '@/tests/fixtures/api/v2UserMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import { findHouseholdInputsIn } from '@/tests/fixtures/components/flagship/household/householdInputsTableRows';
 import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataStatusMocks';
 import {
   createProductionLikeQueryClient,
@@ -669,25 +670,6 @@ describe('AdminUserSavedItems policies and reports', () => {
     return screen.findByRole('dialog', { name });
   }
 
-  /** Each table in the household's panel, by name, as the text of its rows' cells. */
-  function householdTablesIn(panel: HTMLElement): Record<string, string[][]> {
-    return Object.fromEntries(
-      within(panel)
-        .getAllByRole('table')
-        .map((table) => [
-          table.getAttribute('aria-label'),
-          within(table)
-            .getAllByRole('row')
-            .slice(1)
-            .map((row) =>
-              within(row)
-                .getAllByRole('cell')
-                .map((cell) => cell.textContent ?? '')
-            ),
-        ])
-    );
-  }
-
   /** Grace's saved items, with `household` as her only saved household. */
   function savedItemsWithHousehold(household: ReturnType<typeof savedHousehold>): UserSavedItems {
     return { ...GRACE_SAVED_ITEMS, households: [household] };
@@ -1293,10 +1275,14 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // When
     const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
-    await within(panel).findByRole('table', { name: 'You' });
 
     // Then
-    expect(householdTablesIn(panel)).toEqual({
+    expect(await findHouseholdInputsIn(panel)).toEqual({
+      'Household details': [
+        ['State', 'California'],
+        ['Childcare expenses', 'Your tax unit', '$1,000'],
+        ['Pre-subsidy childcare expenses', 'Your household (SPM unit)', '$2,000'],
+      ],
       You: [
         ['Age', '40'],
         ['Employment income', '$50,000'],
@@ -1307,9 +1293,6 @@ describe('AdminUserSavedItems policies and reports', () => {
       ],
       'Your first dependent': [['Age', '10']],
       'Your second dependent': [['Age', '7']],
-      'Your household': [['State', 'California']],
-      'Your tax unit': [['Childcare expenses', '$1,000']],
-      'Your household (SPM unit)': [['Pre-subsidy childcare expenses', '$2,000']],
     });
   });
 
@@ -1326,16 +1309,10 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // When
     const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
-    await within(panel).findByRole('table', { name: 'You' });
 
     // Then
-    expect({
-      description: within(panel).getByText(/^1 person/).textContent,
-      tables: householdTablesIn(panel),
-    }).toEqual({
-      description: '1 person · 2026 · saved Oct 12, 2026',
-      tables: { You: [['Age', '40']] },
-    });
+    expect(await findHouseholdInputsIn(panel)).toEqual({ You: [['Age', '40']] });
+    expect(within(panel).getByRole('columnheader', { name: '2026' })).toBeInTheDocument();
   });
 
   test("given a household whose groups have the app's generated keys then each group is named readably", async () => {
@@ -1356,13 +1333,14 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // When
     const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
-    await within(panel).findByRole('table', { name: 'You' });
 
     // Then
-    expect(householdTablesIn(panel)).toEqual({
+    expect(await findHouseholdInputsIn(panel)).toEqual({
+      'Household details': [
+        ['State', 'New York'],
+        ['Childcare expenses', 'Tax unit 1', '$500'],
+      ],
       You: [['Age', '40']],
-      'Household 1': [['State', 'New York']],
-      'Tax unit 1': [['Childcare expenses', '$500']],
     });
   });
 
@@ -1402,14 +1380,14 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // When
     const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
-    await within(panel).findByRole('table', { name: 'You' });
+    await findHouseholdInputsIn(panel);
 
     // Then
     const methods = new Set(sentRequests(fetchMock).map((request) => request.split(' ')[0]));
     expect([...methods]).toEqual(['GET']);
   });
 
-  test('given the admin opens a household then the panel says how many people it has, its year and when it was saved', async () => {
+  test("given the admin opens a household then the panel says who it describes and when it was saved, as the household's own page does", async () => {
     // Given
     const { user, householdReads } = await showSavedItems(GRACE.email!);
 
@@ -1418,7 +1396,7 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // Then
     expect(
-      await within(panel).findByText('4 people · 2026 · saved Oct 12, 2026')
+      await within(panel).findByText('Married · 2 children · California · saved Oct 12, 2026')
     ).toBeInTheDocument();
     expect(householdReads).toEqual([`/us/household/${SAVED_TARGET_IDS.V1_HOUSEHOLD}`]);
   });
@@ -1439,22 +1417,24 @@ describe('AdminUserSavedItems policies and reports', () => {
 
     // When
     const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
-    await within(panel).findByRole('table', { name: 'You' });
+    const inputs = await findHouseholdInputsIn(panel);
 
     // Then
     expect({
+      summary: within(panel).getByText(/ · saved /).textContent,
       note: within(panel).getByText(/^This household was saved in the United Kingdom\./)
         .textContent,
-      tables: householdTablesIn(panel),
+      inputs,
       reads: householdReads,
     }).toEqual({
+      summary: 'Single · no children · LONDON · saved 12 Oct 2026',
       note: 'This household was saved in the United Kingdom. This page loads the United States model only, so its inputs show without their labels, units or option names.',
-      tables: {
+      inputs: {
+        'Household details': [['Region', 'LONDON']],
         You: [
           ['Age', '30'],
           ['Employment income', '30000'],
         ],
-        'Your household': [['Region', 'LONDON']],
       },
       reads: [`/uk/household/${SAVED_TARGET_IDS.V1_HOUSEHOLD}`],
     });
@@ -1476,7 +1456,7 @@ describe('AdminUserSavedItems policies and reports', () => {
     await user.click(within(panel).getByRole('button', { name: 'Try again' }));
 
     // Then
-    expect(await within(panel).findByRole('table', { name: 'You' })).toBeInTheDocument();
+    expect(await findHouseholdInputsIn(panel)).toHaveProperty('You');
   });
 
   test('given a household saved only as an API v2 household then the panel reads it from API v2 and shows its inputs', async () => {
@@ -1501,10 +1481,10 @@ describe('AdminUserSavedItems policies and reports', () => {
     const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
 
     // Then
-    const you = await within(panel).findByRole('table', { name: 'You' });
-    expect(within(you).getByRole('row', { name: /Employment income/ })).toHaveTextContent(
-      '$65,000'
-    );
+    expect((await findHouseholdInputsIn(panel)).You).toContainEqual([
+      'Employment income',
+      '$65,000',
+    ]);
     expect({ v1Reads: householdReads, v2Reads: v2HouseholdReads }).toEqual({
       v1Reads: [],
       v2Reads: [`/v2/households/${V2_HOUSEHOLD_IDS.EDITED_FAMILY}`],
@@ -1534,7 +1514,7 @@ describe('AdminUserSavedItems policies and reports', () => {
     // Given
     const { user } = await showSavedItems(GRACE.email!);
     const panel = await openHousehold(user, SAVED_ITEM_NAMES.HOUSEHOLD);
-    await within(panel).findByRole('table', { name: 'You' });
+    await findHouseholdInputsIn(panel);
 
     // When
     await user.click(within(panel).getByRole('button', { name: 'Close' }));
