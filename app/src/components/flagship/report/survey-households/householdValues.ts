@@ -6,6 +6,7 @@ import {
   WINNERS_LOSERS_LABELS,
 } from '@/components/flagship/report/charts/distributionalChartUtils';
 import { money, signedMoney } from '@/components/flagship/report/household/householdMoney';
+import type { SearchableSelectOption } from '@/components/ui/searchable-select';
 import { colors } from '@/designTokens';
 import { US_STATES } from '@/libs/flagship/calibrationTargets';
 import { formatNumber } from '@/utils/formatters';
@@ -135,37 +136,14 @@ const NEGATIVE_INCOME_CLASS: HouseholdColourClass = {
   colour: colors.gray[400],
 };
 
-/**
- * The states in four groups, each with a colour of its own: 51 colours
- * cannot be told apart, and with four no state borders another of its
- * colour. Told apart with each kind of color blindness (checked on
- * 2026-12-28 with the OKLab difference of every pair).
- */
-const STATE_CLASSES = [
-  {
-    colour: colors.category.teal,
-    codes: 'CA FL ID IN MA MO MS ND NM PA SC VA WI'.split(' '),
-  },
-  {
-    colour: colors.category.orange,
-    codes: 'AK AZ IA KS MD NH NJ OH OR RI TN TX WY'.split(' '),
-  },
-  { colour: colors.category.violet, codes: 'AR CO CT DE GA HI IL MI NV SD VT WA WV'.split(' ') },
-  { colour: colors.category.amber, codes: 'AL DC KY LA ME MN MT NC NE NY OK UT'.split(' ') },
-];
-
 interface UsState {
   code: string;
   name: string;
-  classIndex: number;
 }
 
 /** The states and DC by FIPS code, as a district's number starts with it. */
 const STATE_BY_FIPS = new Map<number, UsState>(
-  US_STATES.map(([fips, code, name]) => [
-    Number(fips),
-    { code, name, classIndex: STATE_CLASSES.findIndex(({ codes }) => codes.includes(code)) },
-  ])
+  US_STATES.map(([fips, code, name]) => [Number(fips), { code, name }])
 );
 
 /** A district's number in its state is the last two digits of its GEOID. */
@@ -175,7 +153,18 @@ const DISTRICTS_PER_STATE = 100;
 const stateOf = (districtGeoid: number): UsState | undefined =>
   STATE_BY_FIPS.get(Math.floor(districtGeoid / DISTRICTS_PER_STATE));
 
-const UNKNOWN_STATE_CLASS: HouseholdColourClass = { label: 'Unknown', colour: colors.gray[400] };
+/**
+ * The states and DC, to colour one at a time: 51 colours at once cannot be
+ * told apart. Listed by full name; the search also finds one by its code.
+ */
+export const HIGHLIGHTED_STATE_OPTIONS: SearchableSelectOption[] = US_STATES.map(
+  ([, code, name]) => ({ value: code, label: name, keywords: [code] })
+).sort((left, right) => left.label.localeCompare(right.label));
+
+const OTHER_STATES_CLASS: HouseholdColourClass = {
+  label: 'All other households',
+  colour: colors.gray[300],
+};
 
 /** Households of 1, 2, 3 and 4 people, and of 5 or more. */
 const PEOPLE_CLASSES: HouseholdColourClass[] = [
@@ -186,10 +175,14 @@ const PEOPLE_CLASSES: HouseholdColourClass[] = [
   { label: '5 or more', colour: colors.primary[900] },
 ];
 
-/** Each household's colour, with the colours' legend. */
+/**
+ * Each household's colour, with the colours' legend. By state, only the
+ * households of the highlighted state (its code) have a colour.
+ */
 export function householdColours(
   households: V2SurveyHouseholds,
-  colour: HouseholdColourChoice
+  colour: HouseholdColourChoice,
+  highlightedState: string
 ): HouseholdColours {
   switch (colour) {
     case 'change':
@@ -209,16 +202,11 @@ export function householdColours(
         ),
       };
     case 'state': {
-      const classes = STATE_CLASSES.map((stateClass) => ({
-        label: stateClass.codes.join(', '),
-        colour: stateClass.colour,
-      }));
-      const districts = households.congressional_district_geoid;
+      const name = US_STATES.find(([, code]) => code === highlightedState)?.[2] ?? highlightedState;
       return {
-        classes: districts.every(stateOf) ? classes : [...classes, UNKNOWN_STATE_CLASS],
-        classOf: Uint8Array.from(
-          districts,
-          (districtGeoid) => stateOf(districtGeoid)?.classIndex ?? classes.length
+        classes: [{ label: name, colour: colors.primary[600] }, OTHER_STATES_CLASS],
+        classOf: Uint8Array.from(households.congressional_district_geoid, (districtGeoid) =>
+          stateOf(districtGeoid)?.code === highlightedState ? 0 : 1
         ),
       };
     }

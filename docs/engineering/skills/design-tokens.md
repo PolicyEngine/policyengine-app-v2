@@ -90,17 +90,6 @@ import { colors, spacing, typography } from '@/designTokens';
 | `colors.border.medium` | Emphasized borders |
 | `colors.border.dark` | Strong contrast borders |
 
-### Chart category colors
-
-For a chart's groups that have no order, such as groups of states. Any two can be told apart with each kind of color blindness.
-
-| Token | Hex |
-|-------|-----|
-| `colors.category.teal` | `#319795` |
-| `colors.category.orange` | `#d9480f` |
-| `colors.category.violet` | `#7c4dd8` |
-| `colors.category.amber` | `#e3a008` |
-
 ## Spacing tokens
 
 ### Base scale

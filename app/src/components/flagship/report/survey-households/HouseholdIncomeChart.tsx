@@ -72,6 +72,8 @@ interface HouseholdIncomeChartProps {
   position: HouseholdPosition;
   size: HouseholdSizeChoice;
   colour: HouseholdColourChoice;
+  /** The code of the state whose households are coloured, by state. */
+  highlightedState: string;
 }
 
 /**
@@ -86,6 +88,7 @@ export default function HouseholdIncomeChart({
   position,
   size,
   colour,
+  highlightedState,
 }: HouseholdIncomeChartProps) {
   const isPhone = usePhoneLayout();
   const { element: plot, size: plotSize } = useElementSize();
@@ -93,7 +96,10 @@ export default function HouseholdIncomeChart({
 
   const incomes = useMemo(() => householdIncomes(households, position), [households, position]);
   const sizes = useMemo(() => householdSizes(households, size), [households, size]);
-  const colours = useMemo(() => householdColours(households, colour), [households, colour]);
+  const colours = useMemo(
+    () => householdColours(households, colour, highlightedState),
+    [households, colour, highlightedState]
+  );
   const layoutInput = useMemo(
     () => (plotSize ? { incomes, sizes, ...plotSize } : null),
     [incomes, sizes, plotSize]

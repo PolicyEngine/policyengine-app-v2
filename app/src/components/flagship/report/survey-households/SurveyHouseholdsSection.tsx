@@ -8,6 +8,7 @@ import { RunLoading } from '@/components/flagship/report/RunProgress';
 import SectionPanel, { SECTION_NOTE_STYLE } from '@/components/flagship/report/SectionPanel';
 import HouseholdIncomeChart from '@/components/flagship/report/survey-households/HouseholdIncomeChart';
 import {
+  HIGHLIGHTED_STATE_OPTIONS,
   HOUSEHOLD_COLOUR_OPTIONS,
   HOUSEHOLD_POSITION_OPTIONS,
   HOUSEHOLD_SIZE_OPTIONS,
@@ -16,7 +17,7 @@ import {
   type HouseholdSizeChoice,
 } from '@/components/flagship/report/survey-households/householdValues';
 import { ErrorState } from '@/components/flagship/states';
-import { Button, Stack, Text } from '@/components/ui';
+import { Button, SearchableSelect, Stack, Text } from '@/components/ui';
 import { useReportRerun } from '@/contexts/ReportRerunContext';
 import {
   useV2BudgetWindowReportId,
@@ -38,17 +39,14 @@ const REFUSAL_NOTES: Record<string, string> = {
 /** Said beside the button that does it. */
 const RUN_AGAIN_NOTE = 'Run the report again to see them.';
 
-/** One of the choices above the chart: its name, and a list of its options. */
-function HouseholdChoice<Value extends string>({
+/** One of the choices above the chart: its name, beside its menu. */
+function LabelledChoice({
   label,
-  value,
-  options,
-  onChange,
+  menu,
 }: {
   label: string;
-  value: Value;
-  options: readonly SelectOption<Value>[];
-  onChange: (value: Value) => void;
+  /** The menu, which the text with this ID names. */
+  menu: (labelId: string) => ReactNode;
 }) {
   const labelId = useId();
   return (
@@ -68,16 +66,69 @@ function HouseholdChoice<Value extends string>({
       >
         {label}
       </span>
-      <OptionSelect
-        labelledBy={labelId}
-        value={value}
-        options={options}
-        onChange={onChange}
-        size="sm"
-        className="tw:bg-white tw:max-sm:flex-1"
-        style={{ fontFamily: typography.fontFamily.primary }}
-      />
+      {menu(labelId)}
     </div>
+  );
+}
+
+const MENU_STYLE = { fontFamily: typography.fontFamily.primary };
+
+/** A choice among a few options. */
+function HouseholdChoice<Value extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: Value;
+  options: readonly SelectOption<Value>[];
+  onChange: (value: Value) => void;
+}) {
+  return (
+    <LabelledChoice
+      label={label}
+      menu={(labelId) => (
+        <OptionSelect
+          labelledBy={labelId}
+          value={value}
+          options={options}
+          onChange={onChange}
+          size="sm"
+          className="tw:bg-white tw:max-sm:flex-1"
+          style={MENU_STYLE}
+        />
+      )}
+    />
+  );
+}
+
+/** The state whose households are coloured: a menu with a search, as there are 51. */
+function HighlightedStateChoice({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <LabelledChoice
+      label="State"
+      menu={(labelId) => (
+        <SearchableSelect
+          aria-labelledby={labelId}
+          value={value}
+          options={HIGHLIGHTED_STATE_OPTIONS}
+          onValueChange={onChange}
+          searchPlaceholder="Search states"
+          emptyMessage="No matching state"
+          size="sm"
+          // Styled as the other menus (OptionSelect), and as wide as the longest name.
+          className="tw:w-[200px] tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:max-sm:min-h-10 tw:max-sm:min-w-0 tw:max-sm:flex-1"
+          style={MENU_STYLE}
+        />
+      )}
+    />
   );
 }
 
@@ -127,6 +178,7 @@ export default function SurveyHouseholdsSection({
   const [position, setPosition] = useState<HouseholdPosition>('before');
   const [size, setSize] = useState<HouseholdSizeChoice>('households');
   const [colour, setColour] = useState<HouseholdColourChoice>('change');
+  const [highlightedState, setHighlightedState] = useState(HIGHLIGHTED_STATE_OPTIONS[0].value);
 
   const refusalNote = isV2ApiError(error) ? REFUSAL_NOTES[error.code ?? ''] : undefined;
   // On the current version a re-run answers the run there is, with nothing more stored.
@@ -188,6 +240,9 @@ export default function SurveyHouseholdsSection({
                 options={HOUSEHOLD_COLOUR_OPTIONS}
                 onChange={setColour}
               />
+              {colour === 'state' && (
+                <HighlightedStateChoice value={highlightedState} onChange={setHighlightedState} />
+              )}
             </div>
             {/* As wide as the panel, whose own padding would leave a phone's chart too narrow. */}
             <div style={{ marginInline: `-${spacing.lg}` }}>
@@ -198,6 +253,7 @@ export default function SurveyHouseholdsSection({
                 position={position}
                 size={size}
                 colour={colour}
+                highlightedState={highlightedState}
               />
             </div>
           </Stack>
