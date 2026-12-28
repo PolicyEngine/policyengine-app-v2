@@ -28,13 +28,14 @@ function renderWithRunSlots() {
 }
 
 /**
- * The report at an address (`search`), with run history content or none,
+ * The report at an address (`search`), with run history and settings or none,
  * and the navigation it asks for recorded rather than followed.
  */
 function renderWithRunHistory(
   search: string,
   runHistory?: ReactNode,
-  sectionsOverride?: ReactNode
+  sectionsOverride?: ReactNode,
+  settings?: ReactNode
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
@@ -52,6 +53,7 @@ function renderWithRunHistory(
             trackRecord={null}
             runHistory={runHistory}
             sectionsOverride={sectionsOverride}
+            settings={settings}
           />
         </NavigationProvider>
       </LocationProvider>
@@ -162,6 +164,19 @@ describe('ReportView run slots', () => {
     // Then
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     expect(screen.getByText('Every year of the window')).toBeVisible();
+  });
+
+  test('given a view in place of the sections and only settings then the view shows in an Overview tab, beside the settings', () => {
+    // When
+    renderWithRunHistory('?tab=settings', undefined, EVERY_YEAR, <p>The settings</p>);
+
+    // Then
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Overview',
+      'Report settings',
+    ]);
+    expect(within(screen.getByRole('tabpanel')).getByText('The settings')).toBeVisible();
+    expect(screen.queryByText('Every year of the window')).not.toBeInTheDocument();
   });
 
   test('given no run history then there is no Run history tab, and an address naming it opens the Overview', () => {

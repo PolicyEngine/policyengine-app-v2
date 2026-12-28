@@ -11,18 +11,8 @@ import {
   stubPublicApiFetch,
   type RouteHandler,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import {
-  v2EconomyReport,
-  v2EconomyRun,
-  v2ItemEnvelope,
-  v2RunningEconomyReport,
-} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import {
-  errorResponse,
-  itemResponse,
-  meItemOfType,
-  pageResponse,
-} from '@/tests/fixtures/api/v2UserMocks';
+import { v2EconomyReport, v2ItemEnvelope } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { itemResponse, meItemOfType, pageResponse } from '@/tests/fixtures/api/v2UserMocks';
 import {
   LINK_HOUSEHOLDS_LABEL,
   ownersReportItem,
@@ -30,7 +20,6 @@ import {
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
-  holdAnswer,
   policyRoutes,
   reportRoutes,
   ROW_ID,
@@ -62,23 +51,14 @@ vi.mock('@/components/flagship/ValidationPanel', async (importOriginal) => ({
 }));
 
 const SETTINGS_LABEL = 'Report settings';
-const API_REFUSAL = 'The report could not be changed.';
 
-/** The saved report's current run, which failed. */
-const failedReport = () =>
-  v2EconomyReport({
-    status: 'failed',
-    result: null,
-    run: v2EconomyRun({ status: 'failed', error_message: 'The worker was lost.' }),
-  });
-
-/** The saved report's page, opened by a signed-in user. */
-function renderPage() {
+/** The saved report's page at an address (`search`), opened by a signed-in user. */
+function renderPage(search: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <AuthTestProvider value={signedInAuthValue()}>
       <QueryClientProvider client={queryClient}>
-        <LocationProvider value={{ pathname: `/us/report/${ROW_ID}`, search: '' }}>
+        <LocationProvider value={{ pathname: `/us/report/${ROW_ID}`, search }}>
           <NavigationProvider value={{ push: vi.fn(), replace: vi.fn(), back: vi.fn() }}>
             <FlagshipReportPage userReportId={ROW_ID} />
           </NavigationProvider>
@@ -88,14 +68,14 @@ function renderPage() {
   );
 }
 
-/** API v2's answers for the page, with `overrides` in place of some of them. */
-function stubPage(
-  report: Parameters<typeof reportRoutes>[0],
-  overrides: Record<string, RouteHandler> = {}
-) {
+/** API v2's answers for the page of a report with results, with `overrides` in place of some. */
+function stubPage({
+  owner = true,
+  overrides = {},
+}: { owner?: boolean; overrides?: Record<string, RouteHandler> } = {}) {
   stubPublicApiFetch({
     ...policyRoutes(),
-    ...reportRoutes(report),
+    ...reportRoutes({ currentRead: () => v2EconomyReport(), owner }),
     '/v2/me': () => jsonResponse(v2ItemEnvelope(meItemOfType('standard'))),
     ...overrides,
   });
@@ -115,14 +95,13 @@ describe("FlagshipReportPage's report settings on the API v2 routes", () => {
     vi.unstubAllGlobals();
   });
 
-  test("given the owner's report then its cover opens the settings, whose switch saves at once, and the Household tab has no switch", async () => {
+  test("given the owner's report then its last tab holds the settings, whose switch saves at once", async () => {
     // Given
     const user = userEvent.setup();
     const changes: unknown[] = [];
     let stored = ownersReportItem({ id: ROW_ID });
-    stubPage(
-      { currentRead: () => v2EconomyReport() },
-      {
+    stubPage({
+      overrides: {
         [savedReportPath(ROW_ID)]: async (_url, request) => {
           if (request.method === 'PATCH') {
             const change = await request.clone().json();
@@ -131,100 +110,55 @@ describe("FlagshipReportPage's report settings on the API v2 routes", () => {
           }
           return itemResponse(stored);
         },
-      }
-    );
-    renderPage();
-    await user.click(await screen.findByRole('tab', { name: 'Household' }));
-    expect(screen.queryByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })).not.toBeInTheDocument();
+      },
+    });
 
     // When
-    const settingsButton = within(screen.getByRole('banner')).getByRole('button', {
-      name: SETTINGS_LABEL,
-    });
-    await user.click(settingsButton);
-    const settings = await screen.findByRole('dialog', { name: SETTINGS_LABEL });
+    renderPage('?tab=settings');
+
+    // Then
+    const settingsTab = await screen.findByRole('tab', { name: SETTINGS_LABEL });
+    expect(screen.getAllByRole('tab').at(-1)).toBe(settingsTab);
+    expect(settingsTab).toHaveAttribute('aria-selected', 'true');
+    const settings = screen.getByRole('tabpanel', { name: SETTINGS_LABEL });
+    expect(within(settings).getByRole('heading', { name: SETTINGS_LABEL })).toBeInTheDocument();
     const linkSwitch = within(settings).getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
     expect(linkSwitch).not.toBeChecked();
+
+    // When
     await user.click(linkSwitch);
 
     // Then
     await waitFor(() => expect(changes).toEqual([{ show_households: true }]));
     await waitFor(() => expect(linkSwitch).toHaveAttribute('aria-disabled', 'false'));
     expect(linkSwitch).toBeChecked();
-
-    // Then: closed, the focus is back on the button
-    await user.click(within(settings).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(settings).not.toBeInTheDocument());
-    expect(settingsButton).toHaveFocus();
   });
 
-  test.each([
-    ['failed', failedReport],
-    ['is still calculating', () => v2RunningEconomyReport()],
-  ])(
-    "given the owner's report whose current run %s then its cover still opens the settings",
-    async (_state, currentRead) => {
-      // Given
-      const user = userEvent.setup();
-      stubPage({ currentRead });
-      renderPage();
-
-      // When
-      await user.click(await screen.findByRole('button', { name: SETTINGS_LABEL }));
-
-      // Then
-      const settings = await screen.findByRole('dialog', { name: SETTINGS_LABEL });
-      expect(
-        within(settings).getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })
-      ).toBeInTheDocument();
-    }
-  );
-
-  test('given the settings are closed before a change fails then they open again and say why', async () => {
+  test("given the owner opens the Household tab then the settings' switch isn't on it", async () => {
     // Given
-    const user = userEvent.setup();
-    const refusal = holdAnswer();
-    stubPage(
-      { currentRead: () => v2EconomyReport() },
-      {
-        [savedReportPath(ROW_ID)]: async (_url, request) => {
-          if (request.method === 'PATCH') {
-            await refusal.released;
-            return errorResponse(503, API_REFUSAL);
-          }
-          return itemResponse(ownersReportItem({ id: ROW_ID }));
-        },
-      }
-    );
-    renderPage();
-    await user.click(await screen.findByRole('button', { name: SETTINGS_LABEL }));
-    await user.click(await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL }));
-    await user.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    stubPage();
 
     // When
-    refusal.release();
+    renderPage('?tab=household');
 
     // Then
-    const settings = await screen.findByRole('dialog', { name: SETTINGS_LABEL });
-    expect(within(settings).getByRole('alert')).toHaveTextContent(
-      `The change was not saved: ${API_REFUSAL}`
-    );
-    expect(within(settings).getByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })).not.toBeChecked();
+    expect(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: SETTINGS_LABEL })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: LINK_HOUSEHOLDS_LABEL })).not.toBeInTheDocument();
   });
 
-  test("given someone else's report then there are no settings", async () => {
+  test("given a reader opens the address of someone else's report settings then there are none, and the Overview opens", async () => {
     // Given
-    stubPage(
-      { currentRead: () => v2EconomyReport(), owner: false },
-      { '/v2/user-reports': () => pageResponse([]) }
-    );
+    stubPage({ owner: false, overrides: { '/v2/user-reports': () => pageResponse([]) } });
 
     // When
-    renderPage();
+    renderPage('?tab=settings');
 
     // Then: "Save to my reports" shows once the page knows the report isn't the reader's
     expect(await screen.findByRole('button', { name: 'Save to my reports' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: SETTINGS_LABEL })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: SETTINGS_LABEL })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('Overview');
   });
 });
