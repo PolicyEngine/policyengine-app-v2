@@ -361,7 +361,12 @@ function ReportRow({
             color: colors.text.primary,
           }}
         >
-          {year ? `${reportYearLabel(year, countryId)} report` : 'Report'}
+          {/* A household report reads as one, beside a society-wide report's "2026 report". */}
+          {year
+            ? `${reportYearLabel(year, countryId)} ${standing.kind === 'household' ? 'household report' : 'report'}`
+            : standing.kind === 'household'
+              ? 'Household report'
+              : 'Report'}
           {report.archived && <Badge variant="outline">Archived</Badge>}
         </span>
         <span

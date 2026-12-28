@@ -17,6 +17,12 @@ import { V2ApiError } from '@/api/v2UserClient';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
+import {
+  clearDraftReform,
+  getDraftReform,
+  markDraftRun,
+  startDraftReform,
+} from '@/libs/draftReform';
 import { forgetReportPageSessions } from '@/libs/flagship/reportPageSession';
 import SavedHouseholdReportPage from '@/pages/flagship/SavedHouseholdReport.page';
 import metadataReducer from '@/reducers/metadataReducer';
@@ -440,6 +446,26 @@ describe('SavedHouseholdReportPage', () => {
     expect(runsRead()).toEqual([V2_HOUSEHOLD_REPORT_IDS.RUN]);
     expect(mockWaitForReport.mock.calls[0][1]).toBe(V2_HOUSEHOLD_REPORT_IDS.REPORT);
   });
+
+  test.each([
+    { ranFor: 'this report', runReport: SAVED_REPORT_ID, draftLeft: false },
+    { ranFor: 'another report', runReport: 'another-report', draftLeft: true },
+  ])(
+    "given Build's draft ran for $ranFor then the draft is left: $draftLeft",
+    async ({ runReport, draftLeft }) => {
+      // Given
+      const { startedAt } = startDraftReform('us', 'manual');
+      markDraftRun(runReport, startedAt);
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID });
+
+      // Then
+      await screen.findByRole('button', { name: RESULT_CARD });
+      expect(getDraftReform() !== null).toBe(draftLeft);
+      clearDraftReform();
+    }
+  );
 
   test("given a saved report's link naming another run then that run is read", async () => {
     // When
@@ -1731,6 +1757,21 @@ describe('SavedHouseholdReportPage', () => {
       expect(screen.queryByRole('button', { name: RESULT_CARD })).not.toBeInTheDocument();
     });
 
+    test('given an address naming an economy report’s Breakdowns tab then the Overview opens, with no such tab', async () => {
+      // Given
+      listTwoRuns();
+
+      // When
+      renderSavedReport({ link: SAVED_REPORT_ID, search: '?tab=breakdowns' });
+
+      // Then
+      expect(await screen.findByRole('tab', { name: 'Overview' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.queryByRole('tab', { name: 'Breakdowns' })).not.toBeInTheDocument();
+    });
+
     test('given the Run history tab then going back to Overview shows the results again', async () => {
       // Given
       listTwoRuns();
@@ -1933,6 +1974,24 @@ describe('SavedHouseholdReportPage', () => {
           .map((heading) => heading.textContent)
       ).toEqual(['Python']);
       expect(within(panel).queryByText(/separate, fresh Python notebook/)).not.toBeInTheDocument();
+    });
+
+    test('given the pandas DataFrame switch turned on then each block ends with a DataFrame of its results', async () => {
+      // Given
+      const user = userEvent.setup();
+      mockWaitForReport.mockResolvedValue(reportWithFullSpmRecords());
+      renderSavedReport({ link: SAVED_REPORT_ID, search: `?tab=${PYTHON_TAB}` });
+      const baseline = await screen.findByRole('region', { name: 'Baseline simulation' });
+      const reform = screen.getByRole('region', { name: 'Reform simulation' });
+      await waitFor(() => expect(reform).toHaveTextContent('calculate_household('));
+      expect(baseline).not.toHaveTextContent('pd.DataFrame(');
+
+      // When
+      await user.click(screen.getByRole('switch', { name: 'Include a pandas DataFrame' }));
+
+      // Then
+      expect(baseline).toHaveTextContent('df = pd.DataFrame(');
+      expect(reform).toHaveTextContent('df = pd.DataFrame(');
     });
 
     test('given a stored household that lists its dependent first then the code lists its people in that order, as the calculation took them', async () => {

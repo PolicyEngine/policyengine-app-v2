@@ -1,9 +1,4 @@
-import {
-  AccountAssociationRoutes,
-  BrowserOnlyIdError,
-  isAccountId,
-  type ApiStoreContext,
-} from '@/api/v2Associations';
+import { AccountAssociationRoutes, type ApiStoreContext } from '@/api/v2Associations';
 import { fetchV2Household, storeV2Household } from '@/api/v2Households';
 import { clampStoreText } from '@/libs/flagship/storeText';
 import type { Household } from '@/models/Household';
@@ -61,14 +56,6 @@ export type ListedSavedHousehold = SavedHousehold | UnavailableSavedHousehold;
 /** A saved row after a rename: the row's own fields, without its household. */
 export type SavedHouseholdRow = Omit<UnavailableSavedHousehold, 'unavailable'>;
 
-/** What changed in a saved household: its content, its label, or both. */
-export interface SavedHouseholdChanges {
-  /** The edited household; left out when its content is unchanged. */
-  household?: Household;
-  /** The new label; left out when it is unchanged. */
-  label?: string;
-}
-
 export interface SavedHouseholdStore {
   /** This session's saved households, most recently updated first. */
   list: () => Promise<ListedSavedHousehold[]>;
@@ -78,12 +65,6 @@ export interface SavedHouseholdStore {
   rename: (savedHouseholdId: string, label: string) => Promise<SavedHouseholdRow>;
   /** Deletes the saved row; the stored household stays, as households are shared. */
   remove: (savedHouseholdId: string) => Promise<void>;
-  /**
-   * Saves changes to a saved household, keeping its id: edited content is
-   * stored and the saved household pointed at it, in one request with any
-   * new label.
-   */
-  saveChanges: (saved: SavedHousehold, changes: SavedHouseholdChanges) => Promise<SavedHousehold>;
 }
 
 /**
@@ -128,21 +109,6 @@ export class SavedHouseholdUnavailableError extends Error {
   constructor() {
     super('This saved household cannot be opened here: it was saved before households moved.');
     this.name = 'SavedHouseholdUnavailableError';
-  }
-}
-
-/**
- * The saved household could not be changed: it still holds what it held
- * before. Edited content may already be stored, which changes nothing, as
- * a stored household belongs to no one until a saved household points at it.
- */
-export class SavedHouseholdChangesNotSavedError extends Error {
-  constructor(cause: unknown) {
-    super(
-      `Your changes were not saved: ${cause instanceof Error ? cause.message : String(cause)}`,
-      { cause }
-    );
-    this.name = 'SavedHouseholdChangesNotSavedError';
   }
 }
 
@@ -240,43 +206,6 @@ export class ApiSavedHouseholdStore implements SavedHouseholdStore {
 
   remove(savedHouseholdId: string): Promise<void> {
     return this.routes.delete(savedHouseholdId);
-  }
-
-  async saveChanges(
-    saved: SavedHousehold,
-    { household, label }: SavedHouseholdChanges
-  ): Promise<SavedHousehold> {
-    // Checked before anything is stored: a household saved only in this
-    // browser has no saved row to point at the edit.
-    if (!isAccountId(saved.id)) {
-      throw new BrowserOnlyIdError();
-    }
-    let stored: V2HouseholdItem | null = null;
-    try {
-      stored = household ? await this.storeHousehold(household) : null;
-    } catch (error) {
-      // Nothing has changed: the saved household still points at what it did.
-      throw new SavedHouseholdChangesNotSavedError(error);
-    }
-    const body: UserHouseholdPatchBody = {};
-    // Identical content is the stored household the saved one already points at.
-    if (stored && stored.id !== saved.householdId) {
-      body.household_id = stored.id;
-    }
-    if (label !== undefined && nameFor(label) !== saved.label) {
-      body.name = nameFor(label);
-    }
-    const nextHousehold = stored ? this.remember(stored) : saved.household;
-    if (Object.keys(body).length === 0) {
-      return { ...saved, household: nextHousehold };
-    }
-    let row: UserHouseholdItem;
-    try {
-      row = await this.routes.patch(saved.id, body);
-    } catch (error) {
-      throw new SavedHouseholdChangesNotSavedError(error);
-    }
-    return savedHouseholdOf(row, row.household_id ?? saved.householdId, nextHousehold);
   }
 
   /** Stores a household's content (`POST /v2/households`), or finds the identical stored one. */
