@@ -161,9 +161,11 @@ export const HIGHLIGHTED_STATE_OPTIONS: SearchableSelectOption[] = US_STATES.map
   ([, code, name]) => ({ value: code, label: name, keywords: [code] })
 ).sort((left, right) => left.label.localeCompare(right.label));
 
+/** Far enough apart that a small state's few circles, a pixel or two wide on a phone, can be seen. */
+const HIGHLIGHTED_STATE_COLOUR = colors.primary[800];
 const OTHER_STATES_CLASS: HouseholdColourClass = {
   label: 'All other households',
-  colour: colors.gray[300],
+  colour: colors.gray[200],
 };
 
 /** Households of 1, 2, 3 and 4 people, and of 5 or more. */
@@ -204,7 +206,7 @@ export function householdColours(
     case 'state': {
       const name = US_STATES.find(([, code]) => code === highlightedState)?.[2] ?? highlightedState;
       return {
-        classes: [{ label: name, colour: colors.primary[600] }, OTHER_STATES_CLASS],
+        classes: [{ label: name, colour: HIGHLIGHTED_STATE_COLOUR }, OTHER_STATES_CLASS],
         classOf: Uint8Array.from(households.congressional_district_geoid, (districtGeoid) =>
           stateOf(districtGeoid)?.code === highlightedState ? 0 : 1
         ),
