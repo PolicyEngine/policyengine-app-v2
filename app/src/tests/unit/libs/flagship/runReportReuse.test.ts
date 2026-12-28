@@ -19,6 +19,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   HOUSEHOLD_REPORT_POLICY_IDS,
+  HOUSEHOLD_REPORT_REFORM_ID,
   HOUSEHOLD_REPORT_TITLE,
   HOUSEHOLD_REPORT_YEAR,
   NOT_CURRENT_RUN_ID,
@@ -34,6 +35,8 @@ import {
  */
 
 const MODEL_ID = 'd0000000-0000-4000-8000-000000000001';
+/** A saved reform the person's library lists, in place of an archived one. */
+const LISTED_REFORM_ID = 'c7c7c7c7-c7c7-4c7c-8c7c-c7c7c7c7c7c7';
 /** Another base report, which a user-report association of the person's names. */
 const OTHER_V2_REPORT_ID = '9b9b9b9b-9b9b-4b9b-8b9b-9b9b9b9b9b9b';
 
@@ -184,6 +187,67 @@ describe('runFlagshipReport reusing the person’s own report', () => {
 
     // Then
     await expect(run).rejects.toThrow('Saved reports are temporarily unavailable.');
+    expect(store.create).not.toHaveBeenCalled();
+  });
+
+  test('given the person archived their association naming the report then a new one is saved', async () => {
+    // Given
+    const store = accountStore([
+      { ...ownRecord(SOCIETY_WIDE_LINKS.EXISTING, V2_ECONOMY_REPORT_ID), archived: true },
+    ]);
+
+    // When
+    const link = await runFlagshipReport(runArgs(store, true));
+
+    // Then
+    expect(link).toBe(SOCIETY_WIDE_LINKS.NEW);
+    expect(store.create).toHaveBeenCalledWith(
+      expect.objectContaining({ reportId: V2_ECONOMY_REPORT_ID })
+    );
+  });
+
+  test('given the caller says which saved reform a new report goes under then the new association names it', async () => {
+    // Given
+    const store = accountStore([]);
+
+    // When
+    await runFlagshipReport({
+      ...runArgs(store, true),
+      reformId: HOUSEHOLD_REPORT_REFORM_ID,
+      reformForNewReport: async () => LISTED_REFORM_ID,
+    });
+
+    // Then
+    expect(store.create).toHaveBeenCalledWith(
+      expect.objectContaining({ reformId: LISTED_REFORM_ID })
+    );
+  });
+
+  test('given the person already has the identical report then no saved reform is asked for', async () => {
+    // Given
+    const store = accountStore([ownRecord(SOCIETY_WIDE_LINKS.EXISTING, V2_ECONOMY_REPORT_ID)]);
+    const reformForNewReport = vi.fn(async () => LISTED_REFORM_ID);
+
+    // When
+    const link = await runFlagshipReport({ ...runArgs(store, true), reformForNewReport });
+
+    // Then
+    expect(link).toBe(SOCIETY_WIDE_LINKS.EXISTING);
+    expect(reformForNewReport).not.toHaveBeenCalled();
+  });
+
+  test('given that saved reform cannot be read then the run fails, and no association is saved', async () => {
+    // Given
+    const store = accountStore([]);
+
+    // When
+    const run = runFlagshipReport({
+      ...runArgs(store, true),
+      reformForNewReport: () => Promise.reject(new Error('Saved reforms are unavailable.')),
+    });
+
+    // Then
+    await expect(run).rejects.toThrow('Saved reforms are unavailable.');
     expect(store.create).not.toHaveBeenCalled();
   });
 });

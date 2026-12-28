@@ -37,6 +37,10 @@ import {
   REFORM_PROVISIONS,
   SOCIETY_WIDE_LINKS,
 } from '@/tests/fixtures/components/flagship/report/household/societyWideReportSectionMocks';
+import {
+  COPY_ASSOCIATION_IDS,
+  fakeReformStore,
+} from '@/tests/fixtures/libs/flagship/reportCopyMocks';
 
 const mockRun = vi.fn();
 /** Whether the mocked run hook says a run is under way. */
@@ -44,6 +48,14 @@ const mockRunState = { isRunning: false };
 
 vi.mock('@/hooks/useRunFlagshipReport', () => ({
   useRunFlagshipReport: () => ({ run: mockRun, isRunning: mockRunState.isRunning, error: null }),
+}));
+
+/** The owner's saved reforms, as the section reads them. */
+let mockReforms = fakeReformStore();
+
+vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
+  useReformStore: () => mockReforms.store,
 }));
 
 const RUN_BUTTON = { name: 'Create society-wide report' };
@@ -134,6 +146,7 @@ describe('SocietyWideReportSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRunState.isRunning = false;
+    mockReforms = fakeReformStore();
     mockRun.mockResolvedValue(SOCIETY_WIDE_LINKS.NEW);
     window.history.replaceState({}, '', HOUSEHOLD_REPORT_PATH);
   });
@@ -161,6 +174,34 @@ describe('SocietyWideReportSection', () => {
         baseline: undefined,
         reuseExistingUserReport: true,
         open: false,
+      })
+    );
+  });
+
+  test('given the report’s saved reform was archived then a new report goes under a new saved reform with the same policy, named after the report', async () => {
+    // Given: a run that saves a new report asks where it goes
+    vi.mocked(mockReforms.store.isArchived).mockResolvedValue(true);
+    const filedUnder: (string | null)[] = [];
+    mockRun.mockImplementation(async (...args: unknown[]) => {
+      const { reformForNewReport } = args[5] as {
+        reformForNewReport: () => Promise<string | null>;
+      };
+      filedUnder.push(await reformForNewReport());
+      return SOCIETY_WIDE_LINKS.NEW;
+    });
+    const user = userEvent.setup();
+    renderSection({}, foundHouseholdRoutes(SOCIETY_WIDE_LINKS.NEW));
+
+    // When
+    await user.click(await screen.findByRole('button', RUN_BUTTON));
+
+    // Then
+    await waitFor(() => expect(filedUnder).toEqual([COPY_ASSOCIATION_IDS.READER_REFORM]));
+    expect(mockReforms.store.isArchived).toHaveBeenCalledWith(HOUSEHOLD_REPORT_REFORM_ID);
+    expect(mockReforms.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        label: HOUSEHOLD_REPORT_TITLE,
+        v2PolicyId: HOUSEHOLD_REPORT_POLICY_IDS.REFORM,
       })
     );
   });
