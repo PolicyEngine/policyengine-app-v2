@@ -404,8 +404,13 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
     expect(screen.queryByRole('button', { name: 'Bring back' })).not.toBeInTheDocument();
   });
 
-  test("given a reader opens someone else's archived report that has not been calculated then the notice shows under its title", async () => {
-    // Given: another user's archived row, with no current run
+  test("given a reader opens someone else's archived report with no current run then its first run starts, and the notice shows under its title while it calculates", async () => {
+    // Given: another user's archived row, with no current run, whose first
+    // run, once asked for, is running (F1 · 1: a reader's page asks for it)
+    const firstRunReport = () =>
+      v2RunningEconomyReport({
+        run: v2EconomyRun({ id: V2_OTHER_REPORT_RUN_ID, status: 'running', completed_at: null }),
+      });
     stubPublicApiFetch({
       ...stubbedSavedReportRoutes(null),
       [sharedReportPath(ASSOCIATION_IDS.REPORT)]: () =>
@@ -419,13 +424,15 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
             })
           )
         ),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: firstRunRoute(firstRunReport),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(firstRunReport())),
     });
 
     // When
     renderSignedIn(ASSOCIATION_IDS.REPORT);
 
     // Then
-    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
+    expect(await screen.findByText(/^Calculating the results for/)).toBeInTheDocument();
     expect(screen.getByText(ARCHIVE_TEXT.READER_NOTICE)).toBeInTheDocument();
   });
 });
