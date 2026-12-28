@@ -9,7 +9,7 @@ import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHou
 import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { DISABLED_AUTH, type AuthContextValue } from '@/libs/auth/AuthContext';
 import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
-import { ASSOCIATION_IDS, errorResponse } from '@/tests/fixtures/api/v2UserMocks';
+import { ASSOCIATION_IDS, errorResponse, itemResponse } from '@/tests/fixtures/api/v2UserMocks';
 import {
   LINK_HOUSEHOLDS_LABEL,
   ownersReportItem,
@@ -63,10 +63,16 @@ describe('LinkHouseholdsSwitch', () => {
     const changeHeld = new Promise<void>((resolve) => {
       letChangeThrough = resolve;
     });
-    const requests = stubOwnersReport(ownersReportItem(), async (storeChange) => {
-      await changeHeld;
-      return storeChange();
-    });
+    // The record is read again after the change, but that read never answers
+    // here: the switch must not wait for it.
+    const requests = stubOwnersReport(
+      ownersReportItem(),
+      async (storeChange) => {
+        await changeHeld;
+        return storeChange();
+      },
+      new Promise(() => {})
+    );
     const { queryClient } = renderSwitch(ASSOCIATION_IDS.REPORT);
     queryClient.setQueryData(SHARED_READ_KEY, null);
     const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
@@ -86,8 +92,10 @@ describe('LinkHouseholdsSwitch', () => {
     letChangeThrough();
     await waitFor(() => expect(linkSwitch).toHaveAttribute('aria-disabled', 'false'));
     expect(linkSwitch).toBeChecked();
-    expect(requests.filter(({ method }) => method === 'PATCH')).toEqual([
+    expect(requests).toEqual([
+      { method: 'GET', query: { country_id: 'us' }, body: undefined },
       { method: 'PATCH', query: { country_id: 'us' }, body: { show_households: true } },
+      { method: 'GET', query: { country_id: 'us' }, body: undefined },
     ]);
     // What the link lists is read again when a page next reads it.
     expect(queryClient.getQueryState(SHARED_READ_KEY)?.isInvalidated).toBe(true);
@@ -158,6 +166,26 @@ describe('LinkHouseholdsSwitch', () => {
     await waitFor(() => expect(linkSwitch).toHaveAttribute('aria-disabled', 'false'));
     await waitFor(() => expect(linkSwitch).toBeChecked());
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('given API v2 answers with another value than was pressed then the switch shows its answer', async () => {
+    // Given
+    const user = userEvent.setup();
+    const requests = stubOwnersReport(
+      ownersReportItem(),
+      () => itemResponse(ownersReportItem({ show_households: false })),
+      new Promise(() => {})
+    );
+    renderSwitch(ASSOCIATION_IDS.REPORT);
+    const linkSwitch = await screen.findByRole('switch', { name: LINK_HOUSEHOLDS_LABEL });
+
+    // When
+    await user.click(linkSwitch);
+
+    // Then
+    await waitFor(() => expect(requests).toHaveLength(3));
+    await waitFor(() => expect(linkSwitch).toHaveAttribute('aria-disabled', 'false'));
+    expect(linkSwitch).not.toBeChecked();
   });
 
   test('given another year is shown while the change saves then the switch still follows the change', async () => {

@@ -32,12 +32,14 @@ export interface OwnersReportRequest {
  * Replaces `fetch` with API v2's reads and changes of one saved report, and
  * refuses every other request. A change is stored, and later reads give it.
  * `answerChange` can answer a change otherwise: `storeChange` stores it and
- * returns API v2's answer. Returns the requests.
+ * returns API v2's answer. The reads after a change wait for `laterReads`.
+ * Returns the requests.
  */
 export function stubOwnersReport(
   report: UserReportItem,
   answerChange: (storeChange: () => Response) => Response | Promise<Response> = (storeChange) =>
-    storeChange()
+    storeChange(),
+  laterReads: Promise<void> = Promise.resolve()
 ): OwnersReportRequest[] {
   const requests: OwnersReportRequest[] = [];
   let stored = report;
@@ -59,6 +61,9 @@ export function stubOwnersReport(
           stored = { ...stored, ...body };
           return itemResponse(stored);
         });
+      }
+      if (requests.some((request) => request.method === 'PATCH')) {
+        await laterReads;
       }
       return itemResponse(stored);
     })
