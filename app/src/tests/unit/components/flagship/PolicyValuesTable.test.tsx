@@ -1,6 +1,7 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import PolicyValuesTable, {
+  PolicyValuesGrid,
   provisionsColumn,
   reportPolicyColumns,
 } from '@/components/flagship/PolicyValuesTable';
@@ -717,6 +718,325 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(cellRows()).toEqual([['£16,000', '£15,000']]);
+    });
+  });
+
+  describe('a column grid', () => {
+    /** The header row's cells as text, blank ones included: where each column sits. */
+    const headerRowCells = (table: HTMLElement) =>
+      [...table.querySelectorAll('thead tr > *')].map((cell) => cell.textContent ?? '');
+    /** Each column's set width, from the table's column group, the name's first. */
+    const columnWidths = (table: HTMLElement) =>
+      [...table.querySelectorAll('col')].map((column) => column.style.width);
+
+    test('given two tables in one column grid then their value columns share one width, and the table with fewer leaves a blank column after its first', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="One policy"
+            columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+          <PolicyValuesTable
+            label="Two policies"
+            currentLawHeading="Default value"
+            columns={[
+              { heading: 'Baseline', parameters: [EITC_BASELINE] },
+              { heading: 'Reform', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const onePolicy = screen.getByRole('table', { name: 'One policy' });
+      const twoPolicies = screen.getByRole('table', { name: 'Two policies' });
+      expect(headerRowCells(onePolicy)).toEqual(['Change', 'Current law', '', 'Reform']);
+      expect(headerRowCells(twoPolicies)).toEqual([
+        'Change',
+        'Default value',
+        'Baseline',
+        'Reform',
+      ]);
+      expect(cellRows(onePolicy)).toEqual([['$632', '$2,000']]);
+      const [bodyRow] = onePolicy.querySelectorAll('tbody tr');
+      expect(bodyRow.children).toHaveLength(4);
+      expect(bodyRow.children[2]).toHaveAttribute('aria-hidden', 'true');
+      expect(bodyRow.children[2]).toBeEmptyDOMElement();
+      expect(columnWidths(onePolicy)).toEqual(columnWidths(twoPolicies));
+      const [nameWidth, ...valueWidths] = columnWidths(onePolicy);
+      expect(nameWidth).toBe('');
+      expect(valueWidths).toHaveLength(3);
+      expect(new Set(valueWidths).size).toBe(1);
+      expect(valueWidths[0]).not.toBe('');
+      expect(onePolicy).toHaveStyle({ tableLayout: 'fixed' });
+    });
+
+    test('given two tables with dates in one column grid then their value and date columns share widths, the dates showing where the tables show theirs', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="One policy"
+            columns={[{ heading: 'After', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+          />
+          <PolicyValuesTable
+            label="Two policies"
+            currentLawHeading="Default value"
+            columns={[
+              { heading: 'Baseline', parameters: [EITC_BASELINE] },
+              { heading: 'After', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const onePolicy = screen.getByRole('table', { name: 'One policy' });
+      const twoPolicies = screen.getByRole('table', { name: 'Two policies' });
+      expect(headerRowCells(onePolicy)).toEqual([
+        'Change',
+        'Current law',
+        '',
+        'After',
+        'Start',
+        'End',
+      ]);
+      expect(headerRowCells(twoPolicies)).toEqual([
+        'Change',
+        'Default value',
+        'Baseline',
+        'After',
+        'Start',
+        'End',
+      ]);
+      const [bodyRow] = onePolicy.querySelectorAll('tbody tr');
+      expect(bodyRow.children).toHaveLength(6);
+      expect(bodyRow.children[2]).toHaveAttribute('aria-hidden', 'true');
+      expect(columnWidths(onePolicy)).toEqual(columnWidths(twoPolicies));
+      const [nameWidth, ...otherWidths] = columnWidths(onePolicy);
+      expect(nameWidth).toBe('');
+      expect(otherWidths).toHaveLength(5);
+      expect(otherWidths.every((width) => width !== '')).toBe(true);
+      // The date columns show from the width the date cells do, the values' from theirs.
+      const [, ...columns] = [...onePolicy.querySelectorAll('col')];
+      const startCell = within(onePolicy).getByRole('columnheader', { name: 'Start' });
+      const valueCell = within(onePolicy).getByRole('columnheader', { name: 'After' });
+      const shownFrom = (className: string) => className.match(/tw:(\w+):table-/)?.[1];
+      expect(shownFrom(columns[3].className)).toBe(shownFrom(startCell.className));
+      expect(shownFrom(columns[4].className)).toBe(shownFrom(startCell.className));
+      expect(shownFrom(columns[0].className)).toBe(shownFrom(valueCell.className));
+      expect(onePolicy).toHaveStyle({ tableLayout: 'fixed' });
+    });
+
+    test('given two columns with the same values in a column grid then each keeps its own heading and column', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="Same values"
+            columns={[
+              { heading: 'Baseline', parameters: [EITC_REFORM] },
+              { heading: 'Reform', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+          <PolicyValuesTable
+            label="Another table"
+            columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table', { name: 'Same values' });
+      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
+      expect(cellRows(table)).toEqual([['$632', '$2,000', '$2,000']]);
+    });
+
+    test('given one table alone in a column grid then it is laid out as outside one: nothing to line up with', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            columns={[{ heading: 'After', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table');
+      expect(table.querySelector('col')).toBeNull();
+      expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
+      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'After', 'Start', 'End']);
+    });
+
+    test('given a table that draws nothing in a column grid then the other table is laid out as outside one', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="No changes"
+            columns={[
+              { heading: 'Baseline', parameters: [] },
+              { heading: 'Reform', parameters: [] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+          <PolicyValuesTable
+            label="Same values"
+            columns={[
+              { heading: 'Baseline', parameters: [EITC_REFORM] },
+              { heading: 'Reform', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      expect(screen.getAllByRole('table')).toHaveLength(1);
+      const table = screen.getByRole('table', { name: 'Same values' });
+      expect(table.querySelector('col')).toBeNull();
+      expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
+      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Baseline / Reform']);
+    });
+
+    test('given a table still loading in a column grid then the other is laid out in the grid from its first drawing', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="Loaded"
+            columns={[
+              { heading: 'Baseline', parameters: [EITC_BASELINE] },
+              { heading: 'Reform', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+          <PolicyValuesTable
+            label="Loading"
+            columns={[
+              { heading: 'Baseline', parameters: [] },
+              { heading: 'Reform', parameters: [] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+            status="loading"
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table', { name: 'Loaded' });
+      expect(table.querySelectorAll('col')).toHaveLength(4);
+      expect(table).toHaveStyle({ tableLayout: 'fixed' });
+    });
+
+    test('given a failed table read again in a column grid then the other keeps its own widths while it loads', () => {
+      // Given
+      const loadedTable = (
+        <PolicyValuesTable
+          label="Loaded"
+          columns={[
+            { heading: 'Baseline', parameters: [EITC_BASELINE] },
+            { heading: 'Reform', parameters: [EITC_REFORM] },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2026}
+        />
+      );
+      const failingTable = (status: 'error' | 'loading') => (
+        <PolicyValuesTable
+          label="Failing"
+          columns={[
+            { heading: 'Baseline', parameters: [] },
+            { heading: 'Reform', parameters: [] },
+          ]}
+          parameters={US_PARAMETERS}
+          year={2026}
+          status={status}
+          onRetry={() => undefined}
+        />
+      );
+      const { rerender } = render(
+        <PolicyValuesGrid>
+          {loadedTable}
+          {failingTable('error')}
+        </PolicyValuesGrid>
+      );
+
+      // When
+      rerender(
+        <PolicyValuesGrid>
+          {loadedTable}
+          {failingTable('loading')}
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table', { name: 'Loaded' });
+      expect(table.querySelector('col')).toBeNull();
+      expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
+    });
+
+    test("given a baseline's name in a column grid then its heading may wrap, to stay within its column", () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="One policy"
+            columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+          <PolicyValuesTable
+            label="Two policies"
+            columns={[
+              { heading: 'Custom baseline policy', parameters: [EITC_BASELINE] },
+              { heading: 'Reform', parameters: [EITC_REFORM] },
+            ]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const table = screen.getByRole('table', { name: 'Two policies' });
+      expect(
+        within(table).getByRole('columnheader', { name: 'Custom baseline policy' })
+      ).toHaveStyle({ whiteSpace: 'normal' });
+    });
+
+    test('given a table outside a column grid then its columns take the widths their contents need', () => {
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
+          parameters={US_PARAMETERS}
+          year={2026}
+        />
+      );
+
+      // Then
+      const table = screen.getByRole('table');
+      expect(table.querySelector('col')).toBeNull();
+      expect(table).not.toHaveStyle({ tableLayout: 'fixed' });
+      expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Reform']);
     });
   });
 

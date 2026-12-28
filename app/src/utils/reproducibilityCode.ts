@@ -1,21 +1,30 @@
 import type { Household } from '@/models/Household';
+import type { HouseholdScalar } from '@/models/household/appTypes';
 import {
   addVariationAxesToPythonPackageHouseholdData,
   cleanPythonPackageHouseholdNullValuesForYear,
+  getPythonPackageVariationPersonKey,
 } from '@/models/household/pythonPackageCodec';
-import type { PythonPackageHouseholdSituation } from '@/models/household/pythonPackageTypes';
+import type {
+  PythonPackageHouseholdData,
+  PythonPackageHouseholdSituation,
+  PythonPackageHouseholdVariationAxis,
+} from '@/models/household/pythonPackageTypes';
 import type { SPMProvenance, SPMSelection } from '@/types/spm';
-
-type PolicyData = { baseline: { data: any }; reform: { data: any } };
 
 export interface HouseholdReproduction {
   role: 'baseline' | 'reform';
   household: Household | null;
-  policy: Record<string, any> | null;
+  /** The side's policy values; null until they are read. */
+  policy: ReformDict | null;
+  /** The side's dynamic values; left out, the side has none. */
+  dynamic?: ReformDict;
   spmConfig?: SPMSelection;
   spmProvenance?: SPMProvenance;
   policyengineVersion?: string | null;
   modelVersion?: string | null;
+  /** The names of the household's people in the order its calculation took them. */
+  personOrder?: readonly string[];
 }
 
 // These distributions own the calculation runtime and canonical SPM formulas.
@@ -53,168 +62,356 @@ function serializePolicyData(data: Record<string, any>): string {
 }
 
 /**
- * Given a standard "policy" object, get all individual values for both the baseline and reform policies
+ * The first .py release with each part of `calculate_household` that the
+ * household code uses, read from .py's release tags: the function itself
+ * (US and UK, with `reform`), its `axes`, the US `spm` settings, and US
+ * lists of groups.
  */
-function getAllPolicyValues(policy: { baseline: { data: any }; reform: { data: any } }): any[] {
-  const { baseline, reform } = policy;
-  let valueSettings: any[] = [];
+const CALCULATE_HOUSEHOLD_RELEASES: Record<
+  'FUNCTION' | 'AXES' | 'US_SPM' | 'US_GROUP_LISTS',
+  readonly [number, number, number]
+> = {
+  FUNCTION: [4, 1, 0],
+  AXES: [4, 19, 0],
+  US_SPM: [6, 0, 0],
+  US_GROUP_LISTS: [6, 16, 2],
+};
 
-  for (const p of [baseline, reform]) {
-    const values = Object.values(p.data);
-    valueSettings = valueSettings.concat(values);
-  }
-
-  const output = valueSettings.reduce((accu: any[], item: any) => {
-    return accu.concat(...Object.values(item));
-  }, []);
-
-  return output;
+/** A kind of group: its argument to `calculate_household`, its name in a reason, and whether it takes a list. */
+interface CalculateHouseholdGroupKind {
+  argument: string;
+  name: string;
+  takesList: boolean;
 }
 
 /**
- * Generate header code with imports
+ * Each country's kinds of group, by their key in a stored household, in the
+ * order the call passes them. The US household, and the UK benefit unit and
+ * household, take one mapping at every release: one group holding everyone.
  */
-function getHeaderCode(countryId: string, policy: PolicyData): string[] {
-  const packageName = countryId === 'uk' ? 'policyengine_uk' : 'policyengine_us';
-  const lines = [`from ${packageName} import Simulation`];
+const CALCULATE_HOUSEHOLD_GROUP_KINDS: Readonly<
+  Record<string, Readonly<Record<string, CalculateHouseholdGroupKind>>>
+> = {
+  us: {
+    marital_units: { argument: 'marital_unit', name: 'marital unit', takesList: true },
+    families: { argument: 'family', name: 'family', takesList: true },
+    spm_units: { argument: 'spm_unit', name: 'SPM unit', takesList: true },
+    tax_units: { argument: 'tax_unit', name: 'tax unit', takesList: true },
+    households: { argument: 'household', name: 'household', takesList: false },
+  },
+  uk: {
+    benunits: { argument: 'benunit', name: 'benefit unit', takesList: false },
+    households: { argument: 'household', name: 'household', takesList: false },
+  },
+};
 
-  // If either baseline or reform is custom, add the following Python imports
-  if (Object.keys(policy.reform.data).length > 0 || Object.keys(policy.baseline.data).length > 0) {
-    lines.push('from policyengine_core.reforms import Reform');
-  }
+export const HOUSEHOLD_REPRODUCTION_REASONS = {
+  NO_VERSION:
+    "This simulation records no policyengine.py version that can be read, so its code can't tell which household calculation to call. Exact reproduction is unavailable.",
+  NO_FUNCTION: (version: string) =>
+    `This simulation ran on policyengine.py ${version}, which has no household calculation (calculate_household). Exact reproduction is unavailable.`,
+  NO_AXES: (version: string) =>
+    `This simulation ran on policyengine.py ${version}, whose household calculation can't vary earnings. Turn off "Include earning variation" to see its code.`,
+  NO_SPM: (version: string) =>
+    `This simulation ran on policyengine.py ${version}, whose household calculation takes no SPM settings. Exact reproduction is unavailable.`,
+  NO_PEOPLE: 'This household has no people, so there is nothing to calculate.',
+  OTHER_PERIOD: (year: number) =>
+    `This household holds inputs for periods other than ${year}, and policyengine.py's household calculation takes inputs for the calculated year only. Exact reproduction is unavailable.`,
+  ONE_GROUP: (groupName: string) =>
+    `This household's people aren't all in one ${groupName}, and policyengine.py's household calculation takes one ${groupName} holding everyone. Exact reproduction is unavailable.`,
+  ONE_GROUP_ON_RELEASE: (groupName: string, version: string) =>
+    `This household's people aren't all in one ${groupName}, and policyengine.py ${version}, which this simulation ran on, takes one ${groupName} holding everyone. Exact reproduction is unavailable.`,
+  GROUP_MEMBERSHIP: (groupName: string) =>
+    `Someone in this household is in no ${groupName}, or in more than one, and policyengine.py's household calculation needs each person in exactly one. Exact reproduction is unavailable.`,
+  UNKNOWN_MEMBER: (groupName: string) =>
+    `A ${groupName} of this household names someone who isn't among its people. Exact reproduction is unavailable.`,
+  UNKNOWN_GROUP: (groupKey: string) =>
+    `This household has groups (${groupKey}) that policyengine.py's household calculation for this country doesn't take. Exact reproduction is unavailable.`,
+  UNKNOWN_COUNTRY:
+    'policyengine.py has no household calculation for this country. Exact reproduction is unavailable.',
+} as const;
 
-  // If either baseline or reform contains Infinity or -Infinity, add numpy import
-  const allValues = getAllPolicyValues(policy);
-  if (allValues.some((value) => [Infinity, -Infinity, 'Infinity', '-Infinity'].includes(value))) {
-    lines.push('import numpy as np');
-  }
+/** One person of a `calculate_household` call: their name in the stored household, and their inputs for the year. */
+export interface HouseholdCalculationPerson {
+  name: string;
+  inputs: Record<string, HouseholdScalar>;
+}
 
-  return lines;
+/** One group of a list: its name in the stored household, its people (indexes into `people`) and its inputs. */
+export interface HouseholdCalculationGroup {
+  name: string;
+  members: number[];
+  inputs: Record<string, HouseholdScalar>;
 }
 
 /**
- * Generate baseline policy code
+ * One group argument of a `calculate_household` call (`marital_unit`,
+ * `household`, `benunit`...): one mapping of inputs, for one group holding
+ * everyone, or a list of groups.
  */
-function getBaselineCode(
-  policy: { baseline: { data: any }; reform: { data: any } },
-  countryId: string
-): string[] {
-  if (!policy?.baseline?.data || Object.keys(policy.baseline.data).length === 0) {
-    return [];
+export type HouseholdCalculationGroupArgument =
+  | { argument: string; form: 'mapping'; inputs: Record<string, HouseholdScalar> }
+  | { argument: string; form: 'list'; groups: HouseholdCalculationGroup[] };
+
+/** The household's arguments to .py's `calculate_household`, besides `year`, `reform` and `spm`. */
+export interface HouseholdCalculationArguments {
+  people: HouseholdCalculationPerson[];
+  groups: HouseholdCalculationGroupArgument[];
+  axes?: PythonPackageHouseholdVariationAxis[][];
+}
+
+type HouseholdCalculationPlan =
+  | { arguments: HouseholdCalculationArguments; reason: null }
+  | { arguments: null; reason: string };
+
+const unavailable = (reason: string): HouseholdCalculationPlan => ({ arguments: null, reason });
+
+/**
+ * Inputs the simulation service removes from a household before it
+ * calculates (its `DEPRECATED_VARIABLES`): the country models no longer
+ * have them, and `calculate_household` refuses names its model lacks.
+ */
+const INPUTS_THE_SERVICE_REMOVES = new Set([
+  'medical_out_of_pocket_expenses',
+  'uc_has_limited_capability_for_work',
+]);
+
+/**
+ * An entity's inputs for the year: each variable's value in it, with the
+ * values left out that are none and the inputs the simulation service
+ * removes. Null when the entity holds a value for another period, which
+ * `calculate_household` can't take.
+ */
+function inputsForYear(
+  entity: Readonly<Record<string, unknown>>,
+  year: number
+): Record<string, HouseholdScalar> | null {
+  const inputs: Record<string, HouseholdScalar> = {};
+  for (const [variable, values] of Object.entries(entity)) {
+    if (
+      variable === 'members' ||
+      values === undefined ||
+      INPUTS_THE_SERVICE_REMOVES.has(variable)
+    ) {
+      continue;
+    }
+    if (values === null || typeof values !== 'object' || Array.isArray(values)) {
+      return null;
+    }
+    for (const [period, value] of Object.entries(values as Record<string, HouseholdScalar>)) {
+      if (value === null) {
+        continue;
+      }
+      if (period !== String(year)) {
+        return null;
+      }
+      inputs[variable] = value;
+    }
   }
-  let jsonStr = serializePolicyData(policy.baseline.data);
-  jsonStr = sanitizeStringToPython(jsonStr);
-  const lines = [''].concat(jsonStr.split('\n'));
-  lines[1] = `baseline = Reform.from_dict(${lines[1]}`;
-  lines[lines.length - 1] = `${lines[lines.length - 1]}, country_id="${countryId}")`;
-  return lines;
+  return inputs;
 }
 
 /**
- * Generate reform policy code
+ * A stored household situation as the arguments of .py's
+ * `calculate_household` at the run's release, calculating what the
+ * simulation service calculates: `people` in the situation's order (the
+ * order the calculation took them in, `buildHouseholdSituation`), each with
+ * their inputs for the year, without values that are none or inputs the
+ * service removes; groups no one belongs to left out; each kind of group as one
+ * mapping of inputs when one group holds everyone (left out when it sets
+ * nothing, which is the same to .py), else as a list of groups, each naming
+ * its `members` by their index into `people`; and the situation's `axes`.
+ * Or the reason the release can't take the household: no readable .py
+ * version, a release before the function or before its `axes`, a value for
+ * another period, or groups the release's function can't take (on a kind
+ * that takes one mapping, or a US kind before 6.16.2, people split into
+ * several groups or left out; on one that takes a list, a person in no
+ * group or in two).
  */
-function getReformCode(policy: PolicyData, countryId: string): string[] {
-  if (!policy?.baseline?.data || Object.keys(policy.reform.data).length === 0) {
-    return [];
+export function householdCalculationArguments({
+  countryId,
+  situation,
+  year,
+  policyengineVersion,
+}: {
+  countryId: string;
+  situation: PythonPackageHouseholdSituation;
+  year: number;
+  policyengineVersion: string | null | undefined;
+}): HouseholdCalculationPlan {
+  const release = policyengineVersion ? versionNumbers(policyengineVersion) : null;
+  if (!policyengineVersion || !release) {
+    return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.NO_VERSION);
   }
-  let jsonStr = serializePolicyData(policy.reform.data);
-  jsonStr = sanitizeStringToPython(jsonStr);
-  const lines = [''].concat(jsonStr.split('\n'));
-  lines[1] = `reform = Reform.from_dict(${lines[1]}`;
-  lines[lines.length - 1] = `${lines[lines.length - 1]}, country_id="${countryId}")`;
-  return lines;
-}
-
-function buildHouseholdSituation(
-  household: Household | null,
-  year: number,
-  earningVariation: boolean
-): PythonPackageHouseholdSituation {
-  const householdInput = household?.toPythonPackage() ?? { people: {} };
-  const situation = cleanPythonPackageHouseholdNullValuesForYear(householdInput, year);
-
-  if (earningVariation && Object.keys(situation.people).length > 0) {
-    return addVariationAxesToPythonPackageHouseholdData(situation, String(year));
+  if (versionBefore(release, CALCULATE_HOUSEHOLD_RELEASES.FUNCTION)) {
+    return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.NO_FUNCTION(policyengineVersion));
   }
-
-  return situation;
-}
-
-/**
- * Generate situation code for household simulation
- */
-function getSituationCode(
-  policy: PolicyData,
-  countryId: string,
-  year: number,
-  household: Household | null,
-  earningVariation: boolean,
-  role: 'baseline' | 'reform',
-  spmConfig: SPMSelection | undefined = household?.spm
-): string[] {
-  const householdSituation = buildHouseholdSituation(household, year, earningVariation);
-
-  let householdJson = JSON.stringify(householdSituation, null, 2);
-  householdJson = sanitizeStringToPython(householdJson, false);
-
-  const lines: string[] = ['', '', `situation = ${householdJson}`, '', 'simulation = Simulation('];
-
-  if (Object.keys(policy[role].data).length) {
-    lines.push(`    reform=${role},`);
+  const kinds = CALCULATE_HOUSEHOLD_GROUP_KINDS[countryId];
+  if (!kinds) {
+    return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.UNKNOWN_COUNTRY);
   }
-
-  if (spmConfig) {
-    const spm = Object.entries(spmConfig)
-      .filter(([, value]) => value !== undefined)
-      .map(
-        ([key, value]) =>
-          `${JSON.stringify(key)}: ${value === null ? 'None' : JSON.stringify(value)}`
-      )
-      .join(', ');
-    lines.push(`    spm={${spm}},`);
+  if (situation.axes && versionBefore(release, CALCULATE_HOUSEHOLD_RELEASES.AXES)) {
+    return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.NO_AXES(policyengineVersion));
   }
-
-  lines.push(
-    '    situation=situation,',
-    ')',
-    '',
-    `output = simulation.calculate("household_net_income", ${year})`,
-    'print(output)'
+  const personNames = Object.keys(situation.people);
+  if (!personNames.length) {
+    return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.NO_PEOPLE);
+  }
+  const people: HouseholdCalculationPerson[] = [];
+  for (const name of personNames) {
+    const inputs = inputsForYear(situation.people[name], year);
+    if (!inputs) {
+      return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.OTHER_PERIOD(year));
+    }
+    people.push({ name, inputs });
+  }
+  const otherKind = Object.keys(situation).find(
+    (key) => key !== 'people' && key !== 'axes' && !(key in kinds)
   );
-
-  if (countryId === 'us' && spmConfig) {
-    lines.push(
-      '',
-      '# Calculate SPM outputs before reading the receipt.',
-      'spm_variables = [',
-      '    "spm_unit_spm_threshold",',
-      '    "spm_unit_spm_threshold_housing_portion",',
-      '    "spm_unit_net_income",',
-      '    "spm_unit_is_in_spm_poverty",',
-      ']',
-      'for variable in spm_variables:',
-      `    print(variable, simulation.calculate(variable, ${year}))`,
-      'print("spm_config", simulation.spm_config)',
-      'print("spm_provenance", simulation.spm_provenance())'
-    );
+  if (otherKind) {
+    return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.UNKNOWN_GROUP(otherKind));
   }
-
-  return lines;
+  const groups: HouseholdCalculationGroupArgument[] = [];
+  for (const [key, kind] of Object.entries(kinds)) {
+    const stored = Object.entries(situation[key as keyof PythonPackageHouseholdData] ?? {}) as [
+      string,
+      Record<string, unknown>,
+    ][];
+    if (!stored.length) {
+      continue;
+    }
+    const kindGroups: HouseholdCalculationGroup[] = [];
+    for (const [name, group] of stored) {
+      const memberNames = Array.isArray(group.members) ? (group.members as string[]) : [];
+      // A group no one belongs to changes no one's result, and .py refuses it.
+      if (!memberNames.length) {
+        continue;
+      }
+      const members = memberNames.map((member) => personNames.indexOf(member));
+      if (members.includes(-1)) {
+        return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.UNKNOWN_MEMBER(kind.name));
+      }
+      const inputs = inputsForYear(group, year);
+      if (!inputs) {
+        return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.OTHER_PERIOD(year));
+      }
+      kindGroups.push({ name, members, inputs });
+    }
+    const memberships = kindGroups.flatMap((group) => group.members);
+    const eachPersonOnce = people.every(
+      (_person, index) => memberships.filter((member) => member === index).length === 1
+    );
+    if (kindGroups.length === 1 && eachPersonOnce) {
+      const { inputs } = kindGroups[0];
+      if (Object.keys(inputs).length) {
+        groups.push({ argument: kind.argument, form: 'mapping', inputs });
+      }
+      continue;
+    }
+    if (!kind.takesList) {
+      return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.ONE_GROUP(kind.name));
+    }
+    if (versionBefore(release, CALCULATE_HOUSEHOLD_RELEASES.US_GROUP_LISTS)) {
+      return unavailable(
+        HOUSEHOLD_REPRODUCTION_REASONS.ONE_GROUP_ON_RELEASE(kind.name, policyengineVersion)
+      );
+    }
+    if (!eachPersonOnce) {
+      return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.GROUP_MEMBERSHIP(kind.name));
+    }
+    groups.push({ argument: kind.argument, form: 'list', groups: kindGroups });
+  }
+  return {
+    reason: null,
+    arguments: { people, groups, ...(situation.axes ? { axes: situation.axes } : {}) },
+  };
 }
 
-export function getHouseholdReproductionUnavailableReason(
+/**
+ * The situation with its people in `personOrder`, the order the
+ * calculation took them in; anyone it doesn't name follows, in the
+ * situation's own order.
+ */
+function inPersonOrder(
+  situation: PythonPackageHouseholdSituation,
+  personOrder: readonly string[] | undefined
+): PythonPackageHouseholdSituation {
+  if (!personOrder) {
+    return situation;
+  }
+  const names = Object.keys(situation.people);
+  const placeOf = (name: string) => {
+    const place = personOrder.indexOf(name);
+    return place === -1 ? personOrder.length + names.indexOf(name) : place;
+  };
+  const ordered = [...names].sort((first, second) => placeOf(first) - placeOf(second));
+  return {
+    ...situation,
+    people: Object.fromEntries(ordered.map((name) => [name, situation.people[name]])),
+  };
+}
+
+/**
+ * The household's situation for the year, its people in the order its
+ * calculation took them in, with the earning variation's axis when there
+ * is one. The axis varies "you", else the first person, and names them by
+ * their place among the people when they aren't first (.py varies the
+ * first person of an axis without one). The page's earnings chart varies
+ * the head of household (`getHeadOfHouseholdPersonName`), which is "you"
+ * in a household the app builds; for a household without "you" the two
+ * can vary different people.
+ */
+function buildHouseholdSituation(
+  household: Household,
+  year: number,
+  earningVariation: boolean,
+  personOrder: readonly string[] | undefined
+): PythonPackageHouseholdSituation {
+  const situation = inPersonOrder(
+    cleanPythonPackageHouseholdNullValuesForYear(household.toPythonPackage(), year),
+    personOrder
+  );
+  const names = Object.keys(situation.people);
+  if (!earningVariation || names.length === 0) {
+    return situation;
+  }
+  const varied = addVariationAxesToPythonPackageHouseholdData(situation, String(year));
+  const place = names.indexOf(getPythonPackageVariationPersonKey(situation));
+  if (place <= 0) {
+    return varied;
+  }
+  return {
+    ...varied,
+    axes: varied.axes.map((group) => group.map((axis) => ({ ...axis, index: place }))),
+  };
+}
+
+/**
+ * A reproduction's `calculate_household` arguments, built from its household
+ * once, or the reason it has no code: the household or policy not read, no
+ * year, no resolved versions, SPM settings without their matching receipt
+ * and runtime versions, a household the run's .py release can't take
+ * (`householdCalculationArguments`), or SPM settings on a release whose
+ * function takes none.
+ */
+function householdReproductionPlan(
   countryId: string,
   reproduction: HouseholdReproduction,
-  year: number | null
-): string | null {
+  year: number | null,
+  earningVariation: boolean
+): HouseholdCalculationPlan {
   if (!reproduction.household || reproduction.policy === null) {
-    return "Load this simulation's household and policy to generate its code.";
+    return unavailable("Load this simulation's household and policy to generate its code.");
   }
   if (!year || !Number.isInteger(year)) {
-    return 'This report has no saved calculation year. Exact reproduction is unavailable.';
+    return unavailable(
+      'This report has no saved calculation year. Exact reproduction is unavailable.'
+    );
   }
   if (!reproduction.modelVersion) {
-    return 'This simulation has no resolved model version. Complete its calculation to save the version needed for exact reproduction. Older reports may need to be calculated again.';
+    return unavailable(
+      'This simulation has no resolved model version. Complete its calculation to save the version needed for exact reproduction. Older reports may need to be calculated again.'
+    );
   }
   const { spmConfig, spmProvenance } = reproduction;
   if (countryId === 'us' && (reproduction.household.spm || spmConfig || spmProvenance)) {
@@ -226,12 +423,16 @@ export function getHouseholdReproductionUnavailableReason(
       spmConfig.scenario !== spmProvenance.scenario ||
       spmConfig.geography_kind !== spmProvenance.geography_kind
     ) {
-      return 'This simulation has no matching resolved SPM settings and receipt. Complete its calculation to save the artifact identity needed for exact reproduction.';
+      return unavailable(
+        'This simulation has no matching resolved SPM settings and receipt. Complete its calculation to save the artifact identity needed for exact reproduction.'
+      );
     }
     const runtimeVersions = spmProvenance.runtime_versions;
     const missingPackages = SPM_RUNTIME_PACKAGES.filter((name) => !runtimeVersions?.[name]);
     if (missingPackages.length > 0) {
-      return `This simulation has no recorded version for ${missingPackages.join(' and ')}. Exact reproduction is unavailable until its calculation saves these runtime versions.`;
+      return unavailable(
+        `This simulation has no recorded version for ${missingPackages.join(' and ')}. Exact reproduction is unavailable until its calculation saves these runtime versions.`
+      );
     }
     const recordedModelVersion = runtimeVersions[`policyengine-${countryId}`];
     const recordedWrapperVersion = runtimeVersions.policyengine;
@@ -241,10 +442,106 @@ export function getHouseholdReproductionUnavailableReason(
         reproduction.policyengineVersion &&
         recordedWrapperVersion !== reproduction.policyengineVersion)
     ) {
-      return 'This simulation has conflicting package versions in its calculation metadata and SPM receipt. Exact reproduction is unavailable until they agree.';
+      return unavailable(
+        'This simulation has conflicting package versions in its calculation metadata and SPM receipt. Exact reproduction is unavailable until they agree.'
+      );
     }
   }
-  return null;
+  const plan = householdCalculationArguments({
+    countryId,
+    situation: buildHouseholdSituation(
+      reproduction.household,
+      year,
+      earningVariation,
+      reproduction.personOrder
+    ),
+    year,
+    policyengineVersion: reproduction.policyengineVersion,
+  });
+  if (
+    plan.reason === null &&
+    countryId === 'us' &&
+    spmConfig &&
+    versionBefore(
+      versionNumbers(reproduction.policyengineVersion!)!,
+      CALCULATE_HOUSEHOLD_RELEASES.US_SPM
+    )
+  ) {
+    return unavailable(HOUSEHOLD_REPRODUCTION_REASONS.NO_SPM(reproduction.policyengineVersion!));
+  }
+  return plan;
+}
+
+/** Why a reproduction has no code (`householdReproductionPlan`), or none when it has. */
+export function getHouseholdReproductionUnavailableReason(
+  countryId: string,
+  reproduction: HouseholdReproduction,
+  year: number | null,
+  { earningVariation = false }: Pick<HouseholdReproductionOptions, 'earningVariation'> = {}
+): string | null {
+  return householdReproductionPlan(countryId, reproduction, year, earningVariation).reason;
+}
+
+/** A value as a Python literal on one row: a household's input, a group's members, the axes or the SPM settings. */
+function inlinePythonLiteral(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(inlinePythonLiteral).join(', ')}]`;
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value).filter(([, item]) => item !== undefined);
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}: ${inlinePythonLiteral(item)}`).join(', ')}}`;
+  }
+  return sanitizeStringToPython(JSON.stringify(value) ?? 'null', false);
+}
+
+/**
+ * A mapping of the call, indented by `indent` after `opening` (`household=`,
+ * or nothing in a list), one key a row, with the stored name of its person
+ * or group as a comment.
+ */
+function mappingCode(
+  indent: string,
+  opening: string,
+  entries: Readonly<Record<string, unknown>>,
+  name?: string
+): string[] {
+  const comment = name === undefined ? '' : `  # ${name.replace(/[\r\n]+/g, ' ')}`;
+  const rows = Object.entries(entries);
+  if (!rows.length) {
+    return [`${indent}${opening}{},${comment}`];
+  }
+  return [
+    `${indent}${opening}{${comment}`,
+    ...rows.map(
+      ([key, value]) => `${indent}    ${JSON.stringify(key)}: ${inlinePythonLiteral(value)},`
+    ),
+    `${indent}},`,
+  ];
+}
+
+/** The household's arguments of the call: its people, then each group argument. */
+function calculationArgumentsCode({ people, groups }: HouseholdCalculationArguments): string[] {
+  return [
+    '    people=[',
+    ...people.flatMap((person) => mappingCode('        ', '', person.inputs, person.name)),
+    '    ],',
+    ...groups.flatMap((group) =>
+      group.form === 'mapping'
+        ? mappingCode('    ', `${group.argument}=`, group.inputs)
+        : [
+            `    ${group.argument}=[`,
+            ...group.groups.flatMap((member) =>
+              mappingCode(
+                '        ',
+                '',
+                { members: member.members, ...member.inputs },
+                member.name
+              )
+            ),
+            '    ],',
+          ]
+    ),
+  ];
 }
 
 /** The household results a reproduction's DataFrame holds: each is in the US and UK models. */
@@ -256,12 +553,12 @@ const DATAFRAME_HOUSEHOLD_VARIABLES = [
 ] as const;
 
 /**
- * Code that puts the simulation's results in a pandas DataFrame, for
+ * Code that puts the calculation's results in a pandas DataFrame, for
  * charts and further analysis (issue #1095). A point calculation gives one
  * row per result; an earnings variation gives one row per earnings level,
- * with the household's earnings beside its results.
+ * with the household's earnings, its people's added up, beside its results.
  */
-function getDataFrameCode(year: number, earningVariation: boolean): string[] {
+function getDataFrameCode(earningVariation: boolean): string[] {
   if (!earningVariation) {
     const variables = DATAFRAME_HOUSEHOLD_VARIABLES.map((name) => `"${name}"`).join(', ');
     return [
@@ -273,7 +570,7 @@ function getDataFrameCode(year: number, earningVariation: boolean): string[] {
       'df = pd.DataFrame(',
       '    {',
       '        "variable": variables,',
-      `        "value": [float(simulation.calculate(variable, ${year}).sum()) for variable in variables],`,
+      '        "value": [result.household[variable] for variable in variables],',
       '    }',
       ')',
       'print(df)',
@@ -284,11 +581,13 @@ function getDataFrameCode(year: number, earningVariation: boolean): string[] {
     '# The results at each earnings level as a pandas DataFrame, ready to chart.',
     'import pandas as pd',
     '',
+    "# The household's earnings at each level: its people's earnings added up.",
+    'employment_income = [sum(levels) for levels in zip(*(person["employment_income"] for person in result.person))]',
     'df = pd.DataFrame(',
     '    {',
-    `        "employment_income": simulation.calculate("employment_income", ${year}, map_to="household"),`,
+    '        "employment_income": employment_income,',
     ...DATAFRAME_HOUSEHOLD_VARIABLES.map(
-      (name) => `        "${name}": simulation.calculate("${name}", ${year}),`
+      (name) => `        "${name}": result.household["${name}"],`
     ),
     '    }',
     ')',
@@ -325,43 +624,70 @@ export function getPackageInstallCode(
   return pins.length ? `%pip install ${pins.map((pin) => `"${pin}"`).join(' ')}` : null;
 }
 
-/** Each block runs in its own notebook so different resolved versions stay isolated. */
+/**
+ * Python code that calculates one side of a household report as the
+ * simulation service did, with .py's own household calculation
+ * (`pe.us.calculate_household` or `pe.uk.calculate_household`): the side's
+ * policy and dynamic, given together as its reform, the household's
+ * arguments (`householdCalculationArguments`), the year, the earning
+ * variation's axes and the SPM settings, pinned to the versions its run
+ * recorded. It prints the household's net income, and with SPM settings the
+ * SPM unit's results and the settings and receipt .py used. Each block runs
+ * in its own notebook, so different resolved versions stay apart. None when
+ * the side can't be reproduced (`getHouseholdReproductionUnavailableReason`).
+ */
 export function getHouseholdReproducibilityCode(
   countryId: string,
   reproduction: HouseholdReproduction,
   year: number | null,
   { earningVariation = false, includeDataFrame = false }: HouseholdReproductionOptions = {}
 ): string[] {
-  const { role, household, policy, policyengineVersion, modelVersion, spmConfig } = reproduction;
-  if (getHouseholdReproductionUnavailableReason(countryId, reproduction, year)) {
+  const plan = householdReproductionPlan(countryId, reproduction, year, earningVariation);
+  if (plan.reason !== null) {
     return [];
   }
-  const policies = {
-    baseline: { data: role === 'baseline' ? policy : {} },
-    reform: { data: role === 'reform' ? policy : {} },
-  };
-  const imports = getHeaderCode(countryId, policies);
+  const callArguments = plan.arguments;
+  const { role, spmConfig } = reproduction;
+  const policy = reproduction.policy!;
+  const dynamic = reproduction.dynamic ?? {};
+  const setsValues = Object.keys(policy).length > 0 || Object.keys(dynamic).length > 0;
+  const passesSpm = countryId === 'us' && !!spmConfig;
   const installRow = getPackageInstallCode(
     countryId,
-    policyengineVersion,
-    modelVersion,
-    countryId === 'us' && spmConfig
+    reproduction.policyengineVersion,
+    reproduction.modelVersion,
+    passesSpm
       ? SPM_RUNTIME_PACKAGES.map(
           (packageName) =>
             `${packageName}==${reproduction.spmProvenance!.runtime_versions[packageName]}`
         )
       : []
   );
-  const header = installRow ? [installRow, '', ...imports] : imports;
   return [
     `# ${role === 'baseline' ? 'Baseline' : 'Reform'} ${earningVariation ? 'earning variation' : 'point calculation'}`,
     '# Run this block in a fresh Python notebook.',
-    ...header,
-    ...(role === 'baseline'
-      ? getBaselineCode(policies, countryId)
-      : getReformCode(policies, countryId)),
-    ...getSituationCode(policies, countryId, year!, household, earningVariation, role, spmConfig),
-    ...(includeDataFrame ? getDataFrameCode(year!, earningVariation) : []),
+    installRow!,
+    '',
+    'import policyengine as pe',
+    ...(holdsInfiniteValue(policy) || holdsInfiniteValue(dynamic) ? ['import numpy as np'] : []),
+    ...(setsValues ? ['', ...getSideReformCode(role, policy, dynamic)] : []),
+    '',
+    `result = pe.${countryId}.calculate_household(`,
+    ...calculationArgumentsCode(callArguments),
+    `    year=${year},`,
+    ...(setsValues ? [`    reform={**${role}_policy, **${role}_dynamic},`] : []),
+    ...(callArguments.axes ? [`    axes=${inlinePythonLiteral(callArguments.axes)},`] : []),
+    ...(passesSpm ? [`    spm=${inlinePythonLiteral(spmConfig)},`] : []),
+    ')',
+    'print(result.household.household_net_income)',
+    ...(passesSpm
+      ? [
+          "# The SPM unit's results, then the SPM settings and receipt the calculation used.",
+          'print(result.spm_unit)',
+          'print(result.provenance)',
+        ]
+      : []),
+    ...(includeDataFrame ? getDataFrameCode(earningVariation) : []),
   ];
 }
 
