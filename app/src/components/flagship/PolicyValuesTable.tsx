@@ -554,8 +554,10 @@ function combinedSpan(spans: Span[]): Span | null {
   };
 }
 
-/** The tables of one column grid: how many value columns the widest shows. */
+/** The tables of one column grid: how many there are, and how many value columns the widest shows. */
 interface ColumnGrid {
+  /** How many tables are in the grid: with one alone, it has nothing to line up with. */
+  tables: number;
   /** The most value columns a table in the grid shows, the first (current law's) included. */
   valueColumns: number;
   /** Records how many value columns a table shows; the function it returns takes that away. */
@@ -583,7 +585,9 @@ const GRID_DATE_COLUMN = 'tw:hidden tw:md:table-column tw:@max-[62rem]/article:h
  * first. The first value column (current law, or a dynamic's default) and
  * the last (the reform) are then aligned in every table, and so are the
  * dates ("Start" and "End") of tables with dates, which each have one width
- * too. The tables are either all with a year or all with dates. Columns with the same values keep their own headings and columns,
+ * too. The tables are either all with a year or all with dates. A table
+ * alone in the grid, such as a report's "Policy changes" with no "Model
+ * assumptions" after it, is laid out as outside one. Columns with the same values keep their own headings and columns,
  * not one joined heading ("Baseline / Reform"). Each table records its
  * count while it is drawn, even in its loading or empty state. A heading
  * must fit the grid's column width, as the household report's ("Default
@@ -602,8 +606,12 @@ export function PolicyValuesGrid({ children }: { children: ReactNode }) {
         return remaining;
       });
   }, []);
+  const tables = Object.keys(countsByTable).length;
   const valueColumns = Math.max(0, ...Object.values(countsByTable));
-  const grid = useMemo(() => ({ valueColumns, register }), [valueColumns, register]);
+  const grid = useMemo(
+    () => ({ tables, valueColumns, register }),
+    [tables, valueColumns, register]
+  );
   return <ColumnGridContext.Provider value={grid}>{children}</ColumnGridContext.Provider>;
 }
 
@@ -674,7 +682,7 @@ export default function PolicyValuesTable({
   // Its columns keep their own headings, so a heading sits in the same place
   // in every table of the grid.
   const grid = useContext(ColumnGridContext);
-  const inGrid = grid !== null;
+  const inGrid = grid !== null && grid.tables > 1;
   const shownColumns = joinEqualColumns(columns, !inGrid);
   const recordedByPath = new Map(
     (recorded ?? []).map((provision) => [
@@ -689,7 +697,8 @@ export default function PolicyValuesTable({
 
   const gridTableId = useId();
   const ownValueColumns = 1 + shownColumns.length;
-  const registerInGrid = inGrid ? grid.register : undefined;
+  // Every table in a grid records itself, so the grid knows when it holds more than one.
+  const registerInGrid = grid?.register;
   useLayoutEffect(
     () => registerInGrid?.(gridTableId, ownValueColumns),
     [registerInGrid, gridTableId, ownValueColumns]

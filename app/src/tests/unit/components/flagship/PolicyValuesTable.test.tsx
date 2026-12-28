@@ -840,6 +840,7 @@ describe('PolicyValuesTable', () => {
       render(
         <PolicyValuesGrid>
           <PolicyValuesTable
+            label="Same values"
             columns={[
               { heading: 'Baseline', parameters: [EITC_REFORM] },
               { heading: 'Reform', parameters: [EITC_REFORM] },
@@ -847,11 +848,17 @@ describe('PolicyValuesTable', () => {
             parameters={US_PARAMETERS}
             year={2026}
           />
+          <PolicyValuesTable
+            label="Another table"
+            columns={[{ heading: 'Reform', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+            year={2026}
+          />
         </PolicyValuesGrid>
       );
 
       // Then
-      const table = screen.getByRole('table');
+      const table = screen.getByRole('table', { name: 'Same values' });
       expect(headerRowCells(table)).toEqual(['Change', 'Current law', 'Baseline', 'Reform']);
       expect(cellRows(table)).toEqual([['$632', '$2,000', '$2,000']]);
     });
