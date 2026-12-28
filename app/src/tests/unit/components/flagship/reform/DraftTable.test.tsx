@@ -1509,7 +1509,7 @@ describe('DraftTable', () => {
     // Given
     const metadata = {
       [SINGLE_PATH]: {
-        ...DEDUCTION_PARAMETERS[SINGLE_PATH],
+        ...(DEDUCTION_PARAMETERS as ParameterMetadataCollection)[SINGLE_PATH],
         values: { '2026-01-01': 1000, '2027-01-01': 1100, '2028-01-01': 1210 },
       },
     } as unknown as ParameterMetadataCollection;

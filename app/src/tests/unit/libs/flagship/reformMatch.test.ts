@@ -71,6 +71,28 @@ describe('sameReformChanges with indexed values', () => {
     ).toBe('rf-indexed');
   });
 
+  test("given an indexed value that comes to current law's value in each year then it does not count", () => {
+    const atCurrentLaw = {
+      name: STANDARD_DEDUCTION_PATH,
+      values: [
+        {
+          startDate: '2026-01-01',
+          endDate: FOREVER,
+          value: 16100,
+          indexing: { rounding: { type: 'nearest' as const, interval: 1 } },
+        },
+      ],
+    };
+
+    expect(
+      sameReformChanges([atCurrentLaw], [], {
+        currentLaw: INDEXED_POLICY_METADATA,
+        countryId: 'us',
+        isDynamic: () => false,
+      })
+    ).toBe(true);
+  });
+
   test("given the index's values are not loaded then a policy and the changes of a report of it are still the same", () => {
     const parameters = [{ name: STANDARD_DEDUCTION_PATH, values: [INDEXED_CHANGE, HELD_IN_2028] }];
 

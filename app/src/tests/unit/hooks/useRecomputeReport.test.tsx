@@ -272,23 +272,24 @@ describe('useRecomputeReport', () => {
         '2028'
       );
 
+      const loadIndexedPolicyMetadata = () =>
+        seedMetadata({
+          countryId: 'us',
+          parameters: INDEXED_POLICY_METADATA,
+          regions: [],
+          firstYear: 2025,
+          lastYear: 2029,
+        });
+
       beforeEach(() => {
         mockReformStore.findMine.mockResolvedValue([
           { ...REPORT_REFORM, parameters: INDEXED_PARAMETERS },
         ]);
-        mockLoadParameters.mockImplementation(async () =>
-          seedMetadata({
-            countryId: 'us',
-            parameters: INDEXED_POLICY_METADATA,
-            regions: [],
-            firstYear: 2025,
-            lastYear: 2029,
-          })
-        );
       });
 
       test('then a change of the report changes that reform, and saves no other', async () => {
         // Given
+        mockLoadParameters.mockImplementation(async () => loadIndexedPolicyMetadata());
         const { result } = renderRecompute();
 
         // When
@@ -308,7 +309,8 @@ describe('useRecomputeReport', () => {
       });
 
       test('then a new report with the same changes is filed under that reform', async () => {
-        // Given
+        // Given: the page has loaded what its changes need, to show them
+        loadIndexedPolicyMetadata();
         const { result } = renderRecompute();
 
         // When
