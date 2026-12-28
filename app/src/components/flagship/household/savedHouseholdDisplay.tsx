@@ -4,6 +4,7 @@ import { Spinner, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
+import type { Household } from '@/models/Household';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 /**
@@ -26,10 +27,18 @@ export function savedHouseholdName(saved: Pick<ListedSavedHousehold, 'label'>): 
   return saved.label || UNTITLED_HOUSEHOLD;
 }
 
-/**
- * Who a saved household describes ("Married · 2 children · California"),
- * in the year its inputs are in; for one that cannot open, that it cannot.
- */
+/** Who a household describes ("Married · 2 children · California"), in the year its inputs are in. */
+export function householdSummary(
+  household: Household,
+  countryId: string,
+  variables?: Record<string, VariableInfo>
+): string {
+  return household.year === null
+    ? 'No year set'
+    : describeHousehold(household, String(household.year), countryId, variables);
+}
+
+/** Who a saved household describes (`householdSummary`); for one that cannot open, that it cannot. */
 export function savedHouseholdDescription(
   saved: ListedSavedHousehold,
   variables?: Record<string, VariableInfo>
@@ -37,10 +46,7 @@ export function savedHouseholdDescription(
   if (saved.unavailable) {
     return 'Cannot be opened here';
   }
-  const { household } = saved;
-  return household.year === null
-    ? 'No year set'
-    : describeHousehold(household, String(household.year), saved.countryId, variables);
+  return householdSummary(saved.household, saved.countryId, variables);
 }
 
 /**

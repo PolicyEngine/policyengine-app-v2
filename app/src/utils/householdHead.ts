@@ -8,7 +8,6 @@ import {
   getHouseholdCalculationGroupCollection,
   getHouseholdCalculationYearValue,
 } from './householdCalculationOutput';
-import { sortPeopleKeys } from './householdIndividuals';
 
 type HouseholdHeadInput = Pick<HouseholdCalculationOutput, 'countryId' | 'householdData'>;
 type HouseholdHeadPerson = HouseholdCalculationPerson;
@@ -77,7 +76,7 @@ export function getHeadOfHouseholdPersonName(
   }
 
   const people = household.householdData?.people ?? {};
-  const orderedPeople = sortPeopleKeys(Object.keys(people));
+  const orderedPeople = Household.sortPersonNames(Object.keys(people));
 
   if (orderedPeople.length === 0) {
     return null;
