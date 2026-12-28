@@ -79,7 +79,11 @@ export function useLinkedHouseholds({
     () => (account && userReportId ? new ApiReportHouseholdStore(account, userReportId) : null),
     [account, userReportId]
   );
-  const { data, isError, refetch } = useReportHouseholdList(store, countryId, userReportId);
+  const { data, isError, isFetchedAfterMount, refetch } = useReportHouseholdList(
+    store,
+    countryId,
+    userReportId
+  );
 
   // The report was run again while the page is open, and its households with it.
   const listedForRun = useRef(reportRunId);
@@ -93,9 +97,10 @@ export function useLinkedHouseholds({
 
   return {
     households: (hasHouseholds && data) || NO_HOUSEHOLDS,
-    ready: !!report && (!hasHouseholds || !!data),
+    /** The list has been read since the page opened: the Household tab's own copy can be out of date. */
+    ready: !!report && (!hasHouseholds || (!!data && isFetchedAfterMount && !isError)),
     /** The list could not be read, and nothing is being tried again by itself. */
-    failed: hasHouseholds && isError && !data,
+    failed: hasHouseholds && isError,
     refetch,
     /** Reads the list again, and gives it. */
     readAgain: async (): Promise<OwnedReportHousehold[]> =>

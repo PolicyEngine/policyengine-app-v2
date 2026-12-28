@@ -202,7 +202,8 @@ const withCards = (
 /**
  * Puts the households' present names in their cards. Only one that its owner
  * named changes: "Household 2" is a place in the report's list, which changes
- * when an earlier household is taken off the report.
+ * when an earlier household is taken off the report. Gives the same blocks when
+ * every name is already there.
  */
 export function withLinkedNames(
   blocks: ArrangedBlock[],
@@ -211,10 +212,15 @@ export function withLinkedNames(
   const nameByReport = new Map(
     households.flatMap(({ card, hasOwnName }) => (hasOwnName ? [[card.report_id, card.name]] : []))
   );
-  return withCards(blocks, (block) => {
-    const name = block.household && nameByReport.get(block.household.report_id);
-    return name ? { ...block, household: { ...block.household!, name } } : block;
-  });
+  const named = (block: OutputBlock): OutputBlock => {
+    const { household } = block;
+    const name = household && nameByReport.get(household.report_id);
+    return name && name !== household.name
+      ? { ...block, household: { ...household, name } }
+      : block;
+  };
+  const isRenamed = ({ block }: ArrangedBlock) => block.type === 'output' && named(block) !== block;
+  return blocks.some(isRenamed) ? withCards(blocks, named) : blocks;
 }
 
 /** A household's results at a newer run, for the cards of a page. */
