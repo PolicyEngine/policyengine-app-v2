@@ -7,9 +7,11 @@ import {
   clearDraftReform,
   loadProvisionsIntoDraft,
   setDraftHousehold,
+  setDraftPopulation,
   updateDraftProvisionValue,
   useDraftReform,
 } from '@/libs/draftReform';
+import { forgetAccountReportMeta, readReportMeta } from '@/libs/flagship/runReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
@@ -60,7 +62,7 @@ function RunBarHarness() {
 function renderRunBar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const navigation = { push: vi.fn(), replace: vi.fn(), back: vi.fn() };
-  render(
+  const { unmount } = render(
     <AuthTestProvider value={makeAuthValue()}>
       <QueryClientProvider client={queryClient}>
         <NavigationProvider value={navigation}>
@@ -69,7 +71,7 @@ function renderRunBar() {
       </QueryClientProvider>
     </AuthTestProvider>
   );
-  return navigation;
+  return { ...navigation, unmount };
 }
 
 /** The requests that change or make a user-report association. */
@@ -83,6 +85,7 @@ describe("Build running a household report from a report of the person's own", (
     vi.clearAllMocks();
     localStorage.clear();
     clearDraftReform();
+    forgetAccountReportMeta();
     stubPublicApiFetch(buildHouseholdReportRoutes(noHouseholdWrites()));
     await seedV2ModelCatalog();
     // The report's Edit in Build, then the saved family chosen as the population.
@@ -153,6 +156,57 @@ describe("Build running a household report from a report of the person's own", (
     expect(sent.indexOf(`PATCH ${CHANGED_ROW_PATH}`)).toBeLessThan(
       sent.indexOf(`PATCH /v2/user-policies/${CHANGED_REFORM_ID}`)
     );
+  });
+
+  test("given the report's society-wide run in this tab then nothing kept of that run stays once the report is a household's", async () => {
+    // Given: the report calculated again for California
+    stubPublicApiFetch(buildHouseholdReportRoutes(noHouseholdWrites()));
+    setDraftPopulation({ scope: 'national', region: OWN_SOCIETY_WIDE_REPORT.region });
+    const user = userEvent.setup();
+    const societyWide = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', UPDATE_REPORT)).toBeEnabled());
+    await user.click(screen.getByRole('button', UPDATE_REPORT));
+    await waitFor(() => expect(societyWide.push).toHaveBeenCalledTimes(1));
+    societyWide.unmount();
+    expect(readReportMeta(CHANGED_ROW_ID)).toMatchObject({ title: OWN_SOCIETY_WIDE_REPORT.name });
+
+    // When
+    setDraftHousehold('us', PICKED_FAMILY);
+    const household = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', UPDATE_REPORT)).toBeEnabled());
+    await user.click(screen.getByRole('button', UPDATE_REPORT));
+
+    // Then
+    await waitFor(() => expect(household.push).toHaveBeenCalledTimes(1));
+    expect(readReportMeta(CHANGED_ROW_ID)).toBeNull();
+  });
+
+  test('given the reform could not be written after the association moved then pressing again finishes the change', async () => {
+    // Given
+    updateDraftProvisionValue(OWN_REPORT_CHANGE.path, CHANGED_VALUE);
+    const writes = noHouseholdWrites();
+    const fetchStub = stubPublicApiFetch(
+      buildHouseholdReportRoutes(writes, { failFirstReformWrite: true })
+    );
+    const user = userEvent.setup();
+    const navigation = renderRunBar();
+    await waitFor(() => expect(screen.getByRole('button', UPDATE_REPORT)).toBeEnabled());
+    await user.click(screen.getByRole('button', UPDATE_REPORT));
+    await screen.findByText('Could not update the report. Try again.');
+    expect(navigation.push).not.toHaveBeenCalled();
+
+    // When
+    await user.click(screen.getByRole('button', UPDATE_REPORT));
+
+    // Then
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledExactlyOnceWith(`/us/report/${CHANGED_ROW_ID}`)
+    );
+    expect(associationWrites(fetchStub)).toEqual([
+      `PATCH ${CHANGED_ROW_PATH}`,
+      `PATCH ${CHANGED_ROW_PATH}`,
+    ]);
+    expect(writes.reformPatches).toHaveLength(1);
   });
 
   test('given Create new report then one new association names the household report, and the first stays as it was', async () => {

@@ -28,6 +28,7 @@ import {
   changeableReportRoutes,
   CHANGED_BASE_REPORT_ID,
   CHANGED_REFORM_ID,
+  CHANGED_REFORM_PATH,
   CHANGED_REPORT_NAME,
   CHANGED_ROW_ID,
   CHANGED_ROW_PATH,
@@ -114,13 +115,19 @@ export const noHouseholdWrites = (): SentHouseholdWrites => ({
 /**
  * The routes of Build running a household report from a report of the
  * person's own, whose association can be changed (changeableReportRoutes),
- * or another made. With `hasHouseholds`, API v2 refuses the change.
+ * or another made. With `hasHouseholds`, API v2 refuses the change; with
+ * `failFirstReformWrite`, it is unavailable for the first write of the
+ * report's reform.
  */
 export function buildHouseholdReportRoutes(
   writes: SentHouseholdWrites,
-  { hasHouseholds = false }: { hasHouseholds?: boolean } = {}
+  {
+    hasHouseholds = false,
+    failFirstReformWrite = false,
+  }: { hasHouseholds?: boolean; failFirstReformWrite?: boolean } = {}
 ): Record<string, RouteHandler> {
   const routes = changeableReportRoutes({ writes });
+  let reformWriteFails = failFirstReformWrite;
   return {
     ...routes,
     // The saved family has SPM settings, which this catalog's model takes.
@@ -129,8 +136,19 @@ export function buildHouseholdReportRoutes(
     '/v2/user-households': () => pageResponse([userHouseholdItem()]),
     [`/v2/households/${V2_HOUSEHOLD_IDS.FAMILY}`]: () =>
       itemResponse(v2HouseholdItem(FAMILY_HOUSEHOLD, V2_HOUSEHOLD_IDS.FAMILY)),
-    '/v2/reports': async (_url, request) => {
-      writes.submissions.push(await request.clone().json());
+    [CHANGED_REFORM_PATH]: (url, request) => {
+      if (request.method === 'PATCH' && reformWriteFails) {
+        reformWriteFails = false;
+        return errorResponse(503, 'The database is unavailable.');
+      }
+      return routes[CHANGED_REFORM_PATH](url, request);
+    },
+    '/v2/reports': async (url, request) => {
+      const submission = await request.clone().json();
+      if (submission.kind !== 'household') {
+        return routes['/v2/reports'](url, request);
+      }
+      writes.submissions.push(submission);
       writes.submittedAs.push(request.headers.get(UNAUTHENTICATED_USER_HEADER));
       return jsonResponse(v2ItemEnvelope(submittedHouseholdReport()), 202);
     },

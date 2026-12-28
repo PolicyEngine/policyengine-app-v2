@@ -17,7 +17,7 @@ import {
   type DraftReform,
 } from '@/libs/draftReform';
 import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
-import { SavedReportMoveError } from '@/libs/flagship/runReport';
+import { flagshipReportQueryKeys, SavedReportMoveError } from '@/libs/flagship/runReport';
 import { store } from '@/store';
 import {
   EDITED_FAMILY_HOUSEHOLD,
@@ -399,6 +399,28 @@ describe('useRunHouseholdReport', () => {
       expect(queryClient.getQueryData(pageKeys.record)).toEqual(SAVED_USER_REPORT);
       expect(sessionPageReruns.get(pageKey)).toBeUndefined();
       expect(result.current.isRunning).toBe(false);
+    });
+
+    test('then a failure of what follows the move opens nothing, but its page and the lists no longer hold the earlier report', async () => {
+      // Given
+      const push = vi.fn();
+      const { result, queryClient } = renderRun(push);
+      queryClient.setQueryData(pageKeys.shared, { record: { reportId: 'the-economy-report' } });
+      queryClient.setQueryData(pageKeys.record, { reportId: 'the-economy-report' });
+      queryClient.setQueryData(flagshipReportQueryKeys.all, []);
+      const afterSavedReportMoved = vi.fn().mockRejectedValue(new Error('API v2 is unavailable'));
+
+      // When
+      await act(() => result.current.run({ ...moveRequest(), afterSavedReportMoved }));
+
+      // Then
+      expect(result.current.error).toBe('Could not start the report. Try again.');
+      expect(push).not.toHaveBeenCalled();
+      expect(queryClient.getQueryData(pageKeys.shared)).toMatchObject({
+        record: { reportId: SUBMITTED_REPORT_ID, reportRunId: SUBMITTED_RUN_ID },
+      });
+      expect(queryClient.getQueryData(pageKeys.record)).toEqual(SAVED_USER_REPORT);
+      expect(queryClient.getQueryState(flagshipReportQueryKeys.all)?.isInvalidated).toBe(true);
     });
 
     test("then a refused move gives the caller's message, and nothing opens", async () => {
