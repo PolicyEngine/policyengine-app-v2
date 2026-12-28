@@ -365,7 +365,7 @@ export function HexagonalMap({
   // The hatching is drawn inside the zoomed layer, which scales it by the
   // zoom; dividing by the zoom keeps the stripes as far apart on screen at
   // every zoom level.
-  const patternSpacing = stripeSpacing / zoom.view.k;
+  const patternSpacing = stripeSpacing / zoom.view.zoom;
 
   const showTooltip = (event: React.MouseEvent<SVGPolygonElement>, text: string) => {
     const rect = (event.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
@@ -484,7 +484,7 @@ export function HexagonalMap({
       }}
     >
       {zoomable && look !== 'picture' && (
-        <MapZoomControls zoom={zoom.view.k} onZoom={zoom.zoomTo} onReset={zoom.reset} />
+        <MapZoomControls zoom={zoom.view.zoom} onZoom={zoom.zoomTo} onReset={zoom.reset} />
       )}
       <svg
         ref={svgRefCallback}
@@ -513,7 +513,7 @@ export function HexagonalMap({
             </defs>
             <g clipPath={`url(#${clipId})`}>
               <g
-                transform={`translate(${zoom.view.x} ${zoom.view.y}) scale(${zoom.view.k})`}
+                transform={`translate(${zoom.view.x} ${zoom.view.y}) scale(${zoom.view.zoom})`}
                 data-testid="hex-map-zoom-layer"
               >
                 {mapLayer}

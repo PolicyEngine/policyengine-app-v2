@@ -5,20 +5,20 @@ import { stubPointerEvents } from '@/tests/fixtures/components/visualization/poi
 
 describe('zoomAbout', () => {
   test('given a zoom about a point then that point stays where it is', () => {
-    const view = zoomAbout({ k: 1, x: 0, y: 0 }, 2, 100, 50);
+    const view = zoomAbout({ zoom: 1, x: 0, y: 0 }, 2, 100, 50);
 
-    expect(view).toEqual({ k: 2, x: -100, y: -50 });
+    expect(view).toEqual({ zoom: 2, x: -100, y: -50 });
     // The point (100, 50) maps to 100 * 2 - 100 = 100 and 50 * 2 - 50 = 50.
   });
 
   test('given a zoom past the limits then it stops at 0.5 and 20', () => {
-    expect(zoomAbout({ k: 1, x: 0, y: 0 }, 100, 0, 0).k).toBe(20);
-    expect(zoomAbout({ k: 1, x: 0, y: 0 }, 0.1, 0, 0).k).toBe(0.5);
+    expect(zoomAbout({ zoom: 1, x: 0, y: 0 }, 100, 0, 0).zoom).toBe(20);
+    expect(zoomAbout({ zoom: 1, x: 0, y: 0 }, 0.1, 0, 0).zoom).toBe(0.5);
   });
 });
 
 const MAP_CENTER = { x: 100, y: 50 };
-const FIRST_VIEW = { k: 1, x: 0, y: 0 };
+const FIRST_VIEW = { zoom: 1, x: 0, y: 0 };
 const samePlace = (_map: Element, x: number, y: number) => ({ x, y });
 
 /** A map whose own units are the page's pixels, and that shows how far it is zoomed and moved. */
@@ -80,7 +80,7 @@ describe('useMapZoom', () => {
 
     const { pageScrolls } = turnWheel({});
 
-    expect(shownView().k).toBeGreaterThan(1);
+    expect(shownView().zoom).toBeGreaterThan(1);
     expect(pageScrolls).toBe(false);
   });
 
@@ -98,7 +98,7 @@ describe('useMapZoom', () => {
 
     const { pageScrolls } = turnWheel({ ctrlKey: true, deltaY: -10 });
 
-    expect(shownView().k).toBeGreaterThan(1);
+    expect(shownView().zoom).toBeGreaterThan(1);
     expect(pageScrolls).toBe(false);
   });
 
@@ -117,7 +117,7 @@ describe('useMapZoom', () => {
     dragging.press([50, 80]);
     dragging.move([62, 78]);
     dragging.move([90, 60]);
-    expect(shownView()).toEqual({ k: 1, x: 40, y: -20 });
+    expect(shownView()).toEqual({ zoom: 1, x: 40, y: -20 });
   });
 
   test('given a map that lets the page scroll then a finger that starts a little upward and goes on sideways moves the map', () => {
@@ -128,7 +128,7 @@ describe('useMapZoom', () => {
     dragging.move([52, 75]);
     dragging.move([90, 70]);
 
-    expect(shownView()).toEqual({ k: 1, x: 40, y: -10 });
+    expect(shownView()).toEqual({ zoom: 1, x: 40, y: -10 });
   });
 
   test('given a map that lets the page scroll then a second finger put down after the first moved up starts a pinch from where both are', () => {
@@ -140,7 +140,7 @@ describe('useMapZoom', () => {
     finger(2).press([70, 50]);
     finger(2).move([90, 50]);
 
-    expect(shownView()).toEqual({ k: 2, x: -60, y: -50 });
+    expect(shownView()).toEqual({ zoom: 2, x: -60, y: -50 });
   });
 
   test('given a map that lets the page scroll then a mouse dragged up still moves it', () => {
@@ -149,7 +149,7 @@ describe('useMapZoom', () => {
     mouse().press([50, 80]);
     mouse().move([50, 40]);
 
-    expect(shownView()).toEqual({ k: 1, x: 0, y: -40 });
+    expect(shownView()).toEqual({ zoom: 1, x: 0, y: -40 });
   });
 
   test('given a map that lets the page scroll, zoomed in, then a finger moved up moves the map', () => {
@@ -171,7 +171,7 @@ describe('useMapZoom', () => {
     const scrolling = finger();
     scrolling.press([50, 80]);
     scrolling.move([50, 60]);
-    expect(shownView()).toEqual({ k: 1, x: 0, y: -20 });
+    expect(shownView()).toEqual({ zoom: 1, x: 0, y: -20 });
     scrolling.takenByPage();
 
     expect(shownView()).toEqual(FIRST_VIEW);
@@ -187,7 +187,7 @@ describe('useMapZoom', () => {
     expect(shownView()).toEqual(FIRST_VIEW);
     finger(1).move([50, 70]);
 
-    expect(shownView()).toEqual({ k: 1, x: 10, y: 20 });
+    expect(shownView()).toEqual({ zoom: 1, x: 10, y: 20 });
   });
 
   test.each([
@@ -214,7 +214,7 @@ describe('useMapZoom', () => {
     finger(1).move([30, 50]);
     finger(2).move([70, 50]);
 
-    expect(shownView()).toEqual({ k: 2, x: -50, y: -50 });
+    expect(shownView()).toEqual({ zoom: 2, x: -50, y: -50 });
   });
 
   test('given a pinch that ends with one finger still down then that finger moves the zoomed map on from there', () => {
@@ -226,6 +226,6 @@ describe('useMapZoom', () => {
     finger(2).release([80, 50]);
     finger(1).move([50, 60]);
 
-    expect(shownView()).toEqual({ k: 2, x: -40, y: -40 });
+    expect(shownView()).toEqual({ zoom: 2, x: -40, y: -40 });
   });
 });

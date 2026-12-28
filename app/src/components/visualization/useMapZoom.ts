@@ -4,14 +4,14 @@ import { MAX_ZOOM, MIN_ZOOM } from './MapZoomControls';
 /** Pointer travel, in screen pixels, past which a press is a drag, not a click. */
 const DRAG_THRESHOLD = 3;
 
-/** How far a map is zoomed and moved, in its own units: translate(x, y) scale(k). */
+/** How far a map is zoomed and moved, in its own units: translate(x, y) scale(zoom). */
 export interface MapView {
-  k: number;
+  zoom: number;
   x: number;
   y: number;
 }
 
-const INITIAL_VIEW: MapView = { k: 1, x: 0, y: 0 };
+const INITIAL_VIEW: MapView = { zoom: 1, x: 0, y: 0 };
 
 /** A place on a map, in its own units. */
 export interface MapPoint {
@@ -19,15 +19,19 @@ export interface MapPoint {
   y: number;
 }
 
-function clampZoom(k: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k));
+function clampZoom(zoom: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 }
 
-/** `view` zoomed to `k`, keeping the map's point (px, py) where it is on screen. */
-export function zoomAbout(view: MapView, k: number, px: number, py: number): MapView {
-  const next = clampZoom(k);
-  const ratio = next / view.k;
-  return { k: next, x: px - (px - view.x) * ratio, y: py - (py - view.y) * ratio };
+/** `view` zoomed to `zoom`, keeping the map's point (fixedX, fixedY) where it is on screen. */
+export function zoomAbout(view: MapView, zoom: number, fixedX: number, fixedY: number): MapView {
+  const nextZoom = clampZoom(zoom);
+  const ratio = nextZoom / view.zoom;
+  return {
+    zoom: nextZoom,
+    x: fixedX - (fixedX - view.x) * ratio,
+    y: fixedY - (fixedY - view.y) * ratio,
+  };
 }
 
 /** What the map's element listens to. */
@@ -95,7 +99,7 @@ export function useMapZoom<MapElement extends Element>({
       const unit = event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002;
       const factor = 2 ** (-event.deltaY * unit * (event.ctrlKey ? 10 : 1));
       const at = toMapPoint(map, event.clientX, event.clientY) ?? { x: centerX, y: centerY };
-      setView((current) => zoomAbout(current, current.k * factor, at.x, at.y));
+      setView((current) => zoomAbout(current, current.zoom * factor, at.x, at.y));
     };
     // React types a generic Element's listeners by name; the wheel's is a WheelEvent.
     map.addEventListener('wheel', onWheel as EventListener, { passive: false });
@@ -111,20 +115,20 @@ export function useMapZoom<MapElement extends Element>({
   }
 
   /** Whether a finger that moves up or down scrolls the page now, and leaves the map. */
-  const fingerScrollsPage = letsPageScroll && view.k <= 1;
+  const fingerScrollsPage = letsPageScroll && view.zoom <= 1;
 
-  const beginGesture = () => {
+  const beginGesture = (startView = view) => {
     const points = [...pointers.current.values()];
     if (points.length >= 2) {
-      const [a, b] = points;
+      const [first, second] = points;
       gesture.current = {
-        startView: view,
-        start: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-        startDistance: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+        startView,
+        start: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+        startDistance: Math.hypot(first.x - second.x, first.y - second.y) || 1,
         dragging: true,
       };
     } else if (points.length === 1) {
-      gesture.current = { startView: view, start: points[0], dragging: false };
+      gesture.current = { startView, start: points[0], dragging: false };
     } else {
       gesture.current = null;
     }
@@ -154,8 +158,8 @@ export function useMapZoom<MapElement extends Element>({
       pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
       const points = [...pointers.current.values()];
       if (points.length >= 2 && current.startDistance) {
-        const [a, b] = points;
-        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        const [first, second] = points;
+        const distance = Math.hypot(first.x - second.x, first.y - second.y);
         const at = toMapPoint(map, current.start.x, current.start.y) ?? {
           x: centerX,
           y: centerY,
@@ -163,23 +167,23 @@ export function useMapZoom<MapElement extends Element>({
         setView(
           zoomAbout(
             current.startView,
-            (current.startView.k * distance) / current.startDistance,
+            (current.startView.zoom * distance) / current.startDistance,
             at.x,
             at.y
           )
         );
         return;
       }
-      const dx = event.clientX - current.start.x;
-      const dy = event.clientY - current.start.y;
-      if (!current.dragging && Math.hypot(dx, dy) <= DRAG_THRESHOLD) {
+      const movedRight = event.clientX - current.start.x;
+      const movedDown = event.clientY - current.start.y;
+      if (!current.dragging && Math.hypot(movedRight, movedDown) <= DRAG_THRESHOLD) {
         return;
       }
       if (
         !current.dragging &&
         fingerScrollsPage &&
         event.pointerType === 'touch' &&
-        Math.abs(dy) > Math.abs(dx)
+        Math.abs(movedDown) > Math.abs(movedRight)
       ) {
         // The browser cancels the gesture if it does scroll; until then it can still turn sideways.
         return;
@@ -197,8 +201,8 @@ export function useMapZoom<MapElement extends Element>({
       const unit = unitsPerPixel(map);
       setView({
         ...current.startView,
-        x: current.startView.x + dx * unit,
-        y: current.startView.y + dy * unit,
+        x: current.startView.x + movedRight * unit,
+        y: current.startView.y + movedDown * unit,
       });
     },
     onPointerUp: (event) => {
@@ -208,13 +212,13 @@ export function useMapZoom<MapElement extends Element>({
       pointers.current.delete(event.pointerId);
       beginGesture();
     },
-    // The browser took the gesture over, as to scroll the page: it was not for the map.
-    onPointerCancel: () => {
-      if (gesture.current) {
-        setView(gesture.current.startView);
-      }
-      pointers.current.clear();
-      gesture.current = null;
+    // The browser took this pointer over, as to scroll the page: its gesture was not for the
+    // map, which goes back to where the gesture began. A finger still down goes on from there.
+    onPointerCancel: (event) => {
+      const startView = gesture.current?.startView ?? view;
+      setView(startView);
+      pointers.current.delete(event.pointerId);
+      beginGesture(startView);
     },
     // A drag ends in a click; it must not select what is under it.
     onClickCapture: (event) => {

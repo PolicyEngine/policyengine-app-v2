@@ -16,6 +16,9 @@ import {
   type NearestHouseholdSearch,
 } from '@/components/flagship/report/survey-households/householdCircles';
 import HouseholdLegend from '@/components/flagship/report/survey-households/HouseholdLegend';
+import HouseholdRing, {
+  type MarkedCircle,
+} from '@/components/flagship/report/survey-households/HouseholdRing';
 import {
   householdCard,
   householdColours,
@@ -127,7 +130,7 @@ export default function HouseholdDistrictChart({
     letsPageScroll: true,
   });
   /** How many pixels one of the map's units takes, as it is zoomed now. */
-  const scale = view.k * pixelsPerUnit;
+  const scale = view.zoom * pixelsPerUnit;
   const offsetX = view.x * pixelsPerUnit;
   const offsetY = view.y * pixelsPerUnit;
 
@@ -157,14 +160,19 @@ export default function HouseholdDistrictChart({
   const card = useHouseholdCard(layout, (x, y, reach) =>
     searchMap((x - offsetX) / scale, (y - offsetY) / scale, reach / scale)
   );
-  const shownCircle = layout &&
+  const cardCircle = layout &&
     card.household !== null && {
       x: layout.circles.x[card.household] * scale + offsetX,
       y: layout.circles.y[card.household] * scale + offsetY,
       radius: layout.circles.radius[card.household] * scale,
     };
-  const isInChart = ({ x, y }: { x: number; y: number }) =>
-    !!plotSize && x >= 0 && y >= 0 && x <= plotSize.width && y <= plotSize.height;
+  const isPartlyInChart = ({ x, y, radius }: MarkedCircle) =>
+    !!plotSize &&
+    x + radius > 0 &&
+    y + radius > 0 &&
+    x - radius < plotSize.width &&
+    y - radius < plotSize.height;
+  const shownCircle = cardCircle && isPartlyInChart(cardCircle) ? cardCircle : null;
 
   if (error) {
     return (
@@ -243,10 +251,11 @@ export default function HouseholdDistrictChart({
                 {state}
               </span>
             ))}
+          {shownCircle && <HouseholdRing circle={shownCircle} />}
         </div>
-        {map && <MapZoomControls zoom={view.k} onZoom={zoomTo} onReset={reset} />}
+        {map && <MapZoomControls zoom={view.zoom} onZoom={zoomTo} onReset={reset} />}
         {!layout && <DrawingHouseholds />}
-        {plotSize && card.household !== null && shownCircle && isInChart(shownCircle) && (
+        {plotSize && card.household !== null && shownCircle && (
           <HouseholdCard
             rows={householdCard(households, card.household)}
             circle={shownCircle}
