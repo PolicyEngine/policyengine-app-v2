@@ -57,7 +57,7 @@ describe('StateDistrictComputePanel', () => {
     // Then
     expect(
       screen.getByText(
-        '12 of 51 states are saved. Compute the other 39 to fill in the map; they take a few minutes.'
+        '12 of 51 states are saved. Calculate the other 39 to fill in the map; they take a few minutes.'
       )
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: COMPUTE_DISTRICTS_LABEL })).toBeEnabled();
@@ -70,7 +70,7 @@ describe('StateDistrictComputePanel', () => {
     // Then
     expect(
       screen.getByText(
-        '50 of 51 states are saved. Compute the last one to fill in the map; it takes a few minutes.'
+        '50 of 51 states are saved. Calculate the last one to fill in the map; it takes a few minutes.'
       )
     ).toBeInTheDocument();
   });

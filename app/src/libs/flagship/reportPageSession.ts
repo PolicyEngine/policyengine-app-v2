@@ -8,6 +8,7 @@
  * messages are held, never what a report contains.
  */
 
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import type { HouseholdAtRun } from '@/libs/flagship/reportHouseholdRunMoves';
 
 /** A report page's re-run as this session last saw it. */
@@ -30,6 +31,19 @@ export type SessionPageRerun =
     }
   /** The failure the page shows over its earlier results, and how it was run. */
   | { kind: 'failed'; message: string; force: boolean };
+
+/**
+ * What a page's re-run is kept under for this session: the reader's saved
+ * report with the report it names. Its owner's change makes it name
+ * another report, whose page starts with nothing kept, whatever becomes of
+ * a re-run of the earlier one.
+ */
+export function savedReportSessionKey({
+  id,
+  reportId,
+}: Pick<FlagshipReportRecord, 'id' | 'reportId'>): string {
+  return `${id}/${reportId ?? ''}`;
+}
 
 const pageRerunsByPage = new Map<string, SessionPageRerun>();
 // The saved reports whose page has re-run them by itself in this tab: the

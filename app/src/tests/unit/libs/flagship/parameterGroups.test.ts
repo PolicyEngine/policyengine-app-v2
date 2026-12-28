@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
+  bracketColumnHeading,
   bracketFieldLabel,
+  bracketRowName,
   groupKeyFromPath,
   humanizeSegment,
   parameterGroup,
@@ -324,5 +326,44 @@ describe('bracketFieldLabel', () => {
     expect(bracketFieldLabel('amount', '/1')).toBe('rate');
     expect(bracketFieldLabel('rate', '/1')).toBe('rate');
     expect(bracketFieldLabel('amount', 'currency-USD')).toBe('amount');
+  });
+});
+
+describe('bracketColumnHeading', () => {
+  test('given a threshold then it says what it counts, where its box cannot', () => {
+    const schedule = 'gov.irs.credits.ctc.amount.base[0].threshold';
+    expect(bracketColumnHeading('threshold', 'year', schedule)).toBe('Threshold (age)');
+    expect(bracketColumnHeading('threshold', 'child', schedule)).toBe('Threshold (children)');
+    // The box shows $.
+    expect(bracketColumnHeading('threshold', 'currency-USD', schedule)).toBe('Threshold');
+  });
+
+  test('given birth years then the threshold says so', () => {
+    expect(
+      bracketColumnHeading(
+        'threshold',
+        'year',
+        'gov.states.mi.tax.income.deductions.birth_year[0].threshold'
+      )
+    ).toBe('Threshold (birth year)');
+  });
+
+  test('given a rate or an amount then it reads as either', () => {
+    expect(bracketColumnHeading('amount', 'currency-USD')).toBe('Amount');
+    expect(bracketColumnHeading('amount', '/1')).toBe('Rate');
+    expect(bracketColumnHeading('rate', '/1')).toBe('Rate');
+  });
+});
+
+describe('bracketRowName', () => {
+  test('given a named bracket then its own name; an unnamed one, or one that repeats the schedule, its number', () => {
+    expect(bracketRowName({ index: 0, cells: {}, name: 'Basic rate' })).toBe('Basic rate');
+    expect(bracketRowName({ index: 1, cells: {} })).toBe('Bracket 2');
+    expect(
+      bracketRowName(
+        { index: 0, cells: {}, name: 'Child Tax Credit amount (tier 1 amount)' },
+        'Child Tax Credit amount'
+      )
+    ).toBe('Bracket 1');
   });
 });

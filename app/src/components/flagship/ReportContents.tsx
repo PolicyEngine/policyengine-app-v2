@@ -176,12 +176,16 @@ export default function ReportContents({
   const sections = showDistricts
     ? allSections
     : allSections.filter((section) => section.id !== 'districts');
+  // The first card takes a row. The rest share the next, equally where all
+  // of them fit: no column is narrower than that share, so no more fit.
+  const mostColumns = sections.length - 1;
+  const equalShare = `(100% - ${mostColumns - 1} * ${spacing.lg}) / ${mostColumns}`;
   return (
     <Stack style={{ gap: spacing.md }}>
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))',
+          gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, max(250px, ${equalShare})), 1fr))`,
           gap: spacing.lg,
         }}
       >

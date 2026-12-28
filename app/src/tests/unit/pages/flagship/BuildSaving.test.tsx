@@ -132,7 +132,7 @@ async function openValueBox(user: ReturnType<typeof userEvent.setup>) {
   await user.click(
     await screen.findByRole('button', { name: 'Open Standard deduction amount' }, SLOW_RENDER)
   );
-  return within(screen.getByLabelText(`Single, ${CURRENT_YEAR}`)).getByRole('spinbutton');
+  return screen.getByRole('spinbutton', { name: `Single, ${CURRENT_YEAR}` });
 }
 
 /**
@@ -142,8 +142,8 @@ async function openValueBox(user: ReturnType<typeof userEvent.setup>) {
  */
 const pageSettles = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
 
-const saveButton = () => screen.getByRole('button', { name: 'Save' });
-const saveAndRunButton = () => screen.getByRole('button', { name: /^Save and run/ });
+const saveButton = () => screen.getByRole('button', { name: 'Save reform' });
+const createReportButton = () => screen.getByRole('button', { name: 'Create new report' });
 
 describe('BuildPage while it saves', { timeout: 30_000 }, () => {
   beforeEach(async () => {
@@ -228,13 +228,13 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
     // Then
     expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
-    expect(saveAndRunButton()).toBeDisabled();
+    expect(createReportButton()).toBeDisabled();
     for (const choice of choices) {
       expectLocked(choice);
     }
   });
 
-  test('given Save and run is starting its report then the page stays locked', async () => {
+  test('given Create new report is starting its report then the page stays locked', async () => {
     // Given: the reform's save and the report's start are both held open
     const user = userEvent.setup();
     const save = heldAnswer<typeof SAVED_REFORM>();
@@ -247,14 +247,14 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
       expectLocked(value);
       expectLocked(screen.getByRole('button', { name: /^Years?:/ }));
       expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: 'Starting report…' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Creating new report…' })).toBeDisabled();
       // Only the button that was pressed says what is under way. The other
-      // reads "Save changes" once the reform is saved.
-      expect(screen.getByRole('button', { name: /^Save( changes)?$/ })).toBeDisabled();
+      // reads "Update reform" once the reform is saved.
+      expect(screen.getByRole('button', { name: /^(Save|Update) reform$/ })).toBeDisabled();
     };
 
     // When: the reform saves
-    await user.click(saveAndRunButton());
+    await user.click(createReportButton());
     await waitFor(() => expect(mockCreateReform).toHaveBeenCalledTimes(1));
 
     // Then
@@ -311,8 +311,8 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
   });
 
   test.each([
-    ['Save', saveButton],
-    ['Save and run', saveAndRunButton],
+    ['Save reform', saveButton],
+    ['Create new report', createReportButton],
   ])(
     'given the browser counts itself offline then %s fails, not waits, and the page unlocks',
     async (_pressed, button) => {
@@ -348,7 +348,7 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
     renderPage();
     await openValueBox(user);
     await waitFor(() => expect(saveButton()).toBeEnabled());
-    expect(saveAndRunButton()).toBeEnabled();
+    expect(createReportButton()).toBeEnabled();
 
     // When
     await user.type(
@@ -362,7 +362,7 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
       await screen.findByRole('status', { name: 'Loading the parameter' })
     ).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
-    expect(saveAndRunButton()).toBeDisabled();
+    expect(createReportButton()).toBeDisabled();
 
     // When
     pickedParameter.resolve();

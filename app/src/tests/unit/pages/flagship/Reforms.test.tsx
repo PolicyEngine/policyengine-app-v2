@@ -58,8 +58,8 @@ vi.mock('@/api/reformStore', async (importOriginal) => {
   };
 });
 
-/** The saved reform page's run, in its box: "Run 2026 report", or "Run 2026–2028 report" with a window. */
-const RUN_REPORT_BUTTON = /^Run \d{4}(–\d{4})? report$/;
+/** The button that makes a report of the saved reform, in its box, or of a tracked bill. */
+const CREATE_REPORT_BUTTON = 'Create new report';
 
 const mockRun = vi.fn();
 
@@ -328,7 +328,11 @@ describe('ReformsPage', () => {
     expect(screen.queryByRole('button', { name: /open as draft reform/i })).not.toBeInTheDocument();
   });
 
-  test("given the bill feed then its menus take the last card's column, after the search two cards wide (audit 32, visual review)", async () => {
+  test("given the bill feed then its menus take the last card's column wherever two cards fit, and the search the one before it, or both where three fit (audit 32; second audit, card 27)", async () => {
+    // Given
+    const user = userEvent.setup();
+    const searchBox = () => screen.getByRole('textbox', { name: 'Search reforms' }).parentElement!;
+
     // When
     renderReforms();
     await screen.findByText(/HB 106/);
@@ -336,8 +340,17 @@ describe('ReformsPage', () => {
     // Then
     const level = screen.getByRole('combobox', { name: 'Level' });
     const menusCell = level.parentElement!.parentElement!;
-    expect(menusCell).toHaveClass('tw:@min-[924px]:col-[-2/-1]');
+    expect(menusCell).toHaveClass('tw:col-span-full', 'tw:@min-[612px]:col-[-2/-1]');
     expect(menusCell.className).not.toContain('col-[3/-1]');
+    expect(searchBox()).toHaveClass('tw:@min-[924px]:col-span-2');
+    expect(searchBox()).not.toHaveClass('tw:@min-[612px]:col-span-2');
+
+    // When: a list with no menus
+    await user.click(screen.getByRole('button', { name: 'Your library' }));
+
+    // Then: the search keeps two cards' width
+    expect(screen.queryByRole('combobox', { name: 'Level' })).not.toBeInTheDocument();
+    expect(searchBox()).toHaveClass('tw:@min-[612px]:col-span-2');
   });
 
   test('given the bill feed then its search, menus and state picker leave their border colour to classes, so their hover borders show (review round 10)', async () => {
@@ -437,7 +450,7 @@ describe('ReformsPage', () => {
 
     await user.click(await screen.findByText('Child tax credit expansion proposal'));
 
-    expect(screen.getByRole('button', { name: /run impact report/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /open as draft reform/i })).toBeInTheDocument();
     expect(screen.getByText(/raises the base child tax credit/i)).toBeInTheDocument();
   });
@@ -450,7 +463,7 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?bill=us-ctc-expansion');
 
     // Then
-    expect(await screen.findByRole('button', { name: /run impact report/i })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: CREATE_REPORT_BUTTON })).toBeEnabled();
     expect(screen.getByRole('button', { name: /open as draft reform/i })).toBeEnabled();
     expect(screen.queryByText('Could not load the parameters')).not.toBeInTheDocument();
   });
@@ -466,7 +479,7 @@ describe('ReformsPage', () => {
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
     // Then
-    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeEnabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeEnabled();
     expect(screen.queryByText('Could not load the parameters')).not.toBeInTheDocument();
   });
 
@@ -529,7 +542,7 @@ describe('ReformsPage', () => {
 
     const draftButton = await screen.findByRole('button', { name: /open as draft reform/i });
     expect(draftButton).toBeDisabled();
-    expect(screen.getByRole('button', { name: /run impact report/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
     expect(screen.getByText(/do not match its write-up of the changes/)).toBeInTheDocument();
 
     await user.click(draftButton);
@@ -769,7 +782,7 @@ describe('ReformsPage', () => {
     for (const name of [/save changes/i, /duplicate/i, /add parameters in build/i]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
-    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeInTheDocument();
     expect(screen.queryByText('From a question')).not.toBeInTheDocument();
   });
   test('given the run in the reform detail then it links the saved reform', async () => {
@@ -778,7 +791,7 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
-    await user.click(screen.getByRole('button', { name: RUN_REPORT_BUTTON }));
+    await user.click(screen.getByRole('button', { name: CREATE_REPORT_BUTTON }));
 
     expect(mockRun).toHaveBeenCalledTimes(1);
     const [runTitle, , , reformId] = mockRun.mock.calls[0];
@@ -820,7 +833,7 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
-    await user.click(screen.getByRole('button', { name: RUN_REPORT_BUTTON }));
+    await user.click(screen.getByRole('button', { name: CREATE_REPORT_BUTTON }));
 
     expect(mockRun).toHaveBeenCalledTimes(1);
     const [, , provisions, reformId, year] = mockRun.mock.calls[0];
@@ -960,7 +973,7 @@ describe('ReformsPage', () => {
       await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
       // Then
-      const box = screen.getByRole('region', { name: 'Run a report for this reform' });
+      const box = screen.getByRole('region', { name: 'Create a report for this reform' });
       expect(
         within(box).getByText('Choose the years and the population to simulate.')
       ).toBeInTheDocument();
@@ -973,7 +986,7 @@ describe('ReformsPage', () => {
       ).not.toBeInTheDocument();
 
       // When
-      await user.click(within(box).getByRole('button', { name: 'Run 2028 report' }));
+      await user.click(within(box).getByRole('button', { name: CREATE_REPORT_BUTTON }));
 
       // Then: one year, the whole country
       expect(mockRun).toHaveBeenCalledTimes(1);
@@ -990,7 +1003,7 @@ describe('ReformsPage', () => {
       const user = userEvent.setup();
       renderReforms('/us/reforms?filter=yours');
       await user.click(await screen.findByText('CTC to $1,000 from 2028'));
-      const box = screen.getByRole('region', { name: 'Run a report for this reform' });
+      const box = screen.getByRole('region', { name: 'Create a report for this reform' });
 
       // When
       await user.click(within(box).getByRole('button', { name: 'Year: 2028' }));
@@ -998,7 +1011,7 @@ describe('ReformsPage', () => {
       await user.keyboard('{Escape}');
       await user.click(within(box).getByRole('button', { name: 'Population: Nationwide' }));
       await user.click(await screen.findByRole('option', { name: /California/ }));
-      await user.click(within(box).getByRole('button', { name: 'Run 2028–2030 report' }));
+      await user.click(within(box).getByRole('button', { name: CREATE_REPORT_BUTTON }));
 
       // Then
       expect(mockRun).toHaveBeenCalledTimes(1);
@@ -1209,7 +1222,7 @@ describe('ReformsPage', () => {
     await user.click(screen.getByText('Unloadable reform'));
 
     expect(screen.getByRole('alert')).toHaveTextContent(/changes could not be loaded/i);
-    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
     expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
   });
 
@@ -1240,7 +1253,7 @@ describe('ReformsPage', () => {
     const notice = screen.getByRole('alert');
     expect(notice).toHaveTextContent(/cannot be run/i);
     expect(within(notice).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
     expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
   });
 
@@ -1345,7 +1358,7 @@ describe('ReformsPage', () => {
       // Then
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(within(screen.getByRole('alert')).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
+      expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
       expect(mockUpdate).not.toHaveBeenCalled();
     });
 
@@ -1385,7 +1398,7 @@ describe('ReformsPage', () => {
       expect(screen.getByRole('table', { name: 'Parameters' })).toHaveTextContent('3600')
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeEnabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeEnabled();
   });
 
   test('given a saved reform that changes nothing then its report cannot run, and it says why', async () => {
@@ -1410,7 +1423,7 @@ describe('ReformsPage', () => {
       await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
       // Then
-      expect(screen.getByRole('button', { name: RUN_REPORT_BUTTON })).toBeDisabled();
+      expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
       expect(
         screen.getByText(/nothing in this reform differs from current law/i)
       ).toBeInTheDocument();
@@ -1679,6 +1692,8 @@ describe('ReformsPage', () => {
         region: 'state/md',
         windowYears: 10,
         baseline: { reformId: 'rf-plan-b', label: 'Plan B', policyId: 88 },
+        // The report's own association, so its link stays the same.
+        savedReportId: ACCOUNT_REPORT.id,
       });
     });
 
@@ -1721,6 +1736,7 @@ describe('ReformsPage', () => {
         region: 'state/md',
         windowYears: 3,
         baseline: { reformId: 'rf-plan-b', label: 'Plan B', policyId: 88 },
+        savedReportId: BROWSER_REPORT.id,
       });
     });
 
@@ -1930,9 +1946,9 @@ describe('ReformsPage', () => {
         name: 'Reports that include this reform',
       });
       await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
-      expect(screen.queryByRole('button', { name: RUN_REPORT_BUTTON })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: CREATE_REPORT_BUTTON })).not.toBeInTheDocument();
       expect(
-        screen.queryByRole('region', { name: 'Run a report for this reform' })
+        screen.queryByRole('region', { name: 'Create a report for this reform' })
       ).not.toBeInTheDocument();
     });
   });

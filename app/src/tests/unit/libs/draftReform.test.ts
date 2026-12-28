@@ -13,6 +13,7 @@ import {
   setDraftBaseline,
   setDraftLabel,
   setDraftPopulation,
+  setDraftReport,
   setDraftWindowYears,
   setDraftYear,
   startDraftReform,
@@ -326,6 +327,66 @@ describe('draftReform', () => {
     expect(isEditableValue('CITIZEN')).toBe(false);
     // A list of numbers is a schedule, not a list of names.
     expect(isEditableValue([0.021, 0.0419])).toBe(false);
+  });
+});
+
+describe('draftReform of a report changed in its Modify reform panel', () => {
+  const REPORT = {
+    id: 'lfr-family',
+    link: '902',
+    name: 'Family credit',
+    reformId: 'rf-family',
+    parameters: [],
+  };
+  const CHANGED_REPORT = { ...REPORT, link: '903', name: 'Family credit, final' };
+
+  beforeEach(() => {
+    localStorage.clear();
+    clearDraftReform();
+    loadProvisionsIntoDraft('us', [{ ...CTC_PROVISION, value: 2500 }], {
+      label: REPORT.name,
+      report: REPORT,
+    });
+  });
+
+  it('given the report was renamed then a draft under its name takes the new name', () => {
+    setDraftReport('us', CHANGED_REPORT);
+
+    expect(getDraftReform()).toMatchObject({
+      label: 'Family credit, final',
+      report: CHANGED_REPORT,
+    });
+  });
+
+  it('given a name typed for the draft then it stays', () => {
+    setDraftLabel('Family credit at $2,500');
+
+    setDraftReport('us', CHANGED_REPORT);
+
+    expect(getDraftReform()).toMatchObject({
+      label: 'Family credit at $2,500',
+      report: CHANGED_REPORT,
+    });
+  });
+
+  it("given the draft is set aside for another country's then it follows the change too", () => {
+    addDraftProvision('uk', PERSONAL_ALLOWANCE);
+
+    setDraftReport('us', CHANGED_REPORT);
+
+    expect(getDraftReform()?.countryId).toBe('uk');
+    expect(resumeDraftFor('us')).toMatchObject({
+      label: 'Family credit, final',
+      report: CHANGED_REPORT,
+    });
+  });
+
+  it('given a draft of another report then it stays as it is', () => {
+    const before = getDraftReform();
+
+    setDraftReport('us', { ...CHANGED_REPORT, id: 'lfr-other' });
+
+    expect(getDraftReform()).toEqual(before);
   });
 });
 
