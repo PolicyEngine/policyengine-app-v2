@@ -237,7 +237,7 @@ describe('SurveyHouseholdsSection', () => {
     expect(reportRerun.rerun).toHaveBeenCalledWith({ force: false });
   });
 
-  test('given a reader who may not run the report again then the section offers no button', async () => {
+  test('given a reader who may not run the report again then the section neither asks for another run nor offers one', async () => {
     // Given
     answerWith(() => jsonResponse(surveyHouseholdsRefusal('gone', 'simulation_output_gone'), 410));
 
@@ -245,7 +245,9 @@ describe('SurveyHouseholdsSection', () => {
     renderSection({ shown: olderUsNationwideReport(), rerun: { canRerun: false } });
 
     // Then
-    expect(await screen.findByText(/no longer stored/)).toBeInTheDocument();
+    expect(
+      await screen.findByText('This run’s households are no longer stored.')
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Re-run the report' })).not.toBeInTheDocument();
   });
 

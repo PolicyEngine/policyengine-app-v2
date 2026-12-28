@@ -46,6 +46,8 @@ export function useV2SurveyHouseholds(
     staleTime: Infinity,
     gcTime: Infinity,
     structuralSharing: false,
+    // A refusal holds no data, so it would be asked for at each return to the window.
+    refetchOnWindowFocus: false,
     retry: (failureCount, error) =>
       !(isV2ApiError(error) && error.status >= 400 && error.status < 500) && failureCount < RETRIES,
   });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { V2SurveyHouseholds } from '@/api/v2SurveyHouseholds';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
 import HouseholdCard from '@/components/flagship/report/survey-households/HouseholdCard';
@@ -138,6 +138,11 @@ export default function HouseholdIncomeChart({
       openNearest(event, MOUSE_REACH);
     }
   };
+  /** A browser's click is a pointer event, and says what clicked. */
+  const openClicked = (event: MouseEvent) => {
+    const { pointerType } = event.nativeEvent as Partial<globalThis.PointerEvent>;
+    openNearest(event, pointerType === 'mouse' ? MOUSE_REACH : FINGER_REACH);
+  };
   const closeCard = (event: PointerEvent) => {
     if (event.pointerType !== 'touch') {
       setOpened(null);
@@ -174,7 +179,7 @@ export default function HouseholdIncomeChart({
             aria-label={`${formatNumber(households.household_count, 'us')} households by net income ${position} the reform`}
             onPointerMove={followPointer}
             onPointerLeave={closeCard}
-            onClick={(event) => openNearest(event, FINGER_REACH)}
+            onClick={openClicked}
             style={{
               position: 'absolute',
               top: 0,

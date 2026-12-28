@@ -1,4 +1,5 @@
 import type { V2SurveyHouseholds } from '@/api/v2SurveyHouseholds';
+import type { SelectOption } from '@/components/flagship/OptionSelect';
 import {
   WINNERS_LOSERS_CATEGORIES,
   WINNERS_LOSERS_COLORS,
@@ -24,26 +25,21 @@ export type HouseholdPosition = 'before' | 'after';
 export type HouseholdSizeChoice = 'households' | 'people' | 'same';
 export type HouseholdColourChoice = 'change' | 'decile' | 'state' | 'people';
 
-export interface HouseholdChoiceOption<Value extends string> {
-  value: Value;
-  label: string;
-}
-
 const INCOME_BEFORE_LABEL = 'Net income before the reform';
 const INCOME_AFTER_LABEL = 'Net income after the reform';
 
-export const HOUSEHOLD_POSITION_OPTIONS: readonly HouseholdChoiceOption<HouseholdPosition>[] = [
+export const HOUSEHOLD_POSITION_OPTIONS: readonly SelectOption<HouseholdPosition>[] = [
   { value: 'before', label: INCOME_BEFORE_LABEL },
   { value: 'after', label: INCOME_AFTER_LABEL },
 ];
 
-export const HOUSEHOLD_SIZE_OPTIONS: readonly HouseholdChoiceOption<HouseholdSizeChoice>[] = [
+export const HOUSEHOLD_SIZE_OPTIONS: readonly SelectOption<HouseholdSizeChoice>[] = [
   { value: 'households', label: 'Households represented' },
   { value: 'people', label: 'People represented' },
   { value: 'same', label: 'All the same' },
 ];
 
-export const HOUSEHOLD_COLOUR_OPTIONS: readonly HouseholdChoiceOption<HouseholdColourChoice>[] = [
+export const HOUSEHOLD_COLOUR_OPTIONS: readonly SelectOption<HouseholdColourChoice>[] = [
   { value: 'change', label: 'Change in net income' },
   { value: 'decile', label: 'Income decile' },
   { value: 'state', label: 'State' },
@@ -147,15 +143,15 @@ const NEGATIVE_INCOME_CLASS: HouseholdColourClass = {
  */
 const STATE_CLASSES = [
   {
-    colour: colors.primary[500],
+    colour: colors.category.teal,
     codes: 'CA FL ID IN MA MO MS ND NM PA SC VA WI'.split(' '),
   },
   {
-    colour: colors.text.warning,
+    colour: colors.category.orange,
     codes: 'AK AZ IA KS MD NH NJ OH OR RI TN TX WY'.split(' '),
   },
-  { colour: '#7c4dd8', codes: 'AR CO CT DE GA HI IL MI NV SD VT WA WV'.split(' ') },
-  { colour: '#e3a008', codes: 'AL DC KY LA ME MN MT NC NE NY OK UT'.split(' ') },
+  { colour: colors.category.violet, codes: 'AR CO CT DE GA HI IL MI NV SD VT WA WV'.split(' ') },
+  { colour: colors.category.amber, codes: 'AL DC KY LA ME MN MT NC NE NY OK UT'.split(' ') },
 ];
 
 interface UsState {
@@ -175,13 +171,11 @@ const STATE_BY_FIPS = new Map<number, UsState>(
 /** A district's number in its state is the last two digits of its GEOID. */
 const DISTRICTS_PER_STATE = 100;
 
-function stateOf(districtGeoid: number): UsState {
-  const state = STATE_BY_FIPS.get(Math.floor(districtGeoid / DISTRICTS_PER_STATE));
-  if (!state) {
-    throw new Error(`No state has the congressional district ${districtGeoid}.`);
-  }
-  return state;
-}
+/** The state of a district; none for a number no state has, such as the model's default of 0. */
+const stateOf = (districtGeoid: number): UsState | undefined =>
+  STATE_BY_FIPS.get(Math.floor(districtGeoid / DISTRICTS_PER_STATE));
+
+const UNKNOWN_STATE_CLASS: HouseholdColourClass = { label: 'Unknown', colour: colors.gray[400] };
 
 /** Households of 1, 2, 3 and 4 people, and of 5 or more. */
 const PEOPLE_CLASSES: HouseholdColourClass[] = [
@@ -214,17 +208,20 @@ export function householdColours(
           hasDecile(decile) ? decile - 1 : DECILE_COUNT
         ),
       };
-    case 'state':
+    case 'state': {
+      const classes = STATE_CLASSES.map((stateClass) => ({
+        label: stateClass.codes.join(', '),
+        colour: stateClass.colour,
+      }));
+      const districts = households.congressional_district_geoid;
       return {
-        classes: STATE_CLASSES.map((stateClass) => ({
-          label: stateClass.codes.join(', '),
-          colour: stateClass.colour,
-        })),
+        classes: districts.every(stateOf) ? classes : [...classes, UNKNOWN_STATE_CLASS],
         classOf: Uint8Array.from(
-          households.congressional_district_geoid,
-          (districtGeoid) => stateOf(districtGeoid).classIndex
+          districts,
+          (districtGeoid) => stateOf(districtGeoid)?.classIndex ?? classes.length
         ),
       };
+    }
     case 'people':
       return {
         classes: PEOPLE_CLASSES,
@@ -241,7 +238,10 @@ const AT_LARGE_DISTRICT = 0;
 const DELEGATE_DISTRICT = 98;
 
 function districtText(districtGeoid: number): string {
-  const { name } = stateOf(districtGeoid);
+  const name = stateOf(districtGeoid)?.name;
+  if (!name) {
+    return 'Unknown';
+  }
   const district = districtGeoid % DISTRICTS_PER_STATE;
   if (district === DELEGATE_DISTRICT || name === 'District of Columbia') {
     return name;

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@test-utils';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { useV2SurveyHouseholds, type SurveyHouseholdsRun } from '@/hooks/useV2SurveyHouseholds';
 import { jsonResponse } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
@@ -145,5 +145,30 @@ describe('useV2SurveyHouseholds', () => {
     // Then
     await waitFor(() => expect(result.current.data).toBeDefined(), { timeout: 4_000 });
     expect(api.requests()).toHaveLength(2);
+  });
+
+  test('given a refusal then coming back to the window does not ask again', async () => {
+    // Given
+    api = fakeSurveyHouseholdsApi(() =>
+      jsonResponse(surveyHouseholdsRefusal('gone', 'simulation_output_gone'), 410)
+    );
+    readerApi.fetch = api.fetch;
+    const { result } = renderHouseholds({ run: NATIONWIDE_RUN, open: true });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    // When
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      // A request goes out a moment after the window is back.
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+    });
+
+    // Then
+    expect(result.current.isError).toBe(true);
+    expect(api.requests()).toHaveLength(1);
+    focusManager.setFocused(undefined);
   });
 });

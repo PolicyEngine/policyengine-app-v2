@@ -85,6 +85,17 @@ export const colors = {
     dark: '#94A3B8',
   },
 
+  /**
+   * Hues for a chart's groups that have no order. Any two can be told apart
+   * with each kind of color blindness.
+   */
+  category: {
+    teal: '#319795',
+    orange: '#d9480f',
+    violet: '#7c4dd8',
+    amber: '#e3a008',
+  },
+
   shadow: {
     light: 'rgba(16, 24, 40, 0.05)',
     medium: 'rgba(16, 24, 40, 0.1)',

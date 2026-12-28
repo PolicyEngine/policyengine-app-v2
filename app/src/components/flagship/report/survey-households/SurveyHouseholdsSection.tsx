@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import type { V2EconomyReportItem } from '@/api/v2Reports';
 import { isV2ApiError } from '@/api/v2UserClient';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
+import OptionSelect, { type SelectOption } from '@/components/flagship/OptionSelect';
 import { ReportSectionHeading } from '@/components/flagship/report/ReportTabs';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
 import SectionPanel, { SECTION_NOTE_STYLE } from '@/components/flagship/report/SectionPanel';
@@ -10,22 +11,12 @@ import {
   HOUSEHOLD_COLOUR_OPTIONS,
   HOUSEHOLD_POSITION_OPTIONS,
   HOUSEHOLD_SIZE_OPTIONS,
-  type HouseholdChoiceOption,
   type HouseholdColourChoice,
   type HouseholdPosition,
   type HouseholdSizeChoice,
 } from '@/components/flagship/report/survey-households/householdValues';
 import { ErrorState } from '@/components/flagship/states';
-import {
-  Button,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Stack,
-  Text,
-} from '@/components/ui';
+import { Button, Stack, Text } from '@/components/ui';
 import { useReportRerun } from '@/contexts/ReportRerunContext';
 import {
   useV2BudgetWindowReportId,
@@ -44,7 +35,7 @@ const REFUSAL_NOTES: Record<string, string> = {
   simulation_output_gone: 'This run’s households are no longer stored.',
   survey_households_not_available: 'This run’s version of the model didn’t store its households.',
 };
-/** Said of a run on an older version: a run on the current one stores the households. */
+/** Said beside the button that does it. */
 const RUN_AGAIN_NOTE = 'Run the report again to see them.';
 
 /** One of the choices above the chart: its name, and a list of its options. */
@@ -56,7 +47,7 @@ function HouseholdChoice<Value extends string>({
 }: {
   label: string;
   value: Value;
-  options: readonly HouseholdChoiceOption<Value>[];
+  options: readonly SelectOption<Value>[];
   onChange: (value: Value) => void;
 }) {
   const labelId = useId();
@@ -77,27 +68,15 @@ function HouseholdChoice<Value extends string>({
       >
         {label}
       </span>
-      <Select value={value} onValueChange={(next) => onChange(next as Value)}>
-        <SelectTrigger
-          aria-labelledby={labelId}
-          size="sm"
-          className="tw:w-auto tw:cursor-pointer tw:bg-white tw:hover:border-primary-500 tw:max-sm:min-h-10 tw:max-sm:min-w-0 tw:max-sm:flex-1"
-          style={{ fontFamily: typography.fontFamily.primary }}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent position="popper" align="start">
-          {options.map((option) => (
-            <SelectItem
-              key={option.value}
-              value={option.value}
-              className="tw:cursor-pointer tw:max-sm:min-h-10"
-            >
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <OptionSelect
+        labelledBy={labelId}
+        value={value}
+        options={options}
+        onChange={onChange}
+        size="sm"
+        className="tw:bg-white tw:max-sm:flex-1"
+        style={{ fontFamily: typography.fontFamily.primary }}
+      />
     </div>
   );
 }
@@ -151,9 +130,11 @@ export default function SurveyHouseholdsSection({
 
   const refusalNote = isV2ApiError(error) ? REFUSAL_NOTES[error.code ?? ''] : undefined;
   // On the current version a re-run answers the run there is, with nothing more stored.
-  const rerunStoresHouseholds = !!report && isRunOutOfDate(report.run, report.current_versions);
   const canRerun =
-    rerunStoresHouseholds && reportRerun?.canRerun && reportRerun.state.status === 'idle';
+    !!report &&
+    isRunOutOfDate(report.run, report.current_versions) &&
+    reportRerun?.canRerun &&
+    reportRerun.state.status === 'idle';
 
   return (
     <Stack style={{ gap: spacing.md }}>
@@ -167,7 +148,7 @@ export default function SurveyHouseholdsSection({
         <SectionPanel>
           <Stack style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
             <Text style={SECTION_NOTE_STYLE}>
-              {rerunStoresHouseholds ? `${refusalNote} ${RUN_AGAIN_NOTE}` : refusalNote}
+              {canRerun ? `${refusalNote} ${RUN_AGAIN_NOTE}` : refusalNote}
             </Text>
             {canRerun && (
               <Button

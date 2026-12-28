@@ -145,6 +145,22 @@ describe('householdColours', () => {
     expect(new Set(states).size).toBe(51);
   });
 
+  test('given a district of no state then its household is grey, as unknown', () => {
+    // Given
+    const households = fewSurveyHouseholds({
+      congressional_district_geoid: [0, ...HOUSEHOLDS.congressional_district_geoid.slice(1)],
+    });
+
+    // When
+    const { classes, classOf } = householdColours(households, 'state');
+
+    // Then
+    expect(classes.at(-1)?.label).toBe('Unknown');
+    expect(classOf[0]).toBe(classes.length - 1);
+    expect(householdColours(HOUSEHOLDS, 'state').classes.at(-1)?.label).not.toBe('Unknown');
+    expect(householdCard(households, 0)).toContainEqual({ label: 'District', value: 'Unknown' });
+  });
+
   test('given people in the household then five or more share a colour', () => {
     expect(labelsOf('people')).toEqual(['4', '1', '2', '3', '5 or more', '1', '5 or more']);
   });

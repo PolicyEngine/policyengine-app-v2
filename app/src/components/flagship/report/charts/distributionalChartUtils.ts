@@ -17,7 +17,7 @@ export const WINNERS_LOSERS_CATEGORIES = [
 export type DecileBreakdown = 'income' | 'wealth';
 export type WinnersLosersCategory = (typeof WINNERS_LOSERS_CATEGORIES)[number];
 
-/** Each group's color, in every chart of who gains and who loses. */
+/** Each group's color, where a chart's marks are large enough to see the palest. */
 export const WINNERS_LOSERS_COLORS: Record<WinnersLosersCategory, string> = {
   'Gain more than 5%': colors.primary[700],
   'Gain less than 5%': colors.primary.alpha[60],
