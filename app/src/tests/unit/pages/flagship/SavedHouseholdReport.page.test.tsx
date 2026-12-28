@@ -66,7 +66,10 @@ const reformPolicyItem = { ...V2_REFORM_POLICY, id: REFORM_POLICY_ID };
 let mockIsAccount = true;
 /** The reader's own saved report the link names; null for a reader who isn't its owner. */
 let mockOwnRecord: FlagshipReportRecord | null = null;
-/** The reader's own saved report could not be read, on both tries. */
+/**
+ * The reader's own saved report could not be read, on both tries: no longer
+ * pending, failed, with no record, as TanStack Query reports it.
+ */
 let mockOwnRecordFailed = false;
 let mockIsAdmin = false;
 const mockSharedReport = vi.fn();
@@ -101,7 +104,7 @@ vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
   useReportRecordQuery: () => ({
     data: mockOwnRecordFailed ? undefined : mockOwnRecord,
     isLoading: false,
-    isPending: mockOwnRecordFailed,
+    isPending: false,
     isError: mockOwnRecordFailed,
     refetch: vi.fn(),
   }),

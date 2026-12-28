@@ -337,7 +337,7 @@ describe('FlagshipReportPage on the v2 routes, signed in, archiving', () => {
     expect(screen.getByRole('alertdialog', { name: ARCHIVE_TEXT.QUESTION })).toBeInTheDocument();
   });
 
-  test('given its owner opens their archived report while it calculates then the notice shows under its title', async () => {
+  test('given its owner opens their archived report while it calculates then the notice shows', async () => {
     // Given: the reader's own archived row, whose current run is still running
     stubOwnSavedReport({
       archived: true,
