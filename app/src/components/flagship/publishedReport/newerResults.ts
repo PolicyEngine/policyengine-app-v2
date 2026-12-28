@@ -76,26 +76,31 @@ export async function findNewerResults(
     return { results, kept: [] };
   }
 
+  const reportAtNewerRun = reportRunId
+    ? await readReport(countryId, report.id, reportRunId, queryClient)
+    : null;
   const pageReports = new Set(householdsOnPage(page).map((household) => household.report_id));
-  const shownReports = new Set(
-    householdsOnPage([...page, ...unsaved]).map((household) => household.report_id)
-  );
+  // The author's own blocks have the households' present names.
+  const shownHouseholds = householdsOnPage([...unsaved, ...page]);
+  const shownReports = new Set(shownHouseholds.map((household) => household.report_id));
   const moves = await Promise.all(
-    // The author's own blocks have the households' present names.
-    householdCardsFor(linked, report, [...unsaved, ...page])
+    householdCardsFor(linked, report, shownHouseholds)
       .filter(({ card }) => shownReports.has(card.report_id))
       .map(async ({ card, currentRunId }): Promise<NewerResults | string | null> => {
         const { report_id: reportId } = card;
         const keeps = (reason: string) => `${card.name} keeps its earlier results. ${reason}`;
         const readAt = (runId: string) => readReport(countryId, reportId, runId, queryClient);
         const [shown, current] = await Promise.all([
-          currentRunId ? readAt(card.run_id) : undefined,
+          readAt(card.run_id),
           currentRunId ? readAt(currentRunId) : undefined,
         ]);
         if (!currentRunId || !isNewerRun(current, shown)) {
           const reason = currentRunId ? whyNotShown(current) : null;
-          // Only a household that has nothing newer beside a report that has is worth a word.
-          const leftBehind = !!reportRunId && pageReports.has(reportId);
+          // One without newer results is worth a word when the report moves to another version.
+          const leftBehind =
+            !!reportAtNewerRun &&
+            pageReports.has(reportId) &&
+            shown?.run?.policyengine_version !== reportAtNewerRun.run?.policyengine_version;
           return reason || leftBehind ? keeps(reason ?? 'It has no newer ones.') : null;
         }
         try {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { IconArrowLeft } from '@tabler/icons-react';
 import {
   readsV2Report,
@@ -26,6 +26,7 @@ import { useMe } from '@/hooks/useMe';
 import { useLinkedHouseholds, useReportHouseholdCards } from '@/hooks/useReportHouseholdCards';
 import { useUserType } from '@/hooks/useUserType';
 import { useV2Report, useV2ReportAtRun } from '@/hooks/useV2Reports';
+import { householdsOnPage } from '@/libs/flagship/publicationContent';
 
 interface PublishReportPageProps {
   /** The address's ID: the saved report's user-report association. */
@@ -182,12 +183,24 @@ function OwnReportPublisher({
     report: openedReport,
     reportRunId: currentRunId,
   });
+  const publishedHouseholds = useMemo(
+    () => householdsOnPage(publication?.content ?? []),
+    [publication]
+  );
   const openingCards = useReportHouseholdCards({
     countryId,
     linked: linkedHouseholds.households,
     report: openedReport,
-    content: publication?.content,
+    shown: publishedHouseholds,
   });
+  /** The runs that the report and its households have now, read together. */
+  const readCurrentRuns = async () => {
+    const [{ data: currentRecord }, households] = await Promise.all([
+      recordQuery.refetch({ throwOnError: true }),
+      linkedHouseholds.readAgain(),
+    ]);
+    return { reportRunId: currentRecord?.reportRunId ?? null, households };
+  };
   // Once they are read, the form stays open too while one is read again.
   const [householdsRead, setHouseholdsRead] = useState(false);
   if (!householdsRead && linkedHouseholds.ready && openingCards.ready) {
@@ -230,7 +243,7 @@ function OwnReportPublisher({
         publication={publication}
         openedReport={openedReport}
         linkedHouseholds={linkedHouseholds.households}
-        readLinkedHouseholds={linkedHouseholds.readAgain}
+        readCurrentRuns={readCurrentRuns}
         shown={shown}
         currentRunRefusal={currentRunRefusal(publishable, current)}
         authors={authors}

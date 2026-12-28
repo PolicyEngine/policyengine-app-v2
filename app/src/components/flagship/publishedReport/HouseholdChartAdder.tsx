@@ -108,7 +108,7 @@ export default function HouseholdChartAdder(props: HouseholdChartAdderProps) {
 }
 
 /** The last chart that was asked for, and how its calculation stands. */
-function useLastChartRequest(addChartKey: MutationKey) {
+export function useLastChartRequest(addChartKey: MutationKey) {
   return useMutationState({
     filters: { mutationKey: addChartKey, exact: true },
     select: ({ state: { status, variables, error } }) => ({

@@ -11,7 +11,6 @@ import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
 import { v2HouseholdReportAtRunQuery } from '@/hooks/useV2Reports';
 import type { CardHousehold } from '@/libs/flagship/outputCards';
-import { householdsOnPage, type ContentBlock } from '@/libs/flagship/publicationContent';
 import { clampStoreText, MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 
 /** A household of a society-wide report, as the page where its owner publishes the report names it. */
@@ -105,17 +104,20 @@ export function useLinkedHouseholds({
 }
 
 /**
- * Each household that the owner linked, once, as the cards of a page with this
- * content name it, and at their run.
+ * Each household that the owner linked, once, as the cards of a page that shows
+ * these households name it, and at their run.
  */
 export function householdCardsFor(
   linked: OwnedReportHousehold[],
   report: V2ReportItem,
-  content: ContentBlock[]
+  shown: CardHousehold[]
 ): HouseholdCard[] {
-  const onPage = new Map(
-    householdsOnPage(content).map((household) => [household.report_id, household])
-  );
+  const onPage = new Map<string, CardHousehold>();
+  for (const household of shown) {
+    if (!onPage.has(household.report_id)) {
+      onPage.set(household.report_id, household);
+    }
+  }
   // Two saved households with the same content have one household report,
   // which a page shows once, under the first one's name.
   const placesTaken = new Map<number, number>();
@@ -172,27 +174,28 @@ export function householdCardsFor(
   });
 }
 
-/** The households that a page with this content can show, with the household report of each. */
+/** The households that a page can have cards of, with the household report of each. */
 export function useReportHouseholdCards({
   countryId,
   linked,
   report,
-  content,
+  shown,
 }: {
   countryId: string;
   /** The report's households, as `useLinkedHouseholds` gives them. */
   linked: OwnedReportHousehold[];
   /** The report, once it is read. */
   report: V2ReportItem | undefined;
-  content: ContentBlock[] | undefined;
+  /** The households that the page shows; the first of each counts. */
+  shown: CardHousehold[];
 }): {
   households: PublishableHousehold[];
   /** Every household's report has been read, or could not be. */
   ready: boolean;
 } {
   const cards = useMemo(
-    () => (report ? householdCardsFor(linked, report, content ?? []) : []),
-    [linked, report, content]
+    () => (report ? householdCardsFor(linked, report, shown) : []),
+    [linked, report, shown]
   );
   const runs = useMemo(
     () =>
