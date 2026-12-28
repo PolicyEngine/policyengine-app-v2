@@ -22,6 +22,7 @@ export default function HouseholdVariationPage({
   offerUncalculatedVariables,
   selectedVariable,
   onSelectedVariableChange,
+  inPlaceOfChart,
   ...pageProps
 }: SharedVariationPageProps & {
   view: 'earnings-variation' | 'marginal-tax-rates';
@@ -35,6 +36,7 @@ export default function HouseholdVariationPage({
       offerUncalculatedVariables={offerUncalculatedVariables}
       selectedVariable={selectedVariable}
       onSelectedVariableChange={onSelectedVariableChange}
+      inPlaceOfChart={inPlaceOfChart}
       hideSpmFootnote
       tidyChart
     />

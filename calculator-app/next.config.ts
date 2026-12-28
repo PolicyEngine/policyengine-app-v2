@@ -127,6 +127,16 @@ const nextConfig: NextConfig = {
     return [...APP_V2_REDIRECTS, PUBLISHED_REPORT_REDIRECT];
   },
 
+  // The repository's folder, where the packages are installed: Vercel puts in
+  // each function only the files that Next.js finds from here.
+  outputFileTracingRoot: path.resolve(__dirname, ".."),
+  // Chromium's own files, which its package opens by name, so Next.js can't
+  // find them. Only the function that takes charts' pictures gets them. The
+  // key is a pattern, matched anywhere in a route's path.
+  outputFileTracingIncludes: {
+    "/chart-picture/**": ["../node_modules/@sparticuz/chromium/bin/*"],
+  },
+
   // Compile TypeScript files from ../app/src/ (the shared Vite codebase)
   experimental: {
     externalDir: true,

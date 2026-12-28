@@ -117,6 +117,7 @@ export function shortDateText(timestamp: string, countryId: string): string {
 
 /** The run a report page shows, as its details read it. */
 export interface RunDetails extends RunVersions {
+  status: RunStatus;
   created_at: string;
   completed_at: string | null;
 }
@@ -124,10 +125,10 @@ export interface RunDetails extends RunVersions {
 /**
  * What a report page says of the run it shows, after the report's place
  * and year: the .py version it ran on, then the day it was calculated
- * ("policyengine.py v. 6.25.2", "Calculated Dec. 16, 2026"). A run that
- * names no .py version has only the day, and one whose date can't be read
- * only the version. The country package's version is left out; the Run
- * history tab names it.
+ * ("policyengine.py v. 6.25.2", "Calculated Dec. 16, 2026"). A run that has
+ * not succeeded has no such day, a run that names no .py version has only
+ * the day, and one whose date can't be read only the version. The country
+ * package's version is left out; the Run history tab names it.
  */
 export function runDetailsParts(run: RunDetails, countryId: string): string[] {
   const parts: string[] = [];
@@ -135,7 +136,7 @@ export function runDetailsParts(run: RunDetails, countryId: string): string[] {
     parts.push(`policyengine.py v. ${run.policyengine_version}`);
   }
   const calculatedAt = run.completed_at ?? run.created_at;
-  if (!Number.isNaN(new Date(calculatedAt).getTime())) {
+  if (run.status === 'succeeded' && !Number.isNaN(new Date(calculatedAt).getTime())) {
     parts.push(`Calculated ${shortDateText(calculatedAt, countryId)}`);
   }
   return parts;
