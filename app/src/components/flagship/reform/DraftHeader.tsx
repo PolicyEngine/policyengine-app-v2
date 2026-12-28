@@ -292,7 +292,8 @@ export function DraftRunBar({
   const runReport = useRunFlagshipReport();
   const runHouseholdReport = useRunHouseholdReport();
   // Whether the run last started here was a household report's: null before
-  // one, and once the report the draft was opened from is calculated instead.
+  // one, and after a press that starts from the draft's own report
+  // (reportCalculation), which keeps its own error.
   const [lastRunOnHousehold, setLastRunOnHousehold] = useState<boolean | null>(null);
   const variables = useV3Variables();
   // For a draft opened from the person's own report: that report again

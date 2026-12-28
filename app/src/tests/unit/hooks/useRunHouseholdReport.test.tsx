@@ -421,13 +421,19 @@ describe('useRunHouseholdReport', () => {
       });
       expect(queryClient.getQueryData(pageKeys.record)).toEqual(SAVED_USER_REPORT);
       expect(queryClient.getQueryState(flagshipReportQueryKeys.all)?.isInvalidated).toBe(true);
+      // The draft wasn't handed over: pressing again still has it.
+      clearDraftAfterRun(SAVED_USER_REPORT_ID);
+      expect(getDraftReform()).not.toBeNull();
     });
 
-    test("then a refused move gives the caller's message, and nothing opens", async () => {
+    test("then a refused move gives the caller's message, nothing opens, and its page still holds the earlier report", async () => {
       // Given
       mockSaveReport.mockRejectedValue(new SavedReportMoveError(new Error('Refused')));
       const push = vi.fn();
-      const { result } = renderRun(push);
+      const { result, queryClient } = renderRun(push);
+      const earlierReport = { reportId: 'the-economy-report' };
+      queryClient.setQueryData(pageKeys.shared, { record: earlierReport });
+      queryClient.setQueryData(pageKeys.record, earlierReport);
       const failureMessage = vi.fn((error: unknown) =>
         error instanceof SavedReportMoveError ? 'The report could not move.' : 'Something else.'
       );
@@ -442,6 +448,8 @@ describe('useRunHouseholdReport', () => {
       expect(link).toBeNull();
       expect(result.current.error).toBe('The report could not move.');
       expect(push).not.toHaveBeenCalled();
+      expect(queryClient.getQueryData(pageKeys.shared)).toEqual({ record: earlierReport });
+      expect(queryClient.getQueryData(pageKeys.record)).toEqual(earlierReport);
     });
   });
 });
