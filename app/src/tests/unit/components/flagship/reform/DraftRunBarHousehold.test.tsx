@@ -124,7 +124,7 @@ const EXEMPTION_CHANGE = {
   value: 6000,
 };
 
-const RUN_BUTTON = (year: string) => ({ name: `Save and run ${year} report` });
+const RUN_BUTTON = { name: 'Create new report' };
 
 function RunBarHarness() {
   const draft = useDraftReform();
@@ -420,7 +420,7 @@ describe('DraftRunBar with a household', () => {
     expect(screen.queryByText('View budgetary impacts over:')).not.toBeInTheDocument();
   });
 
-  test("given a household set up for another year than the report's then Save and run is off", () => {
+  test("given a household set up for another year than the report's then Create new report is off", () => {
     // Given
     setDraftHousehold('us', PICKED_FAMILY);
     setDraftYear(Number(LATER_REPORT_YEAR));
@@ -429,10 +429,10 @@ describe('DraftRunBar with a household', () => {
     renderRunBar();
 
     // Then
-    expect(screen.getByRole('button', RUN_BUTTON(LATER_REPORT_YEAR))).toBeDisabled();
+    expect(screen.getByRole('button', RUN_BUTTON)).toBeDisabled();
   });
 
-  test("given the model's variables are still loading then Save and run is off for a household", () => {
+  test("given the model's variables are still loading then Create new report is off for a household", () => {
     // Given
     mockVariables.status = 'loading';
     setDraftHousehold('us', PICKED_FAMILY);
@@ -441,10 +441,10 @@ describe('DraftRunBar with a household', () => {
     renderRunBar();
 
     // Then
-    expect(screen.getByRole('button', RUN_BUTTON(SAVED_HOUSEHOLD_YEAR))).toBeDisabled();
+    expect(screen.getByRole('button', RUN_BUTTON)).toBeDisabled();
   });
 
-  test('given a household the household builder would not calculate then Save and run is off, and says why', () => {
+  test('given a household the household builder would not calculate then Create new report is off, and says why', () => {
     // Given
     seedDeductionMetadata();
     setDraftHousehold('us', PICKED_FAMILY);
@@ -453,20 +453,20 @@ describe('DraftRunBar with a household', () => {
     renderRunBar();
 
     // Then
-    expect(screen.getByRole('button', RUN_BUTTON(SAVED_HOUSEHOLD_YEAR))).toBeDisabled();
+    expect(screen.getByRole('button', RUN_BUTTON)).toBeDisabled();
     expect(
       screen.getByText("This version of the model can't use these thresholds.")
     ).toBeInTheDocument();
   });
 
-  test("given a household in the report's year then Save and run saves the reform and runs a household report, not a society-wide one", async () => {
+  test("given a household in the report's year then Create new report saves the reform and runs a household report, not a society-wide one", async () => {
     // Given
     const user = userEvent.setup();
     setDraftHousehold('us', PICKED_FAMILY);
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', RUN_BUTTON(SAVED_HOUSEHOLD_YEAR)));
+    await user.click(screen.getByRole('button', RUN_BUTTON));
 
     // Then
     await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
@@ -487,7 +487,7 @@ describe('DraftRunBar with a household', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', RUN_BUTTON(SAVED_HOUSEHOLD_YEAR)));
+    await user.click(screen.getByRole('button', RUN_BUTTON));
 
     // Then
     await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));

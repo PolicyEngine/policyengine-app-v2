@@ -62,6 +62,7 @@ import { useV3Variables } from '@/hooks/useV3Variables';
 import type { CountryId } from '@/libs/countries';
 import { clearDraftAfterRun } from '@/libs/draftReform';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
+import { savedReportSessionKey } from '@/libs/flagship/reportPageSession';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
@@ -78,6 +79,11 @@ export interface SavedHouseholdReportPageProps {
   link: string;
   /** The run the link's `?run=` names; null when it names none. */
   runId: string | null;
+  /**
+   * The address names a run (`?run=`) of the report before its owner
+   * changed it: `runId` is null, so the page opens the current one.
+   */
+  linkRunReplaced?: boolean;
 }
 
 /** One section of the report, named for assistive technology. */
@@ -194,7 +200,12 @@ export default function SavedHouseholdReportPage(props: SavedHouseholdReportPage
 }
 
 /** The saved household report, inside SavedHouseholdReportPage's context. */
-function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdReportPageProps) {
+function SavedHouseholdReportContent({
+  countryId,
+  link,
+  runId,
+  linkRunReplaced = false,
+}: SavedHouseholdReportPageProps) {
   const metadata = useSelector((state: RootState) => state.metadata);
   const queryClient = useQueryClient();
   const nav = useAppNavigate();
@@ -388,7 +399,9 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     variablesReady &&
     missingParameters.length === 0 &&
     !reportPolicies.firstAnswerPending;
-  const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+  const linkRunId = linkRunReplaced
+    ? null
+    : new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
   // The owner's saved report in their account, opened at its current run:
   // its link names no other run (`?run=`). A report saved only in this
   // browser has no current run to bring up to date.
@@ -415,7 +428,7 @@ function SavedHouseholdReportContent({ countryId, link, runId }: SavedHouseholdR
     readYears: NO_YEARS,
     setShownRuns,
     canRerun: mayRerun,
-    sessionKey: ownRecord?.id,
+    sessionKey: ownRecord ? savedReportSessionKey(ownRecord) : undefined,
     // The owner's saved report with no current run starts its first run,
     // shown as soon as API v2 names it, once the variables it lists load.
     startFirstRun: canRerun && variablesReady && linkResolved && !openedRunId && !switchedRunId,

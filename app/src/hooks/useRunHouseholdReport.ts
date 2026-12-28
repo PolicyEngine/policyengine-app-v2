@@ -34,7 +34,7 @@ import { selectV2Catalog, selectV2CatalogVersion } from '@/reducers/metadataRedu
 import type { RootState } from '@/store';
 import { householdAsSent } from '@/utils/householdAsSent';
 
-/** What "Save and run" runs as a household report, fixed when the button was pressed. */
+/** What Build runs as a household report, fixed when the button was pressed. */
 export interface HouseholdReportRunRequest {
   /** The draft as it stood: its household, its year and its saved household. */
   draft: DraftReform;
@@ -54,7 +54,7 @@ export interface HouseholdReportRunRequest {
   dynamicId?: string | null;
 }
 
-/** No household in the draft: Build offers "Save and run" only with one. */
+/** No household in the draft: Build offers its report buttons only with one. */
 class NoDraftHouseholdError extends Error {
   constructor() {
     super('The draft holds no household to run.');

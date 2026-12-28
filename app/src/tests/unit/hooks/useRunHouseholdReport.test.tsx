@@ -106,7 +106,7 @@ function renderRun(push = vi.fn()) {
   return { queryClient, ...renderHook(() => useRunHouseholdReport(), { wrapper }) };
 }
 
-/** The draft as "Save and run" hands it on: the one in hand. */
+/** The draft as "Create new report" hands it on: the one in hand. */
 function runDraft(): DraftReform {
   return structuredClone(getDraftReform()!);
 }

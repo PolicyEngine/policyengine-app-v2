@@ -42,7 +42,7 @@ const HOUSEHOLD_NAME_MAX_LENGTH = 60;
  * first: the section asks, with the dialog the economy report's Household
  * tab uses, when such a household comes in (chosen, or kept in the draft)
  * and when the report's year changes. Until it is copied the builder edits
- * it in its own year, and the run bar's "Save and run" stays off; Cancel
+ * it in its own year, and the run bar's report buttons stay off; Cancel
  * says so, with "Ask again". A household that cannot be copied says why.
  * All of this shows whether the section is open or closed.
  */
@@ -213,7 +213,7 @@ function HouseholdSection({
       )}
       {!inYear && !refusal && !failure && declined && (
         <NotCopiedMessage
-          message={`This household is set up for ${setUpYear ?? 'another year'}. Copy it into ${year} to run the report.`}
+          message={`This household is set up for ${setUpYear ?? 'another year'}. Copy it into ${year} to create a report.`}
           onAskAgain={() => setDeclined(false)}
         />
       )}

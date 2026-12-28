@@ -10,10 +10,13 @@ import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  loadProvisionsIntoDraft,
   loadReformIntoDraft,
   setDraftBaseline,
   setDraftLabel,
+  setDraftPopulation,
   setDraftWindowYears,
+  setDraftYear,
   startDraftReform,
   updateDraftProvisionValue,
   useDraftReform,
@@ -65,6 +68,12 @@ vi.mock('@/api/reformStore', async (importOriginal) => {
   };
 });
 
+const mockFindReports = vi.fn();
+vi.mock('@/api/flagshipReportStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/flagshipReportStore')>()),
+  getFlagshipReportStore: () => ({ findMine: mockFindReports }),
+}));
+
 function HeaderHarness() {
   const draft = useDraftReform();
   return draft ? (
@@ -99,6 +108,7 @@ describe('DraftHeader', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFindMine.mockResolvedValue([]);
+    mockFindReports.mockResolvedValue([]);
     mockCreate.mockResolvedValue({ id: 'rf-new' });
     // The store answers the reform as updated, as the real stores do.
     mockUpdate.mockImplementation(async (reformId: string, changes: Partial<Reform>) => ({
@@ -120,6 +130,288 @@ describe('DraftHeader', () => {
     store.dispatch(clearMetadata());
   });
 
+  describe('given a draft opened from a report the person owns', () => {
+    const REPORT = { id: 'lfr-family', link: '902', name: 'Family credit', reformId: 'rf-family' };
+    const REPORT_REFORM = {
+      id: REPORT.reformId,
+      countryId: 'us',
+      label: REPORT.name,
+      parameters: [
+        {
+          name: SEEDED_CHANGE.path,
+          values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: SEEDED_CHANGE.value }],
+        },
+      ],
+      baseline: 'current-law',
+      provenance: { source: 'manual' },
+    } as Reform;
+
+    beforeEach(() => {
+      mockFindMine.mockResolvedValue([REPORT_REFORM]);
+      mockFindReports.mockResolvedValue([{ id: REPORT.id, reformId: REPORT.reformId }]);
+      // The hook waits for the report's own link, then for what follows its move.
+      mockRun.mockImplementation(async (...run: unknown[]) => {
+        const options = run[5] as { afterSavedReportMoved?: () => Promise<void> };
+        await options.afterSavedReportMoved?.();
+        return REPORT.link;
+      });
+      clearDraftReform();
+      loadProvisionsIntoDraft('us', [SEEDED_CHANGE], {
+        label: REPORT.name,
+        year: 2026,
+        reformId: REPORT.reformId,
+        report: { ...REPORT, parameters: REPORT_REFORM.parameters },
+      });
+    });
+
+    test('then Update existing report moves that report', async () => {
+      // Given
+      const user = userEvent.setup();
+      updateDraftProvisionValue(SEEDED_CHANGE.path, 7000);
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+      // Then: the report's own association, and the reform only it uses
+      await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      const [title, , provisions, , year, options] = mockRun.mock.calls[0];
+      expect({ title, year }).toEqual({ title: REPORT.name, year: 2026 });
+      expect(provisions[0].value).toBe(7000);
+      expect(options).toMatchObject({
+        fromDraft: true,
+        savedReportId: REPORT.id,
+        savedReportChanges: { reformId: REPORT.reformId, baselineReformId: null },
+      });
+      expect(mockUpdate).toHaveBeenCalledWith(REPORT.reformId, {
+        parameters: [
+          expect.objectContaining({
+            name: SEEDED_CHANGE.path,
+            values: [expect.objectContaining({ value: 7000 })],
+          }),
+        ],
+      });
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    test('then Create new report makes another one, and leaves the report and its reform as they are', async () => {
+      // Given
+      const user = userEvent.setup();
+      updateDraftProvisionValue(SEEDED_CHANGE.path, 7000);
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      const [title, , , reformId, , options] = mockRun.mock.calls[0];
+      expect({ title, reformId }).toEqual({
+        title: `${REPORT.name} (adjusted)`,
+        reformId: 'rf-new',
+      });
+      expect(options).not.toHaveProperty('savedReportId');
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    test('then only the year changed updates the report without writing a reform', async () => {
+      // Given
+      const user = userEvent.setup();
+      setDraftYear(2027);
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][4]).toBe(2027);
+      expect(mockRun.mock.calls[0][5].savedReportChanges).toEqual({ baselineReformId: null });
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockCreate).not.toHaveBeenCalled();
+    });
+
+    test('then a new report on another population alone is named as adjusted', async () => {
+      // Given: no saved reform has the report's values any more
+      mockFindMine.mockResolvedValue([]);
+      const user = userEvent.setup();
+      setDraftPopulation({ scope: 'national', region: 'state/ca' });
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][0]).toBe(`${REPORT.name} (adjusted)`);
+    });
+
+    describe("given the report's comparison is no longer a saved reform", () => {
+      const COMPARISON = {
+        reformId: 'rf-deleted',
+        label: 'Plan B',
+        policyId: 77,
+        parameters: [
+          {
+            name: SEEDED_CHANGE.path,
+            values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: 5500 }],
+          },
+        ],
+      };
+
+      beforeEach(() => {
+        clearDraftReform();
+        loadProvisionsIntoDraft('us', [SEEDED_CHANGE], {
+          label: REPORT.name,
+          year: 2026,
+          reformId: REPORT.reformId,
+          comparison: COMPARISON,
+          report: { ...REPORT, parameters: REPORT_REFORM.parameters },
+        });
+      });
+
+      test('then Build shows it and an update keeps it', async () => {
+        // Given
+        const user = userEvent.setup();
+        setDraftYear(2027);
+        renderHeader();
+        expect(
+          await screen.findByRole('button', { name: 'Compared with: Plan B' })
+        ).toBeInTheDocument();
+
+        // When
+        await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+        // Then: its policy, and nothing written about the comparison
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        expect(mockRun.mock.calls[0][5]).toMatchObject({
+          baseline: { label: 'Plan B', policyId: 77, reformId: null },
+          savedReportChanges: {},
+        });
+        expect(mockRun.mock.calls[0][5].savedReportChanges).not.toHaveProperty('baselineReformId');
+      });
+
+      test('then choosing current law changes the comparison, and it can be chosen again', async () => {
+        // Given
+        const user = userEvent.setup();
+        renderHeader();
+        await user.click(await screen.findByRole('button', { name: 'Compared with: Plan B' }));
+        await user.click(await screen.findByRole('option', { name: 'Current law' }));
+        await user.click(screen.getByRole('button', { name: 'Compared with: Current law' }));
+        expect(await screen.findByRole('option', { name: 'Plan B' })).toBeInTheDocument();
+        await user.keyboard('{Escape}');
+
+        // When
+        await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+        // Then
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        expect(mockRun.mock.calls[0][5].baseline).toBeUndefined();
+        expect(mockRun.mock.calls[0][5].savedReportChanges).toEqual({ baselineReformId: null });
+      });
+    });
+
+    describe("given the report's comparison was edited after the report ran", () => {
+      const comparisonAt = (value: number) => [
+        {
+          name: SEEDED_CHANGE.path,
+          values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value }],
+        },
+      ];
+      const EDITED_COMPARISON = {
+        id: 'rf-plan-b',
+        countryId: 'us',
+        label: 'Plan B',
+        parameters: comparisonAt(5200),
+        baseline: 'current-law',
+        provenance: { source: 'manual' },
+      } as Reform;
+
+      beforeEach(() => {
+        mockFindMine.mockResolvedValue([REPORT_REFORM, EDITED_COMPARISON]);
+        clearDraftReform();
+        loadProvisionsIntoDraft('us', [SEEDED_CHANGE], {
+          label: REPORT.name,
+          year: 2026,
+          reformId: REPORT.reformId,
+          baselineReformId: EDITED_COMPARISON.id,
+          comparison: {
+            reformId: EDITED_COMPARISON.id!,
+            label: 'Plan B',
+            policyId: 77,
+            parameters: comparisonAt(5500),
+          },
+          report: { ...REPORT, parameters: REPORT_REFORM.parameters },
+        });
+      });
+
+      test('then an update of the year keeps the values the report was compared with', async () => {
+        // Given
+        const user = userEvent.setup();
+        setDraftYear(2027);
+        renderHeader();
+        await screen.findByRole('button', { name: 'Compared with: Plan B' });
+
+        // When
+        await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+        // Then
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        const { baseline, savedReportChanges } = mockRun.mock.calls[0][5];
+        expect(baseline).toEqual({
+          reformId: EDITED_COMPARISON.id,
+          label: 'Plan B',
+          policyId: 77,
+          parameters: comparisonAt(5500),
+        });
+        expect(savedReportChanges).not.toHaveProperty('baselineReformId');
+      });
+
+      test('then it is offered once, and choosing it takes its values as they are now', async () => {
+        // Given
+        const user = userEvent.setup();
+        renderHeader();
+        await user.click(await screen.findByRole('button', { name: 'Compared with: Plan B' }));
+        expect(await screen.findAllByRole('option', { name: 'Plan B' })).toHaveLength(1);
+
+        // When
+        await user.click(screen.getByRole('option', { name: 'Plan B' }));
+        await user.click(screen.getByRole('button', { name: 'Update existing report' }));
+
+        // Then
+        await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+        const { baseline, savedReportChanges } = mockRun.mock.calls[0][5];
+        expect(baseline).toEqual({
+          reformId: EDITED_COMPARISON.id,
+          label: 'Plan B',
+          parameters: comparisonAt(5200),
+        });
+        expect(savedReportChanges).toEqual({ baselineReformId: EDITED_COMPARISON.id });
+      });
+    });
+
+    test('given Discard and a new draft then the bar offers Create new report', async () => {
+      // Given
+      const user = userEvent.setup();
+      renderHeader();
+      expect(screen.getByRole('button', { name: 'Update existing report' })).toBeInTheDocument();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Discard' }));
+      act(() => {
+        startDraftReform('us', 'manual');
+        addDraftProvision('us', SEEDED_CHANGE);
+      });
+
+      // Then
+      expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled();
+      expect(
+        screen.queryByRole('button', { name: 'Update existing report' })
+      ).not.toBeInTheDocument();
+    });
+  });
+
   test('given a draft then its name leads, and the bar under it holds the year, the population and the verbs', () => {
     renderHeader();
 
@@ -129,7 +421,7 @@ describe('DraftHeader', () => {
       'Untitled reform'
     );
     expect(within(header).queryByRole('button', { name: /^Years?:/ })).not.toBeInTheDocument();
-    expect(within(header).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Save reform' })).not.toBeInTheDocument();
 
     const bar = screen.getByRole('region', { name: 'Reform actions' });
     expect(within(bar).getByRole('button', { name: 'Year: 2026' })).toBeInTheDocument();
@@ -140,11 +432,8 @@ describe('DraftHeader', () => {
     const verbs = within(bar)
       .getAllByRole('button')
       .map((button) => button.textContent?.trim())
-      .filter(
-        (text) =>
-          text === 'Discard' || text === 'Save' || /^Save and run 2026 report$/.test(text ?? '')
-      );
-    expect(verbs).toEqual(['Discard', 'Save', 'Save and run 2026 report']);
+      .filter((text) => ['Discard', 'Save reform', 'Create new report'].includes(text ?? ''));
+    expect(verbs).toEqual(['Discard', 'Save reform', 'Create new report']);
     // It stays in view at the bottom of the window while the reform is long,
     // stuck over the page's bottom padding so nothing shows under it.
     expect(bar).toHaveStyle({ position: 'sticky' });
@@ -154,8 +443,8 @@ describe('DraftHeader', () => {
   test('given nothing changed yet then the run waits for a change', () => {
     renderHeader();
 
-    expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeDisabled();
-    expect(screen.getByText(/adjust at least one value to run the report/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
+    expect(screen.getByText(/adjust at least one value to create a report/i)).toBeInTheDocument();
   });
 
   test('given some parameters left unchanged then the run leaves them out', async () => {
@@ -172,7 +461,7 @@ describe('DraftHeader', () => {
 
     // The run leaves the unchanged one out without saying so.
     expect(screen.queryByText(/left out of the report/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
     const provisions = mockRun.mock.calls[0][2];
@@ -196,7 +485,7 @@ describe('DraftHeader', () => {
     await user.click(await screen.findByRole('option', { name: '2027' }));
 
     expect(getDraftReform()?.year).toBe(2027);
-    expect(screen.getByRole('button', { name: /run 2027 report/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Year: 2027' })).toBeInTheDocument();
   });
 
   test("given a phone then the bar's controls are two to a row and the run takes the last row", () => {
@@ -209,7 +498,7 @@ describe('DraftHeader', () => {
     // Then
     const bar = screen.getByRole('region', { name: 'Reform actions' });
     const settings = within(bar).getByRole('button', { name: 'Year: 2026' }).parentElement!;
-    const run = within(bar).getByRole('button', { name: /^Save and run/ });
+    const run = within(bar).getByRole('button', { name: 'Create new report' });
     expect(settings).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
     expect(run.parentElement).toHaveClass('tw:max-sm:grid', 'tw:max-sm:grid-cols-2');
     expect(run).toHaveClass('tw:max-sm:col-span-2');
@@ -258,7 +547,7 @@ describe('DraftHeader', () => {
     expect(screen.getByRole('button', { name: 'Years: 2026–2035' })).toBeInTheDocument();
 
     expect(getDraftReform()?.windowYears).toBe(10);
-    await user.click(screen.getByRole('button', { name: /run 2026–2035 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
     expect(mockRun.mock.calls[0][5]).toMatchObject({ fromDraft: true, windowYears: 10 });
   });
 
@@ -286,8 +575,8 @@ describe('DraftHeader', () => {
         .map((item) => item.textContent)
     ).toEqual([REMOVED_US_PARAMETER]);
     expect(notice).toHaveTextContent(/remove it from the reform to save or run it/i);
-    expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save reform' })).toBeDisabled();
   });
 
   test('given a parameter the model no longer has left at its earlier value then nothing is checked, and saving and running go ahead', () => {
@@ -307,8 +596,8 @@ describe('DraftHeader', () => {
 
     // Then
     expect(screen.queryByText(/cannot be run/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Save reform' })).toBeEnabled();
   });
 
   test("given the model's parameters have not loaded then a draft's changes are not checked", () => {
@@ -320,7 +609,7 @@ describe('DraftHeader', () => {
 
     // Then
     expect(screen.queryByText(/cannot be run/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled();
   });
 
   describe('given a run', () => {
@@ -353,7 +642,7 @@ describe('DraftHeader', () => {
 
       // Then
       expect(getDraftReform()?.label).toBe('Bigger EITC');
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][0]).toBe('Bigger EITC');
     });
@@ -363,7 +652,7 @@ describe('DraftHeader', () => {
       addDraftProvision('us', CHANGED);
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][0]).toBe('Untitled reform');
@@ -382,7 +671,7 @@ describe('DraftHeader', () => {
       renderHeader();
 
       // When: the value and name change before the save answers
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
       await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
       act(() => {
         updateDraftProvisionValue(CHANGED.path, 1200);
@@ -408,7 +697,7 @@ describe('DraftHeader', () => {
       addDraftProvision('us', CHANGED);
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockCreate).toHaveBeenCalledTimes(1);
@@ -437,7 +726,7 @@ describe('DraftHeader', () => {
       ]);
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockCreate).not.toHaveBeenCalled();
@@ -459,7 +748,7 @@ describe('DraftHeader', () => {
       ]);
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][3]).toBe('rf-saved');
@@ -470,12 +759,12 @@ describe('DraftHeader', () => {
       const user = userEvent.setup();
       addDraftProvision('us', CHANGED);
       renderHeader();
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
 
       // The run did not open its report (it failed), so the draft stays: change it and run again.
       act(() => updateDraftProvisionValue(CHANGED.path, 1000));
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
       expect(mockCreate).toHaveBeenCalledTimes(1);
@@ -503,7 +792,7 @@ describe('DraftHeader', () => {
       });
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][3]).toBe('rf-new');
@@ -524,7 +813,7 @@ describe('DraftHeader', () => {
       });
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][5].reformPolicies).toMatchObject({
@@ -545,7 +834,7 @@ describe('DraftHeader', () => {
       });
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockCreate).toHaveBeenCalledTimes(1);
@@ -563,7 +852,7 @@ describe('DraftHeader', () => {
       });
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][5].reformPolicies).toMatchObject({
@@ -590,7 +879,7 @@ describe('DraftHeader', () => {
       ]);
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockCreate).not.toHaveBeenCalled();
@@ -608,11 +897,11 @@ describe('DraftHeader', () => {
         policyId: UPDATED_REFORM_POLICY_ID,
       }));
       renderHeader();
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
 
       act(() => updateDraftProvisionValue(CHANGED.path, 1000));
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
       expect(mockRun.mock.calls[1][3]).toBe('rf-new');
@@ -626,7 +915,7 @@ describe('DraftHeader', () => {
       addDraftProvision('us', CHANGED);
       renderHeader();
 
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
       // The child tax credit row was added but left at current law.
@@ -684,7 +973,7 @@ describe('DraftHeader', () => {
 
       expect(getDraftReform()?.baselineReformId).toBe('rf-plan-b');
       expect(screen.getByRole('button', { name: 'Compared with: Plan B' })).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][5].baseline).toEqual({
@@ -706,7 +995,7 @@ describe('DraftHeader', () => {
 
       await user.click(await screen.findByRole('button', { name: 'Compared with: Plan B' }));
       await user.click(await screen.findByRole('option', { name: 'Current law' }));
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(getDraftReform()?.baselineReformId).toBeUndefined();
@@ -738,7 +1027,7 @@ describe('DraftHeader', () => {
       expect(
         await screen.findByText(/this reform matches plan b\. change a value/i)
       ).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     });
 
     test('then a draft that differs from its comparison only in unchanged values waits for a change', async () => {
@@ -759,7 +1048,7 @@ describe('DraftHeader', () => {
       expect(
         await screen.findByText(/this reform matches plan b\. change a value/i)
       ).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     });
 
     test('then a saved reform that sets nothing is not offered', async () => {
@@ -810,7 +1099,7 @@ describe('DraftHeader', () => {
       const notice = await screen.findByRole('alert');
       expect(notice).toHaveTextContent(/Plan B.*cannot be run/);
       expect(within(notice).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     });
 
     test('then a chosen comparison holds the run until the saved reforms load', async () => {
@@ -819,7 +1108,7 @@ describe('DraftHeader', () => {
       setDraftBaseline('rf-plan-b');
       renderHeader();
 
-      expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     });
 
     test('then current law runs while the saved reforms load', async () => {
@@ -827,7 +1116,7 @@ describe('DraftHeader', () => {
       addDraftProvision('us', CHANGED);
       renderHeader();
 
-      expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled();
     });
 
     test('then a comparison no longer saved reads, and runs, as current law', async () => {
@@ -840,7 +1129,7 @@ describe('DraftHeader', () => {
       expect(
         await screen.findByRole('button', { name: 'Compared with: Current law' })
       ).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][5].baseline).toBeUndefined();
@@ -889,7 +1178,7 @@ describe('DraftHeader', () => {
 
     expect(getDraftReform()?.population).toEqual({ scope: 'national', region: 'state/ca' });
     expect(screen.getByRole('button', { name: 'Population: California' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
     expect(mockRun.mock.calls[0][5]).toEqual({
       fromDraft: true,
       region: 'state/ca',
@@ -945,7 +1234,7 @@ describe('DraftHeader', () => {
     renderHeader();
 
     // Saved, it would be a reform that sets nothing.
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save reform' })).toBeDisabled();
   });
 
   test('given save then the reform is created with its provenance and the draft clears', async () => {
@@ -954,7 +1243,7 @@ describe('DraftHeader', () => {
     updateDraftProvisionValue('gov.irs.credits.ctc.amount.base', 2500);
     renderHeader();
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save reform' }));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate.mock.calls[0][0].provenance).toEqual({
@@ -994,7 +1283,7 @@ describe('DraftHeader', () => {
       renderHeader();
 
       // When
-      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await user.click(screen.getByRole('button', { name: 'Update reform' }));
 
       // Then
       await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
@@ -1027,7 +1316,7 @@ describe('DraftHeader', () => {
     renderHeader();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await user.click(screen.getByRole('button', { name: 'Update reform' }));
 
     // Then
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -1037,7 +1326,7 @@ describe('DraftHeader', () => {
     expect(getDraftReform()?.editingReformId).toBe('rf-saved');
   });
 
-  test('given a save is pending then save and run waits, so the reform is not saved twice', async () => {
+  test('given a save is pending then Create new report waits, so the reform is not saved twice', async () => {
     // Given
     const user = userEvent.setup();
     addDraftProvision('us', {
@@ -1051,14 +1340,14 @@ describe('DraftHeader', () => {
     renderHeader();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save reform' }));
 
     // Then
-    expect(screen.getByRole('button', { name: 'Save and run 2026 report' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
     expect(mockCreate).toHaveBeenCalledTimes(1);
   });
 
-  test('given save and run then one event says where and how much it runs, with no values', async () => {
+  test('given Create new report then one event says where and how much it runs, with no values', async () => {
     const user = userEvent.setup();
     const gtag = vi.fn();
     window.gtag = gtag;
@@ -1072,7 +1361,7 @@ describe('DraftHeader', () => {
     mockCreate.mockResolvedValue({ id: 'rf-1' });
     renderHeader();
 
-    await user.click(screen.getByRole('button', { name: 'Save and run 2026 report' }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
     expect(gtag.mock.calls).toEqual([
@@ -1092,7 +1381,7 @@ describe('DraftHeader', () => {
     delete window.gtag;
   });
 
-  test('given save and run then the reform is saved first and the report is linked to it', async () => {
+  test('given Create new report then the reform is saved first and the report is linked to it', async () => {
     // Given
     const user = userEvent.setup();
     addDraftProvision('us', {
@@ -1106,7 +1395,7 @@ describe('DraftHeader', () => {
     renderHeader();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save and run 2026 report' }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -1124,7 +1413,7 @@ describe('DraftHeader', () => {
     expect(getDraftReform()?.editingReformId).toBe('rf-1');
   });
 
-  test('given the draft came from a saved reform then save and run changes that reform', async () => {
+  test('given the draft came from a saved reform then Create new report changes that reform', async () => {
     // Given
     const user = userEvent.setup();
     mockUpdate.mockResolvedValue({ id: 'rf-saved' });
@@ -1147,7 +1436,7 @@ describe('DraftHeader', () => {
     renderHeader();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save and run 2026 report' }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -1170,7 +1459,7 @@ describe('DraftHeader', () => {
     renderHeader();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save and run 2026 report' }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -1190,7 +1479,7 @@ describe('DraftHeader', () => {
     });
     renderHeader();
 
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save reform' }));
 
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
     expect(mockCreate.mock.calls[0][0].parameters).toEqual([
@@ -1243,7 +1532,7 @@ describe('DraftHeader', () => {
 
       // Then
       const discard = screen.getByRole('button', { name: 'Discard' });
-      const save = screen.getByRole('button', { name: 'Save' });
+      const save = screen.getByRole('button', { name: 'Save reform' });
       expect(discard).toHaveAttribute('data-variant', 'outline');
       expect(discard.className).toBe(save.className);
     });
@@ -1295,7 +1584,7 @@ describe('DraftHeader', () => {
       renderHeader('uk');
 
       // When
-      await user.click(screen.getByRole('button', { name: /^save and run/i }));
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
       // Then
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));

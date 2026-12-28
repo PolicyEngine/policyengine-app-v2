@@ -223,7 +223,7 @@ describe('HouseholdPanel', () => {
     expect(getDraftReform()?.population.household?.year).toBe(Number(SAVED_HOUSEHOLD_YEAR));
     expect(
       screen.getByText(
-        `This household is set up for ${SAVED_HOUSEHOLD_YEAR}. Copy it into ${LATER_REPORT_YEAR} to run the report.`
+        `This household is set up for ${SAVED_HOUSEHOLD_YEAR}. Copy it into ${LATER_REPORT_YEAR} to create a report.`
       )
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Expand household' }));
