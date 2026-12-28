@@ -84,7 +84,9 @@ export default function MeasurePicker({ metric, onChange }: MeasurePickerProps) 
                   onChange(themeMetrics(key)[0].key);
                 }
               }}
-              className={`tw:shrink-0 tw:cursor-pointer tw:whitespace-nowrap tw:hover:text-primary-700 ${FOCUS}`}
+              className={`tw:shrink-0 tw:cursor-pointer tw:whitespace-nowrap tw:hover:text-primary-700 ${
+                active ? 'tw:text-gray-900' : 'tw:text-text-secondary'
+              } ${FOCUS}`}
               style={{
                 padding: `6px 0`,
                 border: 0,
@@ -94,7 +96,6 @@ export default function MeasurePicker({ metric, onChange }: MeasurePickerProps) 
                 background: 'none',
                 fontSize: typography.fontSize.sm,
                 fontWeight: active ? typography.fontWeight.semibold : typography.fontWeight.medium,
-                color: active ? colors.gray[900] : colors.text.secondary,
               }}
             >
               {label}
@@ -127,11 +128,14 @@ export default function MeasurePicker({ metric, onChange }: MeasurePickerProps) 
                     onChange(m.key);
                   }
                 }}
-                className={`tw:shrink-0 tw:cursor-pointer tw:whitespace-nowrap tw:hover:border-primary-500 ${FOCUS}`}
+                className={`tw:shrink-0 tw:cursor-pointer tw:whitespace-nowrap tw:hover:border-primary-500 ${
+                  active ? 'tw:border-primary-600' : 'tw:border-border-light'
+                } ${FOCUS}`}
                 style={{
                   padding: '3px 10px',
                   borderRadius: 999,
-                  border: `1px solid ${active ? colors.primary[600] : colors.border.light}`,
+                  borderWidth: 1,
+                  borderStyle: 'solid',
                   background: active ? colors.primary[50] : `${colors.white}D9`,
                   fontSize: typography.fontSize.xs,
                   fontWeight: active

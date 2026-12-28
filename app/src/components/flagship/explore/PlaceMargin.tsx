@@ -203,7 +203,9 @@ export default function PlaceMargin({
                     type="button"
                     aria-current={current ? 'true' : undefined}
                     onClick={() => onSelect(row.region)}
-                    className="tw:w-full tw:cursor-pointer tw:hover:text-primary-700"
+                    className={`tw:w-full tw:cursor-pointer tw:hover:text-primary-700 ${
+                      current ? 'tw:text-primary-700' : 'tw:text-gray-900'
+                    }`}
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
@@ -213,7 +215,6 @@ export default function PlaceMargin({
                       background: 'none',
                       fontSize: typography.fontSize.sm,
                       fontWeight: current ? typography.fontWeight.bold : undefined,
-                      color: current ? colors.primary[700] : colors.gray[900],
                     }}
                   >
                     <span>{row.name}</span>
