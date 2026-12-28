@@ -8,7 +8,7 @@ import {
 import { createPublicApiClient } from '@/api/publicApi/client';
 import { V2CatalogUnavailableError } from '@/api/reformStore';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
-import { sessionPageReruns } from '@/libs/flagship/reportPageSession';
+import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import {
   forgetAccountReportMeta,
   readReportMeta,
@@ -1032,12 +1032,13 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
     expect(link).toBe(V2_ECONOMY_REPORT_ID);
   });
 
-  test('given a saved report moved onto a new run whose page kept a failed re-run then the page drops it', async () => {
-    // Given: the saved report's page kept a re-run that failed
+  test('given a saved report moved back onto a report whose page kept a failed re-run then the page drops it', async () => {
+    // Given: the saved report named that report before, and its page kept a re-run that failed
     const browserStore = new LocalStorageFlagshipReportStore('v2');
     const { id: _savedId, createdAt: _savedAt, ...savedFields } = SAVED_V1_ROW;
     const saved = await browserStore.create(savedFields);
-    sessionPageReruns.set(saved.id, {
+    const sessionKey = savedReportSessionKey({ id: saved.id, reportId: V2_ECONOMY_REPORT_ID });
+    sessionPageReruns.set(sessionKey, {
       kind: 'failed',
       message: 'The worker was lost.',
       force: false,
@@ -1048,7 +1049,7 @@ describe('runFlagshipReport on the v2 routes, moving a saved report', () => {
     await runFlagshipReport({ ...baseArgs, savedReportId: saved.id, v2: v2Context() });
 
     // Then
-    expect(sessionPageReruns.get(saved.id)).toBeUndefined();
+    expect(sessionPageReruns.get(sessionKey)).toBeUndefined();
   });
 
   test('given a browser record to move then it keeps the run API v2 started, which its page path names', async () => {

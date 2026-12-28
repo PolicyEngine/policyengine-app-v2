@@ -139,8 +139,8 @@ describe('BuildPage with v3 on the v2 routes', () => {
     startDraftReform('us', 'manual');
     addDraftProvision('us', { ...SINGLE_DEDUCTION, value: 20000 });
     const saveButtons = () => [
-      screen.getByRole('button', { name: 'Save' }),
-      screen.getByRole('button', { name: /Save and run/ }),
+      screen.getByRole('button', { name: 'Save reform' }),
+      screen.getByRole('button', { name: 'Create new report' }),
     ];
 
     // When
@@ -319,7 +319,7 @@ describe('BuildPage with v3 on the v2 routes', () => {
     addDraftProvision('us', { ...SINGLE_DEDUCTION, value: 20000 });
     setDraftBaseline(comparison.id);
     renderPage();
-    const run = () => screen.getByRole('button', { name: /Save and run/ });
+    const run = () => screen.getByRole('button', { name: 'Create new report' });
 
     // Then
     expect(

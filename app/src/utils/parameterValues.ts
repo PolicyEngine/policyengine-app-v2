@@ -133,6 +133,11 @@ export function isEditableValue(value: unknown): boolean {
   );
 }
 
+/** What a yes/no value reads as, on its switch and as text. */
+export function yesNoText(value: boolean): string {
+  return value ? 'True' : 'False';
+}
+
 /**
  * How many options a list of names holds, for one row of text, which has
  * no room for the options: "7 options". Where they are written out, they
@@ -200,6 +205,9 @@ export function formatValue(value: any, unit: string | null, countryId?: string)
   if (isNameList(value)) {
     return nameListCount(value);
   }
+  if (Array.isArray(value)) {
+    return value.map((item) => formatValue(item, unit, countryId)).join(', ');
+  }
   const currency = currencySymbolForUnit(unit);
   if (typeof value === 'number' && currency) {
     // The sign goes before the symbol: "−£500", not "£-500".
@@ -213,11 +221,7 @@ export function formatValue(value: any, unit: string | null, countryId?: string)
 
 /** A value as the row reads it: True/False, as Build's switch says. */
 export function displayValue(value: unknown, unit: string | null, countryId?: string): string {
-  return typeof value === 'boolean'
-    ? value
-      ? 'True'
-      : 'False'
-    : formatValue(value, unit, countryId);
+  return typeof value === 'boolean' ? yesNoText(value) : formatValue(value, unit, countryId);
 }
 
 /**
@@ -232,5 +236,5 @@ export const SET_BY_FORMULA_SHORT = 'Set by formula';
 
 /** Current law as text: null is an amount current law leaves to a formula, not "—". */
 export function formatCurrentLaw(value: unknown, unit: string | null, countryId?: string): string {
-  return value === null ? SET_BY_FORMULA : formatValue(value, unit, countryId);
+  return value === null ? SET_BY_FORMULA : displayValue(value, unit, countryId);
 }

@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import type { UKLocalAreaBreakdownState } from '@/hooks/useUKLocalAreaBreakdown';
 import { NORMALIZED_BREAKDOWN } from '@/tests/fixtures/hooks/useUKLocalAreaBreakdownMocks';
 
-export const COMPUTE_BUTTON_LABEL = 'Compute local-area impacts';
+export const COMPUTE_BUTTON_LABEL = 'Calculate local-area impacts';
 export const COMPUTING_MESSAGE = 'Computing local-area impacts…';
 export const ERROR_MESSAGE = 'Local-area impacts could not be calculated.';
 

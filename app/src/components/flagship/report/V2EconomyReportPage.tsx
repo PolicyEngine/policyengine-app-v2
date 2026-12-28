@@ -48,7 +48,6 @@ import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHi
 import { useReportValidationSnapshot } from '@/hooks/useReportValidationSnapshot';
 import { useV2HeldHouseholdRuns } from '@/hooks/useV2HeldHouseholdRuns';
 import { useV2OwnerChoosesRun } from '@/hooks/useV2OwnerChoosesRun';
-import type { LinkedHouseholdReport } from '@/hooks/useV2PageRerun';
 import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportProvisions } from '@/hooks/useV2ReportProvisions';
@@ -56,16 +55,11 @@ import { useV2Report, useV2WindowYearEconomies } from '@/hooks/useV2Reports';
 import { useV2ReportSideValues } from '@/hooks/useV2ReportSideValues';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
-import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import { clearDraftAfterRun } from '@/libs/draftReform';
 import { budgetWindowYears, v2WindowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
 import { catalogRegionCode } from '@/libs/flagship/catalogRegions';
-import {
-  isUntitledReform,
-  reportYearLabel,
-  reportYearSpanLabel,
-} from '@/libs/flagship/draftLabels';
-import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
+import { reportYearLabel, reportYearSpanLabel } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
   baselineLoadErrorDescription,
@@ -80,13 +74,16 @@ import {
   withHouseholdRunMoves,
   type HouseholdRunMoves,
 } from '@/libs/flagship/reportHouseholdRunMoves';
+import { savedReportSessionKey } from '@/libs/flagship/reportPageSession';
 import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
+import { loadReportIntoDraft } from '@/libs/flagship/reportToChange';
 import {
   readReportMeta,
   readReportMetaCopyGrowthSettings,
   reportMetaFromRecord,
   type RunReportBaseline,
 } from '@/libs/flagship/runReport';
+import { linkedHouseholdReports, type LinkedHouseholdReport } from '@/libs/flagship/v2ReportRerun';
 import type { RootState } from '@/store';
 import {
   getEconomyReproducibilityCode,
@@ -112,6 +109,11 @@ interface V2EconomyReportPageProps {
   runId: string | null;
   /** The saved report the link names, as anyone holding it reads it; none for a report's own link. */
   shared?: SharedReport | null;
+  /**
+   * The address names a run (`?run=`) of the report before its owner
+   * changed it, so the page is opened at the current one.
+   */
+  linkRunReplaced?: boolean;
 }
 
 /**
@@ -137,6 +139,7 @@ export default function V2EconomyReportPage({
   reportId,
   runId,
   shared,
+  linkRunReplaced = false,
 }: V2EconomyReportPageProps) {
   const countryId = useCurrentCountry();
   // The runs a re-run in this page has switched it to (useV2ReportPageRerun),
@@ -166,6 +169,7 @@ export default function V2EconomyReportPage({
   // link doesn't (Anthony's decision of 2026-12-02).
   const ownRecord = reportRecord?.reportId === reportId ? reportRecord : null;
   const canRerun = !!ownRecord;
+  const sessionKey = ownRecord ? savedReportSessionKey(ownRecord) : undefined;
   // Whether its owner archived it: their own record says, and for anyone
   // else the shared read, once the record is known not to be theirs (so
   // the owner isn't shown another reader's notice first). Only its owner
@@ -369,7 +373,7 @@ export default function V2EconomyReportPage({
   // closed (a reload, or another page and back), choosing its new run later
   // moves only the report's run, a gap Anthony accepted.
   const heldHouseholds = useV2HeldHouseholdRuns({
-    sessionKey: ownRecord?.id,
+    sessionKey,
     saveHouseholdRuns: writeHouseholdRuns,
   });
   const failedHeldReportRun = heldHouseholds.failedReportRunId;
@@ -393,24 +397,7 @@ export default function V2EconomyReportPage({
             rememberRerunHouseholds(
               entries.map((entry) => ({ reportId: entry.reportId, runId: entry.runId }))
             );
-            // Each new run calculates what the Household tab reads, in the
-            // household's year; with the model's variables not loaded yet,
-            // it calculates every variable. Households sharing a household
-            // report run it once.
-            const metadata = appStore.getState().metadata;
-            const variablesByReport = new Map<string, readonly string[]>();
-            for (const entry of entries) {
-              if (!variablesByReport.has(entry.reportId)) {
-                variablesByReport.set(
-                  entry.reportId,
-                  householdTabVariables(countryId, String(entry.year), metadata)
-                );
-              }
-            }
-            return [...variablesByReport].map(([linkedReportId, variables]) => ({
-              reportId: linkedReportId,
-              variables,
-            }));
+            return linkedHouseholdReports(countryId, entries, appStore.getState().metadata);
           }
         : undefined,
     [householdStore, appStore, countryId, rememberRerunHouseholds]
@@ -452,6 +439,8 @@ export default function V2EconomyReportPage({
       refetchRecord,
     ]
   );
+  // What Build calls the reform: the owner's own name for the report.
+  const draftLabel = ownRecord?.title || meta?.title;
   const dynamicsLoadError = (description: string) =>
     reportDynamic.status === 'error' ? (
       <ErrorState
@@ -511,7 +500,9 @@ export default function V2EconomyReportPage({
   // The owner's saved report in their account, opened at its current run:
   // its link names no other run (`?run=`). A report saved only in this
   // browser has no current run to bring up to date.
-  const linkRunId = new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
+  const linkRunId = linkRunReplaced
+    ? null
+    : new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
   const atCurrentRunOfAccount = !!ownRecord && isAccountId(ownRecord.id) && !linkRunId;
   // The owner's saved report in their account whose current run changes
   // only when they choose (API v2 task D8 · 6): it never runs again by
@@ -548,7 +539,7 @@ export default function V2EconomyReportPage({
     readYears,
     setShownRuns,
     canRerun: mayRerun,
-    sessionKey: ownRecord?.id,
+    sessionKey,
     // The owner's saved report with no current run starts its first run,
     // shown as soon as API v2 names it while the page shows no other.
     startFirstRun: canRerun && !runId && !shownRuns[reportId],
@@ -833,15 +824,22 @@ export default function V2EconomyReportPage({
               provisions.length &&
               (reportDynamic.status === 'ready' || reportDynamic.status === 'none')
                 ? () =>
-                    loadProvisionsIntoDraft(countryId, provisions, {
-                      label: !meta || isUntitledReform(meta.title) ? '' : meta.title,
-                      year: Number(year) || undefined,
-                      region: region && region !== nationalRegion ? region : undefined,
-                      reformId: reportRecord?.reformId,
-                      baselineReformId: meta?.baseline?.reformId,
-                      dynamics: reportDynamic.dynamics,
-                      isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
-                    })
+                    loadReportIntoDraft(
+                      {
+                        countryId,
+                        title,
+                        year: Number(year) || undefined,
+                        region: region && region !== nationalRegion ? region : undefined,
+                        windowYears: budgetWindow?.windowSize,
+                        provisions,
+                        baseline: runBaseline,
+                        baselineProvisions,
+                        baselineStatus,
+                        ownRecord,
+                        isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
+                      },
+                      { name: draftLabel, dynamics: reportDynamic.dynamics }
+                    )
                 : undefined
             }
           />
@@ -991,6 +989,11 @@ export default function V2EconomyReportPage({
             <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
               <ReportView
                 title={title}
+                // A new name alone renames the reader's own record of the report.
+                ownRecord={ownRecord}
+                // Until that read answers (or while it waits for a
+                // connection), whose report this is isn't known.
+                ownRecordUnknown={recordQuery.isPending || ownerUnknown}
                 coverActions={
                   <Group gap="sm" wrap="wrap">
                     {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}
