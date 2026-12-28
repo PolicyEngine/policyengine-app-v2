@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { modelAssumptionsFromResult } from '@/api/publicApi/catalogDynamicParameters';
 import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import { CURRENT_YEAR, FOREVER } from '@/constants';
-import { colors, typography } from '@/designTokens';
+import { colors } from '@/designTokens';
 import type { V3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   addDraftProvision,
@@ -197,6 +197,21 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     store.dispatch(clearMetadata());
   });
 
+  test('given a parameter left at current law beside a model assumption then Save names the assumptions it saves', () => {
+    // Given
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', { ...EXEMPTION_CHANGE, value: EXEMPTION_CHANGE.baselineValue });
+    setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
+
+    // When
+    renderRunBar();
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Save assumptions' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Save reform' })).not.toBeInTheDocument();
+  });
+
   test('given a draft with no model assumptions then the bar offers to add them', async () => {
     // Given
     const user = userEvent.setup();
@@ -210,41 +225,15 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(onAddAssumptions).toHaveBeenCalledTimes(1);
   });
 
-  test('given the bar offers model assumptions then an information icon in its box says what they are, as "Include contributed"\'s does (audit 16, visual review)', async () => {
-    // Given
-    const user = userEvent.setup();
-    const explanation =
-      'Optional settings for how the model simulates the reform, such as how much people change their work hours in response to it.';
-
+  test("given the bar offers model assumptions then its button is the report panel's: grey, with a plus sign (audit 16)", () => {
     // When
     renderRunBar({ onAddAssumptions: vi.fn() });
 
-    // Then: the icon is in the button's box
-    const add = screen.getByRole('button', { name: 'Add model assumptions' });
-    const info = screen.getByRole('button', { name: explanation });
-    const box = add.parentElement!;
-    expect(box).toContainElement(info);
-    expect(box).toHaveClass('tw:border');
-
-    // When: the pointer rests on the icon
-    await user.hover(info);
-
     // Then
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(explanation);
-  });
-
-  test('given the bar offers model assumptions then its words read like the values in the pickers beside it, with no plus sign (visual review)', () => {
-    // Given / When
-    renderRunBar({ onAddAssumptions: vi.fn() });
-
-    // Then: the pickers' values are medium weight and the main text colour
     const add = screen.getByRole('button', { name: 'Add model assumptions' });
-    expect(add).toHaveStyle({
-      fontWeight: String(typography.fontWeight.medium),
-      color: colors.text.primary,
-    });
-    expect(add).toHaveClass('tw:text-sm');
-    expect(add.querySelector('svg')).toBeNull();
+    expect(add).toHaveStyle({ color: colors.text.secondary });
+    expect(add.lastElementChild).toHaveClass('tabler-icon-plus');
+    expect(add.parentElement).toHaveAttribute('data-variant', 'secondary');
   });
 
   test('given a draft with model assumptions then the bar offers none to add', () => {
@@ -268,7 +257,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save assumptions' }));
 
     // Then
     await waitFor(() =>
@@ -314,7 +303,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save assumptions' }));
 
     // Then: the saved values, dated, with the list they came in with.
     await waitFor(() => expect(getDraftReform()?.savedDynamic?.id).toBe('dy-list'));
@@ -326,12 +315,9 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(saved.listOrigin).toEqual(origin);
   });
 
-  test.each([
-    ['Save', 'Save'],
-    ['Save and run', /run 2026 report/i],
-  ])(
+  test.each([['Save reform'], ['Create new report']])(
     'given an indexed model assumption and a reform that cannot be saved then %s keeps its index in the draft',
-    async (_button, buttonName) => {
+    async (buttonName) => {
       // Given: $2,000 in 2026, indexed to CPI-U from 2027
       const user = userEvent.setup();
       mockCreate.mockRejectedValue(new Error('Service unavailable'));
@@ -381,7 +367,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save reform' }));
 
     // Then
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
@@ -404,7 +390,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save reform' }));
 
     // Then
     await waitFor(() =>
@@ -424,7 +410,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save reform' }));
 
     // Then
     expect(
@@ -447,18 +433,18 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     ]);
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     renderRunBar();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save reform' }));
     expect(await screen.findByText('Could not save the reform. Try again.')).toBeInTheDocument();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save reform' }));
 
     // Then
     await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(2));
     expect(mockCreateDynamic).toHaveBeenCalledTimes(1);
   });
 
-  test('given the draft names an archived saved dynamic and the reform cannot be saved then Save and run again keeps the new one rather than saving a copy', async () => {
+  test('given the draft names an archived saved dynamic and the reform cannot be saved then Create new report again keeps the new one rather than saving a copy', async () => {
     // Given: the first run saves the assumptions as a new saved dynamic, then fails on the reform.
     const user = userEvent.setup();
     mockCreate.mockRejectedValueOnce(new Error('Service unavailable'));
@@ -476,11 +462,11 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     setDraftSavedDynamic({ id: SAVED_DYNAMIC_ROW_ID, label: savedAsNew.label ?? '' });
     renderRunBar();
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
     expect(await screen.findByText('Could not save the reform. Try again.')).toBeInTheDocument();
 
     // When
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -501,7 +487,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     startDraftReform('us', 'manual');
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     renderRunBar();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save assumptions' }));
     await waitFor(() => expect(mockCreateDynamic).toHaveBeenCalledTimes(1));
 
     // When: the draft is discarded, another started a minute later, then the save ends.
@@ -528,14 +514,14 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(getDraftReform()?.savedDynamic).toBeUndefined();
   });
 
-  test('given dynamics set then Save and run passes them to the run apart from the reform', async () => {
+  test('given dynamics set then Create new report passes them to the run apart from the reform', async () => {
     // Given
     const user = userEvent.setup();
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -556,7 +542,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    const run = await screen.findByRole('button', { name: /run 2026 report/i });
+    const run = await screen.findByRole('button', { name: 'Create new report' });
     await waitFor(() => expect(run).toBeEnabled());
     await user.click(run);
 
@@ -569,14 +555,14 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     });
   });
 
-  test('given dynamics set and no saved dynamic with their values then Save and run saves them unnamed and runs with that dynamic', async () => {
+  test('given dynamics set and no saved dynamic with their values then Create new report saves them unnamed and runs with that dynamic', async () => {
     // Given
     const user = userEvent.setup();
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -590,7 +576,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(getDraftReform()?.savedDynamic?.id).toBe('dy-new');
   });
 
-  test("given a draft for an earlier year then Save and run saves the dynamics' values from 1 January of that year", async () => {
+  test("given a draft for an earlier year then Create new report saves the dynamics' values from 1 January of that year", async () => {
     // Given
     const user = userEvent.setup();
     setDraftYear(2025);
@@ -598,7 +584,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: /run 2025 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -614,7 +600,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     });
   });
 
-  test('given model assumptions saved with Save in an earlier year then after a change of year Save and run uses them as they are', async () => {
+  test('given model assumptions saved with Save in an earlier year then after a change of year Create new report uses them as they are', async () => {
     // Given: "Short-run" saved in a 2025 draft holds -0.1 from 2025 on.
     const user = userEvent.setup();
     const shortRunFrom2025 = savedDynamic({
@@ -638,7 +624,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
     setDraftSavedDynamic({ label: 'Short-run' });
     renderRunBar();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Save assumptions' }));
     await waitFor(() => expect(getDraftReform()?.savedDynamic?.id).toBe('dy-new'));
 
     // When
@@ -646,7 +632,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
       addDraftProvision('us', EXEMPTION_CHANGE);
       setDraftYear(2026);
     });
-    await user.click(await screen.findByRole('button', { name: /run 2026 report/i }));
+    await user.click(await screen.findByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -655,7 +641,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(mockRun.mock.calls[0][5].dynamicId).toBe(shortRunFrom2025.dynamicId);
   });
 
-  test('given a name for the dynamics then Save and run saves them under it', async () => {
+  test('given a name for the dynamics then Create new report saves them under it', async () => {
     // Given
     const user = userEvent.setup();
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, -0.1);
@@ -663,14 +649,14 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
     expect(mockCreateDynamic).toHaveBeenCalledWith(expect.objectContaining({ label: 'Short-run' }));
   });
 
-  test('given a saved dynamic with the same values then Save and run uses it and saves none', async () => {
+  test('given a saved dynamic with the same values then Create new report uses it and saves none', async () => {
     // Given
     const user = userEvent.setup();
     mockFindMineDynamics.mockResolvedValue([
@@ -683,7 +669,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -691,14 +677,14 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(mockRun.mock.calls[0][5].dynamicId).toBe(REPLACEMENT_V2_DYNAMIC_ID);
   });
 
-  test('given every dynamic parameter at current law then Save and run saves no dynamic and runs with none', async () => {
+  test('given every dynamic parameter at current law then Create new report saves no dynamic and runs with none', async () => {
     // Given
     const user = userEvent.setup();
     setDraftDynamicValue(US_INCOME_ELASTICITY_SET, 0);
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -707,7 +693,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     expect(mockRun.mock.calls[0][5].dynamicId).toBeUndefined();
   });
 
-  test('given a chosen saved dynamic with a changed value then Save and run saves the change to it', async () => {
+  test('given a chosen saved dynamic with a changed value then Create new report saves the change to it', async () => {
     // Given: "Short-run elasticities" sets -0.05; the draft now sets -0.1.
     const user = userEvent.setup();
     mockFindMineDynamics.mockResolvedValue([savedDynamic()]);
@@ -724,7 +710,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
@@ -744,7 +730,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // When
-    await user.click(screen.getByRole('button', { name: /run 2026 report/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     expect(
@@ -762,7 +748,7 @@ describe('DraftRunBar with v3 on the v2 routes', () => {
     renderRunBar();
 
     // Then
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /run 2026 report/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save reform' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
   });
 });

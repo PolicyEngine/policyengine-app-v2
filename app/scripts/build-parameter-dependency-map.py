@@ -27,23 +27,37 @@ Run from a Python environment with the country's package installed:
 
     python app/scripts/build-parameter-dependency-map.py [--country us|uk] [--households N] [--year YYYY]
 
-Two core quirks are handled here rather than upstream:
-  * core caches the yearly ParameterNodeAtInstant before its own tracing
-    recast runs, so the cached node is untraced; we flag the parameter root
-    for tracing and clear the at-instant caches before any calculation.
-  * a formula can call a node below the root with its period
-    (parameters.gov.usda.snap.emergency_allotment(period)), which core does
-    not trace at all; we record the call as a read of that node, so a
-    parameter under it maps to the formula through its nearest ancestor.
-  * TracingParameterNodeAtInstant only records scalar/array leaves, so
-    scale/bracket objects (p.base.calc(age), p.max[children]) are invisible;
-    we record every non-node child access.
+The environment needs policyengine-core 3.38.0 or later, whose tracer records
+the parameters, tax scales and folders of the tree that a formula reads through
+its own `parameters` argument.
+
+Some formulas read parameters around that argument, through
+`simulation.tax_benefit_system.parameters`, as several policyengine-uk helpers
+do. The tracer doesn't see those reads, so this script does two things:
+
+- It sets the parameter root to trace itself, which records the reads of the
+  tree at a date, `parameters(period).gov...`. The root keeps the tree it last
+  built for each date, so the caches are cleared first: a tree built before then
+  would come back untraced.
+- It gives the country package's code the root wrapped in core's
+  TracingParameterNode, which records the reads that name the parameter first,
+  `parameters.gov...(period)`.
+
+The map holds the reads of one run under current law. A formula that returns
+early there, such as that of a reform that is switched off, or that does not run
+because no household is eligible, leaves its other reads out. The UK model also
+calculates some variables for other years while it is being built, and the map
+holds those reads too.
+
+A few reads happen outside any formula, where no trace shows them. The map holds
+those that READ_OUTSIDE_FORMULAS lists, and no others.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import sys
 import time
@@ -59,54 +73,38 @@ OUTPUTS = {
 }
 PACKAGES = {"us": "policyengine-us", "uk": "policyengine-uk"}
 
-# The simulation's tracer, once tracing is on (see patch_tracer).
-TRACING: dict = {}
-
 # Neutralisation switches mirror every variable 1:1 and carry no reform meaning.
-IGNORED_PARAMETER_PREFIXES = ("gov.abolitions.",)
+# The folder itself is left out too: policyengine-uk's tree has none unless a
+# reform adds it, and core also records a look-up that finds nothing.
+IGNORED_PARAMETER_FOLDERS = ("gov.abolitions",)
+
+# Parameters and variables that the model reads outside any formula, so that no trace
+# shows them, each with the variable whose values they set. policyengine-uk replaces
+# the health element from 2026 while it builds a simulation (scenarios/uc_reform.py).
+READ_OUTSIDE_FORMULAS = {
+    "us": {},
+    "uk": {
+        "gov.dwp.universal_credit.rebalancing.protected_health_element": "uc_LCWRA_element",
+        "gov.dwp.universal_credit.rebalancing.new_claimant_health_element": "uc_LCWRA_element",
+        "uc_receives_new_claimant_health_element": "uc_LCWRA_element",
+    },
+}
+
+# More failures than this share of the variables means that the script is at fault.
+MOST_FAILED = 0.05
+
+
+# The first release whose tracer records tax scales.
+FIRST_CORE_VERSION = (3, 38, 0)
 
 
 def patch_tracer() -> None:
-    from policyengine_core import parameters as P
+    core_version = version("policyengine-core")
+    if tuple(int(part) for part in core_version.split(".")[:3]) < FIRST_CORE_VERSION:
+        needed = ".".join(str(part) for part in FIRST_CORE_VERSION)
+        sys.exit(f"This script needs policyengine-core {needed} or later, not {core_version}")
     from policyengine_core import tracers
 
-    original = tracers.TracingParameterNodeAtInstant.get_traced_child
-
-    def get_traced_child(self, child, key):
-        is_node = isinstance(
-            child, (P.ParameterNodeAtInstant, P.VectorialParameterNodeAtInstant)
-        )
-        is_leaf = isinstance(child, P.ALLOWED_PARAM_TYPES) or hasattr(child, "shape")
-        if not is_node and not is_leaf:
-            name = (
-                self.parameter_node_at_instant._name
-                if not isinstance(key, str)
-                else ".".join([self.parameter_node_at_instant._name, key])
-            )
-            self.tracer.record_parameter_access(
-                name, self.parameter_node_at_instant._instant_str, self.branch_name, None
-            )
-        return original(self, child, key)
-
-    tracers.TracingParameterNodeAtInstant.get_traced_child = get_traced_child
-
-    original_at_instant = P.ParameterNode._get_at_instant
-
-    def _get_at_instant(self, instant):
-        tracer = TRACING.get("tracer")
-        # The root's own call is traced by core; any other node's is not.
-        # A node builds its children at the instant too: only the outer
-        # call is the formula's read.
-        outer = not TRACING.get("building")
-        if tracer is not None and outer and not self.trace and "." in (self.name or ""):
-            tracer.record_parameter_access(self.name, str(instant), TRACING["branch"], None)
-        TRACING["building"] = True
-        try:
-            return original_at_instant(self, instant)
-        finally:
-            TRACING["building"] = not outer
-
-    P.ParameterNode._get_at_instant = _get_at_instant
     # Values are never read back; dropping them keeps the trace in memory.
     tracers.FullTracer.record_calculation_result = lambda self, value: None
 
@@ -116,8 +114,6 @@ def enable_parameter_tracing(simulation) -> None:
     root.trace = True
     root.tracer = simulation.tracer
     root.branch_name = simulation.branch_name
-    TRACING["tracer"] = simulation.tracer
-    TRACING["branch"] = simulation.branch_name
 
     def clear(node) -> None:
         cache = getattr(node, "_at_instant_cache", None)
@@ -129,6 +125,39 @@ def enable_parameter_tracing(simulation) -> None:
                 clear(child)
 
     clear(root)
+
+
+def record_undated_reads(simulation, package: str) -> None:
+    """Record the parameters that the package's code reads from the system's own tree.
+
+    Core reads the same attribute for its own work, so only the package gets the
+    recording view.
+    """
+    from policyengine_core.tracers import TracingParameterNode
+
+    # By folder: core loads the variables' files under module names of its own.
+    package_folder = str(Path(sys.modules[package].__file__).parent) + os.sep
+
+    class RecordingTree(TracingParameterNode):
+        @property
+        def baseline(self):
+            """Current law's tree, unrecorded: a reform changes nothing in it."""
+            return self.parameter_node.baseline
+
+    system = simulation.tax_benefit_system
+
+    class RecordingSystem(type(system)):
+        def __getattribute__(self, name):
+            # policyengine-uk stores the tree in this attribute; policyengine-us has a property.
+            value = super().__getattribute__(name)
+            # A clone of the system, such as the current-law simulation's, keeps this class.
+            if name != "parameters" or self is not system:
+                return value
+            if not sys._getframe(1).f_code.co_filename.startswith(package_folder):
+                return value
+            return RecordingTree(value, simulation.tracer, simulation.branch_name)
+
+    system.__class__ = RecordingSystem
 
 
 def calculate_everything(simulation, year: int) -> dict[str, int]:
@@ -159,6 +188,25 @@ def calculate_everything(simulation, year: int) -> dict[str, int]:
     return outcomes
 
 
+def is_ignored(parameter_path: str) -> bool:
+    # The root's own path is empty: a read of the whole tree names no parameter.
+    return not parameter_path or any(
+        parameter_path == folder or parameter_path.startswith(f"{folder}.")
+        for folder in IGNORED_PARAMETER_FOLDERS
+    )
+
+
+def add_reads_outside_formulas(readers, consumers, system, country: str) -> None:
+    for name, variable_name in READ_OUTSIDE_FORMULAS[country].items():
+        if variable_name not in system.variables:
+            sys.exit(f"{variable_name} is no longer a variable: update READ_OUTSIDE_FORMULAS")
+        if name in system.variables:
+            consumers[name].add(variable_name)
+        else:
+            system.parameters.get_child(name)  # raises if the model no longer has it
+            readers[name].add(variable_name)
+
+
 def collect_edges(simulation):
     readers: dict[str, set[str]] = defaultdict(set)
     consumers: dict[str, set[str]] = defaultdict(set)
@@ -169,7 +217,7 @@ def collect_edges(simulation):
             return
         seen.add(id(node))
         for parameter in node.parameters:
-            if not parameter.name.startswith(IGNORED_PARAMETER_PREFIXES):
+            if not is_ignored(parameter.name):
                 readers[parameter.name].add(node.name)
         for child in node.children:
             if child.name != node.name:
@@ -195,7 +243,10 @@ UK_PERSON_AMOUNTS = {
     "hours_worked": (0.6, 2_400),
 }
 UK_PERSON_FLAGS = {"is_disabled_for_benefits": 0.15, "is_blind": 0.03}
-UK_PERSON_ENUMS = ("pip_dl_category", "pip_m_category", "dla_sc_category", "dla_m_category")
+# Assessment points, not the award they lead to: with an award given, the formulas
+# skip the points thresholds.
+UK_PERSON_POINTS = {"pip_dl_points": (0.15, 20), "pip_m_points": (0.15, 20)}
+UK_PERSON_ENUMS = ("dla_sc_category", "dla_m_category")
 UK_HOUSEHOLD_AMOUNTS = {"rent": (0.4, 18_000)}
 UK_HOUSEHOLD_ENUMS = ("region", "tenure_type", "council_tax_band")
 
@@ -228,6 +279,9 @@ def uk_situation(system, households: int, year: int, seed: int) -> dict:
                     person[variable_name] = {period: round(draw.uniform(0, ceiling))}
             for variable_name, share in UK_PERSON_FLAGS.items():
                 person[variable_name] = {period: draw.random() < share}
+            for variable_name, (share, highest) in UK_PERSON_POINTS.items():
+                if draw.random() < share:
+                    person[variable_name] = {period: draw.randint(0, highest)}
             for variable_name in UK_PERSON_ENUMS:
                 if draw.random() < 0.15:
                     person[variable_name] = {
@@ -282,8 +336,11 @@ def main() -> None:
     patch_tracer()
     started = time.time()
     simulation, dataset_name = load_simulation(args.country, households, args.year)
-    simulation.trace = True
+    # Tracing again would drop the reads of what the model calculated while it was built.
+    if not simulation.trace:
+        simulation.trace = True
     enable_parameter_tracing(simulation)
+    record_undated_reads(simulation, PACKAGES[args.country].replace("-", "_"))
     print(f"loaded {households} households in {time.time() - started:.0f}s", file=sys.stderr)
 
     started = time.time()
@@ -293,7 +350,11 @@ def main() -> None:
         file=sys.stderr,
     )
 
+    if outcomes["failed"] > MOST_FAILED * sum(outcomes.values()):
+        sys.exit(f"too many variables failed: {output} is unchanged")
+
     readers, consumers = collect_edges(simulation)
+    add_reads_outside_formulas(readers, consumers, simulation.tax_benefit_system, args.country)
     payload = {
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "model": {

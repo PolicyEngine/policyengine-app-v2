@@ -1,10 +1,11 @@
 import { useId, useState } from 'react';
 import { IconChartBar } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
-import { WINDOW_YEARS, yearsLabel, YearsPicker } from '@/components/flagship/reform/DraftHeader';
+import { WINDOW_YEARS, YearsPicker } from '@/components/flagship/reform/DraftHeader';
 import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
 import { Button, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
@@ -76,7 +77,7 @@ export default function ReformRunBox({
           fontWeight: typography.fontWeight.semibold,
         }}
       >
-        Run a report for this reform
+        Create a report for this reform
       </Text>
       <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
         Choose the years and the population to simulate.
@@ -112,7 +113,7 @@ export default function ReformRunBox({
           title={disabledReason}
         >
           <IconChartBar size={16} aria-hidden />
-          {running ? 'Starting report…' : `Run ${yearsLabel(year, windowYears)} report`}
+          {createReportLabel(running)}
         </Button>
       </div>
     </section>

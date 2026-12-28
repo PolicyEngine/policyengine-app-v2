@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { householdRunFailure } from '@/api/v2HouseholdReports';
-import {
-  RerunNamedRunError,
-  rerunV2HouseholdReport,
-  rerunV2Report,
-  type V2PackageVersions,
-} from '@/api/v2ReportRuns';
+import type { V2PackageVersions } from '@/api/v2ReportRuns';
 import {
   budgetWindowResponse,
   economyReportState,
@@ -16,6 +11,7 @@ import {
 } from '@/api/v2Reports';
 import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import { useV2ReportClient, v2ReportQueryKeys } from '@/hooks/useV2Reports';
+import { runStart, startV2Rerun, type LinkedHouseholdReport } from '@/libs/flagship/v2ReportRerun';
 
 /** How often a re-run's new runs are read again while they calculate. */
 const RERUN_POLL_MS = 3000;
@@ -127,12 +123,6 @@ export interface FollowOptions {
   automatic?: boolean;
 }
 
-/** When a run started, for the progress clock: a joined run's own start, not the request's. */
-function runStart(run: { started_at: string | null; created_at: string } | null): number {
-  const started = Date.parse(run?.started_at ?? run?.created_at ?? '');
-  return Number.isFinite(started) ? started : Date.now();
-}
-
 interface PendingRerun {
   force: boolean;
   /** Each report's new run, by report ID. */
@@ -141,16 +131,6 @@ interface PendingRerun {
   versions: V2PackageVersions | undefined;
   startedAt: number;
   automatic: boolean;
-}
-
-/**
- * A household report linked to the page's economy report (a household on
- * its Household tab), which the report's re-run runs again with it.
- */
-export interface LinkedHouseholdReport {
-  reportId: string;
-  /** The variables its new run calculates (none listed: every variable). */
-  variables: readonly string[];
 }
 
 export interface UseV2PageRerunInput {
@@ -284,50 +264,22 @@ export function useV2PageRerun({
             .map((household) => [household.reportId, household.variables])
         );
         rerunReportIds = [...reportIds, ...Object.keys(linkedVariables)];
-        const variablesById = { ...householdVariables, ...linkedVariables };
-        const settled = await Promise.allSettled(
-          rerunReportIds.map((reportId): Promise<V2ReportItem> => {
-            const variables = variablesById[reportId];
-            return variables
-              ? rerunV2HouseholdReport(countryId, reportId, { force, variables }, client)
-              : rerunV2Report(countryId, reportId, { force }, client);
-          })
-        );
-        // A refusal that names no run fails the re-run; one that names a
-        // run (under way, or started but not answered) is followed.
-        const refusal = settled.find(
-          (outcome): outcome is PromiseRejectedResult =>
-            outcome.status === 'rejected' && !(outcome.reason instanceof RerunNamedRunError)
-        );
-        if (refusal) {
-          throw refusal.reason;
-        }
-        const runs: Record<string, string> = {};
-        let firstAnswer: V2ReportItem | undefined;
-        settled.forEach((outcome, index) => {
-          const reportId = rerunReportIds[index];
-          if (outcome.status === 'rejected') {
-            runs[reportId] = (outcome.reason as RerunNamedRunError).runId;
-            return;
-          }
-          const answer = outcome.value;
-          if (!answer.run) {
-            throw new Error('API v2 answered the re-run without naming its run.');
-          }
-          runs[reportId] = answer.run.id;
-          firstAnswer = firstAnswer ?? answer;
-          // The answer is the report read by its new run, under the key the
-          // page reads it by once it switches: no need to read it again.
-          queryClient.setQueryData(
-            v2ReportQueryKeys.report(countryId, reportId, answer.run.id),
-            answer
-          );
+        const {
+          runs,
+          startedAt,
+          versions = currentVersions,
+        } = await startV2Rerun({
+          countryId,
+          reportIds: rerunReportIds,
+          variablesByReport: { ...householdVariables, ...linkedVariables },
+          force,
+          client,
+          queryClient,
         });
-        const startedAt = firstAnswer ? runStart(firstAnswer.run) : Date.now();
         setPending({
           force,
           runs,
-          versions: firstAnswer?.current_versions ?? currentVersions,
+          versions,
           startedAt,
           automatic,
         });

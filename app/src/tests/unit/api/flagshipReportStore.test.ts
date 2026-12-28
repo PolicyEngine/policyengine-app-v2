@@ -506,6 +506,21 @@ describe('ApiFlagshipReportStore', () => {
     });
   });
 
+  test('given a change of the same report then the update links the row to its saved reform, unless browser-only', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockImplementation(async () => itemResponse(reportItem()));
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, { reformId: ASSOCIATION_IDS.REFORM });
+    await store.update(ASSOCIATION_IDS.REPORT, { reformId: 'rf-local1' });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ user_policy_id: ASSOCIATION_IDS.REFORM });
+    expect(fetchCall(fetchMock, 1).body).toEqual({ user_policy_id: null });
+  });
+
   test('given a run with an indexed change then the row carries its growth settings and reads them back', async () => {
     // Given
     const { fetchMock, context } = createTestApiContext();
