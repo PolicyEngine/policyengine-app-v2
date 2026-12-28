@@ -2,6 +2,7 @@ import { reportLink, type FlagshipReportRecord } from '@/api/flagshipReportStore
 import type { CountryId } from '@/libs/countries';
 import {
   loadProvisionsIntoDraft,
+  type DraftHouseholdChoice,
   type DraftProvision,
   type DraftSavedDynamic,
 } from '@/libs/draftReform';
@@ -63,6 +64,8 @@ export interface ReportForBuild {
   year?: number;
   /** The state or congressional district it ran on; the whole country when unset. */
   region?: string;
+  /** The household it ran on, for a household report, in place of a place. */
+  household?: DraftHouseholdChoice;
   /** Its budget window's length in years; one year when unset. */
   windowYears?: number;
   /** The reform's changes as the report ran them. */
@@ -98,9 +101,9 @@ export interface ReportDraftStart {
 /**
  * Opens a report in Build: its changes, year, population, years of budget,
  * comparison and dynamics as the draft, and with it the reader's own
- * record. The report page's two ways to Build are this one function: Edit
- * in Build in Modify reform, with what was changed there, and after a
- * failed calculation.
+ * record. The report pages' ways to Build are this one function: Edit in
+ * Build in Modify reform, with what was changed there, after a failed
+ * calculation, and on a household report's cover, with its household.
  */
 export function loadReportIntoDraft(
   report: ReportForBuild,
@@ -114,6 +117,7 @@ export function loadReportIntoDraft(
     label: name && !isUntitledReform(name) ? name : '',
     year: report.year,
     region: settings.region,
+    household: report.household,
     windowYears: settings.windowYears,
     reformId: ownRecord?.reformId,
     report: ownRecord ? reportToChange(ownRecord, { name: title, region, provisions }) : undefined,

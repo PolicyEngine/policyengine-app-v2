@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconChartBar } from '@tabler/icons-react';
+import { IconBuildingCommunity, IconChartBar } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { reportLinkPath } from '@/api/flagshipReportStore';
 import { ApiReportHouseholdStore } from '@/api/reportHouseholdStore';
@@ -7,7 +7,7 @@ import { ApiSavedHouseholdStore } from '@/api/savedHouseholdStore';
 import type { ApiStoreContext } from '@/api/v2Associations';
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
-import { HouseholdReportCard } from '@/components/flagship/report/household/householdResultParts';
+import ReportCard from '@/components/flagship/report/ReportCard';
 import { RunLink } from '@/components/flagship/report/RunLink';
 import { Button, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -213,7 +213,7 @@ export default function SocietyWideReportSection({
   }
 
   return (
-    <HouseholdReportCard title="Society-wide report">
+    <ReportCard title="Society-wide report" icon={IconBuildingCommunity}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
         {/* On a phone the choice and the run each take a row, as in Build. */}
         <div
@@ -276,6 +276,6 @@ export default function SocietyWideReportSection({
           </div>
         )}
       </div>
-    </HouseholdReportCard>
+    </ReportCard>
   );
 }

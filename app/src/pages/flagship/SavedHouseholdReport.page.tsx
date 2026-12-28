@@ -80,14 +80,20 @@ import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
 import { useV2ReportProvisions } from '@/hooks/useV2ReportProvisions';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import type { CountryId } from '@/libs/countries';
-import { loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { reportYearLabel, UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
-import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
+import {
+  reportBaselineLabel,
+  reportBaselineStatus,
+  UNKNOWN_BASELINE_LABEL,
+} from '@/libs/flagship/reportBaseline';
 import { savedReportSessionKey } from '@/libs/flagship/reportPageSession';
 import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
+import { loadReportIntoDraft } from '@/libs/flagship/reportToChange';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
@@ -489,6 +495,7 @@ function SavedHouseholdReportContent({
   const ownAccountRecord =
     ownRecord && isAccountId(ownRecord.id) && account?.countryId === countryId ? ownRecord : null;
   const recordTitle = (isAccount ? sharedRecord?.title : reportRecord?.title) || '';
+  const name = recordTitle || 'Household report';
   // The sides as the page shows them: a report without a reform shows its
   // one policy as the reform, so what Build gets is that side's policy and
   // dynamic. Read only for the owner.
@@ -501,16 +508,30 @@ function SavedHouseholdReportContent({
       ? report.data
       : { ...report.data, reform_simulation: baseline, baseline_simulation: null };
   }, [ownRecord, report.data]);
-  // What the reform changes, with the growth settings the saved report
-  // keeps, as the economy report's page reads it.
-  const reformChanges = useV2ReportProvisions(
+  // What the reform and the policy it is compared with change, with the
+  // growth settings the saved report keeps, as the economy report's page
+  // reads them. Both ways on wait for both policies: Build and the new
+  // report compare with the same policy, under its name.
+  const sidePolicies = useV2ReportProvisions(
     countryId,
     ownerSides,
     (sharedRecord ?? ownRecord)?.growthSettings
   );
-  const reformChangesFailed =
-    reformChanges.reformPolicyFailed || reformChanges.reportParameters.status === 'error';
-  const reformChangesRead = !reformChanges.provisionsLoading && !reformChangesFailed;
+  const comparisonStatus = reportBaselineStatus(sidePolicies.baselinePolicyId, {
+    currentLawId: V2_CURRENT_LAW_POLICY_ID,
+    baselinePolicy: sidePolicies.baselinePolicy,
+    failedPolicyIds: sidePolicies.reportPolicies.failedPolicyIds,
+  });
+  const policiesFailed =
+    sidePolicies.reformPolicyFailed ||
+    comparisonStatus === 'error' ||
+    sidePolicies.reportParameters.status === 'error';
+  const policiesRead =
+    !policiesFailed &&
+    !sidePolicies.provisionsLoading &&
+    comparisonStatus === 'ready' &&
+    (!sidePolicies.baselinePolicy || sidePolicies.reportParameters.status === 'ready');
+  const { catalog: modelAssumptionCatalog } = useV3ModelAssumptions();
   // The dynamic the shown reform ran with, as the economy report's Adjust
   // panel reads it.
   const reformDynamic = useV2ReportDynamic(
@@ -536,16 +557,16 @@ function SavedHouseholdReportContent({
   });
   const editInBuildWaitsFor = !opened?.household
     ? 'the household'
-    : !reformChangesRead
-      ? reformChangesFailed
+    : !policiesRead
+      ? policiesFailed
         ? null
-        : 'the reform'
+        : 'the policies'
       : reformDynamic.status === 'loading'
         ? 'the dynamic'
         : ownAccountRecord && (ownSavedHousehold.isPending || ownSavedHousehold.isFetching)
           ? 'your saved household'
           : null;
-  const editInBuildFailure = reformChangesFailed ? 'The reform could not be read.' : null;
+  const editInBuildFailure = policiesFailed ? 'The policies could not be read.' : null;
   // A failed read of the dynamic, or of the saved household, is read again
   // on the next press: the dynamic's alone, the saved household's on the
   // way to Build.
@@ -571,19 +592,32 @@ function SavedHouseholdReportContent({
     }
     // A report without a reform shows its one policy as the reform: Build
     // gets it as the reform, under its saved reform, compared with current law.
-    const withoutReform = !report.data?.reform_simulation;
-    loadProvisionsIntoDraft(countryId as CountryId, reformChanges.provisions, {
-      label: recordTitle,
-      year: Number(pageYear) || undefined,
-      reformId: withoutReform ? ownRecord.baselineReformId : ownRecord.reformId,
-      baselineReformId: withoutReform ? null : ownRecord.baselineReformId,
-      dynamics: reformDynamic.dynamics,
-      household: {
-        household: opened.household.toJSON(),
-        name: savedHousehold ? (savedHousehold.label ?? '') : recordTitle,
-        ...(savedHousehold ? { savedHouseholdId: savedHousehold.id } : {}),
+    const record = report.data?.reform_simulation
+      ? ownRecord
+      : { ...ownRecord, reformId: ownRecord.baselineReformId, baselineReformId: null };
+    loadReportIntoDraft(
+      {
+        countryId: countryId as CountryId,
+        title: name,
+        year: Number(pageYear) || undefined,
+        household: {
+          household: opened.household.toJSON(),
+          name: savedHousehold ? (savedHousehold.label ?? '') : recordTitle,
+          ...(savedHousehold ? { savedHouseholdId: savedHousehold.id } : {}),
+        },
+        provisions: sidePolicies.provisions,
+        baseline: sidePolicies.baselinePolicy && {
+          reformId: record.baselineReformId ?? null,
+          label: customBaselineLabel ?? '',
+          v2PolicyId: sidePolicies.baselinePolicy.id,
+        },
+        baselineProvisions: sidePolicies.baselineProvisions,
+        baselineStatus: comparisonStatus,
+        ownRecord: record,
+        isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
       },
-    });
+      { name: recordTitle, dynamics: reformDynamic.dynamics }
+    );
     nav.push(`/${countryId}/build`);
   };
 
@@ -698,7 +732,6 @@ function SavedHouseholdReportContent({
   }, [search]);
 
   const quietText = { margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary };
-  const name = (isAccount ? sharedRecord?.title : reportRecord?.title) || 'Household report';
 
   // A read that failed with nothing to show. A background re-read that fails
   // keeps what is on screen.
@@ -848,11 +881,11 @@ function SavedHouseholdReportContent({
             sourceNote={ownAccountRecord.sourceNote ?? ''}
             year={Number(pageYear)}
             report={report.data}
-            provisions={reformChangesRead ? reformChanges.provisions : null}
-            provisionsFailed={reformChangesFailed}
+            provisions={policiesRead ? sidePolicies.provisions : null}
+            provisionsFailed={policiesFailed}
             reformId={ownAccountRecord.reformId ?? null}
             baselineReformId={ownAccountRecord.baselineReformId ?? null}
-            baselineLabel={sharedBaseline?.name || UNTITLED_REFORM}
+            baselineLabel={customBaselineLabel ?? ''}
             variables={pageVariables}
           />
         )}
@@ -874,7 +907,8 @@ function SavedHouseholdReportContent({
         <Group gap="sm" wrap="wrap">
           {ownRecord && report.data && oneDynamic && (
             <Button
-              variant="outline"
+              variant="secondary"
+              size="sm"
               onClick={() => void editInBuild()}
               disabled={!!editInBuildWaitsFor || !!editInBuildFailure}
               title={
@@ -888,7 +922,7 @@ function SavedHouseholdReportContent({
                       : undefined)
               }
             >
-              <IconPencil size={16} aria-hidden />
+              <IconPencil aria-hidden />
               Edit in Build
             </Button>
           )}
