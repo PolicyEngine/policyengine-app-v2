@@ -219,8 +219,8 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
   test('given a mouse dragged from the map then no text of the page is selected', async () => {
     await renderPhoneChart();
     expect(drawing().style.userSelect).toBe('none');
-    // Safari's name for it.
-    expect(drawing().style.webkitUserSelect).toBe('none');
+    // Safari's name for it, which jsdom keeps as React writes it.
+    expect(drawing().style).toHaveProperty('WebkitUserSelect', 'none');
   });
 
   test('given a map zoomed in then only the circles in view are drawn', async () => {
