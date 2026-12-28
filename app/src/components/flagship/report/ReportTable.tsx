@@ -2,6 +2,7 @@ import { Children, createContext, useContext, type CSSProperties, type ReactNode
 import { articleTableStyles, TableScroll } from '@/components/article/ArticleMarkdown';
 import { blogSpacing } from '@/components/article/articleStyles';
 import { useDisplayCategory } from '@/components/article/useDisplayCategory';
+import { BOX_FRAME, BOX_INSET } from '@/components/flagship/boxFrame';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { cn } from '@/lib/utils';
@@ -98,9 +99,9 @@ export function ReportTableScroll({
   );
 }
 
-/** A value column's heading, over its group's values. */
+/** A value column's heading, over its group's values, at the top of the group's box. */
 const groupHeadCell: CSSProperties = {
-  paddingTop: spacing.md,
+  paddingTop: BOX_INSET,
   paddingBottom: spacing.xs,
   textAlign: 'right',
   verticalAlign: 'baseline',
@@ -136,11 +137,16 @@ const groupBodyCell: CSSProperties = {
 /** A value column's gap from the column before. */
 const GROUP_VALUE_CELL = 'tw:pl-4 tw:md:pl-8 tw:pr-0';
 
-/** Each group's box: the frame Build's table has (DraftTable), one box per group. */
-const GROUP_BOX_BORDER = `1px solid ${colors.border.light}`;
-const GROUP_BOX_RADIUS = spacing.radius.feature;
-/** The space inside a group's box, left of its name and right of its last value. */
-const GROUP_BOX_INSET = spacing.lg;
+/**
+ * Each group's box: the frame a saved reform's page's box has, one box per
+ * group. Its cells, not its rows, are white, so the space between two boxes
+ * shows the page or card behind the table.
+ */
+const GROUP_BOX_BORDER = BOX_FRAME.border;
+const GROUP_BOX_RADIUS = BOX_FRAME.borderRadius;
+const GROUP_BOX_FILL = BOX_FRAME.background;
+/** The space inside a group's box, between its frame and its name and values. */
+const GROUP_BOX_INSET = BOX_INSET;
 /** How much further right a group's rows start than its name: "like 8px to the right". */
 const GROUP_ROW_INDENT = spacing.sm;
 /** The space between two groups' boxes. */
@@ -157,12 +163,14 @@ interface GroupBoxPlace {
 /**
  * A cell's part of its group's box. One table keeps every group's columns
  * over each other, and a table's groups can't be boxes themselves, so each
- * cell draws the box's sides it is on, with the box's corners rounded.
+ * cell fills its part of the box and draws the box's sides it is on, with
+ * the box's corners rounded.
  */
 function groupBoxEdges({ firstColumn, lastColumn, firstRow, lastRow }: GroupBoxPlace) {
   return {
+    backgroundColor: GROUP_BOX_FILL,
     ...(firstRow && { borderTop: GROUP_BOX_BORDER }),
-    ...(lastRow && { borderBottom: GROUP_BOX_BORDER, paddingBottom: spacing.md }),
+    ...(lastRow && { borderBottom: GROUP_BOX_BORDER, paddingBottom: GROUP_BOX_INSET }),
     ...(firstColumn && { borderLeft: GROUP_BOX_BORDER }),
     ...(lastColumn && { borderRight: GROUP_BOX_BORDER, paddingRight: GROUP_BOX_INSET }),
     ...(firstRow && firstColumn && { borderTopLeftRadius: GROUP_BOX_RADIUS }),
