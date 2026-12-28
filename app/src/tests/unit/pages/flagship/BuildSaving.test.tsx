@@ -1,14 +1,17 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { ReportNotFoundError } from '@/api/flagshipReportStore';
 import { CURRENT_YEAR } from '@/constants';
 import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  loadProvisionsIntoDraft,
   setDraftDynamicValue,
   startDraftReform,
 } from '@/libs/draftReform';
+import { SavedReportMoveError } from '@/libs/flagship/runReport';
 import BuildPage from '@/pages/flagship/Build.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -77,6 +80,30 @@ const SINGLE_DEDUCTION_CHANGE = {
   baselineValue: 15000,
   value: 20000,
 };
+
+/** The person's own report, which Build was opened from. */
+const OWN_REPORT = {
+  id: 'report-own',
+  link: 'report-own',
+  name: 'Higher deduction',
+  reformId: null,
+  parameters: [
+    {
+      name: STANDARD_DEDUCTION_SINGLE,
+      values: [{ startDate: `${CURRENT_YEAR}-01-01`, endDate: '2100-12-31', value: 18000 }],
+    },
+  ],
+};
+
+/** A draft opened from that report, with the deduction changed since. */
+function startDraftFromReport() {
+  clearDraftReform();
+  loadProvisionsIntoDraft('us', [SINGLE_DEDUCTION_CHANGE], {
+    label: OWN_REPORT.name,
+    year: Number(CURRENT_YEAR),
+    report: OWN_REPORT,
+  });
+}
 
 /** An answer held back until the test gives it. */
 function heldAnswer<Answer>() {
@@ -274,6 +301,107 @@ describe('BuildPage while it saves', { timeout: 30_000 }, () => {
 
     // Then
     expectPageLocked();
+  });
+
+  test.each([
+    ['Update existing report', 'Updating report…', 'Create new report'],
+    ['Create new report', 'Creating new report…', 'Update existing report'],
+  ])(
+    "given a draft from the person's own report then %s locks the page until the report opens",
+    async (pressedButton, underWay, otherButton) => {
+      // Given: the changed reform's save and the report's start are both held open
+      const user = userEvent.setup();
+      const save = heldAnswer<typeof SAVED_REFORM>();
+      const reportStart = heldAnswer<string>();
+      mockCreateReform.mockReturnValue(save.promise);
+      mockRunFlagshipReport.mockReturnValue(reportStart.promise);
+      startDraftFromReport();
+      renderPage();
+      const value = await openValueBox(user);
+      const pressed = screen.getByRole('button', { name: pressedButton });
+      await waitFor(() => expect(pressed).toBeEnabled());
+      const expectPageLocked = () => {
+        expectLocked(value);
+        expectLocked(screen.getByRole('button', { name: /^Years?:/ }));
+        expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled();
+        expect(saveButton()).toBeDisabled();
+        expect(screen.getByRole('button', { name: underWay })).toBeDisabled();
+        expect(screen.getByRole('button', { name: otherButton })).toBeDisabled();
+      };
+
+      // When: the reform saves
+      await user.click(pressed);
+      await waitFor(() => expect(mockCreateReform).toHaveBeenCalledTimes(1));
+
+      // Then
+      expectPageLocked();
+
+      // When: the report starts
+      save.resolve(SAVED_REFORM);
+      await waitFor(() => expect(mockRunFlagshipReport).toHaveBeenCalledTimes(1));
+      await pageSettles();
+
+      // Then
+      expectPageLocked();
+
+      // When: the report has started, and its page is about to open
+      reportStart.resolve(REPORT_LINK);
+      await pageSettles();
+
+      // Then
+      expectPageLocked();
+    }
+  );
+
+  test('given Update existing report is refused then the page unlocks with its values', async () => {
+    // Given
+    const user = userEvent.setup();
+    const reportMove = heldAnswer<string>();
+    mockCreateReform.mockResolvedValue(SAVED_REFORM);
+    mockRunFlagshipReport.mockReturnValue(reportMove.promise);
+    startDraftFromReport();
+    renderPage();
+    const value = await openValueBox(user);
+    const update = screen.getByRole('button', { name: 'Update existing report' });
+    await waitFor(() => expect(update).toBeEnabled());
+    await user.click(update);
+    await waitFor(() => expect(mockRunFlagshipReport).toHaveBeenCalledTimes(1));
+    expectLocked(value);
+
+    // When: the report was deleted meanwhile
+    reportMove.reject(new SavedReportMoveError(new ReportNotFoundError()));
+
+    // Then
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This report no longer exists. Create a new report instead.'
+    );
+    expect(lockedPart(value)).toBeNull();
+    expect(lockedPart(screen.getByRole('button', { name: /^Years?:/ }))).toBeNull();
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled();
+    expect(update).toBeEnabled();
+    expect(value).toHaveValue(20000);
+  });
+
+  test('given a calendar is open then pressing Save reform closes it', async () => {
+    // Given: the calendar is drawn outside the part of the page that locks
+    const user = userEvent.setup();
+    mockCreateReform.mockReturnValue(heldAnswer<typeof SAVED_REFORM>().promise);
+    renderPage();
+    await openValueBox(user);
+    await user.click(screen.getByText('Custom dates'));
+    const firstDate = (await screen.findAllByRole('button', { name: /^From/ }))[0];
+    await user.click(firstDate);
+    expect(await screen.findByRole('button', { name: 'Next month' })).toBeInTheDocument();
+
+    // When
+    await user.click(saveButton());
+
+    // Then
+    expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Next month' })).not.toBeInTheDocument()
+    );
+    expectLocked(firstDate);
   });
 
   test('given a save fails then the page unlocks with its values', async () => {
