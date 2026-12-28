@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useContext, useId, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import {
   Area,
@@ -16,14 +16,13 @@ import {
 } from 'recharts';
 import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
 import { RadioGroup, RadioGroupItem, Stack } from '@/components/ui';
-import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, typography } from '@/designTokens';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useViewportSize } from '@/hooks/useViewportSize';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import {
-  getClampedChartHeight,
   getNiceTicks,
   getYAxisLayout,
   householdChartLabelDx,
@@ -39,6 +38,8 @@ import {
   variationChartEarnings,
   type EarningsAxis,
 } from '@/utils/householdVariationAxes';
+import { useHouseholdResultSwitch, type HouseholdResultSwitches } from './householdResultSwitches';
+import { useHouseholdChartHeight } from './useHouseholdChartHeight';
 
 interface Props {
   baseline: HouseholdCalculationOutput;
@@ -54,7 +55,7 @@ interface Props {
   earningsAxis?: EarningsAxis | null;
 }
 
-type ViewMode = 'both' | 'absolute' | 'relative';
+type ViewMode = HouseholdResultSwitches['earningsChart'];
 function EarningsTooltip({ active, payload, label, formatValue, symbol }: any) {
   if (!active || !payload?.length) {
     return null;
@@ -116,14 +117,14 @@ export default function BaselineAndReformChart({
   tidyChart = false,
   earningsAxis,
 }: Props) {
-  const [viewMode, setViewMode] = useState<ViewMode>('both');
+  const [viewMode, setViewMode] = useHouseholdResultSwitch('earningsChart', 'both');
+  const { look } = useContext(ReportLookContext);
   // A published page can have two of these charts, each with its own buttons.
   const id = useId();
-  const mobile = useMobileChartLayout();
-  const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
-  const chartHeight = getClampedChartHeight(viewportHeight, mobile);
+  const chartHeight = useHouseholdChartHeight();
+  const isAnimationActive = useChartAnimation();
   const variable = metadata.variables[variableName];
 
   const chartSeries = useMemo(() => {
@@ -206,11 +207,11 @@ export default function BaselineAndReformChart({
   }, [baseline, baselineVariation, earningsAxis, metadata, reformVariation, variableName, year]);
 
   if (!variable) {
-    return <div>Variable not found</div>;
+    return <div role="alert">Variable not found</div>;
   }
 
   if (!chartSeries) {
-    return <div>No variation data available</div>;
+    return <div role="alert">No variation data available</div>;
   }
 
   const symbol = currencySymbol(countryId);
@@ -278,6 +279,7 @@ export default function BaselineAndReformChart({
             <Tooltip content={<EarningsTooltip symbol={symbol} formatValue={formatValue} />} />
             <Legend {...householdChartLegendProps(tidyChart)} />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="baseline"
               name="Baseline"
@@ -286,6 +288,7 @@ export default function BaselineAndReformChart({
               dot={false}
             />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="reform"
               name="Reform"
@@ -356,6 +359,7 @@ export default function BaselineAndReformChart({
             </YAxis>
             <Tooltip content={<EarningsTooltip symbol={symbol} formatValue={formatValue} />} />
             <Area
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="absoluteDiff"
               name="Absolute change"
@@ -408,6 +412,7 @@ export default function BaselineAndReformChart({
           </YAxis>
           <Tooltip content={<PercentTooltip symbol={symbol} />} />
           <Area
+            isAnimationActive={isAnimationActive}
             type="monotone"
             dataKey="relativeDiff"
             name="Relative change"
@@ -423,22 +428,24 @@ export default function BaselineAndReformChart({
 
   return (
     <Stack gap="md">
-      <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
-        <div className="tw:flex tw:gap-md tw:items-center">
-          <div className="tw:flex tw:items-center tw:gap-xs">
-            <RadioGroupItem value="both" id={`${id}-both`} />
-            <label htmlFor={`${id}-both`}>Baseline and reform</label>
+      {look !== 'picture' && (
+        <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
+          <div className="tw:flex tw:gap-md tw:items-center">
+            <div className="tw:flex tw:items-center tw:gap-xs">
+              <RadioGroupItem value="both" id={`${id}-both`} />
+              <label htmlFor={`${id}-both`}>Baseline and reform</label>
+            </div>
+            <div className="tw:flex tw:items-center tw:gap-xs">
+              <RadioGroupItem value="absolute" id={`${id}-absolute`} />
+              <label htmlFor={`${id}-absolute`}>Absolute change</label>
+            </div>
+            <div className="tw:flex tw:items-center tw:gap-xs">
+              <RadioGroupItem value="relative" id={`${id}-relative`} />
+              <label htmlFor={`${id}-relative`}>Relative change</label>
+            </div>
           </div>
-          <div className="tw:flex tw:items-center tw:gap-xs">
-            <RadioGroupItem value="absolute" id={`${id}-absolute`} />
-            <label htmlFor={`${id}-absolute`}>Absolute change</label>
-          </div>
-          <div className="tw:flex tw:items-center tw:gap-xs">
-            <RadioGroupItem value="relative" id={`${id}-relative`} />
-            <label htmlFor={`${id}-relative`}>Relative change</label>
-          </div>
-        </div>
-      </RadioGroup>
+        </RadioGroup>
+      )}
 
       <div style={{ width: '100%', position: 'relative' }}>
         {renderChart()}

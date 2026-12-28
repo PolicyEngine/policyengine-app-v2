@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { IconCircleMinus, IconCirclePlus, IconTriangleFilled } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import { Button, Text } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useReportYear } from '@/hooks/useReportYear';
 import { RootState } from '@/store';
@@ -45,6 +46,7 @@ export default function VariableArithmetic({
   unchangedShowsValue = false,
 }: VariableArithmeticProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const { look } = useContext(ReportLookContext);
   const reportYear = useReportYear();
   const variables = useSelector((state: RootState) => state.metadata.variables);
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
@@ -133,7 +135,8 @@ export default function VariableArithmetic({
   ));
 
   const childNodes = [...childAddNodes, ...childSubtractNodes];
-  const expandable = childNodes.length > 0;
+  // Nobody can open a line of a link's picture.
+  const expandable = childNodes.length > 0 && look !== 'picture';
 
   // If childrenOnly, just render the children without the parent node
   if (childrenOnly) {

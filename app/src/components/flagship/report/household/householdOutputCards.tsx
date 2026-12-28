@@ -76,7 +76,7 @@ export function HouseholdReadError({ error, onRetry }: { error: unknown; onRetry
   );
 }
 
-function HouseholdRead({
+export function HouseholdRead({
   countryId,
   report,
   children,

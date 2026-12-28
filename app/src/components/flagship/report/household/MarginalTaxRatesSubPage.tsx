@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useId, useMemo, type ReactNode } from 'react';
 import { useSelector } from 'react-redux';
 import {
   Area,
@@ -19,19 +19,18 @@ import { ChartWatermark, TOOLTIP_STYLE } from '@/components/charts';
 import HouseholdVariationError from '@/components/household/HouseholdVariationError';
 import SPMMethodologyFootnote from '@/components/household/SPMMethodologyFootnote';
 import { Group, RadioGroup, RadioGroupItem, Spinner, Stack, Text } from '@/components/ui';
-import { useMobileChartLayout } from '@/contexts/ColumnWidthContext';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, typography } from '@/designTokens';
+import { useChartAnimation } from '@/hooks/useChartAnimation';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useHouseholdVariation } from '@/hooks/useHouseholdVariation';
 import { useReportYear } from '@/hooks/useReportYear';
-import { useViewportSize } from '@/hooks/useViewportSize';
 import type { RootState } from '@/store';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { Policy } from '@/types/ingredients/Policy';
 import type { Simulation } from '@/types/ingredients/Simulation';
 import type { UserPolicy } from '@/types/ingredients/UserPolicy';
 import {
-  getClampedChartHeight,
   getNiceTicks,
   getYAxisLayout,
   householdChartLabelDx,
@@ -42,6 +41,8 @@ import { currencySymbol } from '@/utils/formatters';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
 import { variationChartEarnings, type EarningsAxis } from '@/utils/householdVariationAxes';
+import { useHouseholdResultSwitch, type HouseholdResultSwitches } from './householdResultSwitches';
+import { useHouseholdChartHeight } from './useHouseholdChartHeight';
 
 interface Props {
   baseline: HouseholdCalculationOutput;
@@ -68,7 +69,7 @@ interface Props {
   earningsAxis?: EarningsAxis | null;
 }
 
-type ViewMode = 'both' | 'difference';
+type ViewMode = HouseholdResultSwitches['taxRatesChart'];
 
 /**
  * Rate ticks that fit the rates shown, with a little room above and below,
@@ -136,16 +137,16 @@ export default function MarginalTaxRatesSubPage({
   tidyChart = false,
   earningsAxis,
 }: Props) {
-  const [viewMode, setViewMode] = useState<ViewMode>('both');
+  const [viewMode, setViewMode] = useHouseholdResultSwitch('taxRatesChart', 'both');
+  const { look } = useContext(ReportLookContext);
   // A published page can have two of these charts, each with its own buttons.
   const id = useId();
-  const mobile = useMobileChartLayout();
-  const { height: viewportHeight } = useViewportSize();
   const countryId = useCurrentCountry();
   const reportYear = useReportYear();
   const normalizedReportYear = reportYear ?? '';
   const metadata = useSelector((state: RootState) => state.metadata);
-  const chartHeight = getClampedChartHeight(viewportHeight, mobile);
+  const chartHeight = useHouseholdChartHeight();
+  const isAnimationActive = useChartAnimation();
   const baselineFocusPersonName = useMemo(
     () => getHeadOfHouseholdPersonName(baseline, normalizedReportYear),
     [baseline, normalizedReportYear]
@@ -319,7 +320,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!reportYear) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Error: Report year not available</Text>
       </Stack>
     );
@@ -347,7 +348,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!resolvedBaselineVariation || !resolvedBaselineVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">No baseline variation data available</Text>
       </Stack>
     );
@@ -355,7 +356,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (reform && resolvedReformVariation && !resolvedReformVariation.householdData?.people) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">Invalid reform variation data</Text>
       </Stack>
     );
@@ -363,7 +364,7 @@ export default function MarginalTaxRatesSubPage({
 
   if (!chartSeries) {
     return (
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Text c="red">No marginal tax rate data available</Text>
       </Stack>
     );
@@ -422,6 +423,7 @@ export default function MarginalTaxRatesSubPage({
             <Tooltip content={<MTRTooltip symbol={symbol} />} />
             <Legend {...householdChartLegendProps(tidyChart)} />
             <Line
+              isAnimationActive={isAnimationActive}
               type="monotone"
               dataKey="baseline"
               name="Baseline"
@@ -431,6 +433,7 @@ export default function MarginalTaxRatesSubPage({
             />
             {reform && chartSeries.reformMTRClipped && (
               <Line
+                isAnimationActive={isAnimationActive}
                 type="monotone"
                 dataKey="reform"
                 name="Reform"
@@ -507,6 +510,7 @@ export default function MarginalTaxRatesSubPage({
           </YAxis>
           <Tooltip content={<MTRTooltip symbol={symbol} />} />
           <Area
+            isAnimationActive={isAnimationActive}
             type="monotone"
             dataKey="difference"
             name="MTR difference"
@@ -522,11 +526,13 @@ export default function MarginalTaxRatesSubPage({
 
   return (
     <Stack gap="lg">
-      <Text size="sm" c="dimmed">
-        {marginalTaxRateExplainer(countryId, currencyAwareText)}
-      </Text>
+      {look !== 'picture' && (
+        <Text size="sm" c="dimmed">
+          {marginalTaxRateExplainer(countryId, currencyAwareText)}
+        </Text>
+      )}
 
-      {reform && (
+      {reform && look !== 'picture' && (
         <RadioGroup value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}>
           <div className="tw:flex tw:gap-md tw:items-center">
             <div className="tw:flex tw:items-center tw:gap-xs">
