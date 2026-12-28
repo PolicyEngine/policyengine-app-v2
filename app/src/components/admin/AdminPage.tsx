@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import MinimumUserType from '@/components/auth/MinimumUserType';
+import PageNotFound from '@/components/PageNotFound';
 import { Button, Spinner, Stack, Text, Title } from '@/components/ui';
 import { colors } from '@/designTokens';
 import { useMe } from '@/hooks/useMe';
@@ -7,17 +8,6 @@ import { useUserType } from '@/hooks/useUserType';
 
 function PageShell({ children }: { children: ReactNode }) {
   return <Stack gap="xl">{children}</Stack>;
-}
-
-/** What everyone but an admin sees: the page does not exist for them. */
-function AdminPageNotFound() {
-  return (
-    <PageShell>
-      <Title order={1} style={{ margin: 0 }}>
-        Page not found
-      </Title>
-    </PageShell>
-  );
 }
 
 /**
@@ -61,7 +51,7 @@ export default function AdminPage({ title, children }: { title: string; children
     return <UserTypeNotKnown />;
   }
   return (
-    <MinimumUserType minimum="admin" fallback={<AdminPageNotFound />}>
+    <MinimumUserType minimum="admin" fallback={<PageNotFound />}>
       <PageShell>
         <Title order={1} style={{ margin: 0 }}>
           {title}
