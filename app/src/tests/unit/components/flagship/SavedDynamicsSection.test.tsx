@@ -18,6 +18,7 @@ import {
   savedDynamic,
   UNNAMED_SAVED_DYNAMIC,
 } from '@/tests/fixtures/api/savedDynamicMocks';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -28,13 +29,11 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 
 const mockFindMine = vi.fn();
 const mockUpdate = vi.fn();
-const mockDelete = vi.fn();
 vi.mock('@/api/savedDynamicStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/savedDynamicStore')>()),
   getSavedDynamicStore: () => ({
     findMine: mockFindMine,
     update: mockUpdate,
-    delete: mockDelete,
   }),
 }));
 
@@ -69,7 +68,6 @@ describe('SavedDynamicsSection', () => {
     await seedV2ModelCatalog();
     mockFindMine.mockReset();
     mockUpdate.mockReset();
-    mockDelete.mockReset();
   });
 
   afterEach(() => {
@@ -266,44 +264,102 @@ describe('SavedDynamicsSection', () => {
     expect(nameField).toHaveValue('Short-run elasticities (old)');
   });
 
-  test('given a delete that fails then it says which dynamic and why, and keeps it', async () => {
-    // Given
-    const user = userEvent.setup();
-    mockFindMine.mockResolvedValue([savedDynamic()]);
-    mockDelete.mockRejectedValue(new Error('Service unavailable'));
-    renderSection();
-    const entry = await entryNamed('Short-run elasticities');
-
-    // When
-    await user.click(within(entry).getByRole('button', { name: 'Delete' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete dynamic' }));
-
-    // Then
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      '“Short-run elasticities” could not be deleted. Service unavailable'
-    );
-    expect(screen.getByRole('listitem', { name: 'Short-run elasticities' })).toBeInTheDocument();
-  });
-
-  test('given a confirmed delete then the saved dynamic is deleted and the list read again', async () => {
+  test('given Archive confirmed then the saved dynamic is archived and the list read again', async () => {
     // Given
     const user = userEvent.setup();
     mockFindMine.mockResolvedValue([savedDynamic(), UNNAMED_SAVED_DYNAMIC]);
-    mockDelete.mockResolvedValue(undefined);
+    mockUpdate.mockResolvedValue({ ...UNNAMED_SAVED_DYNAMIC, archived: true });
     renderSection();
     const entry = await entryNamed('Untitled dynamic');
 
     // When
-    await user.click(within(entry).getByRole('button', { name: 'Delete' }));
-    // The question names the dynamic and says nothing more.
-    expect(
-      await screen.findByRole('alertdialog', { name: 'Delete “Untitled dynamic”?' })
-    ).toHaveAccessibleDescription('Delete “Untitled dynamic”?');
-    await user.click(screen.getByRole('button', { name: 'Delete dynamic' }));
+    await user.click(within(entry).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
 
     // Then
-    expect(mockDelete).toHaveBeenCalledWith(OTHER_SAVED_DYNAMIC_ROW_ID);
+    expect(mockUpdate).toHaveBeenCalledWith(OTHER_SAVED_DYNAMIC_ROW_ID, { archived: true });
     await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+  });
+
+  test('given Archive then it asks first, and Cancel keeps the saved dynamic', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    renderSection();
+    const entry = await entryNamed('Short-run elasticities');
+
+    // When
+    await user.click(within(entry).getByRole('button', { name: 'Archive' }));
+
+    // Then
+    expect(
+      screen.getByRole('alertdialog', { name: 'Archive this dynamic?' })
+    ).toHaveAccessibleDescription('You will not be able to access this dynamic again.');
+    await answerArchiveQuestion(user, 'Cancel');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(await entryNamed('Short-run elasticities')).toBeInTheDocument();
+  });
+
+  test('given an archive that fails then the list says which dynamic, and keeps it', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+    mockUpdate.mockRejectedValue(new Error('Service unavailable'));
+    renderSection();
+    const entry = await entryNamed('Short-run elasticities');
+
+    // When
+    await user.click(within(entry).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // Then: above the list, as every saved item's failure is (SavedItemList)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '“Short-run elasticities” could not be archived. Try again.'
+    );
+    expect(screen.getByRole('listitem', { name: 'Short-run elasticities' })).toBeInTheDocument();
+  });
+
+  test('given a saved dynamic then it offers no way to delete it', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic()]);
+
+    // When
+    renderSection();
+
+    // Then
+    const entry = await entryNamed('Short-run elasticities');
+    expect(within(entry).queryByRole('button', { name: /delete/i })).toBeNull();
+  });
+
+  test('given an archived saved dynamic then it is not listed under Dynamics', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic(), { ...UNNAMED_SAVED_DYNAMIC, archived: true }]);
+
+    // When
+    renderSection();
+
+    // Then
+    expect(await entryNamed('Short-run elasticities')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: 'Untitled dynamic' })).toBeNull();
+  });
+
+  test('given only archived saved dynamics then the section is not drawn', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([savedDynamic({ archived: true })]);
+    const queryClient = testQueryClient();
+
+    // When
+    const { container } = renderWithCountry(
+      <QueryClientProvider client={queryClient}>
+        <SavedDynamicsSection query="" />
+      </QueryClientProvider>,
+      'us'
+    );
+
+    // Then
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(container).toBeEmptyDOMElement();
   });
 
   test('given a search then only saved dynamics whose name or dynamic parameters match are listed', async () => {

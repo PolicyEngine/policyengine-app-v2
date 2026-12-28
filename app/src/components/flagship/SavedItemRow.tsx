@@ -1,16 +1,35 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { IconPencil } from '@tabler/icons-react';
+import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
 import DeleteConfirmationDialog from '@/components/flagship/DeleteConfirmationDialog';
 import { SkeletonLine, SkeletonRegion } from '@/components/flagship/states';
 import { Button, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 
 /**
+ * How a row takes its item away, after asking: a saved household is
+ * deleted; a saved reform or dynamic is archived, with the question every
+ * archive asks (F3 · 3), and is listed nowhere after.
+ */
+export type SavedItemRemoval =
+  | {
+      kind: 'delete';
+      /** The button that deletes, in the question: "Delete household". */
+      confirmLabel: string;
+      onConfirm: () => void;
+    }
+  | {
+      kind: 'archive';
+      ingredient: ComponentProps<typeof ArchiveConfirmationDialog>['ingredient'];
+      onConfirm: () => void;
+    };
+
+/**
  * One row of v3's saved work, the same for every saved item a report is
  * made from: a saved household, a saved reform and a saved dynamic. The
- * row holds the item's name and a line about it, Rename, and a Delete
- * that asks first. A row that opens the item's own page does so from its
- * name and line.
+ * row holds the item's name and a line about it, Rename, and a Delete or
+ * an Archive that asks first. A row that opens the item's own page does so
+ * from its name and line.
  */
 export default function SavedItemRow({
   name,
@@ -18,8 +37,7 @@ export default function SavedItemRow({
   badge,
   onOpen,
   onRename,
-  deleteLabel,
-  onDelete,
+  removal,
   busy = false,
 }: {
   name: string;
@@ -31,10 +49,9 @@ export default function SavedItemRow({
   onOpen?: () => void;
   /** Opens the caller's rename dialog for the item. */
   onRename: () => void;
-  /** The button that deletes, in the question: "Delete household". */
-  deleteLabel: string;
-  onDelete: () => void;
-  /** A delete is under way: Rename and Delete wait for it. */
+  /** Delete or Archive, the row's last button. */
+  removal: SavedItemRemoval;
+  /** A delete or archive is under way: Rename and the last button wait for it. */
   busy?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
@@ -106,37 +123,56 @@ export default function SavedItemRow({
           <IconPencil size={14} aria-hidden />
           Rename
         </Button>
-        <DeleteConfirmationDialog
-          compact
-          name={name}
-          confirmLabel={deleteLabel}
-          disabled={busy}
-          onConfirm={onDelete}
-        />
+        {removal.kind === 'delete' ? (
+          <DeleteConfirmationDialog
+            compact
+            name={name}
+            confirmLabel={removal.confirmLabel}
+            disabled={busy}
+            onConfirm={removal.onConfirm}
+          />
+        ) : (
+          <ArchiveConfirmationDialog
+            compact
+            ingredient={removal.ingredient}
+            disabled={busy}
+            onConfirm={removal.onConfirm}
+          />
+        )}
       </span>
     </li>
   );
 }
 
 /**
- * A list of saved items' rows, and above it, after a delete failed, which
- * item could not be deleted and why.
+ * Which item a list's last delete or archive failed on. A delete says why;
+ * an archive asks for another try, as an archive's failure does everywhere.
+ */
+export type SavedItemRemovalFailure =
+  | { kind: 'delete'; name: string; reason: string }
+  | { kind: 'archive'; name: string };
+
+/**
+ * A list of saved items' rows, and above it, after a delete or archive
+ * failed, which item it failed on.
  */
 export function SavedItemList({
-  deleteFailure,
+  removalFailure,
   children,
 }: {
-  deleteFailure?: { name: string; reason: string } | null;
+  removalFailure?: SavedItemRemovalFailure | null;
   children: ReactNode;
 }) {
   return (
     <>
-      {deleteFailure && (
+      {removalFailure && (
         <Text
           role="alert"
           style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
         >
-          “{deleteFailure.name}” could not be deleted. {deleteFailure.reason}
+          {removalFailure.kind === 'delete'
+            ? `“${removalFailure.name}” could not be deleted. ${removalFailure.reason}`
+            : `“${removalFailure.name}” could not be archived. Try again.`}
         </Text>
       )}
       <ul

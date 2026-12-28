@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IconCalendarEvent, IconChevronDown, IconPencil } from '@tabler/icons-react';
+import { IconCalendarEvent, IconPencil } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { ReformNotFoundError } from '@/api/reformStore';
@@ -30,6 +30,7 @@ import { DynamicSaveError, useSaveDynamics, type DynamicSave } from '@/hooks/use
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import {
   clearDraftReform,
+  clearDraftStartedAt,
   DraftReform,
   draftToReform,
   draftYear,
@@ -65,6 +66,7 @@ import type { SavedDynamic } from '@/types/ingredients/SavedDynamic';
 import { regionKindOf, trackReportRunStarted } from '@/utils/analytics';
 import AddAssumptionsButton from './AddAssumptionsButton';
 import BaselinePicker, { savedReformName, useDraftBaseline } from './BaselinePicker';
+import PickerButton from './PickerButton';
 import PopulationPicker from './PopulationPicker';
 
 /** The reform the draft edits is not in this session's store. */
@@ -134,34 +136,12 @@ export function YearsPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`${label}: ${span}`}
-          className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500"
-          style={{ gap: spacing.sm, fontFamily: typography.fontFamily.primary }}
-        >
-          <span aria-hidden style={{ display: 'inline-flex', color: colors.text.tertiary }}>
-            <IconCalendarEvent size={16} />
-          </span>
-          {/* The label over the choice: the bar fits on one line. */}
-          <span className="tw:flex tw:min-w-0 tw:flex-col tw:leading-tight">
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-              {label}
-            </span>
-            <span style={{ fontWeight: typography.fontWeight.medium, color: colors.text.primary }}>
-              {span}
-            </span>
-          </span>
-          <IconChevronDown
-            size={14}
-            aria-hidden
-            style={{
-              color: colors.text.tertiary,
-              transform: open ? 'rotate(180deg)' : undefined,
-              transition: 'transform 160ms ease',
-            }}
-          />
-        </button>
+        <PickerButton
+          icon={<IconCalendarEvent size={16} />}
+          label={label}
+          choice={span}
+          open={open}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -311,7 +291,7 @@ interface DraftRunRequest {
   runParameters: RootState['metadata']['parameters'];
 }
 
-/** What Save saves for, fixed when the button is pressed. */
+/** The draft a save or a run saves for, fixed when the button is pressed. */
 interface SaveRequest {
   /** The saved assumptions the draft came from. */
   startedWith: DraftReform['savedDynamic'];
@@ -379,16 +359,28 @@ export function DraftRunBar({
 
   // Saving changes the reform the draft came from, or saves a new one.
   // When that reform is no longer in this store (deleted, or another
-  // user's), the draft is saved as a new reform instead.
+  // user's), or was archived since the draft loaded it, the draft is saved
+  // as a new reform instead, and an archived one stays as it is. The saved
+  // reforms are read again first, as the list shown may predate the archive;
+  // one archived after that read still takes the changes, which are then
+  // saved as a new reform too, so they stay listed.
   const saveReform = async (draftToSave: DraftReform): Promise<Reform> => {
     const payload = draftToReform(draftToSave, currentLawValues);
-    if (draftToSave.editingReformId) {
+    const edited = draftToSave.editingReformId
+      ? (await reformStore.findMine(draftToSave.countryId)).find(
+          (reform) => reform.id === draftToSave.editingReformId
+        )
+      : undefined;
+    if (draftToSave.editingReformId && !edited?.archived) {
       try {
-        return await reformStore.update(draftToSave.editingReformId, {
+        const updated = await reformStore.update(draftToSave.editingReformId, {
           label: payload.label,
           parameters: payload.parameters,
           provenance: payload.provenance,
         });
+        if (!updated.archived) {
+          return updated;
+        }
       } catch (error) {
         if (!isMissingFromStore(error)) {
           throw error;
@@ -412,6 +404,14 @@ export function DraftRunBar({
       dynamics: runDraft.dynamics ?? [],
       savedDynamic: runDraft.savedDynamic,
     });
+    // Recorded at once, as Save does: should the reform's save or the run
+    // fail, trying again uses these rather than saving them again.
+    if (dynamicSave?.saved) {
+      recordSavedAssumptions(dynamicSave.savedDynamic, {
+        startedWith: runDraft.savedDynamic,
+        startedAt: runDraft.startedAt,
+      });
+    }
     if (!runDraft.editingReformId) {
       const payload = draftToReform(runDraft, currentLawValues);
       const match = findMatchingReform(
@@ -437,14 +437,7 @@ export function DraftRunBar({
     ) => {
       queryClient.invalidateQueries({ queryKey: ['reforms'] });
       if (!reused) {
-        setDraftEditingReform(saved.id!);
-      }
-      // Likewise a saved dynamic the run saved: trying again changes it.
-      if (dynamicSave?.saved && dynamicSave.savedDynamic.id) {
-        setDraftSavedDynamic({
-          id: dynamicSave.savedDynamic.id,
-          label: dynamicSave.savedDynamic.label ?? '',
-        });
+        setDraftEditingReform(saved.id!, runDraft.startedAt);
       }
       const runYear = draftYear(runDraft);
       // The window as the bar showed it: ending by the last year the model covers.
@@ -462,6 +455,7 @@ export function DraftRunBar({
         runYear,
         {
           fromDraft: true,
+          draftStartedAt: runDraft.startedAt,
           // The run reuses the policy this save made, if it made one. A
           // reused reform's policy may predate typed saves, and parameters
           // that loaded during the save describe the reform differently
@@ -487,7 +481,8 @@ export function DraftRunBar({
   // Saving keeps only those values, so a new reform that changes nothing
   // has nothing to save. A saved reform being edited can still go back to
   // current law.
-  const reformToSave = !empty && (!!draft.editingReformId || adjusted.length > 0);
+  const updatesSavedReform = !!draft.editingReformId && !baseline.editsArchivedReform;
+  const reformToSave = !empty && (updatesSavedReform || adjusted.length > 0);
   // Model assumptions are saved for the values that differ from theirs.
   const dynamics = draft.dynamics ?? [];
   const assumptionsToSave = dynamics.some((dynamic) =>
@@ -499,12 +494,12 @@ export function DraftRunBar({
     !reformToSave && (assumptionsToSave || (empty && dynamics.length > 0));
   const saveLabel = savesAssumptionsAlone
     ? 'Save assumptions'
-    : draft.editingReformId
+    : updatesSavedReform
       ? 'Update reform'
       : 'Save reform';
 
   /**
-   * The draft Save saved records the saved assumptions it just saved,
+   * The draft a save or a run saved records the saved assumptions it just saved,
    * unless others were chosen while it saved. A draft started since (its
    * own `startedAt`) keeps its own.
    */
@@ -531,10 +526,9 @@ export function DraftRunBar({
           next,
           nowDynamics.map((dynamic) => {
             const savedValue = dated.find((value) => value.path === dynamic.path);
-            // The same values, dated: a list keeps the lists it came in with.
-            return savedValue
-              ? { ...savedValue, ...(dynamic.listOrigin ? { listOrigin: dynamic.listOrigin } : {}) }
-              : dynamic;
+            // The same values, dated: an indexed one keeps its index, and a
+            // list the lists it came in with.
+            return { ...dynamic, ...savedValue };
           })
         );
       } else {
@@ -567,10 +561,10 @@ export function DraftRunBar({
       }
       return reformToSave ? await saveReform(draft) : null;
     },
-    onSuccess: (reform) => {
+    onSuccess: (reform, { startedAt }) => {
       if (reform) {
         queryClient.invalidateQueries({ queryKey: ['reforms'] });
-        clearDraftReform();
+        clearDraftStartedAt(startedAt);
         nav.push(`/${draft.countryId}/reforms?filter=yours`);
       }
     },
@@ -618,10 +612,14 @@ export function DraftRunBar({
       }),
       regionChanged: region !== report.region,
       fromDraft: true,
+      draftStartedAt: runDraft.startedAt,
       // Trying again after a failure changes what this press saved.
       onDynamicsSaved: ({ saved, savedDynamic }: DynamicSave) => {
-        if (saved && savedDynamic.id) {
-          setDraftSavedDynamic({ id: savedDynamic.id, label: savedDynamic.label ?? '' });
+        if (saved) {
+          recordSavedAssumptions(savedDynamic, {
+            startedWith: runDraft.savedDynamic,
+            startedAt: runDraft.startedAt,
+          });
         }
       },
     };

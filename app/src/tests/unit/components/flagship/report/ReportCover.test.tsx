@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { render, screen } from '@test-utils';
 import { describe, expect, test } from 'vitest';
 import ReportCover from '@/components/flagship/report/ReportCover';
+import { Button } from '@/components/ui';
 import { spacing } from '@/designTokens';
 
 /** Each line of text in a cover: its box runs from the top of its capitals to its baseline. */
@@ -61,12 +62,57 @@ describe('ReportCover', () => {
     expect(lines.map(textBoxOf)).toEqual(lines.map(() => TRIMMED_TO_LETTERS));
   });
 
+  test('given a comparison whose reform was archived then the cover says so after its name', () => {
+    // When
+    render(
+      <ReportCover title="Bigger CTC" customBaselineLabel="Plan B" customBaselineArchived />,
+      'us'
+    );
+
+    // Then
+    expect(screen.getByText('Compared with Plan B (archived)')).toBeInTheDocument();
+  });
+
   test('given a title and details then there is a gap between them', () => {
     // When
     renderCover({ withDetails: true });
 
     // Then
     expect(titleAndColumn().title.style.marginBottom).toBe(spacing.sm);
+  });
+
+  test('given buttons on the cover then it draws them light, for its dark background: a faint white fill, a thin white border and white words, brighter on hover', () => {
+    // When
+    renderCover({
+      withDetails: true,
+      actions: (
+        <Button variant="secondary" size="sm">
+          Save to my reports
+        </Button>
+      ),
+    });
+
+    // Then
+    const button = screen.getByRole('button', { name: 'Save to my reports' });
+    const actionsRow = screen.getByRole('banner').lastElementChild as HTMLElement;
+    expect(actionsRow).toContainElement(button);
+    // jsdom applies no Tailwind styles, so the row's classes are checked:
+    // each sets its style on every button inside the row. The hover
+    // brightening is Tailwind's `hover:`, as the buttons' own is, so it
+    // applies only where a pointer can hover: a tapped button on a touch
+    // screen doesn't stay brighter than the rest.
+    for (const lightStyle of [
+      'tw:[&_[data-slot=button]]:bg-white/10',
+      'tw:[&_[data-slot=button]]:border',
+      'tw:[&_[data-slot=button]]:border-white/25',
+      'tw:[&_[data-slot=button]]:text-white',
+      'tw:[&_[data-slot=button]]:shadow-none',
+      'tw:[&_[data-slot=button]]:hover:bg-white/20',
+      'tw:[&_[data-slot=button]]:focus-visible:border-white',
+      'tw:[&_[data-slot=button]]:focus-visible:ring-white/50',
+    ]) {
+      expect(actionsRow).toHaveClass(lightStyle);
+    }
   });
 
   test("given no actions then the cover keeps their row, at a small button's height, so it is as tall as a cover with them", () => {

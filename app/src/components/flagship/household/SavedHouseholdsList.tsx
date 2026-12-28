@@ -61,9 +61,13 @@ export default function SavedHouseholdsList({
   return (
     <>
       <SavedItemList
-        deleteFailure={
+        removalFailure={
           deleteHousehold.isError && deleting
-            ? { name: savedHouseholdName(deleting), reason: deleteHousehold.error.message }
+            ? {
+                kind: 'delete',
+                name: savedHouseholdName(deleting),
+                reason: deleteHousehold.error.message,
+              }
             : null
         }
       >
@@ -74,9 +78,12 @@ export default function SavedHouseholdsList({
             description={savedHouseholdDescription(saved, variables)}
             onOpen={saved.unavailable ? undefined : () => onOpen(saved)}
             onRename={() => openRename(saved)}
-            deleteLabel="Delete household"
+            removal={{
+              kind: 'delete',
+              confirmLabel: 'Delete household',
+              onConfirm: () => remove(saved),
+            }}
             busy={deleteHousehold.isPending}
-            onDelete={() => remove(saved)}
           />
         ))}
       </SavedItemList>

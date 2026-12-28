@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { IconCheck, IconChevronDown, IconScale } from '@tabler/icons-react';
+import { IconCheck, IconScale } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
@@ -36,6 +36,7 @@ import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 import type { Reform } from '@/types/ingredients/Reform';
+import PickerButton from './PickerButton';
 
 export const CURRENT_LAW_LABEL = 'Current law';
 
@@ -60,8 +61,9 @@ function reformPolicyOnly(reform: Reform, isDynamic: (path: string) => boolean):
 
 /**
  * The draft's comparison: the saved reforms it can be compared with (the
- * list Your reforms shows, less the one the draft edits and any that set
- * nothing), the chosen one once they load, and what the run takes of it.
+ * list Your reforms shows, less the one the draft edits, any that set
+ * nothing and any archived), the chosen one once they load, and what the
+ * run takes of it.
  */
 export function useDraftBaseline(draft: DraftReform) {
   const currentLaw = useSelector((state: RootState) => state.metadata.parameters);
@@ -87,7 +89,10 @@ export function useDraftBaseline(draft: DraftReform) {
         .map((reform) => reformPolicyOnly(reform, (path) => isDynamicParameter(catalog, path)))
         .filter(
           (reform) =>
-            !!reform.id && reform.id !== draft.editingReformId && reform.parameters.length > 0
+            !!reform.id &&
+            reform.id !== draft.editingReformId &&
+            reform.parameters.length > 0 &&
+            !reform.archived
         ),
     [saved, catalog, draft.editingReformId]
   );
@@ -98,6 +103,9 @@ export function useDraftBaseline(draft: DraftReform) {
   const comparisonId = comparison && draftComparisonId(comparison);
   const savedComparison = options.find((option) => option.id === comparisonId);
   const savedComparisonName = savedComparison && savedReformName(savedComparison);
+  // An archived one is no longer offered by its saved reform, but a run still
+  // names it, so the new report says that it was archived.
+  const archivedComparison = saved?.find((reform) => reform.id === comparisonId && reform.archived);
   const ownComparison = useMemo<Reform | undefined>(() => {
     const parameters = comparison?.parameters ?? [];
     return comparison && !isPending
@@ -125,7 +133,7 @@ export function useDraftBaseline(draft: DraftReform) {
     catalogMissingNames,
   ]);
   const comparesAsReport = !!ownComparison && draft.baselineReformId === comparisonId;
-  // Any other comparison no longer saved reads, and runs, as current law.
+  // Any other comparison no longer saved, or archived, reads, and runs, as current law.
   const reform = comparesAsReport
     ? ownComparison
     : draft.baselineReformId
@@ -139,7 +147,7 @@ export function useDraftBaseline(draft: DraftReform) {
     ? {
         ...comparison!,
         label: savedReformName(ownComparison),
-        reformId: savedComparison?.id ?? null,
+        reformId: savedComparison?.id ?? archivedComparison?.id ?? null,
       }
     : reform && {
         reformId: reform.id,
@@ -161,6 +169,10 @@ export function useDraftBaseline(draft: DraftReform) {
     options,
     reform,
     forRun,
+    /** The saved reform the draft edits was archived: saving the draft makes a new one. */
+    editsArchivedReform: !!saved?.some(
+      (savedReform) => savedReform.id === draft.editingReformId && savedReform.archived
+    ),
     /** The comparison of the report the draft came from, on offer once no saved reform has it. */
     reportComparison: savedComparison ? undefined : ownComparison,
     /** The draft still compares with it, so an update leaves the report's own record of it. */
@@ -264,42 +276,13 @@ export default function BaselinePicker({
       }}
     >
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Compared with: ${currentLabel}`}
-          className="tw:inline-flex tw:h-11 tw:cursor-pointer tw:items-center tw:rounded-md tw:border tw:border-input tw:bg-white tw:px-3 tw:text-left tw:text-sm tw:whitespace-nowrap tw:shadow-xs tw:transition-colors tw:hover:border-primary-500"
-          style={{ gap: spacing.sm, fontFamily: typography.fontFamily.primary, maxWidth: '100%' }}
-        >
-          <span aria-hidden style={{ display: 'inline-flex', color: colors.text.tertiary }}>
-            <IconScale size={16} />
-          </span>
-          {/* The label over the choice: the bar fits on one line. */}
-          <span className="tw:flex tw:min-w-0 tw:flex-col tw:leading-tight">
-            <span style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-              Compared with
-            </span>
-            <span
-              className="tw:truncate"
-              style={{
-                maxWidth: 200,
-                fontWeight: typography.fontWeight.medium,
-                color: colors.text.primary,
-              }}
-            >
-              {currentLabel}
-            </span>
-          </span>
-          <IconChevronDown
-            size={14}
-            aria-hidden
-            style={{
-              flexShrink: 0,
-              color: colors.text.tertiary,
-              transform: open ? 'rotate(180deg)' : undefined,
-              transition: 'transform 160ms ease',
-            }}
-          />
-        </button>
+        <PickerButton
+          icon={<IconScale size={16} />}
+          label="Compared with"
+          choice={currentLabel}
+          choiceMaxWidth={200}
+          open={open}
+        />
       </PopoverTrigger>
       <PopoverContent
         align="start"

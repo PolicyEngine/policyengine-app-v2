@@ -9,6 +9,9 @@ import MissingParametersNotice from '@/components/flagship/MissingParametersNoti
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
 import { populationLabel, reportPlaceLabel } from '@/components/flagship/reform/PopulationPicker';
 import AllYearsView from '@/components/flagship/report/AllYearsView';
+import ArchivedReportNotice, {
+  ArchiveReportButton,
+} from '@/components/flagship/report/ArchivedReportNotice';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
 import LeadError from '@/components/flagship/report/LeadError';
 import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
@@ -43,6 +46,8 @@ import {
 import { V2BudgetWindowContext, V2BudgetWindowRunContext } from '@/contexts/V2BudgetWindowContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { spacing } from '@/designTokens';
+import { useArchiveReport } from '@/hooks/useArchiveReport';
+import { useComparisonArchived } from '@/hooks/useComparisonArchived';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useReportRecordQuery, useV3SavedWork, type SharedReport } from '@/hooks/useFlagshipStores';
 import { useReportCopy } from '@/hooks/useReportCopy';
@@ -175,6 +180,15 @@ export default function V2EconomyReportPage({
   // The reader's saved report could not be read, and never has been: the
   // page can't tell whether they own it. (A failed re-read keeps the record.)
   const ownerUnknown = recordQuery.isError && recordQuery.data === undefined;
+  // Whether its owner archived it: their own record says, and for anyone
+  // else the shared read, once the record is known not to be theirs: read,
+  // not waiting or failed (so the owner isn't shown another reader's
+  // notice). Only its owner archives it, and nothing brings it back.
+  const archive = useArchiveReport();
+  const [archiveQuestionOpen, setArchiveQuestionOpen] = useState(false);
+  const archived = ownRecord
+    ? !!ownRecord.archived
+    : !recordQuery.isPending && !ownerUnknown && !!shared?.record.archived;
   // The run the saved report shows as current: the shared read's, which
   // any reader gets, else this browser's record's.
   const currentRunId = shared
@@ -468,6 +482,7 @@ export default function V2EconomyReportPage({
           v2PolicyId: baselinePolicyId,
         }
       : undefined;
+  const customBaselineArchived = useComparisonArchived(runBaseline?.reformId);
   const regionLabel =
     region && region !== nationalRegion ? populationLabel(region, economyRegions) : undefined;
 
@@ -699,6 +714,21 @@ export default function V2EconomyReportPage({
       ownRecord={recordQuery.data ?? null}
     />
   );
+  // "Archive" beside it, and the notice that the report is archived, in
+  // every state of the page too. Each state draws the button in another
+  // place, so the page keeps whether its question is open: a question
+  // opened while the report calculates stays open when the results arrive.
+  const archiveButton = (
+    <ArchiveReportButton
+      ownRecord={ownRecord}
+      archive={archive}
+      questionOpen={archiveQuestionOpen}
+      onQuestionOpenChange={setArchiveQuestionOpen}
+    />
+  );
+  const archivedNotice = (
+    <ArchivedReportNotice archived={archived} ownRecord={ownRecord} archive={archive} />
+  );
   // The place and the years the report shows, as its cover says them, with results or without.
   const placeLabel = reportPlaceLabel(region, countryId, economyRegions);
   const coverYear = !year
@@ -713,6 +743,7 @@ export default function V2EconomyReportPage({
         <ReportCover
           title={title}
           customBaselineLabel={customBaselineLabel}
+          customBaselineArchived={customBaselineArchived}
           details={[
             // Neither is known until the report is read.
             report ? placeLabel : null,
@@ -722,9 +753,11 @@ export default function V2EconomyReportPage({
           actions={
             <Group gap="sm" wrap="wrap">
               {publishButton}
+              {archiveButton}
             </Group>
           }
         />
+        {archivedNotice}
         {content}
       </Stack>
     );
@@ -985,6 +1018,7 @@ export default function V2EconomyReportPage({
                     <Group gap="sm" wrap="wrap">
                       {reportCopy.shown && <ReportCopyButton reportCopy={reportCopy} />}
                       {publishButton}
+                      {archiveButton}
                       <RecalculateButton
                         canRerun={mayRerun}
                         offer={offer}
@@ -1045,6 +1079,7 @@ export default function V2EconomyReportPage({
                     </>
                   }
                   customBaselineLabel={customBaselineLabel}
+                  customBaselineArchived={customBaselineArchived}
                   baselineProvisions={baselineProvisions}
                   baselineStatus={baselineStatus}
                   baseline={runBaseline}
@@ -1116,7 +1151,12 @@ export default function V2EconomyReportPage({
                   }
                   notice={
                     <ReportRunNotices
-                      leadingNotice={<ReportCopySavedNotice link={link} />}
+                      leadingNotice={
+                        <>
+                          <ReportCopySavedNotice link={link} />
+                          {archivedNotice}
+                        </>
+                      }
                       countryId={countryId}
                       // While the page asks about a re-run's new run, it also
                       // links back to the current results, and the question's

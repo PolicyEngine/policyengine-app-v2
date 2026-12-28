@@ -1,10 +1,12 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import SavedItemRow, { SavedItemList } from '@/components/flagship/SavedItemRow';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 
 const ITEM_NAME = 'Our family';
 const ITEM_DESCRIPTION = 'Married · 2 children';
 const CONFIRM_LABEL = 'Delete household';
+const REFORM_NAME = 'Higher joint deduction';
 
 function renderRow(props: Partial<React.ComponentProps<typeof SavedItemRow>> = {}) {
   const onRename = vi.fn();
@@ -14,14 +16,29 @@ function renderRow(props: Partial<React.ComponentProps<typeof SavedItemRow>> = {
       <SavedItemRow
         name={ITEM_NAME}
         description={ITEM_DESCRIPTION}
-        deleteLabel={CONFIRM_LABEL}
+        removal={{ kind: 'delete', confirmLabel: CONFIRM_LABEL, onConfirm: onDelete }}
         onRename={onRename}
-        onDelete={onDelete}
         {...props}
       />
     </SavedItemList>
   );
-  return { onRename, onDelete, row: screen.getByRole('listitem', { name: ITEM_NAME }) };
+  return {
+    onRename,
+    onDelete,
+    row: screen.getByRole('listitem', { name: props.name ?? ITEM_NAME }),
+  };
+}
+
+/** A saved reform's or dynamic's row: Archive in Delete's place (F3 · 3). */
+function renderArchivingRow(props: Partial<React.ComponentProps<typeof SavedItemRow>> = {}) {
+  const onArchive = vi.fn();
+  const { row } = renderRow({
+    name: REFORM_NAME,
+    description: '1 provision',
+    removal: { kind: 'archive', ingredient: 'reform', onConfirm: onArchive },
+    ...props,
+  });
+  return { onArchive, row };
 }
 
 describe('SavedItemRow', () => {
@@ -83,19 +100,65 @@ describe('SavedItemRow', () => {
 
   test('given a failed delete then the list says which item and why', () => {
     render(
-      <SavedItemList deleteFailure={{ name: ITEM_NAME, reason: 'Service unavailable' }}>
+      <SavedItemList
+        removalFailure={{ kind: 'delete', name: ITEM_NAME, reason: 'Service unavailable' }}
+      >
         <SavedItemRow
           name={ITEM_NAME}
           description={ITEM_DESCRIPTION}
-          deleteLabel={CONFIRM_LABEL}
+          removal={{ kind: 'delete', confirmLabel: CONFIRM_LABEL, onConfirm: vi.fn() }}
           onRename={vi.fn()}
-          onDelete={vi.fn()}
         />
       </SavedItemList>
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent(
       `“${ITEM_NAME}” could not be deleted. Service unavailable`
+    );
+  });
+
+  test('given an item that is archived then its row has Archive and no Delete', () => {
+    const { row } = renderArchivingRow();
+
+    expect(within(row).getByRole('button', { name: 'Archive' })).toBeEnabled();
+    expect(within(row).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+  });
+
+  test("given Archive then it asks the archive's question, and a confirmed archive is done", async () => {
+    const user = userEvent.setup();
+    const { row, onArchive } = renderArchivingRow();
+
+    await user.click(within(row).getByRole('button', { name: 'Archive' }));
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Archive this reform?' })
+    ).toHaveAccessibleDescription('You will not be able to access this reform again.');
+    expect(onArchive).not.toHaveBeenCalled();
+    await answerArchiveQuestion(user, 'Archive');
+
+    expect(onArchive).toHaveBeenCalledTimes(1);
+  });
+
+  test('given an archive under way then Rename and Archive cannot be pressed', () => {
+    const { row } = renderArchivingRow({ busy: true });
+
+    expect(within(row).getByRole('button', { name: 'Rename' })).toBeDisabled();
+    expect(within(row).getByRole('button', { name: 'Archive' })).toBeDisabled();
+  });
+
+  test('given a failed archive then the list says which item, and to try again', () => {
+    render(
+      <SavedItemList removalFailure={{ kind: 'archive', name: REFORM_NAME }}>
+        <SavedItemRow
+          name={REFORM_NAME}
+          description="1 provision"
+          removal={{ kind: 'archive', ingredient: 'reform', onConfirm: vi.fn() }}
+          onRename={vi.fn()}
+        />
+      </SavedItemList>
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      `“${REFORM_NAME}” could not be archived. Try again.`
     );
   });
 });

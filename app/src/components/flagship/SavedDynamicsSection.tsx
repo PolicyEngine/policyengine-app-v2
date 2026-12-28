@@ -21,13 +21,13 @@ const secondaryText = {
 /**
  * The library's saved dynamics: each one's name and the dynamic
  * parameters it sets, in the row every saved item has, renamed in the
- * dialog every saved item uses, and deleted after asking. Build's model assumptions
+ * dialog every saved item uses, and archived after asking. Build's model assumptions
  * panel loads one ("Load saved"), not here. `query` is the page's search, which
  * matches names and parameter labels.
  *
- * Drawn only once the list holds a saved dynamic: nothing while it loads
- * or when there are none. A list that could not be read still shows, with
- * its way to try again.
+ * An archived one is listed nowhere. Drawn only once the list holds a saved
+ * dynamic that isn't archived: nothing while it loads or when there are
+ * none. A list that could not be read still shows, with its way to try again.
  */
 export default function SavedDynamicsSection({ query }: { query: string }) {
   const countryId = useCurrentCountry();
@@ -48,8 +48,8 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: savedDynamicQueryKeys.all });
 
   const [renaming, setRenaming] = useState<SavedDynamic | null>(null);
-  // The dynamic the last delete was tried on, which its failure names.
-  const [deleting, setDeleting] = useState<SavedDynamic | null>(null);
+  // The dynamic the last archive was tried on, which its failure names.
+  const [archiving, setArchiving] = useState<SavedDynamic | null>(null);
   const renameMutation = useMutation({
     mutationFn: ({ savedDynamicId, label }: { savedDynamicId: string; label: string }) =>
       store.update(savedDynamicId, { label }),
@@ -59,8 +59,9 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
       refresh();
     },
   });
-  const deleteMutation = useMutation({
-    mutationFn: (savedDynamicId: string) => store.delete(savedDynamicId),
+  // Archived, a dynamic is listed nowhere, as if it had never been saved.
+  const archiveMutation = useMutation({
+    mutationFn: (savedDynamicId: string) => store.update(savedDynamicId, { archived: true }),
     onSuccess: () => refresh(),
   });
   const openRename = (savedDynamic: SavedDynamic) => {
@@ -68,15 +69,16 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
     renameMutation.reset();
     setRenaming(savedDynamic);
   };
-  const remove = (savedDynamic: SavedDynamic) => {
-    setDeleting(savedDynamic);
-    deleteMutation.mutate(savedDynamic.id!);
+  const archive = (savedDynamic: SavedDynamic) => {
+    setArchiving(savedDynamic);
+    archiveMutation.mutate(savedDynamic.id!);
   };
 
   // A label waits for the dynamic-parameter category; until then, the path.
   const parameterLabel = (path: string) => catalog.parameters[path]?.label || path;
   const searched = query.trim().toLowerCase();
-  const visible = (savedDynamics ?? []).filter(
+  const listed = (savedDynamics ?? []).filter((savedDynamic) => !savedDynamic.archived);
+  const visible = listed.filter(
     (savedDynamic) =>
       !searched ||
       [
@@ -85,7 +87,7 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
       ].some((text) => text.toLowerCase().includes(searched))
   );
 
-  if (!isError && (isPending || savedDynamics.length === 0)) {
+  if (!isError && (isPending || listed.length === 0)) {
     return null;
   }
 
@@ -105,14 +107,14 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
       {isError && (
         <ErrorState compact title="Could not load your dynamics" onRetry={() => refetch()} />
       )}
-      {savedDynamics && savedDynamics.length > 0 && visible.length === 0 && (
+      {listed.length > 0 && visible.length === 0 && (
         <Text style={secondaryText}>No dynamics match.</Text>
       )}
       {visible.length > 0 && (
         <SavedItemList
-          deleteFailure={
-            deleteMutation.isError && deleting
-              ? { name: savedDynamicName(deleting), reason: deleteMutation.error.message }
+          removalFailure={
+            archiveMutation.isError && archiving
+              ? { kind: 'archive', name: savedDynamicName(archiving) }
               : null
           }
         >
@@ -131,9 +133,12 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
                     ))
               }
               onRename={() => openRename(savedDynamic)}
-              deleteLabel="Delete dynamic"
-              busy={deleteMutation.isPending}
-              onDelete={() => remove(savedDynamic)}
+              removal={{
+                kind: 'archive',
+                ingredient: 'dynamic',
+                onConfirm: () => archive(savedDynamic),
+              }}
+              busy={archiveMutation.isPending}
             />
           ))}
         </SavedItemList>
