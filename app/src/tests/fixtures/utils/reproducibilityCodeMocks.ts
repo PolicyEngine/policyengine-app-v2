@@ -424,6 +424,45 @@ export const EXPECTED_US_STATE_ECONOMY_CODE = [
   '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
 ];
 
+/** The same California report of current law alone, whose reform side isn't read. */
+export function currentLawEconomyReproduction(
+  overrides: Partial<EconomyReproduction> = {}
+): EconomyReproduction {
+  return economyReproduction({ currentLawAlone: true, reform: null, ...overrides });
+}
+
+/** The code of a California report of current law alone: one simulation, and its total net income. */
+export const EXPECTED_US_STATE_CURRENT_LAW_CODE = [
+  '# Run this block in a fresh Python notebook.',
+  `%pip install "policyengine[us]==${ECONOMY_RUN_VERSIONS.POLICYENGINE}" "policyengine-us==${ECONOMY_RUN_VERSIONS.US_PACKAGE}"`,
+  'import policyengine as pe',
+  'from policyengine.outputs import Aggregate, AggregateType',
+  '',
+  'baseline_policy = {}',
+  'baseline_dynamic = {}',
+  '',
+  'region = pe.us.model.get_region("state/ca")',
+  '',
+  'for year in [2026]:',
+  `    datasets = pe.us.ensure_datasets(years=[year], datasets=["${ECONOMY_DATASETS.US}"])`,
+  '    dataset = next(iter(datasets.values()))',
+  '    baseline = pe.Simulation(',
+  '        dataset=dataset,',
+  '        tax_benefit_model_version=pe.us.model,',
+  '        policy={**baseline_policy, **baseline_dynamic},',
+  '        scoping_strategy=region.scoping_strategy,',
+  '    )',
+  '    baseline.ensure()',
+  '    net_income = Aggregate(',
+  '        simulation=baseline,',
+  '        variable="household_net_income",',
+  '        entity="household",',
+  '        aggregate_type=AggregateType.SUM,',
+  '    )',
+  '    net_income.run()',
+  '    print(year, "total household net income:", round(net_income.result))',
+];
+
 /** The variables a UK report's code asks .py for beyond its default outputs. */
 export const EXPECTED_UK_EXTRA_VARIABLES = [
   "# Variables the budgetary impact adds up that policyengine.py doesn't calculate by default.",

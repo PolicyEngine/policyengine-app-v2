@@ -13,6 +13,7 @@ import {
   CTC_BASE_AMOUNT,
   CTC_PHASE_OUT_JOINT,
   CTC_REFORM_POLICY,
+  currentLawEconomyReproduction,
   ECONOMY_DATASETS,
   ECONOMY_RUN_VERSIONS,
   economyReproduction,
@@ -27,6 +28,7 @@ import {
   EXPECTED_UK_BUDGET_ROWS,
   EXPECTED_UK_EXTRA_VARIABLES,
   EXPECTED_US_NATIONWIDE_EMPLOYER_PAYROLL_TAX_CODE,
+  EXPECTED_US_STATE_CURRENT_LAW_CODE,
   EXPECTED_US_STATE_ECONOMY_CODE,
   HOUSEHOLD_RUN_VERSIONS,
   HOUSEHOLD_TAX_TERM,
@@ -1021,6 +1023,39 @@ describe('getEconomyReproducibilityCode', () => {
   });
 });
 
+describe('getEconomyReproducibilityCode for a report of current law alone', () => {
+  test('given a state report then its code makes one simulation and prints its total household net income', () => {
+    expect(getEconomyReproducibilityCode(currentLawEconomyReproduction())).toEqual(
+      EXPECTED_US_STATE_CURRENT_LAW_CODE
+    );
+  });
+
+  test("given a UK-wide report that ran with a dynamic then its one simulation runs with it, and asks for none of the budget's extra variables", () => {
+    // When
+    const code = getEconomyReproducibilityCode(
+      currentLawEconomyReproduction({
+        countryId: TEST_COUNTRIES.UK,
+        regionCode: 'uk',
+        datasetName: ECONOMY_DATASETS.UK,
+        countryPackageVersion: ECONOMY_RUN_VERSIONS.UK_PACKAGE,
+        baseline: { policy: {}, dynamic: INCOME_ELASTICITY_DYNAMIC },
+      })
+    );
+
+    // Then
+    expect(code).toEqual(
+      expect.arrayContaining([
+        `  "${INCOME_ELASTICITY}": {`,
+        '    "2026-01-01.2200-12-31": -0.05',
+        '        tax_benefit_model_version=pe.uk.model,',
+        '        policy={**baseline_policy, **baseline_dynamic},',
+      ])
+    );
+    expect(code.filter((row) => row.includes('pe.Simulation('))).toHaveLength(1);
+    expect(code.join('\n')).not.toMatch(/extra_variables|reform|scoping_strategy|budgetary/);
+  });
+});
+
 describe('getEconomyReproductionUnavailableReason', () => {
   test('given a run that records no package versions then it gives the reason, and no code', () => {
     // Given
@@ -1084,5 +1119,24 @@ describe('getEconomyReproductionUnavailableReason', () => {
         economyReproduction({ policyengineVersion: ECONOMY_RUN_VERSIONS.UNREADABLE })
       )
     ).toBe(ECONOMY_REPRODUCTION_REASONS.US_UNREADABLE_VERSION);
+  });
+
+  test("given a report of current law alone then it doesn't wait for the reform side, only for the baseline's", () => {
+    expect(getEconomyReproductionUnavailableReason(currentLawEconomyReproduction())).toBeNull();
+    expect(
+      getEconomyReproductionUnavailableReason(currentLawEconomyReproduction({ baseline: null }))
+    ).toBe(ECONOMY_REPRODUCTION_REASONS.NOT_LOADED);
+  });
+
+  test('given a UK report of current law alone on .py 6.20.4 then it has code, as it prints no budget figure', () => {
+    expect(
+      getEconomyReproductionUnavailableReason(
+        currentLawEconomyReproduction({
+          countryId: TEST_COUNTRIES.UK,
+          regionCode: 'uk',
+          policyengineVersion: ECONOMY_RUN_VERSIONS.UK_EARLIER_BUDGET,
+        })
+      )
+    ).toBeNull();
   });
 });
