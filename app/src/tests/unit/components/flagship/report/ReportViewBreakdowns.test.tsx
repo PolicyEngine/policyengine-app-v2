@@ -3,11 +3,13 @@ import { render, screen, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
 import ReportView from '@/components/flagship/report/ReportView';
+import { useGeoJSONLoader } from '@/components/visualization/choropleth/useGeoJSONLoader';
 import { LocationProvider } from '@/contexts/LocationContext';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { V2ShownReportContext } from '@/contexts/V2ShownReportContext';
 import { V2_REFORM_POLICY_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { hexMapFile } from '@/tests/fixtures/components/flagship/report/survey-households/districtMapMocks';
 import { fakeSurveyHouseholdsApi } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
 import {
   US_NATIONWIDE_RUN_ID,
@@ -26,6 +28,11 @@ vi.mock('@/hooks/useV2Reports', async (importOriginal) => {
     useV2ReportClient: () => READER_API_CLIENT,
   };
 });
+
+// The tab's district chart reads the hex map's file.
+vi.mock('@/components/visualization/choropleth/useGeoJSONLoader');
+
+const HEX_MAP = hexMapFile();
 
 interface ReportOptions {
   countryId?: 'us' | 'uk';
@@ -95,6 +102,7 @@ describe('ReportView Breakdowns tab', () => {
   beforeEach(() => {
     api = fakeSurveyHouseholdsApi();
     readerApi.fetch = api.fetch;
+    vi.mocked(useGeoJSONLoader).mockReturnValue({ geoJSON: HEX_MAP, loading: false, error: null });
   });
 
   test('given a US nationwide report then the Breakdowns tab comes after Districts', () => {

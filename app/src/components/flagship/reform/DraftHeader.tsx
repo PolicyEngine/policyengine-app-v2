@@ -63,7 +63,7 @@ import {
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform, sameReformChanges } from '@/libs/flagship/reformMatch';
 import { dynamicsFromPolicy } from '@/libs/flagship/reportProvenance';
-import type { ReportToChange } from '@/libs/flagship/reportToChange';
+import { populationDiffers, type ReportToChange } from '@/libs/flagship/reportToChange';
 import type { RunReportBaseline } from '@/libs/flagship/runReport';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
@@ -723,8 +723,10 @@ export function DraftRunBar({
         currentLaw: parameters,
         isDynamic: (path) => isDynamicParameter(modelAssumptions.catalog, path),
       }),
-      // Build opens society-wide reports only, so a household is another population.
-      regionChanged: forHousehold || region !== report.region,
+      regionChanged: populationDiffers(
+        report,
+        forHousehold ? { household: runDraft.population?.household } : { region }
+      ),
       fromDraft: true,
       draftStartedAt: runDraft.startedAt,
       // Trying again after a failure changes what this press saved.

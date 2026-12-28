@@ -6,6 +6,7 @@ import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
+  loadProvisionsIntoDraft,
   setDraftHousehold,
   setDraftPopulation,
   setDraftSavedHousehold,
@@ -13,10 +14,13 @@ import {
   startDraftReform,
   useDraftReform,
 } from '@/libs/draftReform';
+import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
+import { provisionParameters } from '@/libs/flagship/runReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
   EDITED_FAMILY_HOUSEHOLD,
+  FAMILY_HOUSEHOLD,
   FAMILY_LABEL,
   LATER_REPORT_YEAR,
   SAVED_FAMILY,
@@ -499,6 +503,43 @@ describe('DraftRunBar with a household', () => {
       expect.objectContaining({ regionKind: 'household', yearsInWindow: 1 })
     );
   });
+
+  test.each([
+    ['unchanged', FAMILY_HOUSEHOLD, 'Family credit'],
+    [
+      'with another year',
+      copyHouseholdToYear(FAMILY_HOUSEHOLD, LATER_REPORT_YEAR),
+      'Family credit',
+    ],
+    ['with other earnings', EDITED_FAMILY_HOUSEHOLD, 'Family credit (adjusted)'],
+  ])(
+    "given the reader's own household report in Build, %s, then Create new report is named by whether it changed",
+    async (_change, household, newName) => {
+      // Given: no saved reform has the report's values, and no name was typed
+      const user = userEvent.setup();
+      loadProvisionsIntoDraft('us', [EXEMPTION_CHANGE], {
+        label: 'Family credit',
+        year: household.year ?? undefined,
+        household: { ...PICKED_FAMILY, household: household.toJSON() },
+        report: {
+          id: 'lfr-family',
+          link: 'lfr-family',
+          name: 'Family credit',
+          reformId: null,
+          household: PICKED_FAMILY.household,
+          parameters: provisionParameters([EXEMPTION_CHANGE]),
+        },
+      });
+      renderRunBar();
+
+      // When
+      await user.click(screen.getByRole('button', RUN_BUTTON));
+
+      // Then
+      await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
+      expect(mockRunHousehold.mock.calls[0][0].title).toBe(newName);
+    }
+  );
 
   test.each([
     { saved: 'a saved reform', archived: undefined, reformId: 'rf-saved', newReforms: 0 },

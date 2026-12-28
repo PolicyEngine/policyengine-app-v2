@@ -94,6 +94,34 @@ describe('createNearestHouseholdSearch', { timeout: 30_000 }, () => {
 });
 
 describe('drawHouseholdCircles', () => {
+  test('given the part of the chart in view then it draws the circles at least partly in it, and no others', () => {
+    // Given
+    const canvas = recordingCanvasContext();
+    const colours = {
+      classes: [{ label: 'All', colour: 'teal' }],
+      classOf: Uint8Array.of(0, 0, 0, 0),
+    };
+
+    // When: the second circle is all in view, and the large one only at its edge
+    drawHouseholdCircles(canvas.context, FOUR_CIRCLES, colours, {
+      left: 25,
+      top: 0,
+      right: 35,
+      bottom: 400,
+    });
+    const inNarrowView = canvas.circleCount();
+    drawHouseholdCircles(canvas.context, FOUR_CIRCLES, colours, {
+      left: 100,
+      top: 0,
+      right: 185,
+      bottom: 400,
+    });
+
+    // Then
+    expect(inNarrowView).toBe(1);
+    expect(canvas.circleCount() - inNarrowView).toBe(1);
+  });
+
   test('given households of two colours then it draws each household’s circle, in one path per colour', () => {
     // Given
     const { context, circlesByColour } = recordingCanvasContext();

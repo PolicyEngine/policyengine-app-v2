@@ -19,10 +19,15 @@ export function recordingCanvasContext() {
   let filledPaths: [colour: string, circles: number][] = [];
   const context = {
     fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
     beginPath: vi.fn(() => {
       circlesInPath = 0;
     }),
     moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    closePath: vi.fn(),
+    stroke: vi.fn(),
     arc: vi.fn(() => {
       circlesInPath += 1;
     }),
@@ -34,6 +39,8 @@ export function recordingCanvasContext() {
       filledPaths = [];
     }),
     setTransform: vi.fn(),
+    translate: vi.fn(),
+    scale: vi.fn(),
   };
   return {
     context: context as unknown as CanvasRenderingContext2D,
@@ -51,6 +58,27 @@ export function recordCanvases() {
     HTMLCanvasElement.prototype.getContext = getContext;
   });
   return recording;
+}
+
+/**
+ * Gives each canvas in the page a recording context of its own, until the
+ * test ends: for a page with more than one chart.
+ */
+export function recordCanvasesApart() {
+  const recordings = new Map<HTMLCanvasElement, ReturnType<typeof recordingCanvasContext>>();
+  const recordingOf = (canvas: HTMLElement) => {
+    const recording = recordings.get(canvas as HTMLCanvasElement) ?? recordingCanvasContext();
+    recordings.set(canvas as HTMLCanvasElement, recording);
+    return recording;
+  };
+  const { getContext } = HTMLCanvasElement.prototype;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+    return recordingOf(this).context;
+  } as never;
+  onTestFinished(() => {
+    HTMLCanvasElement.prototype.getContext = getContext;
+  });
+  return { recordingOf };
 }
 
 /**
@@ -94,24 +122,6 @@ export function stubChartSize(size: { width: number; height: number }) {
         observers.forEach((observer) => observer.report());
       }),
   };
-}
-
-/**
- * jsdom has no PointerEvent, so an event fired as one would carry neither its
- * place nor its pointer's type: this one has both. The caller ends it with
- * `vi.unstubAllGlobals`.
- */
-export function stubPointerEvents() {
-  vi.stubGlobal(
-    'PointerEvent',
-    class extends MouseEvent {
-      readonly pointerType: string;
-      constructor(type: string, init: PointerEventInit = {}) {
-        super(type, init);
-        this.pointerType = init.pointerType ?? '';
-      }
-    }
-  );
 }
 
 /** A Web Worker a test answers for: it lays circles out only once told to. */

@@ -21,7 +21,7 @@ import {
   ZoomableGroup,
 } from 'react-simple-maps';
 import { ChartWatermark } from '@/components/charts';
-import { Button, Spinner, Stack, Text } from '@/components/ui';
+import { Spinner, Stack, Text } from '@/components/ui';
 import type {
   GeoJSONFeatureCollection,
   MapVisualizationType,
@@ -34,6 +34,7 @@ import {
   mergeConfig,
   STATE_ABBREV_TO_FIPS,
 } from '@/components/visualization/choropleth/utils';
+import { MapZoomControls, MAX_ZOOM, MIN_ZOOM } from '@/components/visualization/MapZoomControls';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 
@@ -611,48 +612,11 @@ export function DistrictChoroplethMap({
       }}
     >
       {look !== 'picture' && (
-        // On a phone the buttons keep their size on wider screens, not the
-        // shell's 40px phone minimum.
-        <div
-          className="tw:max-sm:[&_[data-slot=button]]:min-h-0! tw:max-sm:[&_[data-slot=button]]:min-w-0!"
-          style={{
-            position: 'absolute',
-            top: spacing.sm,
-            left: spacing.sm,
-            zIndex: 1,
-            display: 'flex',
-            gap: spacing.xs,
-            background: colors.background.primary,
-            borderRadius: spacing.radius.container,
-            padding: spacing.xs,
-          }}
-        >
-          <Button
-            variant="outline"
-            size="icon-xs"
-            aria-label="Zoom in"
-            disabled={view.zoom >= 20}
-            onClick={() =>
-              setView((current) => ({ ...current, zoom: Math.min(20, current.zoom * 1.5) }))
-            }
-          >
-            +
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-xs"
-            aria-label="Zoom out"
-            disabled={view.zoom <= 0.5}
-            onClick={() =>
-              setView((current) => ({ ...current, zoom: Math.max(0.5, current.zoom / 1.5) }))
-            }
-          >
-            −
-          </Button>
-          <Button variant="outline" size="xs" onClick={() => setView(initialView)}>
-            Reset view
-          </Button>
-        </div>
+        <MapZoomControls
+          zoom={view.zoom}
+          onZoom={(zoom) => setView((current) => ({ ...current, zoom }))}
+          onReset={() => setView(initialView)}
+        />
       )}
       {/* Map */}
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -683,8 +647,8 @@ export function DistrictChoroplethMap({
                 return (!input.ctrlKey || input.type === 'wheel') && !input.button;
               }}
               onMoveEnd={({ coordinates, zoom }) => setView({ center: coordinates, zoom })}
-              minZoom={0.5}
-              maxZoom={20}
+              minZoom={MIN_ZOOM}
+              maxZoom={MAX_ZOOM}
             >
               {shapes}
             </ZoomableGroup>
