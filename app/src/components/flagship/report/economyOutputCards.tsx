@@ -41,6 +41,7 @@ import ReportHeadlineNumbers from '@/components/flagship/ReportHeadlineNumbers';
 import { ErrorState } from '@/components/flagship/states';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import { SegmentedControl } from '@/components/ui';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV2ReportProvisions } from '@/hooks/useV2ReportProvisions';
 import { useV2Report, useV2WindowYearEconomies, type V2PageReport } from '@/hooks/useV2Reports';
@@ -72,6 +73,7 @@ export function BudgetaryImpactChart({ output, fullWidth }: EconomyChartProperti
       downloadFilename="budgetary-impact.svg"
       csvFilename="budgetary-impact.csv"
       csvData={getBudgetCsvRows(output, countryId)}
+      share={{ card: 'budgetary_impact', positions: [] }}
     >
       <BudgetaryImpactSubPage output={output} fillHeight />
     </ReportChartCard>
@@ -121,7 +123,10 @@ function IncomeChangeChart({
   fullWidth,
   breakdown,
 }: EconomyChartProperties & { breakdown: DecileBreakdown }) {
-  const [mode, setMode] = useState<DecileMode>('absolute');
+  const card =
+    breakdown === 'wealth' ? 'income_change_by_wealth_decile' : 'income_change_by_decile';
+  const [linkedMode] = useSharedChart(card).positions;
+  const [mode, setMode] = useState((linkedMode as DecileMode | undefined) ?? 'absolute');
   const absolute = mode === 'absolute';
   const Chart = absolute
     ? DistributionalImpactIncomeAverageSubPage
@@ -132,11 +137,8 @@ function IncomeChangeChart({
   const filename = `distributional-impact-${breakdown}-${absolute ? 'average' : 'relative'}`;
   return (
     <ReportChartCard
-      title={
-        breakdown === 'wealth'
-          ? OUTPUT_CARD_TITLES.income_change_by_wealth_decile
-          : OUTPUT_CARD_TITLES.income_change_by_decile
-      }
+      title={OUTPUT_CARD_TITLES[card]}
+      share={{ card, positions: [mode] }}
       fullWidth={fullWidth}
       focusedContent={chart(false)}
       controls={
@@ -178,13 +180,12 @@ function WinnersAndLosersBreakdownChart({
   fullWidth,
   breakdown,
 }: EconomyChartProperties & { breakdown: DecileBreakdown }) {
+  const card =
+    breakdown === 'wealth' ? 'winners_and_losers_by_wealth_decile' : 'winners_and_losers';
   return (
     <ReportChartCard
-      title={
-        breakdown === 'wealth'
-          ? OUTPUT_CARD_TITLES.winners_and_losers_by_wealth_decile
-          : OUTPUT_CARD_TITLES.winners_and_losers
-      }
+      title={OUTPUT_CARD_TITLES[card]}
+      share={{ card, positions: [] }}
       fullWidth={fullWidth}
       focusedChartHeight={340}
       focusedContent={
@@ -235,8 +236,13 @@ function getBreakdownOptions(
 
 export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties) {
   const countryId = useCurrentCountry();
-  const [povertyDepth, setPovertyDepth] = useState<PovertyDepth>('regular');
-  const [povertyBreakdown, setPovertyBreakdown] = useState<PovertyBreakdown>('by-age');
+  const [linkedDepth, linkedBreakdown] = useSharedChart('poverty_impact').positions;
+  const [povertyDepth, setPovertyDepth] = useState(
+    (linkedDepth as PovertyDepth | undefined) ?? 'regular'
+  );
+  const [povertyBreakdown, setPovertyBreakdown] = useState(
+    (linkedBreakdown as PovertyBreakdown | undefined) ?? 'by-age'
+  );
   const breakdownOptions = getBreakdownOptions(povertyDepth, countryId);
 
   const handleDepthChange = (value: string) => {
@@ -280,6 +286,7 @@ export function PovertyImpactChart({ output, fullWidth }: EconomyChartProperties
   return (
     <ReportChartCard
       title={OUTPUT_CARD_TITLES.poverty_impact}
+      share={{ card: 'poverty_impact', positions: [povertyDepth, povertyBreakdown] }}
       fullWidth={fullWidth}
       focusedContent={povertyChart(false)}
       controls={
@@ -318,6 +325,7 @@ export function InequalityImpactChart({ output, fullWidth }: EconomyChartPropert
   return (
     <ReportChartCard
       title={OUTPUT_CARD_TITLES.inequality_impact}
+      share={{ card: 'inequality_impact', positions: [] }}
       fullWidth={fullWidth}
       focusedContent={<InequalityImpactSubPage output={output} trimAxisZeros fillHeight />}
       downloadFilename="inequality-impact.svg"

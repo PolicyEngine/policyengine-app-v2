@@ -1,7 +1,8 @@
 // The calculator's connection to the Public API, for its server code only:
-// the Public API route (/api/policyengine/{Public API path}) and the US ask
-// route's metadata read share it, so both use the same settings and caller
-// name. Vercel may build the two routes as separate functions, each with
+// the Public API route (/api/policyengine/{Public API path}), the US ask
+// route's metadata read, and the reads for a report's page and its charts'
+// pictures (linkedReport.ts) share it, so all use the same settings and caller
+// name. Vercel may build them as separate functions, each with
 // its own copy of this module and its own in-memory token cache; the
 // Runtime Cache token store shares the token between them. Configured by
 // POLICYENGINE_API_URL and the POLICYENGINE_API_AUTH0_* variables; see

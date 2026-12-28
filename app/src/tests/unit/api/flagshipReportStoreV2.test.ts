@@ -164,14 +164,14 @@ describe('ApiV2FlagshipReportStore', () => {
       year: '2026',
     });
 
-    // Then: API v2 refuses a row naming both, so the v1 report is cleared,
-    // and the row names no run of the new report until one is given
+    // Then: API v2 refuses a null API v1 report number and drops the row's
+    // own once it names a v2 report, so none is sent, and the row names no
+    // run of the new report until one is given
     const call = fetchCall(fetchMock);
     expect(call.method).toBe('PATCH');
     expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
     expect(call.body).toEqual({
       report_id: V2_ECONOMY_REPORT_ID,
-      legacy_report_id: null,
       current_run_id: null,
       validation: null,
       last_run_at: expect.any(String),
@@ -211,6 +211,29 @@ describe('ApiV2FlagshipReportStore', () => {
     expect(call.path).toBe(`/v2/user-reports/${ASSOCIATION_IDS.REPORT}`);
     expect(call.body).toEqual({ show_households: true });
     expect(record.showHouseholds).toBe(true);
+  });
+
+  test('given a change of the same report then the update sends its saved reforms and source note, and clears those set to null', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockImplementation(async () => itemResponse(v2ReportRow()));
+    const store = new ApiV2FlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, {
+      reformId: ASSOCIATION_IDS.REFORM,
+      baselineReformId: null,
+      sourceNote: 'Hand-built draft',
+    });
+    await store.update(ASSOCIATION_IDS.REPORT, { reformId: null, sourceNote: null });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({
+      user_policy_id: ASSOCIATION_IDS.REFORM,
+      baseline_user_policy_id: null,
+      source_note: 'Hand-built draft',
+    });
+    expect(fetchCall(fetchMock, 1).body).toEqual({ user_policy_id: null, source_note: null });
   });
 
   test('given a run on the v2 routes with an indexed change then the row carries its growth settings and reads them back', async () => {
@@ -390,12 +413,13 @@ describe('ApiV2FlagshipReportStore', () => {
       reportRunId: V2_REPORT_RUN_ID,
     });
 
-    // Then
-    expect(fetchCall(fetchMock).body).toMatchObject({
+    // Then: API v2 refuses a v1 report number sent as null, and drops the row's itself
+    const body = fetchCall(fetchMock).body;
+    expect(body).toMatchObject({
       report_id: V2_ECONOMY_REPORT_ID,
-      legacy_report_id: null,
       current_run_id: V2_REPORT_RUN_ID,
     });
+    expect(body).not.toHaveProperty('legacy_report_id');
     expect(record.reportRunId).toBe(V2_REPORT_RUN_ID);
   });
 
