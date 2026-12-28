@@ -406,6 +406,19 @@ describe('ApiReformStore', () => {
     expect(archived.archived).toBe(true);
   });
 
+  it('given an archived reform, when asked whether it is archived, then its row answers, without its policy', async () => {
+    // Given
+    const { store, fetchMock, fetchPolicy } = apiReformStore();
+    fetchMock.mockResolvedValue(itemResponse({ ...reformRow, archived: true }));
+
+    // When
+    const archived = await store.isArchived(ASSOCIATION_IDS.REFORM);
+
+    // Then
+    expect(archived).toBe(true);
+    expect(fetchPolicy).not.toHaveBeenCalled();
+  });
+
   it('given a reform whose policy cannot be read, when archived, then the archive succeeds and the reform reads without its changes', async () => {
     // Given
     const { store, fetchMock, fetchPolicy } = apiReformStore();

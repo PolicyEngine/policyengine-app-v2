@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { useComparisonArchived } from '@/hooks/useComparisonArchived';
 import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
@@ -46,6 +46,21 @@ describe('useComparisonArchived', () => {
       expect(result.current).toBe(false);
       unmount();
     }
+  });
+
+  test('given a comparison archived after it was read then it is read again as archived', async () => {
+    // Given
+    const reformId = saveComparedReform({ archived: false });
+    const { result, queryClient } = renderComparisonArchived(reformId);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(result.current).toBe(false);
+
+    // When: what the Reforms page does once a reform is archived
+    saveComparedReform({ archived: true });
+    await act(() => queryClient.invalidateQueries({ queryKey: ['reforms'] }));
+
+    // Then
+    await waitFor(() => expect(result.current).toBe(true));
   });
 
   test('given a report that names no saved reform then none is looked for', () => {

@@ -76,6 +76,26 @@ describe('useDraftBaseline', () => {
     expect(result.current.forRun).toBeUndefined();
   });
 
+  test("given a report's comparison with a reform archived since then a run still names that reform", async () => {
+    // Given: a draft opened from a report compared with it
+    const draft: DraftReform = {
+      ...draftComparedWith(ARCHIVED_REFORM_ID),
+      comparison: { reformId: ARCHIVED_REFORM_ID, label: 'Archived plan', policyId: 2 },
+    };
+
+    // When
+    const { result } = renderHook(() => useDraftBaseline(draft), { wrapper: v3Wrapper() });
+
+    // Then
+    await waitFor(() =>
+      expect(result.current.forRun).toMatchObject({
+        reformId: ARCHIVED_REFORM_ID,
+        label: 'Archived plan',
+        policyId: 2,
+      })
+    );
+  });
+
   test('given only archived saved reforms then none is offered', async () => {
     // Given
     mockFindMine.mockResolvedValue([

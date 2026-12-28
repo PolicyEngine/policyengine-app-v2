@@ -299,6 +299,7 @@ function renderSavedReport({
   const view = render(pageAt(search));
   return {
     navigation,
+    queryClient,
     openAt: (nextSearch: string) => view.rerender(pageAt(nextSearch)),
     /** Shows the page at a run's own link (`?run=`), as following the page's move there does. */
     openAtRun: (nextRunId: string) => view.rerender(pageAtRun(`?run=${nextRunId}`, nextRunId)),
@@ -1827,6 +1828,24 @@ describe('SavedHouseholdReportPage', () => {
       expect(
         await screen.findByText('Compared with a baseline policy that could not be loaded')
       ).toBeInTheDocument();
+    });
+
+    test('given a baseline policy that could not be read, of a reform archived since, then the cover says only that it could not be loaded', async () => {
+      // Given: only the archived reform's ID says what the report is compared with
+      compareWithSavedReform(null);
+      mockOwnRecord = {
+        ...savedReportRecord(),
+        baselineReformId: saveComparedReform({ archived: true }),
+      };
+      mockFetchPolicy.mockRejectedValue(new V2ApiError(503, 'API v2 is unavailable.'));
+
+      // When
+      const { queryClient } = renderSavedReport({ link: SAVED_REPORT_ID });
+      await screen.findByText(/^Compared with a baseline policy that could not be loaded/);
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      // Then
+      expect(reportCover()).not.toHaveTextContent('archived');
     });
   });
 

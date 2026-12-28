@@ -546,6 +546,23 @@ describe('ApiV2ReformStore', () => {
     expect(archivedById).toEqual({ [ASSOCIATION_IDS.REFORM]: false, [archivedRow.id]: true });
   });
 
+  it.each([true, false])(
+    'given a saved reform with archived %s then isArchived answers it from its row alone, without its policy',
+    async (archived) => {
+      // Given
+      const { store, fetchMock, fetchV2Policy } = v2Store();
+      fetchMock.mockResolvedValue(itemResponse({ ...V2_REFORM_ROW, archived }));
+
+      // When
+      const answer = await store.isArchived(ASSOCIATION_IDS.REFORM);
+
+      // Then
+      expect(answer).toBe(archived);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchV2Policy).not.toHaveBeenCalled();
+    }
+  );
+
   it('given the store then it offers no way to delete a reform', () => {
     // Given
     const { store } = v2Store();
