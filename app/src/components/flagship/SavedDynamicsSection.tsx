@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { IconPencil } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SavedDynamicStore } from '@/api/savedDynamicStore';
-import DeleteConfirmationDialog from '@/components/flagship/DeleteConfirmationDialog';
+import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
 import { ErrorState } from '@/components/flagship/states';
 import { Button, Input, Text, Title } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
@@ -24,12 +24,12 @@ const secondaryText = {
 
 /**
  * The library's saved dynamics: each one's name and the dynamic
- * parameters it sets, with rename and delete. `query` is the page's
+ * parameters it sets, with rename and archive. `query` is the page's
  * search, which matches names and parameter labels.
  *
- * Drawn only once the list holds a saved dynamic: nothing while it loads
- * or when there are none. A list that could not be read still shows, with
- * its way to try again.
+ * An archived one is listed nowhere. Drawn only once the list holds a saved
+ * dynamic that isn't archived: nothing while it loads or when there are
+ * none. A list that could not be read still shows, with its way to try again.
  */
 export default function SavedDynamicsSection({ query }: { query: string }) {
   const countryId = useCurrentCountry();
@@ -52,7 +52,8 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
   // A label waits for the dynamic-parameter category; until then, the path.
   const parameterLabel = (path: string) => catalog.parameters[path]?.label || path;
   const searched = query.trim().toLowerCase();
-  const visible = (savedDynamics ?? []).filter(
+  const listed = (savedDynamics ?? []).filter((savedDynamic) => !savedDynamic.archived);
+  const visible = listed.filter(
     (savedDynamic) =>
       !searched ||
       [
@@ -61,7 +62,7 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
       ].some((text) => text.toLowerCase().includes(searched))
   );
 
-  if (!isError && (isPending || savedDynamics.length === 0)) {
+  if (!isError && (isPending || listed.length === 0)) {
     return null;
   }
 
@@ -76,7 +77,7 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
       {isError && (
         <ErrorState compact title="Could not load your dynamics" onRetry={() => refetch()} />
       )}
-      {savedDynamics && savedDynamics.length > 0 && visible.length === 0 && (
+      {listed.length > 0 && visible.length === 0 && (
         <Text style={secondaryText}>No dynamics match.</Text>
       )}
       {visible.length > 0 && (
@@ -107,7 +108,7 @@ export default function SavedDynamicsSection({ query }: { query: string }) {
   );
 }
 
-/** One saved dynamic: its name and parameters, renamed in place or deleted after asking. */
+/** One saved dynamic: its name and parameters, renamed in place or archived after asking. */
 function SavedDynamicEntry({
   savedDynamic,
   parameterLabels,
@@ -117,7 +118,7 @@ function SavedDynamicEntry({
   savedDynamic: SavedDynamic;
   parameterLabels: string[];
   store: SavedDynamicStore;
-  /** Called once a rename or delete succeeded, to read the list again. */
+  /** Called once a rename or archive succeeded, to read the list again. */
   onChanged: () => unknown;
 }) {
   const name = savedDynamicName(savedDynamic);
@@ -132,8 +133,8 @@ function SavedDynamicEntry({
       onChanged();
     },
   });
-  const deleteMutation = useMutation({
-    mutationFn: () => store.delete(savedDynamicId),
+  const archiveMutation = useMutation({
+    mutationFn: () => store.update(savedDynamicId, { archived: true }),
     onSuccess: () => onChanged(),
   });
 
@@ -209,19 +210,17 @@ function SavedDynamicEntry({
             <Button
               size="sm"
               variant="ghost"
-              disabled={deleteMutation.isPending}
+              disabled={archiveMutation.isPending}
               onClick={startRenaming}
             >
               <IconPencil size={14} aria-hidden />
               Rename
             </Button>
-            <DeleteConfirmationDialog
+            <ArchiveConfirmationDialog
               compact
-              name={name}
-              description="This removes the saved dynamic for good. Reports already run with its values keep them."
-              confirmLabel="Delete dynamic"
-              disabled={deleteMutation.isPending}
-              onConfirm={() => deleteMutation.mutate()}
+              ingredient="dynamic"
+              disabled={archiveMutation.isPending}
+              onConfirm={() => archiveMutation.mutate()}
             />
           </div>
         )}
@@ -245,9 +244,9 @@ function SavedDynamicEntry({
           Could not rename the dynamic. Try again.
         </Text>
       )}
-      {deleteMutation.isError && (
+      {archiveMutation.isError && (
         <Text role="alert" style={{ ...secondaryText, color: colors.error }}>
-          Could not delete the dynamic. Try again.
+          Could not archive the dynamic. Try again.
         </Text>
       )}
     </li>

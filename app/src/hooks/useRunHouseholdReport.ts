@@ -283,7 +283,7 @@ export function useRunHouseholdReport() {
         );
       }
       await afterSavedReportMoved?.();
-      markDraftRun(link);
+      markDraftRun(link, draft.startedAt);
       if (savedReportId) {
         setIsRunning(false);
       }

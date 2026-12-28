@@ -479,6 +479,48 @@ describe('DraftRunBar with a household', () => {
     );
   });
 
+  test.each([
+    { saved: 'a saved reform', archived: undefined, reformId: 'rf-saved', newReforms: 0 },
+    { saved: 'an archived reform', archived: true, reformId: 'rf-new', newReforms: 1 },
+  ])(
+    'given $saved with the same values then a household report runs under $reformId',
+    async ({ archived, reformId, newReforms }) => {
+      // Given
+      const user = userEvent.setup();
+      mockFindMine.mockResolvedValue([
+        {
+          id: 'rf-saved',
+          countryId: 'us',
+          label: 'Mine',
+          parameters: [
+            {
+              name: EXEMPTION_CHANGE.path,
+              values: [
+                {
+                  startDate: `${SAVED_HOUSEHOLD_YEAR}-01-01`,
+                  endDate: '2100-12-31',
+                  value: EXEMPTION_CHANGE.value,
+                },
+              ],
+            },
+          ],
+          provenance: {},
+          archived,
+        },
+      ]);
+      setDraftHousehold('us', PICKED_FAMILY);
+      renderRunBar();
+
+      // When
+      await user.click(screen.getByRole('button', RUN_BUTTON));
+
+      // Then
+      await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
+      expect(mockRunHousehold.mock.calls[0][0].reformId).toBe(reformId);
+      expect(mockCreate).toHaveBeenCalledTimes(newReforms);
+    }
+  );
+
   test('given a society-wide run failed earlier then its error does not show while a household report runs', async () => {
     // Given
     const user = userEvent.setup();

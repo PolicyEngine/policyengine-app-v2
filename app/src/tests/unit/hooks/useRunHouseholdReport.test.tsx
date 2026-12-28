@@ -14,6 +14,7 @@ import {
   getDraftReform,
   setDraftHousehold,
   setDraftYear,
+  startDraftReform,
   type DraftReform,
 } from '@/libs/draftReform';
 import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
@@ -192,6 +193,40 @@ describe('useRunHouseholdReport', () => {
     // The report's page clears the draft the run handed over.
     clearDraftAfterRun(SAVED_USER_REPORT_ID);
     expect(getDraftReform()).toBeNull();
+  });
+
+  test('given another draft started while the report is calculated then the report opening leaves it', async () => {
+    // Given
+    setDraftHousehold('us', PICKED_FAMILY);
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const { result } = renderRun();
+    const handedOver = runDraft();
+    let answerReport: (report: typeof SUBMITTED_HOUSEHOLD_REPORT) => void = () => {};
+    mockSubmit.mockReturnValue(
+      new Promise((resolve) => {
+        answerReport = resolve;
+      })
+    );
+    let running: Promise<unknown> = Promise.resolve();
+    act(() => {
+      running = result.current.run(runRequest(handedOver));
+    });
+
+    // When: the draft is discarded, another started a minute later, then the report opens
+    const later = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+    clearDraftReform();
+    startDraftReform('us', 'manual');
+    clock.mockRestore();
+    await act(async () => {
+      answerReport(SUBMITTED_HOUSEHOLD_REPORT);
+      await running;
+    });
+    clearDraftAfterRun(SAVED_USER_REPORT_ID);
+
+    // Then
+    expect(getDraftReform()?.startedAt).toBe(later);
+    clearDraftReform();
   });
 
   test('given a saved household that was not changed then it is used as it is, and nothing is saved', async () => {
