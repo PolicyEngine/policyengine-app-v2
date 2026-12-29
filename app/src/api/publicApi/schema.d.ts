@@ -1330,7 +1330,7 @@ export interface paths {
     };
     /**
      * List one level of a catalog version's dynamic parameter tree
-     * @description Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels, order and `logical_parameter_count` on each folder (null for a parameter).
+     * @description Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels and order. Each folder has its stored `description`, null when it has none, and its `logical_parameter_count` (both null for a parameter).
      */
     get: operations['list_dynamic_parameter_children_v2_dynamic_parameters_children_get'];
     put?: never;
@@ -1566,7 +1566,7 @@ export interface paths {
     };
     /**
      * Get every dynamic parameter of one PolicyEngine.py catalog version
-     * @description Returns all of the selected version's dynamic parameters (the model assumptions a dynamic sets) in name order, in one response: each with its catalog ID, which POST /v2/dynamics takes, its economy and household flags (a dynamic may set it when either is true) and its current-law values by date, plus the stored labels of their ancestor nodes. It takes no names.
+     * @description Returns all of the selected version's dynamic parameters (the model assumptions a dynamic sets) in name order, in one response: each with its catalog ID, which POST /v2/dynamics takes, its economy and household flags (a dynamic may set it when either is true) and its current-law values by date, plus the stored labels and descriptions of their ancestor nodes. It takes no names.
      */
     get: operations['get_catalog_dynamic_parameters_v2_model_catalog_dynamic_parameters_get'];
     put?: never;
@@ -3971,7 +3971,9 @@ export interface components {
      *     order. node_labels maps each ancestor of a parameter that the version
      *     stores as a parameter node to the node's stored label (null when it has
      *     none), for breadcrumbs and grouping; a bracket index such as ``rates[0]``
-     *     counts as a child of its schedule ``rates``.
+     *     counts as a child of its schedule ``rates``. node_descriptions has
+     *     node_labels' keys, each mapped to the node's stored description (null when
+     *     the country package gives none).
      */
     MetadataCatalogDynamicParametersResult: {
       /** Policyengine Version */
@@ -3982,6 +3984,10 @@ export interface components {
       parameters: components['schemas']['MetadataCatalogParameter'][];
       /** Node Labels */
       node_labels: {
+        [key: string]: string | null;
+      };
+      /** Node Descriptions */
+      node_descriptions: {
         [key: string]: string | null;
       };
     };
@@ -4659,9 +4665,8 @@ export interface components {
      *     explorer shows them in. The latter is the same in both views, and null for
      *     a node of a version whose stored tree was written without counts. A
      *     parameter leaf carries the parameter's summary, which holds its
-     *     description, and null counts. description is a node's of
-     *     the policy parameter tree, null when the country package states none; it
-     *     is null for every parameter leaf and in the dynamic parameter tree.
+     *     description, and null counts. description is a node's, null when the
+     *     country package states none; it is null for every parameter leaf.
      */
     MetadataParameterChild: {
       /** Path */

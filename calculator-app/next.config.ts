@@ -51,12 +51,6 @@ const APP_V2_REDIRECTS = [
     destination: "/:countryId/build",
     permanent: true,
   })),
-  // Temporary: F2 · 3 gives /households to app v3.
-  {
-    source: `/${COUNTRY}/households`,
-    destination: "/:countryId/build",
-    permanent: false,
-  },
   // The bill tracker merged into Reforms; a query such as ?bill=… stays.
   {
     source: `/${COUNTRY}/tracker`,

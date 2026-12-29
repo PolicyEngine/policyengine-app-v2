@@ -18,7 +18,8 @@
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ComposableMap, Geographies, Geography, ZoomableGroup } from 'react-simple-maps';
 import { ChartWatermark } from '@/components/charts';
-import { Button, Spinner, Stack, Text } from '@/components/ui';
+import { Spinner, Stack, Text } from '@/components/ui';
+import { MapZoomControls, MAX_ZOOM, MIN_ZOOM } from '@/components/visualization/MapZoomControls';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { ChoroplethColorBar } from './ChoroplethColorBar';
@@ -46,11 +47,6 @@ const SELECTED_BORDER_WIDTH = 1.5;
 
 /** What an area with no result reads, unless the caller says why it has none. */
 const DEFAULT_MISSING_AREA_TEXT = 'No data';
-
-/** Zoom limits and button step, the same as the US district maps'. */
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 20;
-const ZOOM_STEP = 1.5;
 
 const SVG_WIDTH = 800;
 
@@ -279,55 +275,11 @@ export function UKAreaChoroplethMap({
         }}
       >
         {navigable && look !== 'picture' && (
-          <div
-            // On a phone the buttons keep their size on wider screens, not the
-            // shell's 40px phone minimum, as on the US district map.
-            className="tw:max-sm:[&_[data-slot=button]]:min-h-0! tw:max-sm:[&_[data-slot=button]]:min-w-0!"
-            data-export-exclude
-            style={{
-              position: 'absolute',
-              top: spacing.sm,
-              left: spacing.sm,
-              zIndex: 1,
-              display: 'flex',
-              gap: spacing.xs,
-              background: colors.background.primary,
-              borderRadius: spacing.radius.container,
-              padding: spacing.xs,
-            }}
-          >
-            <Button
-              variant="outline"
-              size="icon-xs"
-              aria-label="Zoom in"
-              disabled={view.zoom >= MAX_ZOOM}
-              onClick={() =>
-                setView((current) => ({
-                  ...current,
-                  zoom: Math.min(MAX_ZOOM, current.zoom * ZOOM_STEP),
-                }))
-              }
-            >
-              +
-            </Button>
-            <Button
-              variant="outline"
-              size="icon-xs"
-              aria-label="Zoom out"
-              disabled={view.zoom <= MIN_ZOOM}
-              onClick={() =>
-                setView((current) => ({
-                  ...current,
-                  zoom: Math.max(MIN_ZOOM, current.zoom / ZOOM_STEP),
-                }))
-              }
-            >
-              −
-            </Button>
-            <Button variant="outline" size="xs" onClick={() => setView(initialView)}>
-              Reset view
-            </Button>
-          </div>
+          <MapZoomControls
+            zoom={view.zoom}
+            onZoom={(zoom) => setView((current) => ({ ...current, zoom }))}
+            onReset={() => setView(initialView)}
+          />
         )}
         {/* Map */}
         <div style={{ flex: 1, minWidth: 0 }}>

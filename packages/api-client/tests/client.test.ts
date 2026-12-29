@@ -5,7 +5,10 @@ import {
   EconomyComparisonTimeoutError,
   PolicyEngineApiError,
 } from "../src/errors";
-import type { EconomyComparisonPollOptions } from "../src/types";
+import type {
+  CatalogDynamicParameters,
+  EconomyComparisonPollOptions,
+} from "../src/types";
 
 const HOUSEHOLD = {
   people: { you: { age: { 2026: 40 } } },
@@ -1167,11 +1170,12 @@ const CATALOG_PARAMETERS = {
   node_labels: { "gov.usda.snap": "SNAP" },
   missing_names: ["gov.usda.snap.old_name"],
 };
-const CATALOG_DYNAMIC_PARAMETERS = {
+const CATALOG_DYNAMIC_PARAMETERS: CatalogDynamicParameters = {
   policyengine_version: "6.25.2",
   catalog_format: 2,
   parameters: [CATALOG_PARAMETER],
   node_labels: { "gov.simulation": "Simulation" },
+  node_descriptions: { "gov.simulation": null },
 };
 const SEARCH_FILE = {
   format: 2,

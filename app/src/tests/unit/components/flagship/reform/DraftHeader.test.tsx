@@ -23,6 +23,7 @@ import {
 } from '@/libs/draftReform';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { FAMILY_HOUSEHOLD } from '@/tests/fixtures/api/savedHouseholdMocks';
 import {
   seedDeductionMetadata,
   seedModelYears,
@@ -258,6 +259,29 @@ describe('DraftHeader', () => {
       mockFindMine.mockResolvedValue([]);
       const user = userEvent.setup();
       setDraftPopulation({ scope: 'national', region: 'state/ca' });
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][0]).toBe(`${REPORT.name} (adjusted)`);
+    });
+
+    test('then a new report on the whole country, from a household report, is named as adjusted', async () => {
+      // Given: the report ran on a household, and no saved reform has its values any more
+      mockFindMine.mockResolvedValue([]);
+      loadProvisionsIntoDraft('us', [SEEDED_CHANGE], {
+        label: REPORT.name,
+        year: 2026,
+        report: {
+          ...REPORT,
+          parameters: REPORT_REFORM.parameters,
+          household: FAMILY_HOUSEHOLD.toJSON(),
+        },
+      });
+      const user = userEvent.setup();
       renderHeader();
 
       // When

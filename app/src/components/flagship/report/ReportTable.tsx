@@ -1,7 +1,8 @@
-import { useContext, type CSSProperties, type ReactNode } from 'react';
+import { Children, createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import { articleTableStyles, TableScroll } from '@/components/article/ArticleMarkdown';
 import { blogSpacing } from '@/components/article/articleStyles';
 import { useDisplayCategory } from '@/components/article/useDisplayCategory';
+import { BOX_FRAME, BOX_INSET } from '@/components/flagship/boxFrame';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { cn } from '@/lib/utils';
@@ -98,27 +99,90 @@ export function ReportTableScroll({
   );
 }
 
+/**
+ * A group's name, such as a person's: larger than its rows and not grey
+ * (Anthony's visual review, 2026-12-28: "increase the size of each person
+ * and don't make them faded gray"), at the top of the group's box.
+ */
+const groupNameCell: CSSProperties = {
+  paddingTop: BOX_INSET,
+  paddingBottom: spacing.xs,
+  textAlign: 'left',
+  verticalAlign: 'baseline',
+  fontSize: typography.fontSize.base,
+  fontWeight: typography.fontWeight.semibold,
+  color: colors.text.primary,
+  whiteSpace: 'normal',
+};
+
+/**
+ * A value column's heading beside the group's name, such as the year over
+ * a household's inputs: in the name's style (Anthony, 2026-12-29: "Make
+ * the year the same style as, e.g., "Your second dependent"").
+ */
 const groupHeadCell: CSSProperties = {
-  paddingBottom: spacing.sm,
+  ...groupNameCell,
   textAlign: 'right',
-  fontSize: typography.fontSize.xs,
-  fontWeight: typography.fontWeight.medium,
-  color: colors.text.secondary,
   whiteSpace: 'nowrap',
 };
 
 const groupBodyCell: CSSProperties = {
-  paddingTop: spacing.md,
-  paddingBottom: spacing.md,
+  paddingTop: spacing.sm,
+  paddingBottom: spacing.sm,
   textAlign: 'right',
   verticalAlign: 'top',
   fontVariantNumeric: 'tabular-nums',
   whiteSpace: 'nowrap',
 };
 
-const GROUP_NAME_CELL = 'tw:px-0';
 /** A value column's gap from the column before. */
 const GROUP_VALUE_CELL = 'tw:pl-4 tw:md:pl-8 tw:pr-0';
+
+/**
+ * Each group's box: the frame a saved reform's page's box has, one box per
+ * group. Its cells, not its rows, are white, so the space between two boxes
+ * shows the page or card behind the table.
+ */
+const GROUP_BOX_BORDER = BOX_FRAME.border;
+const GROUP_BOX_RADIUS = BOX_FRAME.borderRadius;
+const GROUP_BOX_FILL = BOX_FRAME.background;
+/** The space inside a group's box, between its frame and its name and values. */
+const GROUP_BOX_INSET = BOX_INSET;
+/** How much further right a group's rows start than its name: "like 8px to the right". */
+const GROUP_ROW_INDENT = spacing.sm;
+/** The space between two groups' boxes. */
+const GROUP_GAP = spacing.lg;
+
+/** Where a cell sits in its group's box: which sides and corners it draws. */
+interface GroupBoxPlace {
+  firstColumn: boolean;
+  lastColumn: boolean;
+  firstRow: boolean;
+  lastRow: boolean;
+}
+
+/**
+ * A cell's part of its group's box. One table keeps every group's columns
+ * over each other, and a table's groups can't be boxes themselves, so each
+ * cell fills its part of the box and draws the box's sides it is on, with
+ * the box's corners rounded.
+ */
+function groupBoxEdges({ firstColumn, lastColumn, firstRow, lastRow }: GroupBoxPlace) {
+  return {
+    backgroundColor: GROUP_BOX_FILL,
+    ...(firstRow && { borderTop: GROUP_BOX_BORDER }),
+    ...(lastRow && { borderBottom: GROUP_BOX_BORDER, paddingBottom: GROUP_BOX_INSET }),
+    ...(firstColumn && { borderLeft: GROUP_BOX_BORDER }),
+    ...(lastColumn && { borderRight: GROUP_BOX_BORDER, paddingRight: GROUP_BOX_INSET }),
+    ...(firstRow && firstColumn && { borderTopLeftRadius: GROUP_BOX_RADIUS }),
+    ...(firstRow && lastColumn && { borderTopRightRadius: GROUP_BOX_RADIUS }),
+    ...(lastRow && firstColumn && { borderBottomLeftRadius: GROUP_BOX_RADIUS }),
+    ...(lastRow && lastColumn && { borderBottomRightRadius: GROUP_BOX_RADIUS }),
+  } satisfies CSSProperties;
+}
+
+/** How many rows a group has, for its last row, which closes the box. */
+const GroupedTableGroupContext = createContext({ rowCount: 0 });
 
 /** A value column of a grouped table. */
 export interface GroupedTableColumn {
@@ -130,7 +194,10 @@ export interface GroupedTableColumn {
 /**
  * A report's table whose rows come in groups, as "What changes" and
  * "Household inputs" have them: one table, so that every value column
- * stands over the same column in each of its groups.
+ * stands over the same column in each of its groups. On app v3's own pages
+ * each group is a rounded box of its own (Anthony, 2026-12-28: "Put them into
+ * rounded-off boxes, one per person"); a published report's page draws a
+ * research post's table.
  */
 export function GroupedTable({ label, children }: { label: string; children: ReactNode }) {
   const tableStyles = useReportTableStyles();
@@ -140,7 +207,9 @@ export function GroupedTable({ label, children }: { label: string; children: Rea
         aria-label={label}
         style={tableStyles.table({
           width: '100%',
-          borderCollapse: 'collapse',
+          // Rounded corners need cells with borders of their own.
+          borderCollapse: 'separate',
+          borderSpacing: 0,
           fontSize: typography.fontSize.sm,
           fontFamily: typography.fontFamily.primary,
         })}
@@ -151,7 +220,10 @@ export function GroupedTable({ label, children }: { label: string; children: Rea
   );
 }
 
-/** One group of a grouped table: a row with its name and the value columns' headings, then its rows. */
+/**
+ * One group of a grouped table: a row with its name and the value columns'
+ * headings, then its rows, in a box of their own.
+ */
 export function GroupedTableGroup({
   label,
   columns,
@@ -165,14 +237,24 @@ export function GroupedTableGroup({
   children: ReactNode;
 }) {
   const tableStyles = useReportTableStyles();
-  const headCell = { ...groupHeadCell, paddingTop: isFirst ? 0 : spacing.xl };
+  const rowCount = Children.count(children);
+  const place = { firstRow: true, lastRow: rowCount === 0 };
   return (
     <tbody>
+      {!isFirst && !tableStyles.article && (
+        // The space between this box and the one above: a table's groups have no margins.
+        <tr aria-hidden="true" style={{ backgroundColor: 'transparent' }}>
+          <td colSpan={columns.length + 1} style={{ height: GROUP_GAP, padding: 0 }} />
+        </tr>
+      )}
       <tr style={{ backgroundColor: 'transparent' }}>
         <th
           scope="col"
-          className={tableStyles.article ? undefined : GROUP_NAME_CELL}
-          style={tableStyles.head({ ...headCell, textAlign: 'left' })}
+          style={tableStyles.head({
+            ...groupNameCell,
+            paddingLeft: GROUP_BOX_INSET,
+            ...groupBoxEdges({ ...place, firstColumn: true, lastColumn: columns.length === 0 }),
+          })}
         >
           {label}
         </th>
@@ -181,13 +263,22 @@ export function GroupedTableGroup({
             key={index}
             scope="col"
             className={cn(!tableStyles.article && GROUP_VALUE_CELL, wideOnly && WIDE_ONLY)}
-            style={tableStyles.head(headCell)}
+            style={tableStyles.head({
+              ...groupHeadCell,
+              ...groupBoxEdges({
+                ...place,
+                firstColumn: false,
+                lastColumn: index === columns.length - 1,
+              }),
+            })}
           >
             {heading}
           </th>
         ))}
       </tr>
-      {children}
+      <GroupedTableGroupContext.Provider value={{ rowCount }}>
+        {children}
+      </GroupedTableGroupContext.Provider>
     </tbody>
   );
 }
@@ -211,26 +302,28 @@ export function GroupedTableRow({
   index: number;
   name: ReactNode;
   values: GroupedTableValue[];
-  /** Whether it is the group's total: bold, under a darker rule. */
+  /** Whether it is the group's total: bold, under a darker rule, the one rule between a group's rows. */
   isTotal?: boolean;
 }) {
   const tableStyles = useReportTableStyles();
+  const { rowCount } = useContext(GroupedTableGroupContext);
   const fontWeight = isTotal ? typography.fontWeight.semibold : undefined;
+  // No line between a group's rows (Anthony, 2026-12-28), but a total keeps its rule.
+  const totalRule = isTotal ? { borderTop: `1px solid ${colors.border.medium}` } : {};
+  const place = { firstRow: false, lastRow: index === rowCount - 1 };
   return (
-    <tr
-      style={{
-        ...tableStyles.row(index, {
-          backgroundColor: 'transparent',
-          borderTop: `1px solid ${isTotal ? colors.border.medium : colors.border.light}`,
-        }),
-        fontWeight,
-      }}
-    >
+    <tr style={{ ...tableStyles.row(index, { backgroundColor: 'transparent' }), fontWeight }}>
       <th
         scope="row"
-        className={tableStyles.article ? undefined : GROUP_NAME_CELL}
         style={{
-          ...tableStyles.rowName({ ...groupBodyCell, textAlign: 'left', whiteSpace: 'normal' }),
+          ...tableStyles.rowName({
+            ...groupBodyCell,
+            textAlign: 'left',
+            whiteSpace: 'normal',
+            paddingLeft: `${parseFloat(GROUP_BOX_INSET) + parseFloat(GROUP_ROW_INDENT)}px`,
+            ...totalRule,
+            ...groupBoxEdges({ ...place, firstColumn: true, lastColumn: values.length === 0 }),
+          }),
           fontWeight: fontWeight ?? typography.fontWeight.normal,
         }}
       >
@@ -240,7 +333,18 @@ export function GroupedTableRow({
         <td
           key={valueIndex}
           className={cn(!tableStyles.article && GROUP_VALUE_CELL, wideOnly && WIDE_ONLY)}
-          style={{ ...tableStyles.cell(groupBodyCell), ...(color && { color }) }}
+          style={{
+            ...tableStyles.cell({
+              ...groupBodyCell,
+              ...totalRule,
+              ...groupBoxEdges({
+                ...place,
+                firstColumn: false,
+                lastColumn: valueIndex === values.length - 1,
+              }),
+            }),
+            ...(color && { color }),
+          }}
         >
           {text}
         </td>
