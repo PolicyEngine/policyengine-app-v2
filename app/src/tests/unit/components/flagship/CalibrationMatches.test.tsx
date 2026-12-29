@@ -168,6 +168,22 @@ describe('CalibrationMatchSection', () => {
     });
   });
 
+  test("given a state's report of current law alone then its data fit doesn't speak of a reform", async () => {
+    // When
+    render(
+      <CalibrationMatchSection
+        matches={{ ...mockCalibrationMatches, geography: 'DC', matches: [], related: [] }}
+        currentLawAlone
+      />
+    );
+
+    // Then
+    expect(
+      await screen.findByText(/^How well the data fits District of Columbia overall\. 5 targets/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/reform/)).not.toBeInTheDocument();
+  });
+
   test('given a state report then the state’s overall data fit follows, as context', async () => {
     render(
       <CalibrationMatchSection
