@@ -29,8 +29,8 @@ import {
  * draws nothing for a report with no account's record: someone else's, or
  * one saved only in this browser, whose link never lists households.
  *
- * As a `checkbox` it has the look of the publish page's other settings, one
- * of which it is there; it saves in the same way.
+ * As a `checkbox` it looks like the settings beside it on the publish page.
+ * It still saves at once, while those wait for the page's "Save".
  */
 export default function LinkHouseholdsSwitch({
   userReportId,
