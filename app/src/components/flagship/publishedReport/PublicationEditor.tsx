@@ -329,6 +329,12 @@ export default function PublicationEditor({
   }, []);
   // The library of charts, kept here for the same reason.
   const library = useRef<LibraryState>({ opener: null });
+  // While the library is open, only it can be used. When the preview goes, to be
+  // drawn again, the library goes with it, and an author who turns to the
+  // settings meanwhile doesn't want it back over them.
+  const keepLibraryClosed = () => {
+    library.current.opener = null;
+  };
 
   const title = text.title.trim();
   // The address follows the title until the author writes one or publishes.
@@ -1020,6 +1026,8 @@ export default function PublicationEditor({
         ) : settingsShown ? (
           <aside
             aria-label="Page settings"
+            onFocusCapture={keepLibraryClosed}
+            onPointerDownCapture={keepLibraryClosed}
             className="tw:relative tw:flex tw:w-full tw:shrink-0 tw:flex-col tw:border-b tw:border-gray-300 tw:bg-gray-100 tw:sm:h-full tw:sm:w-96 tw:sm:border-r tw:sm:border-b-0"
           >
             {/* At the panel's top corner, by the edge it folds away to. */}

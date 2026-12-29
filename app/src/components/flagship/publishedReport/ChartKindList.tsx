@@ -134,7 +134,7 @@ const PICTURE_MAXIMUM_HEIGHT = 300;
 
 /** A small picture of a kind's chart, of the household and the amount chosen. */
 function KindPicture({ drawCard, ...subject }: KindSubject & { drawCard: DrawCard }) {
-  const { card, inItsPlace } = useLibraryCard(subject);
+  const { card, inItsPlace } = useLibraryCard({ ...subject, offersRetry: false });
   if (!card) {
     return <div className="tw:w-80 tw:p-md">{inItsPlace}</div>;
   }
@@ -155,14 +155,16 @@ function KindPicture({ drawCard, ...subject }: KindSubject & { drawCard: DrawCar
         className="tw:@container/article"
         style={{
           width: PICTURE_CHART_WIDTH,
-          padding: `0 ${spacing.xl}`,
           transform: `scale(${PICTURE_SCALE})`,
           transformOrigin: 'top left',
         }}
       >
-        <ColumnWidthContext.Provider value={PICTURE_COLUMN}>
-          {drawCard(card)}
-        </ColumnWidthContext.Provider>
+        {/* The margin is inside, so that the container is as wide as the column says. */}
+        <div style={{ padding: `0 ${spacing.xl}` }}>
+          <ColumnWidthContext.Provider value={PICTURE_COLUMN}>
+            {drawCard(card)}
+          </ColumnWidthContext.Provider>
+        </div>
       </div>
     </div>
   );

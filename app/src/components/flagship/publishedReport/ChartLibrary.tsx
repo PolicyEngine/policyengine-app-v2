@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
 import { ArticleColumn } from '@/components/article/ArticleColumn';
@@ -43,7 +43,7 @@ import type { RootState } from '@/store';
 
 /** What the author has chosen in the library. */
 export interface LibraryChoices {
-  /** Until the author chooses a kind, the library shows the first that the page lacks. */
+  /** The kind shown; until there is one, the library opens on the first that the page lacks. */
   kindId?: string;
   /** The household, by its report. */
   householdReportId?: string;
@@ -150,6 +150,14 @@ function LibraryContent({
     () => choices.current.kindId ?? (kinds.find((kind) => !isOnPage(kind)) ?? kinds[0]).id
   );
   const chosen = kinds.find(({ id }) => id === chosenId) ?? kinds[0];
+  // What is shown is kept, the kind it opened on by itself too.
+  useEffect(() => {
+    Object.assign(choices.current, {
+      kindId: chosen.id,
+      householdReportId: chosenReportId,
+      amount,
+    });
+  }, [choices, chosen.id, chosenReportId, amount]);
   const subject = { countryId, queryClient, household, amount };
   const { card, inItsPlace } = useLibraryCard({ ...subject, kind: chosen });
   const added = isOnPage(chosen);
@@ -162,10 +170,7 @@ function LibraryContent({
           groups={groups}
           chosenId={chosen.id}
           isOnPage={isOnPage}
-          onChoose={(kindId) => {
-            choices.current.kindId = kindId;
-            setChosenId(kindId);
-          }}
+          onChoose={setChosenId}
           drawCard={drawCard}
         />
         <div className="tw:flex tw:min-h-0 tw:min-w-0 tw:flex-1 tw:flex-col">
@@ -174,15 +179,9 @@ function LibraryContent({
               countryId={countryId}
               households={households}
               household={household}
-              onChooseHousehold={(reportId) => {
-                choices.current.householdReportId = reportId;
-                setChosenReportId(reportId);
-              }}
+              onChooseHousehold={setChosenReportId}
               amount={isChartOfChoice(chosen) ? amount : null}
-              onChooseAmount={(variable) => {
-                choices.current.amount = variable;
-                setAmount(variable);
-              }}
+              onChooseAmount={setAmount}
             />
           )}
           <ArticleColumn className="tw:min-h-0 tw:flex-1 tw:overflow-y-auto tw:px-lg tw:sm:px-xl">
