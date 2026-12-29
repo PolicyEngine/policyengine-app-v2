@@ -46,6 +46,9 @@ const US_METADATA = {
     ctc_value: variable('tax_unit'),
     household_health_benefits: variable('household'),
     premium_tax_credit_in_force: variable('tax_unit'),
+    income_tax_before_credits: variable('tax_unit'),
+    income_tax_capped_non_refundable_credits: variable('tax_unit'),
+    income_tax_refundable_credits: variable('tax_unit'),
     marginal_tax_rate: variable('person'),
     age: variable('person'),
   },
@@ -112,6 +115,16 @@ describe('householdTabVariables', () => {
     // Then
     expect(variables).toEqual(
       expect.arrayContaining(['household_health_benefits', 'premium_tax_credit_in_force'])
+    );
+  });
+
+  test('given credits that go with an abolished tax then what tells the tax is abolished is asked for', () => {
+    expect(householdTabVariables('us', YEAR, US_METADATA)).toEqual(
+      expect.arrayContaining([
+        'income_tax_before_credits',
+        'income_tax_capped_non_refundable_credits',
+        'income_tax_refundable_credits',
+      ])
     );
   });
 

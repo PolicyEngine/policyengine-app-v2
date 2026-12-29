@@ -14,31 +14,44 @@ import {
   calculationResponse,
   CALIFORNIA_PARENT_HIGHER_TAX_CREDIT_AND_BENEFIT_RESULT,
   CALIFORNIA_PARENT_LOWER_TAX_AND_BENEFIT_RESULT,
+  CALIFORNIA_PARENT_MORE_BENEFITS_RESULT,
   CALIFORNIA_PARENT_MORE_OF_ANOTHER_BENEFIT_RESULT,
   CALIFORNIA_PARENT_RESULT,
+  CALIFORNIA_PARENT_WITH_PREMIUM_TAX_CREDIT_RESULT,
+  CALIFORNIA_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
   COUNTED_MEDICAID_LOST_RESULT,
   COUNTED_MEDICAID_RESULT,
   COUNTED_PREMIUM_TAX_CREDIT_RESULT,
   COUNTED_SMALLER_PREMIUM_TAX_CREDIT_RESULT,
   COUNTRY_WITHOUT_HOUSEHOLD_RESULT_ROWS,
   CREATED_HOUSEHOLD_ID,
+  HIGHER_EARNING_PARENT_RESULT,
+  HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
+  HIGHER_STATE_TAX_AND_CREDIT_RESULT,
+  HIGHER_TAX_USED_UP_RESULT,
   HOUSEHOLD_YEAR,
   householdResult,
   LOW_EARNER_BASELINE_RESULT,
   LOW_EARNER_REFORM_RESULT,
   MEDICAID_LOST_RESULT,
   MEDICAID_RESULT,
+  MERTON_PARENT_RESULT,
+  MERTON_PARENT_WITHOUT_COUNCIL_TAX_RESULT,
   NATIONAL_SPM_CONFIG,
   OHIO_ADULT_HIGHER_TAX_RESULT,
   OHIO_ADULT_RESULT,
   OHIO_ADULT_WITH_A_BENEFIT_RESULT,
+  PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
   PREMIUM_TAX_CREDIT_RESULT,
   REFORM_POLICY_ID,
   REFORM_RESULT,
   REFORM_RESULT_LOSS,
   REFORM_RESULT_WITH_REMAINDER,
   REFORM_RUN_BUNDLE,
+  SMALLER_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
   SMALLER_PREMIUM_TAX_CREDIT_RESULT,
+  STATE_CREDITS_RESULT,
+  TAX_USED_UP_RESULT,
   UK_BASELINE_RESULT,
   UK_FAMILY_BASELINE_RESULT,
   UK_FAMILY_REFORM_RESULT,
@@ -176,6 +189,75 @@ describe('compareHouseholds', () => {
     expect(rowsOf(withoutBenefits)).toEqual([['Benefits', 0, 500, 500]]);
   });
 
+  test('given a benefit with a row and one without that both rise then the rest of the benefits comes last', () => {
+    const impact = compareHouseholds(
+      CALIFORNIA_PARENT_RESULT,
+      CALIFORNIA_PARENT_MORE_BENEFITS_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['SNAP', 1122, 1222, 100],
+      ['Other benefits', 2239, 2289, 50],
+    ]);
+  });
+
+  test('given a state tax and a state credit that both rise then the tax leaves out all three state credits', () => {
+    const impact = compareHouseholds(
+      STATE_CREDITS_RESULT,
+      HIGHER_STATE_TAX_AND_CREDIT_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['State income tax before credits', 2500, 2900, -400],
+      ['State child tax credit', 1000, 1200, 200],
+    ]);
+  });
+
+  // The model still calculates the credits of an abolished tax: added back, they read as a tax still owed.
+  test('given an abolished federal income tax then its credits go with it', () => {
+    const refunded = compareHouseholds(
+      CALIFORNIA_PARENT_WITH_PREMIUM_TAX_CREDIT_RESULT,
+      CALIFORNIA_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+    const owing = compareHouseholds(
+      HIGHER_EARNING_PARENT_RESULT,
+      HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(refunded)).toEqual([
+      ['Federal income tax before credits', 1385, 0, 1385],
+      ['Child Tax Credit', 4400, 0, -4400],
+      ['Earned Income Tax Credit', 4344, 0, -4344],
+      ['Premium Tax Credit', 6340, 0, -6340],
+    ]);
+    expect(rowsOf(owing)).toEqual([
+      ['Federal income tax before credits', 13988, 0, 13988],
+      ['Child Tax Credit', 4400, 0, -4400],
+    ]);
+  });
+
+  test('given a credit that uses up the whole tax then no tax owed is not an abolished tax', () => {
+    const impact = compareHouseholds(
+      TAX_USED_UP_RESULT,
+      HIGHER_TAX_USED_UP_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Federal income tax before credits', 1385, 1662, -277],
+      ['Child Tax Credit', 1385, 1662, 277],
+    ]);
+  });
+
   test('given results without the tax itself then its credit is a row, and no tax is made up from it', () => {
     const [baseline, reform] = [BASELINE_RESULT, REFORM_RESULT].map((result) => {
       const withoutTax = structuredClone(result);
@@ -251,6 +333,17 @@ describe('compareHouseholds', () => {
 
     expect(rowsOf(leftOut)).toEqual([['Premium Tax Credit', 5000, 2000, 0]]);
     expect(rowsOf(counted)).toEqual([['Premium Tax Credit', 5000, 2000, -3000]]);
+  });
+
+  test('given a Premium Tax Credit that net income has among the benefits then a smaller one is one row', () => {
+    const impact = compareHouseholds(
+      PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+      SMALLER_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Premium Tax Credit', 5000, 2000, -3000]]);
   });
 
   test('given net income moving beyond the listed parts then the rest is "Other", last', () => {
@@ -352,6 +445,20 @@ describe('compareHouseholds for the UK', () => {
     expect(rowsOf(impact)).toEqual([
       ['Universal Credit', 19911, 20511, 600],
       ['Council Tax Reduction', 0, 300, 300],
+    ]);
+  });
+
+  test('given an abolished council tax then the reduction goes with it, not some other benefit', () => {
+    const impact = compareHouseholds(
+      MERTON_PARENT_RESULT,
+      MERTON_PARENT_WITHOUT_COUNCIL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Council Tax Reduction', 53, 0, -53],
+      ['Other', null, null, 1800],
     ]);
   });
 

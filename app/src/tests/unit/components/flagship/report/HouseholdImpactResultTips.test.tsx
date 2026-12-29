@@ -113,6 +113,36 @@ describe('HouseholdImpactResult what changes', () => {
     );
   });
 
+  test('given no programmes and many rows then the three largest effects show, largest first', () => {
+    const row = (label: string, effect: number) => ({
+      id: label,
+      label,
+      baseline: 0,
+      reform: Math.abs(effect),
+      effect,
+    });
+    render(
+      <HouseholdImpactResult
+        impact={{
+          netIncome: { baseline: 50000, reform: 49950, change: -50 },
+          changes: [
+            row('Payroll tax', -100),
+            row('Medicaid', 0),
+            row('Child Tax Credit', 400),
+            row('SNAP', -300),
+            row('SSI', -50),
+          ],
+        }}
+        summary="Single · no children"
+        countryId="us"
+      />
+    );
+
+    expect(whatChanges()).toHaveTextContent(
+      /^What changesChild Tax Credit\+\$400SNAP−\$300Payroll tax−\$100and 1 more$/
+    );
+  });
+
   test('given more than 4 programmes then 4 show, and the rest open the Net income view', async () => {
     const user = userEvent.setup();
     render(

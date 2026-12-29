@@ -56,6 +56,11 @@ interface ResultValues {
   /** The gross Child Tax Credit entitlement (`ctc`); the received credit when unset. */
   grossCtc?: number;
   eitc?: number;
+  /** The federal income tax before its credits, and the credits that lower it, as the model calculates them. */
+  calculatedFederalTax?: { beforeCredits: number; nonRefundable: number; refundable: number };
+  stateCtc?: number;
+  stateEitc?: number;
+  stateCdcc?: number;
   snap?: number;
   medicaid?: number;
   /** The health coverage net income counts: none, unless a policy counts it. */
@@ -82,6 +87,10 @@ export function householdResult({
   ctcValue = 0,
   grossCtc = ctcValue,
   eitc = 0,
+  calculatedFederalTax,
+  stateCtc = 0,
+  stateEitc = 0,
+  stateCdcc = 0,
   snap = 0,
   medicaid = 0,
   healthBenefits = 0,
@@ -117,6 +126,14 @@ export function householdResult({
         ctc: at(grossCtc),
         ctc_value: at(ctcValue),
         eitc: at(eitc),
+        ...(calculatedFederalTax && {
+          income_tax_before_credits: at(calculatedFederalTax.beforeCredits),
+          income_tax_capped_non_refundable_credits: at(calculatedFederalTax.nonRefundable),
+          income_tax_refundable_credits: at(calculatedFederalTax.refundable),
+        }),
+        state_ctc: at(stateCtc),
+        state_eitc: at(stateEitc),
+        state_cdcc: at(stateCdcc),
         aca_ptc: at(availablePremiumTaxCredit),
         ...(countedPremiumTaxCredit !== undefined && {
           premium_tax_credit_in_force: at(countedPremiumTaxCredit),
@@ -225,6 +242,82 @@ export const CALIFORNIA_PARENT_MORE_OF_ANOTHER_BENEFIT_RESULT = householdResult(
   benefits: 3861,
 });
 
+/** More SNAP, and more of a benefit that has no row of its own. */
+export const CALIFORNIA_PARENT_MORE_BENEFITS_RESULT = householdResult({
+  ...CALIFORNIA_PARENT,
+  netIncome: 52399,
+  snap: 1222,
+  benefits: 3511,
+});
+
+/**
+ * The same parent, with the Premium Tax Credit that newer model versions
+ * count, and the federal income tax abolished: the total is 0, though the
+ * model still calculates the credits.
+ */
+const CALIFORNIA_PARENT_WITH_PREMIUM_TAX_CREDIT = {
+  ...CALIFORNIA_PARENT,
+  netIncome: 51656,
+  calculatedFederalTax: { beforeCredits: 1385, nonRefundable: 1385, refundable: 7359 },
+  availablePremiumTaxCredit: 6340,
+  countedPremiumTaxCredit: 6340,
+};
+export const CALIFORNIA_PARENT_WITH_PREMIUM_TAX_CREDIT_RESULT = householdResult(
+  CALIFORNIA_PARENT_WITH_PREMIUM_TAX_CREDIT
+);
+export const CALIFORNIA_PARENT_WITHOUT_FEDERAL_TAX_RESULT = householdResult({
+  ...CALIFORNIA_PARENT_WITH_PREMIUM_TAX_CREDIT,
+  netIncome: 37957,
+  incomeTax: 0,
+  countedPremiumTaxCredit: 0,
+});
+
+/** The same parent with $120,000 of earnings, whose tax is more than their credit; then without the tax. */
+const HIGHER_EARNING_PARENT = {
+  netIncome: 98757,
+  incomeTax: 9588,
+  stateIncomeTax: 3143,
+  ctcValue: 4400,
+  calculatedFederalTax: { beforeCredits: 13988, nonRefundable: 4400, refundable: 0 },
+  benefits: 2239,
+};
+export const HIGHER_EARNING_PARENT_RESULT = householdResult(HIGHER_EARNING_PARENT);
+export const HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT = householdResult({
+  ...HIGHER_EARNING_PARENT,
+  netIncome: 108345,
+  incomeTax: 0,
+});
+
+/** A household whose credit is exactly its tax, so it owes none; then both are $277 larger. */
+const TAX_USED_UP = { netIncome: 40000, incomeTax: 0, stateIncomeTax: 0 };
+export const TAX_USED_UP_RESULT = householdResult({
+  ...TAX_USED_UP,
+  ctcValue: 1385,
+  calculatedFederalTax: { beforeCredits: 1385, nonRefundable: 1385, refundable: 0 },
+});
+export const HIGHER_TAX_USED_UP_RESULT = householdResult({
+  ...TAX_USED_UP,
+  ctcValue: 1662,
+  calculatedFederalTax: { beforeCredits: 1662, nonRefundable: 1662, refundable: 0 },
+});
+
+/** A household with three state credits; then a higher state tax and a larger state child tax credit. */
+const STATE_CREDITS_HOUSEHOLD = {
+  netIncome: 50000,
+  incomeTax: 0,
+  stateIncomeTax: 800,
+  stateCtc: 1000,
+  stateEitc: 500,
+  stateCdcc: 200,
+};
+export const STATE_CREDITS_RESULT = householdResult(STATE_CREDITS_HOUSEHOLD);
+export const HIGHER_STATE_TAX_AND_CREDIT_RESULT = householdResult({
+  ...STATE_CREDITS_HOUSEHOLD,
+  netIncome: 49800,
+  stateIncomeTax: 1000,
+  stateCtc: 1200,
+});
+
 /** A single adult in Ohio with $90,000 of earnings, who has no credits. */
 const OHIO_ADULT = {
   netIncome: 70107,
@@ -284,6 +377,22 @@ export const COUNTED_SMALLER_PREMIUM_TAX_CREDIT_RESULT = householdResult({
   countedPremiumTaxCredit: 2000,
 });
 
+/** The credit from a model version whose net income has it among the health coverage, once a policy counts that. */
+export const PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT = householdResult({
+  ...MARKETPLACE_HOUSEHOLD,
+  netIncome: 55000,
+  benefits: 5000,
+  healthBenefits: 5000,
+  availablePremiumTaxCredit: 5000,
+});
+export const SMALLER_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT = householdResult({
+  ...MARKETPLACE_HOUSEHOLD,
+  netIncome: 52000,
+  benefits: 2000,
+  healthBenefits: 2000,
+  availablePremiumTaxCredit: 2000,
+});
+
 interface UkResultValues {
   netIncome: number;
   incomeTax: number;
@@ -292,6 +401,8 @@ interface UkResultValues {
   councilTaxReduction?: number;
   universalCredit?: number;
   childBenefit?: number;
+  /** The total of the benefits, where it isn't the three above. */
+  benefits?: number;
 }
 
 /**
@@ -307,6 +418,7 @@ export function ukHouseholdResult({
   councilTaxReduction = 0,
   universalCredit = 0,
   childBenefit = 0,
+  benefits = universalCredit + childBenefit + councilTaxReduction,
 }: UkResultValues): HouseholdCalculationData {
   return {
     people: {
@@ -328,7 +440,7 @@ export function ukHouseholdResult({
       'your household': {
         members: ['you'],
         household_net_income: at(netIncome),
-        household_benefits: at(universalCredit + childBenefit + councilTaxReduction),
+        household_benefits: at(benefits),
         council_tax: at(councilTax),
         council_tax_reduction: at(councilTaxReduction),
         region: at('LONDON'),
@@ -391,6 +503,28 @@ export const UK_PARENT_HIGHER_TAX_RESULT = ukHouseholdResult({
   nationalInsurance: 914.4,
   universalCredit: 13497.51,
   childBenefit: 2337.4,
+});
+
+/**
+ * A single parent of one in Merton with £9,000 of earnings, as
+ * policyengine-uk calculated them, then with council tax abolished: the
+ * benefits lose the reduction, though the model still calculates it.
+ */
+const MERTON_PARENT = {
+  netIncome: 17061,
+  incomeTax: 0,
+  nationalInsurance: 0,
+  councilTax: 1800,
+  councilTaxReduction: 53,
+  universalCredit: 8482,
+  childBenefit: 1407,
+  benefits: 10041,
+};
+export const MERTON_PARENT_RESULT = ukHouseholdResult(MERTON_PARENT);
+export const MERTON_PARENT_WITHOUT_COUNCIL_TAX_RESULT = ukHouseholdResult({
+  ...MERTON_PARENT,
+  netIncome: 18808,
+  benefits: 9988,
 });
 
 /**
