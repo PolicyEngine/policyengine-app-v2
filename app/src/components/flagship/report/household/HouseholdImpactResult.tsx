@@ -21,7 +21,9 @@ import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgramm
 import type { FlagshipHouseholdImpact, HouseholdLineChange } from '@/libs/flagship/householdRun';
 import { trackHouseholdOutputViewed, type HouseholdOutputTab } from '@/utils/analytics';
 
-const VIEW_OPTIONS: ReadonlyArray<{ value: 'summary' | HouseholdBreakdownView; label: string }> = [
+type HouseholdView = 'summary' | HouseholdBreakdownView;
+
+const VIEW_OPTIONS: ReadonlyArray<{ value: HouseholdView; label: string }> = [
   { value: 'summary', label: 'Summary' },
   ...HOUSEHOLD_BREAKDOWN_VIEWS,
 ];
@@ -37,7 +39,8 @@ const VIEW_ANALYTICS_NAMES: Record<'summary' | HouseholdBreakdownView, Household
  * taxes and benefits that make it up, then the credits and benefits
  * within them that the reform changes. Given the household run, a
  * switcher under the headline also offers the v2 household report's
- * breakdowns of it.
+ * breakdowns of it. Under one policy nothing changes: its net income leads,
+ * and the breakdowns follow without the summary of changes.
  */
 export default function HouseholdImpactResult({
   impact,
@@ -48,6 +51,7 @@ export default function HouseholdImpactResult({
   onVariationOpen,
   countryId,
   describe,
+  runsReform = true,
 }: {
   impact: FlagshipHouseholdImpact;
   /** The household the result is for, e.g. "Single · no children · $50,000 earnings · Ohio · 2026". */
@@ -68,8 +72,10 @@ export default function HouseholdImpactResult({
    * the summary tables.
    */
   programmes?: HouseholdProgrammeChange[];
+  /** False when the household is calculated under one policy alone. */
+  runsReform?: boolean;
 }) {
-  const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
+  const [view, setView] = useState<HouseholdView>(runsReform ? 'summary' : 'net-income');
   const { look } = useContext(ReportLookContext);
   const inPicture = look === 'picture';
   // Nobody can open another output in a link's picture.
@@ -113,7 +119,7 @@ export default function HouseholdImpactResult({
     // No frame or title of its own: the household's panel names it, and the
     // result, its tables and its charts take the panel's full width.
     <section
-      aria-label="Household impact"
+      aria-label={runsReform ? 'Household impact' : 'Household net income'}
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg, minWidth: 0 }}
     >
       {/* The picture's own heading says who the household is. */}
@@ -124,9 +130,7 @@ export default function HouseholdImpactResult({
       )}
 
       {/* The headline, then what drives it, so the result reads at a glance. */}
-      <ReportHeadlineNumbers
-        metrics={householdMetrics(netIncome, countryId, { runsReform: true })}
-      />
+      <ReportHeadlineNumbers metrics={householdMetrics(netIncome, countryId, { runsReform })} />
       {drivers.length > 0 && (
         <div
           style={{
@@ -216,7 +220,7 @@ export default function HouseholdImpactResult({
       {offeredBreakdowns && (
         // A tab per output: the summary, then the v2 household report's breakdowns.
         <HouseholdOutputTabs
-          options={VIEW_OPTIONS}
+          options={runsReform ? VIEW_OPTIONS : HOUSEHOLD_BREAKDOWN_VIEWS}
           selected={view}
           onSelect={(next) => {
             // Sent per tab opened: a click on the open tab sends nothing.
@@ -239,7 +243,8 @@ export default function HouseholdImpactResult({
         </div>
       ) : (
         // In a picture, a household's many rows would be too small to read.
-        !inPicture && (
+        !inPicture &&
+        runsReform && (
           <HouseholdChangesTable impact={impact} countryId={countryId} describe={describe} />
         )
       )}

@@ -353,7 +353,8 @@ export default function ReportView({
     !!shownV2Report && isRunOutOfDate(shownV2Report.run, shownV2Report.current_versions);
   // Every figure in Economic impacts, Districts and Breakdowns is a change,
   // so a report of current law alone has none of the three.
-  const showChangeSections = !currentLawResults;
+  const currentLawAlone = !!currentLawResults;
+  const showChangeSections = !currentLawAlone;
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
@@ -508,7 +509,10 @@ export default function ReportView({
                   'policy',
                   <Stack style={{ gap: spacing.xl }}>
                     {currentLawResults ? (
-                      currentLawResults(openReportSection)
+                      <>
+                        {overviewLead}
+                        {currentLawResults(openReportSection)}
+                      </>
                     ) : (
                       <>
                         {/* Said first, before a page of results that all read "no change". */}
@@ -735,6 +739,7 @@ export default function ReportView({
                           reformPolicyId={reformPolicyId}
                           reformPaths={provisions.map((provision) => provision.path)}
                           reformChangesNothing={!!output && isSocietyWideReportNoOp(output)}
+                          currentLawAlone={currentLawAlone}
                           savedHouseholds={savedHouseholds}
                         />
                       </V3VariablesGate>
@@ -765,6 +770,7 @@ export default function ReportView({
                       externalEstimates={externalEstimates}
                       externalEstimatesNote={externalEstimatesNote}
                       baselineLabel={customBaselineLabel}
+                      currentLawAlone={currentLawAlone}
                     />
                   </Stack>
                 )}
@@ -812,6 +818,7 @@ export default function ReportView({
           baselineProvisions={baselineProvisions}
           baselineStatus={baselineStatus}
           runsBlocked={runsBlocked}
+          currentLawAlone={currentLawAlone}
           budgetWindow={budgetWindow}
           ownRecord={ownRecord}
           ownRecordUnknown={ownRecordUnknown}

@@ -717,13 +717,14 @@ export default function V2EconomyReportPage({
   // The owner's controls for the report's public page, in every state of the
   // page, so that its owner can edit or take down a published page while its
   // current run calculates, after it fails, or when it can't be read.
-  // A report of current law alone has none: a public page is made of cards
-  // that each show a change.
-  const publishButton = currentLawAlone ? null : (
+  // A report of current law alone isn't offered "Publish": a public page is
+  // made of cards that each show a change.
+  const publishButton = (
     <PublishReportButton
       countryId={countryId}
       userReportId={link}
       ownRecord={recordQuery.data ?? null}
+      offersPublish={!currentLawAlone}
     />
   );
   // "Archive" beside it, and the notice that the report is archived, in

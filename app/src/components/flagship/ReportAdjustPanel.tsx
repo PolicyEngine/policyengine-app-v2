@@ -100,6 +100,11 @@ interface ReportAdjustPanelProps {
    */
   runsBlocked?: boolean;
   /**
+   * The report runs current law alone, so it has no changes to list: the
+   * panel still shows, to add some in Build.
+   */
+  currentLawAlone?: boolean;
+  /**
    * The reader's own record of the report: their user-report association,
    * or this browser's record. With it, a new name alone is saved to it
    * ("Save"), and nothing runs, while a change of anything calculated can
@@ -200,6 +205,7 @@ function AdjustPanel({
   baselineProvisions = NO_PROVISIONS,
   baselineStatus = 'ready',
   runsBlocked = false,
+  currentLawAlone = false,
   dynamicsUnknown = false,
   budgetWindow,
   ownRecord = null,
@@ -324,9 +330,9 @@ function AdjustPanel({
     runsBlocked ||
     dynamicsUnknown ||
     baselineStatus === 'loading' ||
-    active.length === 0;
+    (active.length === 0 && !currentLawAlone);
 
-  if (provisions.length === 0 && reportDynamics.length === 0 && !loading) {
+  if (provisions.length === 0 && reportDynamics.length === 0 && !loading && !currentLawAlone) {
     return null;
   }
 
@@ -519,15 +525,17 @@ function AdjustPanel({
         />
       </div>
       {/* The reform's changes, a subsection of Modify reform under its fields. */}
-      <AdjustRowsSubsection
-        title="Adjust parameters"
-        rows={provisionRows}
-        countryId={countryId}
-        loading={loading}
-        noun="provision"
-        allRemoved="All provisions removed — restore some to recompute."
-        runYear={runYear}
-      />
+      {!currentLawAlone && (
+        <AdjustRowsSubsection
+          title="Adjust parameters"
+          rows={provisionRows}
+          countryId={countryId}
+          loading={loading}
+          noun="provision"
+          allRemoved="All provisions removed — restore some to recompute."
+          runYear={runYear}
+        />
+      )}
       {/* With none, model assumptions are added in Build's assumptions panel. */}
       {V3_API_ROUTES === 'v2' && reportDynamics.length === 0 && (
         <div
@@ -590,11 +598,14 @@ function AdjustPanel({
             The baseline policy could not be loaded, so a recompute cannot compare with it.
           </Text>
         )}
-        {baselineStatus !== 'error' && calculates && active.length > 0 && !changesLaw && (
-          <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
-            Nothing differs from current law. Change at least one value.
-          </Text>
-        )}
+        {baselineStatus !== 'error' &&
+          calculates &&
+          (active.length > 0 || currentLawAlone) &&
+          !changesLaw && (
+            <Text style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}>
+              Nothing differs from current law. Change at least one value.
+            </Text>
+          )}
         {/* Calculates what has changed, or saves the names alone when nothing calculated has. */}
         {calculates ? (
           <ReportRunButtons

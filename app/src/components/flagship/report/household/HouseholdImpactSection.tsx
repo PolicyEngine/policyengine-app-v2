@@ -169,6 +169,8 @@ interface HouseholdImpactSectionProps {
   reformPaths?: string[];
   /** The report found the reform changes nothing in its year: no input is suggested. */
   reformChangesNothing?: boolean;
+  /** The report runs current law alone: it has no reform to speak of. */
+  currentLawAlone?: boolean;
   /** The section's heading: "Compare all" sits at its right, wrapping under it on a phone. */
   heading?: ReactNode;
   /** On API v2, the saved report the households are saved on and listed from; absent, nothing is saved. */
@@ -446,6 +448,7 @@ function HouseholdTab({
   reformPolicyId,
   reformPaths = [],
   reformChangesNothing = false,
+  currentLawAlone = false,
   heading,
   savedHouseholds,
   store,
@@ -761,7 +764,9 @@ function HouseholdTab({
           <Text
             style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
           >
-            See how this reform changes the net income of households that you describe.
+            {currentLawAlone
+              ? 'See the net income of households that you describe.'
+              : 'See how this reform changes the net income of households that you describe.'}
           </Text>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
             {addSavedButton}
@@ -823,6 +828,7 @@ function HouseholdTab({
         countryId={countryId as CountryId}
         onSelect={select}
         onAdd={add}
+        currentLawAlone={currentLawAlone}
       />
       {comparing && (
         <HouseholdComparison
@@ -830,6 +836,7 @@ function HouseholdTab({
           countryId={countryId as CountryId}
           year={year}
           onOpen={select}
+          currentLawAlone={currentLawAlone}
         />
       )}
       {/* Every household stays mounted, so a run carries on while another shows. */}
@@ -853,6 +860,7 @@ function HouseholdTab({
           movedRuns={savedHouseholds?.movedRuns}
           suggestedVariables={suggestedVariables}
           householdCount={households.length}
+          currentLawAlone={currentLawAlone}
           onRemove={() => remove(household.key)}
         />
       ))}
@@ -995,6 +1003,7 @@ function HouseholdCard({
   movedRuns,
   suggestedVariables,
   householdCount,
+  currentLawAlone,
   onRemove,
 }: {
   householdKey: number;
@@ -1035,6 +1044,8 @@ function HouseholdCard({
    */
   movedRuns?: ReportHouseholdsSource['movedRuns'];
   suggestedVariables: string[];
+  /** The report runs current law alone: the result is the net income, with no change. */
+  currentLawAlone: boolean;
   onRemove: () => void;
 }) {
   // The household as the builder edits it: every input the model takes,
@@ -1506,6 +1517,7 @@ function HouseholdCard({
                   programmes={programmes}
                   variationStartedAt={variationStartedAt}
                   onVariationOpen={openVariation}
+                  runsReform={!currentLawAlone}
                 />
               )}
             </Stack>

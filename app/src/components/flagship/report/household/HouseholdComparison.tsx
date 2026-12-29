@@ -50,11 +50,14 @@ export default function HouseholdComparison({
   countryId,
   year,
   onOpen,
+  currentLawAlone,
 }: {
   households: HouseholdTile[];
   countryId: CountryId;
   year: string;
   onOpen: (key: number) => void;
+  /** The households are calculated under current law alone: one column, and no change. */
+  currentLawAlone: boolean;
 }) {
   return (
     <section
@@ -71,7 +74,8 @@ export default function HouseholdComparison({
       }}
     >
       <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-        Annual net income in {year} under the report's baseline and reform.
+        Annual net income in {year}
+        {currentLawAlone ? '.' : " under the report's baseline and reform."}
       </Text>
       <div style={{ overflowX: 'auto' }}>
         <table
@@ -88,15 +92,13 @@ export default function HouseholdComparison({
               <th scope="col" style={{ ...headerCell, textAlign: 'left', paddingLeft: 0 }}>
                 Household
               </th>
-              <th scope="col" className={NUMBER_CELL} style={headerCell}>
-                Baseline
-              </th>
-              <th scope="col" className={NUMBER_CELL} style={headerCell}>
-                Reform
-              </th>
-              <th scope="col" className={NUMBER_CELL} style={headerCell}>
-                Change
-              </th>
+              {(currentLawAlone ? ['Current law'] : ['Baseline', 'Reform', 'Change']).map(
+                (column) => (
+                  <th key={column} scope="col" className={NUMBER_CELL} style={headerCell}>
+                    {column}
+                  </th>
+                )
+              )}
             </tr>
           </thead>
           <tbody>
@@ -148,23 +150,27 @@ export default function HouseholdComparison({
                       <td className={NUMBER_CELL} style={bodyCell}>
                         {money(net.baseline, countryId)}
                       </td>
-                      <td className={NUMBER_CELL} style={bodyCell}>
-                        {money(net.reform, countryId)}
-                      </td>
-                      <td
-                        className={NUMBER_CELL}
-                        style={{
-                          ...bodyCell,
-                          fontWeight: typography.fontWeight.semibold,
-                          color: effectColor(net.change),
-                        }}
-                      >
-                        {signedMoney(net.change, countryId)}
-                      </td>
+                      {!currentLawAlone && (
+                        <>
+                          <td className={NUMBER_CELL} style={bodyCell}>
+                            {money(net.reform, countryId)}
+                          </td>
+                          <td
+                            className={NUMBER_CELL}
+                            style={{
+                              ...bodyCell,
+                              fontWeight: typography.fontWeight.semibold,
+                              color: effectColor(net.change),
+                            }}
+                          >
+                            {signedMoney(net.change, countryId)}
+                          </td>
+                        </>
+                      )}
                     </>
                   ) : (
                     <td
-                      colSpan={3}
+                      colSpan={currentLawAlone ? 1 : 3}
                       className={NUMBER_CELL}
                       style={{
                         ...bodyCell,

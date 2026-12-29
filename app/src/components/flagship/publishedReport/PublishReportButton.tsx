@@ -30,6 +30,8 @@ interface PublishReportButtonProps {
   userReportId: string;
   /** The session's own record of the saved report; null when someone else owns it. */
   ownRecord: FlagshipReportRecord | null;
+  /** False for a report that can't be published: only a public page it already has shows its controls. */
+  offersPublish?: boolean;
 }
 
 /**
@@ -47,6 +49,7 @@ export default function PublishReportButton({
   countryId,
   userReportId,
   ownRecord,
+  offersPublish = true,
 }: PublishReportButtonProps) {
   if (!ownRecord || !readsV2Report(ownRecord)) {
     return null;
@@ -58,7 +61,11 @@ export default function PublishReportButton({
         minimum="author"
         fallback={<OwnersTakeDown countryId={countryId} userReportId={userReportId} />}
       >
-        <PublicationControls countryId={countryId} userReportId={userReportId} />
+        <PublicationControls
+          countryId={countryId}
+          userReportId={userReportId}
+          offersPublish={offersPublish}
+        />
       </MinimumUserType>
     </MinimumUserType>
   );
@@ -136,7 +143,8 @@ function TakenDownNote({
 function PublicationControls({
   countryId,
   userReportId,
-}: Pick<PublishReportButtonProps, 'countryId' | 'userReportId'>) {
+  offersPublish,
+}: Pick<PublishReportButtonProps, 'countryId' | 'userReportId' | 'offersPublish'>) {
   const nav = useAppNavigate();
   const { data: publication, isError, refetch } = usePublication(countryId, userReportId);
   if (publication === undefined) {
@@ -149,12 +157,12 @@ function PublicationControls({
   }
   const openAuthorsPage = () => nav.push(`${reportLinkPath(countryId, userReportId)}/publish`);
   if (publication === null) {
-    return (
+    return offersPublish ? (
       <Button variant="secondary" size="sm" onClick={openAuthorsPage}>
         <IconWorldUpload aria-hidden />
         Publish
       </Button>
-    );
+    ) : null;
   }
   return (
     <Group gap="sm" wrap="wrap">

@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { IconPlus } from '@tabler/icons-react';
-import { effectColor, signedMoney } from '@/components/flagship/report/household/householdMoney';
+import {
+  effectColor,
+  money,
+  signedMoney,
+} from '@/components/flagship/report/household/householdMoney';
 import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
@@ -28,7 +32,11 @@ export const COMPARE_ALL = 'compare';
 export type HouseholdSelection = number | typeof COMPARE_ALL;
 
 /** What a tile says under the household's name: its result, or where its run stands. */
-function tileOutcome(status: HouseholdStatus | undefined, countryId: CountryId) {
+function tileOutcome(
+  status: HouseholdStatus | undefined,
+  countryId: CountryId,
+  currentLawAlone: boolean
+) {
   if (!status || status.state === 'draft') {
     return { text: 'Not calculated', color: colors.text.secondary };
   }
@@ -39,8 +47,12 @@ function tileOutcome(status: HouseholdStatus | undefined, countryId: CountryId) 
     return { text: 'Could not calculate', color: colors.error };
   }
   const change = status.netIncome?.change ?? 0;
+  const amount =
+    currentLawAlone && status.netIncome
+      ? money(status.netIncome.baseline, countryId)
+      : signedMoney(change, countryId);
   return {
-    text: `${signedMoney(change, countryId)} a year${status.stale ? ' · inputs changed' : ''}`,
+    text: `${amount} a year${status.stale ? ' · inputs changed' : ''}`,
     color: effectColor(change),
   };
 }
@@ -85,12 +97,15 @@ export default function HouseholdSwitcher({
   countryId,
   onSelect,
   onAdd,
+  currentLawAlone,
 }: {
   households: HouseholdTile[];
   selected: HouseholdSelection | null;
   countryId: CountryId;
   onSelect: (key: number) => void;
   onAdd: () => void;
+  /** Each tile's result is the net income, as nothing changes it. */
+  currentLawAlone: boolean;
 }) {
   // On a narrow screen the row scrolls: keep the open tile in view, e.g. a household just added.
   const tablist = useRef<HTMLDivElement>(null);
@@ -117,7 +132,7 @@ export default function HouseholdSwitcher({
       >
         {households.map((household) => {
           const isSelected = selected === household.key;
-          const outcome = tileOutcome(household.status, countryId);
+          const outcome = tileOutcome(household.status, countryId, currentLawAlone);
           return (
             <button
               key={household.key}

@@ -408,6 +408,7 @@ export function BaselineComparisons({
   baselineLabel,
   reform,
   countryId = 'us',
+  currentLawAlone = false,
 }: {
   trackRecord: ModelTrackRecord;
   /** The published scorecard's baseline claims for the reform; undefined while loading. */
@@ -421,6 +422,8 @@ export function BaselineComparisons({
   reform: ReformScope | undefined;
   /** The report's country: the scorecard link names it, and only a US report shows the US track record. */
   countryId?: string;
+  /** The report runs current law alone: no changed program picks a comparison. */
+  currentLawAlone?: boolean;
 }) {
   const usTrackRecord = countryId === 'us' ? trackRecord : null;
   const candidates = [
@@ -457,7 +460,9 @@ export function BaselineComparisons({
     // Silence would read as "fine"; loose matches would read as evidence.
     content = (
       <ValidationNote>
-        {`No scorecard comparison measures the ${countryId === 'uk' ? 'programmes' : 'programs'} this reform changes.`}
+        {currentLawAlone
+          ? 'No scorecard comparison is matched to this report.'
+          : `No scorecard comparison measures the ${countryId === 'uk' ? 'programmes' : 'programs'} this reform changes.`}
       </ValidationNote>
     );
   }

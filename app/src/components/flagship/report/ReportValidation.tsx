@@ -44,6 +44,8 @@ export interface ReportValidationProps {
    * assume current law, so the scorecard is marked not comparable.
    */
   baselineLabel?: string | null;
+  /** The report runs current law alone: its cards speak of the report, not of a reform. */
+  currentLawAlone?: boolean;
 }
 
 /**
@@ -56,11 +58,13 @@ function ExternalEstimates({
   note,
   scorecard,
   baselineLabel,
+  currentLawAlone,
 }: {
   estimates?: ReactNode;
   note?: ReactNode;
   scorecard: ScorecardComparisonsState;
   baselineLabel?: string | null;
+  currentLawAlone: boolean;
 }) {
   if (baselineLabel) {
     return (
@@ -80,7 +84,9 @@ function ExternalEstimates({
       ) : scorecard === null ? (
         <ValidationNote>External estimates are temporarily unavailable.</ValidationNote>
       ) : (
-        <ValidationNote>No external estimate is available for this reform.</ValidationNote>
+        <ValidationNote>
+          {`No external estimate is available for this ${currentLawAlone ? 'report' : 'reform'}.`}
+        </ValidationNote>
       );
   }
   return (
@@ -114,6 +120,7 @@ export default function ReportValidation({
   externalEstimates,
   externalEstimatesNote,
   baselineLabel,
+  currentLawAlone = false,
 }: ReportValidationProps) {
   // Against another baseline the scorecard is not shown, so it is not asked.
   const scorecardPaths = baselineLabel ? NO_PATHS : paths;
@@ -127,9 +134,14 @@ export default function ReportValidation({
         note={externalEstimatesNote}
         scorecard={scorecard}
         baselineLabel={baselineLabel}
+        currentLawAlone={currentLawAlone}
       />
       {hasCalibrationDiagnostics(countryId) ? (
-        <CalibrationMatchSection matches={calibration} pin={calibrationPin} />
+        <CalibrationMatchSection
+          matches={calibration}
+          pin={calibrationPin}
+          currentLawAlone={currentLawAlone}
+        />
       ) : (
         // Calibration diagnostics cover the US and the UK only.
         <ValidationCard id="data-calibration" title="Data calibration">
@@ -144,6 +156,7 @@ export default function ReportValidation({
         baselineLabel={baselineLabel}
         reform={readers && { countryId, paths, readers, region }}
         countryId={countryId}
+        currentLawAlone={currentLawAlone}
       />
     </Stack>
   );

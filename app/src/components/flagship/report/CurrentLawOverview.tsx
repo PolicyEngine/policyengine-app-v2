@@ -22,6 +22,7 @@ import type { CountryId } from '@/libs/countries';
 import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import type { RootState } from '@/store';
 import { formatCurrencyAbbr, formatNumberAbbr, formatPercent } from '@/utils/formatters';
+import { capitalizeFirst } from '@/utils/parameterLabels';
 
 /** What a figure the results don't have shows. */
 const MISSING = '—';
@@ -39,11 +40,18 @@ function shown(value: number | null | undefined, format: (value: number) => stri
   return isNumber(value) ? format(value) : MISSING;
 }
 
-/** The poverty measure behind the rates, as the poverty charts name it. */
+/** How the poverty rates are measured. */
 const POVERTY_MEASURES: Partial<Record<CountryId, string>> = {
-  uk: 'absolute poverty before housing costs',
+  uk: 'before housing costs',
   us: 'Supplemental Poverty Measure',
 };
+
+/**
+ * What the results' `poverty` and `deep_poverty` are. API v2 answers the
+ * UK's relative poverty as the first, and its absolute poverty as the second.
+ */
+const POVERTY_COLUMNS = ['Poverty rate', 'Deep poverty rate'];
+const UK_POVERTY_COLUMNS = ['Relative poverty rate', 'Absolute poverty rate'];
 
 /** Everyone first, then each age group. */
 const AGE_ROWS = [
@@ -113,10 +121,14 @@ function ProgramTotals({
   const programs = Object.entries(detailedBudget).filter(
     ([key, values]) => !!values && !isRepeatedRow(key, detailedBudget)
   );
+  const programName = (key: string): string => {
+    const label = variables?.[key]?.label;
+    return label ? capitalizeFirst(label) : key;
+  };
   const rowsOf = (listed: typeof programs): TableGroup['rows'] =>
     listed.map(([key, values]) => ({
       key,
-      name: variables?.[key]?.label || key,
+      name: programName(key),
       values: [
         shown(values.baseline, (total) =>
           formatCurrencyAbbr(total, countryId, { maximumFractionDigits: 1 })
@@ -222,7 +234,7 @@ export default function CurrentLawOverview({
       >
         <FiguresTable
           label="Poverty"
-          columns={['Poverty rate', 'Deep poverty rate']}
+          columns={countryId === 'uk' ? UK_POVERTY_COLUMNS : POVERTY_COLUMNS}
           groups={[
             {
               label: 'By age',

@@ -488,9 +488,12 @@ function CalibrationGroupTargets({
 export function CalibrationMatchSection({
   matches,
   pin,
+  currentLawAlone = false,
 }: {
   matches: CalibrationMatches | null | undefined;
   pin?: CalibrationPin;
+  /** The report runs current law alone: no changed parameter picks a target. */
+  currentLawAlone?: boolean;
 }) {
   const variables = useSelector((state: RootState) => state.metadata.variables);
   // On v2 the variables (target names) load in the background; wait for them.
@@ -537,6 +540,9 @@ export function CalibrationMatchSection({
   }
   const placeName = geographyName(matches.geography);
   const related = matches.matches.length === 0 ? (matches.related ?? []) : [];
+  if (currentLawAlone && matches.matches.length === 0 && related.length === 0) {
+    return card(<ValidationNote>No calibration target is matched to this report.</ValidationNote>);
+  }
   if (matches.reachedCount === 0 && uk) {
     // The UK programme table knows no programme these parameters change.
     return card(
