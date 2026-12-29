@@ -90,7 +90,9 @@ function ColumnRow({
         }}
       >
         {values.map((value, column) => (
-          <li key={DECILE_LABELS[column]}>
+          // Positioned, so that the hidden decile is placed in here and not in the document,
+          // which it would lengthen past the end of the page.
+          <li key={DECILE_LABELS[column]} style={{ position: 'relative' }}>
             {saysDecile && <span className="tw:sr-only">Decile {DECILE_LABELS[column]}: </span>}
             {value}
           </li>

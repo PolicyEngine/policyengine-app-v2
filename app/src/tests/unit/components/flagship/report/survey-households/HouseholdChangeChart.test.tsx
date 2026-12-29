@@ -240,6 +240,20 @@ describe('HouseholdChangeChart', { timeout: 30_000 }, () => {
     expect(shares.getAllByRole('listitem')[9]).toHaveTextContent('Decile 10: 100%');
   });
 
+  test('given the deciles hidden beside the shares then each is placed within its share, so that the page is no longer than its content', () => {
+    // Given
+    stubChartSize(PHONE_CHART);
+
+    // When
+    render(chart());
+
+    // Then
+    const shares = within(screen.getByRole('list', { name: 'No change' }));
+    for (const share of shares.getAllByRole('listitem')) {
+      expect(share).toHaveStyle({ position: 'relative' });
+    }
+  });
+
   test('given a state highlighted, and then another, then only that state’s circles are coloured', async () => {
     // Given
     stubChartSize(PHONE_CHART);
