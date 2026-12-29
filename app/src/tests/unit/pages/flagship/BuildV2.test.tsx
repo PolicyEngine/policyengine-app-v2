@@ -19,6 +19,14 @@ import {
 } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
+  catalogVariablesEnvelope,
+  VARIABLES_PATH,
+} from '@/tests/fixtures/api/publicApi/catalogVariablesMocks';
+import {
+  modelCatalogEnvelope,
+  US_MODEL_CATALOG_WITH_SPM,
+} from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
+import {
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
@@ -69,9 +77,11 @@ function renderPage() {
 }
 
 function stubCatalog(
-  searchFile: () => Response | Promise<Response> = () => jsonResponse(US_SEARCH_FILE)
+  searchFile: () => Response | Promise<Response> = () => jsonResponse(US_SEARCH_FILE),
+  otherRoutes: Parameters<typeof stubPublicApiFetch>[0] = {}
 ) {
   return stubPublicApiFetch({
+    ...otherRoutes,
     [SEARCH_FILE_PATH]: searchFile,
     [PARAMETERS_PATH]: (url) =>
       jsonResponse({
@@ -166,7 +176,11 @@ describe('BuildPage with v3 on the v2 routes', () => {
   test('given the empty page then "Create a household report of current law" opens a draft on a new household, with no parameters, ready to run', async () => {
     // Given
     const user = userEvent.setup();
-    stubCatalog();
+    stubCatalog(undefined, {
+      // A new US household names SPM settings, which this catalog's model takes.
+      '/v2/model-catalog': () => jsonResponse(modelCatalogEnvelope(US_MODEL_CATALOG_WITH_SPM)),
+      [VARIABLES_PATH]: () => jsonResponse(catalogVariablesEnvelope()),
+    });
     await seedV2ModelCatalog();
     renderPage();
 
