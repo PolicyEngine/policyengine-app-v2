@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import SavedHouseholdsPage from '@/pages/flagship/SavedHouseholds.page';
 import {
   clearV2CatalogVariables,
@@ -95,6 +96,8 @@ function signedInWith(
     renameWaitsFor?: Promise<unknown>;
     /** How many reads of the reports that include a household fail before one answers. */
     reportReads?: number;
+    /** Every read of the reports that include a household after the first answered one fails. */
+    laterReportReadsFail?: boolean;
   } = {},
   includedReports: UserReportItem[] = []
 ) {
@@ -136,13 +139,18 @@ function signedInWith(
     ])
   );
   let failedReportReads = 0;
+  let answeredReportReads = 0;
   return routeRequests(fetchMock, {
     'GET /v2/user-households': () => pageResponse(rows),
     'GET /v2/user-reports': () => {
-      if (failedReportReads < (failing.reportReads ?? 0)) {
+      if (
+        failedReportReads < (failing.reportReads ?? 0) ||
+        (failing.laterReportReadsFail && answeredReportReads > 0)
+      ) {
         failedReportReads += 1;
         return errorResponse(503, SAVED_WORK_UNAVAILABLE);
       }
+      answeredReportReads += 1;
       return pageResponse(includedReports);
     },
     [`GET /v2/user-households/${UNKNOWN_SAVED_HOUSEHOLD_ID}`]: () =>
@@ -156,6 +164,7 @@ function signedInWith(
 /**
  * The list, or with `savedHouseholdId` the page at that saved household's
  * address. `withAppRetries` keeps the app's own retries of failed reads.
+ * Returns the query client the page reads through.
  */
 function renderPage(savedHouseholdId?: string, { withAppRetries = false } = {}) {
   const queryClient = withAppRetries
@@ -168,7 +177,7 @@ function renderPage(savedHouseholdId?: string, { withAppRetries = false } = {}) 
   );
   const { rerender } = render(page(savedHouseholdId));
   /** The page at another address, with what it has read so far. */
-  return { showAddress: (id?: string) => rerender(page(id)) };
+  return { showAddress: (id?: string) => rerender(page(id)), queryClient };
 }
 
 /** The button in a household's row that opens its own page: its name and who it describes. */
@@ -409,6 +418,29 @@ describe('SavedHouseholdsPage', () => {
     const rows = await householdReportRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent(new RegExp(`^${FAMILY_REPORT_NAMES.REFORM} · `));
+    expect(within(list).queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: HOUSEHOLD_RUN_BOX })).not.toBeInTheDocument();
+  });
+
+  test('given a failed read of its reports after they were listed then the page keeps listing them and offers no run', async () => {
+    // Given: the first read answers, every later one fails
+    const requests = signedInWith([userHouseholdItem()], { laterReportReadsFail: true }, [
+      familyReportItems()[0],
+    ]);
+    const { queryClient } = renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+    expect(await householdReportRows()).toHaveLength(1);
+
+    // When: the list is read again, as when the reader comes back to the page later
+    await act(() =>
+      queryClient.refetchQueries({ queryKey: flagshipReportQueryKeys.includingAnyHousehold })
+    );
+
+    // Then
+    expect(requests.filter((request) => request.path === '/v2/user-reports')).toHaveLength(2);
+    const rows = await householdReportRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent(new RegExp(`^${FAMILY_REPORT_NAMES.REFORM} · `));
+    const list = screen.getByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
     expect(within(list).queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: HOUSEHOLD_RUN_BOX })).not.toBeInTheDocument();
   });

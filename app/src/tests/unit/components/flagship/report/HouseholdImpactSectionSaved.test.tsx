@@ -11,6 +11,7 @@ import HouseholdImpactSection, {
 } from '@/components/flagship/report/household/HouseholdImpactSection';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import { Household } from '@/models/Household';
 import { store } from '@/store';
 import {
@@ -290,7 +291,8 @@ function ownerAccount(routes: Parameters<typeof routeRequests>[1]) {
 /**
  * The section on the owner's saved report. Returns `showWith`, which
  * renders it again with another source, as the report page does when a
- * re-run of the report has moved its households to new runs.
+ * re-run of the report has moved its households to new runs, and the
+ * query client the section reads through.
  */
 function renderSection(savedHouseholds: ReportHouseholdsSource) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -309,7 +311,25 @@ function renderSection(savedHouseholds: ReportHouseholdsSource) {
     </QueryClientProvider>
   );
   const view = render(sectionWith(savedHouseholds));
-  return { showWith: (source: ReportHouseholdsSource) => view.rerender(sectionWith(source)) };
+  return {
+    showWith: (source: ReportHouseholdsSource) => view.rerender(sectionWith(source)),
+    queryClient,
+  };
+}
+
+/**
+ * A saved household page's list of the reports that include the family,
+ * already read: a change on the tab that adds the family to the report,
+ * or takes it off, has the page read the list again.
+ */
+function familyPageReportList(queryClient: QueryClient) {
+  const listKey = flagshipReportQueryKeys.includingHousehold(
+    'account:owner',
+    'us',
+    SAVED_HOUSEHOLD_IDS.FAMILY
+  );
+  queryClient.setQueryData(listKey, []);
+  return { readAgain: () => queryClient.getQueryState(listKey)?.isInvalidated };
 }
 
 const routeOf = (request: { method: string; path: string }) => `${request.method} ${request.path}`;
@@ -613,6 +633,69 @@ describe('HouseholdImpactSection on a saved report', () => {
     expect(requests.filter((request) => request.method !== 'GET').map(routeOf)).toEqual([
       `DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`,
     ]);
+  });
+
+  test("given the owner removes a household then its saved household's page reads its reports again", async () => {
+    // Given
+    const user = userEvent.setup();
+    const { source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([reportHouseholdLink()]),
+      [`DELETE ${LINKS_PATH}/${LINK_IDS.FAMILY}`]: () => noContentResponse(),
+    });
+    const { queryClient } = renderSection(source);
+    const familyPage = familyPageReportList(queryClient);
+    await screen.findByDisplayValue(FAMILY_LABEL);
+
+    // When
+    await user.click(screen.getByRole('button', { name: `Remove ${FAMILY_LABEL}` }));
+
+    // Then
+    await waitFor(() => expect(familyPage.readAgain()).toBe(true));
+  });
+
+  test('given the owner adds one of their saved households then its page reads its reports again', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      [`POST ${LINKS_PATH}`]: () => itemResponse(reportHouseholdLink(), 201),
+    });
+    const { queryClient } = renderSection({ ...source, SavedHouseholdPicker });
+    const familyPage = familyPageReportList(queryClient);
+
+    // When
+    await user.click(
+      await screen.findByRole('button', { name: 'View impacts on a saved household' })
+    );
+    await user.click(screen.getByRole('button', { name: new RegExp(FAMILY_LABEL) }));
+
+    // Then
+    expect(await screen.findByDisplayValue(FAMILY_LABEL)).toBeInTheDocument();
+    await waitFor(() => expect(familyPage.readAgain()).toBe(true));
+  });
+
+  test('given the owner calculates a household built on the tab then the saved household pages read their reports again', async () => {
+    // Given: its first calculation saves it as a new saved household on the report
+    const user = userEvent.setup();
+    const { source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () => listResponse([]),
+      'POST /v2/user-households': () =>
+        itemResponse(userHouseholdItem({ id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+      [`POST ${LINKS_PATH}`]: () =>
+        itemResponse(reportHouseholdLink({ user_household_id: NEW_SAVED_HOUSEHOLD_IDS[0] }), 201),
+    });
+    const { queryClient } = renderSection(source);
+    const familyPage = familyPageReportList(queryClient);
+    await user.click(
+      await screen.findByRole('button', { name: 'Create and simulate a new household' })
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    // Then
+    expect(await screen.findByRole('region', { name: 'Household impact' })).toBeInTheDocument();
+    await waitFor(() => expect(familyPage.readAgain()).toBe(true));
   });
 
   test("given the owner adds one of their saved households set up for the report's year then it is added in the report's year at once and opens with its name", async () => {
