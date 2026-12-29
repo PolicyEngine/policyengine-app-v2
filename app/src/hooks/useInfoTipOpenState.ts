@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type PointerEvent,
+} from 'react';
 
 /** How long a mouse that leaves the icon or its tip has to reach the other. */
 const HOVER_CLOSE_DELAY_MS = 150;
@@ -27,12 +34,12 @@ export function useInfoTipOpenState() {
     cancelPendingHoverEnd();
     pendingHoverEnd.current = setTimeout(() => setHovered(false), HOVER_CLOSE_DELAY_MS);
   };
-  const close = () => {
-    cancelPendingHoverEnd();
+  const close = useCallback(() => {
+    clearTimeout(pendingHoverEnd.current);
     setHovered(false);
     setFocused(false);
     setPinned(false);
-  };
+  }, []);
   useEffect(() => cancelPendingHoverEnd, []);
 
   // The mouse only: a tap also enters and leaves, and pins the tip instead.

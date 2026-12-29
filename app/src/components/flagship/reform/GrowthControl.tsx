@@ -1,6 +1,6 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
 import IndexedTo, { IndexLink } from '@/components/flagship/IndexedTo';
-import { InfoIconButton, type ExplainedChoice } from '@/components/flagship/InfoIconButton';
+import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import {
   Button,
   Popover,
@@ -13,6 +13,8 @@ import {
   SelectValue,
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { useInfoTipOpenState } from '@/hooks/useInfoTipOpenState';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import type {
   Growth,
   GrowthOption,
@@ -20,6 +22,7 @@ import type {
   Indexing,
   RoundMode,
 } from '@/libs/flagship/uprating';
+import { PHONE_QUERY } from '@/libs/flagship/viewport';
 
 interface GrowthControlProps {
   /** The year the value is set from */
@@ -43,12 +46,8 @@ interface GrowthControlProps {
 
 /** Which values the pop-up changes. */
 const SCOPES = [
-  { value: 'one', label: 'This value', explanation: 'Only the amount whose link you clicked.' },
-  {
-    value: 'all',
-    label: 'All values',
-    explanation: 'Every amount of this parameter, changed or not.',
-  },
+  { value: 'one', label: 'This value' },
+  { value: 'all', label: 'All values' },
 ];
 
 /** Steps laws round indexed amounts to. */
@@ -63,6 +62,76 @@ const ROUND_MODES: Array<{ value: RoundMode; label: string }> = [
 const money = (currency: string, step: number) =>
   `${currency}${step < 1 ? step.toFixed(2) : step.toLocaleString('en-US')}`;
 
+interface MiniOption {
+  value: string;
+  label: string;
+  /** What it is, which an info icon beside it then says. */
+  explanation?: string;
+}
+
+/**
+ * Leaves a press on a row's info icon to the icon: the row is not picked, and
+ * keeps the focus, where the arrow keys go on from.
+ */
+const leaveToIcon = (event: SyntheticEvent) => {
+  if ((event.target as Element).closest('button')) {
+    event.preventDefault();
+  }
+};
+
+/**
+ * A menu's row with an info icon beside its name. The icon explains this row
+ * only, and only while the mouse, a finger or the arrow keys are on the row,
+ * so that one explanation is open at a time.
+ */
+function ExplainedItem({
+  option,
+  current,
+  onReach,
+}: {
+  option: MiniOption & { explanation: string };
+  current: boolean;
+  onReach: () => void;
+}) {
+  const id = useId();
+  const phone = useMediaQuery(PHONE_QUERY);
+  const tip = useInfoTipOpenState();
+  const { close, anchorHandlers } = tip;
+  useEffect(() => {
+    if (!current) {
+      close();
+    }
+  }, [current, close]);
+
+  return (
+    <SelectItem
+      value={option.value}
+      aria-describedby={id}
+      className="tw:cursor-pointer tw:max-sm:py-0"
+      onFocus={(event) => {
+        onReach();
+        anchorHandlers.onFocus(event);
+      }}
+      onBlur={anchorHandlers.onBlur}
+      onPointerDown={onReach}
+      onMouseDown={leaveToIcon}
+      onPointerUp={leaveToIcon}
+      onClick={leaveToIcon}
+      aside={
+        <InfoIconButton
+          id={id}
+          explanation={option.explanation}
+          // Clear of the other rows, where there is room beside the menu.
+          side={phone ? 'top' : 'right'}
+          tip={{ ...tip, open: tip.open && current }}
+        />
+      }
+    >
+      {option.label}
+    </SelectItem>
+  );
+}
+
 function MiniSelect({
   label,
   value,
@@ -71,9 +140,11 @@ function MiniSelect({
 }: {
   label: string;
   value: string;
-  options: Array<{ value: string; label: string }>;
+  options: MiniOption[];
   onChange: (value: string) => void;
 }) {
+  /** The row that the mouse, a finger or the arrow keys reached last. */
+  const [reached, setReached] = useState<string>();
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
@@ -85,11 +156,20 @@ function MiniSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="start">
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value} className="tw:cursor-pointer">
-            {option.label}
-          </SelectItem>
-        ))}
+        {options.map(({ value: each, label: name, explanation }) =>
+          explanation ? (
+            <ExplainedItem
+              key={each}
+              option={{ value: each, label: name, explanation }}
+              current={reached === each}
+              onReach={() => setReached(each)}
+            />
+          ) : (
+            <SelectItem key={each} value={each} className="tw:cursor-pointer">
+              {name}
+            </SelectItem>
+          )
+        )}
       </SelectContent>
     </Select>
   );
@@ -123,15 +203,7 @@ function hint(
 }
 
 /** The name of one of the pop-up's choices, with an icon that explains it. */
-function FieldLabel({
-  label,
-  explanation,
-  choices,
-}: {
-  label: string;
-  explanation: string;
-  choices?: ExplainedChoice[];
-}) {
+function FieldLabel({ label, explanation }: { label: string; explanation: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
       <span
@@ -143,11 +215,7 @@ function FieldLabel({
       >
         {label}
       </span>
-      <InfoIconButton
-        explanation={explanation}
-        choices={choices}
-        tooltipMaxWidth={choices ? 300 : undefined}
-      />
+      <InfoIconButton explanation={explanation} />
     </div>
   );
 }
@@ -266,9 +334,6 @@ export default function GrowthControl(props: GrowthControlProps) {
             <FieldLabel
               label="Grow with"
               explanation={`What makes the amount change after ${year}.`}
-              choices={options.flatMap(({ label, explanation }) =>
-                explanation ? [{ label, explanation }] : []
-              )}
             />
             <div>
               <MiniSelect
@@ -365,8 +430,7 @@ export default function GrowthControl(props: GrowthControlProps) {
               <>
                 <FieldLabel
                   label="Apply to"
-                  explanation="Which amounts get this indexing."
-                  choices={SCOPES}
+                  explanation="Whether only the amount you clicked is indexed like this, or every amount of this parameter."
                 />
                 <div>
                   <MiniSelect label="Apply to" value={scope} options={SCOPES} onChange={setScope} />

@@ -5,22 +5,17 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui';
 import { colors } from '@/designTokens';
 import { useInfoTipOpenState } from '@/hooks/useInfoTipOpenState';
 
-/** One of a control's choices, with what it means. */
-export interface ExplainedChoice {
-  label: string;
-  explanation: string;
-}
-
-/** How far an arrow key scrolls a list of choices, in pixels. */
-const ARROW_KEY_SCROLL: Record<string, number> = { ArrowDown: 40, ArrowUp: -40 };
-
 interface InfoIconButtonProps {
   /** What the icon explains: the button's name and its tip's text. */
   explanation: string;
-  /** The control's choices, which the name and the tip then also explain, a row for each. */
-  choices?: ExplainedChoice[];
   /** The tip's greatest width, in pixels. */
   tooltipMaxWidth?: number;
+  /** Which side of the icon the tip is on, where the screen has room for it there. */
+  side?: 'top' | 'right';
+  /** When the tip is open, for a control that opens and closes it too. */
+  tip?: ReturnType<typeof useInfoTipOpenState>;
+  /** The button's id, for the control it describes. */
+  id?: string;
 }
 
 /**
@@ -42,12 +37,14 @@ interface InfoIconButtonProps {
  */
 export function InfoIconButton({
   explanation,
-  choices = [],
   tooltipMaxWidth = 240,
+  side = 'top',
+  tip,
+  id,
 }: InfoIconButtonProps) {
-  const { open, close, togglePinned, anchorHandlers, tipHandlers } = useInfoTipOpenState();
+  const ownTip = useInfoTipOpenState();
+  const { open, close, togglePinned, anchorHandlers, tipHandlers } = tip ?? ownTip;
   const button = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   return (
     <Popover
       open={open}
@@ -61,28 +58,19 @@ export function InfoIconButton({
         <button
           ref={button}
           type="button"
-          aria-label={[
-            explanation,
-            ...choices.map((choice) => `${choice.label}: ${choice.explanation}`),
-          ].join(' ')}
+          id={id}
+          aria-label={explanation}
           aria-expanded={open}
           onClick={togglePinned}
-          // The focus stays here while the tip is open, so a long list scrolls from here.
-          onKeyDown={(event) => {
-            if (list.current && ARROW_KEY_SCROLL[event.key]) {
-              event.preventDefault();
-              list.current.scrollTop += ARROW_KEY_SCROLL[event.key];
-            }
-          }}
           {...anchorHandlers}
           className="tw:flex tw:shrink-0 tw:cursor-help tw:items-center tw:border-none tw:bg-transparent tw:p-0 tw:max-sm:-mr-[8px] tw:max-sm:-ml-[2px] tw:max-sm:min-h-10 tw:max-sm:pr-[8px] tw:max-sm:pl-[2px]"
           style={{ color: colors.text.secondary }}
         >
-          <IconInfoCircle size={14} aria-hidden />
+          <IconInfoCircle className="tw:size-3.5" aria-hidden />
         </button>
       </PopoverAnchor>
       <PopoverContent
-        side="top"
+        side={side}
         // Off the edges of a phone's screen.
         collisionPadding={8}
         role="tooltip"
@@ -98,28 +86,10 @@ export function InfoIconButton({
           }
         }}
         // Drawn as the app's tooltips are: dark, small text, with an arrow.
-        className="tw:w-fit tw:rounded-md tw:border-0 tw:bg-foreground tw:px-3 tw:py-1.5 tw:text-xs tw:text-background tw:shadow-none"
+        className="tw:w-fit tw:rounded-md tw:border-0 tw:bg-foreground tw:px-3 tw:py-1.5 tw:text-xs tw:text-balance tw:text-background tw:shadow-none"
         style={{ maxWidth: tooltipMaxWidth }}
       >
-        {choices.length === 0 ? (
-          <span className="tw:block tw:text-balance">{explanation}</span>
-        ) : (
-          // Scrolls where the screen has no room for every choice.
-          <div
-            ref={list}
-            className="tw:max-h-[calc(var(--radix-popover-content-available-height)-12px)] tw:overflow-y-auto"
-          >
-            {explanation}
-            <dl className="tw:m-0">
-              {choices.map((choice) => (
-                <div key={choice.label} className="tw:mt-2">
-                  <dt className="tw:font-semibold">{choice.label}</dt>
-                  <dd className="tw:m-0">{choice.explanation}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        )}
+        {explanation}
         <PopoverPrimitive.Arrow className="tw:fill-foreground" width={10} height={5} />
       </PopoverContent>
     </Popover>

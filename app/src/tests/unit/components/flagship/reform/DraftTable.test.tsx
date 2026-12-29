@@ -1579,11 +1579,12 @@ describe('DraftTable', () => {
 
           for (const [index, explanation] of Object.entries(EXPLANATIONS)) {
             // When
-            await user.hover(within(row(index)).getByRole('button'));
+            const icon = within(row(index)).getByRole('button', { name: explanation });
+            await user.hover(icon);
 
             // Then
             expect(explanations()).toEqual([explanation]);
-            expect(row(index)).toHaveAccessibleDescription(explanation);
+            expect(row(index)).toHaveAttribute('aria-describedby', icon.id);
           }
         });
 
