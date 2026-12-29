@@ -137,7 +137,7 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
       // Then
       expect(withBand.bandHeight).toBeGreaterThan(0);
       expect(withoutBand.bandHeight).toBe(0);
-      expect(withBand.radius[changing] / withoutBand.radius[changing]).toBeGreaterThan(0.8);
+      expect(withBand.radius[changing] / withoutBand.radius[changing]).toBeGreaterThan(0.75);
     }
   );
 

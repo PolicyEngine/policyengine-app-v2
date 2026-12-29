@@ -205,6 +205,9 @@ export function layoutChanges({
   stackToFit(
     (averageRadius) => {
       const halfPile = stackEach(pileOrders, pilePlaces, averageRadius, columnWidth);
+      if (halfPile > greatestHalfPile) {
+        return (halfPile / greatestHalfPile) * halfColumn;
+      }
       // A circle just past no change can reach into the band by its radius: the piles start farther in.
       circles.bandHeight =
         halfPile > 0 ? 2 * (halfPile + largestShare * averageRadius + BAND_MARGIN) : 0;
@@ -213,7 +216,14 @@ export function layoutChanges({
       );
       // A column is the chart by income's stack on its side: its axis runs down the chart.
       const halfWidest = stackEach(changedOrders, places, averageRadius, height);
-      return Math.max(halfWidest, (halfPile / greatestHalfPile) * halfColumn);
+      // Smaller circles also make the band lower, which gives the columns more height. The average of
+      // the widest column and of the room, each by its height, allows for that, so the circles don't
+      // shrink more than they must. It is over the room exactly when the widest column is.
+      const columnsHeight = height - circles.bandHeight;
+      const pilesHeight = 2 * halfPile;
+      return (
+        (halfWidest * columnsHeight + halfColumn * pilesHeight) / (columnsHeight + pilesHeight)
+      );
     },
     {
       averageRadius: greatestAverageRadius({
