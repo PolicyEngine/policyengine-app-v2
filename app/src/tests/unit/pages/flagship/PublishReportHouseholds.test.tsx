@@ -1,4 +1,13 @@
-import { act, configure, getConfig, screen, userEvent, waitFor, within } from '@test-utils';
+import {
+  act,
+  configure,
+  fireEvent,
+  getConfig,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from '@test-utils';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -817,13 +826,40 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
         await openLibrary();
 
         await runAgain();
-        await press('Full preview');
+        // As in Safari, where a press gives a button no focus.
+        fireEvent.pointerDown(button('Full preview'));
+        fireEvent.click(button('Full preview'));
         await readNewerRun();
         await press('Back to editing');
 
         expect(await screen.findByRole('button', { name: OPEN_LIBRARY })).toBeInTheDocument();
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       });
+    });
+
+    test('given a household read only after the library opened on another one then the library keeps that one', async () => {
+      const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD] });
+      const reportPath = `/v2/reports/${NAMED_HOUSEHOLD.reportId}`;
+      const readReport = page.handlers[reportPath];
+      let refusing = true;
+      page.handlers[reportPath] = (...request) =>
+        refusing
+          ? jsonResponse({ status: 'error', message: 'Not now.', result: null }, 400)
+          : readReport(...request);
+      const { queryClient } = await openForm(page);
+      await openLibrary();
+      expect(householdShown()).toHaveTextContent('Household 2');
+
+      refusing = false;
+      // Read again when the author comes back to the page, and drawn a moment later.
+      await act(async () => {
+        await queryClient.invalidateQueries();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      expect(householdShown()).toHaveTextContent('Household 2');
+      await chooseHousehold('Rivera family');
+      expect(library().getByRole('figure', { name: 'household_result' })).toBeInTheDocument();
     });
 
     test('given the library opened again then it keeps the household, and shows the first kind the page lacks', async () => {
