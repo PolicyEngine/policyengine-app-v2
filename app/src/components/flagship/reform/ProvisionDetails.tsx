@@ -437,8 +437,12 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       .filter((member) => (toAll ? hasAmount(member.path) : member.path === memberPath))
       .forEach((member) => {
         const indexing = { ...next, growth: memberGrowth(member.path, next.growth) };
-        // One that already moves so keeps what it has: current law, or a schedule of its own.
-        if (!sameIndexing(indexing, indexingOf(member.path))) {
+        // One that already moves so keeps what it has: current law, or years set by
+        // hand, which only "None" for all values replaces with one amount.
+        const provision = provisionFor(member.path);
+        const heldWithAll =
+          toAll && indexing.growth === 'fixed' && provision && provisionVariesOverTime(provision);
+        if (heldWithAll || !sameIndexing(indexing, indexingOf(member.path))) {
           setOneValue(member.path, valueAt(member.path, fromYear), indexing);
         }
       });
@@ -451,13 +455,14 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
           return;
         }
         const now = indexingOf(memberPath);
-        setOneValue(
-          memberPath,
-          valueAt(memberPath, fromYear),
+        const indexing =
           isChanged(memberPath) && now.growth !== 'fixed'
             ? now
-            : (earlierIndexing[memberPath] ?? { ...now, growth: startingGrowth(memberPath) })
-        );
+            : (earlierIndexing[memberPath] ?? { ...now, growth: startingGrowth(memberPath) });
+        // One that said "None" in Indexed still does: held, or its years set by hand.
+        if (indexing.growth !== 'fixed') {
+          setOneValue(memberPath, valueAt(memberPath, fromYear), indexing);
+        }
       });
     }
     if (next !== 'indexed' && mode === 'indexed') {
@@ -471,19 +476,16 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     }
     if (next === 'one' && mode === 'indexed') {
       // Back to one value: an edited amount holds from its year; one never
-      // edited returns to current law rather than freezing there, unless
-      // "None" is what the user chose for it.
+      // edited returns to current law rather than freezing there. One that
+      // doesn't grow ("None", or its years set by hand) stays as it is.
       members.forEach((member) => {
         const provision = provisionFor(member.path);
-        if (!provision || !canGrow(parameters[member.path])) {
+        const { growth } = indexingOf(member.path);
+        if (!provision || !canGrow(parameters[member.path]) || growth === 'fixed') {
           return;
         }
         const value = valueAt(member.path, fromYear);
-        const held =
-          isChanged(member.path) &&
-          indexingOf(member.path).growth === 'fixed' &&
-          defaultGrowth(parameters[member.path]) !== 'fixed';
-        if (!held && sameParameterValue(value, baselineAt(member.path, fromYear))) {
+        if (sameParameterValue(value, baselineAt(member.path, fromYear))) {
           setDraftProvisionIntervals(
             draft.countryId,
             provision,
@@ -1039,10 +1041,16 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
           onRemoveChange={(memberPath, index) => {
             const provision = provisionFor(memberPath);
             if (provision) {
-              writeIntervals(
-                memberPath,
-                provisionIntervals(provision).filter((_, i) => i !== index)
-              );
+              const kept = provisionIntervals(provision).filter((_, i) => i !== index);
+              writeIntervals(memberPath, kept);
+              if (kept.length === 0) {
+                // Back at current law, its index goes with its last change.
+                setEarlierIndexing((earlier) =>
+                  Object.fromEntries(
+                    Object.entries(earlier).filter(([earlierPath]) => earlierPath !== memberPath)
+                  )
+                );
+              }
             }
           }}
         />
