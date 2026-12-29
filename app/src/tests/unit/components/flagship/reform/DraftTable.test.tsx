@@ -44,6 +44,7 @@ import {
   seedMetadata,
   SINGLE_PATH,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import { pointerFocusIsNotVisible } from '@/tests/fixtures/hooks/infoTipOpenStateMocks';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
@@ -1532,7 +1533,10 @@ describe('DraftTable', () => {
           ['Starting', 'The first year the amount changes.'],
           ['Base year', 'this amount is 5% above its 2026 value, before rounding.'],
           ['Rounding', 'How each indexed amount is rounded.'],
-          ['Apply to', 'Which amounts get this indexing.'],
+          [
+            'Apply to',
+            'Whether only the amount you clicked is indexed like this, or every amount of this parameter.',
+          ],
         ]) {
           // When
           await user.hover(infoBeside(label));
@@ -1548,23 +1552,92 @@ describe('DraftTable', () => {
         }
       });
 
-      test('then the icon beside "Grow with" says what each index on offer is, and no other', async () => {
-        // Given
-        const user = userEvent.setup();
-        await openIndexed(user);
-        await user.click(indexLink('Single'));
+      describe('with the "Grow with" menu open', () => {
+        const EXPLANATIONS = {
+          None: 'The amount stays the same every year.',
+          'CPI-U': 'Prices paid by all urban consumers: the usual measure of US inflation.',
+          'Average wage index':
+            "Average US wages. Social Security's limit on taxable earnings rises with it. It usually rises faster than prices.",
+        };
+        const row = (index: string) => screen.getByRole('option', { name: index });
+        const explanations = () => screen.queryAllByRole('tooltip').map((tip) => tip.textContent);
 
-        // When
-        await user.hover(infoBeside('Grow with'));
+        const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+          await openIndexed(user);
+          await user.click(indexLink('Single'));
+          await user.click(within(popUp()).getByRole('combobox', { name: 'Indexing' }));
+        };
 
-        // Then
-        const tip = await screen.findByRole('tooltip');
-        expect(
-          within(tip)
-            .getAllByRole('term')
-            .map((term) => term.textContent)
-        ).toEqual(['None', 'CPI-U', 'Average wage index']);
-        expect(within(tip).getAllByRole('definition')).toHaveLength(3);
+        test('then each index has an icon beside it that explains that index alone', async () => {
+          // Given
+          pointerFocusIsNotVisible();
+          const user = userEvent.setup();
+          await openMenu(user);
+          expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(
+            Object.keys(EXPLANATIONS)
+          );
+
+          for (const [index, explanation] of Object.entries(EXPLANATIONS)) {
+            // When
+            await user.hover(within(row(index)).getByRole('button'));
+
+            // Then
+            expect(explanations()).toEqual([explanation]);
+            expect(row(index)).toHaveAccessibleDescription(explanation);
+          }
+        });
+
+        test.each(['MouseLeft', 'TouchA'])(
+          'then pressing an icon (%s) keeps its explanation open and picks nothing',
+          async (pointer) => {
+            // Given
+            pointerFocusIsNotVisible();
+            const user = userEvent.setup();
+            await openMenu(user);
+
+            // When
+            await user.pointer({
+              keys: `[${pointer}]`,
+              target: within(row('Average wage index')).getByRole('button'),
+            });
+
+            // Then
+            expect(explanations()).toEqual([EXPLANATIONS['Average wage index']]);
+            expect(row('CPI-U')).toHaveAttribute('data-state', 'checked');
+
+            // When
+            await user.pointer({
+              keys: `[${pointer}]`,
+              target: within(row('None')).getByRole('button'),
+            });
+
+            // Then
+            expect(explanations()).toEqual([EXPLANATIONS.None]);
+          }
+        );
+
+        test('then the arrow keys explain the index they reach, and Enter picks it', async () => {
+          // Given
+          const user = userEvent.setup();
+          await openMenu(user);
+          await waitFor(() => expect(explanations()).toEqual([EXPLANATIONS['CPI-U']]));
+
+          // When
+          await user.keyboard('{ArrowDown}');
+
+          // Then
+          await waitFor(() => expect(explanations()).toEqual([EXPLANATIONS['Average wage index']]));
+
+          // When
+          await user.keyboard('{Enter}');
+
+          // Then
+          expect(screen.queryByRole('option')).not.toBeInTheDocument();
+          expect(within(popUp()).getByRole('combobox', { name: 'Indexing' })).toHaveTextContent(
+            'Average wage index'
+          );
+          expect(explanations()).toEqual([]);
+        });
       });
 
       test('then opening the pop-up by keyboard starts on its first menu, with no explanation open', async () => {

@@ -1,4 +1,4 @@
-import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import {
@@ -88,40 +88,6 @@ describe('InfoIconButton', () => {
     expect(info).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('given choices to explain then its tip and its name say each one, a row for each', async () => {
-    // Given
-    const user = userEvent.setup();
-    render(
-      <InfoIconButton
-        explanation="What the amount grows with."
-        choices={[
-          { label: 'None', explanation: 'The amount stays the same.' },
-          { label: 'CPI-U', explanation: 'Consumer prices.' },
-        ]}
-      />
-    );
-    const info = screen.getByRole('button', {
-      name: 'What the amount grows with. None: The amount stays the same. CPI-U: Consumer prices.',
-    });
-
-    // When
-    await user.hover(info);
-
-    // Then
-    const tip = await screen.findByRole('tooltip');
-    expect(tip).toHaveTextContent('What the amount grows with.');
-    expect(
-      within(tip)
-        .getAllByRole('term')
-        .map((term) => term.textContent)
-    ).toEqual(['None', 'CPI-U']);
-    expect(
-      within(tip)
-        .getAllByRole('definition')
-        .map((each) => each.textContent)
-    ).toEqual(['The amount stays the same.', 'Consumer prices.']);
-  });
-
   test('given a click on the text of an open tip then the focus stays on the icon (review round 13)', async () => {
     // Given
     const user = userEvent.setup();
@@ -140,31 +106,6 @@ describe('InfoIconButton', () => {
     // Then
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     expect(info).toHaveFocus();
-  });
-
-  test('given a list of choices too long for the screen then the arrow keys scroll it (review round 13)', async () => {
-    // Given
-    const user = userEvent.setup();
-    render(
-      <InfoIconButton
-        explanation={EXPLANATION}
-        choices={[{ label: 'CPI-U', explanation: 'Consumer prices.' }]}
-      />
-    );
-    await user.tab();
-    const list = (await screen.findByText(EXPLANATION)).closest('[role="tooltip"] > div')!;
-
-    // When
-    await user.keyboard('{ArrowDown}{ArrowDown}');
-
-    // Then
-    expect(list.scrollTop).toBe(80);
-
-    // When
-    await user.keyboard('{ArrowUp}');
-
-    // Then
-    expect(list.scrollTop).toBe(40);
   });
 
   describe('with the mouse given a moment to reach the tip', () => {
