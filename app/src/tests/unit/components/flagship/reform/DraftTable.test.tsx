@@ -1674,6 +1674,8 @@ describe('DraftTable', () => {
           { startDate: '2026-01-01', endDate: '2026-12-31', value: 41000 },
           { startDate: '2027-01-01', endDate: FOREVER, value: 45000 },
         ];
+        const held = [{ startDate: '2026-01-01', endDate: FOREVER, value: 18000 }];
+        setDraftProvisionIntervals('us', SINGLE, held, CPI_U, { start: 2027, base: 2026 });
         setDraftProvisionIntervals('us', { ...SINGLE, path: JOINT_PATH }, schedule);
         await openIndexed(user);
 
