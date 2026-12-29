@@ -131,7 +131,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     tap({ clientX: clientX + 10, clientY });
 
     // Then
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
     expect(card()).toHaveTextContent('−$5,000 (−11.1%)');
 
     // When: the empty corner under Hawaii
@@ -178,7 +178,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     tap(centreOf(FEW_HOUSEHOLDS.losesALot, 1.5));
 
     // Then
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
 
     // When
     await user.click(screen.getByRole('button', { name: 'Reset view' }));
@@ -223,7 +223,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     fireEvent.pointerMove(drawing(), { pointerId: 1, pointerType: 'mouse', buttons: 0, ...to });
 
     // Then
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
   });
 
   test('given a mouse dragged from the map then no text of the page is selected', async () => {
@@ -271,7 +271,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     // Then
     expect(canvas.circleCount()).toBe(1);
     fireEvent.pointerMove(drawing(), { ...mouse, buttons: 0, ...middle });
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
   });
 
   test('given a card open when the map zooms then its ring stays around the household’s circle', async () => {
@@ -311,7 +311,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     fireEvent.pointerMove(drawing(), { ...mouse, buttons: 0, clientX: 8, clientY: middle.clientY });
 
     // Then
-    expect(card()).toHaveTextContent('Texas, district 7');
+    expect(card()).toHaveTextContent('Texas 7');
     expect(parseFloat(ring()!.style.left)).toBeLessThan(0);
     expect(ring()!.parentElement!.style.overflow).toBe('hidden');
 

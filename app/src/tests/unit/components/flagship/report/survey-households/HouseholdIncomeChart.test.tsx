@@ -134,7 +134,7 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
 
     // Then
     const card = screen.getByRole('tooltip', { name: 'Household' });
-    expect(card).toHaveTextContent('Texas, district 7');
+    expect(card).toHaveTextContent('Texas 7');
     expect(card).toHaveTextContent('−$5,000 (−11.1%)');
 
     // When
@@ -179,7 +179,7 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
 
     // Then
     expect(screen.getByRole('tooltip', { name: 'Household' })).toHaveTextContent(
-      'Alaska, at large'
+      'Alaska At-Large'
     );
 
     // When

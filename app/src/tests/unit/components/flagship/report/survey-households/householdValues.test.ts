@@ -291,7 +291,7 @@ describe('householdCard', () => {
     expect(cardOf(FEW_HOUSEHOLDS.gainsALot)).toEqual({
       'Households represented': '2,400',
       People: '4',
-      District: 'California, district 12',
+      District: 'California 12',
       'Net income before the reform': '$20,000',
       'Net income after the reform': '$22,001',
       Change: '+$2,000 (+10.0%)',
@@ -328,7 +328,7 @@ describe('householdCard', () => {
   );
 
   test('given a state with one district, or DC, then the card names no district number', () => {
-    expect(cardOf(FEW_HOUSEHOLDS.noChange).District).toBe('Alaska, at large');
+    expect(cardOf(FEW_HOUSEHOLDS.noChange).District).toBe('Alaska At-Large');
     expect(cardOf(FEW_HOUSEHOLDS.losesALittle).District).toBe('District of Columbia');
   });
 
