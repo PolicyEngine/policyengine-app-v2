@@ -1,6 +1,5 @@
 import { useRef } from 'react';
 import { IconInfoCircle } from '@tabler/icons-react';
-import { Popover as PopoverPrimitive } from 'radix-ui';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui';
 import { colors } from '@/designTokens';
 import { useInfoTipOpenState } from '@/hooks/useInfoTipOpenState';
@@ -22,9 +21,9 @@ interface InfoIconButtonProps {
  * A 14px information icon, set inside the box of the control it explains
  * ("Include contributed", "Add model assumptions"), whose tip says what
  * that control does. It sits outside that control's own button or label,
- * so it does nothing else. The tip looks like a tooltip but opens on hover,
- * on keyboard focus and on a click or a tap (a tooltip alone does not open
- * on a phone); a second click or tap, Escape or a click elsewhere closes it.
+ * so it does nothing else. The tip opens on hover, on keyboard focus and on
+ * a click or a tap (a tooltip alone does not open on a phone); a second
+ * click or tap, Escape or a click elsewhere closes it.
  *
  * `useInfoTipOpenState` holds when it is open.
  *
@@ -91,12 +90,11 @@ export function InfoIconButton({
             event.preventDefault();
           }
         }}
-        // Drawn as the app's tooltips are: dark, small text, with an arrow.
-        className="tw:w-fit tw:rounded-md tw:border-0 tw:bg-foreground tw:px-3 tw:py-1.5 tw:text-xs tw:text-balance tw:text-background tw:shadow-none"
+        // White with a grey border, as every menu and pop-up of the app is.
+        className="tw:w-fit tw:px-3 tw:py-2 tw:text-xs tw:text-balance"
         style={{ maxWidth: tooltipMaxWidth }}
       >
         {explanation}
-        <PopoverPrimitive.Arrow className="tw:fill-foreground" width={10} height={5} />
       </PopoverContent>
     </Popover>
   );
