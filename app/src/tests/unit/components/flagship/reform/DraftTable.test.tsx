@@ -1717,6 +1717,27 @@ describe('DraftTable', () => {
         ]);
       });
 
+      test('then "None" for all values also holds one that changes from a later year', async () => {
+        // Given
+        const user = userEvent.setup();
+        setJointByHand(32200, 50000);
+        setDraftProvisionIntervals('us', { ...SINGLE, path: JOINT_PATH, baselineValue: 32200 }, [
+          { startDate: '2028-01-01', endDate: FOREVER, value: 50000 },
+        ]);
+        await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+
+        // When
+        await user.click(indexLink('Single'));
+        await pick(user, 'Indexing', 'None');
+        await pick(user, 'Apply to', 'All values');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then
+        expect(provision(JOINT_PATH)?.intervals).toEqual([
+          { startDate: '2026-01-01', endDate: FOREVER, value: 32200 },
+        ]);
+      });
+
       test.each(['None', 'Average wage index'])(
         'then a change to "%s" that is removed in Custom dates stays removed',
         async (index) => {
