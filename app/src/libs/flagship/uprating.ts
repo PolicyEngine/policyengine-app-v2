@@ -270,6 +270,25 @@ export function growthTiming(
   return { start, base };
 }
 
+/** How a value moves after its year: what it grows with, when, and how it rounds. */
+export interface Indexing {
+  growth: Growth;
+  timing: GrowthTiming;
+  rounding: GrowthRounding;
+}
+
+/** Whether two values move alike. */
+export function sameIndexing(one: Indexing, other: Indexing): boolean {
+  return (
+    one.growth === other.growth &&
+    (one.growth === 'fixed' ||
+      (one.timing.start === other.timing.start &&
+        one.timing.base === other.timing.base &&
+        one.rounding.roundTo === other.rounding.roundTo &&
+        one.rounding.round === other.rounding.round))
+  );
+}
+
 /** The years a series has a level for, to offer as base years. */
 export function seriesYears(
   growth: Growth,

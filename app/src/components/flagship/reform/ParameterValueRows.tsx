@@ -48,6 +48,8 @@ export interface ParameterValueRow {
   indexedTo?: readonly string[];
   /** "Indexed to" in full, on hover: a growth that starts late or from another year. */
   indexedToTitle?: string;
+  /** In place of `indexedTo`'s text: what says and changes what the value is indexed to. */
+  indexing?: React.ReactNode;
   /** When the change applies, for a row whose name doesn't say it. */
   effective?: string;
   /** "Effective" in full, on hover, where the text is short for it. */
@@ -64,7 +66,7 @@ export interface ParameterValueRow {
 /** What a row says of its change beside its value: when it applies, and what it is indexed to. */
 export type RowPeriod = Pick<
   ParameterValueRow,
-  'effective' | 'effectiveTitle' | 'indexedTo' | 'indexedToTitle'
+  'effective' | 'effectiveTitle' | 'indexedTo' | 'indexedToTitle' | 'indexing'
 >;
 
 /** Rows that belong together: under one name, with one pair of buttons, or both. */
@@ -218,7 +220,7 @@ const shownLists = (row: ParameterValueRow): ShownLists => ({
 
 interface Columns {
   layout: 'page' | 'card';
-  /** Some row's value is indexed. */
+  /** Some row says what its value is indexed to. */
   indexed: boolean;
   /** Some row says when it applies, as an indexed one does. */
   effective: boolean;
@@ -249,38 +251,44 @@ function columnTemplates({
 }: Columns): React.CSSProperties {
   const row = (...tracks: (string | false)[]) => tracks.filter(Boolean).join(' ');
   const last = buttons && '52px';
+  // Alone after the values, an index has more room than a date does.
+  const indexOnly = indexed && !effective;
   const templates = {
     // Current law shows an amount whole. In a card on a phone, which is
     // narrower than a page, "2026 onward" takes two rows of text for that.
     // On a page it does so only where the values need its room, and beside
     // dates sooner. From 390px the lists of the report's panel line up,
     // whatever they hold.
-    '--rows-narrow': !effective
-      ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
-      : layout === 'card'
-        ? `minmax(0, 1fr) minmax(${dates ? '136px' : '0'}, 1.3fr) clamp(${dates ? '56px' : '66px'}, 18cqw, 90px)`
-        : dates
-          ? 'minmax(0, 1fr) minmax(136px, 1.25fr) clamp(56px, 100cqw - 304px, 86px)'
-          : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) clamp(56px, 100cqw - 270px, 86px)`,
+    '--rows-narrow': indexOnly
+      ? 'minmax(0, 1fr) minmax(0, 1.2fr) clamp(84px, 27cqw, 120px)'
+      : !effective
+        ? 'minmax(0, 1fr) minmax(0, 1.2fr)'
+        : layout === 'card'
+          ? `minmax(0, 1fr) minmax(${dates ? '136px' : '0'}, 1.3fr) clamp(${dates ? '56px' : '66px'}, 18cqw, 90px)`
+          : dates
+            ? 'minmax(0, 1fr) minmax(136px, 1.25fr) clamp(56px, 100cqw - 304px, 86px)'
+            : `minmax(0, 1fr) minmax(0, ${lists ? '1.05fr' : '1.25fr'}) clamp(56px, 100cqw - 270px, 86px)`,
     ...(layout === 'card'
       ? {
           '--rows-medium': row(
             'minmax(0, 1fr)',
             dates ? '140px' : '120px',
             '150px',
-            effective && '90px',
+            indexOnly ? '120px' : effective && '90px',
             last
           ),
-          '--rows-wide': indexed
-            ? row(
-                'minmax(0, 220px)',
-                'minmax(110px, 150px)',
-                'minmax(140px, 180px)',
-                'minmax(90px, 130px)',
-                'minmax(90px, 120px)',
-                last
-              )
-            : row('220px', '150px', '180px', effective && '160px', last),
+          '--rows-wide': indexOnly
+            ? row('220px', '150px', '180px', '160px', last)
+            : indexed
+              ? row(
+                  'minmax(0, 220px)',
+                  'minmax(110px, 150px)',
+                  'minmax(140px, 180px)',
+                  'minmax(90px, 130px)',
+                  'minmax(90px, 120px)',
+                  last
+                )
+              : row('220px', '150px', '180px', effective && '160px', last),
         }
       : lists
         ? {
@@ -406,7 +414,7 @@ function Headings({
           <span role="columnheader" style={headingText}>
             New value
           </span>
-          {columns.indexed ? (
+          {columns.indexed && columns.effective ? (
             <div role="presentation" className={INDEX_AND_DATES} style={headingText}>
               {[INDEXED_TO, 'Effective'].map((heading) => (
                 <span key={heading} role="columnheader" style={{ display: 'block' }}>
@@ -415,9 +423,9 @@ function Headings({
               ))}
             </div>
           ) : (
-            columns.effective && (
+            (columns.indexed || columns.effective) && (
               <span role="columnheader" style={headingText}>
-                Effective
+                {columns.indexed ? INDEXED_TO : 'Effective'}
               </span>
             )
           )}
@@ -530,23 +538,32 @@ function NewValue({ row, onFocus }: { row: ParameterValueRow; onFocus?: (path: s
   return <InputBox row={row} onFocus={onFocus} />;
 }
 
-/** A row's "Effective", after its "Indexed to" where some row is indexed. */
-function PeriodCells({ indexed, period }: { indexed: boolean; period: RowPeriod }) {
-  const effective = (
+/** A row's "Indexed to" and "Effective", each where some row has one. */
+function PeriodCells({
+  columns,
+  period,
+}: {
+  columns: Pick<Columns, 'indexed' | 'effective'>;
+  period: RowPeriod;
+}) {
+  const index = columns.indexed && (
+    <div role="cell" className="tw:min-w-0">
+      <Note title={period.indexedToTitle}>
+        {period.indexing ?? <IndexedTo names={period.indexedTo ?? []} />}
+      </Note>
+    </div>
+  );
+  const effective = columns.effective && (
     <div role="cell" className="tw:min-w-0">
       <Note title={period.effectiveTitle}>{period.effective}</Note>
     </div>
   );
-  if (!indexed) {
-    return effective;
+  if (!index || !effective) {
+    return index || effective;
   }
   return (
     <div role="presentation" className={INDEX_AND_DATES}>
-      <div role="cell" className="tw:min-w-0">
-        <Note title={period.indexedToTitle}>
-          <IndexedTo names={period.indexedTo ?? []} />
-        </Note>
-      </div>
+      {index}
       {effective}
     </div>
   );
@@ -868,8 +885,9 @@ export default function ParameterValueRows({
   const checklists = everyRow.filter(hasChecklist);
   const columns: Columns = {
     layout,
-    indexed: blocks.some(({ heading, rows }) =>
-      [heading, ...rows].some((shown) => shown?.indexedTo?.length)
+    indexed: blocks.some(
+      ({ heading, rows }) =>
+        heading?.indexedTo?.length || rows.some((row) => row.indexing || row.indexedTo?.length)
     ),
     // A list of parameters keeps all its columns, whatever its rows say.
     effective:
@@ -998,7 +1016,7 @@ export default function ParameterValueRows({
         )}
         {effective && (
           <PeriodCells
-            indexed={columns.indexed}
+            columns={columns}
             period={{ indexedTo, indexedToTitle, effective, effectiveTitle }}
           />
         )}
@@ -1094,7 +1112,7 @@ export default function ParameterValueRows({
         >
           <NewValue row={row} onFocus={onFocus} />
         </div>
-        {columns.effective && <PeriodCells indexed={columns.indexed} period={row} />}
+        <PeriodCells columns={columns} period={row} />
         {buttons && <BlockButtons block={block} name={block.label ?? row.name ?? row.label} />}
       </>
     );

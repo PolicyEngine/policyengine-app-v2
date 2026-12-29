@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import BulletedLists from '@/components/flagship/BulletedLists';
 import { colors } from '@/designTokens';
 
@@ -10,6 +11,26 @@ export interface IndexedValuesLink {
   parameter: string;
   open: boolean;
   onToggle: () => void;
+}
+
+/** An index as a link, in a changed amount's green: to the values it gives, or to change it. */
+export function IndexLink(props: ComponentProps<'button'>) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className="tw:cursor-pointer tw:underline-offset-2 tw:hover:underline"
+      style={{
+        maxWidth: '100%',
+        padding: 0,
+        border: 'none',
+        background: 'transparent',
+        font: 'inherit',
+        textAlign: 'inherit',
+        color: colors.primary[700],
+      }}
+    />
+  );
 }
 
 /**
@@ -39,23 +60,12 @@ export default function IndexedTo({
     return <>{shown}</>;
   }
   return (
-    <button
-      type="button"
+    <IndexLink
       aria-label={`${names.join(', ')}: indexed values of ${link.parameter}`}
       aria-expanded={link.open}
       onClick={link.onToggle}
-      className="tw:cursor-pointer tw:underline-offset-2 tw:hover:underline"
-      style={{
-        maxWidth: '100%',
-        padding: 0,
-        border: 'none',
-        background: 'transparent',
-        font: 'inherit',
-        textAlign: 'inherit',
-        color: colors.primary[700],
-      }}
     >
       {shown}
-    </button>
+    </IndexLink>
   );
 }

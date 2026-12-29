@@ -46,13 +46,14 @@ import { humanizeSegment, ParameterGroup } from '@/libs/flagship/parameterGroups
 import {
   alreadyGrows,
   canGrow,
+  defaultGrowth,
   Growth,
   growthOf,
   growthOptions,
-  GrowthRounding,
   growthRounding,
-  GrowthTiming,
   growthTiming,
+  Indexing,
+  sameIndexing,
   seriesYears,
   setValueFromYear,
 } from '@/libs/flagship/uprating';
@@ -161,20 +162,6 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   const nameList = members.some((member) =>
     isNameList(getCurrentValue(parameters?.[member.path]?.values))
   );
-  // How the value is indexed: the draft's choice, else the first money
-  // member's default (current law's rate, where current law indexes it).
-  const [growthChoice, setGrowthChoice] = useState<Growth>(() => {
-    // The first set money member says how values move; none set, the default.
-    const money = members.filter((member) => canGrow(parameters?.[member.path]));
-    const set =
-      money.find((member) => provisionFor(member.path)?.growth) ??
-      money.find((member) => {
-        const provision = provisionFor(member.path);
-        return provision ? provisionChanged(provision) : false;
-      }) ??
-      money[0];
-    return set ? growthOf(provisionFor(set.path), parameters?.[set.path]) : 'fixed';
-  });
   // The members the draft already grows as current law does. A stored policy
   // can grow a value so where current law sets fewer years than Build asks
   // for before it offers that.
@@ -233,21 +220,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   // The year a new or indexed value starts: where the draft already
   // starts it, else the report year. The years before keep current law.
   const [fromYear, setFromYear] = useState(() => startYears[0] ?? year);
-  // When it grows: the first set member's timing, else from the year after.
-  const [timingChoice, setTimingChoice] = useState<GrowthTiming>(() => {
-    const set = members.map((member) => provisionFor(member.path)).find((p) => p?.growthStart);
-    return growthTiming(fromYear, { start: set?.growthStart, base: set?.growthBase });
-  });
-  // How grown values round: the first set member's, else the first money
-  // member's default (the step its projections land on, if indexed).
-  const [roundingChoice, setRoundingChoice] = useState<GrowthRounding>(() => {
-    const set = members.map((member) => provisionFor(member.path)).find((p) => p?.growthRoundTo);
-    const money = members.find((member) => canGrow(parameters?.[member.path]));
-    return growthRounding(
-      { roundTo: set?.growthRoundTo, round: set?.growthRound },
-      money ? parameters?.[money.path] : undefined
-    );
-  });
+  // How each value was indexed when Indexed was last left, which choosing it again brings back.
+  const [earlierIndexing, setEarlierIndexing] = useState<Record<string, Indexing>>({});
   // The year whose rows show, where several values choose one; the first until then.
   const [chosenYear, setChosenYear] = useState<number | null>(null);
   // A value picked in search is typed in at once. An indexed group's later
@@ -385,15 +359,45 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     const canGrowAsCurrentLaw = alreadyGrows(param) || grownAsCurrentLaw.has(memberPath);
     return choice === 'current_law' && !canGrowAsCurrentLaw ? 'fixed' : choice;
   };
-  const timing = growthTiming(fromYear, timingChoice);
-  // One value holds; only the Indexed mode grows it.
-  const activeGrowth: Growth = mode === 'indexed' ? growthChoice : 'fixed';
+  /** How a value moves now: as the draft says, else as current law moves it. */
+  const indexingOf = (memberPath: string): Indexing => {
+    const param = parameters[memberPath];
+    const provision = provisionFor(memberPath);
+    const amount = valueAt(memberPath, fromYear);
+    return {
+      growth:
+        provision && provisionChanged(provision)
+          ? growthOf(provision, param)
+          : defaultGrowth(param),
+      timing: growthTiming(fromYear, {
+        start: provision?.growthStart,
+        base: provision?.growthBase,
+      }),
+      rounding: growthRounding(
+        { roundTo: provision?.growthRoundTo, round: provision?.growthRound },
+        param,
+        typeof amount === 'number' ? amount : undefined
+      ),
+    };
+  };
+  // "None" is the New value mode, for a parameter with one value; of several, one can hold.
+  const several = members.filter((member) => canGrow(parameters[member.path])).length > 1;
+  /** The ways to index a value: current law's rate, where current law indexes it, and the indexes. */
+  const indexOptions = (memberPath: string, growth?: Growth) =>
+    growthOptions(draft.countryId, [parameters[memberPath]], parameters, growth).filter(
+      (option) => several || option.value !== 'fixed'
+    );
+  /** What Indexed starts a value with: as current law indexes it, else the first index offered. */
+  const startingGrowth = (memberPath: string): Growth =>
+    indexOptions(memberPath).find((option) => option.value !== 'fixed')?.value ?? 'fixed';
+  const canIndex = members.some((member) => startingGrowth(member.path) !== 'fixed');
+  /** Whether a value has an amount an index can move: not a rate, nor one without a limit. */
+  const hasAmount = (memberPath: string) =>
+    canGrow(parameters[memberPath]) && Number.isFinite(valueAt(memberPath, fromYear));
   const setOneValue = (
     memberPath: string,
     value: any,
-    choice: Growth,
-    when: GrowthTiming,
-    rounding: GrowthRounding,
+    indexing: Indexing,
     from: number = fromYear,
     /** Drop the provision's dates first, so the years before `from` keep current law. */
     fresh = false
@@ -410,49 +414,66 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       provision,
       year: from,
       value,
-      growth: memberGrowth(memberPath, choice),
-      timing: when,
-      rounding,
+      ...indexing,
+      growth: memberGrowth(memberPath, indexing.growth),
       param: parameters[memberPath],
       parameters,
       lastYear,
       list: editor.list,
     });
   };
-  const growthMenu = growthOptions(
-    draft.countryId,
-    members.map((member) => parameters[member.path]),
-    parameters,
-    growthChoice
-  );
-  const changeGrowth = (choice: Growth, when: GrowthTiming, rounding: GrowthRounding) => {
-    setGrowthChoice(choice);
-    setTimingChoice(when);
-    setRoundingChoice(rounding);
-    // Every amount in the draft moves the new way from its year on — also
-    // one still at current law: indexing a flat amount is itself the change,
-    // and the later years then show what it grows to.
-    members.forEach((member) => {
-      if (provisionFor(member.path) && canGrow(parameters[member.path])) {
-        setOneValue(member.path, valueAt(member.path, fromYear), choice, when, rounding);
-      }
-    });
+  /** How an amount typed into a value's box moves: as its row says, and by default indexed in Indexed. */
+  const indexingWhenSet = (memberPath: string): Indexing => {
+    const indexing = indexingOf(memberPath);
+    const provision = provisionFor(memberPath);
+    if (mode !== 'indexed') {
+      return { ...indexing, growth: 'fixed' };
+    }
+    return provision && provisionChanged(provision)
+      ? indexing
+      : { ...indexing, growth: startingGrowth(memberPath) };
   };
-  // The money member whose series and amount the growth row speaks of.
-  const moneyMember = members.find((member) => canGrow(parameters[member.path]));
-  // "None" is the One value mode; Indexed offers the ways to grow.
-  const indexMenu = growthMenu.filter((option) => option.value !== 'fixed');
-  const canIndex = indexMenu.length > 0 && !!moneyMember;
-  /** Indexed by default as current law indexes the amount, else with the first index offered. */
-  const defaultIndexing = (): Growth =>
-    indexMenu.find((option) => option.value === 'current_law')?.value ?? indexMenu[0]?.value;
+  /** Indexes one value, or every value, as the pop-up says: indexing an amount is itself a change. */
+  const changeIndexing = (memberPath: string, next: Indexing, toAll: boolean) => {
+    members
+      .filter((member) => (toAll ? hasAmount(member.path) : member.path === memberPath))
+      .forEach((member) => {
+        const provision = provisionFor(member.path);
+        const indexing = { ...next, growth: memberGrowth(member.path, next.growth) };
+        const atCurrentLaw = !provision || !provisionChanged(provision);
+        // A value at current law that already moves so stays out of the reform.
+        if (!atCurrentLaw || !sameIndexing(indexing, indexingOf(member.path))) {
+          setOneValue(member.path, valueAt(member.path, fromYear), indexing);
+        }
+      });
+  };
   const changeMode = (next: EditMode) => {
     if (next === 'indexed' && mode !== 'indexed') {
-      // Choosing Indexed indexes the amounts at once, so their later years show it.
-      changeGrowth(
-        growthChoice !== 'fixed' ? growthChoice : defaultIndexing(),
-        timing,
-        roundingChoice
+      // Choosing Indexed indexes the draft's amounts at once, so their later years show it.
+      members.forEach(({ path: memberPath }) => {
+        if (!provisionFor(memberPath) || !hasAmount(memberPath)) {
+          return;
+        }
+        const now = indexingOf(memberPath);
+        const [indexing] = [now, earlierIndexing[memberPath]].filter(
+          (candidate) => candidate && candidate.growth !== 'fixed'
+        );
+        setOneValue(
+          memberPath,
+          valueAt(memberPath, fromYear),
+          indexing
+            ? { ...indexing, timing: growthTiming(fromYear, indexing.timing) }
+            : { ...now, growth: startingGrowth(memberPath) }
+        );
+      });
+    }
+    if (next !== 'indexed' && mode === 'indexed') {
+      setEarlierIndexing(
+        Object.fromEntries(
+          members
+            .filter((member) => provisionFor(member.path))
+            .map((member) => [member.path, indexingOf(member.path)])
+        )
       );
     }
     if (next === 'one' && mode === 'indexed') {
@@ -474,7 +495,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             editor.list
           );
         } else {
-          setOneValue(member.path, value, 'fixed', timing, roundingChoice);
+          setOneValue(member.path, value, { ...indexingOf(member.path), growth: 'fixed' });
         }
       });
     }
@@ -536,7 +557,6 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       })
   );
   const changeFromYear = (next: number) => {
-    const when = growthTiming(next, {});
     members.forEach((member) => {
       const provision = provisionFor(member.path);
       const listChange = listChanges.find((candidate) => candidate.path === member.path);
@@ -561,17 +581,14 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
         setOneValue(
           member.path,
           valueAt(member.path, fromYear),
-          activeGrowth,
-          when,
-          roundingChoice,
+          // Indexing, if any, starts the year after the value does.
+          { ...indexingWhenSet(member.path), timing: growthTiming(next) },
           next,
           true
         );
       }
     });
     setFromYear(next);
-    // Indexing, if any, starts the year after the value does.
-    setTimingChoice(when);
   };
   const appliesFrom = (
     <Select value={String(fromYear)} onValueChange={(next) => changeFromYear(Number(next))}>
@@ -593,37 +610,28 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       </SelectContent>
     </Select>
   );
-  // Indexing is edited from a button beside the value's start; its
-  // formula shows in the pop-up, not as a row of the grid.
-  const growthButton =
-    mode === 'indexed' && canIndex && moneyMember ? (
+  /** What a value is indexed to, as the link in its row that changes it. */
+  const indexingLink = ({ path: memberPath }: EditedMember, valueName: string) => {
+    if (mode !== 'indexed' || !hasAmount(memberPath)) {
+      return undefined;
+    }
+    const param = parameters[memberPath];
+    const indexing = indexingOf(memberPath);
+    return (
       <GrowthControl
-        buttonOnly
         year={fromYear}
         lastYear={lastYear}
-        value={growthChoice}
-        options={indexMenu}
-        timing={timing}
-        seriesYearsFor={(choice) => seriesYears(choice, parameters[moneyMember.path], parameters)}
-        amountText={
-          group
-            ? 'each amount'
-            : formatValue(
-                valueAt(moneyMember.path, fromYear),
-                parameters[moneyMember.path]?.unit ?? null
-              )
-        }
-        rounding={roundingChoice}
-        currency={String(parameters[moneyMember.path]?.unit).includes('GBP') ? '£' : '$'}
-        onChange={changeGrowth}
+        valueName={valueName}
+        indexing={indexing}
+        options={indexOptions(memberPath, indexing.growth)}
+        seriesYearsFor={(growth) => seriesYears(growth, param, parameters)}
+        amountText={formatValue(valueAt(memberPath, fromYear), param?.unit ?? null)}
+        currency={String(param?.unit).includes('GBP') ? '£' : '$'}
+        several={several}
+        onChange={(next, toAll) => changeIndexing(memberPath, next, toAll)}
       />
-    ) : null;
-  const startControls = (
-    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
-      {appliesFrom}
-      {growthButton}
-    </div>
-  );
+    );
+  };
   // Over several values, the start stands once, above their rows.
   const startAbove = (
     // Not a label: a label spans the row, so a click anywhere on it
@@ -632,12 +640,12 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
         Applies from
       </span>
-      {startControls}
+      {appliesFrom}
     </div>
   );
   // What a growth makes of the value: the next years, and the last the model runs to.
   const previewYears =
-    mode === 'indexed' && growthButton
+    mode === 'indexed' && canIndex
       ? [
           ...Array.from({ length: PREVIEW_YEARS }, (_, i) => fromYear + 1 + i).filter(
             (at) => at <= lastYear
@@ -658,7 +666,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       return;
     }
     if (mode === 'one' || mode === 'indexed') {
-      setOneValue(memberPath, value, activeGrowth, timing, roundingChoice);
+      setOneValue(memberPath, value, indexingWhenSet(memberPath));
       return;
     }
     const lastColumn = at === years[years.length - 1];
@@ -725,16 +733,20 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     { readOnly = false }: { readOnly?: boolean } = {}
   ): ParameterValueBlock[] =>
     group
-      ? groupBlocks(group, parameters, ({ path: memberPath, name, boxName }) => ({
-          ...valueRow(members.find((member) => member.path === memberPath)!, at, {
-            // Another year's rows are its own, so a box never keeps what was typed for this one.
-            key: `${memberPath} ${at}`,
-            name,
-            label: `${boxName}, ${at}`,
-            readOnly,
-          }),
-          ...effectiveOn(memberPath, yearReadDate(at, draft.countryId)),
-        }))
+      ? groupBlocks(group, parameters, ({ path: memberPath, name, boxName }) => {
+          const member = members.find((candidate) => candidate.path === memberPath)!;
+          return {
+            ...valueRow(member, at, {
+              // Another year's rows are its own, so a box never keeps what was typed for this one.
+              key: `${memberPath} ${at}`,
+              name,
+              label: `${boxName}, ${at}`,
+              readOnly,
+            }),
+            ...effectiveOn(memberPath, yearReadDate(at, draft.countryId)),
+            indexing: indexingLink(member, boxName),
+          };
+        })
       : [];
 
   /** A year as its row or its place in the year control says it: the last runs on. */
@@ -978,7 +990,10 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
                       {
                         key: path,
                         rows: [
-                          valueRow(members[0], fromYear, { control: startControls }),
+                          valueRow(members[0], fromYear, {
+                            control: appliesFrom,
+                            indexing: indexingLink(members[0], members[0].label),
+                          }),
                           ...previewYears.map((at, index) =>
                             valueRow(members[0], at, {
                               key: String(at),
