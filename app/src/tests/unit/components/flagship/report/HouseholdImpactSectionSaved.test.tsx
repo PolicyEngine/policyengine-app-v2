@@ -1120,6 +1120,37 @@ describe('HouseholdImpactSection on a saved report', () => {
     });
   });
 
+  test("given the owner edits a household on the report and the read after its save fails then its saved household's page reads its reports again", async () => {
+    // Given: API v2 points the family's saved household at the edit, then
+    // the read of the report's households after it fails
+    const user = userEvent.setup();
+    let familyHouseholdId: string = STORED_V2_HOUSEHOLD_ID;
+    let pointed = false;
+    const { source } = ownerAccount({
+      [`GET ${LINKS_PATH}`]: () =>
+        pointed
+          ? errorResponse(503, 'The database is unavailable.')
+          : listResponse([reportHouseholdLink({ household_id: familyHouseholdId })]),
+      'GET /v2/user-households': () =>
+        pageResponse([userHouseholdItem({ household_id: familyHouseholdId })]),
+      [`PATCH /v2/user-households/${SAVED_HOUSEHOLD_IDS.FAMILY}`]: (request) => {
+        pointed = true;
+        familyHouseholdId = request.body.household_id;
+        return itemResponse(userHouseholdItem({ household_id: familyHouseholdId }));
+      },
+    });
+    const { queryClient } = renderSection(source);
+    const familyPage = familyPageReportList(queryClient);
+    await screen.findByRole('region', { name: 'Household impact' });
+
+    // When
+    await editAndCalculate(user);
+
+    // Then
+    await waitFor(() => expect(pointed).toBe(true));
+    await waitFor(() => expect(familyPage.readAgain()).toBe(true));
+  });
+
   test("given a copy whose saved household has no name then its edit is saved under the tab's title", async () => {
     // Given
     const user = userEvent.setup();
