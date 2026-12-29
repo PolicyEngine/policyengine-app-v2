@@ -6,7 +6,8 @@ import { useV2SavedReports } from '@/hooks/useV2Reports';
 /**
  * The person's reports that name no saved reform, which Your library lists
  * under "Current law": household reports of current law alone, and reports
- * whose saved reform was deleted. A society-wide report of current law alone
+ * whose reform isn't saved, because it was deleted or because the report was
+ * run straight from a tracked bill. A society-wide report of current law alone
  * isn't offered yet, so it is left out. Only a report's v2 report says what
  * it ran, so each is read while the library is open (`libraryOpen`). One
  * that couldn't be read, or that only API v1 holds, stays.

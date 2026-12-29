@@ -304,7 +304,8 @@ const ROW_COLUMNS_WITH_ARCHIVING =
  * report on today's model. "Archive" is offered only when the row is given
  * that action; an archived report, which only the admin's views list, is
  * marked "Archived". In the list of reports that name no saved reform, one
- * that ran a reform says it is no longer saved.
+ * that ran a reform says that it isn't saved, and is headed by its own name,
+ * the reform's or the bill's, since the rest of its row doesn't say which.
  */
 function ReportRow({
   countryId,
@@ -356,10 +357,17 @@ function ReportRow({
   const finished = standing.finishedAt;
   // A household report of one saved reform alone still names it, as its baseline.
   const ranOneReformAlone = currentLawList && standing.ranOneReformAlone;
-  const reformNoLongerSaved =
+  const reformNotSaved =
     currentLawList &&
     standing.ranCurrentLawAlone === false &&
     !(ranOneReformAlone && report.baselineReformId);
+  // A household report reads as one, beside a society-wide report's "2026 report".
+  const yearAndKind = year
+    ? `${reportYearLabel(year, countryId)} ${standing.kind === 'household' ? 'household report' : 'report'}`
+    : standing.kind === 'household'
+      ? 'Household report'
+      : 'Report';
+  const reportName = reformNotSaved ? report.title : null;
   return (
     <div
       data-report-row=""
@@ -382,19 +390,22 @@ function ReportRow({
             fontSize: typography.fontSize.sm,
             fontWeight: typography.fontWeight.medium,
             color: colors.text.primary,
+            // A name without spaces wraps too, rather than running past its column.
+            overflowWrap: reportName ? 'anywhere' : undefined,
           }}
         >
-          {/* A household report reads as one, beside a society-wide report's "2026 report". */}
-          {year
-            ? `${reportYearLabel(year, countryId)} ${standing.kind === 'household' ? 'household report' : 'report'}`
-            : standing.kind === 'household'
-              ? 'Household report'
-              : 'Report'}
+          {reportName || yearAndKind}
           {report.archived && <Badge variant="outline">Archived</Badge>}
         </span>
-        {reformNoLongerSaved && (
+        {reformNotSaved && (
           <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-            Its reform is no longer saved
+            {reportName && (
+              <>
+                <span>{yearAndKind}</span>
+                {' · '}
+              </>
+            )}
+            <span>Its reform isn&apos;t saved</span>
           </span>
         )}
         <span
@@ -495,7 +506,7 @@ export default function ReformReports({
   archive?: ArchiveReport;
   /**
    * The reports name no saved reform: they ran current law alone, or a
-   * reform that is no longer saved, which their rows then say.
+   * reform that isn't saved, which their rows then say.
    */
   currentLawList?: boolean;
 }) {
