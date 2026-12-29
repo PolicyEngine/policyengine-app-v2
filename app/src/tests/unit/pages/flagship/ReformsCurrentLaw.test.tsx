@@ -337,7 +337,7 @@ describe('ReformsPage, reports that name no saved reform', () => {
     expect(within(list).getByText('2026 household report')).toBeInTheDocument();
   });
 
-  test('given a listed report starts to show a society-wide report of current law alone then it leaves the list at once', async () => {
+  test('given a listed report starts to show a society-wide report of current law alone then it leaves the list once that report is read', async () => {
     // Given
     const user = userEvent.setup();
     const routes = currentLawReportRoutes();
@@ -365,15 +365,47 @@ describe('ReformsPage, reports that name no saved reform', () => {
     ]);
     await waitFor(() => expect(requestsTo(fetchStub, SOCIETY_WIDE_REPORT_PATH)).toHaveLength(1));
 
-    // Then: before that report is read
-    expect(reportRows(list)).toHaveLength(1);
+    // Then: until then the list shows what it last read, never the unread report
+    expect(reportRows(list)).toHaveLength(2);
+    expect(within(list).getByText('2026 household report')).toBeInTheDocument();
 
     // When
     societyWide.release();
-    await waitForReadsLeft(queryClient, 0);
 
     // Then
-    expect(reportRows(list)).toHaveLength(1);
+    await waitFor(() => expect(reportRows(list)).toHaveLength(1));
+    expect(within(list).queryByText('2026 household report')).not.toBeInTheDocument();
+  });
+
+  test('given the only listed report gets another base report then Current law stays while that report is read', async () => {
+    // Given
+    const routes = currentLawReportRoutes();
+    const household = holdFirstRequest({
+      first: routes[HOUSEHOLD_REPORT_PATH],
+      later: routes[HOUSEHOLD_REPORT_PATH],
+    });
+    const fetchStub = stubPublicApiFetch({ ...routes, [HOUSEHOLD_REPORT_PATH]: household.handler });
+    const queryClient = testQueryClient();
+    await openLibrary([DELETED_REFORM_RECORD], [SAVED_REFORM], queryClient);
+    const row = await findCurrentLawRow();
+
+    // When
+    await reportsBecome(queryClient, [
+      { ...CURRENT_LAW_HOUSEHOLD_RECORD, id: DELETED_REFORM_RECORD.id },
+    ]);
+    await waitFor(() => expect(requestsTo(fetchStub, HOUSEHOLD_REPORT_PATH)).toHaveLength(1));
+
+    // Then
+    expect(row).toBeInTheDocument();
+    expect(row).toHaveTextContent('No reform · 1 report · Last run Dec 25, 2026');
+
+    // When
+    household.release();
+
+    // Then
+    await waitFor(() =>
+      expect(row).toHaveTextContent('No reform · 1 report · Last run Dec 26, 2026')
+    );
   });
 
   test('given a listed report has a new current run then it stays listed while that run is read', async () => {

@@ -110,6 +110,37 @@ describe('ReformReports as the list of reports that name no saved reform', () =>
     expect(rowOf(unnamed)).toHaveTextContent(`2027 report${CURRENT_LAW_TEXT.REFORM_NOT_SAVED}`);
   });
 
+  test('given reports that couldn’t be read, or that only API v1 holds, then each row is headed by its name', async () => {
+    // Given: nothing answers for the first report
+    stubPublicApiFetch({
+      '/us/report/9001': () =>
+        jsonResponse({
+          status: 'ok',
+          message: null,
+          result: { id: 9001, year: '2026', status: 'complete', output: null },
+        }),
+    });
+
+    // When
+    renderList([
+      { ...DELETED_REFORM_RECORD, title: 'Utah HB 1' },
+      {
+        ...DELETED_REFORM_RECORD,
+        id: 'api-v1-report',
+        title: 'Ohio SB 2',
+        apiReportId: '9001',
+        reportId: null,
+        reportRunId: null,
+      },
+    ]);
+
+    // Then
+    expect(await screen.findByText('2026 report')).toBeInTheDocument();
+    expect(rowOf(screen.getByText('Utah HB 1'))).toHaveTextContent('Utah HB 1ReportRun Dec 25');
+    expect(rowOf(screen.getByText('Ohio SB 2'))).toHaveTextContent('Ohio SB 22026 report');
+    expect(screen.queryByText(CURRENT_LAW_TEXT.REFORM_NOT_SAVED)).not.toBeInTheDocument();
+  });
+
   test('given other rows then the year heads them, whatever the report’s name', async () => {
     // Given
     stubPublicApiFetch(currentLawReportRoutes());
