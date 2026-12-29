@@ -6,6 +6,9 @@ import { useAppNavigate } from '@/contexts/NavigationContext';
 import { spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 
+/** Not built yet: the new household's address, `/{country}/households/new`. */
+export const NEW_HOUSEHOLD_ID = 'new';
+
 /**
  * App v3's saved households: the list (`/{country}/households`), to rename
  * or delete each, and each household's own page

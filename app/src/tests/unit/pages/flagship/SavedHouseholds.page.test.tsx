@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
-import SavedHouseholdsPage from '@/pages/flagship/SavedHouseholds.page';
+import { UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
+import SavedHouseholdsPage, { NEW_HOUSEHOLD_ID } from '@/pages/flagship/SavedHouseholds.page';
 import {
   clearV2CatalogVariables,
   seedV2CatalogVariables,
@@ -32,6 +33,7 @@ import {
   FAMILY_PEOPLE,
   FAMILY_SUMMARY,
   HOUSEHOLD_INPUTS_TABLE,
+  NEW_HOUSEHOLD_PATH,
   NOT_SAVED_NOTICE,
   UNKNOWN_SAVED_HOUSEHOLD_ID,
   US_HOUSEHOLDS_PATH,
@@ -244,17 +246,19 @@ describe('SavedHouseholdsPage', () => {
     ).toHaveAccessibleDescription(`Delete “${FAMILY_LABEL}”?`);
   });
 
-  test('given the households page then its heading has no sentence under it', async () => {
+  test('given the households page then New household sits beside its heading, as New reform does, and no sentence is under them', async () => {
     // Given
     signedInWith([userHouseholdItem()]);
 
     // When
     renderPage();
 
-    // Then — the list follows the heading, as Reforms' tabs follow its heading
+    // Then — the list follows the heading's row, as Reforms' tabs follow its heading's
     const heading = screen.getByRole('heading', { level: 1, name: 'Your households' });
+    const headingRow = heading.parentElement!;
+    expect(headingRow).toContainElement(screen.getByRole('button', { name: 'New household' }));
     const firstRow = await screen.findByRole('listitem', { name: FAMILY_LABEL });
-    expect(heading.nextElementSibling).toContainElement(firstRow);
+    expect(headingRow.nextElementSibling).toContainElement(firstRow);
     expect(
       screen.queryByText(/Choose one when you run a household report/)
     ).not.toBeInTheDocument();
@@ -272,6 +276,39 @@ describe('SavedHouseholdsPage', () => {
     // Then
     expect(mockNavigate).toHaveBeenCalledWith(FAMILY_PAGE_PATH);
     expect(getDraftReform()).toBeNull();
+  });
+
+  test("given New household then the new household's address opens", async () => {
+    // Given
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()]);
+    renderPage();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'New household' }));
+
+    // Then
+    expect(mockNavigate).toHaveBeenCalledWith(NEW_HOUSEHOLD_PATH);
+  });
+
+  test("given the new household's address then Build's household section and bar show, and no saved household is looked for", async () => {
+    // Given
+    const requests = signedInWith([userHouseholdItem()]);
+
+    // When
+    renderPage(NEW_HOUSEHOLD_ID);
+
+    // Then
+    const bar = await screen.findByRole('region', { name: 'Household actions' });
+    expect(screen.getByRole('button', { name: 'Rename the household' })).toHaveTextContent(
+      UNTITLED_HOUSEHOLD
+    );
+    expect(within(bar).getByRole('button', { name: 'Save household' })).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SAVED_NOTICE)).not.toBeInTheDocument();
+    expect(screen.queryByText(CANNOT_OPEN_NOTICE)).not.toBeInTheDocument();
+    expect(
+      requests.some((request) => request.path.endsWith(`/v2/user-households/${NEW_HOUSEHOLD_ID}`))
+    ).toBe(false);
   });
 
   test("given a saved household's address then its own page shows its name, who it describes, when it was saved and its people's inputs", async () => {
