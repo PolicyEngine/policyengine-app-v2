@@ -93,6 +93,37 @@ describe('createNearestHouseholdSearch', { timeout: 30_000 }, () => {
   });
 });
 
+describe('a household that a chart leaves out', () => {
+  const LEFT_OUT_AT_CORNER = {
+    x: Float32Array.of(0, 100),
+    y: Float32Array.of(0, 100),
+    radius: Float32Array.of(0, 5),
+  };
+
+  test('given it has a radius of 0 then no search finds it', () => {
+    // When
+    const nearest = createNearestHouseholdSearch(LEFT_OUT_AT_CORNER);
+
+    // Then
+    expect(nearest(1, 1, 12)).toBeNull();
+    expect(nearest(100, 100, 12)).toBe(1);
+  });
+
+  test('given it has a radius of 0 then it is not drawn', () => {
+    // Given
+    const canvas = recordingCanvasContext();
+
+    // When
+    drawHouseholdCircles(canvas.context, LEFT_OUT_AT_CORNER, {
+      classes: [{ label: 'All', colour: 'teal' }],
+      classOf: Uint8Array.of(0, 0),
+    });
+
+    // Then
+    expect(canvas.circleCount()).toBe(1);
+  });
+});
+
 describe('drawHouseholdCircles', () => {
   test('given the part of the chart in view then it draws the circles at least partly in it, and no others', () => {
     // Given

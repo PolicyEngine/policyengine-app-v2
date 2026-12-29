@@ -75,7 +75,7 @@ const GREATEST_TRIES = 40;
  * state by state and largest first in places, and stacking them in that
  * order would sort them by height, which means nothing here.
  */
-function shuffledOrder(count: number): Uint32Array {
+export function shuffledOrder(count: number): Uint32Array {
   const order = Uint32Array.from({ length: count }, (_, index) => index);
   let state = 1;
   for (let last = count - 1; last > 0; last -= 1) {
@@ -112,38 +112,76 @@ export function layoutSwarm({ incomes, sizes, width, height }: SwarmInput): Hous
   const places = Float64Array.from(incomes, (income) => incomePosition(income, width));
   /** Each radius as a multiple of the average circle's. */
   const shares = radiusShares(sizes);
-  let sumOfSquares = 0;
-  let largestShare = 0;
-  for (let household = 0; household < count; household += 1) {
-    sumOfSquares += shares[household] ** 2;
-    largestShare = Math.max(largestShare, shares[household]);
-  }
-
   const order = shuffledOrder(count);
   const middle = height / 2;
-  let averageRadius = Math.min(
-    GREATEST_AVERAGE_RADIUS,
-    Math.sqrt((COVERED_SHARE * width * height) / (Math.PI * sumOfSquares)),
-    // The largest circle fits the chart by itself.
-    Math.min(middle, width / 2) / largestShare
+  stackToFit(
+    (averageRadius) => stackCircles(circles, { places, shares, order, averageRadius, width }),
+    {
+      averageRadius: greatestAverageRadius({
+        shares,
+        order,
+        width,
+        height,
+        room: Math.min(middle, width / 2),
+      }),
+      room: middle,
+    }
   );
-  let tallestStack = stackCircles(circles, { places, shares, order, averageRadius, width });
-  for (let tries = 1; tallestStack > middle && tries < GREATEST_TRIES; tries += 1) {
-    // A stack's height grows with its circles' area: a little less than that, so that it converges.
-    averageRadius *= Math.min(0.98, Math.sqrt(middle / tallestStack) * 0.995);
-    tallestStack = stackCircles(circles, { places, shares, order, averageRadius, width });
-  }
   for (let household = 0; household < count; household += 1) {
     circles.y[household] += middle;
   }
   return circles;
 }
 
+/** The average circle's radius to start from, for the households in `order` on a chart of this size, in pixels. */
+export function greatestAverageRadius({
+  shares,
+  order,
+  width,
+  height,
+  room,
+}: {
+  shares: Float64Array;
+  order: ArrayLike<number>;
+  width: number;
+  height: number;
+  /** The most room that the largest circle has by itself. */
+  room: number;
+}): number {
+  let sumOfSquares = 0;
+  let largestShare = 0;
+  for (let place = 0; place < order.length; place += 1) {
+    const share = shares[order[place]];
+    sumOfSquares += share ** 2;
+    largestShare = Math.max(largestShare, share);
+  }
+  return Math.min(
+    GREATEST_AVERAGE_RADIUS,
+    Math.sqrt((COVERED_SHARE * width * height) / (Math.PI * sumOfSquares)),
+    room / largestShare
+  );
+}
+
+/** Stacks the circles, ever smaller, until the tallest stack fits its room. `stack` returns how tall that is. */
+export function stackToFit(
+  stack: (averageRadius: number) => number,
+  { averageRadius: startRadius, room }: { averageRadius: number; room: number }
+): void {
+  let averageRadius = startRadius;
+  let tallestStack = stack(averageRadius);
+  for (let tries = 1; tallestStack > room && tries < GREATEST_TRIES; tries += 1) {
+    // A stack's height grows with its circles' area: a little less than that, so that it converges.
+    averageRadius *= Math.min(0.98, Math.sqrt(room / tallestStack) * 0.995);
+    tallestStack = stack(averageRadius);
+  }
+}
+
 /**
- * Fills `circles` with every household's circle at this radius, `y` measured
- * from the axis, and returns how far from the axis the farthest edge is.
+ * Fills `circles` with the circle of each household in `order` at this
+ * radius: `x` along the axis, and `y` measured from it. Returns how far from
+ * the axis the farthest edge is.
  */
-function stackCircles(
+export function stackCircles(
   circles: HouseholdCircles,
   {
     places,
@@ -152,10 +190,13 @@ function stackCircles(
     averageRadius,
     width,
   }: {
+    /** Each household's place along the axis, in pixels. */
     places: Float64Array;
+    /** Each household's radius, as a multiple of `averageRadius`. */
     shares: Float64Array;
     order: Uint32Array;
     averageRadius: number;
+    /** The axis's length, in pixels. */
     width: number;
   }
 ): number {
