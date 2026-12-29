@@ -118,13 +118,15 @@ function ExplainedItem({
       onPointerUp={leaveToIcon}
       onClick={leaveToIcon}
       aside={
-        <InfoIconButton
-          id={id}
-          explanation={option.explanation}
-          // Clear of the other rows, where there is room beside the menu.
-          side={phone ? 'top' : 'right'}
-          tip={{ ...tip, open: tip.open && current }}
-        />
+        // In one column, so that an explanation beside its icon covers no other icon.
+        <span className="tw:ml-auto">
+          <InfoIconButton
+            id={id}
+            explanation={option.explanation}
+            side={phone ? 'top' : 'right'}
+            tip={{ ...tip, open: tip.open && current }}
+          />
+        </span>
       }
     >
       {option.label}

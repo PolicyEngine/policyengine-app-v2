@@ -85,6 +85,12 @@ export function InfoIconButton({
             event.preventDefault();
           }
         }}
+        // Nor is a menu around the icon taking the focus as the mouse leaves the icon's row.
+        onFocusOutside={(event) => {
+          if ((event.target as Node).contains(button.current)) {
+            event.preventDefault();
+          }
+        }}
         // Drawn as the app's tooltips are: dark, small text, with an arrow.
         className="tw:w-fit tw:rounded-md tw:border-0 tw:bg-foreground tw:px-3 tw:py-1.5 tw:text-xs tw:text-balance tw:text-background tw:shadow-none"
         style={{ maxWidth: tooltipMaxWidth }}
