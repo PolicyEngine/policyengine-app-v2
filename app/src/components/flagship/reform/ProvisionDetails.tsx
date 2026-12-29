@@ -439,9 +439,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
         const indexing = { ...next, growth: memberGrowth(member.path, next.growth) };
         // One that already moves so keeps what it has: current law, or years set by
         // hand, which only "None" for all values replaces with one amount.
-        const provision = provisionFor(member.path);
-        const heldWithAll =
-          toAll && indexing.growth === 'fixed' && provision && provisionVariesOverTime(provision);
+        const heldWithAll = toAll && indexing.growth === 'fixed' && isChanged(member.path);
         if (heldWithAll || !sameIndexing(indexing, indexingOf(member.path))) {
           setOneValue(member.path, valueAt(member.path, fromYear), indexing);
         }
