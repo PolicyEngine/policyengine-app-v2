@@ -44,12 +44,20 @@ import {
 import type { UserReportItem } from '@/types/v2User';
 
 const mockSavedWork = vi.fn();
-vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
-  useV3SavedWork: () => mockSavedWork(),
-  // A household's page offers its run under current law or a saved reform: none are saved.
-  useReformStore: () => ({ findMine: async () => [] }),
-}));
+vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => {
+  const { getFlagshipReportStore } = await import('@/api/flagshipReportStore');
+  return {
+    ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
+    useV3SavedWork: () => mockSavedWork(),
+    // The saved reports are the same saved work's, as the app's own hook makes them.
+    useFlagshipReportStore: () => {
+      const { account, scope } = mockSavedWork();
+      return { store: getFlagshipReportStore(account), isAccount: !!account, scope };
+    },
+    // A household's page offers its run under current law or a saved reform: none are saved.
+    useReformStore: () => ({ findMine: async () => [] }),
+  };
+});
 
 const mockRunHousehold = vi.fn();
 vi.mock('@/hooks/useRunHouseholdReport', () => ({
