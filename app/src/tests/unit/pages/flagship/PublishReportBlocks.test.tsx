@@ -299,7 +299,7 @@ describe("PublishReportPage's editing blocks", () => {
     });
 
     test("given a card of a household's chart then saving a text keeps the household and the chart", async () => {
-      const chartCard = outputBlock('poverty_impact', {
+      const chartCard = outputBlock('household_earnings_chart', {
         household: {
           report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
           run_id: V2_HOUSEHOLD_REPORT_IDS.RUN,
