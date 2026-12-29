@@ -44,10 +44,44 @@ import { selectV2Catalog, selectV2CatalogVersion } from '@/reducers/metadataRedu
 import type { RootState } from '@/store';
 import { householdAsSent } from '@/utils/householdAsSent';
 
-/** What Build runs as a household report, fixed when the button was pressed. */
-export interface HouseholdReportRunRequest {
-  /** The draft as it stood: its household, its year and its saved household. */
-  draft: DraftReform;
+/**
+ * What a household report runs on: Build's draft, or a saved household
+ * from its own page. Only a draft's run can move a saved report onto it.
+ */
+type HouseholdReportSubject =
+  | {
+      /** The draft as it stood: its household, its year and its saved household. */
+      draft: DraftReform;
+      savedHousehold?: never;
+      year?: never;
+      /** A saved report to move onto this run, instead of saving a new one. */
+      savedReportId?: string;
+      /** What else of that saved report changes in the same write (its owner's change). */
+      savedReportChanges?: SavedReportChanges;
+      /**
+       * What the change of that saved report still has to write once the
+       * report has moved, before its page opens. A failure fails the run, and
+       * running again repeats both writes.
+       */
+      afterSavedReportMoved?: () => Promise<void>;
+    }
+  | {
+      draft?: never;
+      /**
+       * A saved household, run on its household as it is stored: nothing of
+       * it is saved or stored again, and Build's draft is left alone. The
+       * run always makes a new report.
+       */
+      savedHousehold: SavedHousehold;
+      /** The report's year: the one its inputs are stored for. */
+      year: number;
+      savedReportId?: never;
+      savedReportChanges?: never;
+      afterSavedReportMoved?: never;
+    };
+
+/** What a household report runs, fixed when the button was pressed. */
+export type HouseholdReportRunRequest = HouseholdReportSubject & {
   /** The report's name: the reform's. */
   title: string;
   /** The reform's provisions, described as they stand in the report's year. */
@@ -62,19 +96,9 @@ export interface HouseholdReportRunRequest {
   dynamics?: RunReportProvision[];
   /** The API v2 dynamic the save of `dynamics` made, or the saved dynamic's: the run names it. */
   dynamicId?: string | null;
-  /** A saved report to move onto this run, instead of saving a new one. */
-  savedReportId?: string;
-  /** What else of that saved report changes in the same write (its owner's change). */
-  savedReportChanges?: SavedReportChanges;
-  /**
-   * What the change of that saved report still has to write once the
-   * report has moved, before its page opens. A failure fails the run, and
-   * running again repeats both writes.
-   */
-  afterSavedReportMoved?: () => Promise<void>;
   /** What `error` says when the run fails. */
   failureMessage?: (error: unknown) => string;
-}
+};
 
 /** No household in the draft: Build offers its report buttons only with one. */
 class NoDraftHouseholdError extends Error {
@@ -108,7 +132,10 @@ async function savedHouseholdIfOpens(
 }
 
 /**
- * Runs a household report from Build on API v2's routes, and opens it.
+ * Runs a household report on API v2's routes, and opens it: from Build, on
+ * the draft's household, or from a saved household's own page, on that
+ * household as it is stored (see `HouseholdReportSubject`), where nothing
+ * but the report is saved and Build's draft is left alone.
  *
  * The draft's household is sent as every app v3 household is sent
  * (householdAsSent). With accounts it is kept as a saved household: the
@@ -168,39 +195,59 @@ export function useRunHouseholdReport() {
     return saved.householdId;
   };
 
-  const run = async ({
-    draft,
-    title,
-    provisions,
-    reformId,
-    reformV2PolicyId,
-    baseline,
-    dynamics,
-    dynamicId,
-    savedReportId,
-    savedReportChanges,
-    afterSavedReportMoved,
-    failureMessage = () => 'Could not start the report. Try again.',
-  }: HouseholdReportRunRequest): Promise<string | null> => {
+  /**
+   * The country, year and stored household (`/v2/households`) the report
+   * runs on: a saved household's own, or the draft's, stored first.
+   */
+  const subjectOf = async (
+    request: HouseholdReportRunRequest,
+    metadata: RootState['metadata']
+  ): Promise<{ countryId: DraftReform['countryId']; year: number; householdId: string }> => {
+    if (request.savedHousehold) {
+      const { countryId, householdId } = request.savedHousehold;
+      return { countryId, year: request.year, householdId };
+    }
+    const { draft } = request;
+    const household = draftHousehold(draft);
+    if (!household) {
+      throw new NoDraftHouseholdError();
+    }
+    const year = draftYear(draft);
+    const sent = householdAsSent(household, metadata, String(year));
+    return {
+      countryId: draft.countryId,
+      year,
+      householdId: await storedHouseholdFor(draft, sent),
+    };
+  };
+
+  const run = async (request: HouseholdReportRunRequest): Promise<string | null> => {
+    const {
+      draft,
+      title,
+      provisions,
+      reformId,
+      reformV2PolicyId,
+      baseline,
+      dynamics,
+      dynamicId,
+      savedReportId,
+      savedReportChanges,
+      afterSavedReportMoved,
+      failureMessage = () => 'Could not start the report. Try again.',
+    } = request;
     if (isRunning) {
       return null;
     }
     setIsRunning(true);
     setError(null);
     try {
-      const household = draftHousehold(draft);
-      if (!household) {
-        throw new NoDraftHouseholdError();
-      }
-      const countryId = draft.countryId;
-      const year = draftYear(draft);
       // The model as it stands when the run starts: read here, so the run
       // bar holding this hook doesn't draw again on every metadata change.
       const metadata = reduxStore.getState().metadata;
       const { parameters } = metadata;
       const regions = metadata.economyOptions.region;
-      const sent = householdAsSent(household, metadata, String(year));
-      const householdId = await storedHouseholdFor(draft, sent);
+      const { countryId, year, householdId } = await subjectOf(request, metadata);
       const prepared = await prepareV2RunRecords(
         {
           countryId,
@@ -283,7 +330,10 @@ export function useRunHouseholdReport() {
         );
       }
       await afterSavedReportMoved?.();
-      markDraftRun(link, draft.startedAt);
+      // The report's page clears the draft it was run from; a saved household's run had none.
+      if (draft) {
+        markDraftRun(link, draft.startedAt);
+      }
       if (savedReportId) {
         setIsRunning(false);
       }
