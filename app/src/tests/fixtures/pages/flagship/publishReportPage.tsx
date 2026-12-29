@@ -185,9 +185,14 @@ export const library = () => within(screen.getByRole('dialog', { name: OPEN_LIBR
 export async function chooseChart(kind: string, household?: string) {
   await userEvent.click(library().getByRole('button', { name: kind }));
   if (household) {
-    await userEvent.click(await library().findByRole('combobox', { name: 'Household' }));
-    await userEvent.click(await screen.findByRole('option', { name: household }));
+    await chooseHousehold(household);
   }
+}
+
+/** Chooses the household that the library's charts are of. */
+export async function chooseHousehold(household: string) {
+  await userEvent.click(await library().findByRole('combobox', { name: 'Household' }));
+  await userEvent.click(await screen.findByRole('option', { name: household }));
 }
 
 /** Adds the chart that the library shows, once it is ready. */

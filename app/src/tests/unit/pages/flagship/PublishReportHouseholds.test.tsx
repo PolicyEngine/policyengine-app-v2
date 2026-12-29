@@ -11,9 +11,11 @@ import {
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
+  V2_ECONOMY_REPORT_ID,
   V2_OTHER_REPORT_RUN_ID,
   V2_POLICYENGINE_VERSION,
   v2FinishedBudgetWindowReport,
+  v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { V2_CALCULATION_POLICYENGINE_VERSION } from '@/tests/fixtures/api/v2HouseholdCalculationMocks';
 import {
@@ -51,6 +53,7 @@ import {
   blockNames,
   button,
   chooseChart,
+  chooseHousehold,
   library,
   openForm,
   openFormAgainAfterHouseholdTab,
@@ -86,6 +89,16 @@ async function offeredHouseholds() {
   await userEvent.keyboard('{Escape}');
   return names;
 }
+
+/** The kind of chart or table that the open library shows, by name. */
+const kindShown = () => library().getByRole('button', { pressed: true }).textContent;
+
+/** The icon of a kind in the open library that shows its picture. */
+const pictureIcon = (kind: string) =>
+  library().getByRole('button', { name: kind }).querySelector('.tabler-icon-eye')!.parentElement!;
+
+/** The library's choice of household. */
+const householdShown = () => library().getByRole('combobox', { name: 'Household' });
 
 /** The switch for the report's link, in "Other settings". */
 async function linkSwitch() {
@@ -574,22 +587,23 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     test("given the pointer over the icon of a chart that isn't calculated then it is calculated once, and shows beside the icon", async () => {
       const { page, calculated } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
       await openForm(page);
-      const opened = await openLibrary();
-      const icon = opened
-        .getByRole('button', { name: 'Marginal tax rates' })
-        .querySelector('.tabler-icon-eye')!.parentElement!;
+      await openLibrary();
 
-      await userEvent.hover(icon);
+      await userEvent.hover(pictureIcon('Marginal tax rates'));
 
       expect(
         await screen.findByRole('tooltip', { name: 'Preview: Marginal tax rates' })
       ).toBeInTheDocument();
       await waitFor(() =>
-        expect(document.querySelector('[aria-label="household_earnings_chart"]')).toBeInTheDocument()
+        expect(
+          document.querySelector('[aria-label="household_earnings_chart"]')
+        ).toBeInTheDocument()
       );
       const requests = calculated.length;
       await chooseChart('Marginal tax rates');
-      expect(library().getByRole('figure', { name: 'household_earnings_chart' })).toBeInTheDocument();
+      expect(
+        library().getByRole('figure', { name: 'household_earnings_chart' })
+      ).toBeInTheDocument();
       expect(calculated).toHaveLength(requests);
     });
 
@@ -659,33 +673,133 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       expect(calculated).toHaveLength(2);
     });
 
-    test('given a newer run read while the library is open then it stays open, with what was chosen', async () => {
-      const { page, runHouseholdsAgain } = reportWithHouseholds({
-        households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD],
+    test('given the pointer over the icon of a chart that failed then its picture says why, and offers nothing to press', async () => {
+      const { page, calculated } = reportWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        answerCalculation: () =>
+          runCalculationPairResponse(
+            runCalculationItem('baseline'),
+            runCalculationItem('reform', 'failed')
+          ),
       });
-      const { stored, queryClient } = await openForm(page);
-      await openLibrary('Add chart or table below Budgetary impact');
-      await chooseChart('What changes', 'Household 2');
+      await openForm(page);
+      await openLibrary();
 
-      // The report is run again in another tab, and read when its author comes back.
-      stored.ownReport = { ...stored.ownReport!, current_run_id: V2_OTHER_REPORT_RUN_ID };
-      runHouseholdsAgain();
-      await act(() => queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.record }));
-      await waitFor(() =>
-        expect(document.querySelector('[data-run]')).toHaveAttribute(
-          'data-run',
-          V2_OTHER_REPORT_RUN_ID
-        )
-      );
+      await userEvent.hover(pictureIcon('Marginal tax rates'));
 
-      expect(
-        library().getByRole('button', { name: 'What changes', pressed: true })
-      ).toBeInTheDocument();
-      expect(library().getByRole('combobox', { name: 'Household' })).toHaveTextContent(
-        'Household 2'
-      );
-      await addShownChart();
-      expect(blockNames().slice(2, 4)).toEqual(['Budgetary impact', 'What changes: Household 2']);
+      expect((await screen.findAllByText('The reform calculation failed.'))[0]).toBeInTheDocument();
+      expect(screen.queryByText('Try again')).not.toBeInTheDocument();
+      const requests = calculated.length;
+      await chooseChart('Marginal tax rates');
+      expect(library().getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(calculated).toHaveLength(requests);
+    });
+
+    describe('and a newer run of the report read', () => {
+      /** Opens the form of a report with two households, and gives what reads a newer run of it. */
+      async function openFormOfReportRunAgain() {
+        const { page, runHouseholdsAgain } = reportWithHouseholds({
+          households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD],
+        });
+        const newerRunRead = Promise.withResolvers<void>();
+        page.handlers[`/v2/reports/${V2_ECONOMY_REPORT_ID}`] = async (url) => {
+          const runId = url.searchParams.get('run_id');
+          if (runId === V2_OTHER_REPORT_RUN_ID) {
+            await newerRunRead.promise;
+          }
+          return jsonResponse(v2ItemEnvelope(page.reports.find(({ run }) => run?.id === runId)));
+        };
+        const { stored, queryClient } = await openForm(page);
+        return {
+          /** The report is run again in another tab, which the page reads when its author comes back. */
+          runAgain: async () => {
+            stored.ownReport = { ...stored.ownReport!, current_run_id: V2_OTHER_REPORT_RUN_ID };
+            runHouseholdsAgain();
+            await act(() =>
+              queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.record })
+            );
+            await screen.findByRole('status', { name: 'Loading the report' });
+          },
+          /** The newer run comes, and the page is drawn again. */
+          readNewerRun: async () => {
+            newerRunRead.resolve();
+            await waitFor(() =>
+              expect(document.querySelector('[data-run]')).toHaveAttribute(
+                'data-run',
+                V2_OTHER_REPORT_RUN_ID
+              )
+            );
+          },
+        };
+      }
+
+      test('given a kind and a household chosen then the library opens again with them, for the same place', async () => {
+        const { runAgain, readNewerRun } = await openFormOfReportRunAgain();
+        await openLibrary('Add chart or table below Budgetary impact');
+        await chooseChart('What changes', 'Household 2');
+
+        await runAgain();
+        await readNewerRun();
+
+        expect(kindShown()).toBe('What changes');
+        expect(householdShown()).toHaveTextContent('Household 2');
+        await addShownChart();
+        expect(blockNames().slice(2, 4)).toEqual(['Budgetary impact', 'What changes: Household 2']);
+      });
+
+      test('given only another household chosen then the kind that was open is still open', async () => {
+        const { runAgain, readNewerRun } = await openFormOfReportRunAgain();
+        await addChart('Household impact', { household: 'Household 2' });
+        await openLibrary();
+        expect(kindShown()).toBe('What changes');
+        await chooseHousehold('Rivera family');
+
+        await runAgain();
+        await readNewerRun();
+
+        expect(kindShown()).toBe('What changes');
+        expect(householdShown()).toHaveTextContent('Rivera family');
+      });
+
+      test('given another amount chosen then the chart is of that amount, at the newer run', async () => {
+        const { runAgain, readNewerRun } = await openFormOfReportRunAgain();
+        await openLibrary();
+        await chooseChart('Chart across earnings');
+        await userEvent.click(
+          await library().findByRole('button', { name: 'Variable: Net income' })
+        );
+        await userEvent.click(await screen.findByRole('button', { name: /^SNAP/ }));
+
+        await runAgain();
+        await readNewerRun();
+
+        expect(await library().findByRole('figure')).toHaveAttribute('data-charted', 'snap');
+      });
+
+      test('given its author writing in the settings meanwhile then the library stays closed', async () => {
+        const { runAgain, readNewerRun } = await openFormOfReportRunAgain();
+        await openLibrary();
+
+        await runAgain();
+        await userEvent.type(screen.getByLabelText('Summary'), 'Who gains.');
+        await readNewerRun();
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Summary')).toHaveFocus();
+      });
+    });
+
+    test('given the library opened again then it keeps the household, and shows the first kind the page lacks', async () => {
+      const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD] });
+      await openForm(page);
+      await openLibrary();
+      await chooseChart('Household inputs', 'Household 2');
+      await press('Cancel');
+
+      await openLibrary();
+
+      expect(kindShown()).toBe('Household impact');
+      expect(householdShown()).toHaveTextContent('Household 2');
     });
 
     test("given the report run again after a chart was calculated then the chart added is of the household's newer run", async () => {
