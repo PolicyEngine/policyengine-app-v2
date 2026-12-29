@@ -23,7 +23,7 @@ The Stronger Start for Working Families Act would eliminate this $2,500 threshol
 
 ## Household impacts
 
-The reform primarily benefits lower-income families with children who do not receive the full refundable portion of the CTC. A single parent with two children earning $15,000 would see their net income increase by $375.
+The reform primarily benefits lower-income families with children who do not receive the full refundable portion of the CTC. A [single parent with two children](https://app.policyengine.org/us/report/f7d77543-0630-4863-b3b3-fa204e20c84e) earning $15,000 would see their net income increase by $375.
 
 The maximum benefit any household can receive is $375, regardless of the number of children (15% × $2,500 = $375). Household benefits begin phasing out once families reach their maximum refundable credit amount. For a parent with two children, this phase-out occurs between $22,667 and $25,167 of employment income. Since the credit phases in at a flat 15% rate rather than 15% per child, households with more children reach their maximum refundable amount at greater income levels, pushing the phase-out range higher. Figure 2 displays the change in net income for households as earnings rise, based on the number of children. Marital status does not affect the benefit amount.
 

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ReformNotFoundError } from '@/api/reformStore';
 import { BrowserOnlyIdError } from '@/api/v2Associations';
 import { V2ApiError } from '@/api/v2UserClient';
-import DraftHeader, { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
+import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
+import ReformPanel from '@/components/flagship/reform/ReformPanel';
 import {
   addDraftProvision,
   clearDraftReform,
@@ -22,6 +23,7 @@ import {
 } from '@/libs/draftReform';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { FAMILY_HOUSEHOLD } from '@/tests/fixtures/api/savedHouseholdMocks';
 import {
   seedDeductionMetadata,
   seedModelYears,
@@ -78,7 +80,8 @@ function HeaderHarness() {
   const draft = useDraftReform();
   return draft ? (
     <>
-      <DraftHeader draft={draft} />
+      {/* Its table, tested on its own, still loads: here only its header matters. */}
+      <ReformPanel draft={draft} loader={{ status: 'loading', retry: vi.fn() }} onPick={vi.fn()} />
       <DraftRunBar draft={draft} onSavingChange={mockSavingChange} />
     </>
   ) : null;
@@ -266,6 +269,29 @@ describe('DraftHeader', () => {
       expect(mockRun.mock.calls[0][0]).toBe(`${REPORT.name} (adjusted)`);
     });
 
+    test('then a new report on the whole country, from a household report, is named as adjusted', async () => {
+      // Given: the report ran on a household, and no saved reform has its values any more
+      mockFindMine.mockResolvedValue([]);
+      loadProvisionsIntoDraft('us', [SEEDED_CHANGE], {
+        label: REPORT.name,
+        year: 2026,
+        report: {
+          ...REPORT,
+          parameters: REPORT_REFORM.parameters,
+          household: FAMILY_HOUSEHOLD.toJSON(),
+        },
+      });
+      const user = userEvent.setup();
+      renderHeader();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Create new report' }));
+
+      // Then
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      expect(mockRun.mock.calls[0][0]).toBe(`${REPORT.name} (adjusted)`);
+    });
+
     describe("given the report's comparison is no longer a saved reform", () => {
       const COMPARISON = {
         reformId: 'rf-deleted',
@@ -434,7 +460,7 @@ describe('DraftHeader', () => {
   test('given a draft then its name leads, and the bar under it holds the year, the population and the verbs', () => {
     renderHeader();
 
-    const header = screen.getByRole('banner');
+    const header = screen.getByRole('region', { name: 'Reform' });
     // The name reads as a title until clicked: empty, it reads as the report would be called.
     expect(within(header).getByRole('button', { name: 'Rename the reform' })).toHaveTextContent(
       'Untitled reform'
@@ -1177,19 +1203,7 @@ describe('DraftHeader', () => {
     });
   });
 
-  test('given the population picker then a household shows, but waits', async () => {
-    const user = userEvent.setup();
-    renderHeader();
-
-    await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
-
-    expect(await screen.findByRole('option', { name: /a household/i })).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
-  });
-
-  test('given the population picker then a household is marked as in development', async () => {
+  test("given API v1's routes, which have no household reports, then the population picker offers no household", async () => {
     // Given
     const user = userEvent.setup();
     renderHeader();
@@ -1198,9 +1212,8 @@ describe('DraftHeader', () => {
     await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
 
     // Then
-    const household = await screen.findByRole('option', { name: /a household/i });
-    expect(household).toHaveTextContent('In development');
-    expect(household).not.toHaveTextContent('Soon');
+    expect(await screen.findByRole('option', { name: 'Nationwide' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /household/i })).not.toBeInTheDocument();
   });
 
   test('given the states are listed then each reads by its name alone, and its code still finds it', async () => {

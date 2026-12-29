@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from 'react-redux';
 import AddParameterBar from '@/components/flagship/reform/AddParameterBar';
 import AssumptionsPanel from '@/components/flagship/reform/AssumptionsPanel';
-import DraftHeader, { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
-import DraftTable from '@/components/flagship/reform/DraftTable';
-import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
+import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
+import HouseholdPanel from '@/components/flagship/reform/HouseholdPanel';
+import ReformPanel from '@/components/flagship/reform/ReformPanel';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
 import { Title } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
@@ -33,8 +33,8 @@ import { RootState } from '@/store';
  *
  * Its name sits at the top; the reform itself is a table, each
  * parameter's new value typed in place and opened up for year-by-year
- * and breakdown values. The table's last row adds another parameter
- * (search, or browse the policy tree); an empty draft asks for the first
+ * and breakdown values. The search under the table adds another parameter
+ * (or browse the policy tree); an empty draft asks for the first
  * in the middle of the page. Picking a parameter lands on its value, so
  * finding and setting it are one motion. The year, who the report runs
  * on and the run come last, in a bar that stays in view under the reform.
@@ -91,10 +91,11 @@ export default function BuildPage() {
   const [assumptionsAsked, setAssumptionsAsked] = useState(takeAssumptionsPanelRequest);
   const [assumptionsShown, setAssumptionsShown] = useState(false);
   // Both belong to the draft they were set for: a new draft (another
-  // startedAt) starts with the panel closed, as the last one was not left.
+  // startedAt) starts with no panel, unless it holds model assumptions.
   // A draft that only arrives after the first render (read from storage)
-  // is the same draft, not a new one.
-  const draftKey = current?.startedAt;
+  // is the same draft, not a new one. The oldest stored drafts don't say
+  // when they were started, and any draft after one is a new one.
+  const draftKey = current ? (current.startedAt ?? 'not recorded') : undefined;
   const [panelDraftKey, setPanelDraftKey] = useState(draftKey);
   if (draftKey !== undefined && draftKey !== panelDraftKey) {
     setPanelDraftKey(draftKey);
@@ -111,6 +112,9 @@ export default function BuildPage() {
   if (showAssumptions && !assumptionsShown) {
     setAssumptionsShown(true);
   }
+  // How many times a household was chosen in the run bar's Population
+  // menu, which the household section starts afresh for.
+  const [householdChoices, setHouseholdChoices] = useState(0);
   const loadParameters = useLoadV3Parameters();
   const [pickError, setPickError] = useState<string | null>(null);
   // How many picks are waiting for their parameters to load. A load that
@@ -167,23 +171,14 @@ export default function BuildPage() {
         {current ? (
           <>
             {/* Everything that edits the draft above the bar goes in here, so
-                a save locks it: no clicks, typing or keyboard focus. */}
+                a save locks it: no clicks, typing or keyboard focus. The
+                sections stand well apart, each with its own title. */}
             <div
               inert={draftSaving}
               className={cn(draftSaving && 'tw:opacity-50')}
-              style={{ display: 'flex', flexDirection: 'column', gap: spacing.xl }}
+              style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}
             >
-              <DraftHeader draft={current} />
-              {loader ? (
-                <ParametersStatus
-                  paths={current.provisions.map((provision) => provision.path)}
-                  loader={loader}
-                />
-              ) : (
-                // The next parameter is added under the reform, in its own
-                // block: a reform takes as many as it needs.
-                <DraftTable draft={current} addRow={<AddParameterBar onPick={pick} inTable />} />
-              )}
+              <ReformPanel draft={current} loader={loader} onPick={pick} />
               {showAssumptions && (
                 <AssumptionsPanel
                   draft={current}
@@ -191,10 +186,15 @@ export default function BuildPage() {
                   autoFocus={assumptionsAsked}
                 />
               )}
+              {/* A household report (API v2 routes): the household it runs on. */}
+              {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
+                <HouseholdPanel draft={current} choices={householdChoices} saving={draftSaving} />
+              )}
             </div>
             <DraftRunBar
               draft={current}
               onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}
+              onHouseholdChosen={() => setHouseholdChoices((count) => count + 1)}
               onSavingChange={setDraftSaving}
               currentLawUnavailable={
                 // On the v1 routes the values come with the whole metadata, as before.

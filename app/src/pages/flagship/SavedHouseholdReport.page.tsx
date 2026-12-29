@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { IconChartLine, IconHome, IconPercentage } from '@tabler/icons-react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { IconChartLine, IconHome, IconPencil, IconPercentage } from '@tabler/icons-react';
 import { skipToken, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { pathWithReportRun, REPORT_RUN_PARAM } from '@/api/flagshipReportStore';
+import { ApiSavedHouseholdStore, type SavedHouseholdRow } from '@/api/savedHouseholdStore';
 import { isAccountId } from '@/api/v2Associations';
 import {
   completeV2HouseholdReport,
@@ -25,6 +26,7 @@ import {
 import { isV2ApiError } from '@/api/v2UserClient';
 import HouseholdInputsTable from '@/components/flagship/household/HouseholdInputsTable';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
+import { PolicyValuesGrid } from '@/components/flagship/PolicyValuesTable';
 import PublishReportButton from '@/components/flagship/publishedReport/PublishReportButton';
 import ArchivedReportNotice, {
   ArchiveReportButton,
@@ -39,11 +41,14 @@ import {
 } from '@/components/flagship/report/household/householdReportDetails';
 import HouseholdReportPolicies from '@/components/flagship/report/household/HouseholdReportPolicies';
 import HouseholdReportResult from '@/components/flagship/report/household/HouseholdReportResult';
+import HouseholdReproducibility from '@/components/flagship/report/household/HouseholdReproducibility';
 import { HOUSEHOLD_RUN_EXPECTED_MS } from '@/components/flagship/report/household/householdRunParts';
+import SocietyWideReportSection from '@/components/flagship/report/household/SocietyWideReportSection';
 import RecalculateButton from '@/components/flagship/report/RecalculateButton';
 import ReportCalculationError from '@/components/flagship/report/ReportCalculationError';
 import ReportCard from '@/components/flagship/report/ReportCard';
 import ReportCover from '@/components/flagship/report/ReportCover';
+import ReportDynamics from '@/components/flagship/report/ReportDynamics';
 import ReportLoadError from '@/components/flagship/report/ReportLoadError';
 import ReportRunHistory from '@/components/flagship/report/ReportRunHistory';
 import ReportRunNotices from '@/components/flagship/report/ReportRunNotices';
@@ -52,7 +57,9 @@ import ReportSectionCard, {
 } from '@/components/flagship/report/ReportSectionCard';
 import {
   OVERVIEW_SECTION,
+  PYTHON_CODE_SECTION,
   ReportRunHistorySection,
+  ReportSectionHeading,
   ReportTabList,
   ReportTabPanel,
   RUN_HISTORY_SECTION,
@@ -61,7 +68,7 @@ import {
 } from '@/components/flagship/report/ReportTabs';
 import RunProgress, { RunLoading, RunWait } from '@/components/flagship/report/RunProgress';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
-import { Group, Stack, Tabs, Text } from '@/components/ui';
+import { Button, Group, Stack, Tabs, Text } from '@/components/ui';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { ReportCalculationRoutesContext } from '@/contexts/ReportCalculationRoutesContext';
@@ -73,23 +80,36 @@ import {
   useFlagshipReportStore,
   useReportRecordQuery,
   useSharedReport,
+  useV3SavedWork,
 } from '@/hooks/useFlagshipStores';
 import { REPORT_RUN_HISTORY_TAB, REPORT_TAB_PARAM } from '@/hooks/useReportTabHistory';
 import { useV2OwnerChoosesRun } from '@/hooks/useV2OwnerChoosesRun';
+import { useV2ReportDynamic } from '@/hooks/useV2ReportDynamic';
 import { useV2ReportPageRerun } from '@/hooks/useV2ReportPageRerun';
 import { useV2ReportPolicies } from '@/hooks/useV2ReportPolicies';
+import { useV2ReportProvisions } from '@/hooks/useV2ReportProvisions';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
+import { useV2ReportSideValues } from '@/hooks/useV2ReportSideValues';
 import { useV2SaveCurrentRun } from '@/hooks/useV2SaveCurrentRun';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import type { CountryId } from '@/libs/countries';
+import { clearDraftAfterRun } from '@/libs/draftReform';
 import { reportYearLabel, UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
+import { householdReproductions } from '@/libs/flagship/householdReproductions';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
-import { reportBaselineLabel, UNKNOWN_BASELINE_LABEL } from '@/libs/flagship/reportBaseline';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
+import {
+  reportBaselineLabel,
+  reportBaselineStatus,
+  UNKNOWN_BASELINE_LABEL,
+} from '@/libs/flagship/reportBaseline';
 import { savedReportSessionKey } from '@/libs/flagship/reportPageSession';
 import { runDetailsParts } from '@/libs/flagship/reportRunVersions';
+import { loadReportIntoDraft } from '@/libs/flagship/reportToChange';
 import { householdRunFromV2Report, plainV2HouseholdError } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
-import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
+import { householdFromV2Item, storedPersonNames } from '@/models/household/v2DocumentCodec';
 import type { RootState } from '@/store';
 import type { MetadataState } from '@/types/metadata';
 import { trackHouseholdOutputViewed } from '@/utils/analytics';
@@ -134,6 +154,7 @@ const NO_YEARS: readonly string[] = [];
 const RESULT_SECTIONS: readonly ReportTabSection[] = [
   OVERVIEW_SECTION,
   ...HOUSEHOLD_BREAKDOWN_VIEWS.map(({ value, label }) => ({ id: value, label })),
+  PYTHON_CODE_SECTION,
 ];
 
 /** The outputs the Overview's cards open, beside the net income's own card. */
@@ -192,7 +213,10 @@ function succeededHouseholdRead(
  * and date of the run shown on the cover; the report's policies, read from
  * those it links (`/v2/policies`), its headline numbers, what the reform
  * changes and the household's inputs in the Overview; and a tab for each of
- * the household's outputs, with no SPM methodology footnote.
+ * the household's outputs, with no SPM methodology footnote. After the
+ * policies come the dynamics each side ran with (`/v2/dynamics`), when either
+ * has one, and after the outputs a "Python" tab holds each side's code, which
+ * sets that side's policy and dynamic and pins the versions its run recorded.
  *
  * It runs again as an economy report's page does (useV2ReportPageRerun),
  * with the same notices (ReportRunNotices): only the saved report's owner
@@ -213,9 +237,15 @@ function succeededHouseholdRead(
  * again. The owner's saved report with no current run starts its first
  * run when opened, and a run that failed is run again by the owner's Try
  * again.
+ * The report's owner can also go on from it: "Edit in Build" on the cover
+ * loads its reform, dynamic, year and household into Build's draft, and,
+ * for a report saved in their account, the "Society-wide report" card of
+ * the Overview (SocietyWideReportSection) runs a society-wide report with
+ * the same policies, dynamic and year, with this household on its
+ * Household tab. Neither is offered when the two sides use different
+ * dynamics.
  * API v2's report link page (`V2ReportLinkPage`) renders it for a link
- * whose report is a household report: see
- * `pages/flagship/householdEntryPoints.ts`.
+ * whose report is a household report.
  *
  * Its report is an API v2 report, whatever V3_API_ROUTES is, so its
  * sections calculate on API v2 (ReportCalculationRoutesContext), with its
@@ -256,6 +286,11 @@ function SavedHouseholdReportContent({
   // only for its owner, and this browser's record is this browser's.
   const recordQuery = useReportRecordQuery(link, runId);
   const reportRecord = recordQuery.data ?? null;
+
+  // A run from Build handed its draft over to this report; Build starts fresh.
+  useEffect(() => {
+    clearDraftAfterRun(link);
+  }, [link]);
 
   const sharedRecord = shared.data?.record ?? null;
   const reportId = isAccount ? (sharedRecord?.reportId ?? null) : link;
@@ -459,12 +494,17 @@ function SavedHouseholdReportContent({
   // page names it: by the saved report's baseline reform, else as a policy
   // without a name.
   const sharedBaseline = shared.data?.baselineReform;
+  // A baseline known only by a policy that could not be loaded.
+  const baselineUnreadable =
+    baselinePolicyId !== V2_CURRENT_LAW_POLICY_ID &&
+    !sharedBaseline &&
+    reportPolicies.failedPolicyIds.includes(baselinePolicyId);
   const customBaselineLabel =
     baselinePolicyId === V2_CURRENT_LAW_POLICY_ID
       ? null
       : sharedBaseline
         ? sharedBaseline.name || UNTITLED_REFORM
-        : reportPolicies.failedPolicyIds.includes(baselinePolicyId)
+        : baselineUnreadable
           ? UNKNOWN_BASELINE_LABEL
           : reportBaselineLabel(
               null,
@@ -477,6 +517,18 @@ function SavedHouseholdReportContent({
       : null
   );
 
+  // The baseline's column name in both tables: the cover's phrase for a
+  // policy that could not be loaded is no column's name, so that column is
+  // "Baseline".
+  const baselineColumnName = baselineUnreadable ? null : customBaselineLabel;
+
+  // Each side's policy and dynamic values, which its Python code sets.
+  const sideValues = useV2ReportSideValues(
+    countryId,
+    shownReport?.baseline_simulation,
+    shownReport?.reform_simulation
+  );
+
   // A report whose policies set parameters the current model no longer has
   // cannot be run again, and until its policies are read, none is offered;
   // nor until the model's variables, which a re-run lists, have loaded.
@@ -486,6 +538,146 @@ function SavedHouseholdReportContent({
     variablesReady &&
     missingParameters.length === 0 &&
     !reportPolicies.firstAnswerPending;
+  // Going on from the report. Its owner takes it back to Build ("Edit in
+  // Build"), and, with the report saved in their account in this country,
+  // on to a society-wide report with the same policies, dynamic and year
+  // (SocietyWideReportSection), as the economy report's page finds the
+  // owner of its Household tab.
+  const { account, scope } = useV3SavedWork();
+  const ownAccountRecord =
+    ownRecord && isAccountId(ownRecord.id) && account?.countryId === countryId ? ownRecord : null;
+  const recordTitle = (isAccount ? sharedRecord?.title : reportRecord?.title) || '';
+  const name = recordTitle || 'Household report';
+  // The sides as the page shows them: a report without a reform shows its
+  // one policy as the reform, so what Build gets is that side's policy and
+  // dynamic. Read only for the owner.
+  const ownerSides = useMemo(() => {
+    if (!ownRecord || !report.data) {
+      return undefined;
+    }
+    const { baseline_simulation: baseline, reform_simulation: reform } = report.data;
+    return reform
+      ? report.data
+      : { ...report.data, reform_simulation: baseline, baseline_simulation: null };
+  }, [ownRecord, report.data]);
+  // What the reform and the policy it is compared with change, with the
+  // growth settings the saved report keeps, as the economy report's page
+  // reads them. Both ways on wait for both policies: Build and the new
+  // report compare with the same policy, under its name.
+  const sidePolicies = useV2ReportProvisions(
+    countryId,
+    ownerSides,
+    (sharedRecord ?? ownRecord)?.growthSettings
+  );
+  const comparisonStatus = reportBaselineStatus(sidePolicies.baselinePolicyId, {
+    currentLawId: V2_CURRENT_LAW_POLICY_ID,
+    baselinePolicy: sidePolicies.baselinePolicy,
+    failedPolicyIds: sidePolicies.reportPolicies.failedPolicyIds,
+  });
+  const policiesFailed =
+    sidePolicies.reformPolicyFailed ||
+    comparisonStatus === 'error' ||
+    sidePolicies.reportParameters.status === 'error';
+  const policiesRead =
+    !policiesFailed &&
+    !sidePolicies.provisionsLoading &&
+    comparisonStatus === 'ready' &&
+    (!sidePolicies.baselinePolicy || sidePolicies.reportParameters.status === 'ready');
+  const { catalog: modelAssumptionCatalog } = useV3ModelAssumptions();
+  // The dynamic the shown reform ran with, as the economy report's Adjust
+  // panel reads it.
+  const reformDynamic = useV2ReportDynamic(
+    countryId,
+    ownerSides?.reform_simulation?.dynamic_id,
+    pageYear ?? ''
+  );
+  // Build and a society-wide report from app v3 run one dynamic for both
+  // sides, so a report whose two sides differ goes on to neither.
+  const oneDynamic =
+    !report.data?.reform_simulation ||
+    (report.data.baseline_simulation?.dynamic_id ?? null) ===
+      (report.data.reform_simulation.dynamic_id ?? null);
+  // The owner's saved household that names the report's household: Build
+  // runs on it, under its name. A report kept only in this browser has none.
+  const ownSavedHousehold = useQuery({
+    queryKey: ['household-report-saved-household', scope, countryId, householdId] as const,
+    queryFn: () => new ApiSavedHouseholdStore(account!).findByHousehold(householdId!),
+    enabled: !!ownAccountRecord && !!account && !!householdId && oneDynamic,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const reportUnread =
+    !opened?.household &&
+    (!!opened?.error || completion.isError || stored.isError || variablesStatus.status === 'error');
+  const editInBuildWaitsFor = !opened?.household
+    ? reportUnread
+      ? null
+      : 'the report'
+    : !policiesRead
+      ? policiesFailed
+        ? null
+        : 'the policies'
+      : reformDynamic.status === 'loading'
+        ? 'the dynamic'
+        : ownAccountRecord && (ownSavedHousehold.isPending || ownSavedHousehold.isFetching)
+          ? 'your saved household'
+          : null;
+  const editInBuildFailure = reportUnread
+    ? 'The report could not be read.'
+    : policiesFailed
+      ? 'The policies could not be read.'
+      : null;
+  // A failed read of the dynamic, or of the saved household, is read again
+  // on the next press: the dynamic's alone, the saved household's on the
+  // way to Build.
+  const dynamicUnread = reformDynamic.status === 'error';
+  const savedHouseholdUnread = !!ownAccountRecord && ownSavedHousehold.isError;
+  const editInBuild = async () => {
+    if (!ownRecord || !opened?.household || editInBuildWaitsFor || editInBuildFailure) {
+      return;
+    }
+    if (reformDynamic.status === 'error') {
+      void reformDynamic.retry();
+      return;
+    }
+    // Build opens only while the person is still on this page.
+    const pagePath = window.location.pathname;
+    let savedHousehold: SavedHouseholdRow | null = null;
+    if (ownAccountRecord) {
+      const read = savedHouseholdUnread ? await ownSavedHousehold.refetch() : ownSavedHousehold;
+      if (read.isError || window.location.pathname !== pagePath) {
+        return;
+      }
+      savedHousehold = read.data ?? null;
+    }
+    loadReportIntoDraft(
+      {
+        countryId: countryId as CountryId,
+        title: name,
+        year: Number(pageYear) || undefined,
+        household: {
+          household: opened.household.toJSON(),
+          name: savedHousehold ? (savedHousehold.label ?? '') : recordTitle,
+          ...(savedHousehold ? { savedHouseholdId: savedHousehold.id } : {}),
+        },
+        provisions: sidePolicies.provisions,
+        onePolicy: !report.data?.reform_simulation,
+        baseline: sidePolicies.baselinePolicy && {
+          reformId: ownRecord.baselineReformId ?? null,
+          label: customBaselineLabel ?? '',
+          v2PolicyId: sidePolicies.baselinePolicy.id,
+        },
+        baselineProvisions: sidePolicies.baselineProvisions,
+        baselineStatus: comparisonStatus,
+        ownRecord,
+        isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
+      },
+      { name: recordTitle, dynamics: reformDynamic.dynamics }
+    );
+    nav.push(`/${countryId}/build`);
+  };
+
   const linkRunId = linkRunReplaced
     ? null
     : new URLSearchParams(search).get(REPORT_RUN_PARAM) || null;
@@ -597,7 +789,6 @@ function SavedHouseholdReportContent({
   }, [search]);
 
   const quietText = { margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary };
-  const name = (isAccount ? sharedRecord?.title : reportRecord?.title) || 'Household report';
 
   // A read that failed with nothing to show. A background re-read that fails
   // keeps what is on screen.
@@ -713,6 +904,8 @@ function SavedHouseholdReportContent({
     const { run, household } = opened;
     const { runsReform, summary } = details;
     const { baseline_simulation: baseline, reform_simulation: reform } = report.data;
+    // A baseline with a policy or a dynamic of its own: both tables then show a Baseline column.
+    const customBaseline = Boolean(baseline?.policy_id) || Boolean(baseline?.dynamic_id);
     body = (
       <>
         {completion.data && completion.data.lacking.length > 0 && (
@@ -721,12 +914,25 @@ function SavedHouseholdReportContent({
             missing here.{mayRerun && !rerunRunning ? ' Re-run it to see every figure.' : ''}
           </Text>
         )}
-        <HouseholdReportPolicies
-          countryId={countryId}
-          baselinePolicyId={baseline?.policy_id ?? null}
-          reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
-          baselineName={customBaselineLabel}
-        />
+        {/* One column grid: Default value sits under Current law, each side under its own. */}
+        <PolicyValuesGrid>
+          <HouseholdReportPolicies
+            countryId={countryId}
+            baselinePolicyId={baseline?.policy_id ?? null}
+            reformPolicyId={reform ? (reform.policy_id ?? null) : undefined}
+            baselineName={baselineColumnName}
+            customBaseline={customBaseline}
+          />
+          {/* Nothing for a report with no dynamic. */}
+          <ReportDynamics
+            countryId={countryId}
+            year={details.year}
+            baselineDynamicId={baseline?.dynamic_id ?? null}
+            reformDynamicId={reform ? (reform.dynamic_id ?? null) : undefined}
+            customBaseline={customBaseline}
+            baselineName={baselineColumnName}
+          />
+        </PolicyValuesGrid>
         <HouseholdReportResult
           run={run}
           countryId={countryId as CountryId}
@@ -734,10 +940,33 @@ function SavedHouseholdReportContent({
           runsReform={runsReform}
           onOpenNetIncome={() => reportTabs.selectTab('net-income')}
         />
-        <div style={reportCardColumns(VARIATION_CARDS.length)}>
+        {/* A row of three for the report's owner, as in a society-wide report's Overview; without the last, the two fill it. */}
+        <div style={reportCardColumns(VARIATION_CARDS.length + 1)}>
           {VARIATION_CARDS.map(({ id, ...card }) => (
             <ReportSectionCard key={id} {...card} onOpen={() => reportTabs.selectTab(id)} />
           ))}
+          {ownAccountRecord && account && (
+            <SocietyWideReportSection
+              countryId={countryId as CountryId}
+              account={account}
+              title={recordTitle}
+              sourceNote={ownAccountRecord.sourceNote ?? ''}
+              year={Number(pageYear)}
+              report={report.data}
+              provisions={
+                policiesRead && reformDynamic.status !== 'loading' ? sidePolicies.provisions : null
+              }
+              provisionsFailed={policiesFailed}
+              missingParameters={[
+                ...missingParameters,
+                ...(reformDynamic.status === 'ready' ? reformDynamic.missingParameters : []),
+              ]}
+              reformId={ownAccountRecord.reformId ?? null}
+              baselineReformId={ownAccountRecord.baselineReformId ?? null}
+              baselineLabel={customBaselineLabel ?? ''}
+              variables={pageVariables}
+            />
+          )}
         </div>
         <ReportCard title="Household inputs" icon={IconHome}>
           <HouseholdInputsTable household={household} variables={metadata.variables} />
@@ -745,6 +974,40 @@ function SavedHouseholdReportContent({
       </>
     );
   }
+
+  // The Python tab: a block for each side, which sets its policy and
+  // dynamic once they are read; until then each block says why it has no
+  // code, and a failed read offers Try again.
+  const pythonCode = resultsRead &&
+    opened?.run &&
+    opened.household &&
+    details &&
+    report.data &&
+    stored.data && (
+      <Stack style={{ gap: spacing.md }}>
+        {sideValues.status === 'error' && (
+          <ErrorState
+            compact
+            title="Could not load the report's policies and dynamics"
+            description="The code sets them, so it shows once they load."
+            onRetry={sideValues.retry}
+          />
+        )}
+        <HouseholdReproducibility
+          countryId={countryId}
+          year={details.year}
+          simulations={householdReproductions({
+            countryId,
+            run: opened.run,
+            household: opened.household,
+            sides: sideValues,
+            hasReform: !!report.data.reform_simulation,
+            personOrder: storedPersonNames(stored.data.household_data),
+          })}
+          offerDataFrame
+        />
+      </Stack>
+    );
 
   const cover = (
     <ReportCover
@@ -756,6 +1019,27 @@ function SavedHouseholdReportContent({
       runDetails={knownReport?.run ? runDetailsParts(knownReport.run, countryId) : undefined}
       actions={
         <Group gap="sm" wrap="wrap">
+          {ownRecord && report.data && oneDynamic && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void editInBuild()}
+              disabled={!!editInBuildWaitsFor || !!editInBuildFailure}
+              title={
+                editInBuildFailure ??
+                (editInBuildWaitsFor
+                  ? `Reading ${editInBuildWaitsFor}`
+                  : dynamicUnread
+                    ? 'The dynamic could not be read. Press to read it again.'
+                    : savedHouseholdUnread
+                      ? 'Your saved household could not be read. Press to try again.'
+                      : undefined)
+              }
+            >
+              <IconPencil aria-hidden />
+              Edit in Build
+            </Button>
+          )}
           <PublishReportButton
             countryId={countryId}
             userReportId={link}
@@ -851,6 +1135,17 @@ function SavedHouseholdReportContent({
                   />
                 </ReportTabPanel>
               ))}
+            {pythonCode && (
+              <ReportTabPanel id={PYTHON_CODE_SECTION.id} tabs={reportTabs}>
+                <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
+                  <ReportSectionHeading
+                    id={PYTHON_CODE_SECTION.id}
+                    title={PYTHON_CODE_SECTION.label}
+                  />
+                  {pythonCode}
+                </Stack>
+              </ReportTabPanel>
+            )}
             {shownRun && hasRunHistory && (
               <ReportTabPanel id={RUN_HISTORY_SECTION.id} tabs={reportTabs}>
                 <ReportRunHistorySection>

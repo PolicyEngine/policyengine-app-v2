@@ -27,6 +27,7 @@ import { dynamicValues } from '@/libs/flagship/dynamicMatch';
 import type { DynamicParameterCatalog } from '@/libs/flagship/modelAssumptionCatalog';
 import { fetchV1Policy } from '@/libs/flagship/policyChecks';
 import { baselineProvisions, customBaseline } from '@/libs/flagship/reportBaseline';
+import { findReportCopy } from '@/libs/flagship/reportCopy';
 import {
   hasReportGrowthSettings,
   reportGrowthSettingsOf,
@@ -118,6 +119,11 @@ const accountReportMeta = new Map<string, FlagshipReportMeta>();
 
 function rememberAccountReportMeta(userReportId: string, meta: FlagshipReportMeta): void {
   accountReportMeta.set(userReportId, meta);
+}
+
+/** Drops one report's provenance, which its record replaces: a household report keeps none here. */
+export function forgetAccountReportMetaOf(userReportId: string): void {
+  accountReportMeta.delete(userReportId);
 }
 
 /** Drops the signed-in session's report provenance (on sign-out). */
@@ -388,6 +394,27 @@ export interface RunFlagshipReportArgs {
    * back.
    */
   onV2RecordsCreated?: (records: V2FlagshipRunRecords) => void;
+  /**
+   * With accounts, on API v2's routes: once API v2 answers the report,
+   * the run answers the person's own user-report association naming it, if
+   * they have one (findReportCopy), instead of saving another. It keeps its
+   * own title: the run saves nothing for it. API v2 answers the base report
+   * it already stores for the same policies, dynamic, place and year, so
+   * running the same report twice gives the person one row, not two.
+   */
+  reuseExistingUserReport?: boolean;
+  /**
+   * Called when `reuseExistingUserReport` answers the person's association:
+   * `pathRunId` is the run API v2 answered when the association stores
+   * another run as current, for its page path to name (`?run=`), else null.
+   */
+  onV2UserReportReused?: (reused: { pathRunId: string | null }) => void;
+  /**
+   * With `reuseExistingUserReport`: answers the saved reform a new
+   * association goes under, in place of `reformId`. Asked only once the
+   * person is found to have no association to reuse. A failure fails the run.
+   */
+  reformForNewReport?: () => Promise<string | null>;
 }
 
 /** The fields of a saved report that its owner's change may set along with its new run. */
@@ -409,7 +436,7 @@ export class SavedReportMoveError extends Error {
 }
 
 /** Repoints a saved report's record, its failure told apart from the run's (SavedReportMoveError). */
-async function moveSavedReport(
+export async function moveSavedReport(
   store: FlagshipReportStore,
   savedReportId: string,
   updates: FlagshipReportUpdates
@@ -618,6 +645,9 @@ export async function runFlagshipReport({
   onRecordsCreated,
   reformV2PolicyId,
   onV2RecordsCreated,
+  reuseExistingUserReport,
+  onV2UserReportReused,
+  reformForNewReport,
 }: RunFlagshipReportArgs): Promise<string> {
   if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
@@ -642,6 +672,9 @@ export async function runFlagshipReport({
         savedReportChanges,
         reformV2PolicyId,
         onV2RecordsCreated,
+        reuseExistingUserReport,
+        onV2UserReportReused,
+        reformForNewReport,
       },
       v2
     );
@@ -859,6 +892,84 @@ async function v2CustomBaseline(
   return { reformId: baseline.reformId, label: baseline.label, parameters: v1Parameters };
 }
 
+/** What a run on the v2 routes names in its report, before it submits it. */
+export interface V2RunRecords {
+  /** The reform's API v2 policy: the saved reform's own, or one the run made. */
+  reformPolicyId: string;
+  /** The compared reform's API v2 policy; null when the run compares with current law. */
+  baselinePolicyId: string | null;
+  /** The API v2 dynamic both sides run with; null with none. */
+  dynamicId: string | null;
+  /** What the run compares with, when not current law, as it was read. */
+  comparison: RunReportBaseline | undefined;
+  /** The policies the run made (`POST /v2/policies`); none it reused. */
+  policies: V2PolicyItem[];
+}
+
+/**
+ * The API v2 records a run on the v2 routes names in its report, made the
+ * same way for an economy report and a household report: the reform's
+ * policy (the saved reform's own when the caller has it), the compared
+ * reform's (likewise), and the dynamic both sides run with (the saved
+ * dynamic's when the caller has one, else one made from `dynamics`, none
+ * when they match current law). API v2 answers an identical policy or
+ * dynamic rather than make another.
+ */
+export async function prepareV2RunRecords(
+  {
+    countryId,
+    provisions,
+    year,
+    baseline: requestedBaseline,
+    dynamics,
+    dynamicId: savedDynamicId,
+    parameters,
+    reformV2PolicyId,
+  }: Pick<
+    RunFlagshipReportArgs,
+    | 'countryId'
+    | 'provisions'
+    | 'baseline'
+    | 'dynamics'
+    | 'dynamicId'
+    | 'parameters'
+    | 'reformV2PolicyId'
+  > & { year: number },
+  context: V2ReportRunContext
+): Promise<V2RunRecords> {
+  const catalog = context.catalog;
+  if (!catalog) {
+    throw new V2CatalogUnavailableError();
+  }
+  const comparison = await v2CustomBaseline(countryId, requestedBaseline, parameters);
+  const policies: V2PolicyItem[] = [];
+  const makePolicy = async (policyParameters: Parameter[]) => {
+    const policy = await createV2ReformPolicyItem(
+      countryId,
+      policyParameters,
+      catalog,
+      await context.resolveParameterIds(
+        countryId,
+        policyParameters.map((parameter) => parameter.name)
+      ),
+      parameters,
+      context.client
+    );
+    policies.push(policy);
+    return policy.id;
+  };
+  // A saved reform's own policy (and a compared reform's) is used as it is,
+  // as is the dynamic a save of the run's dynamics made.
+  const [reformPolicyId, baselinePolicyId, dynamicId] = await Promise.all([
+    reformV2PolicyId && isAccountId(reformV2PolicyId)
+      ? reformV2PolicyId
+      : makePolicy(provisionParameters(provisions)),
+    comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
+    savedDynamicId || makeV2RunDynamic(countryId, year, dynamics ?? [], catalog, context),
+  ]);
+  return { reformPolicyId, baselinePolicyId, dynamicId, comparison, policies };
+}
+
 /**
  * runFlagshipReport on the v2 routes. The reform (and a saved reform it
  * is compared with) become `/v2/policies` policies of the loaded catalog
@@ -889,6 +1000,9 @@ async function runV2FlagshipReport(
     savedReportChanges,
     reformV2PolicyId,
     onV2RecordsCreated,
+    reuseExistingUserReport,
+    onV2UserReportReused,
+    reformForNewReport,
   }: Omit<RunFlagshipReportArgs, 'currentLawId' | 'routes' | 'v2' | 'year'> & { year: number },
   context: V2ReportRunContext | undefined
 ): Promise<string> {
@@ -896,33 +1010,25 @@ async function runV2FlagshipReport(
   if (!context || !catalog) {
     throw new V2CatalogUnavailableError();
   }
-  const comparison = await v2CustomBaseline(countryId, requestedBaseline, parameters);
-  const madePolicies: V2PolicyItem[] = [];
-  const makePolicy = async (policyParameters: Parameter[]) => {
-    const policy = await createV2ReformPolicyItem(
+  const {
+    reformPolicyId,
+    baselinePolicyId,
+    dynamicId,
+    comparison,
+    policies: madePolicies,
+  } = await prepareV2RunRecords(
+    {
       countryId,
-      policyParameters,
-      catalog,
-      await context.resolveParameterIds(
-        countryId,
-        policyParameters.map((parameter) => parameter.name)
-      ),
+      provisions,
+      year,
+      baseline: requestedBaseline,
+      dynamics,
+      dynamicId: savedDynamicId,
       parameters,
-      context.client
-    );
-    madePolicies.push(policy);
-    return policy.id;
-  };
-  // A saved reform's own policy (and a compared reform's) is used as it is,
-  // as is the dynamic a save of the run's dynamics made.
-  const [reformPolicyId, baselinePolicyId, dynamicId] = await Promise.all([
-    reformV2PolicyId && isAccountId(reformV2PolicyId)
-      ? reformV2PolicyId
-      : makePolicy(provisionParameters(provisions)),
-    comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
-    savedDynamicId || makeV2RunDynamic(countryId, year, dynamics ?? [], catalog, context),
-  ]);
-
+      reformV2PolicyId,
+    },
+    context
+  );
   const compared = {
     countryId,
     regionCode: catalogRegionCode(region, countryId, context.regions),
@@ -940,6 +1046,28 @@ async function runV2FlagshipReport(
   const reportRunId = report.run?.id;
   if (!reportRunId) {
     throw new Error('API v2 answered the report without a run to show.');
+  }
+  let newReportReformId = reformId ?? null;
+  if (reuseExistingUserReport && accountReportStore && !savedReportId) {
+    // A failed read fails the run, so no second row is saved while the
+    // person's rows can't be read.
+    const existing = findReportCopy(await accountReportStore.findMine(countryId), {
+      apiReportId: null,
+      reportId: report.id,
+      reportRunId,
+      budgetWindowYears: budgetWindow?.windowSize ?? null,
+    });
+    if (existing) {
+      // The association's page shows the run it stores; another run is
+      // named in its path, as the person chooses which run is current.
+      onV2UserReportReused?.({
+        pathRunId: existing.reportRunId === reportRunId ? null : reportRunId,
+      });
+      return existing.id;
+    }
+    if (reformForNewReport) {
+      newReportReformId = await reformForNewReport();
+    }
   }
   // A saved report moved onto this run shows it: its page drops the re-run
   // it kept of this report, from before or from a time it named it earlier.
@@ -971,7 +1099,7 @@ async function runV2FlagshipReport(
     title: title || null,
     sourceNote: sourceNote || null,
     year: String(year),
-    reformId: reformId ?? null,
+    reformId: newReportReformId,
     budgetWindowYears: budgetWindow?.windowSize ?? null,
     baselineReformId: comparison?.reformId ?? null,
     ...(hasReportGrowthSettings(growthSettings) && { growthSettings }),
