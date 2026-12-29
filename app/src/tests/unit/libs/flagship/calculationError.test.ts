@@ -79,6 +79,28 @@ describe('describeCalculationError', () => {
     );
   });
 
+  test.each([
+    ['a server failure', SERVER_FAILURE],
+    [
+      'a worker that is not ready',
+      'Society-wide calculation failed (400): {"status": "error", "message": "The worker is not ready"}',
+    ],
+    [
+      'a rejected request',
+      'Society-wide calculation failed (400): {"status": "error", "message": "Unknown region"}',
+    ],
+  ])(
+    'given %s on a report of current law alone then its words speak of the report, not of a reform',
+    (_failure, message) => {
+      // When
+      const summary = describeCalculationError(message, 'nationwide', { currentLawAlone: true });
+
+      // Then
+      expect(`${summary.title} ${summary.body}`).toMatch(/report/i);
+      expect(`${summary.title} ${summary.body}`).not.toMatch(/reform/i);
+    }
+  );
+
   test('given no message then it still reads as a sentence', () => {
     const summary = describeCalculationError(undefined);
 

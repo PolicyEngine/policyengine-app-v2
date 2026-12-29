@@ -16,7 +16,9 @@ import {
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
+  V2_ECONOMY_REPORT_ID,
   V2_REFORM_SIMULATION_ID,
+  V2_REPORT_RUN_ID,
   v2EconomyReport,
   v2EconomyRun,
   v2ErrorBody,
@@ -162,6 +164,53 @@ describe('FlagshipReportPage on the API v2 routes, a report of current law alone
     expect(await screen.findByRole('button', { name: 'Archive' })).toBeInTheDocument();
     expect(await screen.findByText('The simulation did not finish')).toBeInTheDocument();
     expect(publishButton()).not.toBeInTheDocument();
+  });
+
+  test('given its run failed then the page speaks of the report, not of a reform', async () => {
+    // When
+    openAuthorsReport(failedCurrentLawReport);
+
+    // Then
+    expect(await screen.findByText('The simulation did not finish')).toBeInTheDocument();
+    expect(screen.getByText(/while running this report nationwide/)).toBeInTheDocument();
+    expect(screen.queryByText(/reform/i)).not.toBeInTheDocument();
+  });
+
+  test("given its run failed and its dynamic can't be read then the page doesn't offer to edit a reform", async () => {
+    // Given
+    const withDynamic = { dynamic_id: V2_DYNAMIC_ID };
+
+    // When
+    openAuthorsReport(
+      () => ({
+        ...failedCurrentLawReport(),
+        baseline_simulation: v2Simulation(withDynamic),
+        reform_simulation: v2Simulation({ id: V2_REFORM_SIMULATION_ID, ...withDynamic }),
+      }),
+      undefined,
+      {
+        [`/v2/dynamics/${V2_DYNAMIC_ID}`]: () =>
+          jsonResponse(v2ErrorBody('Something went wrong'), 500),
+      }
+    );
+
+    // Then
+    expect(
+      await screen.findByText("Could not load the report's dynamics", undefined, { timeout: 4000 })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/reform/i)).not.toBeInTheDocument();
+  });
+
+  test("given a link whose report has no saved name then it is titled 'Current law'", async () => {
+    // Given
+    stubPublicApiFetch({ ...policyRoutes(), ...reportRoutes({ currentRead: currentLawReport }) });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, `?run=${V2_REPORT_RUN_ID}`, { signedIn: false });
+
+    // Then
+    expect(await screen.findByText('Total household net income')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Current law' })).toBeInTheDocument();
   });
 
   test('given it has a public page then its author can still edit that page', async () => {
