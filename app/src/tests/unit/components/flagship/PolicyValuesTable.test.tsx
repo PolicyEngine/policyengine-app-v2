@@ -580,6 +580,22 @@ describe('PolicyValuesTable', () => {
       expect(namedRows(byYear)[0]).toEqual(['2026', '$16,100', '$36,000']);
     });
 
+    test('given its index entry is clicked then the page scrolls to the chart, which can be rows below it', async () => {
+      // Given
+      const user = userEvent.setup();
+      const scrollIntoView = vi.spyOn(window.HTMLElement.prototype, 'scrollIntoView');
+      render(<PolicyValuesTable columns={[column]} parameters={INDEXED_POLICY_METADATA} />);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      // When
+      await user.click(indexEntries()[0]);
+
+      // Then
+      const chart = screen.getByRole('region', { name: /^Indexed values of Standard deduction/ });
+      expect(scrollIntoView.mock.contexts).toEqual([chart]);
+      scrollIntoView.mockRestore();
+    });
+
     test('given its index is not loaded then it names the index as text, with no yearly values to open', () => {
       // When: another country's policy, shown without that country's metadata
       render(<PolicyValuesTable columns={[column]} parameters={{}} />);
