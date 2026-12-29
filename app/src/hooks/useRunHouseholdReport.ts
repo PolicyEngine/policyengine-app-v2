@@ -82,11 +82,11 @@ type HouseholdReportSubject =
 
 /** What a household report runs, fixed when the button was pressed. */
 export type HouseholdReportRunRequest = HouseholdReportSubject & {
-  /** The report's name: the reform's. */
+  /** The report's name: the reform's, or current law's for a run of current law alone. */
   title: string;
   /** The reform's provisions, described as they stand in the report's year. */
   provisions: RunReportProvision[];
-  /** The saved reform the run saved the draft as, under which the report list shows the report. */
+  /** The saved reform the report runs (the one Build saved the draft as), under which the report list shows the report. */
   reformId?: string | null;
   /** That saved reform's API v2 policy, when its save made one: the run uses it rather than make it. */
   reformV2PolicyId?: string | null;
@@ -147,12 +147,13 @@ async function savedHouseholdIfOpens(
  *
  * The reform's policy, the compared reform's and the dynamic are made as
  * an economy report's run makes them (prepareV2RunRecords), and the
- * household report is submitted in the draft's year, asking for the
- * variables its page reads first. The report is saved as a household
- * report saved from its page is (saveV2HouseholdReport): with accounts a
- * user-report association with this run as current, whose ID is the
- * report's link. The draft is handed to the report, whose page clears it.
- * With `savedReportId` the saved report it names is moved onto this run
+ * household report is submitted in the draft's year, or a saved household's
+ * in the year the request names, asking for the variables its page reads
+ * first. The report is saved as a household report saved from its page is
+ * (saveV2HouseholdReport): with accounts a user-report association with
+ * this run as current, whose ID is the report's link. A draft is handed to
+ * the report, whose page clears it. With `savedReportId`, which only a
+ * draft's run names, the saved report it names is moved onto this run
  * instead. With accounts it keeps its link, whose page opens on the moved
  * report; without them the link names the new report and its run.
  *

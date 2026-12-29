@@ -77,6 +77,9 @@ export default function HouseholdRunBox({ savedHousehold }: { savedHousehold: Sa
 
   const run = () => {
     const { provisions, dynamics } = reformInputs.inputsIn(year);
+    // The run makes the reform's policy from these values, as the reform's
+    // own page does, rather than reuse the policy its save stored: that one
+    // may predate typed saves, or also set the dynamic parameters sent here.
     void runHouseholdReport.run({
       savedHousehold,
       year,
@@ -84,7 +87,6 @@ export default function HouseholdRunBox({ savedHousehold }: { savedHousehold: Sa
       provisions,
       ...(dynamics.length > 0 ? { dynamics } : {}),
       reformId: reform?.id ?? null,
-      reformV2PolicyId: reform?.v2PolicyId ?? null,
     });
   };
 
