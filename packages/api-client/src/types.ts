@@ -188,6 +188,8 @@ export interface CatalogDynamicParameters {
   readonly parameters: readonly CatalogParameter[];
   /** By path: the label of each folder above the parameters. */
   readonly node_labels: Readonly<Record<string, string | null>>;
+  /** By path, with the keys of node_labels: each folder's description, or null when it has none. */
+  readonly node_descriptions: Readonly<Record<string, string | null>>;
 }
 
 /**
