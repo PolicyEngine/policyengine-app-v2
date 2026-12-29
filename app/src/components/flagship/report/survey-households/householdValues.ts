@@ -290,6 +290,7 @@ export function householdColours(
 const AT_LARGE_DISTRICT = 0;
 const DELEGATE_DISTRICT = 98;
 
+/** "Pennsylvania 1", "Delaware At-Large", or "District of Columbia". */
 function districtText(districtGeoid: number): string {
   const name = stateOf(districtGeoid)?.name;
   if (!name) {
@@ -299,7 +300,7 @@ function districtText(districtGeoid: number): string {
   if (district === DELEGATE_DISTRICT || name === 'District of Columbia') {
     return name;
   }
-  return district === AT_LARGE_DISTRICT ? `${name}, at large` : `${name}, district ${district}`;
+  return district === AT_LARGE_DISTRICT ? `${name} At-Large` : `${name} ${district}`;
 }
 
 /** How many households one stands for: never "0" for one that stands for some. */

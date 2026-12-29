@@ -178,9 +178,7 @@ describe('HouseholdIncomeChart', { timeout: 30_000 }, () => {
     fireEvent.click(drawing(), nearby);
 
     // Then
-    expect(screen.getByRole('tooltip', { name: 'Household' })).toHaveTextContent(
-      'Alaska At-Large'
-    );
+    expect(screen.getByRole('tooltip', { name: 'Household' })).toHaveTextContent('Alaska At-Large');
 
     // When
     fireEvent.click(drawing(), { clientX: centre.clientX, clientY: 5 });
