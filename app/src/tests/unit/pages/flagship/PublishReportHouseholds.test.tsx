@@ -1,4 +1,4 @@
-import { configure, getConfig, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, configure, getConfig, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { clearMetadata } from '@/reducers/metadataReducer';
@@ -635,6 +635,35 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
 
       await waitFor(() => expect(blockNames()).toContain('Marginal tax rates: Rivera family'));
       expect(calculated).toHaveLength(2);
+    });
+
+    test('given a newer run read while the library is open then it stays open, with what was chosen', async () => {
+      const { page, runHouseholdsAgain } = reportWithHouseholds({
+        households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD],
+      });
+      const { stored, queryClient } = await openForm(page);
+      await openLibrary('Add chart or table below Budgetary impact');
+      await chooseChart('What changes', 'Household 2');
+
+      // The report is run again in another tab, and read when its author comes back.
+      stored.ownReport = { ...stored.ownReport!, current_run_id: V2_OTHER_REPORT_RUN_ID };
+      runHouseholdsAgain();
+      await act(() => queryClient.invalidateQueries({ queryKey: savedReportQueryKeys.record }));
+      await waitFor(() =>
+        expect(document.querySelector('[data-run]')).toHaveAttribute(
+          'data-run',
+          V2_OTHER_REPORT_RUN_ID
+        )
+      );
+
+      expect(
+        library().getByRole('button', { name: 'What changes', pressed: true })
+      ).toBeInTheDocument();
+      expect(library().getByRole('combobox', { name: 'Household' })).toHaveTextContent(
+        'Household 2'
+      );
+      await addShownChart();
+      expect(blockNames().slice(2, 4)).toEqual(['Budgetary impact', 'What changes: Household 2']);
     });
 
     test("given the report run again after a chart was calculated then the chart added is of the household's newer run", async () => {

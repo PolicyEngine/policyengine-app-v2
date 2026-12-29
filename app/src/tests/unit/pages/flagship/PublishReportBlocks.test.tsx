@@ -23,7 +23,6 @@ import {
 } from '@/tests/fixtures/pages/flagship/publishReportMocks';
 import {
   addChart,
-  addShownChart,
   blockItem,
   blockNames,
   button,
@@ -403,23 +402,6 @@ describe("PublishReportPage's editing blocks", () => {
       expect(
         library().getByRole('button', { name: 'Winners and losers', pressed: false })
       ).toBeInTheDocument();
-    });
-
-    test("given the window narrowed to a phone's width while it is open then it stays open, with the kind chosen", async () => {
-      const narrowToPhoneWidth = stubWindowWidths();
-      await openForm();
-      await press('Remove Policy changes');
-      await openLibrary('Add chart or table below Budgetary impact');
-      await chooseChart('Winners and losers');
-
-      narrowToPhoneWidth();
-
-      expect(
-        library().getByRole('button', { name: 'Winners and losers', pressed: true })
-      ).toBeInTheDocument();
-      await chooseChart('Policy changes');
-      await addShownChart();
-      expect(blockNames().slice(1, 3)).toEqual(['Budgetary impact', 'Policy changes']);
     });
 
     test('given markdown being written then nothing opens it', async () => {
