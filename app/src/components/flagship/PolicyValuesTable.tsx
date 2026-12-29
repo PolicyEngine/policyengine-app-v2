@@ -1060,23 +1060,23 @@ export default function PolicyValuesTable({
     return law && Object.keys(law).length > 0 ? new ValueIntervalCollection(law) : undefined;
   };
 
-  /** "2027", "2100 onward", or, for part of a year, its dates or its one day. */
-  const yearText = (period: Span): string => {
-    const year = period.startDate.slice(0, 4);
-    const label = reportYearLabel(year, countryId);
-    if (period.startDate === period.endDate) {
-      return startText(period);
-    }
+  /** Whether a row runs from a year's start to its end, or has no end. */
+  const isWholeYear = ({ startDate, endDate }: Span): boolean => {
     // A UK tax year starts on 6 April, and goes by its label from there too.
     const yearStarts = countryId === 'uk' ? ['01-01', '04-06'] : ['01-01'];
-    if (!yearStarts.includes(period.startDate.slice(5))) {
-      return spanText(period);
+    return (
+      yearStarts.includes(startDate.slice(5)) &&
+      (endDate === FOREVER || endDate === `${startDate.slice(0, 4)}-12-31`)
+    );
+  };
+
+  /** "2027", "2100 onward", or, for part of a year, its dates or its one day. */
+  const yearText = (period: Span): string => {
+    if (isWholeYear(period)) {
+      const label = reportYearLabel(period.startDate.slice(0, 4), countryId);
+      return period.endDate === FOREVER ? `${label} onward` : label;
     }
-    return period.endDate === FOREVER
-      ? `${label} onward`
-      : period.endDate === `${year}-12-31`
-        ? label
-        : spanText(period);
+    return period.startDate === period.endDate ? startText(period) : spanText(period);
   };
 
   /**
@@ -1085,11 +1085,12 @@ export default function PolicyValuesTable({
    */
   const yearRows = (group: ParameterGroup, valuesOfColumns: ValueInterval[][]) => {
     const yearOf = (date: string) => Number(date.slice(0, 4));
+    const law = lawOverTime(group);
     const values = valuesOfColumns.flat();
     const firstYear = Math.min(...values.map(({ startDate }) => yearOf(startDate)));
     const lastYear = Math.max(
       ...values.map(({ startDate, endDate }) => yearOf(endDate === FOREVER ? startDate : endDate)),
-      ...(lawOverTime(group)?.getAllStartDates() ?? []).map(yearOf)
+      ...(law?.getAllStartDates() ?? []).map(yearOf)
     );
     const yearStarts = Array.from(
       { length: lastYear - firstYear + 1 },
@@ -1097,7 +1098,9 @@ export default function PolicyValuesTable({
     );
     return datedPeriods(valuesOfColumns, yearStarts).map((period) => {
       const { startDate } = period;
-      const currentLaw = currentLawFor(group.key, startDate.slice(0, 4), startDate);
+      // A year's law can start after a row for only part of that year has ended.
+      const lawThen = isWholeYear(period) ? undefined : law?.getValueAtDate(startDate);
+      const currentLaw = lawThen ?? currentLawFor(group.key, startDate.slice(0, 4), startDate);
       const lawText =
         group.priorLawUnknown || currentLaw === undefined
           ? '—'
