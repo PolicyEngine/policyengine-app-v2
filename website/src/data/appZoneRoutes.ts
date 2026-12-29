@@ -401,6 +401,11 @@ export const appZoneRewrites: AppZoneRoute[] = [
       "https://policyengine-2026-year-in-review.vercel.app/2026-year-in-review/us",
   },
   {
+    source: "/us/2026-year-in-review/states",
+    destination:
+      "https://policyengine-2026-year-in-review.vercel.app/2026-year-in-review/us/states",
+  },
+  {
     source: "/us/2026-year-in-review/who",
     destination:
       "https://policyengine-2026-year-in-review.vercel.app/2026-year-in-review/us/who",
