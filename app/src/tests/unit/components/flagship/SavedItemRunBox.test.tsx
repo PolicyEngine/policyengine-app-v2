@@ -5,6 +5,8 @@ import SavedItemRunBox from '@/components/flagship/SavedItemRunBox';
 const TITLE = 'Create a report for this household';
 const CHOICE = 'Year: 2026';
 const RUN_LABEL = 'Create new report';
+const CURRENT_LAW_RUN_LABEL = 'Create current-law report';
+const CURRENT_LAW_RUNNING_LABEL = 'Creating current-law report…';
 const DISABLED_REASON = 'Adjust at least one value from current law to create a report';
 
 describe('SavedItemRunBox', () => {
@@ -13,7 +15,7 @@ describe('SavedItemRunBox', () => {
     const user = userEvent.setup();
     const onRun = vi.fn();
     render(
-      <SavedItemRunBox title={TITLE} runLabel={RUN_LABEL} running={false} onRun={onRun}>
+      <SavedItemRunBox title={TITLE} running={false} onRun={onRun}>
         <button type="button">{CHOICE}</button>
       </SavedItemRunBox>
     );
@@ -28,7 +30,7 @@ describe('SavedItemRunBox', () => {
     expect(onRun).toHaveBeenCalledTimes(1);
   });
 
-  test("given a run that can't start then the button is off and says why", async () => {
+  test("given a run that can't start then the button is off, and what holds it says why", async () => {
     // Given
     const user = userEvent.setup();
     const onRun = vi.fn();
@@ -37,7 +39,6 @@ describe('SavedItemRunBox', () => {
     render(
       <SavedItemRunBox
         title={TITLE}
-        runLabel={RUN_LABEL}
         running={false}
         disabled
         disabledReason={DISABLED_REASON}
@@ -49,9 +50,27 @@ describe('SavedItemRunBox', () => {
     const run = screen.getByRole('button', { name: RUN_LABEL });
     await user.click(run);
 
-    // Then
+    // Then: a disabled button takes no pointer, so the reason is on what holds it
     expect(run).toBeDisabled();
-    expect(run).toHaveAttribute('title', DISABLED_REASON);
+    expect(run).not.toHaveAttribute('title');
+    expect(screen.getByTitle(DISABLED_REASON)).toContainElement(run);
     expect(onRun).not.toHaveBeenCalled();
+  });
+
+  test('given a run of current law alone then the button says so, also while it starts', () => {
+    // Given
+    const box = (running: boolean) => (
+      <SavedItemRunBox title={TITLE} currentLawAlone running={running} onRun={vi.fn()}>
+        <button type="button">{CHOICE}</button>
+      </SavedItemRunBox>
+    );
+    const { rerender } = render(box(false));
+    expect(screen.getByRole('button', { name: CURRENT_LAW_RUN_LABEL })).toBeInTheDocument();
+
+    // When
+    rerender(box(true));
+
+    // Then
+    expect(screen.getByRole('button', { name: CURRENT_LAW_RUNNING_LABEL })).toBeInTheDocument();
   });
 });

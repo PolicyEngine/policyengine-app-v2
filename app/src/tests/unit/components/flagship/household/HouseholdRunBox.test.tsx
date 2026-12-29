@@ -225,11 +225,11 @@ describe('HouseholdRunBox', () => {
     await waitFor(() => expect(run).toBeDisabled());
     await user.click(run);
 
-    // Then
-    expect(run).toHaveAttribute(
-      'title',
-      `Uses parameters the model no longer has: ${REMOVED_PARAMETER}`
-    );
+    // Then: the reason is on what holds the button, which a pointer reaches while it is off
+    expect(run).not.toHaveAttribute('title');
+    expect(
+      within(box).getByTitle(`Uses parameters the model no longer has: ${REMOVED_PARAMETER}`)
+    ).toContainElement(run);
     expect(mockRun).not.toHaveBeenCalled();
   });
 
@@ -246,10 +246,10 @@ describe('HouseholdRunBox', () => {
 
     // Then
     expect(run).toBeDisabled();
-    expect(run).toHaveAttribute(
-      'title',
-      'Adjust at least one value from current law to create a report'
-    );
+    expect(run).not.toHaveAttribute('title');
+    expect(
+      within(box).getByTitle('Adjust at least one value from current law to create a report')
+    ).toContainElement(run);
     expect(mockRun).not.toHaveBeenCalled();
   });
 
