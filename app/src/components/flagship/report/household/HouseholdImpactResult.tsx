@@ -34,9 +34,9 @@ const VIEW_ANALYTICS_NAMES: Record<'summary' | HouseholdBreakdownView, Household
 
 /**
  * A household's result: the change in its net income first, then the
- * taxes and benefits that make it up, then the credits and benefits
- * within them that the reform changes. Given the household run, a
- * switcher under the headline also offers the v2 household report's
+ * largest changes that drive it, then the table of every tax, credit and
+ * benefit the reform changes, each once. Given the household run, a
+ * switcher above the table also offers the v2 household report's
  * breakdowns of it.
  */
 export default function HouseholdImpactResult({
