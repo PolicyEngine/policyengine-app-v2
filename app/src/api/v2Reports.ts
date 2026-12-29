@@ -87,6 +87,28 @@ export function simulationPolicyId(
   return simulation?.policy_id ?? V2_CURRENT_LAW_POLICY_ID;
 }
 
+/**
+ * Whether a report runs current law and nothing else: no reform on its
+ * baseline, and either no reform side (a household report of its baseline
+ * alone) or one that also runs current law, with the same dynamic. Such an
+ * economy report's two sides are one simulation, so nothing in it changes.
+ */
+export function runsCurrentLawAlone({
+  baseline_simulation: baseline,
+  reform_simulation: reform,
+}: Record<
+  'baseline_simulation' | 'reform_simulation',
+  Pick<V2ReportSimulation, 'policy_id' | 'dynamic_id'> | null
+>): boolean {
+  const runsCurrentLaw = (simulation: Parameters<typeof simulationPolicyId>[0]) =>
+    simulationPolicyId(simulation) === V2_CURRENT_LAW_POLICY_ID;
+  return (
+    runsCurrentLaw(baseline) &&
+    (!reform ||
+      (runsCurrentLaw(reform) && (reform.dynamic_id ?? null) === (baseline?.dynamic_id ?? null)))
+  );
+}
+
 export function isBudgetWindowReport(
   report: V2ReportSummary
 ): report is V2BudgetWindowReportSummary {
