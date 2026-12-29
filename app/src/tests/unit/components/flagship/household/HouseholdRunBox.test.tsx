@@ -5,6 +5,7 @@ import HouseholdRunBox from '@/components/flagship/household/HouseholdRunBox';
 import type { HouseholdReportRunRequest } from '@/hooks/useRunHouseholdReport';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
+import { US_INCOME_ELASTICITY } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { SAVED_FAMILY } from '@/tests/fixtures/api/savedHouseholdMocks';
 import {
   EXEMPTION_PATH,
@@ -18,6 +19,7 @@ import {
   LARGER_EXEMPTION_AMOUNT,
   LARGER_EXEMPTION_POLICY_ID,
   LARGER_EXEMPTION_REFORM,
+  LARGER_EXEMPTION_WITH_ELASTICITY,
   LARGER_EXEMPTION_WITH_REMOVED_PARAMETER,
   REMOVED_PARAMETER,
   START_FAILED_MESSAGE,
@@ -137,7 +139,6 @@ describe('HouseholdRunBox', () => {
       title: 'Current law',
       provisions: [],
       reformId: null,
-      reformV2PolicyId: null,
     });
 
     // And the year offered is the household's own alone, though the model covers others.
@@ -147,7 +148,7 @@ describe('HouseholdRunBox', () => {
     expect(years.map((option) => option.textContent)).toEqual([String(HOUSEHOLD_REPORT_YEAR)]);
   });
 
-  test('given a saved reform chosen then the run sends its provisions, its name and its IDs', async () => {
+  test('given a saved reform chosen then the run sends its provisions, its name and its ID, and no stored policy', async () => {
     // Given
     mockFindReforms.mockResolvedValue([LARGER_EXEMPTION_REFORM, ARCHIVED_REFORM]);
     const user = userEvent.setup();
@@ -176,8 +177,32 @@ describe('HouseholdRunBox', () => {
         }),
       ],
       reformId: LARGER_EXEMPTION_REFORM.id,
-      reformV2PolicyId: LARGER_EXEMPTION_POLICY_ID,
     });
+    // The run makes its policy from these values, as the reform's own page
+    // does: the policy its save stored may describe the reform differently.
+    expect(mockRun.mock.calls[0][0]).not.toHaveProperty('reformV2PolicyId');
+    expect(LARGER_EXEMPTION_REFORM.v2PolicyId).toBe(LARGER_EXEMPTION_POLICY_ID);
+  });
+
+  test('given a reform saved with a dynamic parameter then the run sends it as a dynamic, apart from the policy', async () => {
+    // Given: saved before dynamics had their own control, its stored policy
+    // also sets the income elasticity
+    mockFindReforms.mockResolvedValue([LARGER_EXEMPTION_WITH_ELASTICITY]);
+    const user = userEvent.setup();
+    const { box } = await renderBox();
+
+    // When
+    await chooseReform(user, box, LARGER_EXEMPTION_WITH_ELASTICITY.label!);
+    await user.click(within(box).getByRole('button', { name: REFORM_RUN }));
+
+    // Then: the policy holds the exemption alone, and no stored policy sets the elasticity twice
+    expect(mockRun).toHaveBeenCalledTimes(1);
+    const request = mockRun.mock.calls[0][0] as HouseholdReportRunRequest;
+    expect(request.provisions.map((provision) => provision.path)).toEqual([EXEMPTION_PATH]);
+    expect(request.dynamics).toEqual([
+      expect.objectContaining({ path: US_INCOME_ELASTICITY, value: -0.1 }),
+    ]);
+    expect(request).not.toHaveProperty('reformV2PolicyId');
   });
 
   test('given a reform that uses parameters the model no longer has then the run is refused', async () => {
