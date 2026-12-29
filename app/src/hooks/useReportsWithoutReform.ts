@@ -4,6 +4,12 @@ import { runsCurrentLawAlone } from '@/api/v2Reports';
 import { useV2SavedReports } from '@/hooks/useV2Reports';
 
 /**
+ * A saved report and the v2 report it shows, which decides whether it is
+ * listed. A new run of the same report changes nothing about that.
+ */
+const listedKeyOf = (report: FlagshipReportRecord) => `${report.id}/${report.reportId ?? ''}`;
+
+/**
  * The person's reports that name no saved reform, which Your library lists
  * under "Current law": household reports of current law alone, and reports
  * whose reform isn't saved, because it was deleted or because the report was
@@ -33,16 +39,16 @@ export function useReportsWithoutReform(
     const v2Report = readsV2Report(report) ? reportOf(report) : undefined;
     return !v2Report || v2Report.kind === 'household' || !runsCurrentLawAlone(v2Report);
   };
-  const [listedIds, setListedIds] = useState<string[]>([]);
+  const [listedKeys, setListedKeys] = useState<string[]>([]);
   if (libraryOpen && savedReports && allRead) {
-    const readIds = namingNoReform.filter(isListed).map((report) => report.id);
+    const readKeys = namingNoReform.filter(isListed).map(listedKeyOf);
     // Set while rendering, so the list before this answer is never drawn.
-    if (readIds.join() !== listedIds.join()) {
-      setListedIds(readIds);
+    if (readKeys.join() !== listedKeys.join()) {
+      setListedKeys(readKeys);
     }
   }
   return {
-    reports: namingNoReform.filter((report) => listedIds.includes(report.id)),
+    reports: namingNoReform.filter((report) => listedKeys.includes(listedKeyOf(report))),
     waiting: !allRead,
   };
 }
