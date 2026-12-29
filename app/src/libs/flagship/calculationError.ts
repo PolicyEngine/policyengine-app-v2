@@ -64,10 +64,13 @@ function serverUnavailable(raw: string, message: string | null): boolean {
 /**
  * @param scope Where the reform ran, as it reads after "running this
  * reform": "nationwide", "UK-wide", "for Wales".
+ * @param options.currentLawAlone The report runs current law alone: the
+ * words speak of the report, as it has no reform.
  */
 export function describeCalculationError(
   raw: string | null | undefined,
-  scope = 'nationwide'
+  scope = 'nationwide',
+  { currentLawAlone = false }: { currentLawAlone?: boolean } = {}
 ): CalculationErrorSummary {
   const detail = (raw ?? '').trim() || 'The calculation failed without a message.';
   const status = Number(detail.match(/\((\d{3})\)/)?.[1]) || null;
@@ -100,7 +103,9 @@ export function describeCalculationError(
     return {
       retryable: true,
       title: 'The simulation did not finish',
-      body: `PolicyEngine's servers hit an error while running this reform ${scope}. This is usually on our side rather than the reform's. Run the report again in a few minutes.`,
+      body: currentLawAlone
+        ? `PolicyEngine's servers hit an error while running this report ${scope}. This is usually on our side. Run the report again in a few minutes.`
+        : `PolicyEngine's servers hit an error while running this reform ${scope}. This is usually on our side rather than the reform's. Run the report again in a few minutes.`,
       reference,
       detail,
     };
@@ -109,7 +114,7 @@ export function describeCalculationError(
     return {
       retryable: true,
       title: 'The API could not run this right now',
-      body: "PolicyEngine's servers were not ready to run this report. This is on our side, not the reform's. Run the report again in a minute.",
+      body: `PolicyEngine's servers were not ready to run this report. This is on our side${currentLawAlone ? '' : ", not the reform's"}. Run the report again in a minute.`,
       reference,
       detail,
     };
@@ -117,8 +122,10 @@ export function describeCalculationError(
   if (status !== null && status >= 400) {
     return {
       retryable: false,
-      title: 'The reform could not be run',
-      body: `The API turned the reform down${message ? `: ${message}` : '.'} Change the reform in Build.`,
+      title: currentLawAlone ? 'The report could not be run' : 'The reform could not be run',
+      body: currentLawAlone
+        ? `The API turned the report down${message ? `: ${message}` : '.'}`
+        : `The API turned the reform down${message ? `: ${message}` : '.'} Change the reform in Build.`,
       reference,
       detail,
     };

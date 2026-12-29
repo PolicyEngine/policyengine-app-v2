@@ -18,6 +18,7 @@ export default function ReportCalculationError({
   onEdit,
   onRetry,
   scope,
+  currentLawAlone = false,
 }: {
   message?: string | null;
   /**
@@ -28,6 +29,8 @@ export default function ReportCalculationError({
   messageIsPlain?: boolean;
   /** Where the reform ran: "nationwide", "UK-wide", "for Wales". */
   scope?: string;
+  /** The report runs current law alone: the words speak of the report, not of a reform. */
+  currentLawAlone?: boolean;
   /** Puts the report's reform back in the draft; absent, Build opens blank. */
   onEdit?: () => void;
   /**
@@ -42,7 +45,9 @@ export default function ReportCalculationError({
   const [copied, setCopied] = useState(false);
   const plainMessage = messageIsPlain ? message : undefined;
   // A plain message is not read as a server's answer, whatever numbers it has.
-  const summary = describeCalculationError(plainMessage ? null : message, scope);
+  const summary = describeCalculationError(plainMessage ? null : message, scope, {
+    currentLawAlone,
+  });
   const retry = summary.retryable ? (onRetry ?? (() => window.location.reload())) : undefined;
 
   const copyReference = async () => {

@@ -458,7 +458,7 @@ export default function V2EconomyReportPage({
   );
   // What Build calls the reform: the owner's own name for the report.
   const draftLabel = ownRecord?.title || meta?.title;
-  const dynamicsLoadError = (description: string) =>
+  const dynamicsLoadError = (description?: string) =>
     reportDynamic.status === 'error' ? (
       <ErrorState
         compact
@@ -657,7 +657,10 @@ export default function V2EconomyReportPage({
 
   // The saved report's name, which its owner can change (PublishReportPage),
   // before the one its run was given.
-  const title = (shared?.record ?? reportRecord)?.title || meta?.title || 'Impact report';
+  const title =
+    (shared?.record ?? reportRecord)?.title ||
+    meta?.title ||
+    (currentLawAlone ? 'Current law' : 'Impact report');
 
   // What a reader's copy of a shared report (Save to my reports) is made
   // from: the same report at the run shown, with user-policy associations
@@ -838,11 +841,14 @@ export default function V2EconomyReportPage({
       return withCover(
         <>
           {dynamicsLoadError(
-            'The reform can be edited in Build with the dynamic parameter values it ran with once they load.'
+            currentLawAlone
+              ? undefined
+              : 'The reform can be edited in Build with the dynamic parameter values it ran with once they load.'
           )}
           <ReportCalculationError
             message={rerunState.status === 'failed' ? rerunState.message : state.message}
             scope={scopeLabel}
+            currentLawAlone={currentLawAlone}
             // A reader who may not run the report again can only reload it.
             onRetry={mayRerun ? runAgain : undefined}
             // The reform comes back as a draft to edit, with the run's dynamic;
