@@ -7,6 +7,7 @@ import {
   GroupedTable,
   GroupedTableGroup,
   GroupedTableRow,
+  NARROW_NEXT_LINE,
   NARROW_ONLY,
 } from '@/components/flagship/report/ReportTable';
 import VariableInfoTip from '@/components/household/VariableInfoTip';
@@ -18,7 +19,13 @@ import type { FlagshipHouseholdImpact, HouseholdLineChange } from '@/libs/flagsh
 const COLUMNS = [
   { heading: 'Baseline', wideOnly: true },
   { heading: 'Reform', wideOnly: true },
-  { heading: 'Effect on net income' },
+  {
+    heading: (
+      <>
+        Effect on <span className={NARROW_NEXT_LINE}>net income</span>
+      </>
+    ),
+  },
 ];
 
 /** A model variable's description, by its name; none for a variable without one. */
