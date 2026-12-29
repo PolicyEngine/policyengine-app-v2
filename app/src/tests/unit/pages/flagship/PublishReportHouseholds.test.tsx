@@ -55,6 +55,7 @@ import {
   chooseChart,
   chooseHousehold,
   library,
+  OPEN_LIBRARY,
   openForm,
   openFormAgainAfterHouseholdTab,
   openLibrary,
@@ -696,8 +697,11 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     });
 
     describe('and a newer run of the report read', () => {
-      /** Opens the form of a report with two households, and gives what reads a newer run of it. */
-      async function openFormOfReportRunAgain() {
+      /**
+       * Opens the form of a report with two households, and gives what reads a
+       * newer run of it. The first household's own newer run may be refused.
+       */
+      async function openFormOfReportRunAgain({ firstHouseholdRefused = false } = {}) {
         const { page, runHouseholdsAgain } = reportWithHouseholds({
           households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD],
         });
@@ -709,6 +713,12 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
           }
           return jsonResponse(v2ItemEnvelope(page.reports.find(({ run }) => run?.id === runId)));
         };
+        const householdReportPath = `/v2/reports/${NAMED_HOUSEHOLD.reportId}`;
+        const readHouseholdReport = page.handlers[householdReportPath];
+        page.handlers[householdReportPath] = (url, request) =>
+          firstHouseholdRefused && url.searchParams.get('run_id') === NAMED_HOUSEHOLD.newerRunId
+            ? jsonResponse({ status: 'error', message: 'Not now.', result: null }, 400)
+            : readHouseholdReport(url, request);
         const { stored, queryClient } = await openForm(page);
         return {
           /** The report is run again in another tab, which the page reads when its author comes back. */
@@ -761,6 +771,20 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
         expect(householdShown()).toHaveTextContent('Rivera family');
       });
 
+      test("given no household chosen, and the one shown can't be read, then it is still the one shown", async () => {
+        const { runAgain, readNewerRun } = await openFormOfReportRunAgain({
+          firstHouseholdRefused: true,
+        });
+        await openLibrary();
+        expect(householdShown()).toHaveTextContent('Rivera family');
+
+        await runAgain();
+        await readNewerRun();
+
+        expect(await library().findByText('Could not load Rivera family')).toBeInTheDocument();
+        expect(householdShown()).toHaveTextContent('Rivera family');
+      });
+
       test('given another amount chosen then the chart is of that amount, at the newer run', async () => {
         const { runAgain, readNewerRun } = await openFormOfReportRunAgain();
         await openLibrary();
@@ -786,6 +810,19 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
 
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         expect(screen.getByLabelText('Summary')).toHaveFocus();
+      });
+
+      test('given a full preview meanwhile then the library stays closed after it', async () => {
+        const { runAgain, readNewerRun } = await openFormOfReportRunAgain();
+        await openLibrary();
+
+        await runAgain();
+        await press('Full preview');
+        await readNewerRun();
+        await press('Back to editing');
+
+        expect(await screen.findByRole('button', { name: OPEN_LIBRARY })).toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       });
     });
 
