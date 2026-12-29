@@ -301,6 +301,38 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
+    test('given a UK row that goes by a tax year then it reads that tax year in current law', async () => {
+      // Given: current law changes each 6 April, and the change ends in the middle of 2028
+      const user = userEvent.setup();
+      const policy = {
+        heading: 'After',
+        parameters: [
+          {
+            name: STANDARD_DEDUCTION_PATH,
+            values: [{ ...INDEXED_CHANGE, startDate: '2027-01-01', endDate: '2028-06-30' }],
+          },
+        ],
+      };
+      const law = {
+        ...INDEXED_POLICY_METADATA[STANDARD_DEDUCTION_PATH],
+        values: { '2025-04-06': 12570, '2027-04-06': 13000, '2028-04-06': 13500 },
+      };
+      render(
+        <PolicyValuesTable
+          columns={[policy]}
+          countryId="uk"
+          parameters={{ ...INDEXED_POLICY_METADATA, [STANDARD_DEDUCTION_PATH]: law }}
+        />
+      );
+
+      // Then
+      const lawByRow = namedRows(await openValuesByYear(user)).map((row) => row.slice(0, 2));
+      expect(lawByRow).toEqual([
+        ['2027-28', '£13,000'],
+        ['2028-29 – 30 Jun 2028', '£13,500'],
+      ]);
+    });
+
     test('given a UK change from the start of a tax year then its first row is that tax year', async () => {
       // Given
       const user = userEvent.setup();
