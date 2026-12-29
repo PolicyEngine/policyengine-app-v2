@@ -150,14 +150,16 @@ function LibraryContent({
     () => choices.current.kindId ?? (kinds.find((kind) => !isOnPage(kind)) ?? kinds[0]).id
   );
   const chosen = kinds.find(({ id }) => id === chosenId) ?? kinds[0];
-  // What is shown is kept, the kind it opened on by itself too.
+  // What is shown is kept, the kind and the household it opened on by itself too.
+  const shownReportId = household?.household?.report_id;
   useEffect(() => {
-    Object.assign(choices.current, {
+    const shown: LibraryChoices = {
       kindId: chosen.id,
-      householdReportId: chosenReportId,
+      householdReportId: shownReportId,
       amount,
-    });
-  }, [choices, chosen.id, chosenReportId, amount]);
+    };
+    Object.assign(choices.current, shown);
+  }, [choices, chosen.id, shownReportId, amount]);
   const subject = { countryId, queryClient, household, amount };
   const { card, inItsPlace } = useLibraryCard({ ...subject, kind: chosen });
   const added = isOnPage(chosen);

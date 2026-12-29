@@ -8,6 +8,7 @@ import {
   type KindSubject,
 } from '@/components/flagship/publishedReport/useLibraryCard';
 import { Text } from '@/components/ui';
+import { OffersRetryContext } from '@/contexts/OffersRetryContext';
 import { colors, spacing } from '@/designTokens';
 import type { ChartKind, ChartKindGroup } from '@/libs/flagship/chartKinds';
 import { OUTPUT_CARD_HEIGHTS, type OutputCard } from '@/libs/flagship/outputCards';
@@ -111,7 +112,7 @@ function KindRow({
               collisionPadding={8}
               className="tw:pointer-events-none tw:z-50 tw:overflow-hidden tw:rounded-md tw:border tw:border-gray-200 tw:bg-white tw:shadow-lg"
             >
-              {picture}
+              <OffersRetryContext.Provider value={false}>{picture}</OffersRetryContext.Provider>
             </Tooltip.Content>
           </Tooltip.Portal>
         </Tooltip.Root>
@@ -134,7 +135,7 @@ const PICTURE_MAXIMUM_HEIGHT = 300;
 
 /** A small picture of a kind's chart, of the household and the amount chosen. */
 function KindPicture({ drawCard, ...subject }: KindSubject & { drawCard: DrawCard }) {
-  const { card, inItsPlace } = useLibraryCard({ ...subject, offersRetry: false });
+  const { card, inItsPlace } = useLibraryCard(subject);
   if (!card) {
     return <div className="tw:w-80 tw:p-md">{inItsPlace}</div>;
   }

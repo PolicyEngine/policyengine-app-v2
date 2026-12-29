@@ -331,7 +331,8 @@ export default function PublicationEditor({
   const library = useRef<LibraryState>({ opener: null });
   // While the library is open, only it can be used. When the preview goes, to be
   // drawn again, the library goes with it, and an author who turns to the
-  // settings meanwhile doesn't want it back over them.
+  // settings meanwhile doesn't want it back over them: by the keyboard, which
+  // moves the focus, or by a press, which gives a button no focus in Safari.
   const keepLibraryClosed = () => {
     library.current.opener = null;
   };

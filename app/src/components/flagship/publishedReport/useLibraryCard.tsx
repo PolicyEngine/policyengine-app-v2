@@ -61,17 +61,7 @@ export interface KindSubject extends Pick<LibrarySource, 'countryId' | 'queryCli
  * keeps each calculation, so one that the report's own page has made, or that
  * was made here before, comes at once.
  */
-export function useLibraryCard({
-  kind,
-  household,
-  amount,
-  countryId,
-  queryClient,
-  offersRetry = true,
-}: KindSubject & {
-  /** False for a picture, where nothing can be pressed: what failed says only why. */
-  offersRetry?: boolean;
-}): {
+export function useLibraryCard({ kind, household, amount, countryId, queryClient }: KindSubject): {
   card?: OutputCard;
   inItsPlace?: ReactNode;
 } {
@@ -93,7 +83,7 @@ export function useLibraryCard({
     return { card };
   }
   if (!householdReport) {
-    return { inItsPlace: <WithoutResults household={household} offersRetry={offersRetry} /> };
+    return { inItsPlace: <WithoutResults household={household} /> };
   }
   if (!variable) {
     return { card };
@@ -119,24 +109,12 @@ export function useLibraryCard({
     };
   }
   return {
-    inItsPlace: (
-      <ErrorState
-        compact
-        title={chart.error.message}
-        onRetry={offersRetry ? () => chart.refetch() : undefined}
-      />
-    ),
+    inItsPlace: <ErrorState compact title={chart.error.message} onRetry={() => chart.refetch()} />,
   };
 }
 
 /** Why a household has no cards to add. */
-function WithoutResults({
-  household: { household, read },
-  offersRetry,
-}: {
-  household: LibraryHousehold;
-  offersRetry: boolean;
-}) {
+function WithoutResults({ household: { household, read } }: { household: LibraryHousehold }) {
   const name = household?.name ?? 'The household';
   if (read.report) {
     return (
@@ -150,7 +128,7 @@ function WithoutResults({
       compact
       title={`Could not load ${name}`}
       description={read.error.message}
-      onRetry={offersRetry ? () => read.refetch() : undefined}
+      onRetry={() => read.refetch()}
     />
   ) : (
     <LoadingStatus>Reading the household</LoadingStatus>
