@@ -303,9 +303,9 @@ export interface RunFlagshipReportArgs {
   title: string;
   sourceNote: string;
   /**
-   * What the reform changes. With none, and no saved reform (`reformId`),
-   * a run on API v2's routes is of current law alone; any other run
-   * without provisions is refused.
+   * What the reform changes. With none, a run on API v2's routes is of
+   * current law alone; it is refused for a saved reform (`reformId`), and
+   * on API v1's routes.
    */
   provisions: RunReportProvision[];
   /** Numeric current-law policy id from metadata (US 2, UK 1). */

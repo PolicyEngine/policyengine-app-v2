@@ -201,7 +201,7 @@ export function savedDynamicName(savedDynamic: { label?: string | null }): strin
 export const UNTITLED_ASSUMPTIONS = 'Untitled assumptions';
 
 /** Whether a reform's name is one the app gave it, not the user ("Draft reform" before). */
-export function isUntitledReform(name: string | null | undefined): boolean {
+function isUntitledReform(name: string | null | undefined): boolean {
   const trimmed = (name ?? '').trim();
   return trimmed === '' || trimmed === UNTITLED_REFORM || trimmed === 'Draft reform';
 }

@@ -392,9 +392,9 @@ export function useRecomputeReport(): {
     if (match?.id) {
       return { reformId: match.id };
     }
-    const startsReform = appTitleAfterChange(report.name, reformChange(report, parameters));
+    const appTitle = appTitleAfterChange(report.name, reformChange(report, parameters));
     const created = await saveAsNewReform(
-      name ?? (startsReform ? null : `${ownReform?.label || report.name} (adjusted)`),
+      name ?? (appTitle ? null : `${ownReform?.label || report.name} (adjusted)`),
       parameters
     );
     return { reformId: created.id!, reformPolicies: created };

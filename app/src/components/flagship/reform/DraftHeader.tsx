@@ -147,8 +147,8 @@ export function YearsPicker({
   onYearChange?: (year: number) => void;
   onWindowChange: (windowYears: number) => void;
   /**
-   * Whether a window of several years is offered: not for a household
-   * report, which covers one year.
+   * Whether a window of several years is offered: not for a report of a
+   * household, or of current law alone, which covers one year.
    */
   windowChoice?: boolean;
 }) {
@@ -228,7 +228,7 @@ export function YearsPicker({
  * while the reform is longer than the screen, so the run is never a
  * scroll away, and settles in place under the table once the table ends.
  */
-/** What "Create new report" saves and runs, fixed when the button is pressed. */
+/** What "Create new report", or "Create current-law report", saves and runs, fixed when it is pressed. */
 interface DraftRunRequest {
   runDraft: DraftReform;
   runBaseline: RunReportBaseline | undefined;
@@ -509,8 +509,9 @@ export function DraftRunBar({
 
   // A reform the run saved becomes the one the draft edits, so trying
   // again after a failed run changes it rather than saving another. The
-  // run is the draft as it stood when "Create new report" was pressed, the one
-  // that was saved, whatever is edited while the save is in flight.
+  // run is the draft as it stood when "Create new report" (or "Create
+  // current-law report", which saves no reform) was pressed, the one that
+  // was saved, whatever is edited while the save is in flight.
   const saveAndRunMutation = useMutation({
     networkMode: SAVE_NETWORK_MODE,
     mutationFn: saveForRun,
