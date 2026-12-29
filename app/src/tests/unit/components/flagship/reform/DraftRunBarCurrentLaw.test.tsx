@@ -181,10 +181,11 @@ describe('DraftRunBar running current law alone', () => {
     );
   });
 
-  test('given a place chosen instead of the household then current law alone is not offered', () => {
+  test('given a place chosen instead of the household then current law alone is not offered, and the note says why', () => {
     // Given
     renderRunBar();
     expect(screen.getByRole('button', CURRENT_LAW_RUN)).toBeEnabled();
+    expect(screen.queryByText(NOTHING_CHANGED_NOTE)).not.toBeInTheDocument();
 
     // When
     act(() => setDraftPopulation({ scope: 'national' }));
@@ -192,6 +193,7 @@ describe('DraftRunBar running current law alone', () => {
     // Then
     expect(screen.queryByRole('button', CURRENT_LAW_RUN)).not.toBeInTheDocument();
     expect(screen.getByRole('button', REFORM_RUN)).toBeDisabled();
+    expect(screen.getByText(NOTHING_CHANGED_NOTE)).toBeInTheDocument();
   });
 
   test("given the person's own report on a place, its value back at current law, then no report of it is offered", () => {

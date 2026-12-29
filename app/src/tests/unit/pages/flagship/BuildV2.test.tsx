@@ -66,7 +66,7 @@ const SINGLE_DEDUCTION = {
 };
 
 /** The empty page's second choice. */
-const CURRENT_LAW_CHOICE = { name: 'Create a household report of current law' };
+const CURRENT_LAW_CHOICE = { name: 'Create a report of current law' };
 
 function renderPage() {
   return render(
@@ -173,7 +173,7 @@ describe('BuildPage with v3 on the v2 routes', () => {
     }
   });
 
-  test('given the empty page then "Create a household report of current law" opens a draft on a new household, with no parameters, ready to run', async () => {
+  test('given the empty page then "Create a report of current law" opens a draft on a new household, with no parameters, ready to run', async () => {
     // Given
     const user = userEvent.setup();
     stubCatalog(undefined, {
