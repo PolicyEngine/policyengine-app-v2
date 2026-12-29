@@ -1,4 +1,13 @@
-import { act, fireEvent, render, renderHook, screen, userEvent, within } from '@test-utils';
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import DraftTable from '@/components/flagship/reform/DraftTable';
 import { FOREVER } from '@/constants';
@@ -1505,6 +1514,87 @@ describe('DraftTable', () => {
         });
         expect(provision(JOINT_PATH)?.intervals?.[1]).toMatchObject({ value: 35420 });
         expect(growths()).toMatchObject({ [SINGLE_PATH]: CPI_U, [JOINT_PATH]: WAGE_INDEX });
+      });
+
+      /** The info icon beside one of the pop-up's choices. */
+      const infoBeside = (label: string) =>
+        within(within(popUp()).getByText(label).parentElement!).getByRole('button');
+      const popUp = () => screen.getByRole('dialog', { name: 'Indexing' });
+
+      test('then an info icon beside each choice of the pop-up explains it', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(indexLink('Single'));
+
+        for (const [label, words] of [
+          ['Grow with', 'What makes the amount change after 2026.'],
+          ['Starting', 'The first year the amount changes.'],
+          ['Base year', 'The year growth is measured from.'],
+          ['Rounding', 'How each indexed amount is rounded.'],
+          ['Apply to', 'Which amounts get this indexing.'],
+        ]) {
+          // When
+          await user.hover(infoBeside(label));
+
+          // Then
+          expect(await screen.findByRole('tooltip')).toHaveTextContent(words);
+
+          // When
+          await user.unhover(infoBeside(label));
+
+          // Then
+          await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+        }
+      });
+
+      test('then the icon beside "Grow with" says what each index on offer is, and no other', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(indexLink('Single'));
+
+        // When
+        await user.hover(infoBeside('Grow with'));
+
+        // Then
+        const tip = await screen.findByRole('tooltip');
+        expect(
+          within(tip)
+            .getAllByRole('term')
+            .map((term) => term.textContent)
+        ).toEqual(['None', 'CPI-U', 'Average wage index']);
+        expect(within(tip).getAllByRole('definition')).toHaveLength(3);
+      });
+
+      test('then opening the pop-up by keyboard starts on its first menu, with no explanation open', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+
+        // When
+        act(() => indexLink('Single').focus());
+        await user.keyboard('{Enter}');
+
+        // Then
+        expect(within(popUp()).getByRole('combobox', { name: 'Indexing' })).toHaveFocus();
+        expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      });
+
+      test('then Escape closes an open explanation and leaves the pop-up open', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(indexLink('Single'));
+        await user.click(infoBeside('Rounding'));
+        await screen.findByRole('tooltip');
+
+        // When
+        await user.keyboard('{Escape}');
+
+        // Then
+        await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+        expect(popUp()).toBeInTheDocument();
       });
 
       test('then "All values" indexes every value alike', async () => {

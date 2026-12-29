@@ -6,6 +6,7 @@ import {
   canGrow,
   defaultRounding,
   grownIntervals,
+  growthIndexPaths,
   growthOf,
   growthOptions,
   growthTiming,
@@ -68,6 +69,20 @@ describe('growthOptions', () => {
       'None',
       'CPI-U',
     ]);
+  });
+
+  test.each(['us', 'uk'])('given %s then every way of indexing says what it is', (countryId) => {
+    // Given: an amount current law indexes, and every index the country offers
+    const currentLaw = param('currency-USD', { ...INDEXED_VALUES, '2029-01-01': 17400 });
+    const paths = growthIndexPaths(countryId);
+    const parameters = Object.fromEntries(paths.map((path) => [path, SCHEDULED]));
+
+    // When
+    const options = growthOptions(countryId, [currentLaw], parameters);
+
+    // Then
+    expect(options).toHaveLength(paths.length + 2);
+    expect(options.filter((option) => !option.explanation)).toEqual([]);
   });
 });
 

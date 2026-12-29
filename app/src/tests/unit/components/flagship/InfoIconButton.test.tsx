@@ -1,4 +1,4 @@
-import { act, render, screen, userEvent, waitFor } from '@test-utils';
+import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import {
@@ -86,6 +86,40 @@ describe('InfoIconButton', () => {
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     expect(info).toHaveFocus();
     expect(info).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('given choices to explain then its tip and its name say each one, a row for each', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(
+      <InfoIconButton
+        explanation="What the amount grows with."
+        choices={[
+          { label: 'None', explanation: 'The amount stays the same.' },
+          { label: 'CPI-U', explanation: 'Consumer prices.' },
+        ]}
+      />
+    );
+    const info = screen.getByRole('button', {
+      name: 'What the amount grows with. None: The amount stays the same. CPI-U: Consumer prices.',
+    });
+
+    // When
+    await user.hover(info);
+
+    // Then
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveTextContent('What the amount grows with.');
+    expect(
+      within(tip)
+        .getAllByRole('term')
+        .map((term) => term.textContent)
+    ).toEqual(['None', 'CPI-U']);
+    expect(
+      within(tip)
+        .getAllByRole('definition')
+        .map((each) => each.textContent)
+    ).toEqual(['The amount stays the same.', 'Consumer prices.']);
   });
 
   describe('with the mouse given a moment to reach the tip', () => {
