@@ -8,7 +8,7 @@ import {
 } from '@/components/flagship/report/household/householdPickerInputs';
 import HouseholdBuilderForm from '@/components/household/HouseholdBuilderForm';
 import type { CountryId } from '@/libs/countries';
-import { householdState } from '@/libs/flagship/householdDescription';
+import { householdPersonNameOf, householdState } from '@/libs/flagship/householdDescription';
 import {
   describesAHousehold,
   HOUSEHOLD_INCOME_SUBGROUPS,
@@ -26,22 +26,8 @@ import type { VariableInfo } from '@/utils/VariableResolver';
 type BuilderFormProps = ComponentProps<typeof HouseholdBuilderForm>;
 
 /**
- * A person's name as a country's builder shows it: a UK household's
- * dependants are its children ("your first child"), as the UK model's
- * benefits count them; the US keeps "dependent", which a tax unit's
- * dependants are called. Only the name shown changes, never the key.
- */
-export function householdPersonNameOf(
-  countryId: string
-): ((personKey: string) => string) | undefined {
-  return countryId === 'uk'
-    ? (personKey) => personKey.replace(/\bdependent\b/, 'child')
-    : undefined;
-}
-
-/**
  * The household builder as v3 configures it, for the report section and
- * the standalone household report: every input the model takes, grouped
+ * Build's household section: every input the model takes, grouped
  * by topic with the country's featured inputs first; the variable search
  * lists only the household's own state's programs, only inputs that
  * describe a household (no survey-reported totals), and not the twin of a
@@ -113,7 +99,6 @@ export default function HouseholdBuilderPanel({
       onMaritalStatusChange={(status) => onChange(household.withBuilderMaritalStatus(year, status))}
       onNumChildrenChange={(count) => onChange(household.withBuilderChildCount(year, count))}
       disabled={disabled}
-      layout="columns"
       suggestedVariables={suggestedVariables}
       suggestedLabel="Related to this reform"
       searchRanking="relevance"

@@ -1,202 +1,25 @@
-import { useId, useState, type CSSProperties } from 'react';
+import { useContext, useState } from 'react';
 import HouseholdBreakdowns, {
+  HOUSEHOLD_BREAKDOWN_ANALYTICS_NAMES,
   HOUSEHOLD_BREAKDOWN_VIEWS,
   type HouseholdBreakdownSource,
   type HouseholdBreakdownView,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
-import {
-  effectColor,
-  money,
-  signedMoney,
-} from '@/components/flagship/report/household/householdMoney';
-import {
-  householdHeadlineFigureStyle,
-  householdHeadlineLabelStyle,
-  HouseholdOutputTabs,
-} from '@/components/flagship/report/household/householdResultParts';
-import VariableInfoTip from '@/components/household/VariableInfoTip';
+import HouseholdChangesTable, {
+  LineName,
+  type DescribeVariable,
+} from '@/components/flagship/report/household/HouseholdChangesTable';
+import { householdMetrics } from '@/components/flagship/report/household/householdMetrics';
+import { effectColor, signedMoney } from '@/components/flagship/report/household/householdMoney';
+import { HouseholdOutputTabs } from '@/components/flagship/report/household/householdResultParts';
+import ReportHeadlineNumbers from '@/components/flagship/ReportHeadlineNumbers';
 import { Text } from '@/components/ui';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgrammeChanges';
 import type { FlagshipHouseholdImpact, HouseholdLineChange } from '@/libs/flagship/householdRun';
 import { trackHouseholdOutputViewed, type HouseholdOutputTab } from '@/utils/analytics';
-
-const headerCell: CSSProperties = {
-  padding: `0 0 ${spacing.sm}`,
-  textAlign: 'right',
-  fontSize: typography.fontSize.xs,
-  fontWeight: typography.fontWeight.medium,
-  color: colors.text.secondary,
-  whiteSpace: 'nowrap',
-};
-
-/** A number column's gap from the column before: narrow on a phone, so all four columns fit. */
-const NUMBER_CELL = 'tw:pl-3 tw:md:pl-8';
-
-/** A model variable's description, by its name; none for a variable without one. */
-type DescribeVariable = (variable: string) => string | undefined;
-
-/**
- * A line's name with its tip: every amount in the result is for the year,
- * then the line's variable as the model describes it, where it has one.
- */
-function LineName({ line, describe }: { line: HouseholdLineChange; describe?: DescribeVariable }) {
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.xs }}>
-      {line.label}
-      <VariableInfoTip
-        label={line.label}
-        period="Per year"
-        description={line.variable ? describe?.(line.variable) : undefined}
-      />
-    </span>
-  );
-}
-
-const bodyCell: CSSProperties = {
-  padding: `${spacing.sm} 0`,
-  textAlign: 'right',
-  fontVariantNumeric: 'tabular-nums',
-  whiteSpace: 'nowrap',
-};
-
-function ChangeTable({
-  label,
-  lines,
-  total,
-  countryId,
-  describe,
-}: {
-  label: string;
-  lines: HouseholdLineChange[];
-  total?: HouseholdLineChange;
-  countryId: CountryId;
-  describe?: DescribeVariable;
-}) {
-  const rows = total ? [...lines, total] : lines;
-  return (
-    <div style={{ overflowX: 'auto' }}>
-      <table
-        aria-label={label}
-        style={{
-          width: '100%',
-          borderCollapse: 'collapse',
-          fontSize: typography.fontSize.sm,
-          fontFamily: typography.fontFamily.primary,
-        }}
-      >
-        <thead>
-          <tr>
-            <th scope="col" style={{ ...headerCell, textAlign: 'left', paddingLeft: 0 }}>
-              {label}
-            </th>
-            <th scope="col" className={NUMBER_CELL} style={headerCell}>
-              Baseline
-            </th>
-            <th scope="col" className={NUMBER_CELL} style={headerCell}>
-              Reform
-            </th>
-            <th scope="col" className={NUMBER_CELL} style={headerCell}>
-              Change
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((line) => {
-            const isTotal = line === total;
-            return (
-              <tr
-                key={line.id}
-                style={{
-                  borderTop: `1px solid ${isTotal ? colors.border.medium : colors.border.light}`,
-                  fontWeight: isTotal ? typography.fontWeight.semibold : undefined,
-                }}
-              >
-                <th
-                  scope="row"
-                  style={{
-                    ...bodyCell,
-                    textAlign: 'left',
-                    paddingLeft: 0,
-                    whiteSpace: 'normal',
-                    fontWeight: isTotal
-                      ? typography.fontWeight.semibold
-                      : typography.fontWeight.normal,
-                  }}
-                >
-                  <LineName line={line} describe={describe} />
-                </th>
-                <td className={NUMBER_CELL} style={bodyCell}>
-                  {line.baseline === null ? '—' : money(line.baseline, countryId)}
-                </td>
-                <td className={NUMBER_CELL} style={bodyCell}>
-                  {line.reform === null ? '—' : money(line.reform, countryId)}
-                </td>
-                <td
-                  className={NUMBER_CELL}
-                  style={{ ...bodyCell, color: effectColor(line.effect) }}
-                >
-                  {signedMoney(line.change, countryId)}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** The v3 summary: the taxes and benefits, and the credits and benefits, the reform changes. */
-function SummaryTables({
-  impact,
-  noChange,
-  change,
-  countryId,
-  describe,
-}: {
-  impact: FlagshipHouseholdImpact;
-  noChange: boolean;
-  change: number;
-  countryId: CountryId;
-  describe?: DescribeVariable;
-}) {
-  const { netIncome, components, programs } = impact;
-  return noChange ? (
-    <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-      No change in this household&apos;s taxes or benefits.
-    </Text>
-  ) : (
-    <>
-      {(components.length > 0 || change !== 0) && (
-        <ChangeTable
-          label="Taxes and benefits"
-          lines={components}
-          countryId={countryId}
-          describe={describe}
-          total={{
-            id: 'net_income',
-            label: 'Net income',
-            variable: 'household_net_income',
-            baseline: netIncome.baseline,
-            reform: netIncome.reform,
-            change: netIncome.change,
-            effect: netIncome.change,
-          }}
-        />
-      )}
-      {programs.length > 0 && (
-        <ChangeTable
-          label="Credits and benefits"
-          lines={programs}
-          countryId={countryId}
-          describe={describe}
-        />
-      )}
-    </>
-  );
-}
 
 const VIEW_OPTIONS: ReadonlyArray<{ value: 'summary' | HouseholdBreakdownView; label: string }> = [
   { value: 'summary', label: 'Summary' },
@@ -206,9 +29,7 @@ const VIEW_OPTIONS: ReadonlyArray<{ value: 'summary' | HouseholdBreakdownView; l
 /** Each output tab as analytics names it. */
 const VIEW_ANALYTICS_NAMES: Record<'summary' | HouseholdBreakdownView, HouseholdOutputTab> = {
   summary: 'summary',
-  'net-income': 'net_income',
-  'earnings-variation': 'varying_earnings',
-  'marginal-tax-rates': 'marginal_tax_rates',
+  ...HOUSEHOLD_BREAKDOWN_ANALYTICS_NAMES,
 };
 
 /**
@@ -249,12 +70,12 @@ export default function HouseholdImpactResult({
   programmes?: HouseholdProgrammeChange[];
 }) {
   const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
+  const { look } = useContext(ReportLookContext);
+  const inPicture = look === 'picture';
+  // Nobody can open another output in a link's picture.
+  const offeredBreakdowns = inPicture ? undefined : breakdowns;
   const { netIncome, components, programs } = impact;
   const change = Math.round(netIncome.change);
-  const percent =
-    netIncome.baseline > 0 && change !== 0 ? (netIncome.change / netIncome.baseline) * 100 : null;
-  const noChange = change === 0 && components.length === 0 && programs.length === 0;
-  const id = useId();
 
   // The changes that drive the result, largest first: what a reader looks for
   // next. Each programme that changes, signed by what it does to net income
@@ -295,133 +116,104 @@ export default function HouseholdImpactResult({
       aria-label="Household impact"
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg, minWidth: 0 }}
     >
-      <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-        {summary}
-      </Text>
+      {/* The picture's own heading says who the household is. */}
+      {!inPicture && (
+        <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
+          {summary}
+        </Text>
+      )}
 
-      {/* The headline beside what drives it, so the result reads at a glance. */}
-      <div
-        className="tw:grid tw:gap-4 tw:md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
-        style={{ alignItems: 'stretch' }}
-      >
+      {/* The headline, then what drives it, so the result reads at a glance. */}
+      <ReportHeadlineNumbers
+        metrics={householdMetrics(netIncome, countryId, { runsReform: true })}
+      />
+      {drivers.length > 0 && (
         <div
-          role="group"
-          aria-labelledby={`${id}-net`}
           style={{
             display: 'flex',
             flexDirection: 'column',
-            gap: spacing.xs,
+            gap: spacing.sm,
             padding: spacing.lg,
-            borderRadius: 10,
-            background: change > 0 ? colors.primary[50] : colors.gray[50],
+            borderRadius: spacing.radius.feature,
+            border: `1px solid ${colors.border.light}`,
           }}
         >
-          <span id={`${id}-net`} style={householdHeadlineLabelStyle}>
-            Change in annual net income
-          </span>
-          <span style={{ ...householdHeadlineFigureStyle, color: effectColor(change) }}>
-            {signedMoney(change, countryId)}
-          </span>
           <span
             style={{
-              fontSize: typography.fontSize.sm,
+              fontSize: typography.fontSize.xs,
+              fontWeight: typography.fontWeight.medium,
               color: colors.text.secondary,
-              fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {money(netIncome.baseline, countryId)} → {money(netIncome.reform, countryId)}
-            {percent !== null &&
-              ` (${percent > 0 ? '+' : '−'}${Math.abs(percent) < 0.1 ? '<0.1' : Math.abs(percent).toFixed(1)}%)`}
+            What changes
           </span>
-        </div>
-        {drivers.length > 0 && (
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: spacing.sm,
-              padding: spacing.lg,
-              borderRadius: 10,
-              border: `1px solid ${colors.border.light}`,
-            }}
-          >
-            <span
+          {drivers.map(({ id: key, line, amount, effect }) => (
+            <div
+              key={key}
               style={{
-                fontSize: typography.fontSize.xs,
-                fontWeight: typography.fontWeight.medium,
-                color: colors.text.secondary,
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: spacing.md,
+                fontSize: typography.fontSize.sm,
               }}
             >
-              What changes
-            </span>
-            {drivers.map(({ id: key, line, amount, effect }) => (
-              <div
-                key={key}
+              <span style={{ color: colors.text.primary }}>
+                <LineName line={line} describe={describe} />
+              </span>
+              <span
                 style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  gap: spacing.md,
-                  fontSize: typography.fontSize.sm,
-                }}
-              >
-                <span style={{ color: colors.text.primary }}>
-                  <LineName line={line} describe={describe} />
-                </span>
-                <span
-                  style={{
-                    fontVariantNumeric: 'tabular-nums',
-                    fontWeight: typography.fontWeight.medium,
-                    color: effectColor(effect),
-                  }}
-                >
-                  {signedMoney(amount, countryId)}
-                </span>
-              </div>
-            ))}
-            {moreCount > 0 &&
-              (breakdowns ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    trackHouseholdOutputViewed({
-                      countryId,
-                      tab: VIEW_ANALYTICS_NAMES['net-income'],
-                    });
-                    setView('net-income');
-                  }}
-                  className="tw:cursor-pointer tw:self-start tw:border-0 tw:bg-transparent tw:p-0 tw:underline"
-                  style={{ fontSize: typography.fontSize.sm, color: colors.primary[700] }}
-                >
-                  and {moreCount} more
-                </button>
-              ) : (
-                <span style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-                  and {moreCount} more
-                </span>
-              ))}
-            {programmes && changed.length > 1 && (
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  gap: spacing.md,
-                  paddingTop: spacing.sm,
-                  borderTop: `1px solid ${colors.border.light}`,
-                  fontSize: typography.fontSize.sm,
+                  fontVariantNumeric: 'tabular-nums',
                   fontWeight: typography.fontWeight.medium,
+                  color: effectColor(effect),
                 }}
               >
-                <span style={{ color: colors.text.primary }}>Net income</span>
-                <span style={{ fontVariantNumeric: 'tabular-nums', color: effectColor(change) }}>
-                  {signedMoney(change, countryId)}
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+                {signedMoney(amount, countryId)}
+              </span>
+            </div>
+          ))}
+          {moreCount > 0 &&
+            (offeredBreakdowns ? (
+              <button
+                type="button"
+                onClick={() => {
+                  trackHouseholdOutputViewed({
+                    countryId,
+                    tab: VIEW_ANALYTICS_NAMES['net-income'],
+                  });
+                  setView('net-income');
+                }}
+                className="tw:cursor-pointer tw:self-start tw:border-0 tw:bg-transparent tw:p-0 tw:underline"
+                style={{ fontSize: typography.fontSize.sm, color: colors.primary[700] }}
+              >
+                and {moreCount} more
+              </button>
+            ) : (
+              <span style={{ fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
+                and {moreCount} more
+              </span>
+            ))}
+          {programmes && changed.length > 1 && (
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: spacing.md,
+                paddingTop: spacing.sm,
+                borderTop: `1px solid ${colors.border.light}`,
+                fontSize: typography.fontSize.sm,
+                fontWeight: typography.fontWeight.medium,
+              }}
+            >
+              <span style={{ color: colors.text.primary }}>Net income</span>
+              <span style={{ fontVariantNumeric: 'tabular-nums', color: effectColor(change) }}>
+                {signedMoney(change, countryId)}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
-      {breakdowns && (
+      {offeredBreakdowns && (
         // A tab per output: the summary, then the v2 household report's breakdowns.
         <HouseholdOutputTabs
           options={VIEW_OPTIONS}
@@ -436,23 +228,20 @@ export default function HouseholdImpactResult({
         />
       )}
 
-      {breakdowns && view !== 'summary' ? (
+      {offeredBreakdowns && view !== 'summary' ? (
         <div style={{ minWidth: 0 }}>
           <HouseholdBreakdowns
             view={view}
-            source={breakdowns}
+            source={offeredBreakdowns}
             variationStartedAt={variationStartedAt}
             onVariationOpen={onVariationOpen}
           />
         </div>
       ) : (
-        <SummaryTables
-          impact={impact}
-          noChange={noChange}
-          change={change}
-          countryId={countryId}
-          describe={describe}
-        />
+        // In a picture, a household's many rows would be too small to read.
+        !inPicture && (
+          <HouseholdChangesTable impact={impact} countryId={countryId} describe={describe} />
+        )
       )}
     </section>
   );

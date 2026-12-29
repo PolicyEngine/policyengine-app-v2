@@ -9,6 +9,13 @@ export {
   type SharedTokenStore,
 } from "./accessToken";
 export {
+  isApiV2ErrorBody,
+  isJsonObject,
+  resultItem,
+  retryAfterSeconds,
+  type JsonObject,
+} from "./apiV2Answer";
+export {
   checkOrigin,
   corsResponseHeaders,
   isLocalDevelopmentOrigin,
@@ -17,6 +24,7 @@ export {
   type OriginCheck,
 } from "./cors";
 export {
+  DASHBOARD_NAME_HEADER,
   DEFAULT_RESPONSE_HEADERS_TIMEOUT_MILLISECONDS,
   DEFAULT_SERVER_REQUEST_TIMEOUT_MILLISECONDS,
   PublicApiUnavailableError,
@@ -25,6 +33,7 @@ export {
   createPublicApiForwarder,
   isForwardablePath,
   type ForwardOptions,
+  type PublicApiBinaryBody,
   type PublicApiForwarder,
   type PublicApiForwarderOptions,
   type PublicApiMethod,

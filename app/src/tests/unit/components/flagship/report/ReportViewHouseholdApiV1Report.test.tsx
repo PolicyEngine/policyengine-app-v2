@@ -64,7 +64,9 @@ async function calculateHouseholdOnApiV1Report() {
     </QueryClientProvider>
   );
   await user.click(screen.getByRole('tab', { name: 'Household' }));
-  await user.click(await screen.findByRole('button', { name: 'Add a household' }));
+  await user.click(
+    await screen.findByRole('button', { name: 'Create and simulate a new household' })
+  );
   await user.click(screen.getByRole('button', { name: 'Calculate' }));
 }
 

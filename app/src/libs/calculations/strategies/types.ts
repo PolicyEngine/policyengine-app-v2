@@ -20,26 +20,6 @@ export interface RefetchConfig {
 }
 
 /**
- * Progress information for in-progress calculations
- */
-export interface ProgressInfo {
-  /**
-   * Progress percentage (0-100)
-   */
-  progress: number;
-
-  /**
-   * Human-readable status message
-   */
-  message: string;
-
-  /**
-   * Estimated time remaining in milliseconds
-   */
-  estimatedTimeRemaining: number;
-}
-
-/**
  * Strategy interface for executing calculations
  * Each calculation type (economy, household) implements this interface
  */

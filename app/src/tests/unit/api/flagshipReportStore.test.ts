@@ -216,6 +216,40 @@ describe('LocalStorageFlagshipReportStore', () => {
     expect(stored).not.toHaveProperty('provisions');
   });
 
+  test('given a record archived then it keeps that, with its run, date and validation as they were', async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+    const created = await store.create(newReport);
+    await store.saveValidation(created.id, mockReportValidationSnapshot);
+
+    // When
+    const updated = await store.update(created.id, { archived: true });
+
+    // Then
+    expect(updated).toEqual({
+      ...created,
+      validation: mockReportValidationSnapshot,
+      archived: true,
+    });
+    const reloaded = await new LocalStorageFlagshipReportStore().findById(created.id);
+    expect(reloaded?.archived).toBe(true);
+  });
+
+  test('given an archived record brought back then it is not archived, and still listed', async () => {
+    // Given
+    const store = new LocalStorageFlagshipReportStore();
+    const created = await store.create(newReport);
+    await store.update(created.id, { archived: true });
+
+    // When
+    await store.update(created.id, { archived: false });
+
+    // Then
+    const reloaded = await new LocalStorageFlagshipReportStore().findById(created.id);
+    expect(reloaded?.archived).toBeFalsy();
+    expect((await store.findMine('us')).map((record) => record.id)).toEqual([created.id]);
+  });
+
   test('given an unknown record then update fails', async () => {
     const store = new LocalStorageFlagshipReportStore();
 
@@ -305,6 +339,49 @@ describe('ApiFlagshipReportStore', () => {
     });
     expect(record).not.toHaveProperty('provisions');
     expect(record).not.toHaveProperty('growthSettings');
+  });
+
+  test("given a new title then the update sends it as the row's name, and only that", async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(reportItem({ name: 'A larger credit' })));
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, { title: 'A larger credit' });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ name: 'A larger credit' });
+    expect(record.title).toBe('A larger credit');
+  });
+
+  test('given a saved report archived then the update sends only that, and the record reads it back', async () => {
+    // Given: on API v1's routes, which E1 · 4 keeps as its undo, the store patches the same row
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(reportItem({ archived: true })));
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    const record = await store.update(ASSOCIATION_IDS.REPORT, { archived: true });
+
+    // Then
+    const call = fetchCall(fetchMock);
+    expect(call.method).toBe('PATCH');
+    expect(call.body).toEqual({ archived: true });
+    expect(record.archived).toBe(true);
+  });
+
+  test('given an archived saved report brought back then the update sends archived false', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockResolvedValue(itemResponse(reportItem({ archived: false })));
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, { archived: false });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ archived: false });
   });
 
   test('given a budget window then the row carries its years and reads them back', async () => {
@@ -490,6 +567,21 @@ describe('ApiFlagshipReportStore', () => {
       reformId: ASSOCIATION_IDS.REFORM,
       createdAt: SECOND_RUN_AT,
     });
+  });
+
+  test('given a change of the same report then the update links the row to its saved reform, unless browser-only', async () => {
+    // Given
+    const { fetchMock, context } = createTestApiContext();
+    fetchMock.mockImplementation(async () => itemResponse(reportItem()));
+    const store = new ApiFlagshipReportStore(context);
+
+    // When
+    await store.update(ASSOCIATION_IDS.REPORT, { reformId: ASSOCIATION_IDS.REFORM });
+    await store.update(ASSOCIATION_IDS.REPORT, { reformId: 'rf-local1' });
+
+    // Then
+    expect(fetchCall(fetchMock).body).toEqual({ user_policy_id: ASSOCIATION_IDS.REFORM });
+    expect(fetchCall(fetchMock, 1).body).toEqual({ user_policy_id: null });
   });
 
   test('given a run with an indexed change then the row carries its growth settings and reads them back', async () => {

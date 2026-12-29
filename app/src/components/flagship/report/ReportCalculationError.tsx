@@ -14,11 +14,18 @@ import { describeCalculationError } from '@/libs/flagship/calculationError';
  */
 export default function ReportCalculationError({
   message,
+  messageIsPlain = false,
   onEdit,
   onRetry,
   scope,
 }: {
   message?: string | null;
+  /**
+   * The message is a sentence about the report's own inputs, as a household
+   * report's is ('The model has no input named …'): it shows as it is, in
+   * place of general advice, with no technical details to unfold.
+   */
+  messageIsPlain?: boolean;
   /** Where the reform ran: "nationwide", "UK-wide", "for Wales". */
   scope?: string;
   /** Puts the report's reform back in the draft; absent, Build opens blank. */
@@ -33,7 +40,9 @@ export default function ReportCalculationError({
   const nav = useAppNavigate();
   const countryId = useCurrentCountry();
   const [copied, setCopied] = useState(false);
-  const summary = describeCalculationError(message, scope);
+  const plainMessage = messageIsPlain ? message : undefined;
+  // A plain message is not read as a server's answer, whatever numbers it has.
+  const summary = describeCalculationError(plainMessage ? null : message, scope);
   const retry = summary.retryable ? (onRetry ?? (() => window.location.reload())) : undefined;
 
   const copyReference = async () => {
@@ -51,7 +60,14 @@ export default function ReportCalculationError({
   return (
     <ErrorState
       title={summary.title}
-      description={summary.body}
+      description={
+        plainMessage ? (
+          // It can name a parameter or an input, which has no space to break at.
+          <span style={{ overflowWrap: 'anywhere' }}>{plainMessage}</span>
+        ) : (
+          summary.body
+        )
+      }
       onRetry={retry}
       actions={
         <Button
@@ -61,7 +77,7 @@ export default function ReportCalculationError({
             nav.push(`/${countryId}/build`);
           }}
         >
-          {onEdit ? 'Edit the reform' : 'Back to Build'}
+          {onEdit ? 'Edit in Build' : 'Back to Build'}
         </Button>
       }
     >
@@ -89,13 +105,12 @@ export default function ReportCalculationError({
             type="button"
             onClick={copyReference}
             aria-label={copied ? 'Reference copied' : 'Copy reference'}
-            className="tw:cursor-pointer tw:hover:bg-gray-100"
+            className="tw:cursor-pointer tw:bg-transparent tw:hover:bg-gray-100"
             style={{
               display: 'inline-flex',
               padding: 2,
               border: 'none',
               borderRadius: spacing.radius.element,
-              background: 'transparent',
               color: copied ? colors.primary[600] : colors.text.tertiary,
             }}
           >
@@ -104,29 +119,31 @@ export default function ReportCalculationError({
         </div>
       )}
 
-      <details>
-        <summary
-          className="tw:cursor-pointer"
-          style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}
-        >
-          Technical details
-        </summary>
-        <pre
-          style={{
-            margin: `${spacing.sm} 0 0`,
-            padding: spacing.sm,
-            borderRadius: spacing.radius.element,
-            background: colors.gray[50],
-            fontSize: typography.fontSize.xs,
-            fontFamily: typography.fontFamily.mono,
-            color: colors.text.secondary,
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-          }}
-        >
-          {summary.detail}
-        </pre>
-      </details>
+      {!plainMessage && (
+        <details>
+          <summary
+            className="tw:cursor-pointer"
+            style={{ fontSize: typography.fontSize.xs, color: colors.text.tertiary }}
+          >
+            Technical details
+          </summary>
+          <pre
+            style={{
+              margin: `${spacing.sm} 0 0`,
+              padding: spacing.sm,
+              borderRadius: spacing.radius.element,
+              background: colors.gray[50],
+              fontSize: typography.fontSize.xs,
+              fontFamily: typography.fontFamily.mono,
+              color: colors.text.secondary,
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+            }}
+          >
+            {summary.detail}
+          </pre>
+        </details>
+      )}
     </ErrorState>
   );
 }

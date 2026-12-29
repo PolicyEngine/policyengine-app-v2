@@ -12,6 +12,7 @@ import {
   useFlagshipReportStore,
   useResolveV2ParameterIds,
 } from '@/hooks/useFlagshipStores';
+import { useV2ReportClient } from '@/hooks/useV2Reports';
 import { fetchModelAssumptionCatalog } from '@/hooks/useV3ModelAssumptions';
 import { markDraftRun } from '@/libs/draftReform';
 import {
@@ -20,6 +21,7 @@ import {
   RunReportBaseline,
   RunReportProvision,
   type FlagshipRunRecords,
+  type SavedReportChanges,
   type V2FlagshipRunRecords,
 } from '@/libs/flagship/runReport';
 import { windowSizeWithin } from '@/libs/flagship/supportedYears';
@@ -67,7 +69,7 @@ function cacheRunRecords(
  * still read, as that read is also the one repeated while it calculates.
  * Whatever cannot be put in place, the page reads as before.
  */
-function cacheV2RunRecords(
+export function cacheV2RunRecords(
   queryClient: QueryClient,
   countryId: string,
   scope: string,
@@ -97,8 +99,11 @@ function cacheV2RunRecords(
  * Runs the flagship report pipeline for a set of provisions and
  * navigates to the report page, exposing pending/error state for the
  * triggering button. A run answers the report's link, or null when it
- * did not start. A report on API v2 saved only in this browser opens at
- * the run it started, which its page path names.
+ * did not start; with `open: false` it answers the link without opening
+ * it. A report on API v2 saved only in this browser opens at the run it
+ * started, which its page path names, and so does a user-report
+ * association a run reuses (`reuseExistingUserReport`) that stores
+ * another run as current.
  */
 export function useRunFlagshipReport() {
   const nav = useAppNavigate();
@@ -111,6 +116,7 @@ export function useRunFlagshipReport() {
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const reduxStore = useStore<RootState>();
   const resolveParameterIds = useResolveV2ParameterIds();
+  const v2Client = useV2ReportClient();
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,17 +138,46 @@ export function useRunFlagshipReport() {
     year?: number,
     {
       fromDraft = false,
+      draftStartedAt,
       reformPolicies,
       region,
       windowYears,
       baseline,
       dynamicId,
       savedReportId,
+      savedReportChanges,
+      afterSavedReportMoved,
+      failureMessage = () => 'Could not start the report. Try again.',
       currentLink,
       dynamics,
+      reuseExistingUserReport,
+      reformForNewReport,
+      open = true,
+      onReportLink,
     }: {
+      /**
+       * Answer the person's own saved report of the identical report, if
+       * they have one, instead of saving another (see runFlagshipReport).
+       */
+      reuseExistingUserReport?: boolean;
+      /** The saved reform a report saved anew goes under, in place of `reformId` (see runFlagshipReport). */
+      reformForNewReport?: () => Promise<string | null>;
+      /**
+       * Whether the run opens the report's page. A caller that opens it
+       * itself, once it has added to the report, passes false: the run
+       * then answers the link and is no longer running.
+       */
+      open?: boolean;
+      /**
+       * Called with the report's link and the run its page path names
+       * (`?run=`), if any, once the run has saved or found the report and
+       * before it opens: for a caller that opens the report itself.
+       */
+      onReportLink?: (reportLink: { userReportId: string; pathRunId: string | null }) => void;
       /** A run from the draft hands the draft over: its report clears it. */
       fromDraft?: boolean;
+      /** With `fromDraft`: when that draft began, so its report clears no draft started since. */
+      draftStartedAt?: number;
       /**
        * The policies the caller's save of the reform (`reformId`) just
        * made, as the reform store answered them. The run reuses
@@ -165,6 +200,16 @@ export function useRunFlagshipReport() {
       dynamicId?: string | null;
       /** A saved report to move onto this run, instead of saving a new one. */
       savedReportId?: string;
+      /** What else of that saved report changes in the same write (its owner's change). */
+      savedReportChanges?: SavedReportChanges;
+      /**
+       * What the change of that saved report still has to write once the
+       * report has moved, before its page reads any of it. A failure fails
+       * the run, and running again repeats both writes.
+       */
+      afterSavedReportMoved?: () => Promise<void>;
+      /** What `error` says when the run fails. */
+      failureMessage?: (error: unknown) => string;
       /** The report link the page shows: a run that answers it stays on the page. */
       currentLink?: string;
       /**
@@ -188,7 +233,11 @@ export function useRunFlagshipReport() {
     const runWindowYears =
       windowYears && windowSizeWithin(windowYears, year ?? Number(CURRENT_YEAR), lastSupportedYear);
     try {
-      const created: { records?: FlagshipRunRecords; v2Records?: V2FlagshipRunRecords } = {};
+      const created: {
+        records?: FlagshipRunRecords;
+        v2Records?: V2FlagshipRunRecords;
+        reusedPathRunId?: string | null;
+      } = {};
       const userReportId = await runFlagshipReport({
         countryId,
         title,
@@ -209,11 +258,17 @@ export function useRunFlagshipReport() {
         // or this browser's unauthenticated user); otherwise this browser's.
         accountReportStore: reportStore.isAccount ? reportStore.store : null,
         savedReportId,
+        savedReportChanges,
+        reuseExistingUserReport,
+        reformForNewReport,
         // On the v2 routes the run's policies and region come from the catalog loaded on demand.
         v2: {
           catalog: selectV2Catalog(reduxStore.getState()),
           regions,
           resolveParameterIds,
+          // Asked as the session's user, so API v2 records whose run it is and
+          // dates it on the saved report, which a change of it keeps.
+          client: v2Client,
           // Loaded only when the run makes a dynamic, at the version it runs on.
           loadDynamicParameters: () =>
             fetchModelAssumptionCatalog(
@@ -228,9 +283,13 @@ export function useRunFlagshipReport() {
         onV2RecordsCreated: (records) => {
           created.v2Records = records;
         },
+        onV2UserReportReused: ({ pathRunId }) => {
+          created.reusedPathRunId = pathRunId;
+        },
       });
+      await afterSavedReportMoved?.();
       if (fromDraft) {
-        markDraftRun(userReportId);
+        markDraftRun(userReportId, draftStartedAt);
       }
       // Your reforms lists the new report at once, not when its cache goes stale.
       void queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all });
@@ -260,14 +319,23 @@ export function useRunFlagshipReport() {
           !!savedReportId
         );
       }
+      // The run the report's page path names: the run a report saved only
+      // in this browser started, or the one API v2 answered for a reused
+      // association that stores another.
+      const pathRunId = created.v2Records?.pathRunId ?? created.reusedPathRunId ?? null;
+      onReportLink?.({ userReportId, pathRunId });
+      if (!open) {
+        setIsRunning(false);
+        return userReportId;
+      }
       // Opened again, the page the run started from would add a second
       // history entry for itself.
       if (userReportId !== currentLink) {
-        nav.push(reportLinkPath(countryId, userReportId, created.v2Records?.pathRunId));
+        nav.push(reportLinkPath(countryId, userReportId, pathRunId));
       }
       return userReportId;
-    } catch {
-      setError('Could not start the report. Try again.');
+    } catch (failure) {
+      setError(failureMessage(failure));
       setIsRunning(false);
       return null;
     }

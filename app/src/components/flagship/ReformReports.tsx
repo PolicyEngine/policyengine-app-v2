@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import { useId } from 'react';
 import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -16,15 +16,18 @@ import {
   v2ReportYear,
   type V2ReportSummary,
 } from '@/api/v2Reports';
+import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
 import { Badge, Button, Stack, Text } from '@/components/ui';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
+import { ARCHIVE_FAILURE_MESSAGE, type ArchiveReport } from '@/hooks/useArchiveReport';
 import { useV2ReportAtRun, useV2ReportSummary } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { ranAgainstReform, UNNAMED_COMPARISON } from '@/libs/flagship/reportComparison';
 import { flagshipReportQueryKeys, readReportMeta } from '@/libs/flagship/runReport';
 import type { RootState } from '@/store';
+import { formatLocalDate } from '@/utils/dateUtils';
 
 /** The versions an API v1 report's stored result carries, as far as its row compares them. */
 interface ResultVersions {
@@ -158,7 +161,9 @@ export function LatestReportBadge({
 }) {
   const standing = useReportStanding(countryId, report);
   // A v2 report with no run (one migrated from v1) has no result to report.
-  // Opening it starts no run either.
+  // Opening it starts its first run, but the card shows no badge until the
+  // owner's page saves a run as the saved report's current one, whatever
+  // runs other readers have started.
   if (!standing.known || standing.status === 'not_run') {
     return null;
   }
@@ -274,10 +279,18 @@ function OpenReport({ opening, done }: { opening: ReportOpening; done: boolean }
   return null;
 }
 
+/** Fixed columns, so every report's date, status and actions align; one more for archiving. */
+const ROW_COLUMNS =
+  'tw:grid tw:grid-cols-[minmax(0,1fr)_72px_96px_132px] tw:max-sm:grid-cols-[minmax(0,1fr)_auto]';
+const ROW_COLUMNS_WITH_ARCHIVING =
+  'tw:grid tw:grid-cols-[minmax(0,1fr)_72px_96px_132px_120px] tw:max-sm:grid-cols-[minmax(0,1fr)_auto]';
+
 /**
  * One report: what it scored, when its results are from, and the two ways
  * on — its stored results as of that run, or a fresh run of the same
- * report on today's model.
+ * report on today's model. "Archive" is offered only when the row is given
+ * that action; an archived report, which only the admin's views list, is
+ * marked "Archived".
  */
 function ReportRow({
   countryId,
@@ -287,6 +300,9 @@ function ReportRow({
   onRerun,
   rerunning,
   reformName,
+  onArchive,
+  archivePending = false,
+  archiveColumn = !!onArchive,
 }: {
   countryId: CountryId;
   report: FlagshipReportRecord;
@@ -295,6 +311,15 @@ function ReportRow({
   onRerun?: () => void;
   rerunning: boolean;
   reformName?: (reformId: string) => string | null | undefined;
+  /** Archives the report: "Archive" on the row, which asks first. */
+  onArchive?: () => void;
+  /** The row's archive is being saved: its button waits. */
+  archivePending?: boolean;
+  /**
+   * Whether the row keeps a column for archiving, so it aligns with rows
+   * that have a button there: by default, when it has one itself.
+   */
+  archiveColumn?: boolean;
 }) {
   const standing = useReportStanding(countryId, report);
   // A record saved through the API keeps no year (the report itself
@@ -315,8 +340,7 @@ function ReportRow({
   return (
     <div
       data-report-row=""
-      // Fixed columns, so every report's date, status and actions line up.
-      className="tw:grid tw:grid-cols-[minmax(0,1fr)_72px_96px_132px] tw:max-sm:grid-cols-[minmax(0,1fr)_auto]"
+      className={archiveColumn ? ROW_COLUMNS_WITH_ARCHIVING : ROW_COLUMNS}
       style={{
         alignItems: 'center',
         columnGap: spacing.md,
@@ -328,20 +352,30 @@ function ReportRow({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
         <span
           style={{
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: spacing.xs,
             fontSize: typography.fontSize.sm,
             fontWeight: typography.fontWeight.medium,
             color: colors.text.primary,
           }}
         >
-          {year ? `${reportYearLabel(year, countryId)} report` : 'Report'}
+          {/* A household report reads as one, beside a society-wide report's "2026 report". */}
+          {year
+            ? `${reportYearLabel(year, countryId)} ${standing.kind === 'household' ? 'household report' : 'report'}`
+            : standing.kind === 'household'
+              ? 'Household report'
+              : 'Report'}
+          {report.archived && <Badge variant="outline">Archived</Badge>}
         </span>
         <span
           className="tw:truncate"
           style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}
         >
           {finished
-            ? `Results from ${dayjs(finished).format('MMM D, YYYY')}`
-            : `Run ${dayjs(report.createdAt).format('MMM D, YYYY')}`}
+            ? `Results from ${formatLocalDate(finished, 'short-month-day-year', countryId)}`
+            : `Run ${formatLocalDate(report.createdAt, 'short-month-day-year', countryId)}`}
         </span>
         <ReportBaseline
           countryId={countryId}
@@ -373,6 +407,22 @@ function ReportRow({
       <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <OpenReport opening={opening} done={done} />
       </span>
+      {archiveColumn && (
+        // On a narrow window, under the button that opens the report.
+        <span
+          className="tw:max-sm:col-start-2"
+          style={{ display: 'flex', justifyContent: 'flex-end' }}
+        >
+          {onArchive && (
+            <ArchiveConfirmationDialog
+              ingredient="report"
+              compact
+              onConfirm={onArchive}
+              disabled={archivePending}
+            />
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -381,7 +431,9 @@ function ReportRow({
  * The reports run from one saved reform, newest first: the year each
  * scored, what it compared the reform with when not current law, when
  * it ran, how it ended when the API knows, and a way back to it — the
- * reform is where its reports are found again.
+ * reform is where its reports are found again. Given `archive`, each row
+ * that isn't archived can be archived; the admin's views give none, so
+ * their rows only mark an archived report.
  */
 export default function ReformReports({
   countryId,
@@ -391,7 +443,8 @@ export default function ReformReports({
   reformName,
   openIn = 'thisTab',
   cannotOpenReason,
-  emptyNote = 'No reports yet. Run one with “View full impact report”.',
+  emptyNote = 'No reports yet.',
+  archive,
 }: {
   countryId: CountryId;
   reports: FlagshipReportRecord[];
@@ -407,9 +460,15 @@ export default function ReformReports({
   cannotOpenReason?: string;
   /** What the list says when no report was run from the reform. */
   emptyNote?: string;
+  /** Archives a row's report; none shows no button. */
+  archive?: ArchiveReport;
 }) {
   const nav = useAppNavigate();
+  const headingId = useId();
   const sorted = [...reports].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Whether an archive of one of these reports could not be saved.
+  const archiveFailed =
+    !!archive?.failedRecordId && sorted.some((report) => report.id === archive.failedRecordId);
   // A report opens at its link: the account row's ID, which anyone can
   // open, or in this browser the v1 report's number, or the v2 report's
   // ID with the run it calculated (reportPath).
@@ -425,10 +484,11 @@ export default function ReformReports({
 
   return (
     <section
-      aria-label="Reports"
+      aria-labelledby={headingId}
       style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}
     >
       <Text
+        id={headingId}
         style={{
           margin: 0,
           fontSize: typography.fontSize.sm,
@@ -436,7 +496,7 @@ export default function ReformReports({
           color: colors.text.primary,
         }}
       >
-        Reports
+        Reports that include this reform
       </Text>
       {sorted.length === 0 ? (
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
@@ -451,6 +511,14 @@ export default function ReformReports({
               {cannotOpenReason}
             </Text>
           )}
+          {archiveFailed && (
+            <Text
+              role="alert"
+              style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}
+            >
+              {ARCHIVE_FAILURE_MESSAGE}
+            </Text>
+          )}
           <Stack style={{ gap: 0 }}>
             {sorted.map((report, index) => (
               <ReportRow
@@ -462,6 +530,11 @@ export default function ReformReports({
                 onRerun={onRerun && (() => onRerun(report))}
                 rerunning={rerunning}
                 reformName={reformName}
+                onArchive={
+                  archive && !report.archived ? () => archive.archiveReport(report) : undefined
+                }
+                archivePending={!!archive?.pendingRecordIds.includes(report.id)}
+                archiveColumn={!!archive}
               />
             ))}
           </Stack>

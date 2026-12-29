@@ -125,7 +125,8 @@ export function getPythonPackageHouseholdVariationMaxEarnings(currentEarnings: n
   return Math.max(VARIATION_EARNINGS_FLOOR, 2 * currentEarnings);
 }
 
-function getPythonPackageVariationPersonKey(
+/** The person an earning variation varies: `personName`, else "you", else the first person. */
+export function getPythonPackageVariationPersonKey(
   householdInput: PythonPackageHouseholdData,
   personName?: string | null
 ): string {

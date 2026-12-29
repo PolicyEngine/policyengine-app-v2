@@ -1,5 +1,14 @@
 [
   {
+    "title": "Who would pay the £150 national media licence?",
+    "description": "The government plans to replace the £180 TV licence with a £150 national media licence paid by every household. We estimate that 22.4 million households would pay £30 less and 5.9 million would pay for the first time.",
+    "date": "2026-12-22 09:00:00",
+    "tags": ["uk", "policy"],
+    "authors": ["vahid-ahmadi"],
+    "filename": "uk-national-media-licence.md",
+    "image": "uk-national-media-licence/cover.webp"
+  },
+  {
     "title": "Scotland plans to extend the £100 energy payment beyond council tax bands A to D",
     "description": "The Scottish Budget 2027-28 plans a one-off £100 for energy costs for all households in council tax bands A to D. Beyond England's core scheme, it adds about 23,300 households on Council Tax Reduction in bands E to H.",
     "date": "2026-12-04 09:00:00",
@@ -205,7 +214,7 @@
   },
   {
     "title": "Who bears the AI shock? Distributional and fiscal incidence in the UK",
-    "description": "PolicyEngine traces AI employment, wage and capital shocks through the UK tax-benefit system, estimating the budgetary and distributional impacts across incidence scenarios.",
+    "description": "If AI displaced 7% of UK employees in 2027-28 and most returned to work within the year, the Exchequer cost would be £8.7 billion if AI were free to firms and £18.0 billion if it took 70% of their savings. Absolute poverty would rise by 0.7 percentage points.",
     "date": "2026-11-16",
     "tags": ["uk", "ai", "featured"],
     "authors": ["vahid-ahmadi"],

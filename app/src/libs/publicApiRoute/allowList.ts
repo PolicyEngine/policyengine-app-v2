@@ -15,10 +15,17 @@
 
 export { PUBLIC_API_ROUTE_PREFIX } from './sameOriginRoute';
 
-export type ForwardedMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type ForwardedMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /** How long browsers and Vercel's CDN may keep an answer. */
-export type CachePolicy = 'never' | 'catalog' | 'metadata';
+export type CachePolicy = 'never' | 'catalog' | 'metadata' | 'image';
+
+/**
+ * What an operation's request body holds, when its method sends one: JSON,
+ * or a picture's bytes (PNG, JPEG or WebP, at most
+ * MAXIMUM_PUBLICATION_IMAGE_BYTES).
+ */
+export type RequestBody = 'json' | 'image';
 
 export interface AllowedOperation {
   /** A short name, for logs and tests. */
@@ -26,6 +33,7 @@ export interface AllowedOperation {
   readonly methods: readonly ForwardedMethod[];
   readonly pathPattern: RegExp;
   readonly cache: CachePolicy;
+  readonly body: RequestBody;
 }
 
 export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = {
@@ -35,6 +43,10 @@ export const CACHE_CONTROL: Readonly<Record<CachePolicy, string | undefined>> = 
   catalog: 's-maxage=3600, stale-while-revalidate=86400',
   // Country metadata is too large for the CDN; browsers keep it an hour.
   metadata: 'max-age=3600',
+  // A published report's picture is the same for everyone. API v2 lets it be
+  // kept 5 minutes (its own Cache-Control), so a new picture shows within 5
+  // minutes.
+  image: 'public, max-age=300',
 };
 
 const COUNTRY = '(?:us|uk)';
@@ -69,9 +81,10 @@ function operation(
   name: string,
   methods: readonly ForwardedMethod[],
   pathPattern: string,
-  cache: CachePolicy = 'never'
+  cache: CachePolicy = 'never',
+  body: RequestBody = 'json'
 ): AllowedOperation {
-  return { name, methods, pathPattern: exactPath(pathPattern), cache };
+  return { name, methods, pathPattern: exactPath(pathPattern), cache, body };
 }
 
 /**
@@ -160,6 +173,9 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // (api/v2Reports.ts). POST is a re-run, which carries the reader's
   // credential so API v2 records it for them (api/v2ReportRuns.ts).
   operation('v2 report runs', ['GET', 'POST'], `/v2/reports/${UUID}/runs`),
+  // The survey households a US nationwide report's run calculated, for its
+  // Breakdowns tab (api/v2SurveyHouseholds.ts).
+  operation('v2 report survey households', ['GET'], `/v2/reports/${UUID}/survey-households`),
 
   // The signed-in account (api/v2Me.ts).
   operation('account', ['GET', 'DELETE'], '/v2/me'),
@@ -190,9 +206,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   // Shared reports, read by anyone with the link (api/sharedReport.ts).
   operation('shared report', ['GET'], `/v2/shared-reports/${UUID}`),
 
-  // Saved records (api/v2Associations.ts).
+  // Saved records (api/v2Associations.ts). A saved policy is archived with
+  // PATCH; app v3 deletes none.
   operation('saved policies', ['GET', 'POST'], '/v2/user-policies'),
-  operation('saved policy', ['GET', 'PATCH', 'DELETE'], `/v2/user-policies/${UUID}`),
+  operation('saved policy', ['GET', 'PATCH'], `/v2/user-policies/${UUID}`),
   operation('saved reports', ['GET', 'POST'], '/v2/user-reports'),
   operation('saved report', ['GET', 'PATCH'], `/v2/user-reports/${UUID}`),
   // The saved households on a saved report's Household tab
@@ -206,6 +223,28 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
     ['PATCH', 'DELETE'],
     `/v2/user-reports/${UUID}/households/${UUID}`
   ),
+  // A saved report's public page, as its author reads, publishes, edits and
+  // takes it down, and moves it to another of the report's runs
+  // (api/v2Publications.ts).
+  operation(
+    'publication',
+    ['GET', 'POST', 'PATCH', 'DELETE'],
+    `/v2/user-reports/${UUID}/publication`
+  ),
+  operation('publication versions', ['POST'], `/v2/user-reports/${UUID}/publication/versions`),
+  // The public page's picture, as its author adds, replaces and removes it
+  // (api/v2PublicationImages.ts). The body is the picture's bytes.
+  operation(
+    'publication image',
+    ['PUT', 'DELETE'],
+    `/v2/user-reports/${UUID}/publication/image`,
+    'never',
+    'image'
+  ),
+  // A published report's picture, which anyone reads: on its card on
+  // policyengine.org's research page, on its public page, as the og:image of
+  // link previews, and on its author's page.
+  operation('published report image', ['GET'], `/v2/published-reports/${UUID}/image`, 'image'),
   operation('saved households', ['GET', 'POST'], '/v2/user-households'),
   // A saved household's read, its changes (a new name, or the stored
   // household it names) and its deletion, and the stored households
@@ -216,9 +255,10 @@ export const ALLOWED_OPERATIONS: readonly AllowedOperation[] = [
   operation('stored household creation', ['POST'], '/v2/households'),
   operation('stored household', ['GET'], `/v2/households/${UUID}`),
   // Saved dynamics (api/savedDynamicStore.ts): a name for a dynamic, and
-  // its changes (a new name, or the dynamic it names) and deletion.
+  // its changes (a new name, the dynamic it names, or whether it is
+  // archived). App v3 deletes none.
   operation('saved dynamics', ['GET', 'POST'], '/v2/user-dynamics'),
-  operation('saved dynamic', ['GET', 'PATCH', 'DELETE'], `/v2/user-dynamics/${UUID}`),
+  operation('saved dynamic', ['GET', 'PATCH'], `/v2/user-dynamics/${UUID}`),
 ];
 
 /** The operation a request names, or null when the route forwards no such request. */
@@ -236,4 +276,10 @@ export function matchAllowedOperation(
 }
 
 /** Every method some operation allows, for CORS preflights. */
-export const FORWARDED_METHODS: readonly ForwardedMethod[] = ['GET', 'POST', 'PATCH', 'DELETE'];
+export const FORWARDED_METHODS: readonly ForwardedMethod[] = [
+  'GET',
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+];

@@ -3,8 +3,7 @@ import HeroSection from "@/components/static/HeroSection";
 import { colors, spacing } from "@/designTokens";
 import RunTimesClient from "./RunTimesClient";
 
-const DESCRIPTION =
-  "How long API v1's simulation workers take to run economy-wide reports.";
+const DESCRIPTION = "How long PolicyEngine takes to run economy-wide reports.";
 
 export const metadata: Metadata = {
   title: "Run times",

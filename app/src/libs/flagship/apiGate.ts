@@ -1,13 +1,4 @@
-/**
- * Server-side gate for flagship API routes. They are on with the flagship
- * shell, the default; a deployment that sets the flag to "false" (back to
- * the v2 app) exposes none of them.
- */
-export function isFlagshipApiEnabled(): boolean {
-  return typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_FLAGSHIP_SHELL !== 'false';
-}
-
-/** 404 response for flagship routes on flag-off deployments. */
+/** The 404 answer of a server route that is switched off, such as the paused Ask chat's. */
 export function flagshipApiDisabledResponse(): Response {
   return new Response(JSON.stringify({ error: 'Not found' }), {
     status: 404,

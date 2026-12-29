@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { configureStore } from '@reduxjs/toolkit';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
@@ -59,7 +60,8 @@ vi.mock('@/api/policy', () => ({
 // The variation pages, tested on their own: stand-ins show the variations they
 // are given, whether they were asked to leave out the SPM methodology footnote
 // and to offer variables before they are calculated, and the variable their
-// owner charts; their buttons pick a variable, as the page's menu does.
+// owner charts; their buttons pick a variable, as the page's menu does. They
+// draw what the page draws in place of its chart.
 function variationStandIn(label: string) {
   return function VariationPageStandIn({
     baselineVariation,
@@ -68,6 +70,7 @@ function variationStandIn(label: string) {
     offerUncalculatedVariables,
     selectedVariable,
     onSelectedVariableChange,
+    inPlaceOfChart,
   }: {
     baselineVariation?: { householdData?: { people?: Record<string, unknown> } } | null;
     reformVariation?: unknown;
@@ -75,6 +78,7 @@ function variationStandIn(label: string) {
     offerUncalculatedVariables?: boolean;
     selectedVariable?: string;
     onSelectedVariableChange?: (variable: string) => void;
+    inPlaceOfChart?: ReactNode;
   }) {
     return (
       <div
@@ -93,14 +97,15 @@ function variationStandIn(label: string) {
         <button type="button" onClick={() => onSelectedVariableChange?.('self_employment_income')}>
           Chart self-employment income
         </button>
+        {inPlaceOfChart}
       </div>
     );
   };
 }
-vi.mock('@/pages/report-output/earnings-variation/EarningsVariationSubPage', () => ({
+vi.mock('@/components/flagship/report/household/EarningsVariationSubPage', () => ({
   default: variationStandIn('Earnings variation'),
 }));
-vi.mock('@/pages/report-output/marginal-tax-rates/MarginalTaxRatesSubPage', () => ({
+vi.mock('@/components/flagship/report/household/MarginalTaxRatesSubPage', () => ({
   default: variationStandIn('Marginal tax rates'),
 }));
 
@@ -159,14 +164,15 @@ function storeWithCurrentLaw() {
   });
 }
 
-/** Another household stored on API v2, which the standalone report can show next. */
+/** Another household stored on API v2, which the same place can show next. */
 const ANOTHER_STORED_HOUSEHOLD_ID = '7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b';
 
 function renderBreakdowns(
   view: HouseholdBreakdownView,
   source = V2_SOURCE,
   queryClient: QueryClient = testQueryClient(),
-  variationStartedAt?: number
+  variationStartedAt?: number,
+  onVariationRestart?: () => void
 ) {
   const store = storeWithCurrentLaw();
   const Harness = ({
@@ -184,6 +190,7 @@ function renderBreakdowns(
             view={current}
             source={shownSource}
             variationStartedAt={variationStartedAt}
+            onVariationRestart={onVariationRestart}
           />
         </ReportCalculationRoutesContext.Provider>
       </QueryClientProvider>
@@ -286,6 +293,11 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
         'snap'
       )
     );
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Calculating the household across earnings')
+      ).not.toBeInTheDocument()
+    );
     expect(requestsMade().slice(1)).toEqual([
       expect.objectContaining({
         reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
@@ -310,7 +322,6 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(
       await screen.findByText('Calculating the household across earnings')
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Both views use this one calculation/)).not.toBeInTheDocument();
   });
 
   test('given a picked variable still calculating then leaving for marginal tax rates and coming back keeps its calculation', async () => {
@@ -461,6 +472,28 @@ describe('HouseholdBreakdowns with v3 on the v2 routes', () => {
     expect(
       screen.queryByText('Taking longer than usual; still calculating')
     ).not.toBeInTheDocument();
+  });
+
+  test('given the page keeps when the calculation started then Try again tells it, so that its other chart counts from then too', async () => {
+    // Given
+    const user = userEvent.setup();
+    const onVariationRestart = vi.fn();
+    mockCalculate
+      .mockRejectedValueOnce(new Error('The simulation service is unavailable.'))
+      .mockReturnValue(new Promise(() => {}));
+    renderBreakdowns(
+      'earnings-variation',
+      V2_SOURCE,
+      testQueryClient(),
+      undefined,
+      onVariationRestart
+    );
+
+    // When
+    await user.click(await screen.findByRole('button', { name: /try again/i }));
+
+    // Then
+    expect(onVariationRestart).toHaveBeenCalledTimes(1);
   });
 
   test('given a variable picked for one household then another household opens on the chart of net income', async () => {

@@ -2,7 +2,9 @@ import type { CSSProperties, ReactElement } from 'react';
 import type { ListedSavedHousehold } from '@/api/savedHouseholdStore';
 import { Spinner, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
+import { UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
 import { describeHousehold } from '@/libs/flagship/householdDescription';
+import type { Household } from '@/models/Household';
 import type { VariableInfo } from '@/utils/VariableResolver';
 
 /**
@@ -22,13 +24,26 @@ const quietText: CSSProperties = {
 
 /** A saved household's name, or what it is when saved without one. */
 export function savedHouseholdName(saved: Pick<ListedSavedHousehold, 'label'>): string {
-  return saved.label || 'Untitled household';
+  return saved.label || UNTITLED_HOUSEHOLD;
 }
 
 /**
- * Who a saved household describes ("Married · 2 children · California"),
- * in the year its inputs are in; for one that cannot open, that it cannot.
+ * Who a household describes ("Married · 2 children · California"), in the year its inputs are in.
+ * It counts an input without a value in that year too, as the table of its inputs lists it.
  */
+export function householdSummary(
+  household: Household,
+  countryId: string,
+  variables?: Record<string, VariableInfo>
+): string {
+  if (household.year === null) {
+    return 'No year set';
+  }
+  const year = String(household.year);
+  return describeHousehold(household.withEveryInputInYear(year), year, countryId, variables);
+}
+
+/** Who a saved household describes (`householdSummary`); for one that cannot open, that it cannot. */
 export function savedHouseholdDescription(
   saved: ListedSavedHousehold,
   variables?: Record<string, VariableInfo>
@@ -36,10 +51,7 @@ export function savedHouseholdDescription(
   if (saved.unavailable) {
     return 'Cannot be opened here';
   }
-  const { household } = saved;
-  return household.year === null
-    ? 'No year set'
-    : describeHousehold(household, String(household.year), saved.countryId, variables);
+  return householdSummary(saved.household, saved.countryId, variables);
 }
 
 /**

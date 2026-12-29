@@ -21,6 +21,9 @@ interface V3PolicyBrowserProps {
   path: string | null;
   onNavigate: (path: string | null) => void;
   onAdd: (path: string) => void;
+  onClose: () => void;
+  /** What the close button in an open folder's breadcrumb row is called. */
+  closeLabel: string;
   /** Formatted current-law value for a parameter row. */
   valueFor: (path: string) => string | null;
 }
@@ -96,6 +99,8 @@ function OnDemandPolicyBrowser({
   path,
   onNavigate,
   onAdd,
+  onClose,
+  closeLabel,
   valueFor,
 }: V3PolicyBrowserProps) {
   const countryId = useCurrentCountry();
@@ -175,6 +180,8 @@ function OnDemandPolicyBrowser({
       draftPaths={draftPaths}
       onNavigate={onNavigate}
       onAdd={onAdd}
+      onClose={onClose}
+      closeLabel={closeLabel}
       valueFor={valueFor}
       valuesLoading={parameterValues.waiting}
       valuesNotice={

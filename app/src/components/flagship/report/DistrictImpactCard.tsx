@@ -1,20 +1,35 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { IconX } from '@tabler/icons-react';
 import {
   districtErrorSummary,
   normalizeDistrictId,
 } from '@/adapters/congressional-district/congressionalDistrictDataAdapter';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
+import {
+  PICTURE_CHART_HEIGHT,
+  PictureFrame,
+  PictureWithoutChart,
+} from '@/components/flagship/chartPicture/PictureFrame';
 import { DistrictChoroplethMap } from '@/components/flagship/report/DistrictChoroplethMap';
+import ShareChartButton from '@/components/flagship/report/ShareChartButton';
 import { Button, SegmentedControl, Stack, Text } from '@/components/ui';
 import { MapTypeToggle } from '@/components/visualization/choropleth/MapTypeToggle';
 import type { MapVisualizationType } from '@/components/visualization/choropleth/types';
 import { useCongressionalDistrictData } from '@/contexts/CongressionalDistrictDataContext';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
+import { useSharedChart } from '@/contexts/SharedChartContext';
 import { colors, spacing, typography } from '@/designTokens';
 import {
   buildOutcomeMapData,
   getDistrictPayloadAvailability,
-} from '@/pages/report-output/SocietyWideOverview';
+} from '@/libs/flagship/districtOutcomes';
 import type { ReportOutputSocietyWideUS } from '@/types/metadata/ReportOutputSocietyWideUS';
 import { formatParameterValue } from '@/utils/chartValueUtils';
 import { formatCurrency, formatPercent } from '@/utils/formatters';
@@ -45,6 +60,9 @@ const CONGRESSIONAL_LOSER_COLORS = [
 ];
 
 type RankedDistrict = { id: string; label: string; value: number };
+
+/** The map's height on a report's page. */
+const MAP_HEIGHT = 460;
 
 /** The most districts each ranking lists. */
 const RANKED_COUNT = 5;
@@ -484,11 +502,17 @@ export default function DistrictImpactCard({
   const modeOptions = modes
     ? CONGRESSIONAL_MODE_OPTIONS.filter((option) => modes.includes(option.value))
     : CONGRESSIONAL_MODE_OPTIONS;
+  const { look } = useContext(ReportLookContext);
+  const {
+    positions: [linkedMapType, linkedMode],
+    ref: linkedCardRef,
+  } = useSharedChart('districts_map');
   const [congressionalMode, setCongressionalMode] = useState<CongressionalMode>(
-    modeOptions[0]?.value ?? 'absolute'
+    (linkedMode as CongressionalMode | undefined) ?? modeOptions[0]?.value ?? 'absolute'
   );
-  const [mapVisualizationType, setMapVisualizationType] =
-    useState<MapVisualizationType>('geographic');
+  const [mapVisualizationType, setMapVisualizationType] = useState<MapVisualizationType>(
+    (linkedMapType as MapVisualizationType | undefined) ?? 'geographic'
+  );
   const isOutcomeMode = congressionalMode === 'winner-pct' || congressionalMode === 'loser-pct';
   const changeMetric = congressionalMode === 'relative' ? 'relative' : 'absolute';
   const outcomeMetric = congressionalMode === 'winner-pct' ? 'winner' : 'loser';
@@ -683,8 +707,30 @@ export default function DistrictImpactCard({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selectedRow]);
 
+  const map = (height: number) => (
+    <DistrictChoroplethMap
+      data={mapData}
+      visualizationType={mapVisualizationType}
+      config={{ ...mapConfig, height }}
+      focusState={stateCode ?? undefined}
+      errorStates={mapErrorStates}
+      selectedDistrict={selectedRow?.district ?? null}
+      onDistrictClick={toggleSelected}
+    />
+  );
+  // A map with districts still to come, or that failed, isn't the report's whole map.
+  const complete = !pendingStates?.length && !failedStates?.length;
+
+  if (look === 'picture') {
+    return complete && mapData.length > 0 ? (
+      <PictureFrame title="Congressional districts">{map(PICTURE_CHART_HEIGHT)}</PictureFrame>
+    ) : (
+      <PictureWithoutChart title="Congressional districts" failed={!pendingStates?.length} />
+    );
+  }
   return (
     <Stack
+      ref={linkedCardRef}
       style={{
         gap: spacing.lg,
         minWidth: 0,
@@ -694,22 +740,43 @@ export default function DistrictImpactCard({
         background: colors.background.primary,
       }}
     >
+      {/* On a phone each control is a grid of equal columns, one per option,
+          at its height on wider screens (not the shell's taller phone size).
+          The view spans the card, four options; the map type, two options,
+          is as wide as the view's first two with the 4px gap between them
+          and its own 4px padding at each end: half the view's width and 2px.
+          So every option of both is one width. (The column is a fraction of
+          the card, not an automatic width, which the desktop layout's
+          space-between would leave at the widest control's own width.)
+          "Share" follows the measures, and on a phone ends the map type's row. */}
       <div
-        style={{
-          display: 'flex',
-          gap: spacing.md,
-          flexWrap: 'wrap',
-          justifyContent: 'space-between',
-        }}
+        className="tw:flex tw:flex-wrap tw:items-center tw:justify-between tw:max-sm:grid tw:max-sm:grid-cols-1 tw:max-sm:[&_[data-slot=segmented-control]]:grid tw:max-sm:[&_[data-slot=segmented-control]]:grid-flow-col tw:max-sm:[&_[data-slot=segmented-control]]:auto-cols-fr tw:max-sm:[&_[data-slot=segmented-control]]:h-7!"
+        style={{ gap: spacing.md }}
       >
-        <MapTypeToggle value={mapVisualizationType} onChange={setMapVisualizationType} />
-        <SegmentedControl
-          animated
-          value={congressionalMode}
-          onValueChange={(value) => setCongressionalMode(value as CongressionalMode)}
-          size="xs"
-          options={modeOptions}
-        />
+        <div className="tw:min-w-0 tw:max-sm:col-start-1 tw:max-sm:row-start-1 tw:max-sm:w-[calc(50%+2px)]">
+          <MapTypeToggle value={mapVisualizationType} onChange={setMapVisualizationType} />
+        </div>
+        <div
+          className="tw:flex tw:min-w-0 tw:items-center tw:max-sm:contents"
+          style={{ gap: spacing.md }}
+        >
+          <div className="tw:min-w-0">
+            <SegmentedControl
+              animated
+              value={congressionalMode}
+              onValueChange={(value) => setCongressionalMode(value as CongressionalMode)}
+              size="xs"
+              options={modeOptions}
+            />
+          </div>
+          {complete && mapData.length > 0 && (
+            <ShareChartButton
+              card="districts_map"
+              positions={[mapVisualizationType, congressionalMode]}
+              className="tw:max-sm:col-start-1 tw:max-sm:row-start-1 tw:max-sm:justify-self-end"
+            />
+          )}
+        </div>
       </div>
       {visibleErrorCount > 0 && (
         <Text size="sm" c={colors.text.secondary}>
@@ -720,15 +787,7 @@ export default function DistrictImpactCard({
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xl, alignItems: 'flex-start' }}>
         <div style={{ flex: '1 1 600px', minWidth: 0 }}>
           {mapData.length > 0 ? (
-            <DistrictChoroplethMap
-              data={mapData}
-              visualizationType={mapVisualizationType}
-              config={{ ...mapConfig, height: 460 }}
-              focusState={stateCode ?? undefined}
-              errorStates={mapErrorStates}
-              selectedDistrict={selectedRow?.district ?? null}
-              onDistrictClick={toggleSelected}
-            />
+            map(MAP_HEIGHT)
           ) : (
             <Text>No congressional district {isOutcomeMode ? 'outcome ' : ''}data available</Text>
           )}

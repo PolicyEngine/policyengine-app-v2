@@ -4,7 +4,7 @@
 CREATE TABLE `{{run_table}}` (
   log_entry_id STRING NOT NULL OPTIONS(description="Cloud Logging insert ID of the operation.completed record"),
   finished_at TIMESTAMP NOT NULL OPTIONS(description="The record's log time: when the call finished"),
-  api STRING NOT NULL OPTIONS(description="v1: API v1's run_simulation Modal app; v2: API v2's simulation runtime (services policyengine-stage12-*)"),
+  api STRING NOT NULL OPTIONS(description="v1: API v1's run_simulation Modal app; v2: API v2's simulation runtime (services policyengine-v2-economy-*)"),
   operation_name STRING,
   service_name STRING,
   modal_app_name STRING,

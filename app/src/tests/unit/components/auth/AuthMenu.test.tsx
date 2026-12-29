@@ -3,7 +3,6 @@ import { render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import AuthMenu from '@/components/auth/AuthMenu';
 import FlagshipTopBar from '@/components/flagship/FlagshipTopBar';
-import HeaderActionButtons from '@/components/homeHeader/HeaderActionButtons';
 import { NavigationProvider } from '@/contexts/NavigationContext';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
@@ -77,17 +76,7 @@ function meReads() {
   );
 }
 
-describe('legacy calculator pages', () => {
-  test('given the legacy header then it has no sign-in control', () => {
-    // When
-    render(<HeaderActionButtons />);
-
-    // Then
-    expect(screen.queryByRole('button', { name: /sign in/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /account menu/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /country selector/i })).toBeInTheDocument();
-  });
-
+describe('the app v3 top bar without sign-in', () => {
   test('given the v3 top bar outside the workspace (no auth provider) then it has no sign-in control', () => {
     // When
     render(<FlagshipTopBar />);

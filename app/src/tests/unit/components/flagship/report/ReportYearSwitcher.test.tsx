@@ -27,6 +27,23 @@ describe('ReportYearSwitcher', () => {
     expect(onChange).toHaveBeenCalledWith('2028');
   });
 
+  test("given a phone's width, of the window or of the publish page's preview, then each choice is tall enough to tap", () => {
+    render(
+      <ReportYearSwitcher
+        years={['2026', '2027']}
+        value="2026"
+        onChange={vi.fn()}
+        statusByYear={{ '2026': 'done' }}
+      />
+    );
+
+    screen
+      .getAllByRole('tab')
+      .forEach((choice) =>
+        expect(choice).toHaveClass('tw:max-sm:min-h-10', 'tw:@max-[48rem]/article:min-h-10')
+      );
+  });
+
   test('given a UK window then each year reads as its fiscal year', () => {
     render(
       <ReportYearSwitcher

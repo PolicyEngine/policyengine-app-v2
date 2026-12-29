@@ -13,18 +13,18 @@
  *
  * | Event                         | When                                      | Parameters |
  * | ----------------------------- | ----------------------------------------- | ---------- |
- * | household_added               | "Add a household" in a report             | country_id, household_count |
+ * | household_added               | "Create and simulate a new household" in a report | country_id, household_count |
  * | household_removed             | A household's "Remove"                    | country_id, household_count |
  * | household_calculated          | A household run ends (success or failure) | country_id, household_count, people_count, non_default_inputs, duration_ms, success, error_category (failure only: network, timeout, invalid_result, other) |
  * | household_calculation_retried | "Try again" on a failed household         | country_id |
  * | household_output_viewed       | A household output tab is opened          | country_id, tab (summary, net_income, varying_earnings, marginal_tax_rates) |
  * | household_picker_opened       | The household variable picker opens       | country_id, entity (person, group) |
- * | household_variable_added      | An input is added from the picker         | country_id, variable (model variable name), source (featured, related, topic, search), entity (person, group) |
+ * | household_variable_added      | An input is added from the picker         | country_id, source (featured, related, topic, search), entity (person, group); never which input |
  * | report_tab_viewed             | A report section tab is opened            | country_id, tab, region_kind |
- * | report_adjusted               | "Recompute" in the report's adjust panel  | country_id, region_kind, values_changed, years_changed, region_changed, provisions_removed, renamed |
+ * | report_adjusted               | "Update existing report" or "Create new report" in Modify reform | country_id, region_kind, values_changed, years_changed, region_changed, provisions_removed, renamed |
  * | local_area_map_toggled        | A UK report's local area map is switched  | country_id, area (constituencies, local_authorities) |
  * | parameter_search_selected     | A Build search result is picked           | country_id, rank (1-based), is_breakdown, in_folder, query_length |
- * | report_run_started            | "Save and run" in Build                   | country_id, region_kind, years_in_window, provision_count, baseline (current_law, saved_reform) |
+ * | report_run_started            | "Update existing report" or "Create new report" in Build | country_id, region_kind, years_in_window, provision_count, baseline (current_law, saved_reform) |
  *
  * region_kind is one of national, state, district, place, country,
  * constituency, local_authority or other: never the region itself.
@@ -69,16 +69,6 @@ export function trackNewsletterSignup() {
   trackEvent('newsletter_signup');
 }
 
-/** Fires when user clicks "Build Report" to start the creation flow */
-export function trackReportStarted() {
-  trackEvent('report_started');
-}
-
-/** Fires when user saves a custom policy */
-export function trackPolicyCreated() {
-  trackEvent('policy_created');
-}
-
 /** Fires when user downloads CSV data from a chart */
 export function trackChartCsvDownloaded() {
   trackEvent('chart_csv_downloaded');
@@ -112,6 +102,8 @@ export type RegionKind =
   | 'country'
   | 'constituency'
   | 'local_authority'
+  /** One household: a household report, run from Build. */
+  | 'household'
   | 'other';
 
 const REGION_PREFIXES: Array<[string, RegionKind]> = [
@@ -213,16 +205,14 @@ export function trackHouseholdPickerOpened(params: {
   trackEvent('household_picker_opened', { country_id: params.countryId, entity: params.entity });
 }
 
-/** Fires when the reader adds an input to a household; `variable` is a model variable name */
+/** Fires when the reader adds an input to a household; never says which input */
 export function trackHouseholdVariableAdded(params: {
   countryId: string;
-  variable: string;
   source: HouseholdVariableSource;
   entity: HouseholdEntityKind;
 }) {
   trackEvent('household_variable_added', {
     country_id: params.countryId,
-    variable: params.variable,
     source: params.source,
     entity: params.entity,
   });

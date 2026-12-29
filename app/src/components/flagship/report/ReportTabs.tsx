@@ -5,13 +5,14 @@ import {
   REPORT_OVERVIEW_TAB,
   REPORT_PYTHON_CODE_TAB,
   REPORT_RUN_HISTORY_TAB,
+  REPORT_SETTINGS_TAB,
   useReportTabHistory,
 } from '@/hooks/useReportTabHistory';
 
 /**
  * The page tabs of a report: an economy report's sections (ReportView),
- * and a household report's Overview and Run history. Each tab opened is in
- * the URL (`?tab=`), so Back and Forward move between them.
+ * and a household report's Overview, outputs and Run history. Each tab
+ * opened is in the URL (`?tab=`), so Back and Forward move between them.
  */
 
 /** One of a report page's tabs. */
@@ -29,10 +30,16 @@ export const PYTHON_CODE_SECTION: ReportTabSection = {
   label: 'Python',
 };
 
-/** The tab listing a report's runs, after the others, for a report with more than one. */
+/** The tab listing a report's runs, after its sections and Python code, for a report with more than one. */
 export const RUN_HISTORY_SECTION: ReportTabSection = {
   id: REPORT_RUN_HISTORY_TAB,
   label: 'Run history',
+};
+
+/** The tab holding the owner's settings of their saved report, after every other. */
+export const SETTINGS_SECTION: ReportTabSection = {
+  id: REPORT_SETTINGS_TAB,
+  label: 'Report settings',
 };
 
 /** A section's heading, which a link to the section scrolls to. */

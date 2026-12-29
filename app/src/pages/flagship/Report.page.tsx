@@ -30,11 +30,12 @@ import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { spacing } from '@/designTokens';
 import { useCalculationStatus } from '@/hooks/useCalculationStatus';
+import { useComparisonArchived } from '@/hooks/useComparisonArchived';
 import { isApiReportId, useFlagshipReport } from '@/hooks/useFlagshipReport';
 import {
   useFlagshipReportStore,
   useReformStore,
-  useReportRecord,
+  useReportRecordQuery,
   useSharedReport,
 } from '@/hooks/useFlagshipStores';
 import { useHydrateCalculationCache } from '@/hooks/useHydrateCalculationCache';
@@ -47,17 +48,15 @@ import { useUnreadableReportMeta } from '@/hooks/useUnreadableReportMeta';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useV3VariablesInBackground } from '@/hooks/useV3Variables';
-import { clearDraftAfterRun, loadProvisionsIntoDraft } from '@/libs/draftReform';
+import { clearDraftAfterRun } from '@/libs/draftReform';
 import { budgetWindowYears, windowYearStatuses } from '@/libs/flagship/budgetWindowYears';
 import { describeCalculationError } from '@/libs/flagship/calculationError';
-import {
-  isUntitledReform,
-  reportYearLabel,
-  reportYearSpanLabel,
-} from '@/libs/flagship/draftLabels';
+import { reportYearLabel, reportYearSpanLabel } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import {
+  baselineLoadErrorDescription,
   reportBaselineLabel,
+  reportBaselineStatus,
   reportBaselineUnknown,
   reportRunBaseline,
   UNKNOWN_BASELINE_LABEL,
@@ -65,6 +64,7 @@ import {
 import { reportCopyPolicies, type ReportCopySource } from '@/libs/flagship/reportCopy';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
 import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { loadReportIntoDraft } from '@/libs/flagship/reportToChange';
 import {
   readReportMeta,
   readReportMetaCopyGrowthSettings,
@@ -137,8 +137,10 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const economyRegions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const currentLawId = useSelector((state: RootState) => state.metadata.currentLawId);
   // This session's own record, when it ran the report: it names the saved
-  // reform the report was run from, and holds the validation pin.
-  const reportRecord = useReportRecord(unresolvable ? undefined : userReportId);
+  // reform the report was run from, holds the validation pin, and is the
+  // report that Modify reform and Build change.
+  const recordQuery = useReportRecordQuery(unresolvable ? undefined : userReportId);
+  const reportRecord = recordQuery.data ?? null;
   // Provenance (its title, source, window and comparison): the run's
   // details, else the saved report's, the same for anyone holding the link.
   // What the reform changes is never stored with either: it is read from
@@ -305,18 +307,26 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
 
   const output = calcStatus.isComplete ? (calcStatus.result as SocietyWideOutput) : null;
 
-  // A baseline policy that failed to load is unknown, not current law.
-  const baselineUnknown = reportBaselineUnknown(meta, baselinePolicyId, {
+  const baselineStatus = reportBaselineStatus(baselinePolicyId, {
     currentLawId,
+    baselinePolicy,
     failedPolicyIds,
   });
+  // A baseline policy that failed to load is unknown, not current law.
+  const baselineUnknown = reportBaselineUnknown(meta, baselineStatus);
   const customBaselineLabel = baselineUnknown
     ? UNKNOWN_BASELINE_LABEL
     : reportBaselineLabel(meta, baselinePolicy);
+  // What a saved reform it is compared with changes, for the changes card.
+  const baselineProvisions =
+    customBaselineLabel && !baselineUnknown && reportParameters.status === 'ready'
+      ? provisionsFromPolicy(baselinePolicy, parameters, changesYear, reportCountryId)
+      : [];
   // Adjusted, the report keeps what it was compared with; an unknown one gives it nothing to keep.
   const runBaseline = baselineUnknown
     ? undefined
     : reportRunBaseline(meta, baselinePolicyId, customBaselineLabel);
+  const customBaselineArchived = useComparisonArchived(runBaseline?.reformId);
   const region = simulations?.[0]?.populationId;
   // A report on part of the country names it: "California".
   const regionLabel =
@@ -394,7 +404,9 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
 
   // Without the run's or saved report's details, the report's own label, else its reform policy's.
   const reformLabel = meta?.title || report?.label || reformPolicy?.label || '';
-  const title = reformLabel || 'Impact report';
+  // The saved report's name first, which its owner can change.
+  const savedTitle = (shared?.record ?? reportRecord)?.title;
+  const title = savedTitle || reformLabel || 'Impact report';
 
   // What a reader's copy of a shared report (Save to my reports) is made
   // from: the same API v1 report, with user-policy associations of their
@@ -553,16 +565,23 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
             onEdit={
               provisions.length && report
                 ? () =>
-                    loadProvisionsIntoDraft(report.countryId, provisions, {
-                      label: isUntitledReform(reformLabel) ? '' : reformLabel,
-                      year: Number(report.year) || undefined,
-                      // Back in Build on the population it ran on.
-                      region: region && region !== report.countryId ? region : undefined,
-                      // Saving the edit changes the reform it was run from.
-                      reformId: reportRecord?.reformId,
-                      baselineReformId: meta?.baseline?.reformId,
-                      isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
-                    })
+                    loadReportIntoDraft(
+                      {
+                        countryId: report.countryId,
+                        title,
+                        year: Number(report.year) || undefined,
+                        // Back in Build on the population it ran on.
+                        region: region && region !== report.countryId ? region : undefined,
+                        windowYears: meta?.budgetWindow?.windowSize,
+                        provisions,
+                        baseline: runBaseline,
+                        baselineProvisions,
+                        baselineStatus,
+                        ownRecord: reportRecord,
+                        isDynamic: (path) => isDynamicParameter(modelAssumptionCatalog, path),
+                      },
+                      { name: savedTitle || reformLabel }
+                    )
                 : undefined
             }
           />
@@ -672,6 +691,9 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
   const reportView = (
     <ReportView
       title={title}
+      ownRecord={reportRecord}
+      // Until that read answers, whose report this is isn't known.
+      ownRecordUnknown={recordQuery.isPending || (recordQuery.isError && !recordQuery.data)}
       coverActions={reportCopy.shown ? <ReportCopyButton reportCopy={reportCopy} /> : undefined}
       notice={sharedLink ? <ReportCopySavedNotice link={userReportId} /> : undefined}
       sourceNote={meta?.sourceNote || ''}
@@ -705,12 +727,12 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
               />
             </LeadError>
           )}
-          {baselineUnknown && !runsBlocked && (
+          {baselineStatus === 'error' && !runsBlocked && (
             <LeadError>
               <ErrorState
                 compact
                 title="Could not load the baseline policy"
-                description="The results compare with it, but its name and values are missing."
+                description={baselineLoadErrorDescription(baselineUnknown)}
                 onRetry={retry}
               />
             </LeadError>
@@ -718,7 +740,9 @@ function FlagshipReportPage({ userReportId: propId }: FlagshipReportPageProps) {
         </>
       }
       customBaselineLabel={customBaselineLabel}
-      baselineUnknown={baselineUnknown}
+      customBaselineArchived={customBaselineArchived}
+      baselineProvisions={baselineProvisions}
+      baselineStatus={baselineStatus}
       baseline={runBaseline}
       runsBlocked={runsBlocked}
       year={year}

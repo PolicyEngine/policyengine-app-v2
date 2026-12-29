@@ -65,17 +65,6 @@ export function useParallelQueries<T>(
 }
 
 /**
- * Combines loading and error states from multiple sources
- */
-export function combineLoadingStates(
-  ...states: Array<{ isLoading?: boolean; error?: Error | null }>
-): { isLoading: boolean; error: Error | null } {
-  const isLoading = states.some((s) => s.isLoading);
-  const error = states.find((s) => s.error)?.error || null;
-  return { isLoading, error: error as Error | null };
-}
-
-/**
  * Helper to extract unique IDs from an array of objects
  */
 export function extractUniqueIds<T extends { [key: string]: any }>(

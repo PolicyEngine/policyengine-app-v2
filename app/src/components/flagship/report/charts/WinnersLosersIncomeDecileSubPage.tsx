@@ -5,16 +5,20 @@ import { ChartContainer } from '@/components/ChartContainer';
 import { TOOLTIP_STYLE } from '@/components/charts';
 import ChartExplanation from '@/components/flagship/report/ChartExplanation';
 import { measureTextWidth } from '@/components/flagship/report/charts/barLayout';
+import {
+  WINNERS_LOSERS_CATEGORIES as CATEGORIES,
+  getWinnersLosersCsvRows,
+  WINNERS_LOSERS_COLORS,
+  WINNERS_LOSERS_LABELS,
+  type DecileBreakdown,
+  type WinnersLosersCategory,
+} from '@/components/flagship/report/charts/distributionalChartUtils';
 import { Stack, Text } from '@/components/ui';
+import { usePhoneLayout } from '@/contexts/ColumnWidthContext';
 import { colors } from '@/designTokens/colors';
 import { spacing } from '@/designTokens/spacing';
 import { typography } from '@/designTokens/typography';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import {
-  WINNERS_LOSERS_CATEGORIES as CATEGORIES,
-  getWinnersLosersCsvRows,
-  type DecileBreakdown,
-} from '@/pages/report-output/distributional-impact/distributionalChartUtils';
 import type { RootState } from '@/store';
 import { CHART_EXPORT_KEEP, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
 import { formatPercent } from '@/utils/formatters';
@@ -29,22 +33,6 @@ interface Props {
   breakdown?: DecileBreakdown;
 }
 
-const COLOR_MAP: Record<string, string> = {
-  'Gain more than 5%': colors.primary[700],
-  'Gain less than 5%': colors.primary.alpha[60],
-  'No change': colors.gray[200],
-  'Lose less than 5%': colors.gray[400],
-  'Lose more than 5%': colors.gray[600],
-};
-
-const LEGEND_TEXT_MAP: Record<string, string> = {
-  'Gain more than 5%': 'Gain more than 5%',
-  'Gain less than 5%': 'Gain less than 5%',
-  'No change': 'No change',
-  'Lose less than 5%': 'Loss less than 5%',
-  'Lose more than 5%': 'Loss more than 5%',
-};
-
 const BAR_SIZE = 18;
 /** The legend: a 12px swatch, its name 8px on, rows 8px apart. */
 const LEGEND_SWATCH = 12;
@@ -52,6 +40,8 @@ const LEGEND_TEXT_GAP = 8;
 const LEGEND_ROW_GAP = 8;
 const LEGEND_ROW = LEGEND_SWATCH + LEGEND_ROW_GAP;
 const LEGEND_FONT_SIZE = 12;
+/** Between the key's two columns on a phone. */
+const LEGEND_COLUMN_GAP = 24;
 const TOOLTIP_POSITION = { x: 72, y: 0 };
 const TOOLTIP_WRAPPER_STYLE = {
   zIndex: 1000,
@@ -81,7 +71,7 @@ export function WinnersLosersTooltip({ active, payload, label }: any) {
               verticalAlign: 'middle',
             }}
           />
-          {LEGEND_TEXT_MAP[p.dataKey]}: {(p.value * 100).toFixed(1)}%
+          {WINNERS_LOSERS_LABELS[p.dataKey as WinnersLosersCategory]}: {(p.value * 100).toFixed(1)}%
         </p>
       ))}
     </div>
@@ -97,6 +87,8 @@ export default function WinnersLosersIncomeDecileSubPage({
 }: Props) {
   const countryId = useCurrentCountry();
   const metadata = useSelector((state: RootState) => state.metadata);
+  // On a phone, or in a column as narrow, the key sits under the chart, in two columns.
+  const phone = usePhoneLayout();
 
   // Extract data
   const wealth = breakdown === 'wealth';
@@ -192,7 +184,7 @@ export default function WinnersLosersIncomeDecileSubPage({
             key={cat}
             dataKey={cat}
             stackId="a"
-            fill={COLOR_MAP[cat]}
+            fill={WINNERS_LOSERS_COLORS[cat]}
             isAnimationActive={false}
           />
         ))}
@@ -253,7 +245,7 @@ export default function WinnersLosersIncomeDecileSubPage({
             key={cat}
             dataKey={cat}
             stackId="a"
-            fill={COLOR_MAP[cat]}
+            fill={WINNERS_LOSERS_COLORS[cat]}
             isAnimationActive={false}
           />
         ))}
@@ -268,28 +260,41 @@ export default function WinnersLosersIncomeDecileSubPage({
     LEGEND_TEXT_GAP +
     4 +
     Math.ceil(
-      Math.max(...CATEGORIES.map((cat) => measureTextWidth(LEGEND_TEXT_MAP[cat], LEGEND_FONT_SIZE)))
+      Math.max(
+        ...CATEGORIES.map((cat) => measureTextWidth(WINNERS_LOSERS_LABELS[cat], LEGEND_FONT_SIZE))
+      )
     );
+  // Beside the chart in one column, or under it on a phone, where the chart
+  // needs the width, in two: the gains and no change, then the losses.
+  const legendRows = phone ? Math.ceil(CATEGORIES.length / 2) : CATEGORIES.length;
+  const legendColumns = Math.ceil(CATEGORIES.length / legendRows);
   const legend = (
     <div
       {...CHART_EXPORT_KEEP}
+      className="tw:pr-sm tw:pl-lg tw:max-sm:px-0 tw:max-sm:pt-sm tw:@max-[48rem]/article:px-0 tw:@max-[48rem]/article:pt-sm"
       style={{
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'center',
-        paddingLeft: 16,
-        paddingRight: 8,
         flexShrink: 0,
       }}
     >
       <svg
-        width={legendWidth}
-        height={CATEGORIES.length * LEGEND_ROW - LEGEND_ROW_GAP}
+        width={legendColumns * legendWidth + (legendColumns - 1) * LEGEND_COLUMN_GAP}
+        height={legendRows * LEGEND_ROW - LEGEND_ROW_GAP}
         aria-label="Legend"
       >
         {CATEGORIES.map((cat, index) => (
-          <g key={cat} transform={`translate(0, ${index * LEGEND_ROW})`}>
-            <rect width={LEGEND_SWATCH} height={LEGEND_SWATCH} rx={2} fill={COLOR_MAP[cat]} />
+          <g
+            key={cat}
+            transform={`translate(${Math.floor(index / legendRows) * (legendWidth + LEGEND_COLUMN_GAP)}, ${(index % legendRows) * LEGEND_ROW})`}
+          >
+            <rect
+              width={LEGEND_SWATCH}
+              height={LEGEND_SWATCH}
+              rx={2}
+              fill={WINNERS_LOSERS_COLORS[cat]}
+            />
             <text
               x={LEGEND_SWATCH + LEGEND_TEXT_GAP}
               y={LEGEND_SWATCH / 2}
@@ -298,7 +303,7 @@ export default function WinnersLosersIncomeDecileSubPage({
               fontFamily={typography.fontFamily.primary}
               fill={colors.gray[500]}
             >
-              {LEGEND_TEXT_MAP[cat]}
+              {WINNERS_LOSERS_LABELS[cat]}
             </text>
           </g>
         ))}
@@ -309,7 +314,10 @@ export default function WinnersLosersIncomeDecileSubPage({
   if (fillHeight) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <div
+          className="tw:flex tw:max-sm:flex-col tw:@max-[48rem]/article:flex-col"
+          style={{ flex: 1, minHeight: 0 }}
+        >
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             {/* Kept by the download at its short compact height. */}
             <div {...CHART_EXPORT_KEEP} style={{ height: allBarHeight, flexShrink: 0 }}>
@@ -335,7 +343,7 @@ export default function WinnersLosersIncomeDecileSubPage({
       csvData={getWinnersLosersCsvRows(output, breakdown)}
     >
       <Stack gap="sm">
-        <div style={{ display: 'flex' }}>
+        <div className="tw:flex tw:max-sm:flex-col tw:@max-[48rem]/article:flex-col">
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
             <div {...CHART_EXPORT_KEEP} style={{ height: allBarHeight }}>
               {allBarChart}

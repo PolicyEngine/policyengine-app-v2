@@ -7,7 +7,12 @@ import { REPORT_META_KEY, saveReportMeta } from '@/libs/flagship/runReport';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
+import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
+import {
+  seedDeductionMetadata,
+  seedModelYears,
+  US_REGIONS,
+} from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataStatusMocks';
 import {
   FEDERAL_ENACTED,
@@ -37,7 +42,6 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
 }));
 
 const mockFindMine = vi.fn();
-const mockDelete = vi.fn();
 const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
 
@@ -47,12 +51,14 @@ vi.mock('@/api/reformStore', async (importOriginal) => {
     ...actual,
     getReformStore: () => ({
       findMine: mockFindMine,
-      delete: mockDelete,
       create: mockCreate,
       update: mockUpdate,
     }),
   };
 });
+
+/** The button that makes a report of the saved reform, in its box, or of a tracked bill. */
+const CREATE_REPORT_BUTTON = 'Create new report';
 
 const mockRun = vi.fn();
 
@@ -321,6 +327,61 @@ describe('ReformsPage', () => {
     expect(screen.queryByRole('button', { name: /open as draft reform/i })).not.toBeInTheDocument();
   });
 
+  test("given the bill feed then its menus take the last card's column wherever two cards fit, and the search the one before it, or both where three fit (audit 32; second audit, card 27)", async () => {
+    // Given
+    const user = userEvent.setup();
+    const searchBox = () => screen.getByRole('textbox', { name: 'Search reforms' }).parentElement!;
+
+    // When
+    renderReforms();
+    await screen.findByText(/HB 106/);
+
+    // Then
+    const level = screen.getByRole('combobox', { name: 'Level' });
+    const menusCell = level.parentElement!.parentElement!;
+    expect(menusCell).toHaveClass('tw:col-span-full', 'tw:@min-[612px]:col-[-2/-1]');
+    expect(menusCell.className).not.toContain('col-[3/-1]');
+    expect(searchBox()).toHaveClass('tw:@min-[924px]:col-span-2');
+    expect(searchBox()).not.toHaveClass('tw:@min-[612px]:col-span-2');
+
+    // When: a list with no menus
+    await user.click(screen.getByRole('button', { name: 'Your library' }));
+
+    // Then: the search keeps two cards' width
+    expect(screen.queryByRole('combobox', { name: 'Level' })).not.toBeInTheDocument();
+    expect(searchBox()).toHaveClass('tw:@min-[612px]:col-span-2');
+  });
+
+  test('given the bill feed then its search, menus and state picker leave their border colour to classes, so their hover borders show (review round 10)', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockFetchTrackerBills.mockResolvedValue(FILTER_BILLS);
+    renderReforms();
+    await screen.findByText(UTAH_ENACTED.title);
+
+    // Then: an inline border colour would override the hover class
+    const search = screen.getByRole('textbox', { name: 'Search reforms' }).parentElement!;
+    expect(search).toHaveClass('tw:border-border-light');
+    expect(search.style.borderColor).toBe('');
+    // The border itself stays: 1px and solid.
+    expect(search).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
+    for (const menu of ['Level', 'Stage']) {
+      const trigger = screen.getByRole('combobox', { name: menu });
+      expect(trigger).toHaveClass('tw:border-input', 'tw:hover:border-primary-500');
+      expect(trigger.style.borderColor).toBe('');
+      expect(trigger).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
+    }
+
+    // When
+    await chooseFilter(user, 'Level', 'State');
+
+    // Then
+    const statePicker = screen.getByRole('button', { name: 'State: All states' });
+    expect(statePicker).toHaveClass('tw:border-border-light', 'tw:hover:border-border-medium');
+    expect(statePicker.style.borderColor).toBe('');
+    expect(statePicker).toHaveStyle({ borderWidth: '1px', borderStyle: 'solid' });
+  });
+
   test('given US reforms then the header links to the bill tracker home', async () => {
     renderReforms();
 
@@ -388,7 +449,7 @@ describe('ReformsPage', () => {
 
     await user.click(await screen.findByText('Child tax credit expansion proposal'));
 
-    expect(screen.getByRole('button', { name: /run impact report/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /open as draft reform/i })).toBeInTheDocument();
     expect(screen.getByText(/raises the base child tax credit/i)).toBeInTheDocument();
   });
@@ -401,7 +462,7 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?bill=us-ctc-expansion');
 
     // Then
-    expect(await screen.findByRole('button', { name: /run impact report/i })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: CREATE_REPORT_BUTTON })).toBeEnabled();
     expect(screen.getByRole('button', { name: /open as draft reform/i })).toBeEnabled();
     expect(screen.queryByText('Could not load the parameters')).not.toBeInTheDocument();
   });
@@ -417,7 +478,7 @@ describe('ReformsPage', () => {
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
     // Then
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeEnabled();
     expect(screen.queryByText('Could not load the parameters')).not.toBeInTheDocument();
   });
 
@@ -480,7 +541,7 @@ describe('ReformsPage', () => {
 
     const draftButton = await screen.findByRole('button', { name: /open as draft reform/i });
     expect(draftButton).toBeDisabled();
-    expect(screen.getByRole('button', { name: /run impact report/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
     expect(screen.getByText(/do not match its write-up of the changes/)).toBeInTheDocument();
 
     await user.click(draftButton);
@@ -720,16 +781,16 @@ describe('ReformsPage', () => {
     for (const name of [/save changes/i, /duplicate/i, /add parameters in build/i]) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeInTheDocument();
     expect(screen.queryByText('From a question')).not.toBeInTheDocument();
   });
-  test('given view full impact report in the reform detail then the run links the saved reform', async () => {
+  test('given the run in the reform detail then it links the saved reform', async () => {
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
-    await user.click(screen.getByRole('button', { name: /view full impact report/i }));
+    await user.click(screen.getByRole('button', { name: CREATE_REPORT_BUTTON }));
 
     expect(mockRun).toHaveBeenCalledTimes(1);
     const [runTitle, , , reformId] = mockRun.mock.calls[0];
@@ -744,9 +805,9 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
-    const table = screen.getByRole('table', { name: 'Parameters' });
-    expect(within(table).getByRole('status', { name: 'Loading parameters' })).toBeInTheDocument();
-    expect(table).not.toHaveTextContent('3600');
+    expect(screen.getByRole('status', { name: 'Loading parameter names' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Parameters' })).not.toBeInTheDocument();
+    expect(screen.queryByText('3600')).not.toBeInTheDocument();
   });
 
   test('given a value that starts later then the detail says when', async () => {
@@ -756,7 +817,14 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
-    expect(screen.getByText('from 2028')).toBeInTheDocument();
+    const [row] = within(screen.getByRole('table', { name: 'Parameters' }))
+      .getAllByRole('row')
+      .slice(1);
+    expect(
+      within(row)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+    ).toEqual(['—', '1000', 'Jan 1, 2028', 'No end date']);
   });
   test('given a value that starts later then its report runs in that year, from that date', async () => {
     mockFindMine.mockResolvedValue([LATER_REFORM]);
@@ -764,7 +832,7 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
-    await user.click(screen.getByRole('button', { name: /view full impact report/i }));
+    await user.click(screen.getByRole('button', { name: CREATE_REPORT_BUTTON }));
 
     expect(mockRun).toHaveBeenCalledTimes(1);
     const [, , provisions, reformId, year] = mockRun.mock.calls[0];
@@ -783,14 +851,21 @@ describe('ReformsPage', () => {
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC indexed'));
 
-    // Each period on its own line, read across: the reform's value, then its dates.
-    const [row] = within(screen.getByRole('table', { name: 'Parameters' }))
+    // Each period is a row, read across: current law, the reform's value, then its dates.
+    const rows = within(screen.getByRole('table', { name: 'Parameters' }))
       .getAllByRole('row')
       .slice(1);
-    const [, , reform, when] = within(row).getAllByRole('cell');
-    const lines = (cell: HTMLElement) => [...cell.children].map((line) => line.textContent);
-    expect(lines(reform)).toEqual(['2500', '2550', '2600']);
-    expect(lines(when)).toEqual(['2026 only', '2027 only', 'from 2028']);
+    expect(
+      rows.map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent)
+      )
+    ).toEqual([
+      ['—', '2500', 'Jan 1, 2026', 'Dec 31, 2026'],
+      ['—', '2550', 'Jan 1, 2027', 'Dec 31, 2027'],
+      ['—', '2600', 'Jan 1, 2028', 'No end date'],
+    ]);
   });
   test('given reports run from a reform then its card shows the last run and its status, and its detail lists them', async () => {
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
@@ -837,7 +912,7 @@ describe('ReformsPage', () => {
     expect(await screen.findByText('In progress')).toBeInTheDocument();
     await user.click(screen.getByText('CTC to $3,600 for children under 6'));
 
-    const list = screen.getByRole('region', { name: 'Reports' });
+    const list = screen.getByRole('region', { name: 'Reports that include this reform' });
     // Newest first; the finished one says so.
     const rows = within(list)
       .getAllByText(/^\d{4} report$/)
@@ -870,7 +945,7 @@ describe('ReformsPage', () => {
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
     // Then
-    const list = screen.getByRole('region', { name: 'Reports' });
+    const list = screen.getByRole('region', { name: 'Reports that include this reform' });
     expect(await within(list).findByText('2028 report')).toBeInTheDocument();
   });
 
@@ -882,128 +957,295 @@ describe('ReformsPage', () => {
     expect(await screen.findByText('No reports yet')).toBeInTheDocument();
     await user.click(screen.getByText('CTC to $3,600 for children under 6'));
     expect(
-      within(screen.getByRole('region', { name: 'Reports' })).getByText(/No reports yet\. Run one/)
+      within(screen.getByRole('region', { name: 'Reports that include this reform' })).getByText(
+        'No reports yet.'
+      )
     ).toBeInTheDocument();
   });
 
-  test('given delete in the reform detail then it asks first and deletes nothing yet', async () => {
-    // Given
-    mockFindMine.mockResolvedValue([CHAT_REFORM]);
-    mockDelete.mockResolvedValue(undefined);
-    const user = userEvent.setup();
-    renderReforms('/us/reforms?filter=yours');
-    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+  describe("the saved reform's run box and Archive (audit 43)", () => {
+    test("given a reform with no reports then a box offers its run in the reform's year, nationwide", async () => {
+      // Given
+      mockFindMine.mockResolvedValue([LATER_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText('CTC to $1,000 from 2028'));
 
-    // When
-    await user.click(screen.getByRole('button', { name: /delete/i }));
+      // Then
+      const box = screen.getByRole('region', { name: 'Create a report for this reform' });
+      expect(
+        within(box).getByText('Choose the years and the population to simulate.')
+      ).toBeInTheDocument();
+      expect(within(box).getByRole('button', { name: 'Year: 2028' })).toBeInTheDocument();
+      expect(
+        within(box).getByRole('button', { name: 'Population: Nationwide' })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: /view full impact report/i })
+      ).not.toBeInTheDocument();
 
-    // Then
-    const dialog = screen.getByRole('alertdialog', {
-      name: 'Delete “CTC to $3,600 for children under 6”?',
+      // When
+      await user.click(within(box).getByRole('button', { name: CREATE_REPORT_BUTTON }));
+
+      // Then: one year, the whole country
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      const [, , , reformId, year, settings] = mockRun.mock.calls[0];
+      expect({ reformId, year }).toEqual({ reformId: 'rf-2', year: 2028 });
+      expect(settings).toEqual({});
     });
-    expect(dialog).toBeInTheDocument();
-    expect(mockDelete).not.toHaveBeenCalled();
+
+    test('given a state and three years chosen in the box then the run takes both', async () => {
+      // Given: a model that covers 2025 to 2035, with states
+      Element.prototype.scrollIntoView ??= vi.fn();
+      seedModelYears({ countryId: 'us', firstYear: 2025, lastYear: 2035, regions: US_REGIONS });
+      mockFindMine.mockResolvedValue([LATER_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText('CTC to $1,000 from 2028'));
+      const box = screen.getByRole('region', { name: 'Create a report for this reform' });
+
+      // When
+      await user.click(within(box).getByRole('button', { name: 'Year: 2028' }));
+      await user.click(await screen.findByRole('tab', { name: '3 years' }));
+      await user.keyboard('{Escape}');
+      await user.click(within(box).getByRole('button', { name: 'Population: Nationwide' }));
+      await user.click(await screen.findByRole('option', { name: /California/ }));
+      await user.click(within(box).getByRole('button', { name: CREATE_REPORT_BUTTON }));
+
+      // Then
+      expect(mockRun).toHaveBeenCalledTimes(1);
+      const [, , , , year, settings] = mockRun.mock.calls[0];
+      expect(year).toBe(2028);
+      expect(settings).toEqual({ region: 'state/ca', windowYears: 3 });
+    });
+
+    test('given a reform\'s page then "Archive this reform" comes last, under the reports, at the left, with no note, and nothing offers to delete it', async () => {
+      // Given
+      mockFindMine.mockResolvedValue([CHAT_REFORM]);
+      const user = userEvent.setup();
+      renderReforms('/us/reforms?filter=yours');
+      await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+
+      // Then
+      const archive = screen.getByRole('button', { name: 'Archive this reform' });
+      const reports = screen.getByRole('region', { name: 'Reports that include this reform' });
+      expect(
+        reports.compareDocumentPosition(archive) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(archive.parentElement).toHaveStyle({ justifyContent: 'flex-start' });
+      expect(archive.parentElement?.parentElement).toHaveTextContent(/^Archive this reform$/);
+      expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+    });
   });
 
-  test('given the delete is confirmed then the store delete is called', async () => {
+  test('given Archive confirmed in the reform detail then it is archived and the grid returns without it', async () => {
     // Given
-    mockFindMine.mockResolvedValue([CHAT_REFORM]);
-    mockDelete.mockResolvedValue(undefined);
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    mockUpdate.mockResolvedValue({ ...CHAT_REFORM, archived: true });
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await user.click(screen.getByRole('button', { name: /delete/i }));
 
-    // When
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete reform' })
-    );
+    // When: the list's read after the archive never answers, so only the
+    // archive's own answer can take the card away
+    mockFindMine.mockReturnValue(new Promise(() => {}));
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
 
     // Then
-    expect(mockDelete).toHaveBeenCalledWith('rf-1');
+    expect(mockUpdate).toHaveBeenCalledWith('rf-1', { archived: true });
+    expect(await screen.findByText('CTC to $1,000 from 2028')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: /CTC to \$3,600 for children under 6/ })
+      ).not.toBeInTheDocument()
+    );
   });
 
-  test('given the delete is cancelled then the reform stays', async () => {
+  test('given Archive in the reform detail then it asks first, and Cancel keeps the reform open', async () => {
     // Given
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await user.click(screen.getByRole('button', { name: /delete/i }));
 
     // When
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' })
-    );
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
 
     // Then
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(mockDelete).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('alertdialog', { name: 'Archive this reform?' })
+    ).toHaveAccessibleDescription('You will not be able to access this reform again.');
+    await answerArchiveQuestion(user, 'Cancel');
+    expect(mockUpdate).not.toHaveBeenCalled();
     expect(
       screen.getByRole('heading', { name: 'CTC to $3,600 for children under 6' })
     ).toBeInTheDocument();
   });
 
-  test('given a reform with reports then the delete prompt says they stay reachable by link', async () => {
+  test('given the archive fails then the detail says so', async () => {
     // Given
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
-    mockFindReports.mockResolvedValue([
-      {
-        id: 'r-a',
-        countryId: 'us',
-        apiReportId: '901',
-        title: 'CTC',
-        sourceNote: null,
-        provisions: [],
-        year: '2026',
-        createdAt: '2026-10-13T15:00:00Z',
-        reformId: 'rf-1',
-      },
-    ]);
+    mockUpdate.mockRejectedValue(new Error('503'));
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await screen.findByText('2026 report');
 
     // When
-    await user.click(screen.getByRole('button', { name: /delete/i }));
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
 
     // Then
-    expect(screen.getByRole('alertdialog')).toHaveTextContent(
-      'Its 1 report leaves this list; it still opens from its link.'
-    );
+    expect(await screen.findByText('Could not archive the reform. Try again.')).toBeInTheDocument();
   });
 
-  test('given the delete fails then the detail says so', async () => {
+  test('given Rename on a saved reform in the library then the reform takes the new name', async () => {
     // Given
     mockFindMine.mockResolvedValue([CHAT_REFORM]);
-    mockDelete.mockRejectedValue(new Error('503'));
+    mockUpdate.mockResolvedValue({ ...CHAT_REFORM, label: 'Larger CTC' });
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
-    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await user.click(screen.getByRole('button', { name: /delete/i }));
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
 
     // When
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete reform' })
-    );
+    await user.click(within(row).getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename reform' });
+    const nameField = within(dialog).getByRole('textbox', { name: 'Reform name' });
+    await user.clear(nameField);
+    await user.type(nameField, 'Larger CTC');
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
 
     // Then
-    expect(await screen.findByText(/could not delete/i)).toBeInTheDocument();
+    expect(mockUpdate).toHaveBeenCalledWith(CHAT_REFORM.id, { label: 'Larger CTC' });
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  test('given a failed delete then another reform opens with no error', async () => {
+  test("given a rename that finishes after another reform's rename opened then that dialog stays open", async () => {
     // Given
     mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
-    mockDelete.mockRejectedValue(new Error('503'));
+    let answerRename: () => void = () => {};
+    mockUpdate.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerRename = () => resolve({ ...CHAT_REFORM, label: 'Larger CTC' });
+        })
+    );
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+    await user.click(within(row).getByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename reform' });
+    const nameField = within(dialog).getByRole('textbox', { name: 'Reform name' });
+    await user.clear(nameField);
+    await user.type(nameField, 'Larger CTC');
+    await user.click(within(dialog).getByRole('button', { name: 'Rename' }));
+    // Cancel waits for the rename; Escape closes the dialog meanwhile.
+    await user.keyboard('{Escape}');
+
+    // When
+    const otherRow = screen.getByRole('listitem', { name: 'CTC to $1,000 from 2028' });
+    await user.click(within(otherRow).getByRole('button', { name: 'Rename' }));
+    const otherDialog = await screen.findByRole('dialog', { name: 'Rename reform' });
+    answerRename();
+
+    // Then
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    expect(otherDialog).toBeInTheDocument();
+    expect(within(otherDialog).getByRole('textbox', { name: 'Reform name' })).toHaveValue(
+      'CTC to $1,000 from 2028'
+    );
+  });
+
+  test('given Archive on a saved reform in the library then, once confirmed, the reform is archived', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM]);
+    mockUpdate.mockResolvedValue({ ...CHAT_REFORM, archived: true });
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+
+    // When
+    await user.click(within(row).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // Then
+    expect(mockUpdate).toHaveBeenCalledWith(CHAT_REFORM.id, { archived: true });
+  });
+
+  test('given a library archive still running when another reform is opened then, once it succeeds, that reform stays open', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    let finishArchive: () => void = () => {};
+    mockUpdate.mockImplementation(
+      () =>
+        new Promise<Reform>((resolve) => {
+          finishArchive = () => resolve({ ...CHAT_REFORM, archived: true });
+        })
+    );
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+    await user.click(within(row).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // When
+    await user.click(screen.getByText('CTC to $1,000 from 2028'));
+    finishArchive();
+
+    // Then
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('heading', { name: 'CTC to $1,000 from 2028' })).toBeInTheDocument();
+  });
+
+  test('given a library archive that fails after another reform is opened then the failure is still said', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    let failArchive: () => void = () => {};
+    mockUpdate.mockImplementation(
+      () =>
+        new Promise<Reform>((_resolve, reject) => {
+          failArchive = () => reject(new Error('Service unavailable'));
+        })
+    );
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    const row = await screen.findByRole('listitem', {
+      name: 'CTC to $3,600 for children under 6',
+    });
+    await user.click(within(row).getByRole('button', { name: 'Archive' }));
+    await answerArchiveQuestion(user, 'Archive');
+
+    // When
+    await user.click(screen.getByText('CTC to $1,000 from 2028'));
+    failArchive();
+
+    // Then
+    expect(
+      await screen.findByText(
+        '“CTC to $3,600 for children under 6” could not be archived. Try again.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  test('given a failed archive then another reform opens with no error', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    mockUpdate.mockRejectedValue(new Error('503'));
     const user = userEvent.setup();
     renderReforms('/us/reforms?filter=yours');
     await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-    await user.click(screen.getByRole('button', { name: /delete/i }));
-    await user.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete reform' })
-    );
-    await screen.findByText(/could not delete/i);
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
+    await screen.findByText('Could not archive the reform. Try again.');
 
     // When
     await user.click(screen.getByRole('button', { name: /all reforms/i }));
@@ -1011,7 +1253,75 @@ describe('ReformsPage', () => {
 
     // Then
     expect(screen.getByRole('heading', { name: 'CTC to $1,000 from 2028' })).toBeInTheDocument();
-    expect(screen.queryByText(/could not delete/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/could not archive/i)).not.toBeInTheDocument();
+  });
+
+  test('given an archive that answers after another reform was opened then that reform stays open', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([CHAT_REFORM, LATER_REFORM]);
+    let answerArchive: (reform: Reform) => void = () => {};
+    mockUpdate.mockReturnValue(
+      new Promise<Reform>((resolve) => {
+        answerArchive = resolve;
+      })
+    );
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
+    await user.click(screen.getByRole('button', { name: 'Archive this reform' }));
+    await answerArchiveQuestion(user, 'Archive');
+    await user.click(screen.getByRole('button', { name: /all reforms/i }));
+    await user.click(await screen.findByText('CTC to $1,000 from 2028'));
+
+    // When
+    mockFindMine.mockClear();
+    answerArchive({ ...CHAT_REFORM, archived: true });
+
+    // Then: once the archive's answer is handled (the list is read again)
+    await waitFor(() => expect(mockFindMine).toHaveBeenCalled());
+    expect(screen.getByRole('heading', { name: 'CTC to $1,000 from 2028' })).toBeInTheDocument();
+  });
+
+  test("given an archived reform's address then the grid opens without it, as for an unknown reform", async () => {
+    // Given
+    mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }, LATER_REFORM]);
+
+    // When
+    renderReforms('/us/reforms?filter=yours&bill=rf-1');
+
+    // Then
+    expect(
+      await screen.findByRole('button', { name: /CTC to \$1,000 from 2028/ })
+    ).toBeInTheDocument();
+    expect(screen.queryByText('CTC to $3,600 for children under 6')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archive this reform' })).not.toBeInTheDocument();
+  });
+
+  test('given only archived reforms then the grid says none are saved yet, as if there were none', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }]);
+
+    // When
+    renderReforms('/us/reforms?filter=yours');
+
+    // Then
+    expect(await screen.findByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/archived/i)).not.toBeInTheDocument();
+  });
+
+  test('given only archived reforms and a search then the grid still says none are saved yet', async () => {
+    // Given
+    mockFindMine.mockResolvedValue([{ ...CHAT_REFORM, archived: true }]);
+    const user = userEvent.setup();
+    renderReforms('/us/reforms?filter=yours');
+    await screen.findByText('No saved reforms yet.');
+
+    // When
+    await user.type(screen.getByRole('textbox', { name: 'Search reforms' }), 'CTC');
+
+    // Then
+    expect(screen.getByText('No saved reforms yet.')).toBeInTheDocument();
+    expect(screen.queryByText('No reforms match.')).not.toBeInTheDocument();
   });
 
   test('given the back link in a detail then the grid returns', async () => {
@@ -1071,8 +1381,8 @@ describe('ReformsPage', () => {
     await user.click(screen.getByText('Unloadable reform'));
 
     expect(screen.getByRole('alert')).toHaveTextContent(/changes could not be loaded/i);
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Archive this reform' })).toBeEnabled();
   });
 
   test('given a reform whose policy sets parameters the model no longer has then its card says so, and once its dialog is put off the detail names them and it cannot run', async () => {
@@ -1102,8 +1412,8 @@ describe('ReformsPage', () => {
     const notice = screen.getByRole('alert');
     expect(notice).toHaveTextContent(/cannot be run/i);
     expect(within(notice).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /delete/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Archive this reform' })).toBeEnabled();
   });
 
   describe('given a saved reform whose policy uses parameters the model no longer has', () => {
@@ -1207,7 +1517,7 @@ describe('ReformsPage', () => {
       // Then
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(within(screen.getByRole('alert')).getByText(REMOVED_US_PARAMETER)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
       expect(mockUpdate).not.toHaveBeenCalled();
     });
 
@@ -1247,7 +1557,7 @@ describe('ReformsPage', () => {
       expect(screen.getByRole('table', { name: 'Parameters' })).toHaveTextContent('3600')
     );
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /view full impact report/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeEnabled();
   });
 
   test('given a saved reform that changes nothing then its report cannot run, and it says why', async () => {
@@ -1272,7 +1582,7 @@ describe('ReformsPage', () => {
       await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
 
       // Then
-      expect(screen.getByRole('button', { name: /view full impact report/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: CREATE_REPORT_BUTTON })).toBeDisabled();
       expect(
         screen.getByText(/nothing in this reform differs from current law/i)
       ).toBeInTheDocument();
@@ -1390,7 +1700,7 @@ describe('ReformsPage', () => {
       const user = userEvent.setup();
       renderReforms('/us/reforms?filter=yours');
       await user.click(await screen.findByText('CTC to $3,600 for children under 6'));
-      const list = screen.getByRole('region', { name: 'Reports' });
+      const list = screen.getByRole('region', { name: 'Reports that include this reform' });
       expect(within(list).getByText('Compared with Plan B')).toBeInTheDocument();
 
       // When
@@ -1520,7 +1830,7 @@ describe('ReformsPage', () => {
     test('given an account report then Re-run keeps its year, window and comparison, linked to the same reform', async () => {
       // Given: no run details in this page session, only the row
       const user = await openReform([ACCOUNT_REPORT]);
-      const list = screen.getByRole('region', { name: 'Reports' });
+      const list = screen.getByRole('region', { name: 'Reports that include this reform' });
       expect(within(list).getByText('Compared with Plan B')).toBeInTheDocument();
 
       // When
@@ -1541,6 +1851,8 @@ describe('ReformsPage', () => {
         region: 'state/md',
         windowYears: 10,
         baseline: { reformId: 'rf-plan-b', label: 'Plan B', policyId: 88 },
+        // The report's own association, so its link stays the same.
+        savedReportId: ACCOUNT_REPORT.id,
       });
     });
 
@@ -1549,7 +1861,7 @@ describe('ReformsPage', () => {
       const user = await openReform([
         { ...ACCOUNT_REPORT, growthSettings: { [RUN_PROVISION.path]: CPI_U_GROWTH } },
       ]);
-      const list = screen.getByRole('region', { name: 'Reports' });
+      const list = screen.getByRole('region', { name: 'Reports that include this reform' });
 
       // When
       await user.click(within(list).getByRole('button', { name: /re-run/i }));
@@ -1583,6 +1895,7 @@ describe('ReformsPage', () => {
         region: 'state/md',
         windowYears: 3,
         baseline: { reformId: 'rf-plan-b', label: 'Plan B', policyId: 88 },
+        savedReportId: BROWSER_REPORT.id,
       });
     });
 
@@ -1781,20 +2094,21 @@ describe('ReformsPage', () => {
       expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${ACCOUNT_REPORT_ROW_ID}`);
     });
 
-    test('given an account report of the same values then View full impact report opens its link', async () => {
-      // Given: against current law, in the reform's year (its v1 report's: 2026)
-      const user = await openReform([
+    test('given the reform has a report then neither the run box nor its run button is drawn', async () => {
+      // When: against current law, in the reform's year (its v1 report's: 2026)
+      await openReform([
         { ...ACCOUNT_REPORT, apiReportId: '905', budgetWindowYears: null, baselineReformId: null },
       ]);
 
-      // When
-      await user.click(screen.getByRole('button', { name: /view full impact report/i }));
-
-      // Then
-      await waitFor(() =>
-        expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${ACCOUNT_REPORT_ROW_ID}`)
-      );
-      expect(mockRun).not.toHaveBeenCalled();
+      // Then: once its reports are in, the list holds one
+      const reports = await screen.findByRole('region', {
+        name: 'Reports that include this reform',
+      });
+      await waitFor(() => expect(within(reports).queryByText(/^No reports yet/)).toBeNull());
+      expect(screen.queryByRole('button', { name: CREATE_REPORT_BUTTON })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('region', { name: 'Create a report for this reform' })
+      ).not.toBeInTheDocument();
     });
   });
 });

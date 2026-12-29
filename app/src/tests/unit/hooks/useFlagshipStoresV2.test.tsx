@@ -1,5 +1,5 @@
 import React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -194,6 +194,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 describe('useReformStore with v3 on the v2 routes', () => {
@@ -240,6 +241,21 @@ describe('useReformStore with v3 on the v2 routes', () => {
       parameter_values: [{ parameter_id: V2_PARAMETER_IDS.CTC_AMOUNT, value: 3600 }],
     });
     expect(saved.v2PolicyId).toBe(V2_POLICY_ID);
+  });
+
+  test("given the browser counts itself offline then a saved reform's policy is still asked for, not waited for", async () => {
+    // Given
+    const reforms = renderHook(() => useReformStore(), {
+      wrapper: wrapperFor(signedInAuthValue()),
+    }).result.current;
+    onlineManager.setOnline(false);
+
+    // When
+    const listing = reforms.findMine('us');
+
+    // Then
+    await waitFor(() => expect(v2PolicyRequests()).toBe(1));
+    expect((await listing)[0].parameters).toHaveLength(1);
   });
 
   test('given a saved reform then its API v2 policy is where the report page reads it', async () => {

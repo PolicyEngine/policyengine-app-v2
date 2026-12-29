@@ -10,7 +10,7 @@ The `/:countryId` URL segment is the single source of truth for the current coun
 /:countryId/*
 ```
 
-Every country-specific calculator route sits under the country segment, for example `/us/reports` or `/uk/policies`. The supported countries are `countryIds` in `src/libs/countries.ts`.
+Every country-specific calculator route sits under the country segment, for example `/us/build` or `/uk/reforms`. The supported countries are `countryIds` in `src/libs/countries.ts`.
 
 ## Country layout
 
@@ -33,7 +33,7 @@ Returns the country from `CountryContext`. It throws when it is used outside a `
 ```tsx
 function MyComponent() {
   const country = useCurrentCountry(); // 'us', 'uk', ...
-  const { data } = useUserReports(userId, country);
+  const { data: regions } = useRegions(country);
 }
 ```
 
@@ -43,7 +43,7 @@ Components read the country from this hook, not from Redux.
 
 `MetadataBootstrap` in `providers.tsx` copies the country into Redux with `setCurrentCountry(countryId)` and calls `useFetchMetadata(countryId, routes)`. Loading is non-blocking: pages render while metadata loads.
 
-`routes` comes from `metadataRoutesForPage(useSelectedLayoutSegments())` (`src/libs/flagship/v3ApiRoutes.ts`): `'v1'` (`GET /{country}/metadata`, the whole model) for the older report builder, the routes `V3_API_ROUTES` names for the app v3 workspace (`'v2'`, the value app v3 uses, loads only the small `GET /v2/model-catalog`; app v3 loads parameters on demand and every variable once in the background, after a page renders, from `GET /v2/model-catalog/variables`, skipping a model catalog of another country than the page's), and, with `V3_API_ROUTES` at `'v2'`, `null` (load nothing) for pages that only redirect into app v3: the country index, the old Home launcher (`(calculator)/home`, to Build), the old Library and bill tracker (`(calculator)/library` and `(calculator)/tracker`, to Reforms) and the paused Ask page (`(workspace)/ask`, to Build). The page each one lands on loads its own metadata.
+`routes` is `V3_API_ROUTES` (`src/libs/flagship/v3ApiRoutes.ts`), the one setting that decides which metadata every page loads: `'v1'` loads API v1's `GET /{country}/metadata`, the whole model, and `'v2'`, the value app v3 uses, loads only the small `GET /v2/model-catalog`. With `'v2'`, app v3 loads parameters on demand and every variable once in the background, after a page renders, from `GET /v2/model-catalog/variables`, skipping a model catalog of another country than the page's. `calculator-app/next.config.ts` redirects the addresses of pages that are gone (app v2's, the country alone, the old Home launcher, Library, bill tracker and the paused Ask page) before any page loads.
 
 `useFetchMetadata` (`src/hooks/useMetadata.ts`) dispatches `fetchMetadataThunk(metadataRequest(countryId, routes))` only when there is no metadata yet, it belongs to another country, or it came from other routes, so moving between pages of one country does not refetch. Hooks that need metadata for the current country compare `metadata.currentCountry` with the country they were given.
 
@@ -64,5 +64,5 @@ When adding a country-dependent feature:
 - `src/contexts/CountryContext.tsx`: `CountryProvider` and `useCountryContext`
 - `src/hooks/useCurrentCountry.ts`: hook that reads the country
 - `src/hooks/useMetadata.ts`: `useFetchMetadata`
-- `src/libs/flagship/v3ApiRoutes.ts`: `V3_API_ROUTES` and which routes a page loads metadata from
+- `src/libs/flagship/v3ApiRoutes.ts`: `V3_API_ROUTES`, the routes every page loads metadata from
 - `src/reducers/metadataReducer.ts`: metadata state and `setCurrentCountry`

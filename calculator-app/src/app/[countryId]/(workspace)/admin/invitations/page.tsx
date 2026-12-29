@@ -2,7 +2,6 @@
 
 import AdminSettingsLayout from "@/components/settings/AdminSettingsLayout";
 import AdminInvitationsPage from "@/pages/flagship/AdminInvitations.page";
-import FlagshipGate from "../../FlagshipGate";
 
 /**
  * The admin invitations page (`/{countryId}/admin/invitations`), in the
@@ -12,10 +11,8 @@ import FlagshipGate from "../../FlagshipGate";
  */
 export default function AdminInvitationsRoute() {
   return (
-    <FlagshipGate>
-      <AdminSettingsLayout>
-        <AdminInvitationsPage />
-      </AdminSettingsLayout>
-    </FlagshipGate>
+    <AdminSettingsLayout>
+      <AdminInvitationsPage />
+    </AdminSettingsLayout>
   );
 }

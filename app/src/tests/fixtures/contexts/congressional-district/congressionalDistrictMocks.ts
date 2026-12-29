@@ -1,9 +1,3 @@
-/**
- * Mock data and fixtures for CongressionalDistrictDataContext tests
- */
-
-import type { CongressionalDistrictDataContextValue } from '@/contexts/congressional-district/types';
-
 // ============================================================================
 // Test Constants
 // ============================================================================
@@ -33,27 +27,6 @@ export const TEST_POLICY_IDS = {
 } as const;
 
 export const TEST_YEAR = '2024';
-
-// ============================================================================
-// Mock Context Values
-// ============================================================================
-
-/**
- * Create a mock context value for testing
- */
-export function createMockContextValue(
-  overrides: Partial<CongressionalDistrictDataContextValue> = {}
-): CongressionalDistrictDataContextValue {
-  return {
-    reformPolicyId: TEST_POLICY_IDS.REFORM,
-    baselinePolicyId: TEST_POLICY_IDS.BASELINE,
-    year: TEST_YEAR,
-    labelLookup: new Map(),
-    stateCode: null,
-    scope: 'nationwide',
-    ...overrides,
-  };
-}
 
 // ============================================================================
 // All State Codes (for national reports)

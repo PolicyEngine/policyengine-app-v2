@@ -5,6 +5,7 @@ import { PolicyAdapter } from '@/adapters';
 import { useParameterMetadata } from '@/hooks/useParameterMetadata';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { useParallelQueries } from '@/hooks/utils/queryUtils';
+import { mergedParameterPaths, pathsMissingFromModel } from '@/libs/flagship/missingParameters';
 import { fetchV1Policy, readV1Policy } from '@/libs/flagship/policyChecks';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { policyKeys, V1_POLICY_GC_TIME, v1PolicyKey } from '@/libs/queryKeys';
@@ -18,11 +19,12 @@ import type { PolicyMetadata } from '@/types/metadata/policyMetadata';
  * values). On the v1 routes each policy is read and parsed once the whole
  * metadata is in, as before v3 loaded parameters on demand. On the v2
  * routes each is first read as stored (`GET /{country}/policy/{id}`), then
- * the parameters it names load together, then it is parsed. A policy
- * that cannot be read or parsed, or whose parameters fail to load, is
- * listed as failed. Either way each policy is read through the v1 policy
- * query the missing-parameter check shares (libs/flagship/policyChecks),
- * so the page asks for it once.
+ * the parameters it names load together, then it is parsed. A parameter
+ * the catalog says it lacks keeps its stored values, so the policy's
+ * changes still show. A policy that cannot be read or parsed, or whose
+ * parameters fail to load, is listed as failed. Either way each policy is
+ * read through the v1 policy query the missing-parameter check shares
+ * (libs/flagship/policyChecks), so the page asks for it once.
  *
  * Only API v1 reports use it (useFlagshipReport): on the v2 routes,
  * V2ReportLinkPage opens every API v2 report on the API v2 report pages,
@@ -33,11 +35,19 @@ export interface V3Policies {
   policies: Policy[];
   /** The policies that failed to load or parse, with nothing to show. */
   failedPolicyIds: string[];
+  /**
+   * The parameters `policies` set that the catalog lacks, which keep their
+   * stored values: a policy with any can be shown, but not sent to run.
+   * Always empty on the v1 routes, where such a policy fails to parse.
+   */
+  catalogMissingParameters: string[];
   /** Waiting for a policy, or (on the v2 routes) for the parameters it names. */
   isLoading: boolean;
   /** Asks again for whatever failed. */
   retry: () => Promise<unknown>;
 }
+
+const NO_PARAMETERS: string[] = [];
 
 function useV1Policies(countryId: string, policyIds: string[], enabled: boolean): V3Policies {
   const queryClient = useQueryClient();
@@ -58,6 +68,7 @@ function useV1Policies(countryId: string, policyIds: string[], enabled: boolean)
       const query = results.queries[index];
       return !!query?.error && !query.data;
     }),
+    catalogMissingParameters: NO_PARAMETERS,
     isLoading: results.isLoading,
     retry: () =>
       Promise.all(results.queries.filter((query) => query.error).map((query) => query.refetch())),
@@ -87,16 +98,21 @@ function combineStoredPolicies(results: QueryObserverResult<PolicyMetadata>[]): 
   };
 }
 
-function parse(stored: PolicyMetadata, parameters: RootState['metadata']['parameters']) {
+function namedParameters(stored: PolicyMetadata | undefined): string[] {
+  return stored ? Object.keys(stored.policy_json ?? {}) : [];
+}
+
+function parse(
+  stored: PolicyMetadata,
+  parameters: RootState['metadata']['parameters'],
+  catalogMissingNames: readonly string[]
+) {
+  const missing = pathsMissingFromModel(namedParameters(stored), parameters, catalogMissingNames);
   try {
-    return PolicyAdapter.fromMetadata(stored, parameters);
+    return { policy: PolicyAdapter.fromMetadata(stored, parameters, missing), missing };
   } catch {
     return null;
   }
-}
-
-function namedParameters(stored: PolicyMetadata | undefined): string[] {
-  return stored ? Object.keys(stored.policy_json ?? {}) : [];
 }
 
 function useV2Policies(countryId: string, policyIds: string[], enabled: boolean): V3Policies {
@@ -114,6 +130,9 @@ function useV2Policies(countryId: string, policyIds: string[], enabled: boolean)
   const names = [...new Set(stored.data.flatMap(namedParameters))];
   const parameterStatus = useEnsureV3Parameters(names);
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
+  const catalogMissingNames = useSelector(
+    (state: RootState) => state.metadata.v2MissingParameterNames ?? NO_PARAMETERS
+  );
   const ready = parameterStatus.status === 'ready';
   const parametersFailed = parameterStatus.status === 'error';
 
@@ -123,12 +142,16 @@ function useV2Policies(countryId: string, policyIds: string[], enabled: boolean)
     () =>
       stored.data.map((policy) =>
         policy && (ready || namedParameters(policy).length === 0)
-          ? parse(policy, parameters)
+          ? parse(policy, parameters, catalogMissingNames)
           : undefined
       ),
-    [stored.data, ready, parameters]
+    [stored.data, ready, parameters, catalogMissingNames]
   );
-  const policies = useMemo(() => parsed.filter((policy): policy is Policy => !!policy), [parsed]);
+  const policies = useMemo(() => parsed.flatMap((result) => result?.policy ?? []), [parsed]);
+  const catalogMissingParameters = useMemo(
+    () => mergedParameterPaths(...parsed.map((result) => result?.missing ?? NO_PARAMETERS)),
+    [parsed]
+  );
 
   const failedPolicyIds = uniqueIds.filter(
     (_, index) =>
@@ -140,6 +163,7 @@ function useV2Policies(countryId: string, policyIds: string[], enabled: boolean)
   return {
     policies,
     failedPolicyIds,
+    catalogMissingParameters,
     isLoading: enabled && (stored.isLoading || waitingForParameters),
     retry: () =>
       Promise.all([stored.refetchFailed(), parametersFailed ? parameterStatus.retry() : null]),

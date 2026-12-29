@@ -137,9 +137,8 @@ describe('pendingInvitation', () => {
     expect(countryId).toBe('us');
   });
 
-  test('given the UK was detected and its workspace is on then the invitation is accepted in the UK', () => {
+  test('given the UK was detected then the invitation is accepted in the UK, with no hosting setting for the UK', () => {
     // Given
-    vi.stubEnv('VITE_FLAGSHIP_SHELL_UK', 'true');
     localStorage.setItem(
       'detectedCountry',
       JSON.stringify({ country: 'uk', timestamp: Date.now() })
@@ -150,20 +149,5 @@ describe('pendingInvitation', () => {
 
     // Then
     expect(countryId).toBe('uk');
-  });
-
-  test('given the UK was detected but its workspace is off then the invitation is accepted in the US', () => {
-    // Given
-    vi.stubEnv('VITE_FLAGSHIP_SHELL_UK', '');
-    localStorage.setItem(
-      'detectedCountry',
-      JSON.stringify({ country: 'uk', timestamp: Date.now() })
-    );
-
-    // When
-    const countryId = invitationCountry();
-
-    // Then
-    expect(countryId).toBe('us');
   });
 });

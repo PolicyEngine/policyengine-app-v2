@@ -71,8 +71,7 @@ The v3 workspace (the flagship shell: Ask, Build, Reforms, reports and the
 account page) can sign users in with social sign-on (Auth0) and save their
 reforms and reports to their PolicyEngine account through the PolicyEngine
 API (`/v2/me` and `/v2/user-*`). Sign-in requires the four settings below at
-build time (see `calculator-app/.env.example`). The US workspace is on by
-default. To enable the UK workspace, set `NEXT_PUBLIC_FLAGSHIP_SHELL_UK=true`.
+build time (see `calculator-app/.env.example`).
 
 | Variable | Purpose |
 | --- | --- |
@@ -106,9 +105,11 @@ Set `POLICYENGINE_API_URL` to the staging API for previews and local work
   keeps the UUID so the next sign-in tries again.
 - With sign-in off, and outside the US and UK, saved work stays in this
   browser, in v3's own keys.
-- The legacy calculator (policies, households, simulations and reports
-  built outside the workspace) has no sign-in and keeps its saved work in
-  localStorage, as before. v3 never reads or writes that storage.
+- App v2's pages (policies, households, simulations and reports built
+  outside the workspace) no longer open: `calculator-app/next.config.ts`
+  redirects each of their addresses to an app v3 page. The work they saved
+  in localStorage stays there, unread: app v3 never reads or writes that
+  storage.
 
 ## Project structure
 

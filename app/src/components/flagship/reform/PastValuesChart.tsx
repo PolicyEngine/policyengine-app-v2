@@ -1,6 +1,6 @@
+import { ParameterOverTimeChart } from '@/components/flagship/reform/HistoricalValues';
 import { CHART_COLORS } from '@/constants/chartColors';
 import { colors, spacing, typography } from '@/designTokens';
-import { ParameterOverTimeChart } from '@/pathways/report/components/policyParameterSelector/HistoricalValues';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 
@@ -10,7 +10,7 @@ interface PastValuesChartProps {
   /** Absent while the reform leaves this value at current law. */
   reformValues?: ValueIntervalCollection;
   reformLabel: string;
-  /** What the values before any change are called: current law, or a model's default assumption. */
+  /** What the values before any change are called: current law, or a model's default value. */
   baselineLabel?: string;
 }
 

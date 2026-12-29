@@ -1,6 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { V2_CURRENT_LAW_POLICY_ID } from '@/api/v2Reports';
-import { findReportCopy, reportCopyPolicies, saveReportCopy } from '@/libs/flagship/reportCopy';
+import {
+  findReportCopy,
+  listedReformId,
+  reportCopyPolicies,
+  saveReportCopy,
+} from '@/libs/flagship/reportCopy';
 import {
   BASELINE_PARAMETERS,
   COPY_ASSOCIATION_IDS,
@@ -140,6 +145,50 @@ describe('saveReportCopy', () => {
 
     // Then
     expect(reforms.create).not.toHaveBeenCalled();
+    expect(reports.create).toHaveBeenCalledWith(
+      expect.objectContaining({ reformId: COPY_ASSOCIATION_IDS.READER_REFORM })
+    );
+  });
+
+  test('given the reader archived their user-policy association naming the same policy then the copy links to a new one', async () => {
+    // Given
+    const reports = fakeReportStore();
+    const reforms = fakeReformStore([
+      readerReform({ id: COPY_ASSOCIATION_IDS.ARCHIVED_READER_REFORM, archived: true }),
+    ]);
+
+    // When
+    await saveReportCopy(v2CopySource(), {
+      reportStore: reports.store,
+      reformStore: reforms.store,
+    });
+
+    // Then
+    expect(reforms.create).toHaveBeenCalledTimes(1);
+    expect(reports.create).toHaveBeenCalledWith(
+      expect.objectContaining({ reformId: COPY_ASSOCIATION_IDS.READER_REFORM })
+    );
+  });
+
+  test('given the reader archived their user-policy association setting the same parameters then the copy links to a new one', async () => {
+    // Given
+    const reports = fakeReportStore();
+    const reforms = fakeReformStore([
+      readerReform({
+        id: COPY_ASSOCIATION_IDS.ARCHIVED_READER_REFORM,
+        v2PolicyId: COPY_V2_REPORT.SAME_PARAMETERS_POLICY_ID,
+        archived: true,
+      }),
+    ]);
+
+    // When
+    await saveReportCopy(v2CopySource(), {
+      reportStore: reports.store,
+      reformStore: reforms.store,
+    });
+
+    // Then
+    expect(reforms.create).toHaveBeenCalledTimes(1);
     expect(reports.create).toHaveBeenCalledWith(
       expect.objectContaining({ reformId: COPY_ASSOCIATION_IDS.READER_REFORM })
     );
@@ -302,6 +351,31 @@ describe('findReportCopy', () => {
     expect(copy?.id).toBe(COPY_ASSOCIATION_IDS.EARLIER_COPY);
   });
 
+  test('given the reader archived their only copy of the report then the reader has no copy, so they can save it again', () => {
+    // Given: app v3 lists an archived report nowhere
+    const records = [readerReportRecord({ archived: true })];
+
+    // When
+    const copy = findReportCopy(records, v2CopySource().target);
+
+    // Then
+    expect(copy).toBeNull();
+  });
+
+  test('given an archived copy of the report and one that is not then the one that is not archived is their copy', () => {
+    // Given: the reader archived one copy, then saved the report again
+    const records = [
+      readerReportRecord({ id: COPY_ASSOCIATION_IDS.COPY, archived: true }),
+      readerReportRecord(),
+    ];
+
+    // When
+    const copy = findReportCopy(records, v2CopySource().target);
+
+    // Then
+    expect(copy?.id).toBe(COPY_ASSOCIATION_IDS.EARLIER_COPY);
+  });
+
   test('given only a user-report association naming another API v2 report then the reader has no copy', () => {
     // Given
     const records = [readerReportRecord({ reportId: ANOTHER_V2_REPORT_ID })];
@@ -451,5 +525,73 @@ describe('reportCopyPolicies', () => {
       parameters: null,
       label: PAGE_TITLE,
     });
+  });
+});
+
+describe('listedReformId', () => {
+  const policy = {
+    policyId: COPY_V2_REPORT.REFORM_POLICY_ID,
+    parameters: REFORM_PARAMETERS,
+    label: SHARED_REPORT_TITLE,
+  };
+  const { ARCHIVED_READER_REFORM, READER_REFORM } = COPY_ASSOCIATION_IDS;
+  const archivedReform = () => readerReform({ id: ARCHIVED_READER_REFORM, archived: true });
+
+  test('given a saved reform that isn’t archived then it stays the one, and no other is read', async () => {
+    // Given
+    const reforms = fakeReformStore([readerReform()]);
+
+    // When
+    const reformId = await listedReformId('us', READER_REFORM, policy, reforms.store);
+
+    // Then
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.findMine).not.toHaveBeenCalled();
+    expect(reforms.create).not.toHaveBeenCalled();
+  });
+
+  test('given an archived one, and another saved reform with the same policy, then it is the other', async () => {
+    // Given
+    const reforms = fakeReformStore([archivedReform(), readerReform()]);
+    vi.mocked(reforms.store.isArchived).mockResolvedValue(true);
+
+    // When
+    const reformId = await listedReformId('us', ARCHIVED_READER_REFORM, policy, reforms.store);
+
+    // Then
+    expect(reforms.store.isArchived).toHaveBeenCalledWith(ARCHIVED_READER_REFORM);
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.create).not.toHaveBeenCalled();
+  });
+
+  test('given an archived one and no other then a new saved reform names the policy, under the given name', async () => {
+    // Given
+    const reforms = fakeReformStore([archivedReform()]);
+    vi.mocked(reforms.store.isArchived).mockResolvedValue(true);
+
+    // When
+    const reformId = await listedReformId('us', ARCHIVED_READER_REFORM, policy, reforms.store);
+
+    // Then
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        label: SHARED_REPORT_TITLE,
+        v2PolicyId: COPY_V2_REPORT.REFORM_POLICY_ID,
+        provenance: { source: 'manual', ref: 'household-report' },
+      })
+    );
+  });
+
+  test('given the report names no saved reform, as once it was deleted, then a new one names the policy', async () => {
+    // Given
+    const reforms = fakeReformStore();
+
+    // When
+    const reformId = await listedReformId('us', null, policy, reforms.store);
+
+    // Then
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.create).toHaveBeenCalledTimes(1);
   });
 });

@@ -13,10 +13,11 @@ import {
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import { SPM_THRESHOLD_LIST_LABEL } from '@/tests/fixtures/spm/spmMocks';
 
 const YEAR = '2026';
 const US_HOUSEHOLD = Household.starter('us', YEAR);
-const SPM_GEOGRAPHY_CHOICE = { name: 'Supplemental Poverty Measure geography' };
+const SPM_GEOGRAPHY_CHOICE = { name: SPM_THRESHOLD_LIST_LABEL };
 
 function renderChoice() {
   return render(

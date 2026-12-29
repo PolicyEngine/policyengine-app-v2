@@ -109,9 +109,10 @@ function OutOfDateNotice({
  * Above a report's results: whether they are out of date, and the action
  * that runs the report again. A run on older versions than API v2 runs
  * now is marked out of date, with a re-run, which joins a run someone
- * else already has on the current versions. An admin may recalculate a
- * report on the same versions. Only a reader who may run the report
- * again (`canRerun`) gets either action. While a re-run calculates its
+ * else already has on the current versions. An admin's recalculation of
+ * a report on the same versions is a button in the row with "Publish"
+ * (RecalculateButton), whose progress and error show here. Only a reader
+ * who may run the report again (`canRerun`) gets the re-run. While a re-run calculates its
  * progress shows here, over the earlier results; if it fails, they stay,
  * with the error and a way to try again. A re-run the page started by
  * itself, as its owner opened it out of date, says it is updating the
@@ -196,16 +197,9 @@ export default function ReportRerunNotice({
       ) : (
         <OutOfDateNotice />
       );
-    case 'recalculate':
-      return !canRerun ? null : (
-        // A row, so the button keeps its label's width in the notices' Stack.
-        <div style={{ display: 'flex' }}>
-          <Button size="sm" variant="outline" onClick={() => onRerun({ force: true })}>
-            Recalculate on the same version
-          </Button>
-        </div>
-      );
     default:
+      // An admin's recalculation on the same versions ('recalculate') is a
+      // button in the row with "Publish" (RecalculateButton), not a notice.
       return null;
   }
 }

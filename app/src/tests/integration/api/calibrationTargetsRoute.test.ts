@@ -116,7 +116,6 @@ async function loadRoute() {
 beforeEach(() => {
   // Each test gets a fresh module, so a fresh per-country cache.
   vi.resetModules();
-  vi.stubEnv('NEXT_PUBLIC_FLAGSHIP_SHELL', 'true');
 });
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -23,7 +23,14 @@ import {
   UK_BASELINE_RESULT,
   UK_REFORM_RESULT,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
-import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
+import { chooseCounty, chooseThreshold } from '@/tests/fixtures/spm/spmChoiceActions';
+import {
+  LOCAL_THRESHOLD,
+  LOS_ANGELES_COUNTY,
+  NATIONAL_THRESHOLD,
+  SPM_RECEIPT,
+  SPM_THRESHOLD_LIST_LABEL,
+} from '@/tests/fixtures/spm/spmMocks';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -123,6 +130,23 @@ function HouseholdBuilderStandIn({
       <button type="button" onClick={() => onNumChildrenChange(2)}>
         Two children
       </button>
+      {/* Like the builder's State field. */}
+      <button
+        type="button"
+        onClick={() =>
+          onChange(
+            household.setGroupVariableAtYear(
+              'households',
+              'your household',
+              'state_name',
+              year,
+              'CA'
+            )
+          )
+        }
+      >
+        Live in California
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -210,7 +234,7 @@ function renderSection({
   );
   // Most tests start from a household already added.
   if (added && (countryId === 'us' || countryId === 'uk')) {
-    act(() => screen.getByRole('button', { name: 'Add a household' }).click());
+    act(() => screen.getByRole('button', { name: 'Create and simulate a new household' }).click());
   }
   return view;
 }
@@ -230,6 +254,10 @@ async function openTile(user: ReturnType<typeof userEvent.setup>, name: RegExp) 
   );
 }
 
+/** A result's headline number over a label. */
+const headlineNumber = (result: HTMLElement, label: string) =>
+  within(result).getByText(label).previousElementSibling?.textContent;
+
 describe('HouseholdImpactSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -239,6 +267,8 @@ describe('HouseholdImpactSection', () => {
     // Radix Select scrolls its options and captures the pointer, which jsdom lacks.
     Element.prototype.scrollIntoView ??= vi.fn();
     Element.prototype.hasPointerCapture ??= vi.fn(() => false);
+    Element.prototype.setPointerCapture ??= vi.fn();
+    Element.prototype.releasePointerCapture ??= vi.fn();
   });
 
   afterEach(() => {
@@ -249,13 +279,15 @@ describe('HouseholdImpactSection', () => {
   test('given the section then only a button to add a household shows', () => {
     renderSection({ added: false });
 
-    expect(screen.getByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create and simulate a new household' })
+    ).toBeInTheDocument();
     expect(screen.queryByRole('generic', { name: 'Household builder' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Calculate' })).not.toBeInTheDocument();
     expect(mockCreateHousehold).not.toHaveBeenCalled();
   });
 
-  test('given Add a household then the builder opens with nothing filled in', async () => {
+  test('given Create and simulate a new household then the builder opens with nothing filled in', async () => {
     renderSection({ region: 'state/ny' });
 
     expect(screen.getByRole('generic', { name: 'Household builder' })).toHaveTextContent(
@@ -504,7 +536,9 @@ describe('HouseholdImpactSection', () => {
 
     await user.click(screen.getByRole('button', { name: 'Remove Household 2' }));
 
-    expect(screen.getByRole('button', { name: 'Add a household' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Create and simulate a new household' })
+    ).toBeInTheDocument();
   });
 
   test('given the new household then it earns nothing, on national poverty thresholds', async () => {
@@ -522,27 +556,25 @@ describe('HouseholdImpactSection', () => {
   test('given a US household then the SPM geography choice shows, on national thresholds', () => {
     renderSection();
 
-    expect(
-      screen.getByRole('combobox', { name: 'Supplemental Poverty Measure geography' })
-    ).toHaveValue('national');
+    expect(screen.getByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })).toHaveTextContent(
+      NATIONAL_THRESHOLD
+    );
   });
 
   test('given local thresholds and a county then the household is sent with them', async () => {
     const user = userEvent.setup();
     renderSection();
 
-    await user.selectOptions(
-      screen.getByRole('combobox', { name: 'Supplemental Poverty Measure geography' }),
-      'county'
-    );
-    await user.type(screen.getByRole('textbox', { name: /County FIPS code/ }), '06037');
+    await user.click(screen.getByRole('button', { name: 'Live in California' }));
+    await chooseThreshold(user, LOCAL_THRESHOLD);
+    await chooseCounty(user, LOS_ANGELES_COUNTY.name);
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     await waitFor(() => expect(mockCreateHousehold).toHaveBeenCalledTimes(1));
     const sent = mockCreateHousehold.mock.calls[0][0];
     expect(sent.spm).toEqual({ geography_kind: 'county' });
     expect(sent.data.households['your household'].county_fips).toEqual({
-      [HOUSEHOLD_YEAR]: '06037',
+      [HOUSEHOLD_YEAR]: LOS_ANGELES_COUNTY.fips,
     });
   });
 
@@ -591,9 +623,9 @@ describe('HouseholdImpactSection', () => {
     finish();
 
     const result = await screen.findByRole('region', { name: 'Household impact' });
-    const headline = within(result).getByRole('group', { name: 'Change in annual net income' });
-    expect(headline).toHaveTextContent('+$1,000');
-    expect(headline).toHaveTextContent('$72,000 → $73,000 (+1.4%)');
+    expect(headlineNumber(result, 'Annual net income gain')).toBe('$1,000');
+    expect(headlineNumber(result, 'Annual net income after the reform')).toBe('$73,000');
+    expect(headlineNumber(result, 'Net income · relative change')).toBe('1.4% increase');
     expect(result).toHaveTextContent('Single · no children · 2026');
   });
 
@@ -642,15 +674,17 @@ describe('HouseholdImpactSection', () => {
 
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
-    const parts = await screen.findByRole('table', { name: 'Taxes and benefits' });
+    const parts = await screen.findByRole('table', { name: 'What changes' });
     const federal = within(parts).getByRole('row', { name: /Federal income tax/ });
     expect(federal).toHaveTextContent('$3,000$2,000−$1,000');
     expect(within(parts).getByRole('row', { name: /Net income/ })).toHaveTextContent(
       '$72,000$73,000+$1,000'
     );
     expect(within(parts).queryByRole('row', { name: /State income tax/ })).not.toBeInTheDocument();
-    const credits = screen.getByRole('table', { name: 'Credits and benefits' });
-    expect(within(credits).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
+    expect(
+      within(parts).getByRole('columnheader', { name: 'Credits and benefits' })
+    ).toBeInTheDocument();
+    expect(within(parts).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
       '+$1,000'
     );
     // The result leads; the inputs open on their tab, with nothing to run again.
@@ -671,9 +705,7 @@ describe('HouseholdImpactSection', () => {
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     const result = await screen.findByRole('region', { name: 'Household impact' });
-    expect(
-      within(result).getByRole('group', { name: 'Change in annual net income' })
-    ).toHaveTextContent('−$900');
+    expect(headlineNumber(result, 'Annual net income loss')).toBe('$900');
     expect(within(result).getByRole('row', { name: /SNAP/ })).toHaveTextContent('−$300');
   });
 
@@ -707,15 +739,13 @@ describe('HouseholdImpactSection', () => {
       'aria-selected',
       'true'
     );
-    expect(within(result).getByRole('table', { name: 'Taxes and benefits' })).toBeInTheDocument();
+    expect(within(result).getByRole('table', { name: 'What changes' })).toBeInTheDocument();
     expect(within(result).queryByLabelText('Breakdown')).not.toBeInTheDocument();
 
     await user.click(within(result).getByRole('tab', { name: 'Varying earnings' }));
 
     // The headline stays; the breakdown reads this household's run.
-    expect(
-      within(result).getByRole('group', { name: 'Change in annual net income' })
-    ).toHaveTextContent('+$1,000');
+    expect(headlineNumber(result, 'Annual net income gain')).toBe('$1,000');
     expect(within(result).getByLabelText('Breakdown')).toHaveTextContent(
       `earnings-variation · ${CREATED_HOUSEHOLD_ID} · ${HOUSEHOLD_YEAR} · ${BASELINE_POLICY_ID} · ${REFORM_POLICY_ID} · 72000 · 73000`
     );
@@ -725,7 +755,7 @@ describe('HouseholdImpactSection', () => {
     expect(within(result).getByLabelText('Breakdown')).toHaveTextContent(/^marginal-tax-rates/);
 
     await user.click(within(result).getByRole('tab', { name: 'Summary' }));
-    expect(within(result).getByRole('table', { name: 'Taxes and benefits' })).toBeInTheDocument();
+    expect(within(result).getByRole('table', { name: 'What changes' })).toBeInTheDocument();
     expect(within(result).queryByLabelText('Breakdown')).not.toBeInTheDocument();
     // Switching outputs runs nothing more for the household.
     expect(mockCreateHousehold).toHaveBeenCalledTimes(1);
@@ -748,7 +778,7 @@ describe('HouseholdImpactSection', () => {
     await openTile(user, /^Household 1/);
     const first = screen.getByRole('region', { name: 'Household 1' });
     expect(within(first).queryByLabelText('Breakdown')).not.toBeInTheDocument();
-    expect(within(first).getByRole('table', { name: 'Taxes and benefits' })).toBeInTheDocument();
+    expect(within(first).getByRole('table', { name: 'What changes' })).toBeInTheDocument();
   });
 
   test('given a bigger credit the household cannot claim then no credit change is shown', async () => {
@@ -764,7 +794,7 @@ describe('HouseholdImpactSection', () => {
     expect(
       await screen.findByText("No change in this household's taxes or benefits.")
     ).toBeInTheDocument();
-    expect(screen.queryByRole('table', { name: 'Credits and benefits' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   test('given a married couple with children then the builder household is sent', async () => {
@@ -882,7 +912,9 @@ describe('HouseholdImpactSection', () => {
     expect(
       screen.getByText('Household impacts are available for US and UK reports.')
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add a household' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Create and simulate a new household' })
+    ).not.toBeInTheDocument();
   });
 
   test('given a US report then a dependent keeps its name', () => {
@@ -927,10 +959,10 @@ describe('HouseholdImpactSection', () => {
       await user.click(await screen.findByRole('button', { name: 'Calculate' }));
 
       const result = await screen.findByRole('region', { name: 'Household impact' });
-      const headline = within(result).getByRole('group', { name: 'Change in annual net income' });
-      expect(headline).toHaveTextContent('+£500');
-      expect(headline).toHaveTextContent('£24,940 → £25,440 (+2.0%)');
-      const parts = within(result).getByRole('table', { name: 'Taxes and benefits' });
+      expect(headlineNumber(result, 'Annual net income gain')).toBe('£500');
+      expect(headlineNumber(result, 'Annual net income after the reform')).toBe('£25,440');
+      expect(headlineNumber(result, 'Net income · relative change')).toBe('2.0% increase');
+      const parts = within(result).getByRole('table', { name: 'What changes' });
       expect(within(parts).getByRole('row', { name: /Income Tax/ })).toHaveTextContent(
         '£3,486£2,986−£500'
       );
@@ -941,7 +973,7 @@ describe('HouseholdImpactSection', () => {
       renderSection({ countryId: 'uk' });
 
       expect(
-        screen.queryByRole('combobox', { name: 'Supplemental Poverty Measure geography' })
+        screen.queryByRole('combobox', { name: SPM_THRESHOLD_LIST_LABEL })
       ).not.toBeInTheDocument();
     });
 

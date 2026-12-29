@@ -73,7 +73,7 @@ export default function TrackedBillsPage() {
   const openBill = (bill: TrackedBill) => nav.push(`/${countryId}/report/bill/${bill.id}`);
 
   return (
-    <WorkspaceLayout wide>
+    <WorkspaceLayout>
       <Stack style={{ gap: spacing.xl }}>
         <Stack
           style={{

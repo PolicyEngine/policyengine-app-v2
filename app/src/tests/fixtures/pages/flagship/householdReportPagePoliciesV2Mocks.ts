@@ -1,13 +1,13 @@
-/** Fixtures for v3's standalone household report page with app v3 on API v2. */
+/** A household report's run as API v2 answers with it, for tests of its result. */
 import type { HouseholdCalculationResult } from '@/api/householdCalculation';
 import type {
   FlagshipHouseholdRun,
   HouseholdCalculationProvenance,
 } from '@/libs/flagship/householdRun';
 import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/components/flagship/report/household/householdSPMReproductionMocks';
 import { BASELINE_RESULT, REFORM_RESULT } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import { STORED_V2_HOUSEHOLD_ID } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
-import { REPRODUCTION_SIMULATIONS } from '@/tests/fixtures/pages/report-output/reproduce-in-python/householdSPMReproductionMocks';
 
 /**
  * A side's model version, SPM settings and SPM receipt, as a US
@@ -33,6 +33,3 @@ export const V2_RUN: FlagshipHouseholdRun = {
   provenance: { baseline: reproducibleProvenance(0), reform: reproducibleProvenance(1) },
   report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
 };
-
-/** The standard deduction the reform (HOUSEHOLD_REFORM_POLICY_ITEM) sets, as the Policy section shows it. */
-export const HOUSEHOLD_REFORM_POLICY_VALUE = '$20,000';

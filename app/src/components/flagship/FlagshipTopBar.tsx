@@ -5,6 +5,7 @@ import {
   IconDotsVertical,
   IconFilePencil,
   IconGavel,
+  IconHome,
   IconMenu2,
 } from '@tabler/icons-react';
 import {
@@ -28,6 +29,7 @@ import FlagshipBrand from './FlagshipBrand';
 const NAV_ITEMS = [
   { slug: 'build', label: 'Build', icon: IconAdjustments },
   { slug: 'reforms', label: 'Reforms', icon: IconGavel },
+  { slug: 'households', label: 'Households', icon: IconHome },
 ];
 
 /** Tracked bills: the bill reports a review approved. The tracker files US bills only. */
@@ -70,13 +72,12 @@ export const FLAGSHIP_TOP_BAR_HEIGHT = 56;
 
 /**
  * The flagship shell's navigation: brand, then the sections (Build,
- * Reforms and, in the US, Tracked bills) and the website links as one
- * group, in one slim bar across the top. Three destinations do not earn
- * a sidebar's width. On a phone the sections
- * and the links fold into one menu, so the bar keeps room for the brand,
- * the draft, the country selector and the account menu. The country
- * selector is the legacy header's (HomeHeader), placed as it is there:
- * after the sections, and just before a phone's menu button.
+ * Reforms, saved households and, in the US, Tracked bills) and the website
+ * links as one group, in one slim bar across the top. A few destinations do
+ * not earn a sidebar's width. On a phone the sections and the links fold
+ * into one menu, so the bar keeps room for the brand, the draft, the country
+ * selector and the account menu. The country selector sits after the
+ * sections, and just before a phone's menu button.
  */
 export default function FlagshipTopBar() {
   const nav = useAppNavigate();
@@ -158,7 +159,9 @@ export default function FlagshipTopBar() {
               onClick={() => goTo(slug)}
               aria-current={active ? 'page' : undefined}
               className={
-                active ? undefined : 'tw:cursor-pointer tw:hover:bg-gray-100 tw:text-gray-700'
+                active
+                  ? 'tw:bg-primary-50 tw:text-primary-700'
+                  : 'tw:cursor-pointer tw:hover:bg-gray-100 tw:text-gray-700'
               }
               style={{
                 display: 'flex',
@@ -171,9 +174,6 @@ export default function FlagshipTopBar() {
                 fontSize: typography.fontSize.sm,
                 fontFamily: typography.fontFamily.primary,
                 fontWeight: active ? typography.fontWeight.semibold : typography.fontWeight.medium,
-                // Inactive items leave background and color to their classes,
-                // so the hover can show.
-                ...(active && { background: colors.primary[50], color: colors.primary[700] }),
               }}
             >
               <Icon size={16} style={{ flexShrink: 0 }} />
@@ -223,7 +223,8 @@ export default function FlagshipTopBar() {
             onClick={() => nav.push(`/${countryId}/build`)}
             aria-label={`Draft · ${draftCount} ${parameterWord}`}
             // A finger's height on a phone, where the count stands alone.
-            className="tw:h-[30px] tw:cursor-pointer tw:whitespace-nowrap tw:hover:bg-primary-100 tw:max-sm:h-10"
+            // Its resting background is a class, as an inline one would override the hover class.
+            className="tw:h-[30px] tw:cursor-pointer tw:whitespace-nowrap tw:bg-primary-50 tw:hover:bg-primary-100 tw:max-sm:h-10"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -231,7 +232,6 @@ export default function FlagshipTopBar() {
               padding: `0 ${spacing.md}`,
               border: 'none',
               borderRadius: 999,
-              background: colors.primary[50],
               color: colors.primary[700],
               fontSize: typography.fontSize.sm,
               fontWeight: typography.fontWeight.medium,

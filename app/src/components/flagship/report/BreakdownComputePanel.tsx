@@ -63,7 +63,15 @@ export function BreakdownComputeButton({
     return null;
   }
   return (
-    <Button type="button" variant="outline" size="sm" onClick={onStart} disabled={!canStart}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={onStart}
+      disabled={!canStart}
+      // As wide as its row on a phone, as the district views' other controls.
+      className="tw:max-sm:w-full"
+    >
       {copy.computeLabel}
     </Button>
   );
@@ -74,7 +82,13 @@ function RetryButton({ onRetry }: { onRetry?: () => void }) {
     return null;
   }
   return (
-    <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={onRetry}
+      className="tw:max-sm:w-full"
+    >
       Retry
     </Button>
   );

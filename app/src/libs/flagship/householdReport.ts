@@ -4,7 +4,7 @@ import type { V1HouseholdData } from '@/models/household/v1Types';
 
 /**
  * Helpers for v3's household reports: the report section's households and
- * the standalone household report (one household, run under a baseline
+ * the household report Build runs (one household, run under a baseline
  * and, optionally, a reform).
  */
 
@@ -27,7 +27,7 @@ export function ukNationPlace(region: string | undefined): Record<string, string
 }
 
 /**
- * A new household for v3's report section or standalone household report:
+ * A new household for v3's report section or Build's household section:
  * the household builder's own start, one adult and nothing else set. A US
  * household starts on national poverty thresholds, which the builder's SPM
  * geography choice can change to a county's; only the US model has them.

@@ -51,6 +51,13 @@ import {
   type UseCategory,
 } from "@/data/organizations";
 
+// The sitemap also lists the reports published on API v2, which these tests
+// leave out: they never send a request, whatever this machine's settings name.
+vi.mock("@/lib/publishedReports", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/publishedReports")>()),
+  readPublishedReports: async () => [],
+}));
+
 const US = "us";
 const UK = "uk";
 const TOP_HIGHLIGHT = "No 10 data science team";
@@ -487,8 +494,8 @@ describe("links to the users page", () => {
 
   test.each([US, UK])(
     "given %s then the sitemap lists its users page",
-    (countryId) => {
-      expect(sitemap().map((entry) => entry.url)).toContain(
+    async (countryId) => {
+      expect((await sitemap()).map((entry) => entry.url)).toContain(
         `https://www.policyengine.org/${countryId}/users`,
       );
     },

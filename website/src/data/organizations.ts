@@ -643,6 +643,24 @@ export const organizations: Record<string, Organization> = {
       ],
     },
   },
+  slowBoring: {
+    name: "Slow Boring",
+    link: "https://www.slowboring.com/",
+    countries: ["us"],
+    use: {
+      category: "research",
+      rank: 10,
+      description:
+        "Slow Boring's Matthew Yglesias, working with Claude, used PolicyEngine US and its 2024 Enhanced CPS dataset to estimate how US federal tax revenue would change under Sweden's income distribution.",
+      sources: [
+        {
+          label: "Matthew Yglesias post on X, December 2026",
+          url: "https://x.com/mattyglesias/status/2133995422720926130",
+          publisher: "organization",
+        },
+      ],
+    },
+  },
 };
 
 /** The organizations in a country's home page logo strip. */

@@ -66,7 +66,7 @@ describe('FlagshipTopBar', () => {
     clearDraftReform();
   });
 
-  test('given the bar renders then both sections and the more menu are in the primary navigation', () => {
+  test('given the bar renders then the sections and the more menu are in the primary navigation', () => {
     renderTopBar();
 
     const primary = screen.getByRole('navigation', { name: 'Primary' });
@@ -77,7 +77,7 @@ describe('FlagshipTopBar', () => {
     );
   });
 
-  test('given the US then Tracked bills is a section after Reforms', () => {
+  test('given the US then Tracked bills is the last section', () => {
     // Given
     renderTopBar('us');
 
@@ -87,6 +87,7 @@ describe('FlagshipTopBar', () => {
     expect(navItemsFor('us').map((item) => item.label)).toEqual([
       'Build',
       'Reforms',
+      'Households',
       'Tracked bills',
     ]);
   });
@@ -149,6 +150,41 @@ describe('FlagshipTopBar', () => {
     expect(screen.getByRole('button', { name: 'Reforms' })).toHaveAttribute('aria-current', 'page');
   });
 
+  test('given Households is clicked then it opens the saved households page, marked current at once', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderTopBar();
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+
+    // When
+    await user.click(within(primary).getByRole('button', { name: 'Households' }));
+
+    // Then
+    expect(mockNavigate).toHaveBeenCalledWith('/us/households');
+    expect(within(primary).getByRole('button', { name: 'Households' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+  });
+
+  test('given the saved households page is loaded then Households is marked current', () => {
+    // Given
+    mockPathname = '/us/households';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then
+    const primary = screen.getByRole('navigation', { name: 'Primary' });
+    expect(within(primary).getByRole('button', { name: 'Households' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    expect(within(primary).getByRole('button', { name: 'Build' })).not.toHaveAttribute(
+      'aria-current'
+    );
+  });
+
   test('given the brand is clicked then it navigates to the Build landing', async () => {
     const user = userEvent.setup();
     renderTopBar();
@@ -187,7 +223,28 @@ describe('FlagshipTopBar', () => {
     expect(screen.queryByRole('button', { name: /draft ·/i })).not.toBeInTheDocument();
   });
 
-  test("given a phone's menu is opened then it offers both sections and the website links", async () => {
+  test('given a draft away from Build then its Draft button has its resting background as a class, so its hover background shows (review round 9)', () => {
+    // Given
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', {
+      path: 'gov.irs.credits.ctc.amount.base',
+      breadcrumb: 'IRS → Credits → Child tax credit → Base amount',
+      unit: 'currency-USD',
+      baselineValue: 2000,
+      value: 2500,
+    });
+    mockPathname = '/us/reforms';
+
+    // When
+    renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+    // Then: an inline background would override the hover class
+    const draftButton = screen.getByRole('button', { name: /draft ·/i });
+    expect(draftButton).toHaveClass('tw:bg-primary-50', 'tw:hover:bg-primary-100');
+    expect(draftButton.style.background).toBe('');
+  });
+
+  test("given a phone's menu is opened then it offers the sections and the website links", async () => {
     // Given — the menu button a phone shows in place of the sections
     const user = userEvent.setup();
     renderTopBar();
@@ -322,7 +379,7 @@ describe('FlagshipTopBar', () => {
       );
     });
 
-    // The UK calculator uses this bar once NEXT_PUBLIC_FLAGSHIP_SHELL_UK is "true".
+    // The UK calculator uses this bar too.
     test('given the UK then UK CliffWatch links its page on the website', async () => {
       // Given
       renderTopBar('uk');

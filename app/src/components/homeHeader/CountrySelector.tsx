@@ -63,6 +63,12 @@ export default function CountrySelector({
         return;
       }
       const pathParts = location.pathname.split('/').filter(Boolean);
+      // A saved household (/us/households/…) is one country's: switching
+      // from its page opens the other country's saved households.
+      if (pathParts[1] === 'households' && pathParts.length > 2) {
+        nav.push(`/${newCountryId}/households`);
+        return;
+      }
       // A v3 report (/us/report/…, /us/report/bill/…) is one country's, so
       // switching from it opens the other country's landing page instead.
       if (pathParts.length > 0 && pathParts[1] !== 'report') {

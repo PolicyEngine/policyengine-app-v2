@@ -30,7 +30,7 @@ vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
  * #358 (a UK household API v1 once failed to calculate) and #562 (the
  * UK household checklist: several people, an input on the benefit unit,
  * the report's policies, the whole run). Saving and reusing a household
- * (#562's second item) belongs to the standalone household report.
+ * (#562's second item) belongs to saved households, not this section.
  *
  * The UK model information is loaded, with its claimant and partner role
  * variable, so each household is sent as the tab sends it in a UK report:
@@ -95,7 +95,7 @@ async function calculateUKHousehold(describe: string) {
     </QueryClientProvider>,
     'uk'
   );
-  await user.click(screen.getByRole('button', { name: 'Add a household' }));
+  await user.click(screen.getByRole('button', { name: 'Create and simulate a new household' }));
   await user.click(screen.getByRole('button', { name: describe }));
   await user.click(screen.getByRole('button', { name: 'Calculate' }));
   await waitFor(() => expect(mockCreateHousehold).toHaveBeenCalledTimes(1));
@@ -133,8 +133,8 @@ describe('UK households in the report section (issues #358 and #562)', () => {
     });
     const result = await screen.findByRole('region', { name: 'Household impact' });
     expect(
-      within(result).getByRole('group', { name: 'Change in annual net income' })
-    ).toHaveTextContent('+£500');
+      within(result).getByText('Annual net income gain').previousElementSibling
+    ).toHaveTextContent('£500');
   });
 
   test('given a couple and a child then all three share one benefit unit and one household', async () => {
@@ -170,7 +170,7 @@ describe('UK households in the report section (issues #358 and #562)', () => {
       ])
     );
     const result = await screen.findByRole('region', { name: 'Household impact' });
-    expect(within(result).getByRole('table', { name: 'Taxes and benefits' })).toHaveTextContent(
+    expect(within(result).getByRole('table', { name: 'What changes' })).toHaveTextContent(
       'Income Tax'
     );
     expect(result).not.toHaveTextContent('$');

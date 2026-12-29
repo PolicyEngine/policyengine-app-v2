@@ -41,6 +41,8 @@ export function billReportProvisions(
     const metadata = parameters?.[provision.path];
     const scored = scoredBaseline(provision, runStart);
     const law = lawValueOn(metadata?.values, runStart);
+    // The tracker's baseline, where it is what the bill reads against.
+    const fromTracker = (priorLaw && scored !== undefined) || law === undefined;
     return {
       path: provision.path,
       breadcrumb:
@@ -48,9 +50,13 @@ export function billReportProvisions(
           ? formatLabelParts(getHierarchicalLabels(provision.path, parameters))
           : (provision.fallbackBreadcrumb ?? provision.path),
       unit: metadata?.unit ?? null,
-      baselineValue: (priorLaw && scored !== undefined) || law === undefined ? scored : law,
+      baselineValue: fromTracker ? scored : law,
       value: provision.value,
       ...(provision.intervals ? { intervals: provision.intervals } : {}),
+      // Kept by date, so each of the bill's dated values reads against its own.
+      ...(fromTracker && provision.baselineIntervals
+        ? { baselineIntervals: provision.baselineIntervals }
+        : {}),
     };
   });
 }

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import SavedHouseholdDetails from '@/components/admin/SavedHouseholdDetails';
 import { Dialog, DialogContent } from '@/components/ui';
@@ -25,6 +25,7 @@ import {
   savedHousehold,
   V1_HOUSEHOLD_JSON,
 } from '@/tests/fixtures/api/v2AdminUserSavedItemsMocks';
+import { findHouseholdInputsIn } from '@/tests/fixtures/components/flagship/household/householdInputsTableRows';
 import { seedV2ModelCatalog, v3Wrapper } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 
 /** App v3 on API v2's routes: V3_API_ROUTES is 'v2'. */
@@ -66,17 +67,9 @@ function openHousehold(household: AdminSavedHousehold) {
   );
 }
 
-/** One person's inputs, as the text of each row's cells. */
+/** One person's inputs, as the text of each row. */
 async function inputsOf(person: string): Promise<string[][]> {
-  const table = await screen.findByRole('table', { name: person });
-  return within(table)
-    .getAllByRole('row')
-    .slice(1)
-    .map((row) =>
-      within(row)
-        .getAllByRole('cell')
-        .map((cell) => cell.textContent ?? '')
-    );
+  return (await findHouseholdInputsIn(screen.getByRole('dialog')))[person];
 }
 
 describe("a saved household in the admin page's dialog, with V3_API_ROUTES at v2", () => {
@@ -125,6 +118,16 @@ describe("a saved household in the admin page's dialog, with V3_API_ROUTES at v2
       ['Age', '40'],
       ['Employment income', '50000'],
     ]);
+  });
+
+  test('given a UK household then the day it was saved is written as the UK writes dates', async () => {
+    // When
+    openHousehold(
+      savedHousehold({ country_id: 'uk', household_id: V2_HOUSEHOLD_IDS.EDITED_FAMILY })
+    );
+
+    // Then: saved on 12 October 2026, as the household's own country writes it.
+    expect(await screen.findByText(/saved 12 Oct 2026/i)).toBeInTheDocument();
   });
 
   test('given a household stored on API v2 then the dialog reads it from API v2 and shows its inputs', async () => {

@@ -253,26 +253,3 @@ export function getLegacyRegionCodeFallbacks(
 
   return [`congressional_district/${legacyAlias}`];
 }
-
-export function getRegionCodeCandidates(regionCode: string): RegionCode[] {
-  const trimmedCode = regionCode.trim();
-  if (!trimmedCode) {
-    return [];
-  }
-
-  const candidates = new Set<RegionCode>([trimmedCode]);
-
-  for (const countryId of ['us', 'uk'] as const) {
-    candidates.add(normalizeRegionCode(countryId, trimmedCode));
-  }
-
-  if (!trimmedCode.includes('/')) {
-    candidates.add(`state/${trimmedCode.toLowerCase()}`);
-    candidates.add(`${UK_COUNTRY_PREFIX}${trimmedCode.toLowerCase()}`);
-    candidates.add(`constituency/${trimmedCode}`);
-    candidates.add(`local_authority/${trimmedCode}`);
-    candidates.add(`congressional_district/${trimmedCode.toUpperCase()}`);
-  }
-
-  return [...new Set([...candidates].map(canonicalRegionCode))];
-}

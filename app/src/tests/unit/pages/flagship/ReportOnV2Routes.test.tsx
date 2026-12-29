@@ -8,12 +8,16 @@ import { v2ReportRunsQueryKey } from '@/hooks/useV2ReportRuns';
 import type { AuthContextValue } from '@/libs/auth/AuthContext';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
+import { saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import {
+  holdFirstRequest,
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
+  type RouteHandler,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { STANDARD_DEDUCTION_JOINT } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import {
   V2_BUDGET_WINDOW_REPORT_ID,
   V2_BUDGET_WINDOW_RUN_ID,
@@ -22,6 +26,7 @@ import {
   V2_OTHER_REPORT_RUN_ID,
   V2_REFORM_POLICY_ID,
   V2_REPORT_RUN_ID,
+  V2_SAVED_BASELINE_POLICY_ID,
   v2BudgetWindowReport,
   v2BudgetWindowRun,
   v2BudgetWindowYear,
@@ -35,6 +40,7 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { ASSOCIATION_IDS, LEGACY_IDS, sharedReportItem } from '@/tests/fixtures/api/v2UserMocks';
+import { saveComparedReform } from '@/tests/fixtures/hooks/comparedReformMocks';
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
@@ -43,10 +49,12 @@ import {
 } from '@/tests/fixtures/libs/flagship/reportGrowthSettingsMocks';
 import {
   budgetWindowPageRoutes,
+  catalogWithCtc,
   CTC_AMOUNT,
   LEGACY_LOOKUP_PATH,
   reportPath,
   sharedReportPath,
+  V2_REFORM_POLICY,
   V2_REPORT_PAGE_ROUTES,
 } from '@/tests/fixtures/pages/flagship/reportOnV2RoutesMocks';
 
@@ -246,21 +254,46 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
 
-  test("given a report's own link naming no run, of a report with no run, then it says the report has not been calculated, and reads nothing else", async () => {
-    // Given
+  test("given a report's own link naming no run, of a report with no run, then its first run is asked for once, and the report is read only at that run", async () => {
+    // Given: API v2 lists no run of the report; the first run, once asked for, is running
+    const firstRun = v2EconomyRun({
+      id: V2_OTHER_REPORT_RUN_ID,
+      status: 'running',
+      completed_at: null,
+    });
     const fetchStub = stubPublicApiFetch({
       ...V2_REPORT_PAGE_ROUTES,
-      [runsPath(V2_ECONOMY_REPORT_ID)]: () =>
-        jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [])),
-      [reportPath(V2_ECONOMY_REPORT_ID)]: () => jsonResponse(v2ItemEnvelope(v2EconomyReport())),
+      [runsPath(V2_ECONOMY_REPORT_ID)]: (_url, request) =>
+        request.method === 'POST'
+          ? jsonResponse(v2ItemEnvelope(v2RunningEconomyReport({ run: firstRun })), 201)
+          : jsonResponse(runListEnvelope(V2_ECONOMY_REPORT_ID, 'economy', [])),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(v2ItemEnvelope(v2RunningEconomyReport({ run: firstRun }))),
     });
 
     // When
     renderPage(V2_ECONOMY_REPORT_ID);
 
-    // Then
-    expect(await screen.findByText('Not calculated yet')).toBeInTheDocument();
-    expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID))).toHaveLength(0);
+    // Then: the first run's progress shows, from the request's answer
+    expect(await screen.findByText(/^Calculating the results for/)).toBeInTheDocument();
+    expect(screen.queryByText('Not calculated yet')).not.toBeInTheDocument();
+    const firstRunRequests = fetchStub.mock.calls
+      .map(([input]) => input)
+      .filter((input): input is Request => input instanceof Request && input.method === 'POST');
+    expect(firstRunRequests.map((request) => publicApiPathOf(new URL(request.url)))).toEqual([
+      runsPath(V2_ECONOMY_REPORT_ID),
+    ]);
+
+    // Then: the page follows it, and every read of the report names that run
+    await waitFor(
+      () =>
+        expect(requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID)).length).toBeGreaterThan(0),
+      { timeout: 6000 }
+    );
+    const reads = requestsTo(fetchStub, reportPath(V2_ECONOMY_REPORT_ID));
+    expect(reads.map((url) => url.searchParams.get('run_id'))).toEqual(
+      reads.map(() => V2_OTHER_REPORT_RUN_ID)
+    );
   });
 
   test("given a report's own link naming no run, of no report, then it says the report is not found, and reads nothing else", async () => {
@@ -294,7 +327,9 @@ describe('FlagshipReportPage on the v2 report routes', () => {
 
     // Then
     expect(
-      await screen.findByText('This household report has not been calculated')
+      await screen.findByText(
+        'This report has not been calculated yet, on this or any earlier model version.'
+      )
     ).toBeInTheDocument();
     expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
@@ -431,6 +466,94 @@ describe('FlagshipReportPage on the v2 report routes', () => {
     expect(await screen.findByText(/The policy changes an unknown parameter/)).toBeInTheDocument();
   });
 
+  /** The page's cover, once it is headed by the browser's name for the report, over another element. */
+  async function coverAbove(element: HTMLElement) {
+    const title = await screen.findByRole('heading', { level: 1, name: 'Browser report' });
+    const cover = screen.getByRole('banner');
+    expect(cover).toContainElement(title);
+    expect(cover.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    return cover;
+  }
+
+  /** This browser's record of the report, which names it. */
+  const saveBrowserReport = () =>
+    new LocalStorageFlagshipReportStore('v2').create({
+      countryId: 'us',
+      apiReportId: null,
+      reportId: V2_ECONOMY_REPORT_ID,
+      reportRunId: V2_REPORT_RUN_ID,
+      title: 'Browser report',
+      sourceNote: null,
+      year: '2026',
+    });
+
+  test('given a calculating society-wide report then its cover shows above the progress', async () => {
+    // Given
+    await saveBrowserReport();
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(v2ItemEnvelope(v2RunningEconomyReport())),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then: it names the place, the year and the version, and no day it was calculated
+    const cover = await coverAbove(
+      await screen.findByText('Calculating the results for California')
+    );
+    expect(cover).toHaveTextContent('California · 2026 · policyengine.py v. 4.18.11');
+    expect(cover).not.toHaveTextContent('Calculated');
+  });
+
+  test('given a society-wide report still being read then its cover names no place, which is not known yet', async () => {
+    // Given
+    await saveBrowserReport();
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () => new Promise<Response>(() => {}),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    const cover = await coverAbove(await screen.findByText('Loading report…'));
+    expect(cover).not.toHaveTextContent('Nationwide');
+  });
+
+  test('given a failed society-wide report then its cover shows above the failure', async () => {
+    // Given
+    await saveBrowserReport();
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2EconomyReport({
+              status: 'failed',
+              result: null,
+              run: v2EconomyRun({
+                status: 'failed',
+                error_message: 'The policy changes an unknown parameter',
+              }),
+            })
+          )
+        ),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    const cover = await coverAbove(
+      await screen.findByText(/The policy changes an unknown parameter/)
+    );
+    expect(cover).toHaveTextContent('California · 2026');
+    expect(cover).not.toHaveTextContent('Calculated');
+  });
+
   test('given a v2 report with no run then it says it has not been calculated, not that something went wrong', async () => {
     // Given: a report the one-time migration created, which no run has calculated
     const fetchStub = stubPublicApiFetch({
@@ -535,6 +658,58 @@ describe('FlagshipReportPage on the v2 report routes', () => {
       expect(requestsTo(fetchStub, `/us/report/${LEGACY_IDS.REPORT}`).length).toBeGreaterThan(0)
     );
     expect(requestsTo(fetchStub, reportPath(ASSOCIATION_IDS.REPORT))).toHaveLength(0);
+  });
+
+  test("given a report compared with a saved reform then the changes card shows that reform's values between current law and the reform's", async () => {
+    // Given: the saved reform raises the joint standard deduction, which the reform leaves
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      [`/v2/policies/${V2_SAVED_BASELINE_POLICY_ID}`]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...V2_REFORM_POLICY,
+            id: V2_SAVED_BASELINE_POLICY_ID,
+            parameter_values: [
+              {
+                id: 'b0000000-0000-4000-8000-000000000002',
+                parameter_id: 'c0000000-0000-4000-8000-000000000002',
+                parameter_name: STANDARD_DEDUCTION_JOINT,
+                value: 32000,
+                start_date: '2026-01-01T00:00:00Z',
+                end_date: null,
+              },
+            ],
+          })
+        ),
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2EconomyReport({
+              baseline_simulation: v2Simulation({ policy_id: V2_SAVED_BASELINE_POLICY_ID }),
+            })
+          )
+        ),
+    });
+
+    // When
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+
+    // Then
+    const card = await screen.findByRole('region', { name: 'Policy changes' });
+    await waitFor(() =>
+      expect(
+        within(card)
+          .getAllByRole('columnheader')
+          .map((heading) => heading.textContent)
+      ).toEqual(['Change', 'Current law', 'Custom baseline policy', 'After', 'Start', 'End'])
+    );
+    const deductionRow = within(card).getByRole('row', { name: /Standard deduction \(joint\)/ });
+    // Current law from the catalog; the reform sets none, so it reads current law too.
+    expect(
+      within(deductionRow)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent)
+    ).toEqual(['$30,000', '$32,000', '$30,000', 'Jan 1, 2026', 'No end date']);
   });
 
   test('given a v1 report number then the v1 report shows, and no v2 report is looked up', async () => {
@@ -953,6 +1128,20 @@ describe("FlagshipReportPage on the v2 routes, a budget window's report", () => 
     expect(screen.queryByText('Report not found')).not.toBeInTheDocument();
   });
 
+  test('given a budget window still calculating its first year then its cover names every year, as with results', async () => {
+    // Given
+    stubPublicApiFetch(budgetWindowPageRoutes(windowStartedAgain));
+
+    // When
+    renderPage(V2_BUDGET_WINDOW_REPORT_ID, { search: atRun(NEW_WINDOW_RUN_ID) });
+
+    // Then
+    await waitFor(() =>
+      expect(screen.getByRole('banner')).toHaveTextContent('California · 2026–2028')
+    );
+    expect(screen.queryByText('People gaining income')).not.toBeInTheDocument();
+  });
+
   test('given a budget window with no run then it says it has not been calculated', async () => {
     // Given
     stubPublicApiFetch(
@@ -1028,9 +1217,119 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
 
     // Then
     expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /open adjust parameters/i }));
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: /open modify reform/i }));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+  });
+
+  /** A larger joint standard deduction, as the saved reform the report is compared with. */
+  const savedBaselinePolicy = () =>
+    jsonResponse(
+      v2ItemEnvelope({
+        ...V2_REFORM_POLICY,
+        id: V2_SAVED_BASELINE_POLICY_ID,
+        parameter_values: [
+          {
+            ...V2_REFORM_POLICY.parameter_values[0],
+            parameter_id: 'c0000000-0000-4000-8000-000000000002',
+            parameter_name: STANDARD_DEDUCTION_JOINT,
+            value: 32000,
+          },
+        ],
+      })
+    );
+
+  /** Opens a report compared with that reform, its policy answered by `baselinePolicy`. */
+  function openReportComparedWith(baselinePolicy: RouteHandler) {
+    stubPublicApiFetch({
+      ...V2_REPORT_PAGE_ROUTES,
+      '/v2/model-catalog/parameters': catalogWithCtc,
+      [`/v2/policies/${V2_SAVED_BASELINE_POLICY_ID}`]: baselinePolicy,
+      [reportPath(V2_ECONOMY_REPORT_ID)]: () =>
+        jsonResponse(
+          v2ItemEnvelope(
+            v2EconomyReport({
+              baseline_simulation: v2Simulation({ policy_id: V2_SAVED_BASELINE_POLICY_ID }),
+            })
+          )
+        ),
+    });
+    renderPage(V2_ECONOMY_REPORT_ID, { search: atRun(V2_REPORT_RUN_ID) });
+  }
+
+  /** Opens it as openReportComparedWith does, and renames it. */
+  async function renameReportComparedWith(baselinePolicy: RouteHandler) {
+    openReportComparedWith(baselinePolicy);
+    await screen.findByRole('tab', { name: 'Validation' });
+    await renameInAdjustPanel();
+  }
+
+  async function renameInAdjustPanel() {
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
+    await screen.findByRole('button', { name: /^remove /i });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reform name' }), ' again');
+  }
+
+  test('given the baseline policy still loading then neither a recompute nor Build drops the comparison', async () => {
+    // Given: API v2 holds back the baseline policy
+    const held = holdFirstRequest({ first: savedBaselinePolicy, later: savedBaselinePolicy });
+
+    // When
+    await renameReportComparedWith(held.handler);
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeDisabled();
+    expect(screen.queryByText(/could not be loaded/i)).not.toBeInTheDocument();
+
+    // When: its values arrive, and the panel starts again with them
+    held.release();
+    await screen.findByText('Compared with Custom baseline policy');
+    await renameInAdjustPanel();
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /edit in build/i })).toBeEnabled();
+  });
+
+  test('given a named comparison whose policy cannot be read then a recompute stays off and the page offers to try again', async () => {
+    // Given: this browser's record of the run names the comparison
+    saveReportMeta(V2_ECONOMY_REPORT_ID, {
+      title: 'Larger credit',
+      sourceNote: '',
+      createdAt: '2026-12-01T12:00:00.000Z',
+      baseline: { reformId: 'rf-plan-b', policyId: V2_SAVED_BASELINE_POLICY_ID, label: 'Plan B' },
+    });
+
+    // When
+    await renameReportComparedWith(() => jsonResponse(v2ErrorBody('Unavailable'), 503));
+
+    // Then
+    expect(await screen.findByText('Could not load the baseline policy')).toBeInTheDocument();
+    expect(screen.getByText('Compared with Plan B')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
+    expect(screen.getByText(/the baseline policy could not be loaded/i)).toBeInTheDocument();
+  });
+
+  test('given a comparison with a reform its reader archived then the page says so, and its changes only name it', async () => {
+    // Given
+    saveReportMeta(V2_ECONOMY_REPORT_ID, {
+      title: 'Larger credit',
+      sourceNote: '',
+      createdAt: '2026-12-01T12:00:00.000Z',
+      baseline: {
+        reformId: saveComparedReform({ archived: true }),
+        policyId: V2_SAVED_BASELINE_POLICY_ID,
+        label: 'Plan B',
+      },
+    });
+
+    // When
+    openReportComparedWith(savedBaselinePolicy);
+
+    // Then
+    expect(await screen.findByText('Compared with Plan B (archived)')).toBeInTheDocument();
+    expect(await screen.findByRole('columnheader', { name: 'Plan B' })).toBeInTheDocument();
   });
 
   test("given a saved report whose row keeps a copy of the changes then the page's changes come from the reform policy", async () => {
@@ -1053,7 +1352,7 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
 
     // When
-    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
 
     // Then
     expect(await screen.findByDisplayValue('2500')).toBeInTheDocument();
@@ -1079,8 +1378,9 @@ describe("FlagshipReportPage on the v2 report routes, the reform's changes", () 
     });
     clearDraftReform();
     renderPage(ASSOCIATION_IDS.REPORT, { auth: makeAuthValue() });
-    await screen.findByRole('heading', { level: 1, name: 'CTC to $3,600' });
-    await userEvent.click(await screen.findByRole('button', { name: /open adjust parameters/i }));
+    // The cover shows before the results, so its title doesn't say they have loaded.
+    await screen.findByRole('table', { name: 'Policy changes' });
+    await userEvent.click(await screen.findByRole('button', { name: /open modify reform/i }));
     await screen.findByDisplayValue('2500');
 
     // When

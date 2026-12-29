@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, userEvent, waitFor } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalStorageFlagshipReportStore } from '@/api/flagshipReportStore';
 import type { FlagshipReportData } from '@/hooks/useFlagshipReport';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
-import { provisionPeriods, REPORT_META_KEY } from '@/libs/flagship/runReport';
+import { provisionPeriods, REPORT_META_KEY, saveReportMeta } from '@/libs/flagship/runReport';
 import FlagshipReportPage from '@/pages/flagship/Report.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -120,7 +120,7 @@ function renderPage() {
 }
 
 const openPanel = (user: ReturnType<typeof userEvent.setup>) =>
-  user.click(screen.getByRole('button', { name: /open adjust parameters/i }));
+  user.click(screen.getByRole('button', { name: /open modify reform/i }));
 
 describe('FlagshipReportPage from a shared link', () => {
   beforeEach(() => {
@@ -145,9 +145,11 @@ describe('FlagshipReportPage from a shared link', () => {
     await openPanel(user);
 
     // Then
-    expect(screen.getByLabelText(/personal exemption amount, from 2028/i)).toHaveValue(8000);
+    const box = screen.getByLabelText(/personal exemption amount, 2028 onward/i);
+    expect(box).toHaveValue(8000);
+    const row = box.closest('[role="row"]') as HTMLElement;
     expect(
-      screen.getByText(`Baseline: $${EXEMPTION_CURRENT_LAW_2028.toLocaleString('en-US')}`)
+      within(row).getByText(`$${EXEMPTION_CURRENT_LAW_2028.toLocaleString('en-US')}`)
     ).toBeInTheDocument();
   });
 
@@ -160,7 +162,7 @@ describe('FlagshipReportPage from a shared link', () => {
     // When
     await user.click(screen.getByRole('button', { name: 'Population: Nationwide' }));
     await user.click(await screen.findByRole('option', { name: /California/ }));
-    await user.click(screen.getByRole('button', { name: /recompute/i }));
+    await user.click(screen.getByRole('button', { name: 'Create new report' }));
 
     // Then
     await waitFor(() => expect(mockRun).toHaveBeenCalled());
@@ -171,19 +173,39 @@ describe('FlagshipReportPage from a shared link', () => {
     expect(mockCreate.mock.calls[0][0].parameters[0].values).toEqual(EXEMPTION_SCHEDULE);
   });
 
-  test('given a failed run then Edit the reform puts the dated reform back in the draft', async () => {
+  test('given a failed run then Edit in Build puts the dated reform back in the draft', async () => {
     // Given
     const user = userEvent.setup();
     mockCalcStatus.mockReturnValue(ERROR_STATUS);
     renderPage();
 
     // When
-    await user.click(screen.getByRole('button', { name: 'Edit the reform' }));
+    await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
 
     // Then
     const draft = getDraftReform();
     expect(draft?.year).toBe(Number(REPORT_YEAR_2028));
     expect(draft?.provisions[0].intervals).toEqual(EXEMPTION_SCHEDULE);
+    clearDraftReform();
+  });
+
+  test('given a failed run of three years then Edit in Build keeps them', async () => {
+    // Given
+    saveReportMeta(EXISTING_REPORT_ID, {
+      title: 'Phased exemption',
+      sourceNote: 'Hand-built draft',
+      createdAt: '2026-11-20T09:00:00.000Z',
+      budgetWindow: { startYear: Number(REPORT_YEAR_2028), windowSize: 3 },
+    });
+    const user = userEvent.setup();
+    mockCalcStatus.mockReturnValue(ERROR_STATUS);
+    renderPage();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Edit in Build' }));
+
+    // Then
+    expect(getDraftReform()?.windowYears).toBe(3);
     clearDraftReform();
   });
 
@@ -215,8 +237,8 @@ describe('FlagshipReportPage from a shared link', () => {
     await openPanel(user);
 
     // Then
-    expect(screen.getByLabelText(/personal exemption amount, from 2028/i)).toHaveValue(8000);
-    expect(screen.getByRole('button', { name: /recompute/i })).toBeDisabled();
+    expect(screen.getByLabelText(/personal exemption amount, 2028 onward/i)).toHaveValue(8000);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   test('given the reform policy failed to load then the report shows without it', () => {
@@ -323,14 +345,14 @@ describe('FlagshipReportPage and the growth settings of an indexed change', () =
     clearDraftReform();
   });
 
-  test('given the report saved its growth settings then Edit the reform after a failed run reopens the change as indexed', async () => {
+  test('given the report saved its growth settings then Edit in Build after a failed run reopens the change as indexed', async () => {
     // Given
     const user = userEvent.setup();
     mockCalcStatus.mockReturnValue(ERROR_STATUS);
     renderPage();
 
     // When
-    await user.click(await screen.findByRole('button', { name: 'Edit the reform' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit in Build' }));
 
     // Then
     await waitFor(() =>

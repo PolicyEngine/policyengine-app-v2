@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { UserSavedItems } from '@/api/v2AdminUserSavedItems';
-import { Button, Spinner, Stack, TableBody, TableRow, Text, Title } from '@/components/ui';
+import { Badge, Button, Spinner, Stack, TableBody, TableRow, Text, Title } from '@/components/ui';
 import { colors, typography } from '@/designTokens';
 import type { AdminSavedHousehold } from '@/hooks/useAdminSavedHousehold';
 import type { AdminSavedPolicy } from '@/hooks/useAdminSavedPolicy';
 import { useAdminUserSavedItems } from '@/hooks/useAdminUserSavedItems';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import type { CountryId } from '@/libs/countries';
-import { isFlagshipShellEnabled } from '@/libs/featureFlags';
 import { getCountryLabel } from '@/utils/geographyUtils';
 import AdminCard from './AdminCard';
 import AdminSavedItemDialog from './AdminSavedItemDialog';
@@ -29,14 +28,14 @@ interface SavedItemRow {
   name: string | null;
   countryId: string;
   createdAt: string;
+  /** Whether its owner archived it; an item from an API without the field isn't. */
+  archived: boolean;
   /** Reports only: when it last ran, or null if it never has. */
   lastRunAt?: string | null;
   /** Policies and households: the record, which its name opens in the dialog. */
   openedItem?: OpenedItem;
   /** Reports only: the report's page, which its name opens in a new tab. */
   reportPath?: string;
-  /** Reports only, without `reportPath`: why the report can't be opened. */
-  unavailableNote?: string;
 }
 
 /** One kind of saved record: policies, households or reports. */
@@ -66,6 +65,7 @@ function savedItemKinds(savedItems: UserSavedItems): SavedItemKind[] {
         name: policy.name,
         countryId: policy.country_id,
         createdAt: policy.created_at,
+        archived: policy.archived === true,
         openedItem: { kind: 'policy', policy },
       })),
     },
@@ -79,6 +79,7 @@ function savedItemKinds(savedItems: UserSavedItems): SavedItemKind[] {
         name: household.name,
         countryId: household.country_id,
         createdAt: household.created_at,
+        archived: household.archived === true,
         openedItem: { kind: 'household', household },
       })),
     },
@@ -92,16 +93,11 @@ function savedItemKinds(savedItems: UserSavedItems): SavedItemKind[] {
         name: report.name,
         countryId: report.country_id,
         createdAt: report.created_at,
+        archived: report.archived === true,
         lastRunAt: report.last_run_at,
         // A saved report's own ID is its link, which anyone can open, in
-        // the country it was saved in. The report page is part of the v3
-        // interface, which redirects to the older one's reports list in a
-        // country whose v3 interface is off.
-        ...(isFlagshipShellEnabled(report.country_id)
-          ? { reportPath: `/${report.country_id}/report/${report.id}` }
-          : {
-              unavailableNote: `Can't be opened while the ${getCountryLabel(report.country_id)} uses the older interface.`,
-            }),
+        // the country it was saved in.
+        reportPath: `/${report.country_id}/report/${report.id}`,
       })),
     },
   ];
@@ -113,7 +109,7 @@ type OpenSavedItem = (item: OpenedItem, opener: HTMLElement) => void;
 /** A record's name: for a policy or household, a control that opens it; for a report, a link to it. */
 function SavedItemName({ row, onOpen }: { row: SavedItemRow; onOpen: OpenSavedItem }) {
   const name = row.name ?? 'No name';
-  const { openedItem, reportPath, unavailableNote } = row;
+  const { openedItem, reportPath } = row;
   if (openedItem) {
     return (
       <Button
@@ -127,16 +123,6 @@ function SavedItemName({ row, onOpen }: { row: SavedItemRow; onOpen: OpenSavedIt
   }
   if (reportPath) {
     return <NewTabLink href={reportPath}>{name}</NewTabLink>;
-  }
-  if (unavailableNote) {
-    return (
-      <Stack gap="xs">
-        <span>{name}</span>
-        <Text size="xs" style={{ margin: 0, color: colors.text.secondary }}>
-          {unavailableNote}
-        </Text>
-      </Stack>
-    );
   }
   return name;
 }
@@ -175,6 +161,13 @@ function SavedItemKindTable({
                 {/* A name without spaces wraps too, rather than widening the column. */}
                 <AdminTableCell style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                   <SavedItemName row={row} onOpen={onOpen} />
+                  {/* Marked only: an admin doesn't archive someone else's items. */}
+                  {row.archived && (
+                    <>
+                      {' '}
+                      <Badge variant="outline">Archived</Badge>
+                    </>
+                  )}
                 </AdminTableCell>
                 <AdminTableCell>{getCountryLabel(row.countryId)}</AdminTableCell>
                 <AdminTableCell>{formatAdminDate(row.createdAt, countryId)}</AdminTableCell>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { IconListTree, IconX } from '@tabler/icons-react';
+import { IconListTree } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
 import ParameterSearchBox from '@/components/flagship/ParameterSearchBox';
 import PolicyBrowser from '@/components/flagship/policyBrowser/PolicyBrowser';
@@ -7,14 +7,12 @@ import V3PolicyBrowser from '@/components/flagship/policyBrowser/V3PolicyBrowser
 import ParametersStatus from '@/components/flagship/reform/ParametersStatus';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useEnsureV3Parameters } from '@/hooks/useV3Parameters';
 import { draftListOf, useDraftReform } from '@/libs/draftReform';
-import { PHONE_QUERY } from '@/libs/flagship/viewport';
 import { getStateLabels } from '@/libs/metadataUtils';
 import { ParameterSearchEntry, properNodeLabel } from '@/libs/parameterSearch';
 import { trackParameterSearchSelected } from '@/utils/analytics';
-import { formatValue, getCurrentValue } from '@/utils/parameterValues';
+import { displayValue, getCurrentValue } from '@/utils/parameterValues';
 import { useDraftListEditor } from './draftListEditor';
 
 const SEARCH_PLACEHOLDERS: Record<string, string> = {
@@ -28,10 +26,6 @@ const ANOTHER_PLACEHOLDERS: Record<string, string> = {
   uk: 'Add another parameter — search by name, e.g. child benefit',
 };
 
-/** A phone's bar has no room for the example, so it only asks. */
-const PHONE_PLACEHOLDER = 'Add a parameter';
-const PHONE_ANOTHER_PLACEHOLDER = 'Add another parameter';
-
 /** The model assumptions panel's bar: what a run assumes, not what a reform changes. */
 const ASSUMPTION_PLACEHOLDERS: Record<string, string> = {
   us: 'Add a model assumption — search by name, e.g. income elasticity',
@@ -41,8 +35,6 @@ const ANOTHER_ASSUMPTION_PLACEHOLDERS: Record<string, string> = {
   us: 'Add another model assumption — search by name, e.g. substitution elasticity',
   uk: 'Add another model assumption — search by name, e.g. substitution elasticity',
 };
-const PHONE_ASSUMPTION_PLACEHOLDER = 'Add a model assumption';
-const PHONE_ANOTHER_ASSUMPTION_PLACEHOLDER = 'Add another model assumption';
 
 /** No parameters to load values for: one array, so the loader sees no change. */
 const NO_PATHS: readonly string[] = [];
@@ -51,9 +43,9 @@ interface AddParameterBarProps {
   onPick: (entry: ParameterSearchEntry) => void;
   autoFocus?: boolean;
   /**
-   * The bar as the reform table's last row: it asks for another
-   * parameter, and its results and the policy tree open in the page's
-   * flow under it — scrolled into view — rather than over the page.
+   * The bar under the reform table: it asks for another parameter, and
+   * its results and the policy tree open in the page's flow under it —
+   * scrolled into view — rather than over the page.
    */
   inTable?: boolean;
 }
@@ -104,21 +96,19 @@ export default function AddParameterBar({
     draft?.countryId === countryId ? draftListOf(draft, editor.list).map((p) => p.path) : []
   );
 
-  const phone = useMediaQuery(PHONE_QUERY);
   // The assumptions panel's table can be empty: its bar asks for another once it has one.
   const another = assumptions ? inTable && draftPaths.size > 0 : inTable;
-  const placeholder = assumptions
-    ? phone
+  const placeholder = (
+    assumptions
       ? another
-        ? PHONE_ANOTHER_ASSUMPTION_PLACEHOLDER
-        : PHONE_ASSUMPTION_PLACEHOLDER
-      : (another ? ANOTHER_ASSUMPTION_PLACEHOLDERS : ASSUMPTION_PLACEHOLDERS)[countryId]
-    : phone
-      ? inTable
-        ? PHONE_ANOTHER_PLACEHOLDER
-        : PHONE_PLACEHOLDER
-      : (inTable ? ANOTHER_PLACEHOLDERS : SEARCH_PLACEHOLDERS)[countryId];
+        ? ANOTHER_ASSUMPTION_PLACEHOLDERS
+        : ASSUMPTION_PLACEHOLDERS
+      : another
+        ? ANOTHER_PLACEHOLDERS
+        : SEARCH_PLACEHOLDERS
+  )[countryId];
   const treeName = assumptions ? 'the model assumptions tree' : 'the policy tree';
+  const closeTreeLabel = `Close ${treeName}`;
 
   const containerRef = useRef<HTMLDivElement>(null);
   // Results show while the bar is in use; a click elsewhere puts them away.
@@ -147,8 +137,11 @@ export default function AddParameterBar({
   }, []);
 
   const valueFor = (path: string) => {
+    // A list reads as how many options it holds: they don't fit a search result.
     const value = getCurrentValue(parameters?.[path]?.values);
-    return value === undefined ? null : formatValue(value, entriesByPath.get(path)?.unit ?? null);
+    return value === undefined
+      ? null
+      : displayValue(value, entriesByPath.get(path)?.unit ?? null, countryId);
   };
 
   const pick = (entry: ParameterSearchEntry) => {
@@ -250,29 +243,29 @@ export default function AddParameterBar({
             type="button"
             onClick={() => setBrowseOpen((open) => !open)}
             aria-expanded={browseOpen}
-            // A fingertip tall on a phone.
-            className="tw:h-[30px] tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:h-10"
+            // As tall as the run bar's controls, and as wide as its row on a phone.
+            className="tw:h-11 tw:cursor-pointer tw:border tw:border-border-light tw:bg-white tw:hover:border-border-medium tw:max-sm:w-full tw:max-sm:justify-center"
             style={{
               display: 'flex',
               alignItems: 'center',
               gap: spacing.xs,
-              padding: `0 ${spacing.sm}`,
+              padding: `0 ${spacing.md}`,
               borderRadius: spacing.radius.container,
-              fontSize: typography.fontSize.xs,
+              fontSize: typography.fontSize.sm,
               fontFamily: typography.fontFamily.primary,
               color: browseOpen ? colors.primary[700] : colors.text.secondary,
             }}
           >
-            <IconListTree size={14} aria-hidden />
-            Browse {treeName}
+            <IconListTree size={16} aria-hidden />
+            {browseOpen ? closeTreeLabel : `Browse ${treeName}`}
           </button>
         }
       />
 
       {browseOpen && (
         <div
-          // On a phone the close button is a fingertip tall: the tree starts under it.
-          className="tw:p-lg tw:max-sm:pt-4xl"
+          // PolicyBrowser's PANEL_PADDING_PX is this padding.
+          className="tw:p-lg"
           style={{
             ...(inTable
               ? { position: 'relative' as const }
@@ -286,24 +279,6 @@ export default function AddParameterBar({
             boxShadow: `0 ${spacing.sm} ${spacing['2xl']} ${colors.shadow.medium}`,
           }}
         >
-          <button
-            type="button"
-            onClick={() => setBrowseOpen(false)}
-            aria-label={`Close ${treeName}`}
-            className="tw:cursor-pointer tw:text-gray-500 tw:hover:bg-gray-100 tw:max-sm:size-10 tw:max-sm:items-center tw:max-sm:justify-center"
-            style={{
-              position: 'absolute',
-              top: spacing.sm,
-              right: spacing.sm,
-              display: 'inline-flex',
-              padding: spacing.xs,
-              border: 'none',
-              borderRadius: spacing.radius.container,
-              background: 'transparent',
-            }}
-          >
-            <IconX size={16} />
-          </button>
           {editor.tree ? (
             // The model assumptions' own tree, whole: the category is small.
             <PolicyBrowser
@@ -315,6 +290,8 @@ export default function AddParameterBar({
               path={browsePath}
               onNavigate={setBrowsePath}
               onAdd={addFromTree}
+              onClose={() => setBrowseOpen(false)}
+              closeLabel={closeTreeLabel}
               valueFor={valueFor}
             />
           ) : (
@@ -324,6 +301,8 @@ export default function AddParameterBar({
               path={browsePath}
               onNavigate={setBrowsePath}
               onAdd={addFromTree}
+              onClose={() => setBrowseOpen(false)}
+              closeLabel={closeTreeLabel}
               valueFor={valueFor}
             />
           )}

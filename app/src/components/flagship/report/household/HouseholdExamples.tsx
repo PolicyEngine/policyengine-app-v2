@@ -6,7 +6,6 @@ import {
   money,
   signedMoney,
 } from '@/components/flagship/report/household/householdMoney';
-import { householdHeadlineLabelStyle } from '@/components/flagship/report/household/householdResultParts';
 import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
@@ -68,6 +67,13 @@ export function householdExampleLines(example: HouseholdExample): HouseholdExamp
   }
   return lines;
 }
+
+/** A card's caption above its change, e.g. "Change in net income". */
+const changeLabelStyle: CSSProperties = {
+  fontSize: typography.fontSize.xs,
+  fontWeight: typography.fontWeight.medium,
+  color: colors.text.secondary,
+};
 
 const headerCell: CSSProperties = {
   padding: `0 0 ${spacing.xs}`,
@@ -152,7 +158,7 @@ function ExampleCard({
         )}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-        <span style={householdHeadlineLabelStyle}>Change in net income</span>
+        <span style={changeLabelStyle}>Change in net income</span>
         <p
           style={{
             margin: 0,

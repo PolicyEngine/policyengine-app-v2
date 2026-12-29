@@ -89,6 +89,7 @@ export function userHouseholdItem(overrides: Partial<UserHouseholdItem> = {}): U
     legacy_household_id: null,
     name: FAMILY_LABEL,
     description: null,
+    archived: false,
     created_at: TIMESTAMPS.CREATED,
     updated_at: TIMESTAMPS.UPDATED,
     ...overrides,

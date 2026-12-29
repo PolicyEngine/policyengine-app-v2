@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { hasUKLocalAreaImpacts } from '@/adapters/societyWideOutputNormalizer';
 import { outputServesLocalAreaBreakdowns } from '@/adapters/ukLocalAreaBreakdownAdapter';
 import type { BillChange, BillHouseholdExamples, HouseholdExample } from '@/api/billFeed';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import type { SocietyWideReportOutput } from '@/api/societyWideCalculation';
 import type { CalibrationPin } from '@/components/flagship/CalibrationMatches';
+import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/PolicyValuesTable';
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
-import { TRIMMED_TO_LETTERS } from '@/components/flagship/report/coverText';
+import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
 import HouseholdExamples from '@/components/flagship/report/household/HouseholdExamples';
 import HouseholdImpactSection, {
@@ -16,7 +18,7 @@ import HouseholdImpactSection, {
   type ReportHouseholdsSource,
 } from '@/components/flagship/report/household/HouseholdImpactSection';
 import NoChangeNotice from '@/components/flagship/report/NoChangeNotice';
-import ReportChanges from '@/components/flagship/report/ReportChanges';
+import ReportCover from '@/components/flagship/report/ReportCover';
 import {
   OVERVIEW_SECTION,
   PYTHON_CODE_SECTION,
@@ -25,9 +27,11 @@ import {
   ReportTabList,
   ReportTabPanel,
   RUN_HISTORY_SECTION,
+  SETTINGS_SECTION,
   useReportTabs,
 } from '@/components/flagship/report/ReportTabs';
 import ReportValidation from '@/components/flagship/report/ReportValidation';
+import SurveyHouseholdsSection from '@/components/flagship/report/survey-households/SurveyHouseholdsSection';
 import UKLocalAreaAutoStart from '@/components/flagship/report/UKLocalAreaAutoStart';
 import UKLocalAreaMaps from '@/components/flagship/report/UKLocalAreaMaps';
 import UKLocalAreaSection from '@/components/flagship/report/UKLocalAreaSection';
@@ -40,7 +44,7 @@ import ReportContents, {
 } from '@/components/flagship/ReportContents';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
 import type { ModelTrackRecord } from '@/components/flagship/ValidationPanel';
-import { Stack, Tabs, Text, Title } from '@/components/ui';
+import { Stack, Tabs, Text } from '@/components/ui';
 import { congressionalDistrictScope } from '@/contexts/congressional-district/utils';
 import { CongressionalDistrictDataProvider } from '@/contexts/CongressionalDistrictDataContext';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
@@ -49,11 +53,12 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { REPORT_OVERVIEW_TAB } from '@/hooks/useReportTabHistory';
 import type { CalibrationMatches } from '@/libs/flagship/calibrationMatching';
-import { reportYearLabel, UK_FISCAL_YEAR_NOTE } from '@/libs/flagship/draftLabels';
+import { canShowCongressionalDistrictImpactCard } from '@/libs/flagship/districtOutcomes';
+import { reportYearLabel } from '@/libs/flagship/draftLabels';
 import { householdFromExample } from '@/libs/flagship/householdReport';
+import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import { isRunOutOfDate } from '@/libs/flagship/reportRunVersions';
 import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
-import { canShowCongressionalDistrictImpactCard } from '@/pages/report-output/MigrationSubPage';
 import { regionKindOf, trackReportTabViewed } from '@/utils/analytics';
 import { isUKLocalLevelRegion } from '@/utils/geographyUtils';
 import { isSocietyWideReportNoOp } from '@/utils/isSocietyWideReportNoOp';
@@ -62,24 +67,10 @@ const SECTIONS = [
   OVERVIEW_SECTION,
   { id: 'economy', label: 'Economic impacts' },
   { id: 'districts', label: 'Districts' },
+  { id: 'breakdowns', label: 'Breakdowns' },
   { id: 'household', label: 'Household' },
   { id: 'validation', label: 'Validation' },
 ];
-
-/**
- * The cover's padding, the same on every side, and the gap between its title
- * and details and its actions: the actions sit as far from the details as
- * from the bottom and left edges.
- */
-const COVER_PADDING = spacing['2xl'];
-/**
- * The least height of the cover's actions' row: a small Button's (its
- * `tw:h-8`), as every state of ReportCopyButton is (its tests check the
- * size). The row keeps it when empty, so a cover is as tall without its
- * actions as with a button alone, and nothing under it moves when the
- * button appears. A message under the button makes the row taller.
- */
-const COVER_ACTIONS_MIN_HEIGHT = spacing['3xl'];
 
 /** A UK report's districts are its constituencies and local authorities. */
 const UK_DISTRICTS_TAB_LABEL = 'Local areas';
@@ -170,11 +161,18 @@ export interface ReportViewProps {
   provisionsLoading?: boolean;
   /** What the results are compared with, by name; current law when unset. */
   customBaselineLabel?: string | null;
+  /** Whether that reform was archived since (ReportCover). */
+  customBaselineArchived?: boolean;
   /**
-   * The baseline policy could not be loaded: the adjust panel cannot
-   * recompute against it.
+   * What that saved reform changes, against current law: the changes
+   * card shows its values in a column of their own, under its name.
    */
-  baselineUnknown?: boolean;
+  baselineProvisions?: RunReportProvision[];
+  /**
+   * Whether that baseline's policy is read: until it is, the adjust panel
+   * cannot recompute against it.
+   */
+  baselineStatus?: ReportBaselineStatus;
   /** What the adjust panel's runs compare with; current law when unset. */
   baseline?: RunReportBaseline;
   /**
@@ -183,6 +181,19 @@ export interface ReportViewProps {
    * household, no local-area breakdown, and no recompute.
    */
   runsBlocked?: boolean;
+  /**
+   * The reader's own record of the report (their user-report association,
+   * or this browser's record), which the adjust panel's Save renames when
+   * only the name changed, and "Update existing report" changes. None for
+   * someone else's link, a team report or a tracked bill: a change, or a
+   * new name, then makes a new report ("Create new report").
+   */
+  ownRecord?: FlagshipReportRecord | null;
+  /**
+   * The read of the reader's own record hasn't answered, or failed: in the
+   * adjust panel a new name alone waits for it, neither saved nor run.
+   */
+  ownRecordUnknown?: boolean;
   year: string;
   region?: string;
   reformPolicyId?: string;
@@ -209,8 +220,8 @@ export interface ReportViewProps {
   yearSwitcher?: ReactNode;
   /**
    * In place of the sections, e.g. a budget window's all-years view: alone,
-   * or, with `pythonCode` or `runHistory`, in an Overview tab beside the
-   * Python or Run history tab.
+   * or, with `pythonCode`, `runHistory` or `settings`, in an Overview tab
+   * beside theirs.
    */
   sectionsOverride?: ReactNode;
   /** The cover's year as written, when it differs from `year` (a window's span). */
@@ -233,17 +244,25 @@ export interface ReportViewProps {
   pythonCode?: ReactNode;
   /**
    * The report's runs (ReportRunHistory), in a "Run history" tab after the
-   * other sections. Without it the report has no such tab, and an address
+   * other sections and before "Report settings". Without it the report has no such tab, and an address
    * naming it opens the Overview.
    */
   runHistory?: ReactNode;
+  /**
+   * The owner's settings of their saved report, in a "Report settings" tab
+   * after every other. Without them (for anyone but the owner) the report
+   * has no such tab, and an address naming it opens the Overview.
+   */
+  settings?: ReactNode;
   /** Between the cover and the sections, e.g. that the results are out of date. */
   notice?: ReactNode;
   /**
    * In the cover's bottom row, under its title and every detail, e.g. a
    * reader's "Save to my reports": in the bottom left corner, as far from
    * the details as from the bottom and left edges. The row is there, at least
-   * a small button's height, with or without them. Text in it outside its
+   * a small button's height, with or without them. Every `Button` in it is
+   * drawn light, for the cover's dark background (ReportCover). Anything
+   * else in it styles itself for that background; text outside its
    * buttons, such as a message under a button, should be trimmed to its
    * letters (TRIMMED_TO_LETTERS), as the cover's own is.
    */
@@ -269,7 +288,7 @@ export interface ReportViewProps {
 
 /**
  * The flagship report layout shared by saved reports and tracked bills:
- * reform cover, overview, economic impacts, districts, household view,
+ * reform cover, overview, economic impacts, districts, breakdowns, household view,
  * and validation, with the adjust panel alongside.
  */
 export default function ReportView({
@@ -285,9 +304,13 @@ export default function ReportView({
   priorLawBaseline = false,
   provisionsLoading = false,
   customBaselineLabel,
-  baselineUnknown = false,
+  customBaselineArchived,
+  baselineProvisions,
+  baselineStatus,
   baseline,
   runsBlocked = false,
+  ownRecord = null,
+  ownRecordUnknown = false,
   year,
   region,
   reformPolicyId,
@@ -307,6 +330,7 @@ export default function ReportView({
   coverRunDetails,
   pythonCode,
   runHistory,
+  settings,
   notice,
   coverActions,
   calibration,
@@ -318,6 +342,11 @@ export default function ReportView({
   householdExamplesOpenable = true,
 }: ReportViewProps) {
   const calculationRoutes = useReportCalculationRoutes();
+  // The saved reform the results are compared with, when it changes anything.
+  const comparedProvisions =
+    customBaselineLabel && baselineProvisions && baselineProvisions.length > 0
+      ? baselineProvisions
+      : undefined;
   const countryId = useCurrentCountry();
   // On the API v2 routes the Local areas tab finds or creates the
   // report's local-area report when it opens: nothing starts before
@@ -332,19 +361,30 @@ export default function ReportView({
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
   const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
+  // Only the US's survey households are ever shown, only a nationwide report
+  // calculates the national survey, and only API v2 answers its households:
+  // a report saved on API v1 has none.
+  const showBreakdownsSection =
+    countryId === 'us' &&
+    congressionalDistrictScope(region) === 'nationwide' &&
+    calculationRoutes === 'v2';
   // A view in place of the sections shows as the Overview, which is
-  // then the only section beside the Python code and the run history.
+  // then the only section beside the Python code, the run history and the settings.
   const sections = [
     ...(sectionsOverride
       ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
-      : SECTIONS.filter((section) => section.id !== 'districts' || showDistrictsSection).map(
-          (section) =>
-            isUK && section.id === 'districts'
-              ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
-              : section
+      : SECTIONS.filter(
+          ({ id }) =>
+            (id !== 'districts' || showDistrictsSection) &&
+            (id !== 'breakdowns' || showBreakdownsSection)
+        ).map((section) =>
+          isUK && section.id === 'districts'
+            ? { ...section, label: UK_DISTRICTS_TAB_LABEL }
+            : section
         )),
     ...(pythonCode ? [PYTHON_CODE_SECTION] : []),
     ...(runHistory ? [RUN_HISTORY_SECTION] : []),
+    ...(settings ? [SETTINGS_SECTION] : []),
   ];
   // The open section is in the URL, so Back and Forward move between the
   // sections opened. One this report doesn't have opens the Overview. Each
@@ -470,92 +510,24 @@ export default function ReportView({
       >
         <div style={{ flex: '1 1 640px', minWidth: 0 }}>
           <Stack style={{ width: '100%', minWidth: 0, gap: spacing.xl }}>
-            {/*
-              The title and each detail clustered 8px apart in one column, each
-              trimmed to its letters so the 8px is the space between them, then
-              the actions' row in the bottom left corner: as tall as the
-              actions, and never less than a small button, so the row keeps
-              that height when it's empty. A detail that's missing leaves no
-              gap.
-            */}
-            <header
-              style={{
-                display: 'grid',
-                gridTemplateRows: `1fr minmax(${COVER_ACTIONS_MIN_HEIGHT}, min-content)`,
-                rowGap: COVER_PADDING,
-                borderRadius: spacing.radius.feature,
-                padding: COVER_PADDING,
-                background: `linear-gradient(105deg, ${colors.primary[900]} 0%, ${colors.primary[800]} 55%, ${colors.primary[700]} 100%)`,
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignContent: 'space-around',
-                  gap: spacing.sm,
-                }}
-              >
-                <Title
-                  order={1}
-                  style={{
-                    ...TRIMMED_TO_LETTERS,
-                    margin: 0,
-                    maxWidth: '32ch',
-                    color: colors.text.inverse,
-                    fontSize: `clamp(${typography.fontSize['3xl']}, 3.5vw, ${spacing['4xl']})`,
-                    lineHeight: typography.lineHeight.tight,
-                    letterSpacing: '-0.035em',
-                  }}
-                >
-                  {title}
-                </Title>
-                {customBaselineLabel && (
-                  <Text style={{ ...TRIMMED_TO_LETTERS, margin: 0, color: colors.primary[100] }}>
-                    Compared with {customBaselineLabel}
-                  </Text>
-                )}
-                {populationLabel && (
-                  <Text
-                    style={{
-                      ...TRIMMED_TO_LETTERS,
-                      margin: 0,
-                      color: colors.primary[100],
-                      fontSize: typography.fontSize.sm,
-                    }}
-                  >
-                    {[populationLabel, coverYear ?? reportYearLabel(year, countryId)]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    {coverRunDetails && coverRunDetails.length > 0 && (
-                      <>
-                        {' · '}
-                        <span>{coverRunDetails.join(' · ')}</span>
-                      </>
-                    )}
-                  </Text>
-                )}
-                {isUK && (
-                  <Text
-                    style={{
-                      ...TRIMMED_TO_LETTERS,
-                      margin: 0,
-                      color: colors.primary[100],
-                      fontSize: typography.fontSize.xs,
-                    }}
-                  >
-                    {UK_FISCAL_YEAR_NOTE}
-                  </Text>
-                )}
-              </div>
-              {coverActions && <div>{coverActions}</div>}
-            </header>
+            <ReportCover
+              title={title}
+              customBaselineLabel={customBaselineLabel}
+              customBaselineArchived={customBaselineArchived}
+              details={
+                populationLabel
+                  ? [populationLabel, coverYear ?? reportYearLabel(year, countryId)]
+                  : undefined
+              }
+              runDetails={populationLabel ? coverRunDetails : undefined}
+              actions={coverActions}
+            />
 
             {notice}
 
             {yearSwitcher}
 
-            {sectionsOverride && !pythonCode && !runHistory ? (
+            {sectionsOverride && !pythonCode && !runHistory && !settings ? (
               sectionsOverride
             ) : (
               <Tabs value={activeTab} onValueChange={selectTab} style={{ gap: spacing.xl }}>
@@ -573,12 +545,26 @@ export default function ReportView({
                       />
                     )}
                     {overviewLead}
-                    <ReportChanges
-                      provisions={provisions}
-                      changes={changes}
+                    <PolicyValuesTable
+                      title="Policy changes"
+                      columns={
+                        comparedProvisions
+                          ? [
+                              {
+                                ...provisionsColumn(comparedProvisions, customBaselineLabel!),
+                                comparedWith: true,
+                              },
+                              provisionsColumn(provisions, 'After'),
+                            ]
+                          : [provisionsColumn(provisions, 'After')]
+                      }
+                      recorded={
+                        comparedProvisions ? [...comparedProvisions, ...provisions] : provisions
+                      }
+                      billChanges={changes}
                       priorLawBaseline={priorLawBaseline}
-                      loading={provisionsLoading}
-                      beforeLabel={customBaselineLabel ? 'Current law' : undefined}
+                      currentLawHeading={priorLawBaseline ? 'Before the bill' : undefined}
+                      status={provisionsLoading ? 'loading' : 'ready'}
                     />
                     <ReportContents
                       metrics={metrics}
@@ -597,6 +583,7 @@ export default function ReportView({
                                 : UK_DISTRICTS_CARD_COPY
                             : UK_DISTRICTS_CARD_COPY
                           : output &&
+                              !runsBlocked &&
                               showUSDistricts &&
                               congressionalDistrictScope(region) === 'nationwide'
                             ? calculationRoutes === 'v1'
@@ -679,10 +666,27 @@ export default function ReportView({
                           year={year}
                           region={region}
                         >
-                          <CongressionalDistrictSection
-                            output={output}
-                            open={activeTab === 'districts'}
-                          />
+                          {/* Blocked, a nationwide report starts no state's run. */}
+                          {runsBlocked && congressionalDistrictScope(region) === 'nationwide' ? (
+                            <>
+                              <Text
+                                style={{
+                                  fontSize: typography.fontSize.sm,
+                                  color: colors.text.secondary,
+                                }}
+                              >
+                                District results cannot be calculated for this report, because it
+                                uses parameters the model no longer has. Only results it already
+                                holds are shown.
+                              </Text>
+                              <DistrictImpactCard output={output} />
+                            </>
+                          ) : (
+                            <CongressionalDistrictSection
+                              output={output}
+                              open={activeTab === 'districts'}
+                            />
+                          )}
                         </CongressionalDistrictDataProvider>
                       )}
                       {/* Blocked, the maps show what the stored results hold, with no breakdown to run. */}
@@ -721,6 +725,14 @@ export default function ReportView({
                         </Text>
                       )}
                     </Stack>
+                  )}
+                {showBreakdownsSection &&
+                  sectionPanel(
+                    'breakdowns',
+                    <SurveyHouseholdsSection
+                      open={activeTab === 'breakdowns'}
+                      pending={output ? undefined : pending}
+                    />
                   )}
                 {sectionPanel(
                   'household',
@@ -814,6 +826,17 @@ export default function ReportView({
                     RUN_HISTORY_SECTION.id,
                     <ReportRunHistorySection>{runHistory}</ReportRunHistorySection>
                   )}
+                {settings &&
+                  tabPanel(
+                    SETTINGS_SECTION.id,
+                    <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
+                      <ReportSectionHeading
+                        id={SETTINGS_SECTION.id}
+                        title={SETTINGS_SECTION.label}
+                      />
+                      {settings}
+                    </Stack>
+                  )}
               </Tabs>
             )}
           </Stack>
@@ -828,9 +851,12 @@ export default function ReportView({
           region={region}
           year={year}
           baseline={baseline}
-          baselineUnknown={baselineUnknown}
+          baselineProvisions={baselineProvisions}
+          baselineStatus={baselineStatus}
           runsBlocked={runsBlocked}
           budgetWindow={budgetWindow}
+          ownRecord={ownRecord}
+          ownRecordUnknown={ownRecordUnknown}
         />
       </div>
     </div>

@@ -1,10 +1,19 @@
 import type { MetadataRoute } from "next";
 import appsData from "@/data/apps.json";
-import { appZoneRewrites } from "@/data/appZoneRoutes";
+import { appZoneRewrites, appZoneRoutes } from "@/data/appZoneRoutes";
 import { getPostsSorted } from "@/data/posts/postTransformers";
 import { toPostIsoDate } from "@/lib/postDate";
+import {
+  publishedReportItems,
+  readPublishedReports,
+} from "@/lib/publishedReports";
 
 const BASE_URL = "https://www.policyengine.org";
+
+// Published reports come from API v2: Next.js regenerates the sitemap on the
+// first request more than 5 minutes after it last did
+// (PUBLISHED_REPORTS_REVALIDATE_SECONDS).
+export const revalidate = 300;
 
 interface AppEntry {
   slug: string;
@@ -22,10 +31,14 @@ const DAILY_PAGES = new Set(["/us/bill-tracker"]);
  * zone's page, and each apps.json app at a path a zone serves for every
  * country, such as /us/bill-tracker. An apps.json slug that now redirects to
  * another (next.config.ts) has no zone of its own, so the sitemap leaves it
- * out. Each carries its apps.json date, where apps.json lists it.
+ * out, as it does a zone that asks not to be indexed. Each carries its
+ * apps.json date, where apps.json lists it.
  */
 function getAppZonePages(): { path: string; date?: string }[] {
   const sources = new Set(appZoneRewrites.map((route) => route.source));
+  for (const route of appZoneRoutes) {
+    if (route.noindex) sources.delete(route.source);
+  }
   const served = (path: string) =>
     sources.has(path) ||
     sources.has(`/:countryId/${path.split("/").slice(2).join("/")}`);
@@ -40,7 +53,7 @@ function getAppZonePages(): { path: string; date?: string }[] {
   return [...paths].map((path) => ({ path, date: dates.get(path) }));
 }
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries: MetadataRoute.Sitemap = [];
 
   // Homepage
@@ -94,6 +107,17 @@ export default function sitemap(): MetadataRoute.Sitemap {
         priority: 0.7,
       });
     }
+  }
+
+  // Published reports, each at its page's address in its own country, dated
+  // when its results last changed. None when API v1 can't be reached.
+  for (const item of publishedReportItems(await readPublishedReports())) {
+    entries.push({
+      url: `${BASE_URL}${item.href}`,
+      lastModified: `${item.date.replace(" ", "T")}Z`,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    });
   }
 
   // Interactives

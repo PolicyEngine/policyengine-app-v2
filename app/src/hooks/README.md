@@ -41,39 +41,7 @@ TanStack Query uses **query keys** (e.g., `['policies']`) to uniquely identify e
   - Caches data with reactivity via `queryKey`
   - Refetches automatically when invalidated
 
-### ✅ Creation Hook with `useMutation` for use in the creation flow
-
-- Wrote `useCreatePolicy` using TanStack’s mutation hook:
-
-  ```ts
-  const mutation = useMutation({
-    mutationFn: createPolicy,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['policies'] });
-    },
-  });
-  ```
-
-- On successful POST:
-  - Triggers `invalidateQueries`
-  - The policies list gets auto-refetched
-
 ## Here's what you need to do for Component Integration
-
-### Create or Update a Policy
-
-- Call the `mutate` function from the existing `useCreatePolicy` hook:
-
-  ```ts
-  const { mutate } = useCreatePolicy();
-
-  mutate(newPolicyData);
-  ```
-
-- Why:
-  - This will send the POST request
-  - On success, it invalidates the `['policies']` query
-  - TanStack will automatically refresh the list (via refetch or background revalidation)
 
 ### No Redux Update Required
 

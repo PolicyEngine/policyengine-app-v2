@@ -10,6 +10,7 @@ import type {
   PythonPackageHouseholdVariationAxis,
   PythonPackageHouseholdWithAxes,
 } from '@/models/household/pythonPackageTypes';
+import { storedPersonNames } from '@/models/household/v2DocumentCodec';
 import type { HouseholdCalculationOutput } from '@/types/calculation/household';
 import type { MetadataState } from '@/types/metadata';
 import type { V2HouseholdDocument } from '@/types/v2Households';
@@ -127,7 +128,7 @@ export function v2EarningsVariationAxes(
   year: string,
   personName?: string | null
 ): V2HouseholdVariationAxis[][] {
-  const names = document.people.map((person) => person.source_name ?? person.id);
+  const names = storedPersonNames(document);
   if (names.length === 0) {
     throw new Error('Household has no people defined');
   }

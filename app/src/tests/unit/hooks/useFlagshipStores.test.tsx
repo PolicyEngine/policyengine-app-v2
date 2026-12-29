@@ -1,5 +1,5 @@
 import React from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { Provider as ReduxProvider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -10,7 +10,7 @@ import { CountryProvider } from '@/contexts/CountryContext';
 import {
   useFlagshipReportStore,
   useReformStore,
-  useReportRecord,
+  useReportRecordQuery,
   useSharedReport,
   useV3SavedWork,
 } from '@/hooks/useFlagshipStores';
@@ -85,6 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  onlineManager.setOnline(true);
 });
 
 function wrapperFor(auth: AuthContextValue, countryId: CountryId = 'us') {
@@ -197,9 +198,24 @@ describe('useReformStore', () => {
     expect(second[0].parameters).toEqual(first[0].parameters);
     expect(v1PolicyRequests()).toBe(1);
   });
+
+  test("given the browser counts itself offline then a saved reform's v1 policy is still asked for, not waited for", async () => {
+    // Given
+    const reformStore = renderHook(() => useReformStore(), {
+      wrapper: wrapperFor(signedInAuthValue()),
+    }).result.current;
+    onlineManager.setOnline(false);
+
+    // When
+    const listing = reformStore.findMine('us');
+
+    // Then
+    await waitFor(() => expect(v1PolicyRequests()).toBe(1));
+    expect((await listing)[0].parameters).toHaveLength(1);
+  });
 });
 
-describe('useReportRecord', () => {
+describe('useReportRecordQuery', () => {
   test('given a run kept in this browser then its record names the reform it was run from', async () => {
     // Given
     localStorage.clear();
@@ -213,7 +229,7 @@ describe('useReportRecord', () => {
     });
 
     // When: sign-in off, so records are this browser's
-    const { result } = renderHook(() => useReportRecord('615'), {
+    const { result } = renderHook(() => useReportRecordQuery('615').data, {
       wrapper: wrapperFor(makeAuthValue({ status: 'disabled' })),
     });
 
@@ -223,7 +239,7 @@ describe('useReportRecord', () => {
   });
 });
 
-describe('useReportRecord by link', () => {
+describe('useReportRecordQuery by link', () => {
   test("given a signed-in session and its saved report's link then it reads the account's row", async () => {
     // Given
     fetchMock.mockImplementation(async (url: string) =>
@@ -233,12 +249,12 @@ describe('useReportRecord by link', () => {
     );
 
     // When
-    const { result } = renderHook(() => useReportRecord(ASSOCIATION_IDS.REPORT), {
+    const { result } = renderHook(() => useReportRecordQuery(ASSOCIATION_IDS.REPORT), {
       wrapper: wrapperFor(signedInAuthValue()),
     });
 
     // Then
-    await waitFor(() => expect(result.current?.reformId).toBe(ASSOCIATION_IDS.REFORM));
+    await waitFor(() => expect(result.current.data?.reformId).toBe(ASSOCIATION_IDS.REFORM));
   });
 
   test("given someone else's saved report then this session has no record of it", async () => {
@@ -246,13 +262,13 @@ describe('useReportRecord by link', () => {
     fetchMock.mockResolvedValue(errorResponse(404, 'not found'));
 
     // When
-    const { result } = renderHook(() => useReportRecord(ASSOCIATION_IDS.REPORT), {
+    const { result } = renderHook(() => useReportRecordQuery(ASSOCIATION_IDS.REPORT), {
       wrapper: wrapperFor(signedInAuthValue()),
     });
 
     // Then
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(result.current).toBeNull();
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toBeNull();
   });
 });
 

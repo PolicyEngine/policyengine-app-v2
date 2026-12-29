@@ -42,6 +42,9 @@ import HouseholdSwitcher, {
   type HouseholdSelection,
   type HouseholdStatus,
 } from '@/components/flagship/report/household/HouseholdSwitcher';
+import SaveFailureNotice, {
+  notSavedMessage,
+} from '@/components/flagship/report/household/SaveFailureNotice';
 import { ErrorState } from '@/components/flagship/states';
 import { Button, SegmentedControl, Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
@@ -249,10 +252,9 @@ export interface ReportHouseholdsSource {
    */
   ownerCheck?: { state: 'checking' } | { state: 'unknown'; retry: () => void };
   /**
-   * The picker for "Add a saved household", which the owner uses to add one
-   * of their saved households. API v2's economy report page gives it, so
-   * that nothing app v3 shows on API v1 imports the saved household modules
-   * (`householdEntryPoints.test.tsx`). Without it the tab offers none.
+   * The picker for "View impacts on a saved household", which the owner uses to add one
+   * of their saved households. API v2's economy report page gives it.
+   * Without it the tab offers none.
    */
   SavedHouseholdPicker?: SavedHouseholdPickerComponent;
   /**
@@ -380,7 +382,8 @@ function useSuggestedInputs(paths: string[], countryId: string): string[] {
  * households: each built here becomes a saved household of its own at its
  * first calculation, named with the tab's title, and the owner can add
  * one of their saved households. They are listed when the report opens
- * again, and on its shared link; Remove takes one off the report.
+ * again, and on its shared link while the owner's report settings show
+ * them there (LinkHouseholdsSwitch); Remove takes one off the report.
  */
 export default function HouseholdImpactSection(props: HouseholdImpactSectionProps) {
   const { countryId, year, heading, savedHouseholds } = props;
@@ -530,10 +533,7 @@ function HouseholdTab({
   }, []);
   // A change to the saved report that failed: the tab keeps what it shows, and says so.
   const [saveError, setSaveError] = useState<string | null>(null);
-  const failedSave = (error: unknown) =>
-    setSaveError(
-      `The change was not saved: ${error instanceof Error ? error.message : String(error)}`
-    );
+  const failedSave = (error: unknown) => setSaveError(notSavedMessage(error));
   // The owner's saved households, offered to add to the report.
   const [picking, setPicking] = useState(false);
   const [addingSaved, setAddingSaved] = useState(false);
@@ -770,7 +770,7 @@ function HouseholdTab({
       onClick={() => setPicking((open) => !open)}
     >
       <IconHome size={16} aria-hidden />
-      Add a saved household
+      View impacts on a saved household
     </Button>
   );
   const savedChoice = store && Picker && picking && (
@@ -795,11 +795,7 @@ function HouseholdTab({
       onCancel={() => setCopyOffered(null)}
     />
   );
-  const saveNotice = saveError && (
-    <Text role="alert" style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.error }}>
-      {saveError}
-    </Text>
-  );
+  const saveNotice = saveError && <SaveFailureNotice message={saveError} />;
 
   // A household on its way in: the section waits for it, not offering to add one.
   if (
@@ -836,7 +832,7 @@ function HouseholdTab({
             {addSavedButton}
             <Button size="sm" onClick={add}>
               <IconPlus size={16} aria-hidden />
-              Add a household
+              Create and simulate a new household
             </Button>
           </div>
         </div>
@@ -1503,8 +1499,8 @@ function HouseholdCard({
                 disabled={running || openingNow}
                 suggestedVariables={suggestedVariables}
                 onVariablePickerOpen={(entity) => trackHouseholdPickerOpened({ countryId, entity })}
-                onVariableAdd={({ variable, source, entity }) =>
-                  trackHouseholdVariableAdded({ countryId, variable, source, entity })
+                onVariableAdd={({ source, entity }) =>
+                  trackHouseholdVariableAdded({ countryId, source, entity })
                 }
               />
               {calculateBar}

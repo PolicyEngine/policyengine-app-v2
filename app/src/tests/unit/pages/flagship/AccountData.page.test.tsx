@@ -12,11 +12,7 @@ import {
   reportItem,
   TEST_ACCESS_TOKEN,
 } from '@/tests/fixtures/api/v2UserMocks';
-import {
-  AuthTestProvider,
-  makeAuthValue,
-  signedInAuthValue,
-} from '@/tests/fixtures/libs/auth/authMocks';
+import { AuthTestProvider, signedInAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import { accountStorage } from '@/tests/fixtures/types/v2UserMocks';
 
 vi.mock('@/types/v2User', async (importOriginal) => {
@@ -80,12 +76,20 @@ describe('AccountDataPage', () => {
 
     // Then
     expect(screen.getByRole('heading', { level: 1, name: 'My data' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /download my data/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Download all of my account data' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Download all of my account data', { selector: '[data-slot=card-title]' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('A JSON file with everything saved to your account.')
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /delete my account/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Member since')).not.toBeInTheDocument();
   });
 
-  test('given "Download my data" then the export is fetched with the session token', async () => {
+  test('given "Download all of my account data" then the export is fetched with the session token', async () => {
     // Given
     const user = userEvent.setup();
     const { createObjectURL, revokeObjectURL } = captureDownloads();
@@ -93,7 +97,7 @@ describe('AccountDataPage', () => {
     renderPage(signedInAuthValue());
 
     // When
-    await user.click(screen.getByRole('button', { name: /download my data/i }));
+    await user.click(screen.getByRole('button', { name: /download all of my account data/i }));
 
     // Then
     await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
@@ -103,7 +107,7 @@ describe('AccountDataPage', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:export');
   });
 
-  test('given "Download my data" then the file leaves out the account record and every user ID', async () => {
+  test('given "Download all of my account data" then the file leaves out the account record and every user ID', async () => {
     // Given
     const user = userEvent.setup();
     const { createObjectURL } = captureDownloads();
@@ -119,7 +123,7 @@ describe('AccountDataPage', () => {
     renderPage(signedInAuthValue());
 
     // When
-    await user.click(screen.getByRole('button', { name: /download my data/i }));
+    await user.click(screen.getByRole('button', { name: /download all of my account data/i }));
 
     // Then
     await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
@@ -136,22 +140,6 @@ describe('AccountDataPage', () => {
     expect(fileText).not.toContain(mockMeItem.email);
   });
 
-  test('given a signed-out visitor then the My data page offers sign-in and no download', async () => {
-    // Given
-    const user = userEvent.setup();
-    const auth = makeAuthValue();
-    renderPage(auth);
-
-    // When
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
-
-    // Then
-    expect(auth.signIn).toHaveBeenCalled();
-    expect(screen.getByRole('heading', { level: 1, name: 'My data' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /download my data/i })).not.toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
   test('given a country without account storage then the My data page points to the US and UK', () => {
     // Given
     accountStorage.withoutAccountStorage = true;
@@ -163,7 +151,9 @@ describe('AccountDataPage', () => {
     expect(
       screen.getByText(/accounts store work for the us and uk calculators/i)
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /download my data/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /download all of my account data/i })
+    ).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

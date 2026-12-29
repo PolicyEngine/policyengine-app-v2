@@ -172,6 +172,19 @@ describe('AccountSettingsLayout', () => {
     }
   );
 
+  test("given the account page then it sits 48px in from the shell's padding, its own margin beside its sidebar, not the shared one (audit 111, 114, visual review)", () => {
+    // Given
+    answerMe(fetchMock);
+
+    // When
+    renderLayout({ Layout: AccountSettingsLayout, pathname: '/us/account' });
+
+    // Then: the sidebar and the page share the layout's row
+    const layout = screen.getByRole('navigation', { name: 'My account' }).parentElement!;
+    expect(layout).toContainElement(screen.getByText(PAGE_CONTENT));
+    expect(layout).toHaveClass('tw:sm:px-4xl');
+  });
+
   test('given the My data page then My data is the current page and General is not', () => {
     // Given
     answerMe(fetchMock);
@@ -190,17 +203,82 @@ describe('AccountSettingsLayout', () => {
     );
   });
 
-  test('given a signed-out visitor then the account page still has its sidebar', () => {
+  test.each<CountryId>(['us', 'uk'])(
+    'given a signed-out visitor in %s then the account settings show Page not found and no sidebar',
+    (countryId) => {
+      // When
+      renderLayout({
+        Layout: AccountSettingsLayout,
+        auth: makeAuthValue(),
+        countryId,
+        pathname: `/${countryId}/account`,
+      });
+
+      // Then
+      expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+      expect(sidebarNamed('My account')).not.toBeInTheDocument();
+    }
+  );
+
+  test('given sign-in is disabled then the account settings show Page not found', () => {
     // When
     renderLayout({
       Layout: AccountSettingsLayout,
-      auth: makeAuthValue(),
+      auth: makeAuthValue({ status: 'disabled' }),
       pathname: '/us/account',
     });
 
     // Then
-    expect(sidebarNamed('My account')).toBeInTheDocument();
-    expect(screen.getByText(PAGE_CONTENT)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+    expect(sidebarNamed('My account')).not.toBeInTheDocument();
+    expect(screen.queryByText(PAGE_CONTENT)).not.toBeInTheDocument();
+  });
+
+  test("given a signed-out visitor then the account page's own content never renders", () => {
+    // Given
+    const pageRendered = vi.fn();
+    function AccountPageContent() {
+      pageRendered();
+      return <p>{PAGE_CONTENT}</p>;
+    }
+
+    // When
+    renderLayout({
+      Layout: AccountSettingsLayout,
+      auth: makeAuthValue(),
+      pathname: '/us/account/data',
+      page: <AccountPageContent />,
+    });
+
+    // Then
+    expect(pageRendered).not.toHaveBeenCalled();
+    expect(screen.queryByText(PAGE_CONTENT)).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('given the session ends while an account page is open then the page becomes Page not found', () => {
+    // Given
+    answerMe(fetchMock);
+    const queryClient = createTestQueryClient();
+    const accountPage = (auth: AuthContextValue) => (
+      <UserSessionProviders
+        queryClient={queryClient}
+        session={{ auth, countryId: 'us', pathname: '/us/account' }}
+      >
+        <AccountSettingsLayout>
+          <p>{PAGE_CONTENT}</p>
+        </AccountSettingsLayout>
+      </UserSessionProviders>
+    );
+    const view = render(accountPage(signedInAuthValue()));
+    expect(screen.getByText(PAGE_CONTENT)).toBeInTheDocument();
+
+    // When
+    view.rerender(accountPage(makeAuthValue({ sessionEnded: true })));
+
+    // Then
+    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+    expect(sidebarNamed('My account')).not.toBeInTheDocument();
+    expect(screen.queryByText(PAGE_CONTENT)).not.toBeInTheDocument();
   });
 });
