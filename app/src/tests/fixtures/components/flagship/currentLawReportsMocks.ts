@@ -30,7 +30,7 @@ export const CURRENT_LAW_TEXT = {
   REFORM_NOT_SAVED: 'Its reform is no longer saved',
 } as const;
 
-/** A saved society-wide report of current law alone, the newest of the three. */
+/** A saved society-wide report of current law alone, the newest of the three, which Your library leaves out. */
 export const CURRENT_LAW_RECORD: FlagshipReportRecord = {
   id: CURRENT_LAW_ASSOCIATION_IDS.SOCIETY_WIDE,
   countryId: 'us',

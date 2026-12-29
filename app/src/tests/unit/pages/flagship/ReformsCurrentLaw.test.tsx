@@ -1,11 +1,18 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
-import { stubPublicApiFetch } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
+  holdFirstRequest,
+  jsonResponse,
+  requestsTo,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import {
   CURRENT_LAW_HOUSEHOLD_RECORD,
@@ -72,20 +79,36 @@ const SAVED_REFORM: Reform = {
 const NO_SAVED_REFORMS = 'No saved reforms yet.';
 const NO_MATCH = 'No reforms match.';
 
-/** Opens Your library with these saved reports, once its reforms are read. */
-async function openLibrary(reports: FlagshipReportRecord[], reforms: Reform[] = [SAVED_REFORM]) {
-  savedReports = reports;
-  mockFindReforms.mockResolvedValue(reforms);
-  const view = renderWithCountry(
-    <QueryClientProvider client={testQueryClient()}>
+/** The paths API v2 is asked for each report by, at its saved run. */
+const SOCIETY_WIDE_REPORT_PATH = `/v2/reports/${V2_ECONOMY_REPORT_ID}`;
+const HOUSEHOLD_REPORT_PATH = `/v2/reports/${V2_HOUSEHOLD_REPORT_IDS.REPORT}`;
+
+function renderPage(path = '/us/reforms?filter=yours', queryClient = testQueryClient()) {
+  return renderWithCountry(
+    <QueryClientProvider client={queryClient}>
       <ReformsPage />
     </QueryClientProvider>,
     'us',
-    '/us/reforms?filter=yours'
+    path
   );
+}
+
+/** Opens Your library with these saved reports, once its reforms are read. */
+async function openLibrary(
+  reports: FlagshipReportRecord[],
+  reforms: Reform[] = [SAVED_REFORM],
+  queryClient?: QueryClient
+) {
+  savedReports = reports;
+  mockFindReforms.mockResolvedValue(reforms);
+  const view = renderPage(undefined, queryClient);
   await screen.findByText(reforms.length > 0 ? reforms[0].label! : NO_SAVED_REFORMS);
   return view;
 }
+
+/** Waits until this many of the page's reads have no answer yet. */
+const waitForReadsLeft = (queryClient: QueryClient, count: number) =>
+  waitFor(() => expect(queryClient.isFetching()).toBe(count));
 
 const findCurrentLawRow = () => screen.findByRole('listitem', { name: CURRENT_LAW_TEXT.NAME });
 const queryCurrentLawRow = () => screen.queryByRole('listitem', { name: CURRENT_LAW_TEXT.NAME });
@@ -112,23 +135,23 @@ describe('ReformsPage, reports that name no saved reform', () => {
   test('given such reports then Your library lists Current law first, with their count, last run and newest status', async () => {
     // When
     await openLibrary([
+      DELETED_REFORM_RECORD,
       CURRENT_LAW_HOUSEHOLD_RECORD,
-      CURRENT_LAW_RECORD,
-      { ...DELETED_REFORM_RECORD, archived: true },
+      { ...CURRENT_LAW_HOUSEHOLD_RECORD, id: 'archived-report', archived: true },
       { ...DELETED_REFORM_RECORD, id: 'reform-report', reformId: SAVED_REFORM.id },
     ]);
 
     // Then: the archived report and the saved reform's own aren't counted
     const row = await findCurrentLawRow();
     expect(screen.getAllByRole('listitem')[0]).toBe(row);
-    expect(row).toHaveTextContent('No reform · 2 reports · Last run Dec 27, 2026');
+    expect(row).toHaveTextContent('No reform · 2 reports · Last run Dec 26, 2026');
     expect(await within(row).findByText('Done')).toBeInTheDocument();
     expect(within(row).getAllByRole('button')).toHaveLength(1);
   });
 
   test('given one such report then the row counts one report, and given it is archived then there is no row', async () => {
     // When
-    const { unmount } = await openLibrary([CURRENT_LAW_RECORD]);
+    const { unmount } = await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD]);
 
     // Then
     expect(await findCurrentLawRow()).toHaveTextContent('No reform · 1 report · ');
@@ -136,7 +159,7 @@ describe('ReformsPage, reports that name no saved reform', () => {
     // When: the same library once the report is archived, beside a saved reform's report
     unmount();
     await openLibrary([
-      { ...CURRENT_LAW_RECORD, archived: true },
+      { ...CURRENT_LAW_HOUSEHOLD_RECORD, archived: true },
       { ...DELETED_REFORM_RECORD, reformId: SAVED_REFORM.id },
     ]);
 
@@ -145,17 +168,128 @@ describe('ReformsPage, reports that name no saved reform', () => {
     expect(queryCurrentLawRow()).not.toBeInTheDocument();
   });
 
+  test('given a society-wide report of current law alone then it is not counted, and no list shows it', async () => {
+    // Given
+    const user = userEvent.setup();
+
+    // When: it is the newest of the person's reports
+    await openLibrary([CURRENT_LAW_RECORD, CURRENT_LAW_HOUSEHOLD_RECORD, DELETED_REFORM_RECORD]);
+
+    // Then
+    expect(await findCurrentLawRow()).toHaveTextContent(
+      'No reform · 2 reports · Last run Dec 26, 2026'
+    );
+
+    // When
+    const list = await openCurrentLaw(user);
+
+    // Then
+    expect(await within(list).findByText('2026 household report')).toBeInTheDocument();
+    expect(await within(list).findByText('2027 report')).toBeInTheDocument();
+    expect(reportRows(list)).toHaveLength(2);
+  });
+
+  test('given only a society-wide report of current law alone then Current law is not listed', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch(currentLawReportRoutes());
+    const queryClient = testQueryClient();
+
+    // When
+    await openLibrary([CURRENT_LAW_RECORD], [], queryClient);
+    await waitFor(() => expect(requestsTo(fetchStub, SOCIETY_WIDE_REPORT_PATH)).toHaveLength(1));
+    await waitForReadsLeft(queryClient, 0);
+
+    // Then
+    expect(queryCurrentLawRow()).not.toBeInTheDocument();
+    expect(screen.getByText(NO_SAVED_REFORMS)).toBeInTheDocument();
+  });
+
+  test('given a report not read yet then Current law is listed only once it is', async () => {
+    // Given
+    const routes = currentLawReportRoutes();
+    const household = holdFirstRequest({
+      first: routes[HOUSEHOLD_REPORT_PATH],
+      later: routes[HOUSEHOLD_REPORT_PATH],
+    });
+    const fetchStub = stubPublicApiFetch({ ...routes, [HOUSEHOLD_REPORT_PATH]: household.handler });
+    const queryClient = testQueryClient();
+
+    // When: every other read is answered
+    await openLibrary(
+      [CURRENT_LAW_HOUSEHOLD_RECORD, DELETED_REFORM_RECORD],
+      [SAVED_REFORM],
+      queryClient
+    );
+    await waitFor(() => expect(requestsTo(fetchStub, HOUSEHOLD_REPORT_PATH)).toHaveLength(1));
+    await waitForReadsLeft(queryClient, 1);
+
+    // Then
+    expect(queryCurrentLawRow()).not.toBeInTheDocument();
+
+    // When
+    household.release();
+
+    // Then
+    expect(await findCurrentLawRow()).toHaveTextContent('No reform · 2 reports · ');
+  });
+
+  test('given a report that could not be read then it stays listed, and is not read over and over', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      ...currentLawReportRoutes(),
+      [HOUSEHOLD_REPORT_PATH]: () =>
+        jsonResponse({ status: 'error', message: 'Service unavailable' }, 503),
+    });
+    const queryClient = testQueryClient();
+
+    // When
+    await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD], [SAVED_REFORM], queryClient);
+    const row = await findCurrentLawRow();
+    await waitForReadsLeft(queryClient, 0);
+
+    // Then: the row stayed while its badge tried the read once more
+    expect(row).toBeInTheDocument();
+    expect(row).toHaveTextContent('No reform · 1 report · ');
+    expect(requestsTo(fetchStub, HOUSEHOLD_REPORT_PATH).length).toBeLessThanOrEqual(2);
+  });
+
+  test('given a report only API v1 holds then it stays listed', async () => {
+    // When
+    await openLibrary([
+      { ...CURRENT_LAW_RECORD, apiReportId: '9001', reportId: null, reportRunId: null },
+    ]);
+
+    // Then
+    expect(await findCurrentLawRow()).toHaveTextContent('No reform · 1 report · ');
+  });
+
+  test('given Tracked bills is open then none of these reports is read', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch(currentLawReportRoutes());
+    const queryClient = testQueryClient();
+    savedReports = [CURRENT_LAW_RECORD, CURRENT_LAW_HOUSEHOLD_RECORD];
+    mockFindReforms.mockResolvedValue([SAVED_REFORM]);
+
+    // When
+    renderPage('/us/reforms', queryClient);
+    await waitFor(() => expect(mockFindReforms).toHaveBeenCalled());
+    await waitForReadsLeft(queryClient, 0);
+
+    // Then
+    expect(requestsTo(fetchStub, SOCIETY_WIDE_REPORT_PATH)).toHaveLength(0);
+    expect(requestsTo(fetchStub, HOUSEHOLD_REPORT_PATH)).toHaveLength(0);
+  });
+
   test('given the row is opened then it lists every such report, and All reforms goes back', async () => {
     // Given
     const user = userEvent.setup();
-    await openLibrary([CURRENT_LAW_RECORD, CURRENT_LAW_HOUSEHOLD_RECORD, DELETED_REFORM_RECORD]);
+    await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD, DELETED_REFORM_RECORD]);
 
     // When
     const list = await openCurrentLaw(user);
 
     // Then
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(CURRENT_LAW_TEXT.NAME);
-    expect(await within(list).findByText('2026 report')).toBeInTheDocument();
     expect(await within(list).findByText('2026 household report')).toBeInTheDocument();
     expect(await within(list).findByText('2027 report')).toBeInTheDocument();
     expect(within(list).getAllByText(CURRENT_LAW_TEXT.REFORM_NOT_SAVED)).toHaveLength(1);
@@ -171,7 +305,7 @@ describe('ReformsPage, reports that name no saved reform', () => {
   test('given Archive on a row, and the question answered, then the report leaves the list', async () => {
     // Given
     const user = userEvent.setup();
-    await openLibrary([CURRENT_LAW_RECORD, CURRENT_LAW_HOUSEHOLD_RECORD]);
+    await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD, DELETED_REFORM_RECORD]);
     const list = await openCurrentLaw(user);
     expect(reportRows(list)).toHaveLength(2);
 
@@ -181,12 +315,12 @@ describe('ReformsPage, reports that name no saved reform', () => {
 
     // Then
     await waitFor(() => expect(reportRows(list)).toHaveLength(1));
-    expect(await within(list).findByText('2026 household report')).toBeInTheDocument();
+    expect(await within(list).findByText('2027 report')).toBeInTheDocument();
   });
 
   test('given no saved reforms then the library still says so, under Current law', async () => {
     // When
-    await openLibrary([CURRENT_LAW_RECORD], []);
+    await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD], []);
 
     // Then
     const row = await findCurrentLawRow();
@@ -197,7 +331,7 @@ describe('ReformsPage, reports that name no saved reform', () => {
   test('given a search then Current law shows while its words match, with no message that nothing does', async () => {
     // Given
     const user = userEvent.setup();
-    await openLibrary([CURRENT_LAW_RECORD]);
+    await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD]);
     await findCurrentLawRow();
     const search = screen.getByRole('textbox', { name: 'Search reforms' });
 
@@ -221,7 +355,7 @@ describe('ReformsPage, reports that name no saved reform', () => {
   test('given no saved reforms and a search that hides Current law then it says nothing matches', async () => {
     // Given
     const user = userEvent.setup();
-    await openLibrary([CURRENT_LAW_RECORD], []);
+    await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD], []);
     await findCurrentLawRow();
 
     // When
@@ -235,17 +369,11 @@ describe('ReformsPage, reports that name no saved reform', () => {
 
   test('given the saved reforms could not be read then Current law is still listed', async () => {
     // Given
-    savedReports = [CURRENT_LAW_RECORD];
+    savedReports = [CURRENT_LAW_HOUSEHOLD_RECORD];
     mockFindReforms.mockRejectedValue(new Error('Service unavailable'));
 
     // When
-    renderWithCountry(
-      <QueryClientProvider client={testQueryClient()}>
-        <ReformsPage />
-      </QueryClientProvider>,
-      'us',
-      '/us/reforms?filter=yours'
-    );
+    renderPage();
 
     // Then
     expect(await screen.findByText('Could not load your reforms')).toBeInTheDocument();

@@ -7,9 +7,9 @@ import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/arch
 import {
   CURRENT_LAW_ASSOCIATION_IDS,
   CURRENT_LAW_HOUSEHOLD_RECORD,
-  CURRENT_LAW_RECORD,
   CURRENT_LAW_TEXT,
   currentLawReportRoutes,
+  DELETED_REFORM_RECORD,
 } from '@/tests/fixtures/components/flagship/currentLawReportsMocks';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import { archiveReportMock } from '@/tests/fixtures/hooks/useArchiveReportMocks';
@@ -34,7 +34,7 @@ function renderView(archive = archiveReportMock()) {
       <CurrentLawReportsView
         lead={<span>All reforms</span>}
         countryId="us"
-        reports={[CURRENT_LAW_RECORD, CURRENT_LAW_HOUSEHOLD_RECORD]}
+        reports={[CURRENT_LAW_HOUSEHOLD_RECORD, DELETED_REFORM_RECORD]}
         archive={archive}
       />
     </QueryClientProvider>
@@ -60,7 +60,7 @@ describe('CurrentLawReportsView', () => {
     vi.unstubAllGlobals();
   });
 
-  test('given reports of current law alone then each is a row that opens it and archives it, with no re-run', async () => {
+  test('given reports that name no saved reform then each is a row that opens it and archives it, with no re-run', async () => {
     // When
     renderView();
 
@@ -69,8 +69,8 @@ describe('CurrentLawReportsView', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(CURRENT_LAW_TEXT.NAME);
     expect(screen.getByText('All reforms')).toBeInTheDocument();
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent('2026 report');
-    expect(rows[1]).toHaveTextContent('2026 household report');
+    expect(rows[0]).toHaveTextContent('2026 household report');
+    expect(rows[1]).toHaveTextContent('2027 report');
     for (const row of rows) {
       expect(
         within(row)
@@ -92,8 +92,8 @@ describe('CurrentLawReportsView', () => {
 
     // Then
     expect(mockPush.mock.calls).toEqual([
-      [`/us/report/${CURRENT_LAW_ASSOCIATION_IDS.SOCIETY_WIDE}`],
       [`/us/report/${CURRENT_LAW_ASSOCIATION_IDS.HOUSEHOLD}`],
+      [`/us/report/${CURRENT_LAW_ASSOCIATION_IDS.DELETED_REFORM}`],
     ]);
   });
 
@@ -104,7 +104,7 @@ describe('CurrentLawReportsView', () => {
     const rows = await reportRows();
 
     // When
-    await user.click(within(rows[1]).getByRole('button', { name: 'Archive' }));
+    await user.click(within(rows[0]).getByRole('button', { name: 'Archive' }));
     await answerArchiveQuestion(user, 'Archive');
 
     // Then
