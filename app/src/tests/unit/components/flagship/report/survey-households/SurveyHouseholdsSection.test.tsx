@@ -293,8 +293,8 @@ describe('SurveyHouseholdsSection', () => {
     await user.click(screen.getByRole('combobox', { name: 'State' }));
     await user.click(screen.getByRole('option', { name: 'Texas' }));
 
-    // Then: the third chart draws the four that change, of which one is in Texas
-    for (const [chart, others] of [6, 6, 3].entries()) {
+    // Then: the third chart draws the six with an income decile, of which one is in Texas
+    for (const [chart, others] of [6, 6, 5].entries()) {
       await waitFor(() =>
         expect(charts[chart].circlesByColour().map(([, circles]) => circles)).toEqual([others, 1])
       );
