@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { IconHome, IconPencil, IconPlus, IconTable, IconTrash } from '@tabler/icons-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
   ApiReportHouseholdStore,
@@ -67,6 +67,7 @@ import {
   loadParameterDependencies,
 } from '@/libs/flagship/parameterDependencies';
 import type { HouseholdRunMoves } from '@/libs/flagship/reportHouseholdRunMoves';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
@@ -467,6 +468,14 @@ function HouseholdTab({
   const dynamicId = savedHouseholds?.dynamicId ?? null;
   // A re-run carries the owner's credential, so API v2 records it as theirs.
   const reportClient = useV2ReportClient();
+  // Each saved household's page lists the reports it is on
+  // (useReportsIncludingHousehold): a saved household added to the report,
+  // saved from the tab or taken off it changes those lists.
+  const queryClient = useQueryClient();
+  const householdReportListsChanged = () =>
+    void queryClient.invalidateQueries({
+      queryKey: flagshipReportQueryKeys.includingAnyHousehold,
+    });
   // Each household by a key of its own, so removing one keeps the others' inputs.
   const [households, setHouseholds] = useState<TabHousehold[]>(() =>
     listed.map((entry, index) => ({
@@ -547,6 +556,7 @@ function HouseholdTab({
         copyIntoYear,
       })
       .then((entry) => {
+        householdReportListsChanged();
         // A saved household already on the report in this year opens, rather than showing twice.
         const shown = currentHouseholds.current.find(
           (household) => household.entry?.id === entry.id
@@ -598,11 +608,12 @@ function HouseholdTab({
     }
     setSaveError(null);
     store.remove(entry).then(() => {
+      householdReportListsChanged();
       // An edit of a copy, saved while the link was removed, may have put a
       // new link in the copy's place: that leaves the report too.
       const kept = currentHouseholds.current.find((household) => household.key === key)?.entry;
       if (isOwned(kept) && kept.id !== entry.id) {
-        store.remove(kept).catch(failedSave);
+        store.remove(kept).then(householdReportListsChanged, failedSave);
       }
       removeFromTab(key);
     }, failedSave);
@@ -669,13 +680,14 @@ function HouseholdTab({
                 year: Number(year),
                 variables: calculated,
               });
+          householdReportListsChanged();
           // Its first save, or an edit of a copy saved as a new saved household.
           const newLink = !owned || saved.id !== owned.id;
           const now = onTab();
           if (!now) {
             // Removed while it was saved as a new link: that leaves the report too.
             if (newLink) {
-              await store.remove(saved).catch(failedSave);
+              await store.remove(saved).then(householdReportListsChanged, failedSave);
             }
             return { reportId: saved.reportId, runId: saved.runId };
           }

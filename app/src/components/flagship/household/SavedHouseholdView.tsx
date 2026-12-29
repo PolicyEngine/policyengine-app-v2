@@ -140,10 +140,12 @@ function SavedHouseholdContent({
   const archive = useArchiveReport();
   // An archived report is in no list, as on a saved reform's page.
   const reports = (reportsQuery.data ?? []).filter((report) => !report.archived);
+  // The answer read last stays on the page while a later read fails.
+  const answered = reportsQuery.data !== undefined;
   // As on a saved reform's page, a household with a report opens it from
   // its list, so it offers no run of its own. While its reports load it
   // offers none yet, so a box never shows only to go.
-  const offersRun = reportsQuery.isError || (reportsQuery.isSuccess && reports.length === 0);
+  const offersRun = answered ? reports.length === 0 : reportsQuery.isError;
   // This session's saved reforms, under the key Your library reads them by:
   // a row names the saved reform its report was compared with.
   const reformStore = useReformStore();
@@ -159,7 +161,7 @@ function SavedHouseholdContent({
   let notice: ReactNode;
   if (reportsQuery.isPending) {
     notice = <Spinner size="sm" aria-label="Loading the reports" />;
-  } else if (reportsQuery.isError) {
+  } else if (!answered) {
     notice = (
       <ErrorState
         compact
