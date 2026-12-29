@@ -28,7 +28,15 @@ function withKey<Block extends ContentBlock>(block: Block): ArrangedBlock<Block>
 }
 
 function cardBlock(output: string): OutputBlock {
-  return { type: 'output', output, width: 'full', caption: null, side_text: null };
+  return {
+    type: 'output',
+    output,
+    width: 'full',
+    caption: null,
+    side_text: null,
+    household: null,
+    chart: null,
+  };
 }
 
 /** The blocks a new page starts with: every card of the report, at full width. */
@@ -163,6 +171,8 @@ export function storedContent(blocks: ArrangedBlock[]): ContentBlock[] {
           width: block.width,
           caption: block.caption?.trim() ? block.caption : null,
           side_text: block.side_text?.trim() ? block.side_text : null,
+          household: block.household ?? null,
+          chart: block.chart ?? null,
         }
   );
 }
