@@ -571,6 +571,28 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       expect(library().getByRole('button', { name: 'Add to the page' })).toBeEnabled();
     });
 
+    test("given the pointer over the icon of a chart that isn't calculated then it is calculated once, and shows beside the icon", async () => {
+      const { page, calculated } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
+      await openForm(page);
+      const opened = await openLibrary();
+      const icon = opened
+        .getByRole('button', { name: 'Marginal tax rates' })
+        .querySelector('.tabler-icon-eye')!.parentElement!;
+
+      await userEvent.hover(icon);
+
+      expect(
+        await screen.findByRole('tooltip', { name: 'Preview: Marginal tax rates' })
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(document.querySelector('[aria-label="household_earnings_chart"]')).toBeInTheDocument()
+      );
+      const requests = calculated.length;
+      await chooseChart('Marginal tax rates');
+      expect(library().getByRole('figure', { name: 'household_earnings_chart' })).toBeInTheDocument();
+      expect(calculated).toHaveLength(requests);
+    });
+
     test('given a chart that failed then choosing it again calculates nothing until "Try again"', async () => {
       const { page, calculated } = reportWithHouseholds({
         households: [NAMED_HOUSEHOLD],
