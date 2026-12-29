@@ -1,15 +1,19 @@
 import { describe, expect, test } from 'vitest';
 import {
   HIGHLIGHTED_STATE_OPTIONS,
+  HOUSEHOLD_SIZE_OPTIONS,
   householdCard,
+  householdChanges,
   householdColours,
   householdIncomes,
   householdSizes,
+  unchangedShares,
   type HouseholdColourChoice,
 } from '@/components/flagship/report/survey-households/householdValues';
 import {
   FEW_HOUSEHOLDS,
   fewSurveyHouseholds,
+  nationalSurveyHouseholds,
 } from '@/tests/fixtures/components/flagship/report/survey-households/surveyHouseholdsMocks';
 
 const HOUSEHOLDS = fewSurveyHouseholds();
@@ -189,6 +193,97 @@ describe('householdColours', () => {
   );
 });
 
+describe('householdChanges', () => {
+  test('given the households then each has its change as a percentage of its net income before the reform', () => {
+    // When
+    const { percents } = householdChanges(HOUSEHOLDS);
+
+    // Then
+    expect(percents[FEW_HOUSEHOLDS.gainsALot]).toBeCloseTo(10, 1);
+    expect(percents[FEW_HOUSEHOLDS.losesALittle]).toBeCloseTo(-0.83, 2);
+    expect(percents[FEW_HOUSEHOLDS.losesALot]).toBeCloseTo(-11.11, 2);
+  });
+
+  test('given the households then each has its decile’s column, and one with a negative net income none', () => {
+    // When
+    const { columns } = householdChanges(HOUSEHOLDS);
+
+    // Then
+    expect([...columns]).toEqual([0, 4, 9, 6, 2, -1, 7]);
+  });
+
+  test('given a negative net income that changes then the household still has no column', () => {
+    // Given
+    const households = { ...householdWithIncomes(-5_000, -4_000), household_income_decile: [-1] };
+
+    // Then
+    expect([...householdChanges(households).columns]).toEqual([-1]);
+  });
+
+  test.each([
+    { after: 100_100, percent: 0 },
+    { after: 99_901, percent: 0 },
+    { after: 100_101, percent: 0.101 },
+    { after: 99_900, percent: -0.1 },
+  ])(
+    'given 100,000 dollars before the reform and $after after it then the percentage is $percent, as .py counts up to 0.1% as no change',
+    ({ after, percent }) => {
+      const { percents } = householdChanges(householdWithIncomes(100_000, after));
+      expect(percents[0]).toBeCloseTo(percent, 9);
+    }
+  );
+
+  test('given no net income before the reform then the change is taken from $1, as .py does', () => {
+    expect(householdChanges(householdWithIncomes(0, 30)).percents[0]).toBe(3_000);
+  });
+});
+
+describe('unchangedShares', () => {
+  test.each(HOUSEHOLD_SIZE_OPTIONS)(
+    'given the size $label then each decile’s share with no change and its households that change add up to the whole decile',
+    ({ value: size }) => {
+      // Given
+      const households = nationalSurveyHouseholds();
+      const changes = householdChanges(households);
+      const sizes = householdSizes(households, size);
+
+      // When
+      const shares = unchangedShares(changes, sizes);
+
+      // Then
+      shares.forEach((share, column) => {
+        const sizeOf = (isCounted: (household: number) => boolean) =>
+          sizes.reduce((total, one, household) => total + (isCounted(household) ? one : 0), 0);
+        const changed = sizeOf(
+          (household) => changes.columns[household] === column && changes.percents[household] !== 0
+        );
+        const whole = sizeOf(
+          (household) => households.household_income_decile[household] === column + 1
+        );
+        expect(changed).toBeGreaterThan(0);
+        expect((share ?? 0) + changed / whole).toBeCloseTo(1, 9);
+      });
+    }
+  );
+
+  test('given a decile’s households then its share is by their sizes, and a decile of no size has none', () => {
+    // Given
+    const households = fewSurveyHouseholds({
+      household_income_decile: [1, 1, 1, 7, 7, -1, 8],
+      household_weight: [100, 100, 600, 800, 200, 50, 0],
+    });
+
+    // When
+    const shares = unchangedShares(householdChanges(households), households.household_weight);
+
+    // Then
+    expect(shares[0]).toBeCloseTo(0.75, 5);
+    expect(shares[6]).toBe(0);
+    expect(shares[7]).toBeNull();
+    expect(shares).toHaveLength(10);
+  });
+});
+
 describe('HIGHLIGHTED_STATE_OPTIONS', () => {
   test('given the states then each is listed once by its full name, in alphabetical order', () => {
     // When
@@ -207,7 +302,7 @@ describe('householdCard', () => {
     expect(cardOf(FEW_HOUSEHOLDS.gainsALot)).toEqual({
       'Households represented': '2,400',
       People: '4',
-      District: 'California, district 12',
+      District: 'California 12',
       'Net income before the reform': '$20,000',
       'Net income after the reform': '$22,001',
       Change: '+$2,000 (+10.0%)',
@@ -227,8 +322,24 @@ describe('householdCard', () => {
     expect(cardOf(0, householdWithIncomes(100_000, 100_020)).Change).toBe('+$20 (+<0.1%)');
   });
 
+  test.each([
+    { before: 0, after: 1_200, change: '+$1,200 (+120,000.0%)' },
+    { before: 0.5, after: 100.5, change: '+$100 (+10,000.0%)' },
+    { before: 100, after: 100.4, change: '$0 (+0.4%)' },
+    { before: 100, after: 99.6, change: '$0 (−0.4%)' },
+  ])(
+    'given net incomes of $before before the reform and $after after it then the share is the one that the household is placed by',
+    ({ before, after, change }) => {
+      // Given
+      const households = householdWithIncomes(before, after);
+
+      // Then
+      expect(cardOf(0, households).Change).toBe(change);
+    }
+  );
+
   test('given a state with one district, or DC, then the card names no district number', () => {
-    expect(cardOf(FEW_HOUSEHOLDS.noChange).District).toBe('Alaska, at large');
+    expect(cardOf(FEW_HOUSEHOLDS.noChange).District).toBe('Alaska At-Large');
     expect(cardOf(FEW_HOUSEHOLDS.losesALittle).District).toBe('District of Columbia');
   });
 

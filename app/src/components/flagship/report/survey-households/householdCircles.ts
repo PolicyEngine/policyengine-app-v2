@@ -4,7 +4,7 @@ import type { HouseholdColours } from '@/components/flagship/report/survey-house
  * Where a chart draws each household's circle: one value per household in
  * each list, in the households' order, from the chart's top left corner. In
  * pixels, or in a map's own units for a chart on a map, as are the places and
- * distances below.
+ * distances below. A household that the chart leaves out has a radius of 0.
  */
 export interface HouseholdCircles {
   x: Float32Array;
@@ -34,11 +34,12 @@ export function drawHouseholdCircles(
   view?: CirclesInView
 ): void {
   const isInView = (household: number) =>
-    !view ||
-    (x[household] + radius[household] > view.left &&
-      x[household] - radius[household] < view.right &&
-      y[household] + radius[household] > view.top &&
-      y[household] - radius[household] < view.bottom);
+    radius[household] > 0 &&
+    (!view ||
+      (x[household] + radius[household] > view.left &&
+        x[household] - radius[household] < view.right &&
+        y[household] + radius[household] > view.top &&
+        y[household] - radius[household] < view.bottom));
   const householdsOf: number[][] = classes.map(() => []);
   classOf.forEach((classIndex, household) => {
     if (isInView(household)) {
@@ -133,7 +134,7 @@ export function createNearestHouseholdSearch({
           const household = householdsByCell[place];
           const distance =
             Math.hypot(x[household] - pointX, y[household] - pointY) - radius[household];
-          if (distance <= leastDistance) {
+          if (radius[household] > 0 && distance <= leastDistance) {
             leastDistance = distance;
             nearest = household;
           }

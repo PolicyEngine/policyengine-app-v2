@@ -10,6 +10,62 @@ import {
 export const PHONE_CHART = { width: 341, height: 400 };
 export const WIDE_CHART = { width: 1200, height: 640 };
 
+/** The circles drawn inside the chart: each with a place, a radius above zero, and none of it outside. */
+export function circlesInside(
+  { x, y, radius }: HouseholdCircles,
+  width: number,
+  height: number
+): number {
+  let count = 0;
+  for (let index = 0; index < radius.length; index += 1) {
+    const inside =
+      radius[index] > 0 &&
+      x[index] - radius[index] >= -0.01 &&
+      x[index] + radius[index] <= width + 0.01 &&
+      y[index] - radius[index] >= -0.01 &&
+      y[index] + radius[index] <= height + 0.01;
+    if (inside) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/**
+ * The deepest that any two circles reach into each other, in pixels: 0 where
+ * none overlap. Only circles in neighbouring cells of a grid can touch, since
+ * a cell is as wide as the largest circle. A household with no circle has a
+ * radius of 0, and touches none.
+ */
+export function deepestOverlap(
+  { x, y, radius }: HouseholdCircles,
+  width: number,
+  height: number
+): number {
+  const cellSize = 2 * radius.reduce((largest, value) => Math.max(largest, value), 0);
+  const columns = Math.ceil(width / cellSize) + 2;
+  const rows = Math.ceil(height / cellSize) + 2;
+  const cells: number[][] = Array.from({ length: columns * rows }, () => []);
+  let deepest = 0;
+  for (let circle = 0; circle < radius.length; circle += 1) {
+    if (radius[circle] === 0) {
+      continue;
+    }
+    const cell =
+      (Math.floor(y[circle] / cellSize) + 1) * columns + Math.floor(x[circle] / cellSize) + 1;
+    for (const rowAbove of [-columns, 0, columns]) {
+      for (let near = cell + rowAbove - 1; near <= cell + rowAbove + 1; near += 1) {
+        for (const other of cells[near] ?? []) {
+          const distance = Math.hypot(x[circle] - x[other], y[circle] - y[other]);
+          deepest = Math.max(deepest, radius[circle] + radius[other] - distance);
+        }
+      }
+    }
+    cells[cell].push(circle);
+  }
+  return deepest;
+}
+
 /**
  * A canvas context that keeps the circles of each filled path. jsdom draws
  * nothing, so this is what a test sees of a chart.

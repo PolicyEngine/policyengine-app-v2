@@ -239,9 +239,9 @@ import { LazyPlot } from "./LazyPlot";
 
 ## Canvas charts
 
-A US nationwide report's charts of survey households (`HouseholdIncomeChart.tsx` and
-`HouseholdDistrictChart.tsx`) draw one circle for each of about 57,000 households on a canvas. For a
-chart like them:
+A US nationwide report's charts of survey households (`HouseholdIncomeChart.tsx`,
+`HouseholdDistrictChart.tsx` and `HouseholdChangeChart.tsx`) draw one circle for each of tens of
+thousands of households on a canvas. For a chart like them:
 
 - Draw the marks on the canvas, and everything with text (axis, legend, card) as HTML, with
   `TOOLTIP_STYLE` for the card. Give the canvas `role="img"` and an `aria-label`.
@@ -249,6 +249,8 @@ chart like them:
 - Place the marks in a Web Worker (`useCircleLayout.ts`), so the page keeps answering.
 - Find the mark under the pointer by its position, with a wider reach for a finger than a mouse
   (`useHouseholdCard.ts`).
+- Draw a chart that doesn't zoom with `HouseholdCanvas.tsx`, which joins the canvas, the card and its
+  ring, rather than with a copy of that code.
 - Give a map `useMapZoom` and `MapZoomControls`, as the app's other maps have.
 - It has no `ChartContainer` and no CSV download.
 
