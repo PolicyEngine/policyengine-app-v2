@@ -60,12 +60,12 @@ const pixels = (length: string) => Number.parseFloat(length);
 const placeOf = (tick: string) => pixels(screen.getAllByText(tick)[0].parentElement!.style.top);
 
 /** Where the chart draws a household's circle. */
-function centreOf(index: number) {
-  const changes = householdChanges(HOUSEHOLDS);
+function centreOf(index: number, households = HOUSEHOLDS) {
+  const changes = householdChanges(households);
   const { x, y } = layoutChanges({
     ...changes,
     axis: percentAxis(changes),
-    sizes: HOUSEHOLDS.household_weight,
+    sizes: households.household_weight,
     ...PHONE_CHART,
   });
   return { clientX: x[index], clientY: y[index] };
@@ -148,6 +148,22 @@ describe('HouseholdChangeChart', { timeout: 30_000 }, () => {
     expect(placeOf('−1%')).toBeGreaterThan(top + height);
     // The band's edges are its lines: 0% has none of its own.
     expect(screen.getAllByText('0%')[0].nextElementSibling).not.toBeInTheDocument();
+  });
+
+  test('given a band then a household that loses 1% has its circle at the mark for 1%', async () => {
+    // Given
+    stubChartSize(PHONE_CHART);
+    const reformIncomes = [...HOUSEHOLDS.reform_household_net_income];
+    reformIncomes[FEW_HOUSEHOLDS.losesALittle] = 118_800;
+    const households = fewSurveyHouseholds({ reform_household_net_income: reformIncomes });
+
+    // When
+    render(chart('change', 'households', households));
+
+    // Then
+    await vi.waitFor(() => expect(band()).toBeInTheDocument());
+    const { clientY } = centreOf(FEW_HOUSEHOLDS.losesALittle, households);
+    expect(placeOf('−1%')).toBeCloseTo(clientY, 3);
   });
 
   test('given a household whose net income changes, and no other, then 0% has a darker line and no band', async () => {

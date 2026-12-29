@@ -207,6 +207,24 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
     expect(deepestOverlap(circles, input.width, input.height)).toBeLessThan(0.001);
   });
 
+  test('given households whose largest circle fills its column on a phone then each still has a circle', () => {
+    // Given: half the column's width divided and multiplied by the largest circle's share rounds up
+    const sizes = [444, 2_001, 1_420, 3_445, 1_485, 2_463];
+    const input = {
+      ...fewChanges(sizes.map((_, column) => ({ percent: 0, column }))),
+      sizes,
+      width: 297,
+      height: 400,
+    };
+
+    // When
+    const circles = layoutChanges(input);
+
+    // Then
+    expect(circlesInside(circles, input.width, input.height)).toBe(sizes.length);
+    expect(Math.max(...circles.radius)).toBeGreaterThan(12);
+  });
+
   test('given large circles just above and just below no change then they don’t overlap the one in the band', () => {
     // Given: an axis from −100% to +100%, on which 0.11% is a few pixels
     const input = fewChanges([
@@ -216,6 +234,7 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
       { percent: 100, column: 9 },
       { percent: -100, column: 9 },
     ]);
+    input.height = 360;
 
     // When
     const circles = layoutChanges(input);
