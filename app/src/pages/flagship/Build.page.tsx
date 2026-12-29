@@ -6,8 +6,7 @@ import { DraftRunBar } from '@/components/flagship/reform/DraftHeader';
 import HouseholdPanel from '@/components/flagship/reform/HouseholdPanel';
 import ReformPanel from '@/components/flagship/reform/ReformPanel';
 import WorkspaceLayout from '@/components/flagship/WorkspaceLayout';
-import { Button, Title } from '@/components/ui';
-import { CURRENT_YEAR } from '@/constants';
+import { Title } from '@/components/ui';
 import { colors, spacing } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
@@ -19,12 +18,10 @@ import {
   provisionFromSearchEntry,
   resumeDraftFor,
   separateDraftDynamics,
-  setDraftHousehold,
   useDraftReform,
 } from '@/libs/draftReform';
 import { takeAssumptionsPanelRequest } from '@/libs/flagship/assumptionsPanelRequest';
 import { focusProvision } from '@/libs/flagship/draftEditorFocus';
-import { newV3Household } from '@/libs/flagship/householdReport';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import { draftParameterNames, groupMemberPaths } from '@/libs/flagship/v3ParameterNames';
@@ -41,9 +38,6 @@ import { RootState } from '@/store';
  * in the middle of the page. Picking a parameter lands on its value, so
  * finding and setting it are one motion. The year, who the report runs
  * on and the run come last, in a bar that stays in view under the reform.
- *
- * On the API v2 routes the empty page also starts a household report of
- * current law: a draft on a new household, with no parameters.
  */
 export default function BuildPage() {
   const countryId = useCurrentCountry();
@@ -161,17 +155,6 @@ export default function BuildPage() {
     }
   };
 
-  const startCurrentLawDraft = () => {
-    setPickError(null);
-    // This country's draft, if another tab set it aside, comes back as it was.
-    if (!resumeDraftFor(countryId)) {
-      setDraftHousehold(countryId, {
-        household: newV3Household(countryId, CURRENT_YEAR).toJSON(),
-        name: '',
-      });
-    }
-  };
-
   return (
     <WorkspaceLayout>
       <div
@@ -229,11 +212,6 @@ export default function BuildPage() {
               Build a reform
             </Title>
             <AddParameterBar onPick={pick} autoFocus />
-            {V3_API_ROUTES === 'v2' && (
-              <Button variant="outline" className="tw:self-center" onClick={startCurrentLawDraft}>
-                Create a report of current law
-              </Button>
-            )}
           </>
         )}
         {picksLoading > 0 && (

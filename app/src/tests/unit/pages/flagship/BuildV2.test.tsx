@@ -1,13 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { CountryProvider } from '@/contexts/CountryContext';
 import {
   addDraftProvision,
   clearDraftReform,
   getDraftReform,
   setDraftBaseline,
-  setDraftHousehold,
   startDraftReform,
 } from '@/libs/draftReform';
 import { growthIndexPaths } from '@/libs/flagship/uprating';
@@ -21,14 +19,6 @@ import {
 } from '@/tests/fixtures/api/publicApi/catalogDynamicParametersMocks';
 import { catalogParametersResult } from '@/tests/fixtures/api/publicApi/catalogParametersMocks';
 import {
-  catalogVariablesEnvelope,
-  VARIABLES_PATH,
-} from '@/tests/fixtures/api/publicApi/catalogVariablesMocks';
-import {
-  modelCatalogEnvelope,
-  US_MODEL_CATALOG_WITH_SPM,
-} from '@/tests/fixtures/api/publicApi/modelCatalogMocks';
-import {
   jsonResponse,
   requestsTo,
   stubPublicApiFetch,
@@ -41,7 +31,6 @@ import {
 } from '@/tests/fixtures/api/publicApi/searchFileMocks';
 import { US_INCOME_ELASTICITY_SET } from '@/tests/fixtures/hooks/modelAssumptionsMocks';
 import { seedV2ModelCatalog, testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
-import { PICKED_FAMILY } from '@/tests/fixtures/libs/draftReformHouseholdMocks';
 import type { Reform } from '@/types/ingredients/Reform';
 
 /** v3 after the switch: V3_API_ROUTES is 'v2'. */
@@ -68,9 +57,6 @@ const SINGLE_DEDUCTION = {
   value: 15000,
 };
 
-/** The empty page's second choice. */
-const CURRENT_LAW_CHOICE = { name: 'Create a report of current law' };
-
 function renderPage() {
   return render(
     <QueryClientProvider client={testQueryClient()}>
@@ -80,11 +66,9 @@ function renderPage() {
 }
 
 function stubCatalog(
-  searchFile: () => Response | Promise<Response> = () => jsonResponse(US_SEARCH_FILE),
-  otherRoutes: Parameters<typeof stubPublicApiFetch>[0] = {}
+  searchFile: () => Response | Promise<Response> = () => jsonResponse(US_SEARCH_FILE)
 ) {
   return stubPublicApiFetch({
-    ...otherRoutes,
     [SEARCH_FILE_PATH]: searchFile,
     [PARAMETERS_PATH]: (url) =>
       jsonResponse({
@@ -174,102 +158,6 @@ describe('BuildPage with v3 on the v2 routes', () => {
     for (const button of saveButtons()) {
       expect(button).toBeEnabled();
     }
-  });
-
-  test('given the empty page then "Create a report of current law" opens a draft on a new household, with no parameters, ready to run', async () => {
-    // Given
-    const user = userEvent.setup();
-    stubCatalog(undefined, {
-      // A new US household names SPM settings, which this catalog's model takes.
-      '/v2/model-catalog': () => jsonResponse(modelCatalogEnvelope(US_MODEL_CATALOG_WITH_SPM)),
-      [VARIABLES_PATH]: () => jsonResponse(catalogVariablesEnvelope()),
-    });
-    await seedV2ModelCatalog();
-    renderPage();
-
-    // When
-    await user.click(await screen.findByRole('button', CURRENT_LAW_CHOICE));
-
-    // Then
-    expect(getDraftReform()).toMatchObject({
-      countryId: 'us',
-      source: 'manual',
-      provisions: [],
-      population: { scope: 'household', householdName: '' },
-    });
-    expect(screen.getByRole('button', { name: 'Population: A new household' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', CURRENT_LAW_CHOICE)).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Create current-law report' })).toBeEnabled()
-    );
-  });
-
-  test('given the UK then the same choice opens a draft on a new household', async () => {
-    // Given
-    const user = userEvent.setup();
-    stubCatalog();
-    await seedV2ModelCatalog('uk');
-    render(
-      <QueryClientProvider client={testQueryClient()}>
-        <CountryProvider value="uk">
-          <BuildPage />
-        </CountryProvider>
-      </QueryClientProvider>
-    );
-
-    // When
-    await user.click(await screen.findByRole('button', CURRENT_LAW_CHOICE));
-
-    // Then
-    expect(getDraftReform()).toMatchObject({
-      countryId: 'uk',
-      provisions: [],
-      population: { scope: 'household', householdName: '' },
-    });
-  });
-
-  test("given another tab set this country's draft aside then the choice brings that draft back as it was", async () => {
-    // Given
-    const user = userEvent.setup();
-    stubCatalog();
-    await seedV2ModelCatalog();
-    addDraftProvision('us', { ...SINGLE_DEDUCTION, value: 20000 });
-    setDraftHousehold('us', { ...PICKED_FAMILY, name: 'My family' });
-    const waitingDraft = getDraftReform();
-    renderPage();
-    act(() => {
-      addDraftProvision('uk', { ...SINGLE_DEDUCTION, path: 'gov.hmrc.child_benefit.amount' });
-    });
-
-    // When
-    await user.click(await screen.findByRole('button', CURRENT_LAW_CHOICE));
-
-    // Then
-    expect(getDraftReform()).toEqual(waitingDraft);
-  });
-
-  test('given a parameter that could not load then the choice takes its message off the page', async () => {
-    // Given
-    const user = userEvent.setup();
-    stubPublicApiFetch({
-      [SEARCH_FILE_PATH]: () => jsonResponse(US_SEARCH_FILE),
-      [PARAMETERS_PATH]: () => jsonResponse({ status: 'error', message: 'Unavailable' }, 503),
-    });
-    await seedV2ModelCatalog();
-    renderPage();
-    await user.type(
-      await screen.findByRole('combobox', { name: 'Search parameters' }),
-      'standard deduction'
-    );
-    await user.click((await screen.findAllByRole('option'))[0]);
-    expect(await screen.findByText(/Could not load that parameter/)).toBeInTheDocument();
-
-    // When
-    await user.click(screen.getByRole('button', CURRENT_LAW_CHOICE));
-
-    // Then
-    expect(getDraftReform()?.population.scope).toBe('household');
-    expect(screen.queryByText(/Could not load that parameter/)).not.toBeInTheDocument();
   });
 
   test('given the search file has not arrived then the page keeps its loading state, with no time limit', async () => {

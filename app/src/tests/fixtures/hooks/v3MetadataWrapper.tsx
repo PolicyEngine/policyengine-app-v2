@@ -49,8 +49,8 @@ export function v3WrapperOnApiV2Report(queryClient: QueryClient = testQueryClien
   };
 }
 
-/** The store with a country's v2 model metadata loaded, as v3 has it after the switch. */
-export async function seedV2ModelCatalog(countryId: 'us' | 'uk' = 'us'): Promise<void> {
+/** The store with v2 model metadata loaded, as v3 has it after the switch. */
+export async function seedV2ModelCatalog(): Promise<void> {
   store.dispatch(clearMetadata());
-  await store.dispatch(fetchMetadataThunk(metadataRequest(countryId, 'v2')));
+  await store.dispatch(fetchMetadataThunk(metadataRequest('us', 'v2')));
 }
