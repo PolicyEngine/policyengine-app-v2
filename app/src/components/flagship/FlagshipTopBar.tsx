@@ -61,6 +61,9 @@ function MoreLinkItems({
 /** Height of the bar. */
 export const FLAGSHIP_TOP_BAR_HEIGHT = 56;
 
+/** Build's address under a country (`/us/build`), with or without a trailing slash. */
+const BUILD_PAGE_PATH = /^\/[^/]+\/build\/?$/;
+
 /**
  * The flagship shell's navigation: brand, then the sections (Build,
  * Reforms and saved households) and the website links as one group, in one
@@ -93,13 +96,15 @@ export default function FlagshipTopBar() {
   // The draft Build shows: the one in hand, when it is this country's.
   const draft = useDraftReform();
   const countryDraft = draft && draft.countryId === countryId ? draft : null;
-  const buildOpen = location.pathname.includes('/build');
+  const buildOpen = BUILD_PAGE_PATH.test(location.pathname);
 
   // On Build, its own item starts an empty Build, as "Discard" does. Only
   // a single press does: a double click's second press, landing once
-  // the first has opened Build, keeps the draft it opened.
+  // the first has opened Build, keeps the draft it opened. Once another
+  // item is pressed, Build is being left, and its item goes back to it.
   const goTo = (slug: string, clickCount = 1) => {
-    if (slug === 'build' && buildOpen && countryDraft && clickCount <= 1) {
+    const leavingBuild = pendingSlug !== null && pendingSlug !== 'build';
+    if (slug === 'build' && buildOpen && !leavingBuild && countryDraft && clickCount <= 1) {
       clearDraftReform();
     }
     setPendingSlug(slug);
