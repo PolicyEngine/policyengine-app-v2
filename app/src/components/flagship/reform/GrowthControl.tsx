@@ -69,12 +69,16 @@ interface MiniOption {
   explanation?: string;
 }
 
+/** Whether a press that a menu's row hears of was on its icon's explanation, drawn outside the row. */
+const onExplanation = (event: SyntheticEvent) =>
+  !event.currentTarget.contains(event.target as Node);
+
 /**
- * Leaves a press on a row's info icon to the icon: the row is not picked, and
- * keeps the focus, where the arrow keys go on from.
+ * Leaves a press on a row's info icon, or on its explanation, to them: the row
+ * is not picked, and keeps the focus, where the arrow keys go on from.
  */
 const leaveToIcon = (event: SyntheticEvent) => {
-  if ((event.target as Element).closest('button')) {
+  if (onExplanation(event) || (event.target as Element).closest('button')) {
     event.preventDefault();
   }
 };
@@ -97,6 +101,7 @@ function ExplainedItem({
   const phone = useMediaQuery(PHONE_QUERY);
   const tip = useInfoTipOpenState();
   const { close, anchorHandlers } = tip;
+  const mouseOnRow = useRef(false);
   useEffect(() => {
     if (!current) {
       close();
@@ -110,13 +115,28 @@ function ExplainedItem({
       className="tw:cursor-pointer tw:max-sm:py-0"
       onFocus={(event) => {
         onReach();
-        anchorHandlers.onFocus(event);
+        // The mouse focuses the row too, but only the arrow keys then explain it.
+        if (!mouseOnRow.current) {
+          anchorHandlers.onFocus(event);
+        }
       }}
-      onBlur={anchorHandlers.onBlur}
+      onBlur={() => {
+        mouseOnRow.current = false;
+        anchorHandlers.onBlur();
+      }}
+      onPointerMove={() => {
+        mouseOnRow.current = true;
+      }}
       onPointerDown={onReach}
       onMouseDown={leaveToIcon}
       onPointerUp={leaveToIcon}
-      onClick={leaveToIcon}
+      onClick={(event) => {
+        leaveToIcon(event);
+        // It may cover another row: a press takes it out of the way.
+        if (onExplanation(event)) {
+          close();
+        }
+      }}
       aside={
         // In one column, so that an explanation beside its icon covers no other icon.
         <span className="tw:ml-auto">
