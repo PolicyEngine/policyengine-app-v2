@@ -1087,8 +1087,9 @@ export default function ParameterValueRows({
         first,
         key,
         // Beside a list's options a row reads from the top; open and unchanged, it only counts them.
+        // So does one beside its dates, but an index is one row of text beside one of boxes.
         topAligned:
-          Boolean(row.control) ||
+          Boolean(row.control && !row.indexing) ||
           ((isNameList(row.value) || isNameList(row.baseline)) && (!block.open || isChanged(row))),
         placed: !controlFirst ? '' : row === firstRow ? CONTROL_FIRST.part : CONTROL_FIRST.laterRow,
       },

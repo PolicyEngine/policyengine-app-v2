@@ -175,6 +175,8 @@ export default function GrowthControl(props: GrowthControlProps) {
       </PopoverTrigger>
       <PopoverContent
         align="start"
+        // Half of what its width leaves free on a phone, so it keeps off both edges.
+        collisionPadding={16}
         aria-label="Indexing"
         style={{
           // Never wider than a phone's screen, less its edges.

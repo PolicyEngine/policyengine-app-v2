@@ -220,7 +220,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   // The year a new or indexed value starts: where the draft already
   // starts it, else the report year. The years before keep current law.
   const [fromYear, setFromYear] = useState(() => startYears[0] ?? year);
-  // How each value was indexed when Indexed was last left, which choosing it again brings back.
+  // How each changed value moved when Indexed was last left, which choosing it again brings back.
   const [earlierIndexing, setEarlierIndexing] = useState<Record<string, Indexing>>({});
   // The year whose rows show, where several values choose one; the first until then.
   const [chosenYear, setChosenYear] = useState<number | null>(null);
@@ -359,16 +359,17 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     const canGrowAsCurrentLaw = alreadyGrows(param) || grownAsCurrentLaw.has(memberPath);
     return choice === 'current_law' && !canGrowAsCurrentLaw ? 'fixed' : choice;
   };
+  const isChanged = (memberPath: string) => {
+    const provision = provisionFor(memberPath);
+    return provision ? provisionChanged(provision) : false;
+  };
   /** How a value moves now: as the draft says, else as current law moves it. */
   const indexingOf = (memberPath: string): Indexing => {
     const param = parameters[memberPath];
     const provision = provisionFor(memberPath);
     const amount = valueAt(memberPath, fromYear);
     return {
-      growth:
-        provision && provisionChanged(provision)
-          ? growthOf(provision, param)
-          : defaultGrowth(param),
+      growth: isChanged(memberPath) ? growthOf(provision, param) : defaultGrowth(param),
       timing: growthTiming(fromYear, {
         start: provision?.growthStart,
         base: provision?.growthBase,
@@ -425,24 +426,19 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
   /** How an amount typed into a value's box moves: as its row says, and by default indexed in Indexed. */
   const indexingWhenSet = (memberPath: string): Indexing => {
     const indexing = indexingOf(memberPath);
-    const provision = provisionFor(memberPath);
     if (mode !== 'indexed') {
       return { ...indexing, growth: 'fixed' };
     }
-    return provision && provisionChanged(provision)
-      ? indexing
-      : { ...indexing, growth: startingGrowth(memberPath) };
+    return isChanged(memberPath) ? indexing : { ...indexing, growth: startingGrowth(memberPath) };
   };
   /** Indexes one value, or every value, as the pop-up says: indexing an amount is itself a change. */
   const changeIndexing = (memberPath: string, next: Indexing, toAll: boolean) => {
     members
       .filter((member) => (toAll ? hasAmount(member.path) : member.path === memberPath))
       .forEach((member) => {
-        const provision = provisionFor(member.path);
         const indexing = { ...next, growth: memberGrowth(member.path, next.growth) };
-        const atCurrentLaw = !provision || !provisionChanged(provision);
-        // A value at current law that already moves so stays out of the reform.
-        if (!atCurrentLaw || !sameIndexing(indexing, indexingOf(member.path))) {
+        // One that already moves so keeps what it has: current law, or a schedule of its own.
+        if (!sameIndexing(indexing, indexingOf(member.path))) {
           setOneValue(member.path, valueAt(member.path, fromYear), indexing);
         }
       });
@@ -455,15 +451,12 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
           return;
         }
         const now = indexingOf(memberPath);
-        const [indexing] = [now, earlierIndexing[memberPath]].filter(
-          (candidate) => candidate && candidate.growth !== 'fixed'
-        );
         setOneValue(
           memberPath,
           valueAt(memberPath, fromYear),
-          indexing
-            ? { ...indexing, timing: growthTiming(fromYear, indexing.timing) }
-            : { ...now, growth: startingGrowth(memberPath) }
+          isChanged(memberPath) && now.growth !== 'fixed'
+            ? now
+            : (earlierIndexing[memberPath] ?? { ...now, growth: startingGrowth(memberPath) })
         );
       });
     }
@@ -471,21 +464,26 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       setEarlierIndexing(
         Object.fromEntries(
           members
-            .filter((member) => provisionFor(member.path))
+            .filter((member) => isChanged(member.path))
             .map((member) => [member.path, indexingOf(member.path)])
         )
       );
     }
     if (next === 'one' && mode === 'indexed') {
       // Back to one value: an edited amount holds from its year; one never
-      // edited returns to current law rather than freezing there.
+      // edited returns to current law rather than freezing there, unless
+      // "None" is what the user chose for it.
       members.forEach((member) => {
         const provision = provisionFor(member.path);
         if (!provision || !canGrow(parameters[member.path])) {
           return;
         }
         const value = valueAt(member.path, fromYear);
-        if (sameParameterValue(value, baselineAt(member.path, fromYear))) {
+        const held =
+          isChanged(member.path) &&
+          indexingOf(member.path).growth === 'fixed' &&
+          defaultGrowth(parameters[member.path]) !== 'fixed';
+        if (!held && sameParameterValue(value, baselineAt(member.path, fromYear))) {
           setDraftProvisionIntervals(
             draft.countryId,
             provision,
@@ -588,6 +586,14 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
         );
       }
     });
+    setEarlierIndexing((earlier) =>
+      Object.fromEntries(
+        Object.entries(earlier).map(([memberPath, indexing]) => [
+          memberPath,
+          { ...indexing, timing: growthTiming(next) },
+        ])
+      )
+    );
     setFromYear(next);
   };
   const appliesFrom = (
@@ -801,10 +807,7 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
       : [];
   const memberLabel = members.find((member) => member.path === focused)?.label ?? '';
   const chartLabel = group ? `${group.label} · ${memberLabel.toLowerCase()}` : members[0].label;
-  const anyChanged = members.some((member) => {
-    const provision = provisionFor(member.path);
-    return provision ? provisionChanged(provision) : false;
-  });
+  const anyChanged = members.some((member) => isChanged(member.path));
 
   const baseValues = new ValueIntervalCollection(focusedParam?.values ?? {});
   const reformValues = new ValueIntervalCollection(baseValues);
@@ -1016,11 +1019,12 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
             <Button
               variant="ghost"
               size="sm"
-              onClick={() =>
+              onClick={() => {
+                setEarlierIndexing({});
                 members
                   .filter((member) => provisionFor(member.path))
-                  .forEach((member) => writeIntervals(member.path, []))
-              }
+                  .forEach((member) => writeIntervals(member.path, []));
+              }}
             >
               <IconArrowBackUp />
               {words.reset}
