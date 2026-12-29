@@ -12,9 +12,12 @@ import {
   BASELINE_RESULT,
   CALIFORNIA_PARENT_HIGHER_TAX_CREDIT_AND_BENEFIT_RESULT,
   CALIFORNIA_PARENT_RESULT,
+  HIGHER_EARNING_PARENT_RESULT,
+  HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
   HOUSEHOLD_YEAR,
   MEDICAID_LOST_RESULT,
   MEDICAID_RESULT,
+  REFORM_RESULT,
   REFORM_RESULT_WITH_REMAINDER,
   UK_PARENT_HIGHER_TAX_RESULT,
   UK_PARENT_RESULT,
@@ -72,6 +75,55 @@ describe('HouseholdChangesTable', () => {
       ['Net income$52,249 → $54,035', '$52,249', '$54,035', '+$1,786'],
     ]);
   });
+
+  test('given a larger credit and the same tax before credits then only the credit is listed', () => {
+    // When
+    render(
+      <HouseholdChangesTable
+        impact={compareHouseholds(BASELINE_RESULT, REFORM_RESULT, HOUSEHOLD_YEAR, 'us')}
+        countryId="us"
+      />
+    );
+
+    // Then
+    expect(rowsShown()).toEqual([
+      ['Child Tax Credit$4,400 → $5,400', '$4,400', '$5,400', '+$1,000'],
+      ['Net income$72,000 → $73,000', '$72,000', '$73,000', '+$1,000'],
+    ]);
+  });
+
+  test.each([
+    ['a larger credit', BASELINE_RESULT, REFORM_RESULT],
+    [
+      'a tax, a credit and a benefit that rise',
+      CALIFORNIA_PARENT_RESULT,
+      CALIFORNIA_PARENT_HIGHER_TAX_CREDIT_AND_BENEFIT_RESULT,
+    ],
+    ['an amount in no row', BASELINE_RESULT, REFORM_RESULT_WITH_REMAINDER],
+    [
+      'an abolished tax',
+      HIGHER_EARNING_PARENT_RESULT,
+      HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
+    ],
+  ])(
+    'given %s then the last column adds up to the change in net income',
+    (_change, before, after) => {
+      // When
+      render(
+        <HouseholdChangesTable
+          impact={compareHouseholds(before, after, HOUSEHOLD_YEAR, 'us')}
+          countryId="us"
+        />
+      );
+
+      // Then
+      const effects = rowsShown().map((row) =>
+        Number(row.at(-1)!.replace('−', '-').replace(/[+$,]/g, ''))
+      );
+      const netIncomeEffect = effects.pop();
+      expect(effects.reduce((sum, effect) => sum + effect, 0)).toBe(netIncomeEffect);
+    }
+  );
 
   test('given a UK household then its table is the same, in pounds', () => {
     // When
