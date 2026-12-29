@@ -9,12 +9,6 @@ interface InfoIconButtonProps {
   explanation: string;
   /** The tip's greatest width, in pixels. */
   tooltipMaxWidth?: number;
-  /** Which side of the icon the tip is on, where the screen has room for it there. */
-  side?: 'top' | 'right';
-  /** When the tip is open, for a control that opens and closes it too. */
-  tip?: ReturnType<typeof useInfoTipOpenState>;
-  /** The button's id, for the control it describes. */
-  id?: string;
 }
 
 /**
@@ -34,15 +28,8 @@ interface InfoIconButtonProps {
  * height there, the shell's minimum for buttons on a phone, since the
  * shell's rule does not reach a button inside a popover's anchor.
  */
-export function InfoIconButton({
-  explanation,
-  tooltipMaxWidth = 240,
-  side = 'top',
-  tip,
-  id,
-}: InfoIconButtonProps) {
-  const ownTip = useInfoTipOpenState();
-  const { open, close, togglePinned, anchorHandlers, tipHandlers } = tip ?? ownTip;
+export function InfoIconButton({ explanation, tooltipMaxWidth = 240 }: InfoIconButtonProps) {
+  const { open, close, togglePinned, anchorHandlers, tipHandlers } = useInfoTipOpenState();
   const button = useRef<HTMLButtonElement>(null);
   return (
     <Popover
@@ -57,7 +44,6 @@ export function InfoIconButton({
         <button
           ref={button}
           type="button"
-          id={id}
           aria-label={explanation}
           aria-expanded={open}
           onClick={togglePinned}
@@ -65,11 +51,11 @@ export function InfoIconButton({
           className="tw:flex tw:shrink-0 tw:cursor-help tw:items-center tw:border-none tw:bg-transparent tw:p-0 tw:max-sm:-mr-[8px] tw:max-sm:-ml-[2px] tw:max-sm:min-h-10 tw:max-sm:pr-[8px] tw:max-sm:pl-[2px]"
           style={{ color: colors.text.secondary }}
         >
-          <IconInfoCircle className="tw:size-3.5" aria-hidden />
+          <IconInfoCircle size={14} aria-hidden />
         </button>
       </PopoverAnchor>
       <PopoverContent
-        side={side}
+        side="top"
         // Off the edges of a phone's screen.
         collisionPadding={8}
         role="tooltip"
@@ -81,12 +67,6 @@ export function InfoIconButton({
         // The button toggles it; a click on the button is not a click elsewhere.
         onInteractOutside={(event) => {
           if (button.current?.contains(event.target as Node)) {
-            event.preventDefault();
-          }
-        }}
-        // Nor is a menu around the icon taking the focus as the mouse leaves the icon's row.
-        onFocusOutside={(event) => {
-          if ((event.target as Node).contains(button.current)) {
             event.preventDefault();
           }
         }}

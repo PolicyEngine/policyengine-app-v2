@@ -31,89 +31,33 @@ export interface GrowthIndex {
   /** The index's parameter path in the metadata */
   path: string;
   label: string;
-  /** What the index measures, in a sentence or two */
-  explanation: string;
-}
-
-/** One way a value can be indexed, as the menu lists it. */
-export interface GrowthOption {
-  value: Growth;
-  label: string;
-  /** What it is; an index the menu does not offer to a new value may have none. */
-  explanation?: string;
 }
 
 /** Indexes offered where the metadata carries them, most used first. */
 const INDEXES: Record<string, GrowthIndex[]> = {
   us: [
-    {
-      path: 'gov.bls.cpi.cpi_u',
-      label: 'CPI-U',
-      explanation: 'Prices paid by all urban consumers: the usual measure of US inflation.',
-    },
-    {
-      path: 'gov.bls.cpi.c_cpi_u',
-      label: 'Chained CPI-U',
-      explanation:
-        'The same prices, allowing for people switching away from what gets more expensive. It usually rises more slowly than CPI-U.',
-    },
-    {
-      path: 'gov.irs.uprating',
-      label: 'IRS inflation adjustment',
-      explanation:
-        'What federal tax brackets and the standard deduction rise with: Chained CPI-U, averaged over 12 months.',
-    },
-    {
-      path: 'gov.bls.cpi.cpi_w',
-      label: 'CPI-W',
-      explanation:
-        'Prices paid by urban wage earners and clerical workers. Social Security benefits rise with it.',
-    },
-    {
-      path: 'gov.ssa.nawi',
-      label: 'Average wage index',
-      explanation:
-        "Average US wages. Social Security's limit on taxable earnings rises with it. It usually rises faster than prices.",
-    },
+    { path: 'gov.bls.cpi.cpi_u', label: 'CPI-U' },
+    { path: 'gov.bls.cpi.c_cpi_u', label: 'Chained CPI-U' },
+    { path: 'gov.irs.uprating', label: 'IRS inflation adjustment' },
+    { path: 'gov.bls.cpi.cpi_w', label: 'CPI-W' },
+    { path: 'gov.ssa.nawi', label: 'Average wage index' },
   ],
   uk: [
     {
       path: 'gov.economic_assumptions.indices.obr.consumer_price_index',
       label: 'CPI',
-      explanation: 'Consumer prices. Many UK benefits rise with it.',
     },
-    {
-      path: 'gov.economic_assumptions.indices.obr.cpih',
-      label: 'CPIH',
-      explanation: "Consumer prices, including homeowners' housing costs.",
-    },
-    {
-      path: 'gov.economic_assumptions.indices.obr.rpi',
-      label: 'RPI',
-      explanation: 'An older measure of consumer prices. It usually rises faster than CPI.',
-    },
+    { path: 'gov.economic_assumptions.indices.obr.cpih', label: 'CPIH' },
+    { path: 'gov.economic_assumptions.indices.obr.rpi', label: 'RPI' },
     {
       path: 'gov.economic_assumptions.indices.obr.average_earnings',
       label: 'Average earnings',
-      explanation: 'Average UK pay. It usually rises faster than prices.',
     },
   ],
 };
 
 /** What a value that grows as current law's own values do is indexed to. */
 const CURRENT_LAW_RATE = "Current law's rate";
-
-/** The two ways of indexing that name no index. */
-const NOT_INDEXED: GrowthOption = {
-  value: 'fixed',
-  label: 'None',
-  explanation: 'The amount stays the same every year.',
-};
-const AS_CURRENT_LAW: GrowthOption = {
-  value: 'current_law',
-  label: CURRENT_LAW_RATE,
-  explanation: "The amount rises by the same percentage as current law's own amount each year.",
-};
 
 const MONEY_UNITS = new Set([
   'currency-USD',
@@ -189,18 +133,18 @@ export function growthOptions(
   parameters: ParameterMetadataCollection,
   /** How the value is indexed now: listed even when a new value isn't offered it. */
   chosen?: Growth
-): GrowthOption[] {
+): Array<{ value: Growth; label: string }> {
   const money = params.filter(canGrow);
   if (money.length === 0) {
     return [];
   }
+  const currentLaw = { value: 'current_law', label: CURRENT_LAW_RATE };
   const offered = [
-    NOT_INDEXED,
-    ...(money.some(alreadyGrows) ? [AS_CURRENT_LAW] : []),
-    ...availableIndexes(countryId, parameters).map(({ path, label, explanation }) => ({
-      value: path,
-      label,
-      explanation,
+    { value: 'fixed', label: 'None' },
+    ...(money.some(alreadyGrows) ? [currentLaw] : []),
+    ...availableIndexes(countryId, parameters).map((index) => ({
+      value: index.path,
+      label: index.label,
     })),
   ];
   if (!chosen || offered.some((option) => option.value === chosen)) {
@@ -209,7 +153,7 @@ export function growthOptions(
   return [
     ...offered,
     chosen === 'current_law'
-      ? AS_CURRENT_LAW
+      ? currentLaw
       : { value: chosen, label: parameters[chosen]?.label || chosen },
   ];
 }

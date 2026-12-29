@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import IndexedTo, { IndexLink } from '@/components/flagship/IndexedTo';
 import { InfoIconButton } from '@/components/flagship/InfoIconButton';
 import {
@@ -13,16 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
-import { useInfoTipOpenState } from '@/hooks/useInfoTipOpenState';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
-import type {
-  Growth,
-  GrowthOption,
-  GrowthRounding,
-  Indexing,
-  RoundMode,
-} from '@/libs/flagship/uprating';
-import { PHONE_QUERY } from '@/libs/flagship/viewport';
+import type { Growth, GrowthRounding, Indexing, RoundMode } from '@/libs/flagship/uprating';
 
 interface GrowthControlProps {
   /** The year the value is set from */
@@ -32,7 +23,7 @@ interface GrowthControlProps {
   valueName: string;
   /** How the value moves now. */
   indexing: Indexing;
-  options: GrowthOption[];
+  options: Array<{ value: Growth; label: string }>;
   /** Years a series has a level for, to offer as base years: the pop-up's choice, not the applied one */
   seriesYearsFor: (growth: Growth) => number[];
   /** The amount as the hint quotes it, e.g. "$2,500" */
@@ -62,98 +53,6 @@ const ROUND_MODES: Array<{ value: RoundMode; label: string }> = [
 const money = (currency: string, step: number) =>
   `${currency}${step < 1 ? step.toFixed(2) : step.toLocaleString('en-US')}`;
 
-interface MiniOption {
-  value: string;
-  label: string;
-  /** What it is, which an info icon beside it then says. */
-  explanation?: string;
-}
-
-/** Whether a press that a menu's row hears of was on its icon's explanation, drawn outside the row. */
-const onExplanation = (event: SyntheticEvent) =>
-  !event.currentTarget.contains(event.target as Node);
-
-/**
- * Leaves a press on a row's info icon, or on its explanation, to them: the row
- * is not picked, and keeps the focus, where the arrow keys go on from.
- */
-const leaveToIcon = (event: SyntheticEvent) => {
-  if (onExplanation(event) || (event.target as Element).closest('button')) {
-    event.preventDefault();
-  }
-};
-
-/**
- * A menu's row with an info icon beside its name. The icon explains this row
- * only, and only while the mouse, a finger or the arrow keys are on the row,
- * so that one explanation is open at a time.
- */
-function ExplainedItem({
-  option,
-  current,
-  onReach,
-}: {
-  option: MiniOption & { explanation: string };
-  current: boolean;
-  onReach: () => void;
-}) {
-  const id = useId();
-  const phone = useMediaQuery(PHONE_QUERY);
-  const tip = useInfoTipOpenState();
-  const { close, anchorHandlers } = tip;
-  const mouseOnRow = useRef(false);
-  useEffect(() => {
-    if (!current) {
-      close();
-    }
-  }, [current, close]);
-
-  return (
-    <SelectItem
-      value={option.value}
-      aria-describedby={id}
-      className="tw:cursor-pointer tw:max-sm:py-0"
-      onFocus={(event) => {
-        onReach();
-        // The mouse focuses the row too, but only the arrow keys then explain it.
-        if (!mouseOnRow.current) {
-          anchorHandlers.onFocus(event);
-        }
-      }}
-      onBlur={() => {
-        mouseOnRow.current = false;
-        anchorHandlers.onBlur();
-      }}
-      onPointerMove={() => {
-        mouseOnRow.current = true;
-      }}
-      onPointerDown={onReach}
-      onMouseDown={leaveToIcon}
-      onPointerUp={leaveToIcon}
-      onClick={(event) => {
-        leaveToIcon(event);
-        // It may cover another row: a press takes it out of the way.
-        if (onExplanation(event)) {
-          close();
-        }
-      }}
-      aside={
-        // In one column, so that an explanation beside its icon covers no other icon.
-        <span className="tw:ml-auto">
-          <InfoIconButton
-            id={id}
-            explanation={option.explanation}
-            side={phone ? 'top' : 'right'}
-            tip={{ ...tip, open: tip.open && current }}
-          />
-        </span>
-      }
-    >
-      {option.label}
-    </SelectItem>
-  );
-}
-
 function MiniSelect({
   label,
   value,
@@ -162,11 +61,9 @@ function MiniSelect({
 }: {
   label: string;
   value: string;
-  options: MiniOption[];
+  options: Array<{ value: string; label: string }>;
   onChange: (value: string) => void;
 }) {
-  /** The row that the mouse, a finger or the arrow keys reached last. */
-  const [reached, setReached] = useState<string>();
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger
@@ -178,20 +75,11 @@ function MiniSelect({
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="start">
-        {options.map(({ value: each, label: name, explanation }) =>
-          explanation ? (
-            <ExplainedItem
-              key={each}
-              option={{ value: each, label: name, explanation }}
-              current={reached === each}
-              onReach={() => setReached(each)}
-            />
-          ) : (
-            <SelectItem key={each} value={each} className="tw:cursor-pointer">
-              {name}
-            </SelectItem>
-          )
-        )}
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value} className="tw:cursor-pointer">
+            {option.label}
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
