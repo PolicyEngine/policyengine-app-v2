@@ -55,9 +55,7 @@ export default function HouseholdHeadline({
         <IconWallet size={28} stroke={1.5} color={colors.primary[700]} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <p
-          style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
-        >
+        <p style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
           {summary}
         </p>
         <div

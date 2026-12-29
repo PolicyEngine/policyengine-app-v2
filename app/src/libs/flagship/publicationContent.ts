@@ -174,11 +174,6 @@ export function withCardWidth(
   });
 }
 
-/** The cards that the page leaves out, in the order given. */
-export function cardsLeftOut(blocks: ArrangedBlock[], cards: OutputCard[]): OutputCard[] {
-  return cards.filter((card) => !blockOfCard(blocks, card));
-}
-
 /** The households on the page, each once, as its first card names it. */
 export function householdsOnPage(blocks: ContentBlock[]): CardHousehold[] {
   const byReport = new Map<string, CardHousehold>();

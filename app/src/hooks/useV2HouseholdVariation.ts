@@ -227,6 +227,36 @@ export async function calculateEarningsChart(
   }
 }
 
+/**
+ * The same, for an author who looks at the chart before adding it to a page;
+ * null asks for none. A calculation goes on when nothing shows it any more, and
+ * its chart is kept in `queryClient`, so looking again finds it.
+ */
+export function useCalculatedEarningsChart(
+  charted: (EarningsChartRun & { countryId: string; variable: string }) | null,
+  queryClient: QueryClient
+) {
+  return useQuery(
+    {
+      queryKey: v2HouseholdVariationKeys.calculated(
+        charted?.countryId ?? '',
+        charted?.report.id ?? '',
+        charted?.runId ?? '',
+        charted?.variable ?? ''
+      ),
+      queryFn: () => calculateEarningsChart(charted!, queryClient),
+      enabled: charted !== null,
+      // A stored calculation never changes; a failed one waits for "Try again".
+      staleTime: Infinity,
+      gcTime: VARIATION_GC_TIME,
+      retry: false,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    },
+    queryClient
+  );
+}
+
 const calculationIds = ({ baseline, reform }: V2HouseholdRunSides) => ({
   baseline: baseline.id,
   reform: reform?.id ?? null,

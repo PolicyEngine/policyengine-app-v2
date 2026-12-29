@@ -9,22 +9,18 @@ import {
 import {
   IconArrowDown,
   IconArrowUp,
+  IconChartHistogram,
   IconGripVertical,
   IconPencil,
   IconPlus,
   IconTextCaption,
   IconTrash,
 } from '@tabler/icons-react';
-import { QueryClientProvider } from '@tanstack/react-query';
-import type { V2ReportItem } from '@/api/v2Reports';
 import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
-import HouseholdChartAdder, {
-  type ChartableHousehold,
-} from '@/components/flagship/publishedReport/HouseholdChartAdder';
-import HouseholdsLeftOut, {
-  householdsWithResults,
-  type HouseholdsOffered,
-} from '@/components/flagship/publishedReport/HouseholdsLeftOut';
+import ChartLibrary, {
+  LIBRARY_NAME,
+  type LibrarySource,
+} from '@/components/flagship/publishedReport/ChartLibrary';
 import PublicationField from '@/components/flagship/publishedReport/PublicationField';
 import type { DrawnBlock } from '@/components/flagship/publishedReport/PublishedReportContent';
 import { useBlockDragging } from '@/components/flagship/publishedReport/useBlockDragging';
@@ -45,16 +41,10 @@ import {
   TooltipProvider,
 } from '@/components/ui';
 import { colors } from '@/designTokens';
-import {
-  linkedHouseholdCards,
-  type CardHousehold,
-  type OutputCard,
-} from '@/libs/flagship/outputCards';
+import type { OutputCard } from '@/libs/flagship/outputCards';
 import {
   blockOfCard,
   cardBlockFor,
-  cardIdentity,
-  cardsLeftOut,
   MAXIMUM_CAPTION_LENGTH,
   MAXIMUM_CONTENT_BLOCKS,
   MAXIMUM_MARKDOWN_LENGTH,
@@ -81,26 +71,28 @@ export type MarkdownDraft = { markdown: string } & (
   | { kind: 'beside'; key: string }
 );
 
+/** Where the library of charts was opened from: its chart goes there, and the focus goes back to it on "Cancel". */
+type LibraryOpener =
+  | { from: 'gap'; belowKey: string | null }
+  | { from: 'block'; belowKey: string }
+  | { from: 'end' };
+
 /** Changes the page's blocks as they are when the change is made. */
 export type BlocksChange = (change: (blocks: ArrangedBlock[]) => ArrangedBlock[]) => void;
 
 export interface PublicationBlocksProps {
   /** The page's blocks as the preview draws them. */
   drawnBlocks: DrawnBlock[];
+  /** Draws a card that the page doesn't have, as the preview would. */
+  drawCard: (card: OutputCard) => ReactNode;
   /** The blocks that the preview draws, with their keys, in the page's order. */
   arranged: ArrangedBlock[];
-  /** The report's cards, in their standard order. */
-  cards: OutputCard[];
   /** What a card on the page is called. */
   titleOf: (card: OutputBlock) => string;
-  /** What the page can show of the report's households. */
-  offered: HouseholdsOffered & {
-    report: V2ReportItem;
-    /** A household report's own household, to chart; null for another report. */
-    ownHousehold: ChartableHousehold | null;
-    /** The page is being moved to other runs, so no chart of these can be added. */
-    changingRuns: boolean;
-  };
+  /** What the charts that can be added are of. */
+  source: LibrarySource;
+  /** The page is being moved to other runs, so no chart of these can be added. */
+  changingRuns: boolean;
   /** The markdown being written; null when none is. */
   draft: MarkdownDraft | null;
   onDraftChange: (draft: MarkdownDraft | null) => void;
@@ -119,6 +111,8 @@ const WIDTH_OPTIONS: Array<{ label: string; value: OutputBlock['width'] }> = [
 ];
 
 const ADD_SECTION_TEXT = 'Add new markdown section';
+/** On a phone, a gap's two buttons are narrow: their words wrap. */
+const GAP_BUTTON_CLASSES = 'tw:h-full tw:w-full tw:min-w-0 tw:whitespace-normal';
 
 /** What a handle that drags says while the pointer is over it. */
 const DRAG_HANDLE_HINT = 'Drag to move this section';
@@ -127,7 +121,14 @@ const DRAG_HANDLE_HINT = 'Drag to move this section';
 const BLOCK_CONTROLS_ON = '[data-block-control]:not(:disabled)';
 
 /** The controls of a block that take the focus back after a change. */
-type BlockControl = 'edit' | 'edit-beside' | 'add-beside' | 'add-below' | 'up' | 'down';
+type BlockControl =
+  | 'edit'
+  | 'edit-beside'
+  | 'add-beside'
+  | 'add-below'
+  | 'add-chart-below'
+  | 'up'
+  | 'down';
 
 /** Each block's name: a card's title, or "Text" with its number among the texts. */
 function blockNames(blocks: ArrangedBlock[], titleOf: PublicationBlocksProps['titleOf']): string[] {
@@ -179,36 +180,34 @@ function controlOf(item: Element | null | undefined, control?: BlockControl) {
  */
 export default function PublicationBlocks({
   drawnBlocks,
+  drawCard,
   arranged,
-  cards,
   titleOf,
-  offered,
+  source,
+  changingRuns,
   draft,
   onDraftChange,
   written,
   onChange,
 }: PublicationBlocksProps) {
   const names = blockNames(arranged, titleOf);
-  const leftOut = cardsLeftOut(arranged, cards);
-  const { households, report, ownHousehold } = offered;
-  const householdCardsLeftOut = cardsLeftOut(
-    arranged,
-    linkedHouseholdCards(
-      householdsWithResults(households).map(({ card }) => card),
-      report
-    )
-  );
   const full = arranged.length >= MAXIMUM_CONTENT_BLOCKS;
   // One thing at a time: while markdown is being written, the other controls wait.
   const writing = draft !== null;
 
+  const canAddChart = !writing && !full && !changingRuns;
+  const [libraryOpener, setLibraryOpener] = useState<LibraryOpener | null>(null);
+
   const editor = useRef<HTMLDivElement>(null);
   const focusAfter = useRef<FocusAfter | null>(null);
+  // The library keeps the focus until it is gone, some time after it closes.
+  const [libraryHasFocus, setLibraryHasFocus] = useState(false);
   const shownKeys = keysOf(arranged);
   useLayoutEffect(() => {
     const pending = focusAfter.current;
     if (
       !pending ||
+      libraryHasFocus ||
       pending.keys !== shownKeys ||
       (pending.drawn && !pending.drawn(arranged)) ||
       !editor.current
@@ -263,7 +262,14 @@ export default function PublicationBlocks({
         return controlOf(items[position] ?? items[position - 1]);
       }
     );
-  const addCard = (card: OutputCard) => () => {
+  const openLibrary = (opener: LibraryOpener) => {
+    setLibraryHasFocus(true);
+    setLibraryOpener(opener);
+  };
+  const addFromLibrary = (card: OutputCard) => {
+    if (!libraryOpener) {
+      return;
+    }
     const added = cardBlockFor(card);
     let addedKey = added.key;
     change(
@@ -271,29 +277,36 @@ export default function PublicationBlocks({
         // A second press can come before the preview draws the card: it is there once.
         const present = blockOfCard(blocks, card);
         addedKey = present?.key ?? added.key;
-        return present ? blocks : [...blocks, added];
+        if (present) {
+          return blocks;
+        }
+        return libraryOpener.from === 'end'
+          ? [...blocks, added]
+          : withBlockBelow(blocks, libraryOpener.belowKey, added);
       },
       (root) => controlOf(itemOf(root, addedKey))
     );
+    setLibraryOpener(null);
   };
-  // It comes once it is calculated, when its author may be elsewhere on the
-  // page, so the focus stays where it is.
-  const chartAdder = {
-    isOnPage: (household: CardHousehold | null, variable: string) => {
-      const identity = cardIdentity({
-        output: 'household_earnings_chart',
-        household,
-        chart: { variable },
-      });
-      return arranged.some(
-        ({ block }) => block.type === 'output' && cardIdentity(block) === identity
-      );
-    },
-    disabled: writing || full || offered.changingRuns,
-    onAdd: (card: OutputCard) =>
-      onChange((blocks) => (blockOfCard(blocks, card) ? blocks : [...blocks, cardBlockFor(card)])),
+  const cancelLibrary = () => {
+    if (!libraryOpener) {
+      return;
+    }
+    const find: FocusAfter['find'] = (root) => {
+      switch (libraryOpener.from) {
+        case 'gap':
+          return root.querySelector<HTMLElement>(
+            `[data-gap="${libraryOpener.belowKey ?? 'top'}"] [data-add-chart]`
+          );
+        case 'block':
+          return controlOf(itemOf(root, libraryOpener.belowKey), 'add-chart-below');
+        case 'end':
+          return root.querySelector<HTMLElement>('[data-open-library]');
+      }
+    };
+    focusAfter.current = { keys: shownKeys, find };
+    setLibraryOpener(null);
   };
-
   const { dropGap, startDrag, endDrag, dragOverGap, dropInGap, gapNearPointer, pageHandlers } =
     useBlockDragging(arranged, onChange);
 
@@ -365,56 +378,28 @@ export default function PublicationBlocks({
       />
     );
   /** The gap below the block `belowKey` names, or above the first; `gap` is its number. */
-  const gapOrEditor = (belowKey: string | null, gap: number, label: string) =>
+  const gapOrEditor = (belowKey: string | null, gap: number, place: string) =>
     draft?.kind === 'new' && draft.belowKey === belowKey ? (
       draftEditor('New markdown section')
     ) : (
       <BlockGap
         gap={belowKey ?? 'top'}
-        label={label}
+        place={place}
         offered={!writing && !full}
+        chartOffered={canAddChart}
         openOnTouch={belowKey === null}
         dropHere={dropGap === gap}
-        onAdd={() => open({ kind: 'new', belowKey, openedFrom: 'gap', markdown: '' })}
+        onAddSection={() => open({ kind: 'new', belowKey, openedFrom: 'gap', markdown: '' })}
+        onAddChart={() => openLibrary({ from: 'gap', belowKey })}
         onDragOver={(event) => dragOverGap(event, gap)}
         onDrop={(event) => dropInGap(event, gap)}
       />
     );
 
-  const drawLeftOut = (leftOutCards: OutputCard[]) =>
-    leftOutCards.length > 0 && (
-      <div className="tw:grid tw:grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] tw:gap-sm">
-        {leftOutCards.map((card) => (
-          // Dragged onto a gap, it goes there; added, it goes at the end. A
-          // browser may not start a drag on a button, so its box is dragged.
-          <div
-            key={`${card.key} ${card.household?.report_id ?? ''}`}
-            draggable={!writing && !full}
-            className="tw:flex tw:min-w-0 tw:items-center tw:gap-xs"
-            onDragStart={(event) => startDrag(event, { kind: 'card', card }, event.currentTarget)}
-            onDragEnd={endDrag}
-          >
-            {!writing && !full && <DragHandle />}
-            <Button
-              variant="outline"
-              size="sm"
-              // A household's name can be long: it wraps, within the button.
-              className="tw:h-auto tw:min-h-8 tw:min-w-0 tw:flex-1 tw:py-1 tw:whitespace-normal"
-              disabled={writing || full}
-              onClick={addCard(card)}
-            >
-              <IconPlus aria-hidden />
-              <span className="tw:min-w-0 tw:text-balance tw:wrap-anywhere">{`Add ${card.title}`}</span>
-            </Button>
-          </div>
-        ))}
-      </div>
-    );
-
   return (
     <TooltipProvider>
       <div ref={editor} {...pageHandlers}>
-        {gapOrEditor(null, 0, `${ADD_SECTION_TEXT} at the top`)}
+        {gapOrEditor(null, 0, 'at the top')}
         <ol aria-label="The page's blocks" className="tw:m-0 tw:list-none tw:p-0">
           {drawnBlocks.map(({ position, block, drawn, drawWithBeside }) => {
             const { key } = arranged[position];
@@ -444,11 +429,7 @@ export default function PublicationBlocks({
                       <>
                         <DragHandle
                           onDragStart={(event) =>
-                            startDrag(
-                              event,
-                              { kind: 'block', key },
-                              event.currentTarget.closest('[data-block-frame]')
-                            )
+                            startDrag(event, key, event.currentTarget.closest('[data-block-frame]'))
                           }
                           onDragEnd={endDrag}
                         />
@@ -502,6 +483,17 @@ export default function PublicationBlocks({
                             <IconPlus aria-hidden />
                             Text below
                           </Button>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            data-control="add-chart-below"
+                            aria-label={`Add chart below ${name}`}
+                            disabled={!canAddChart}
+                            onClick={() => openLibrary({ from: 'block', belowKey: key })}
+                          >
+                            <IconPlus aria-hidden />
+                            Chart below
+                          </Button>
                         </span>
                         <Group gap="xs" wrap="nowrap">
                           <Button
@@ -542,43 +534,30 @@ export default function PublicationBlocks({
                 >
                   {content}
                 </BlockFrame>
-                {gapOrEditor(key, position + 1, `${ADD_SECTION_TEXT} below ${name}`)}
+                {gapOrEditor(key, position + 1, `below ${name}`)}
               </li>
             );
           })}
         </ol>
-        {(leftOut.length > 0 || households.length > 0 || ownHousehold) && (
-          <div
-            role="group"
-            aria-label="Charts and tables left out"
-            className="tw:mt-lg tw:flex tw:flex-col tw:gap-sm tw:rounded-md tw:border-2 tw:border-dashed tw:border-gray-300 tw:p-md"
-          >
-            <Text size="sm" weight="medium" style={{ margin: 0 }}>
-              Left out of the page
-            </Text>
-            {drawLeftOut(leftOut)}
-            {households.length > 0 && (
-              <HouseholdsLeftOut
-                {...offered}
-                isOnPage={chartAdder.isOnPage}
-                disabled={chartAdder.disabled}
-                onAddChart={chartAdder.onAdd}
-              >
-                {drawLeftOut(householdCardsLeftOut)}
-              </HouseholdsLeftOut>
-            )}
-            {ownHousehold && (
-              <QueryClientProvider client={offered.queryClient}>
-                <HouseholdChartAdder
-                  countryId={offered.countryId}
-                  households={[ownHousehold]}
-                  addChartKey={offered.addChartKey}
-                  {...chartAdder}
-                />
-              </QueryClientProvider>
-            )}
-          </div>
-        )}
+        <Button
+          variant="outline"
+          className="tw:mt-lg tw:w-full"
+          data-open-library
+          disabled={!canAddChart}
+          onClick={() => openLibrary({ from: 'end' })}
+        >
+          <IconChartHistogram aria-hidden />
+          {LIBRARY_NAME}
+        </Button>
+        <ChartLibrary
+          {...source}
+          open={libraryOpener !== null}
+          arranged={arranged}
+          drawCard={drawCard}
+          onAdd={addFromLibrary}
+          onCancel={cancelLibrary}
+          onClosed={() => setLibraryHasFocus(false)}
+        />
       </div>
     </TooltipProvider>
   );
@@ -620,23 +599,20 @@ function BlockFrame({
   );
 }
 
-/**
- * The handle that drags a block, or a chart left out, with a pointer. A
- * keyboard moves a block with its buttons.
- */
+/** The handle that drags a block with a pointer. A keyboard moves it with its buttons. */
 function DragHandle({
   onDragStart,
   onDragEnd,
 }: {
-  onDragStart?: (event: DragEvent<HTMLElement>) => void;
-  onDragEnd?: () => void;
+  onDragStart: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd: () => void;
 }) {
   // The hover text replaces a `title`, which the browser would show as well.
   return (
     <ButtonHint hint={DRAG_HANDLE_HINT}>
       <span
         aria-hidden
-        draggable={!!onDragStart}
+        draggable
         className="tw:flex tw:cursor-grab tw:items-center tw:text-gray-500 tw:active:cursor-grabbing"
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
@@ -796,22 +772,25 @@ function CaptionForm({
 /**
  * The gap below a block, or above the first. While the pointer is over it or
  * the focus is in it, it opens a dashed box of buttons, each as wide as the
- * others, that add a block there. A block, or a chart left out, dragged over it
- * can be dropped in it.
+ * others, that add a block there. A block dragged over it can be dropped in it.
  */
 function BlockGap({
   gap,
-  label,
+  place,
   offered,
+  chartOffered,
   openOnTouch,
   dropHere,
-  onAdd,
+  onAddSection,
+  onAddChart,
   onDragOver,
   onDrop,
 }: {
   gap: string;
-  label: string;
+  /** Where it is, for its buttons' names: "at the top", or "below" a block. */
+  place: string;
   offered: boolean;
+  chartOffered: boolean;
   /**
    * Open throughout on a touch screen, which has no hover; this is the gap
    * above the first block, which no block's controls offer.
@@ -819,7 +798,8 @@ function BlockGap({
   openOnTouch: boolean;
   /** Whether a drop here would put what is dragged here: a mark shows it. */
   dropHere: boolean;
-  onAdd: () => void;
+  onAddSection: () => void;
+  onAddChart: () => void;
   onDragOver: (event: DragEvent<HTMLElement>) => void;
   onDrop: (event: DragEvent<HTMLElement>) => void;
 }) {
@@ -860,9 +840,25 @@ function BlockGap({
             : ''
         }`}
       >
-        <Button variant="ghost" className="tw:h-full tw:w-full" aria-label={label} onClick={onAdd}>
+        <Button
+          variant="ghost"
+          className={GAP_BUTTON_CLASSES}
+          aria-label={`${ADD_SECTION_TEXT} ${place}`}
+          onClick={onAddSection}
+        >
           <IconPlus aria-hidden />
           {ADD_SECTION_TEXT}
+        </Button>
+        <Button
+          variant="ghost"
+          className={GAP_BUTTON_CLASSES}
+          data-add-chart
+          aria-label={`${LIBRARY_NAME} ${place}`}
+          disabled={!chartOffered}
+          onClick={onAddChart}
+        >
+          <IconChartHistogram aria-hidden />
+          {LIBRARY_NAME}
         </Button>
       </div>
     </div>

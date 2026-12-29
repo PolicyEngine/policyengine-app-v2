@@ -124,23 +124,9 @@ function cards(report: V2ReportItem, keys: readonly OutputCardKey[]): OutputCard
 const titleOfHousehold = (title: string, household: CardHousehold | null | undefined) =>
   household ? `${title}: ${household.name}` : title;
 
-/**
- * The cards of a society-wide report's households, each titled with its
- * household's name. The policy and the dynamics are the report's own, which
- * has a card of each.
- */
-export function linkedHouseholdCards(
-  households: readonly CardHousehold[],
-  report: V2ReportItem
-): OutputCard[] {
-  return households.flatMap((household) =>
-    cards(report, householdCardKeys(report)).map(({ key, title }) => ({
-      key,
-      title: titleOfHousehold(title, household),
-      household,
-    }))
-  );
-}
+/** The cards about a household that a page of this report can show, in their standard order. */
+export const householdCardsFor = (report: V2ReportItem): OutputCard[] =>
+  cards(report, householdCardKeys(report));
 
 /** A card as a page's `content` names it. */
 type CardOfPage = Pick<components['schemas']['OutputBlockItem'], 'output' | 'household' | 'chart'>;

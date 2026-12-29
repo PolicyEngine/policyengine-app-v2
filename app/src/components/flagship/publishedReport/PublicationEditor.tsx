@@ -34,10 +34,10 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import { ArticleColumn } from '@/components/article/ArticleColumn';
 import type { ArticleAuthor } from '@/components/article/ArticleLayout';
 import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
-import {
-  useLastChartRequest,
-  type ChartableHousehold,
-} from '@/components/flagship/publishedReport/HouseholdChartAdder';
+import type {
+  LibraryHousehold,
+  LibrarySource,
+} from '@/components/flagship/publishedReport/ChartLibrary';
 import { findNewerResults } from '@/components/flagship/publishedReport/newerResults';
 import PublicationBlocks, {
   type BlocksChange,
@@ -56,9 +56,10 @@ import PublicationQuestion, {
 } from '@/components/flagship/publishedReport/PublicationQuestion';
 import PublicationSection from '@/components/flagship/publishedReport/PublicationSection';
 import type {
-  DrawnBlock,
+  PublishedReportContentProperties,
   PublishedReportShown,
 } from '@/components/flagship/publishedReport/PublishedReportContent';
+import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
 import {
@@ -343,17 +344,9 @@ export default function PublicationEditor({
   }));
   const savedHash = useMemo(() => hashKey([saved.title, saved.stored]), [saved]);
   const unsaved = hashKey([title, stored]) !== savedHash;
-  // This form's own requests for a chart, apart from an earlier visit's.
   const [openedAt] = useState(() => new Date().toISOString());
-  const addChartKey = useMemo(
-    () => ['add-household-chart', userReportId, openedAt],
-    [userReportId, openedAt]
-  );
-  const lastChart = useLastChartRequest(addChartKey);
-  const addingChart = lastChart?.status === 'pending';
-  // Markdown being written, or a chart being calculated, is lost on leaving,
-  // as a change not saved is.
-  const wouldLoseWork = unsaved || draft !== null || coverImage.waiting || addingChart;
+  // Markdown being written is lost on leaving, as a change not saved is.
+  const wouldLoseWork = unsaved || draft !== null || coverImage.waiting;
   useEffect(() => {
     if (!wouldLoseWork) {
       return;
@@ -373,9 +366,9 @@ export default function PublicationEditor({
     setSavedTitle(newTitle);
   };
 
-  // The households as the page has them: the form's, with one whose first chart
-  // is being calculated, or, for one that the author took off the form, the
-  // public page's. What is added to each is of the same run.
+  // The households as the page has them: the form's, or, for one that the
+  // author took off the form, the public page's. What is added to each is of
+  // the same run.
   const householdsShown = useMemo(
     () => householdsOnPage(text.blocks.map(({ block }) => block)),
     [text.blocks]
@@ -384,15 +377,9 @@ export default function PublicationEditor({
     () => householdsOnPage(publication?.content ?? []),
     [publication]
   );
-  // Null for a household report's own household; undefined when none is charted now.
-  const chartedHousehold = addingChart ? lastChart.chartable.household : undefined;
   const pageHouseholds = useMemo(
-    () => [
-      ...householdsShown,
-      ...(chartedHousehold ? [chartedHousehold] : []),
-      ...publishedHouseholds,
-    ],
-    [householdsShown, chartedHousehold, publishedHouseholds]
+    () => [...householdsShown, ...publishedHouseholds],
+    [householdsShown, publishedHouseholds]
   );
   const { households } = useReportHouseholdCards({
     countryId,
@@ -413,9 +400,9 @@ export default function PublicationEditor({
   // shows, or, while the form has any, the one they were calculated on.
   const shownRunId = publication?.versions[0]?.run_id ?? record.reportRunId;
   const [ownChartsRunId, setOwnChartsRunId] = useState(shownRunId);
-  const hasOwnCharts =
-    chartedHousehold === null ||
-    text.blocks.some(({ block }) => block.type === 'output' && block.chart && !block.household);
+  const hasOwnCharts = text.blocks.some(
+    ({ block }) => block.type === 'output' && block.chart && !block.household
+  );
   if (!hasOwnCharts && ownChartsRunId !== shownRunId) {
     setOwnChartsRunId(shownRunId);
   }
@@ -617,8 +604,6 @@ export default function PublicationEditor({
     ...takenOffReport(householdsShown, linkedHouseholds, publishedHouseholds).map(
       ({ name }) => `Remove the cards of ${name}, which is no longer on the report.`
     ),
-    // Publishing can move the page to newer runs than the chart's.
-    ...(addingChart && !publication ? ['Wait for the chart to be calculated.'] : []),
   ];
   // A run the page showed before can't be shown again: API v2 refuses it (409).
   const currentRunIsNewer =
@@ -732,59 +717,63 @@ export default function PublicationEditor({
     countryId,
     shared,
   ]);
-  const ownHousehold = useMemo<ChartableHousehold | null>(
-    () =>
-      shownReport?.kind === 'household' && shownReport.run?.status === 'succeeded'
-        ? {
-            household: null,
-            report: shownReport,
-            runId: ownChartsRunId ?? shownReport.run.id,
-            hasNewerRun: currentRunIsNewer || ownChartsHaveNewerRun,
-          }
-        : null,
-    [shownReport, ownChartsRunId, currentRunIsNewer, ownChartsHaveNewerRun]
-  );
+  // What the charts that the author can add are of. A household report's own
+  // household is on the page without a name.
+  const chartSource = useMemo<LibrarySource>(() => {
+    const ownHousehold: LibraryHousehold[] =
+      shownReport?.kind === 'household' && shownReport.run
+        ? [
+            {
+              household: null,
+              runId: ownChartsRunId ?? shownReport.run.id,
+              read: { report: shownReport, error: null, refetch: readShownReportAgain },
+              hasNewerRun: currentRunIsNewer || ownChartsHaveNewerRun,
+            },
+          ]
+        : [];
+    return {
+      countryId,
+      queryClient,
+      report: openedReport,
+      households:
+        openedReport.kind === 'household'
+          ? ownHousehold
+          : households.map(({ card, read, hasNewerRun }) => ({
+              household: card,
+              runId: card.run_id,
+              read,
+              hasNewerRun,
+            })),
+    };
+  }, [
+    countryId,
+    queryClient,
+    openedReport,
+    households,
+    shownReport,
+    readShownReportAgain,
+    ownChartsRunId,
+    currentRunIsNewer,
+    ownChartsHaveNewerRun,
+  ]);
   // The page's blocks with the author's controls around them, drawn by the
   // preview with the blocks it has.
-  const drawBlocks = useCallback(
-    (drawnBlocks: DrawnBlock[]) => (
+  const drawBlocks = useCallback<NonNullable<PublishedReportContentProperties['drawBlocks']>>(
+    (drawnBlocks, drawCard) => (
       <PublicationBlocks
         drawnBlocks={drawnBlocks}
+        drawCard={drawCard}
         arranged={previewedText.blocks}
-        cards={cards}
         titleOf={titleOf}
-        offered={{
-          countryId,
-          userReportId,
-          queryClient,
-          households,
-          addChartKey,
-          report: openedReport,
-          ownHousehold,
-          changingRuns,
-        }}
+        source={chartSource}
+        changingRuns={changingRuns}
         draft={draft}
         onDraftChange={openDraft}
         written={draftWritten}
         onChange={changeBlocks}
       />
     ),
-    [
-      previewedText.blocks,
-      cards,
-      titleOf,
-      countryId,
-      userReportId,
-      queryClient,
-      households,
-      addChartKey,
-      openedReport,
-      ownHousehold,
-      changingRuns,
-      draft,
-      openDraft,
-      changeBlocks,
-    ]
+    [previewedText.blocks, titleOf, chartSource, changingRuns, draft, openDraft, changeBlocks]
   );
   const previewedAuthors = useMemo(
     () => previewedText.authorIds.flatMap((id) => authors.filter((author) => author.id === id)),
@@ -891,24 +880,20 @@ export default function PublicationEditor({
         </PublicationSection>
         <PublicationSection label="Other settings">
           {(contentId) => (
-            <div id={contentId} className="tw:flex tw:items-center tw:gap-2 tw:pt-2">
-              <Checkbox
-                id="show-past-versions"
-                checked={text.showPastVersions}
-                onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
-              />
-              <Label htmlFor="show-past-versions">Let readers open older versions</Label>
-            </div>
+            <Stack id={contentId} gap="lg" className="tw:pt-2">
+              <div className="tw:flex tw:items-center tw:gap-2">
+                <Checkbox
+                  id="show-past-versions"
+                  checked={text.showPastVersions}
+                  onCheckedChange={(checked) => change({ showPastVersions: checked === true })}
+                />
+                <Label htmlFor="show-past-versions">Let readers open older versions</Label>
+              </div>
+              {linkedHouseholds.length > 0 && <LinkHouseholdsSwitch userReportId={userReportId} />}
+            </Stack>
           )}
         </PublicationSection>
       </div>
-      {(openedReport.kind === 'household' || householdsShown.length > 0) && (
-        <Text size="sm" style={{ margin: 0 }}>
-          {householdsShown.length > 1
-            ? "The households' ages, incomes and other details will be public."
-            : "The household's ages, incomes and other details will be public."}
-        </Text>
-      )}
     </Stack>
   );
 
@@ -1075,7 +1060,7 @@ export default function PublicationEditor({
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={sending.isPending || addingChart}
+                      disabled={sending.isPending}
                       aria-busy={pendingAction === 'newerResults' || undefined}
                       onClick={() => ask('newerResults')}
                     >

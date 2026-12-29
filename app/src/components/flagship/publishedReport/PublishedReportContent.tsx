@@ -15,8 +15,13 @@ import { CALCULATOR_URL } from '@/constants';
 import { getTopicLabel, locationLabels, topicLabels } from '@/data/posts/tagLabels';
 import { colors, spacing, typography } from '@/designTokens';
 import { useV2ReportAtRun } from '@/hooks/useV2Reports';
-import { drawsCard, type CardHousehold, type OutputCardKey } from '@/libs/flagship/outputCards';
-import { householdsOnPage } from '@/libs/flagship/publicationContent';
+import {
+  drawsCard,
+  type CardHousehold,
+  type OutputCard,
+  type OutputCardKey,
+} from '@/libs/flagship/outputCards';
+import { cardBlockFor, householdsOnPage } from '@/libs/flagship/publicationContent';
 import { publishedReportPath, WEBSITE_ORIGIN } from '@/libs/flagship/publishedReportAddress';
 import { publishedReportImagePath } from '@/libs/flagship/publishedReportImage';
 import { localeCode } from '@/utils/formatters';
@@ -75,9 +80,10 @@ export interface PublishedReportContentProperties {
   Card: ComponentType<PublishedReportCardProperties>;
   /**
    * Draws the page's blocks, for an editor: without it, they are drawn one
-   * after another, as their readers see them.
+   * after another, as their readers see them. `drawCard` draws a card that
+   * the page doesn't have, as the page would.
    */
-  drawBlocks?: (blocks: DrawnBlock[]) => ReactNode;
+  drawBlocks?: (blocks: DrawnBlock[], drawCard: (card: OutputCard) => ReactNode) => ReactNode;
   /**
    * The picture's address, for the author's preview, which shows the copy
    * its picture field read (null while there is none). Without it, the page
@@ -454,7 +460,9 @@ export function PublishedReportContent({
         Link={ResearchLink}
       >
         {drawBlocks
-          ? drawBlocks(drawnBlocks())
+          ? drawBlocks(drawnBlocks(), (card) =>
+              drawCard({ ...cardBlockFor(card).block, output: card.key }, OWN_ELEMENT_KEY)
+            )
           : blocks.map((block, position) => drawBlock(block, position))}
         <ArticleFootnotes texts={blockTexts} />
         <ReportDetails shown={shown} households={households} />
