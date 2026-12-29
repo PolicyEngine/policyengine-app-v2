@@ -5,15 +5,16 @@ import {
   layoutChanges,
   percentAxis,
   percentPosition,
+  type ChangeCircles,
   type ChangeLayoutInput,
 } from '@/components/flagship/report/survey-households/changeLayout';
 import HouseholdCanvas from '@/components/flagship/report/survey-households/HouseholdCanvas';
 import HouseholdLegend from '@/components/flagship/report/survey-households/HouseholdLegend';
 import {
-  CLASSES_WITHOUT_CHANGES,
   householdChanges,
   householdColours,
   householdSizes,
+  NEGATIVE_INCOME_CLASS,
   unchangedShares,
   type HouseholdColourChoice,
   type HouseholdSizeChoice,
@@ -31,7 +32,10 @@ import { formatNumber } from '@/utils/formatters';
 /** Left of the circles: the percentages' labels, in pixels. "−100%" fits it. */
 const AXIS_WIDTH = 44;
 
-const CHANGE_LAYOUT: CircleLayoutMethod<ChangeLayoutInput> = {
+/** The chart's line at 0%, and at each edge of the band there. */
+const ZERO_LINE = `1px solid ${colors.gray[400]}`;
+
+const CHANGE_LAYOUT: CircleLayoutMethod<ChangeLayoutInput, ChangeCircles> = {
   layOut: layoutChanges,
   startWorker: () =>
     new Worker(new URL('./changeLayout.worker.ts', import.meta.url), { type: 'module' }),
@@ -108,13 +112,12 @@ interface HouseholdChangeChartProps {
 }
 
 /**
- * One circle for each survey household whose net income changes, in its
- * income decile's column, at its change as a percentage of its net income
- * before the reform. Circles spread to either side of a column's middle where
- * they would overlap. Households with no change would hide the others, as
- * most reforms leave most households as they were: each column says instead
- * what share of its decile they are. A canvas and a card, as in the chart by
- * income.
+ * One circle for each survey household with an income decile, in its decile's
+ * column, at its change as a percentage of its net income before the reform.
+ * Circles spread to either side of a column's middle where they would
+ * overlap. Those of households with no change pile up in a band at 0%, and
+ * each column says what share of its decile they are. A canvas and a card, as
+ * in the chart by income.
  */
 export default function HouseholdChangeChart({
   households,
@@ -132,10 +135,7 @@ export default function HouseholdChangeChart({
     [changes]
   );
   const sizes = useMemo(() => householdSizes(households, size), [households, size]);
-  const unchanged = useMemo(
-    () => unchangedShares(households, changes, sizes),
-    [households, changes, sizes]
-  );
+  const unchanged = useMemo(() => unchangedShares(changes, sizes), [changes, sizes]);
   const colours = useMemo(
     () => householdColours(households, colour, highlightedState),
     [households, colour, highlightedState]
@@ -145,20 +145,45 @@ export default function HouseholdChangeChart({
     [changes, axis, sizes, plotSize]
   );
   const layout = useCircleLayout(layoutInput, CHANGE_LAYOUT);
+  // The marks go with the circles that are drawn, whose layout says how tall the band is.
+  const placeOf = (percent: number) =>
+    layout
+      ? percentPosition(percent, layout.input.axis, {
+          height: layout.input.height,
+          bandHeight: layout.circles.bandHeight,
+        })
+      : 0;
+  const bandHeight = layout?.circles.bandHeight ?? 0;
 
   return (
     <Stack style={{ gap: spacing.md }}>
       <Stack style={{ gap: spacing.xs }}>
         <div style={{ position: 'relative', height: 'clamp(360px, 60svh, 720px)' }}>
-          {plotSize &&
-            axis.ticks.map((percent) => (
+          {bandHeight > 0 && (
+            <div
+              aria-hidden
+              data-testid="no-change-band"
+              style={{
+                position: 'absolute',
+                left: AXIS_WIDTH,
+                right: 0,
+                top: placeOf(0) - bandHeight / 2,
+                height: bandHeight,
+                background: colors.gray[50],
+                borderTop: ZERO_LINE,
+                borderBottom: ZERO_LINE,
+              }}
+            />
+          )}
+          {layout &&
+            layout.input.axis.ticks.map((percent) => (
               <div
                 key={percent}
                 style={{
                   position: 'absolute',
                   left: 0,
                   right: 0,
-                  top: percentPosition(percent, axis, plotSize.height),
+                  top: placeOf(percent),
                   display: 'flex',
                   alignItems: 'center',
                   height: 0,
@@ -177,13 +202,15 @@ export default function HouseholdChangeChart({
                 >
                   {tickLabel(percent)}
                 </span>
-                <span
-                  aria-hidden
-                  style={{
-                    flex: 1,
-                    borderTop: `1px solid ${percent === 0 ? colors.gray[400] : colors.border.light}`,
-                  }}
-                />
+                {(percent !== 0 || bandHeight === 0) && (
+                  <span
+                    aria-hidden
+                    style={{
+                      flex: 1,
+                      borderTop: percent === 0 ? ZERO_LINE : `1px solid ${colors.border.light}`,
+                    }}
+                  />
+                )}
               </div>
             ))}
           <div ref={plot} style={{ position: 'absolute', inset: `0 0 0 ${AXIS_WIDTH}px` }}>
@@ -196,10 +223,10 @@ export default function HouseholdChangeChart({
           </div>
         </div>
         <ColumnRow name="Income decile" values={DECILE_LABELS} />
-        <ColumnRow name="No change (not drawn)" values={unchanged.map(shareLabel)} saysDecile />
+        <ColumnRow name="No change" values={unchanged.map(shareLabel)} saysDecile />
       </Stack>
       <HouseholdLegend
-        classes={colours.classes.filter((colourClass) => !CLASSES_WITHOUT_CHANGES.has(colourClass))}
+        classes={colours.classes.filter((colourClass) => colourClass !== NEGATIVE_INCOME_CLASS)}
       />
     </Stack>
   );

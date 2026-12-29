@@ -248,7 +248,7 @@ describe('unchangedShares', () => {
       const sizes = householdSizes(households, size);
 
       // When
-      const shares = unchangedShares(households, changes, sizes);
+      const shares = unchangedShares(changes, sizes);
 
       // Then
       shares.forEach((share, column) => {
@@ -274,11 +274,7 @@ describe('unchangedShares', () => {
     });
 
     // When
-    const shares = unchangedShares(
-      households,
-      householdChanges(households),
-      households.household_weight
-    );
+    const shares = unchangedShares(householdChanges(households), households.household_weight);
 
     // Then
     expect(shares[0]).toBeCloseTo(0.75, 5);

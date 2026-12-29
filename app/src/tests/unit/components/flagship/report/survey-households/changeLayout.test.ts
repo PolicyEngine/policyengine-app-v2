@@ -122,7 +122,7 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
       ]);
 
     // When
-    const few = layoutChanges(unchanged(20));
+    const few = layoutChanges(unchanged(5));
     const many = layoutChanges(unchanged(200));
 
     // Then: the fifth column is from 400 to 500 px

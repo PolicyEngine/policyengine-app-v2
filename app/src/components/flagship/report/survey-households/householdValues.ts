@@ -135,25 +135,24 @@ const DECILE_CLASSES: HouseholdColourClass[] = Array.from({ length: DECILE_COUNT
 
 /** The model gives a household with a negative net income no decile: it answers -1. */
 const hasDecile = (decile: number) => decile >= 1;
-const NEGATIVE_INCOME_CLASS: HouseholdColourClass = {
+/** The class whose households the chart of changes by income decile leaves out: its legend has no use for it. */
+export const NEGATIVE_INCOME_CLASS: HouseholdColourClass = {
   label: 'Negative income',
   colour: colors.gray[400],
 };
 
-/** The classes whose households the chart of changes by income decile leaves out: its legend has no use for them. */
-export const CLASSES_WITHOUT_CHANGES: ReadonlySet<HouseholdColourClass> = new Set([
-  CHANGE_CLASSES[WINNERS_LOSERS_CATEGORIES.indexOf('No change')],
-  NEGATIVE_INCOME_CLASS,
-]);
-
 /** What places each household in the chart of changes by income decile. */
 export interface HouseholdChanges {
-  /** Each household's change in net income, as a percentage of its net income before the reform. */
+  /**
+   * Each household's change in net income, as a percentage of its net income
+   * before the reform. Exactly 0 for one that .py counts as having no change,
+   * and for no other.
+   */
   percents: Float64Array;
   /**
    * Each household's column, from 0 for the first decile. -1 for one that
-   * the chart leaves out: its net income doesn't change, or was negative
-   * before the reform, which gives it no decile.
+   * the chart leaves out: its net income was negative before the reform,
+   * which gives it no decile.
    */
   columns: Int8Array;
 }
@@ -162,31 +161,29 @@ export function householdChanges(households: V2SurveyHouseholds): HouseholdChang
   const before = households.baseline_household_net_income;
   const after = households.reform_household_net_income;
   return {
-    percents: Float64Array.from(
-      before,
-      (income, household) => changeShare(income, after[household]) * 100
+    percents: Float64Array.from(before, (income, household) =>
+      changeCategory(income, after[household]) === 'No change'
+        ? 0
+        : changeShare(income, after[household]) * 100
     ),
-    columns: Int8Array.from(households.household_income_decile, (decile, household) =>
-      hasDecile(decile) && changeCategory(before[household], after[household]) !== 'No change'
-        ? decile - 1
-        : -1
+    columns: Int8Array.from(households.household_income_decile, (decile) =>
+      hasDecile(decile) ? decile - 1 : -1
     ),
   };
 }
 
 /** The share of each decile, by its households' sizes, whose net income doesn't change; null for one with no size. */
 export function unchangedShares(
-  households: V2SurveyHouseholds,
-  { columns }: HouseholdChanges,
+  { percents, columns }: HouseholdChanges,
   sizes: readonly number[]
 ): (number | null)[] {
   const totals = Array.from({ length: DECILE_COUNT }, () => 0);
   const unchanged = [...totals];
-  households.household_income_decile.forEach((decile, household) => {
-    if (hasDecile(decile)) {
-      totals[decile - 1] += sizes[household];
-      if (columns[household] < 0) {
-        unchanged[decile - 1] += sizes[household];
+  columns.forEach((column, household) => {
+    if (column >= 0) {
+      totals[column] += sizes[household];
+      if (percents[household] === 0) {
+        unchanged[column] += sizes[household];
       }
     }
   });
