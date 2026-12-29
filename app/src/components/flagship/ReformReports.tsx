@@ -462,6 +462,10 @@ export default function ReformReports({
   emptyNote?: string;
   /** Archives a row's report; none shows no button. */
   archive?: ArchiveReport;
+  /** The list's heading and accessible name: "Reports that include this reform" when not given. */
+  heading?: string;
+  /** Whether each row starts with its report's name, as a list of more than one reform's reports needs. */
+  showReportNames?: boolean;
 }) {
   const nav = useAppNavigate();
   const headingId = useId();

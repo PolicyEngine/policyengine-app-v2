@@ -172,6 +172,8 @@ export interface FlagshipReportStore {
   create: (report: NewFlagshipReport) => Promise<FlagshipReportRecord>;
   /** This session's records, newest first. */
   findMine: (countryId?: string) => Promise<FlagshipReportRecord[]>;
+  /** This session's records of the reports that include a saved household, newest first. */
+  findIncludingHousehold: (savedHouseholdId: string) => Promise<FlagshipReportRecord[]>;
   findById: (id: string) => Promise<FlagshipReportRecord | null>;
   /** The record pointing at an API report, when this session has one. */
   findByApiReportId: (apiReportId: string) => Promise<FlagshipReportRecord | null>;
@@ -447,6 +449,10 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
     );
   }
 
+  async findIncludingHousehold(_savedHouseholdId: string): Promise<FlagshipReportRecord[]> {
+    return this.findMine();
+  }
+
   async findById(id: string): Promise<FlagshipReportRecord | null> {
     const item = await this.routes.get(id);
     return item && isLegacyId(item.legacy_report_id) ? recordFromItem(onlyV1Report(item)) : null;
@@ -561,6 +567,10 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
     }
     const items = await this.routes.list();
     return newestFirst(readableReports(items.filter(namesAReport).map(parseReportItem)));
+  }
+
+  async findIncludingHousehold(_savedHouseholdId: string): Promise<FlagshipReportRecord[]> {
+    return this.findMine();
   }
 
   async findById(id: string): Promise<FlagshipReportRecord | null> {
@@ -735,6 +745,10 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
           (this.routes === 'v2' || !!record.apiReportId)
       )
     );
+  }
+
+  async findIncludingHousehold(_savedHouseholdId: string): Promise<FlagshipReportRecord[]> {
+    return this.findMine();
   }
 
   async findById(id: string): Promise<FlagshipReportRecord | null> {

@@ -29,16 +29,31 @@ import {
   CANNOT_OPEN_NOTICE,
   FAMILY_PAGE_PATH,
   FAMILY_PEOPLE,
+  FAMILY_REPORT_IDS,
+  FAMILY_REPORT_NAMES,
   FAMILY_SUMMARY,
+  familyReportItems,
   HOUSEHOLD_INPUTS_TABLE,
+  HOUSEHOLD_REPORTS_FAILED,
+  HOUSEHOLD_REPORTS_HEADING,
+  HOUSEHOLD_RUN_BOX,
   NOT_SAVED_NOTICE,
   UNKNOWN_SAVED_HOUSEHOLD_ID,
   US_HOUSEHOLDS_PATH,
 } from '@/tests/fixtures/components/flagship/household/savedHouseholdsListMocks';
+import type { UserReportItem } from '@/types/v2User';
 
 const mockSavedWork = vi.fn();
-vi.mock('@/hooks/useFlagshipStores', () => ({
+vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
   useV3SavedWork: () => mockSavedWork(),
+  // A household's page offers its run under current law or a saved reform: none are saved.
+  useReformStore: () => ({ findMine: async () => [] }),
+}));
+
+const mockRunHousehold = vi.fn();
+vi.mock('@/hooks/useRunHouseholdReport', () => ({
+  useRunHouseholdReport: () => ({ run: mockRunHousehold, isRunning: false, error: null }),
 }));
 
 const mockNavigate = vi.fn();
@@ -59,7 +74,9 @@ const v1OnlyRow = userHouseholdItem({
 /**
  * The account holds these saved rows and the family's household; a rename
  * or delete changes what the list reads next, unless `failing` says that
- * request fails.
+ * request fails. `includedReports` are the user-report associations that
+ * include a saved household, as `GET /v2/user-reports` with its
+ * `user_household_id` answers them.
  */
 function signedInWith(
   initialRows: ReturnType<typeof userHouseholdItem>[],
@@ -68,7 +85,10 @@ function signedInWith(
     remove?: boolean;
     /** Each rename is answered only once this settles. */
     renameWaitsFor?: Promise<unknown>;
-  } = {}
+    /** How many reads of the reports that include a household fail before one answers. */
+    reportReads?: number;
+  } = {},
+  includedReports: UserReportItem[] = []
 ) {
   const { fetchMock, context } = createTestApiContext('us');
   mockSavedWork.mockReturnValue({ account: context, scope: 'account:test' });
@@ -107,8 +127,16 @@ function signedInWith(
       ],
     ])
   );
+  let failedReportReads = 0;
   return routeRequests(fetchMock, {
     'GET /v2/user-households': () => pageResponse(rows),
+    'GET /v2/user-reports': () => {
+      if (failedReportReads < (failing.reportReads ?? 0)) {
+        failedReportReads += 1;
+        return errorResponse(503, SAVED_WORK_UNAVAILABLE);
+      }
+      return pageResponse(includedReports);
+    },
     [`GET /v2/user-households/${UNKNOWN_SAVED_HOUSEHOLD_ID}`]: () =>
       errorResponse(404, 'Not found'),
     [`GET /v2/households/${V2_HOUSEHOLD_IDS.FAMILY}`]: () =>
@@ -138,6 +166,15 @@ function renderPage(savedHouseholdId?: string, { withAppRetries = false } = {}) 
 /** The button in a household's row that opens its own page: its name and who it describes. */
 const openButtonOf = (row: HTMLElement, label: string) =>
   within(row).queryByRole('button', { name: new RegExp(`^${label}`) });
+
+/** The rows of the list of reports on a household's page, top to bottom. */
+async function householdReportRows() {
+  const list = await screen.findByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
+  await within(list).findAllByRole('button', { name: /view results|open/i });
+  return within(list)
+    .getAllByRole('button', { name: /view results|open/i })
+    .map((button) => button.closest('[data-report-row]') as HTMLElement);
+}
 
 /** Opens the saved family's own page from the list. */
 async function openFamilyPage(user: ReturnType<typeof userEvent.setup>) {
@@ -284,6 +321,102 @@ describe('SavedHouseholdsPage', () => {
     expect(screen.getByRole('button', { name: 'Delete this household' })).toBeEnabled();
     expect(screen.queryByRole('heading', { name: 'Your households' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+  });
+
+  test("given a saved household's page then it lists the reports that include it, newest first, each with its name", async () => {
+    // Given
+    const requests = signedInWith([userHouseholdItem()], {}, familyReportItems());
+
+    // When
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+
+    // Then: the society-wide report, current law alone, then the reform's
+    const rows = await householdReportRows();
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(new RegExp(`^${FAMILY_REPORT_NAMES.SOCIETY_WIDE} · `)),
+      expect.stringMatching(new RegExp(`^${FAMILY_REPORT_NAMES.CURRENT_LAW} · `)),
+      expect.stringMatching(new RegExp(`^${FAMILY_REPORT_NAMES.REFORM} · `)),
+    ]);
+    // One read, filtered by the household, and none of each report's households
+    const reportReads = requests.filter((request) => request.path.startsWith('/v2/user-reports'));
+    expect(reportReads).toEqual([
+      expect.objectContaining({
+        method: 'GET',
+        path: '/v2/user-reports',
+        query: expect.objectContaining({ user_household_id: SAVED_HOUSEHOLD_IDS.FAMILY }),
+      }),
+    ]);
+    // Above "Delete this household"
+    const deleteButton = screen.getByRole('button', { name: 'Delete this household' });
+    expect(
+      rows[2].compareDocumentPosition(deleteButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  test('given a household with no reports then its page says No reports yet and offers a run', async () => {
+    // Given
+    signedInWith([userHouseholdItem()]);
+
+    // When
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+
+    // Then: the run box, then the list, then Delete
+    const list = await screen.findByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
+    expect(await within(list).findByText('No reports yet.')).toBeInTheDocument();
+    const box = await screen.findByRole('region', { name: HOUSEHOLD_RUN_BOX });
+    expect(box.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const deleteButton = screen.getByRole('button', { name: 'Delete this household' });
+    expect(
+      list.compareDocumentPosition(deleteButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  test('given a household with a report then its page offers no run of its own', async () => {
+    // Given: only the society-wide report it is on
+    signedInWith([userHouseholdItem()], {}, [familyReportItems()[2]]);
+
+    // When
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+
+    // Then
+    expect(await householdReportRows()).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: HOUSEHOLD_RUN_BOX })).not.toBeInTheDocument();
+  });
+
+  test('given a failed read of its reports then the page says so and can try again', async () => {
+    // Given: the first read fails, the next answers
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()], { reportReads: 1 }, [familyReportItems()[0]]);
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+    const list = await screen.findByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
+    const failure = await within(list).findByRole('alert');
+    expect(failure).toHaveTextContent(HOUSEHOLD_REPORTS_FAILED);
+    // With nothing listed, the run box stays
+    expect(await screen.findByRole('region', { name: HOUSEHOLD_RUN_BOX })).toBeInTheDocument();
+
+    // When
+    await user.click(within(failure).getByRole('button', { name: 'Try again' }));
+
+    // Then
+    const rows = await householdReportRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent(new RegExp(`^${FAMILY_REPORT_NAMES.REFORM} · `));
+    expect(within(list).queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: HOUSEHOLD_RUN_BOX })).not.toBeInTheDocument();
+  });
+
+  test("given a report's row then it opens the report at its user-report association's address", async () => {
+    // Given
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()], {}, [familyReportItems()[2]]);
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+    const [row] = await householdReportRows();
+
+    // When
+    await user.click(within(row).getByRole('button', { name: /view results|open/i }));
+
+    // Then
+    expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${FAMILY_REPORT_IDS.SOCIETY_WIDE}`);
   });
 
   test('given "All households" on a household\'s page then the list\'s address opens', async () => {

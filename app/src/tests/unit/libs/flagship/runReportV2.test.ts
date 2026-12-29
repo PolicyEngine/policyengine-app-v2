@@ -106,6 +106,7 @@ function accountStore(): FlagshipReportStore & { create: ReturnType<typeof vi.fn
       })
     ),
     findMine: vi.fn(),
+    findIncludingHousehold: vi.fn(),
     findById: vi.fn(),
     findByApiReportId: vi.fn(),
     findByReportId: vi.fn(),
