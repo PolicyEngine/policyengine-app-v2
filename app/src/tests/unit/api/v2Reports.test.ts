@@ -7,6 +7,7 @@ import {
   fetchV2WindowYear,
   listV2Reports,
   policyChoice,
+  runsCurrentLawAlone,
   simulationPolicyId,
   submitV2BudgetWindowReport,
   submitV2EconomyReport,
@@ -532,5 +533,49 @@ describe('budgetWindowRequest', () => {
     // Then
     expect(request?.dynamicId).toBe(V2_DYNAMIC_ID);
     expect(request?.reformPolicyId).toBe(V2_REFORM_POLICY_ID);
+  });
+});
+
+describe('runsCurrentLawAlone', () => {
+  test('given an economy report with no policy on either side then it runs current law alone', () => {
+    const report = v2EconomyReport({
+      baseline_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
+      reform_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
+    });
+
+    expect(runsCurrentLawAlone(report)).toBe(true);
+  });
+
+  test('given a household report of the baseline alone then it runs current law alone', () => {
+    expect(
+      runsCurrentLawAlone({ baseline_simulation: v2Simulation(), reform_simulation: null })
+    ).toBe(true);
+  });
+
+  test('given a reform side that names a policy then it does not', () => {
+    const report = v2EconomyReport({
+      baseline_simulation: v2Simulation(),
+      reform_simulation: v2Simulation({ policy_id: V2_REFORM_POLICY_ID }),
+    });
+
+    expect(runsCurrentLawAlone(report)).toBe(false);
+  });
+
+  test('given a household report of a saved reform alone then it does not', () => {
+    expect(
+      runsCurrentLawAlone({
+        baseline_simulation: v2Simulation({ policy_id: V2_SAVED_BASELINE_POLICY_ID }),
+        reform_simulation: null,
+      })
+    ).toBe(false);
+  });
+
+  test('given sides that run current law with different dynamics then it does not', () => {
+    const report = v2EconomyReport({
+      baseline_simulation: v2Simulation(),
+      reform_simulation: v2Simulation({ dynamic_id: V2_DYNAMIC_ID }),
+    });
+
+    expect(runsCurrentLawAlone(report)).toBe(false);
   });
 });
