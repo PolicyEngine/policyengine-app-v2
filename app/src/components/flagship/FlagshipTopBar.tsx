@@ -19,7 +19,7 @@ import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
 import { colors, spacing, typography } from '@/designTokens';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
-import { useDraftReform } from '@/libs/draftReform';
+import { clearDraftReform, useDraftReform } from '@/libs/draftReform';
 import { getToolsMenuEntries } from '@/utils/toolsMenu';
 import AuthMenu from '../auth/AuthMenu';
 import CountrySelector from '../homeHeader/CountrySelector';
@@ -89,17 +89,25 @@ export default function FlagshipTopBar() {
   }, [location.pathname]);
   const isActive = (slug: string) =>
     pendingSlug ? pendingSlug === slug : location.pathname.includes(`/${slug}`);
-  const goTo = (slug: string) => {
+
+  // The draft Build shows: the one in hand, when it is this country's.
+  const draft = useDraftReform();
+  const countryDraft = draft && draft.countryId === countryId ? draft : null;
+  const buildOpen = location.pathname.includes('/build');
+
+  // On Build, its own item starts an empty Build, as "Discard" does. Only
+  // a single press does: a double click's second press, landing once
+  // the first has opened Build, keeps the draft it opened.
+  const goTo = (slug: string, clickCount = 1) => {
+    if (slug === 'build' && buildOpen && countryDraft && clickCount <= 1) {
+      clearDraftReform();
+    }
     setPendingSlug(slug);
     nav.push(`/${countryId}/${slug}`);
   };
 
   // Away from Build, an unfinished draft stays one click away.
-  const draft = useDraftReform();
-  const draftCount =
-    draft && draft.countryId === countryId && !location.pathname.includes('/build')
-      ? draft.provisions.length
-      : 0;
+  const draftCount = countryDraft && !buildOpen ? countryDraft.provisions.length : 0;
   const parameterWord = draftCount === 1 ? 'parameter' : 'parameters';
 
   const researchLink = { label: 'Research', href: `${WEBSITE_URL}/${countryId}/research` };
@@ -142,7 +150,8 @@ export default function FlagshipTopBar() {
             <button
               key={slug}
               type="button"
-              onClick={() => goTo(slug)}
+              // A press from the keyboard counts no clicks (0): a single press.
+              onClick={(event) => goTo(slug, event.detail)}
               aria-current={active ? 'page' : undefined}
               className={
                 active
