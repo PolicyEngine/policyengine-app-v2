@@ -142,6 +142,26 @@ describe('ReformReports as the list of reports that name no saved reform', () =>
     expect(screen.queryByText(CURRENT_LAW_TEXT.REFORM_NOT_SAVED)).not.toBeInTheDocument();
   });
 
+  test('given a reform’s list then a household report on one reform alone is compared as before', async () => {
+    // Given
+    stubPublicApiFetch({
+      [HOUSEHOLD_REPORT_PATH]: () => jsonResponse(v2ItemEnvelope(onePolicyHouseholdReport())),
+    });
+
+    // When
+    renderList(
+      [
+        { ...CURRENT_LAW_HOUSEHOLD_RECORD, baselineReformId: SAVED_REFORM.id },
+        { ...CURRENT_LAW_HOUSEHOLD_RECORD, id: 'second-saved-report' },
+      ],
+      { currentLawList: false }
+    );
+
+    // Then
+    expect(await screen.findByText('Compared with a saved reform')).toBeInTheDocument();
+    expect(screen.getByText(`Compared with ${SAVED_REFORM.label}`)).toBeInTheDocument();
+  });
+
   test('given a household report on one reform its association no longer names then its row says so, and compares it with nothing', async () => {
     // Given
     stubPublicApiFetch({

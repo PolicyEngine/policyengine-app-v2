@@ -1,7 +1,8 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
-import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
+import { act, renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import ReformsPage from '@/pages/flagship/Reforms.page';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
@@ -11,13 +12,17 @@ import {
   requestsTo,
   stubPublicApiFetch,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
-import { V2_ECONOMY_REPORT_ID } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
+import {
+  V2_ECONOMY_REPORT_ID,
+  v2ItemsEnvelope,
+} from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { V2_HOUSEHOLD_REPORT_IDS } from '@/tests/fixtures/api/v2HouseholdReportMocks';
 import { answerArchiveQuestion } from '@/tests/fixtures/components/flagship/archiveQuestion';
 import {
   CURRENT_LAW_HOUSEHOLD_RECORD,
   CURRENT_LAW_RECORD,
   CURRENT_LAW_TEXT,
+  currentLawReport,
   currentLawReportRoutes,
   DELETED_REFORM_RECORD,
 } from '@/tests/fixtures/components/flagship/currentLawReportsMocks';
@@ -109,6 +114,12 @@ async function openLibrary(
 /** Waits until this many of the page's reads have no answer yet. */
 const waitForReadsLeft = (queryClient: QueryClient, count: number) =>
   waitFor(() => expect(queryClient.isFetching()).toBe(count));
+
+/** Reads the person's reports again, as when the window is shown again: now these. */
+async function reportsBecome(queryClient: QueryClient, reports: FlagshipReportRecord[]) {
+  savedReports = reports;
+  await act(() => queryClient.invalidateQueries({ queryKey: flagshipReportQueryKeys.all }));
+}
 
 const findCurrentLawRow = () => screen.findByRole('listitem', { name: CURRENT_LAW_TEXT.NAME });
 const queryCurrentLawRow = () => screen.queryByRole('listitem', { name: CURRENT_LAW_TEXT.NAME });
@@ -231,6 +242,131 @@ describe('ReformsPage, reports that name no saved reform', () => {
 
     // Then
     expect(await findCurrentLawRow()).toHaveTextContent('No reform · 2 reports · ');
+  });
+
+  test('given a search for current law before each report is read then it does not say that nothing matches', async () => {
+    // Given
+    const user = userEvent.setup();
+    const routes = currentLawReportRoutes();
+    const household = holdFirstRequest({
+      first: routes[HOUSEHOLD_REPORT_PATH],
+      later: routes[HOUSEHOLD_REPORT_PATH],
+    });
+    stubPublicApiFetch({ ...routes, [HOUSEHOLD_REPORT_PATH]: household.handler });
+    await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD]);
+    const search = screen.getByRole('textbox', { name: 'Search reforms' });
+
+    // When
+    await user.type(search, 'current law');
+
+    // Then
+    expect(screen.queryByText(SAVED_REFORM.label!)).not.toBeInTheDocument();
+    expect(screen.queryByText(NO_MATCH)).not.toBeInTheDocument();
+
+    // When: words that Current law doesn't match, whatever the reports are
+    await user.type(search, 'x');
+
+    // Then
+    expect(screen.getByText(NO_MATCH)).toBeInTheDocument();
+
+    // When
+    await user.type(search, '{Backspace}');
+    household.release();
+
+    // Then
+    expect(await findCurrentLawRow()).toBeInTheDocument();
+  });
+
+  test('given another report arrives then Current law stays, with its count, until that report is read', async () => {
+    // Given
+    const routes = currentLawReportRoutes();
+    const household = holdFirstRequest({
+      first: routes[HOUSEHOLD_REPORT_PATH],
+      later: routes[HOUSEHOLD_REPORT_PATH],
+    });
+    const fetchStub = stubPublicApiFetch({ ...routes, [HOUSEHOLD_REPORT_PATH]: household.handler });
+    const queryClient = testQueryClient();
+    await openLibrary([DELETED_REFORM_RECORD], [SAVED_REFORM], queryClient);
+    const row = await findCurrentLawRow();
+    expect(row).toHaveTextContent('No reform · 1 report · ');
+
+    // When
+    await reportsBecome(queryClient, [DELETED_REFORM_RECORD, CURRENT_LAW_HOUSEHOLD_RECORD]);
+    await waitFor(() => expect(requestsTo(fetchStub, HOUSEHOLD_REPORT_PATH)).toHaveLength(1));
+
+    // Then
+    expect(row).toBeInTheDocument();
+    expect(row).toHaveTextContent('No reform · 1 report · ');
+
+    // When
+    household.release();
+
+    // Then
+    await waitFor(() => expect(row).toHaveTextContent('No reform · 2 reports · '));
+  });
+
+  test('given the list is open and a society-wide report of current law alone arrives then it is never listed', async () => {
+    // Given
+    const user = userEvent.setup();
+    const routes = currentLawReportRoutes();
+    const societyWide = holdFirstRequest({
+      first: routes[SOCIETY_WIDE_REPORT_PATH],
+      later: routes[SOCIETY_WIDE_REPORT_PATH],
+    });
+    const fetchStub = stubPublicApiFetch({
+      ...routes,
+      [SOCIETY_WIDE_REPORT_PATH]: societyWide.handler,
+    });
+    const queryClient = testQueryClient();
+    await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD], [SAVED_REFORM], queryClient);
+    const list = await openCurrentLaw(user);
+
+    // When
+    await reportsBecome(queryClient, [CURRENT_LAW_RECORD, CURRENT_LAW_HOUSEHOLD_RECORD]);
+    await waitFor(() => expect(requestsTo(fetchStub, SOCIETY_WIDE_REPORT_PATH)).toHaveLength(1));
+
+    // Then
+    expect(reportRows(list)).toHaveLength(1);
+
+    // When
+    societyWide.release();
+    await waitForReadsLeft(queryClient, 0);
+
+    // Then
+    expect(reportRows(list)).toHaveLength(1);
+    expect(within(list).getByText('2026 household report')).toBeInTheDocument();
+  });
+
+  test('given two saved reports that show one run then both are counted, and the run is read once', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch(currentLawReportRoutes());
+
+    // When
+    await openLibrary([
+      CURRENT_LAW_HOUSEHOLD_RECORD,
+      { ...CURRENT_LAW_HOUSEHOLD_RECORD, id: 'second-saved-report' },
+    ]);
+
+    // Then
+    expect(await findCurrentLawRow()).toHaveTextContent('No reform · 2 reports · ');
+    expect(requestsTo(fetchStub, HOUSEHOLD_REPORT_PATH)).toHaveLength(1);
+  });
+
+  test('given a society-wide report of current law alone with no current run then its summary leaves it out', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      ...currentLawReportRoutes(),
+      '/v2/reports': () =>
+        jsonResponse(v2ItemsEnvelope([{ ...currentLawReport(), result: undefined }])),
+    });
+
+    // When
+    await openLibrary([{ ...CURRENT_LAW_RECORD, reportRunId: null }, CURRENT_LAW_HOUSEHOLD_RECORD]);
+
+    // Then
+    expect(await findCurrentLawRow()).toHaveTextContent('No reform · 1 report · ');
+    expect(requestsTo(fetchStub, '/v2/reports')).toHaveLength(1);
+    expect(requestsTo(fetchStub, SOCIETY_WIDE_REPORT_PATH)).toHaveLength(0);
   });
 
   test('given a report that could not be read then it stays listed, and is not read over and over', async () => {
