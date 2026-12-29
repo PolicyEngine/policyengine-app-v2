@@ -13,6 +13,7 @@ import {
   RETIRED_LABEL,
   routeRequests,
   SAVED_HOUSEHOLD_IDS,
+  SAVED_HOUSEHOLD_YEAR,
   userHouseholdItem,
   V1_ONLY_LABEL,
   V2_HOUSEHOLD_IDS,
@@ -37,8 +38,16 @@ import {
 } from '@/tests/fixtures/components/flagship/household/savedHouseholdsListMocks';
 
 const mockSavedWork = vi.fn();
-vi.mock('@/hooks/useFlagshipStores', () => ({
+vi.mock('@/hooks/useFlagshipStores', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useFlagshipStores')>()),
   useV3SavedWork: () => mockSavedWork(),
+  // A household's page offers its run under current law or a saved reform: none are saved.
+  useReformStore: () => ({ findMine: async () => [] }),
+}));
+
+const mockRunHousehold = vi.fn();
+vi.mock('@/hooks/useRunHouseholdReport', () => ({
+  useRunHouseholdReport: () => ({ run: mockRunHousehold, isRunning: false, error: null }),
 }));
 
 const mockNavigate = vi.fn();
@@ -284,6 +293,27 @@ describe('SavedHouseholdsPage', () => {
     expect(screen.getByRole('button', { name: 'Delete this household' })).toBeEnabled();
     expect(screen.queryByRole('heading', { name: 'Your households' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument();
+  });
+
+  test("given a saved household's page then it offers a run between its inputs and Delete", async () => {
+    // Given
+    signedInWith([userHouseholdItem()]);
+
+    // When
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+
+    // Then: its own year, under current law, after its inputs and before Delete
+    const box = await screen.findByRole('region', { name: 'Create a report for this household' });
+    expect(
+      within(box).getByRole('button', { name: `Year: ${SAVED_HOUSEHOLD_YEAR}` })
+    ).toBeInTheDocument();
+    expect(within(box).getByRole('button', { name: 'Reform: Current law' })).toBeInTheDocument();
+    const inputs = screen.getByRole('table', { name: HOUSEHOLD_INPUTS_TABLE });
+    const deleteButton = screen.getByRole('button', { name: 'Delete this household' });
+    expect(inputs.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      box.compareDocumentPosition(deleteButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   test('given "All households" on a household\'s page then the list\'s address opens', async () => {

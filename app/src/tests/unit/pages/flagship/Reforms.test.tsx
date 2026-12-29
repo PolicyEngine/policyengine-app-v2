@@ -973,9 +973,10 @@ describe('ReformsPage', () => {
 
       // Then
       const box = screen.getByRole('region', { name: 'Create a report for this reform' });
+      // No sentence under its title.
       expect(
-        within(box).getByText('Choose the years and the population to simulate.')
-      ).toBeInTheDocument();
+        within(box).queryByText('Choose the years and the population to simulate.')
+      ).not.toBeInTheDocument();
       expect(within(box).getByRole('button', { name: 'Year: 2028' })).toBeInTheDocument();
       expect(
         within(box).getByRole('button', { name: 'Population: Nationwide' })
