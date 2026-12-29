@@ -241,10 +241,15 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       const checkboxAbove = screen.getByRole('checkbox', {
         name: 'Let readers open older versions',
       });
-      /** The checkbox, its label and the row they are in, as the page styles them. */
-      const looks = (element: HTMLElement) =>
-        [element, element.nextElementSibling, element.parentElement].map((part) => part?.className);
-      expect(looks(checkbox)).toEqual(looks(checkboxAbove));
+      expect(checkbox).toHaveClass(...checkboxAbove.classList);
+      expect(checkbox.nextElementSibling).toHaveAttribute(
+        'class',
+        checkboxAbove.nextElementSibling?.className
+      );
+      expect(checkbox.parentElement).toHaveAttribute(
+        'class',
+        checkboxAbove.parentElement?.className
+      );
       expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     });
 
