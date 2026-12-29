@@ -1098,11 +1098,12 @@ export default function PolicyValuesTable({
     );
     return datedPeriods(valuesOfColumns, yearStarts).map((period) => {
       const { startDate } = period;
-      // A year's law can start after a row for only part of that year has ended,
-      // so a row that goes by its days reads the law on its first one.
-      const startsWithYear = startDate.endsWith('-01-01') && !endsBeforeTaxYear(period);
-      const lawThen =
-        startsWithYear || isWholeYear(period) ? undefined : law?.getValueAtDate(startDate);
+      // Current law can change after a row for only part of a year has ended, so
+      // that row reads it on the first day its label names: "2028-29" starts on 6 April.
+      const namedByTaxYear =
+        countryId === 'uk' && startDate.endsWith('-01-01') && !endsBeforeTaxYear(period);
+      const lawDate = namedByTaxYear ? `${startDate.slice(0, 4)}-04-06` : startDate;
+      const lawThen = isWholeYear(period) ? undefined : law?.getValueAtDate(lawDate);
       const currentLaw = lawThen ?? currentLawFor(group.key, startDate.slice(0, 4), startDate);
       const lawText =
         group.priorLawUnknown || currentLaw === undefined
