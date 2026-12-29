@@ -592,7 +592,7 @@ interface SavedV2Report {
 }
 
 /**
- * Several saved reports' v2 reports at once, for a page that sorts them by
+ * Several saved reports' v2 reports at once, for a list that picks them by
  * what they ran: each read as its row in a list reads it (useV2ReportAtRun
  * at its run, useV2ReportSummary without one), so opening the list reads
  * none again. `reportOf` is a saved report's v2 report, or undefined while

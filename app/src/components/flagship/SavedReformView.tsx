@@ -57,8 +57,8 @@ type HeadingWrapper = (part: ReactElement) => ReactElement;
 const unwrapped: HeadingWrapper = (part) => part;
 
 /**
- * A saved item's name as a level-1 heading and, under it, its summary, as
- * the reforms page heads a saved reform. In a dialog, `wrapTitle` and
+ * A saved item's name as a level-1 heading and, under it, its summary if it
+ * has one, as the reforms page heads a saved reform. In a dialog, `wrapTitle` and
  * `wrapSummary` make them its title and description.
  */
 export function SavedItemHeading({
@@ -68,7 +68,7 @@ export function SavedItemHeading({
   wrapSummary = unwrapped,
 }: {
   name: string;
-  summary: string;
+  summary?: string;
   wrapTitle?: HeadingWrapper;
   wrapSummary?: HeadingWrapper;
 }) {
@@ -80,7 +80,8 @@ export function SavedItemHeading({
           {name}
         </Title>
       )}
-      {wrapSummary(<Text style={SAVED_ITEM_SUMMARY_STYLE}>{summary}</Text>)}
+      {summary !== undefined &&
+        wrapSummary(<Text style={SAVED_ITEM_SUMMARY_STYLE}>{summary}</Text>)}
     </Stack>
   );
 }

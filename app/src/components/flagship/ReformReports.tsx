@@ -120,10 +120,9 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
     const v2Report = v2RunId ? v2ReportAtRun : v2Summary;
     const done = !!v2RunId && v2ReportAtRun?.status === 'succeeded';
     // Current law runs no policy; any other baseline is a reform's.
-    const baselineRanPolicy =
-      !!v2Report && simulationPolicyId(v2Report.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID;
-    // A household report can have one side alone, which is its baseline.
-    const comparesNothing = !!v2Report && !v2Report.reform_simulation;
+    const baselineRanReform = v2Report
+      ? simulationPolicyId(v2Report.baseline_simulation) !== V2_CURRENT_LAW_POLICY_ID
+      : undefined;
     return {
       known: !!v2Report,
       status: v2RunId ? v2ReportOutcome(v2ReportAtRun) : 'not_run',
@@ -135,8 +134,9 @@ function useReportStanding(countryId: CountryId, report: FlagshipReportRecord) {
       kind: v2Report?.kind,
       finishedAt: done ? (v2ReportAtRun?.run?.completed_at ?? null) : null,
       baselineSimulationId: undefined,
-      baselineRanReform: v2Report ? baselineRanPolicy && !comparesNothing : undefined,
-      ranOneReformAlone: baselineRanPolicy && comparesNothing,
+      baselineRanReform,
+      // A household report can have one side alone, which is its baseline.
+      ranOneReformAlone: !!baselineRanReform && !v2Report?.reform_simulation,
       ranCurrentLawAlone: v2Report ? runsCurrentLawAlone(v2Report) : undefined,
     };
   }
@@ -203,8 +203,8 @@ function useBaselinePolicyId(countryId: CountryId, simulationId: string | undefi
  * record links the saved reform, named from this session's reforms. A
  * record that no longer links one (the reform was deleted, or the report
  * recomputed someone else's) shows its comparison by its baseline policy.
- * A household report of one saved reform alone keeps that reform as its
- * baseline and compares it with nothing, so its row gives only the name.
+ * With `ranOneReformAlone`, the baseline is the one reform the report ran,
+ * compared with nothing, so the row gives only its name.
  */
 function ReportBaseline({
   countryId,
@@ -217,9 +217,9 @@ function ReportBaseline({
   countryId: CountryId;
   report: FlagshipReportRecord;
   baselineSimulationId: string | undefined;
-  /** A v2 report's: whether it was compared with a baseline that ran a policy (current law runs none). */
+  /** A v2 report's: whether its baseline ran a policy (current law runs none). */
   baselineRanReform?: boolean;
-  /** Whether it ran its baseline's policy alone, compared with nothing. */
+  /** Whether it ran its baseline's policy alone, in the list of reports that name no saved reform. */
   ranOneReformAlone: boolean;
   reformName?: (reformId: string) => string | null | undefined;
 }) {
@@ -355,10 +355,11 @@ function ReportRow({
   const rerun = standing.kind === 'household' ? undefined : onRerun;
   const finished = standing.finishedAt;
   // A household report of one saved reform alone still names it, as its baseline.
+  const ranOneReformAlone = currentLawList && standing.ranOneReformAlone;
   const reformNoLongerSaved =
     currentLawList &&
     standing.ranCurrentLawAlone === false &&
-    !(standing.ranOneReformAlone && report.baselineReformId);
+    !(ranOneReformAlone && report.baselineReformId);
   return (
     <div
       data-report-row=""
@@ -409,7 +410,7 @@ function ReportRow({
           report={report}
           baselineSimulationId={standing.baselineSimulationId}
           baselineRanReform={standing.baselineRanReform}
-          ranOneReformAlone={standing.ranOneReformAlone}
+          ranOneReformAlone={ranOneReformAlone}
           reformName={reformName}
         />
       </div>
