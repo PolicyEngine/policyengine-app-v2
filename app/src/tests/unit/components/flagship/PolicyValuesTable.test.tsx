@@ -267,6 +267,40 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
+    test("given a row for part of a year then it reads current law on the row's own dates", async () => {
+      // Given: current law and the policy both change on 1 July 2027
+      const user = userEvent.setup();
+      const policy = {
+        heading: 'After',
+        parameters: [
+          {
+            name: STANDARD_DEDUCTION_PATH,
+            values: [
+              { ...INDEXED_CHANGE, endDate: '2027-06-30' },
+              { startDate: '2027-07-01', endDate: FOREVER, value: 20000 },
+            ],
+          },
+        ],
+      };
+      const law = {
+        ...INDEXED_POLICY_METADATA[STANDARD_DEDUCTION_PATH],
+        values: { '2026-01-01': 16100, '2027-07-01': 17000 },
+      };
+      render(
+        <PolicyValuesTable
+          columns={[policy]}
+          parameters={{ ...INDEXED_POLICY_METADATA, [STANDARD_DEDUCTION_PATH]: law }}
+        />
+      );
+
+      // Then
+      expect(namedRows(await openValuesByYear(user))).toEqual([
+        ['2026', '$16,100', '$18,000'],
+        ['Jan 1, 2027 – Jun 30, 2027', '$16,100', '$18,000'],
+        ['From Jul 1, 2027', '$17,000', '$20,000'],
+      ]);
+    });
+
     test('given a UK change from the start of a tax year then its first row is that tax year', async () => {
       // Given
       const user = userEvent.setup();
