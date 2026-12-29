@@ -685,75 +685,27 @@ const SUBSTITUTION_ELASTICITY_AT_CURRENT_LAW = {
   value: 0,
 };
 
-describe('runFlagshipReport on the v2 routes, running current law alone', () => {
-  const currentLawArgs = { ...baseArgs, title: 'Current law', provisions: [] };
-
-  beforeEach(() => {
-    localStorage.clear();
-    forgetAccountReportMeta();
-    forgetComparisonReports();
-  });
-
+describe('a run with no provisions on the v2 routes', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  test('given no provisions and no saved reform then neither side names a policy, both name the dynamic, and the row names no saved reform', async () => {
-    // Given
-    const fetchStub = stubRunRoutes();
-    const store = accountStore();
-
-    // When
-    const link = await runFlagshipReport({
-      ...currentLawArgs,
-      region: 'state/ca',
-      dynamicId: V2_DYNAMIC_ID,
-      accountReportStore: store,
-      v2: v2Context(),
-    });
-
-    // Then
-    expect(link).toBe(REPORT_ROW_ID);
-    expect(requestsTo(fetchStub, '/v2/policies')).toEqual([]);
-    expect(await bodiesTo(fetchStub, '/v2/reports')).toEqual([
-      {
-        kind: 'economy',
-        country_id: 'us',
-        year: 2026,
-        region_code: 'state/ca',
-        baseline: { dynamic_id: V2_DYNAMIC_ID },
-        reform: { dynamic_id: V2_DYNAMIC_ID },
-        include_cliffs: false,
-      },
-    ]);
-    expect(store.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Current law',
-        reportId: V2_ECONOMY_REPORT_ID,
-        reportRunId: V2_REPORT_RUN_ID,
-        reformId: null,
-        baselineReformId: null,
-      })
-    );
-  });
-
-  test('given no provisions for a saved reform then it refuses to run, and sends nothing', async () => {
+  test.each([
+    ['no saved reform', null],
+    ['a saved reform', SAVED_BASELINE_REFORM_ID],
+  ])('given a place and %s then it refuses to run, and sends nothing', async (_case, reformId) => {
     // Given
     const fetchStub = stubRunRoutes();
 
     // When
-    const run = runFlagshipReport({
-      ...currentLawArgs,
-      reformId: SAVED_BASELINE_REFORM_ID,
-      v2: v2Context(),
-    });
+    const run = runFlagshipReport({ ...baseArgs, provisions: [], reformId, v2: v2Context() });
 
     // Then
     await expect(run).rejects.toThrow(/no provisions/);
     expect(fetchStub).not.toHaveBeenCalled();
   });
 
-  test('given no provisions then prepareV2RunRecords makes no policy, for either side', async () => {
+  test('given a household run then prepareV2RunRecords makes no policy, for either side', async () => {
     // Given
     const fetchStub = stubRunRoutes();
 

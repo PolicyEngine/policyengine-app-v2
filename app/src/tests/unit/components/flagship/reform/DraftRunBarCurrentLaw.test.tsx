@@ -13,9 +13,7 @@ import {
   setDraftHousehold,
   setDraftLabel,
   setDraftPopulation,
-  setDraftWindowYears,
   setDraftYear,
-  startDraftReform,
   updateDraftProvisionValue,
   useDraftReform,
 } from '@/libs/draftReform';
@@ -129,10 +127,9 @@ function renderRunBar() {
   );
 }
 
-/** What the bar asked the society-wide run for, by the names of its parameters. */
-function societyWideRun() {
-  const [title, sourceNote, provisions, reformId, year, options] = mockRun.mock.calls[0];
-  return { title, sourceNote, provisions, reformId, year, options };
+/** What the bar asked the household run for. */
+function householdRun() {
+  return mockRunHousehold.mock.calls[0][0];
 }
 
 function expectNoReformSaved() {
@@ -150,8 +147,8 @@ describe('DraftRunBar running current law alone', () => {
     mockFindReforms.mockResolvedValue([]);
     mockFindDynamics.mockResolvedValue([]);
     mockCreateReform.mockResolvedValue({ id: 'rf-new', v2PolicyId: 'policy-new' });
-    mockRun.mockResolvedValue('new-report');
-    startDraftReform('us', 'manual');
+    mockRunHousehold.mockResolvedValue('new-report');
+    setDraftHousehold('us', PICKED_FAMILY);
     setDraftYear(REPORT_YEAR);
   });
 
@@ -159,33 +156,60 @@ describe('DraftRunBar running current law alone', () => {
     store.dispatch(clearMetadata());
   });
 
-  test('given a draft with no parameters then one press runs current law for its place and year, and saves no reform', async () => {
+  test('given a draft with no parameters then one press runs current law for its household and year, and saves no reform', async () => {
     // Given
     const user = userEvent.setup();
-    setDraftPopulation({ scope: 'national', region: 'state/ca' });
     renderRunBar();
 
     // When
     await user.click(screen.getByRole('button', CURRENT_LAW_RUN));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    const run = societyWideRun();
-    expect(run).toMatchObject({
-      title: 'Current law',
-      provisions: [],
-      reformId: null,
-      year: REPORT_YEAR,
-    });
-    expect(run.options).toMatchObject({ fromDraft: true, region: 'state/ca' });
-    expect(run.options.baseline).toBeUndefined();
-    expect(run.options.dynamicId).toBeUndefined();
-    expect(run.options.reformPolicies).toBeUndefined();
+    await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
+    expect(mockRun).not.toHaveBeenCalled();
+    const run = householdRun();
+    expect(run).toMatchObject({ title: 'Current law', provisions: [], reformId: null });
+    expect(run.baseline).toBeUndefined();
+    expect(run.dynamicId).toBeUndefined();
+    expect(run.reformV2PolicyId).toBeUndefined();
+    expect(run.draft.year).toBe(REPORT_YEAR);
+    expect(run.draft.population.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
     expectNoReformSaved();
     expect(getDraftReform()?.editingReformId).toBeUndefined();
     expect(mockTrackRunStarted).toHaveBeenCalledWith(
       expect.objectContaining({ provisionCount: 0, yearsInWindow: 1, baseline: 'current_law' })
     );
+  });
+
+  test('given a place chosen instead of the household then current law alone is not offered', () => {
+    // Given
+    renderRunBar();
+    expect(screen.getByRole('button', CURRENT_LAW_RUN)).toBeEnabled();
+
+    // When
+    act(() => setDraftPopulation({ scope: 'national' }));
+
+    // Then
+    expect(screen.queryByRole('button', CURRENT_LAW_RUN)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', REFORM_RUN)).toBeDisabled();
+  });
+
+  test("given the person's own report on a place, its value back at current law, then no report of it is offered", () => {
+    // Given
+    loadProvisionsIntoDraft('us', [EXEMPTION_AT_CURRENT_LAW], {
+      year: REPORT_YEAR,
+      region: 'state/ca',
+      report: { ...REPORT_OF_CURRENT_LAW, name: 'California exemption' },
+    });
+
+    // When
+    renderRunBar();
+
+    // Then
+    expect(screen.queryByRole('button', CURRENT_LAW_RUN)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', REFORM_RUN)).toBeDisabled();
+    expect(screen.getByRole('button', UPDATE_REPORT)).toBeDisabled();
+    expect(screen.getByText(NOTHING_CHANGED_NOTE)).toBeInTheDocument();
   });
 
   test('given a parameter left at current law then the button reads the same, with no note under it', async () => {
@@ -201,8 +225,8 @@ describe('DraftRunBar running current law alone', () => {
     const button = screen.getByRole('button', CURRENT_LAW_RUN);
     expect(button).not.toHaveAttribute('title');
     await user.click(button);
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(societyWideRun().provisions).toEqual([]);
+    await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
+    expect(householdRun().provisions).toEqual([]);
     expectNoReformSaved();
   });
 
@@ -229,27 +253,8 @@ describe('DraftRunBar running current law alone', () => {
     await user.click(screen.getByRole('button', CURRENT_LAW_RUN));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(societyWideRun().title).toBe('Utah today');
-  });
-
-  test('given a ten-year window in the draft then the years offer one year, the run covers one, and the draft keeps its window', async () => {
-    // Given
-    const user = userEvent.setup();
-    setDraftWindowYears(10);
-    renderRunBar();
-
-    // When
-    await user.click(screen.getByRole('button', { name: `Year: ${REPORT_YEAR}` }));
-
-    // Then
-    expect(await screen.findByLabelText('Report year')).toBeInTheDocument();
-    expect(screen.queryByText('View budgetary impacts over:')).not.toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', CURRENT_LAW_RUN));
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(societyWideRun().options.windowYears).toBeUndefined();
-    expect(getDraftReform()?.windowYears).toBe(10);
+    await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
+    expect(householdRun().title).toBe('Utah today');
   });
 
   test('given a dynamic then it is saved, and the run names it', async () => {
@@ -262,29 +267,9 @@ describe('DraftRunBar running current law alone', () => {
     await user.click(screen.getByRole('button', CURRENT_LAW_RUN));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(societyWideRun().options.dynamicId).toBe(V2_DYNAMIC_ID);
-    expect(getDraftReform()?.savedDynamic?.id).toBe(SAVED_DYNAMIC_ROW_ID);
-    expectNoReformSaved();
-  });
-
-  test('given a household then it runs a household report with no reform', async () => {
-    // Given
-    const user = userEvent.setup();
-    setDraftHousehold('us', PICKED_FAMILY);
-    renderRunBar();
-
-    // When
-    await user.click(screen.getByRole('button', CURRENT_LAW_RUN));
-
-    // Then
     await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
-    expect(mockRun).not.toHaveBeenCalled();
-    const request = mockRunHousehold.mock.calls[0][0];
-    expect(request).toMatchObject({ title: 'Current law', provisions: [], reformId: null });
-    expect(request.baseline).toBeUndefined();
-    expect(request.reformV2PolicyId).toBeUndefined();
-    expect(request.draft.population.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
+    expect(householdRun().dynamicId).toBe(V2_DYNAMIC_ID);
+    expect(getDraftReform()?.savedDynamic?.id).toBe(SAVED_DYNAMIC_ROW_ID);
     expectNoReformSaved();
   });
 
@@ -292,6 +277,7 @@ describe('DraftRunBar running current law alone', () => {
     // Given
     mockFindReforms.mockResolvedValue([SAVED_REFORM]);
     loadReformIntoDraft(SAVED_REFORM, () => EXEMPTION_CHANGE);
+    setDraftHousehold('us', PICKED_FAMILY);
     renderRunBar();
     expect(await screen.findByRole('button', { name: 'Update reform' })).toBeEnabled();
 
@@ -308,6 +294,7 @@ describe('DraftRunBar running current law alone', () => {
     // Given
     mockFindReforms.mockResolvedValue([ARCHIVED_REFORM]);
     loadReformIntoDraft(ARCHIVED_REFORM, () => EXEMPTION_CHANGE);
+    setDraftHousehold('us', PICKED_FAMILY);
 
     // When
     act(() => updateDraftProvisionValue(EXEMPTION_CHANGE.path, EXEMPTION_CHANGE.baselineValue));
@@ -349,17 +336,17 @@ describe('DraftRunBar running current law alone', () => {
   test('given a run that did not start then a second press runs current law alone again', async () => {
     // Given
     const user = userEvent.setup();
-    mockRun.mockResolvedValueOnce(null);
+    mockRunHousehold.mockResolvedValueOnce(null);
     renderRunBar();
     await user.click(screen.getByRole('button', CURRENT_LAW_RUN));
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
 
     // When
     await user.click(screen.getByRole('button', CURRENT_LAW_RUN));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
-    expect(mockRun.mock.calls[1]).toEqual(mockRun.mock.calls[0]);
+    await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(2));
+    expect(mockRunHousehold.mock.calls[1]).toEqual(mockRunHousehold.mock.calls[0]);
     expectNoReformSaved();
   });
 
@@ -368,6 +355,7 @@ describe('DraftRunBar running current law alone', () => {
     const user = userEvent.setup();
     loadProvisionsIntoDraft('us', [EXEMPTION_CHANGE], {
       year: REPORT_YEAR,
+      household: PICKED_FAMILY,
       report: REPORT_OF_CURRENT_LAW,
     });
     renderRunBar();
@@ -376,8 +364,8 @@ describe('DraftRunBar running current law alone', () => {
     await user.click(screen.getByRole('button', REFORM_RUN));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    expect(societyWideRun().title).toBe('Untitled reform');
+    await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
+    expect(householdRun().title).toBe('Untitled reform');
   });
 
   test("given the person's own report of current law then Update existing report changes that report, under no saved reform", async () => {
@@ -386,22 +374,21 @@ describe('DraftRunBar running current law alone', () => {
     loadProvisionsIntoDraft('us', [], {
       label: REPORT_OF_CURRENT_LAW.name,
       year: REPORT_YEAR,
+      household: PICKED_FAMILY,
       report: REPORT_OF_CURRENT_LAW,
     });
-    setDraftPopulation({ scope: 'national', region: 'state/ca' });
     renderRunBar();
 
     // When
     await user.click(screen.getByRole('button', UPDATE_REPORT));
 
     // Then
-    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
-    const run = societyWideRun();
-    expect(run).toMatchObject({ provisions: [], reformId: null });
-    expect(run.options).toMatchObject({
+    await waitFor(() => expect(mockRunHousehold).toHaveBeenCalledTimes(1));
+    expect(householdRun()).toMatchObject({
+      provisions: [],
+      reformId: null,
       savedReportId: REPORT_OF_CURRENT_LAW.id,
       savedReportChanges: { reformId: null },
-      region: 'state/ca',
     });
     expectNoReformSaved();
   });

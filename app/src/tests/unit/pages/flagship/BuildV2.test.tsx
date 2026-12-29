@@ -57,6 +57,9 @@ const SINGLE_DEDUCTION = {
   value: 15000,
 };
 
+/** The empty page's second choice. */
+const CURRENT_LAW_CHOICE = { name: 'Create a household report of current law' };
+
 function renderPage() {
   return render(
     <QueryClientProvider client={testQueryClient()}>
@@ -160,7 +163,7 @@ describe('BuildPage with v3 on the v2 routes', () => {
     }
   });
 
-  test('given the empty page then "Create a report of current law" opens a draft with no parameters, ready to run', async () => {
+  test('given the empty page then "Create a household report of current law" opens a draft on a new household, with no parameters, ready to run', async () => {
     // Given
     const user = userEvent.setup();
     stubCatalog();
@@ -168,13 +171,17 @@ describe('BuildPage with v3 on the v2 routes', () => {
     renderPage();
 
     // When
-    await user.click(await screen.findByRole('button', { name: 'Create a report of current law' }));
+    await user.click(await screen.findByRole('button', CURRENT_LAW_CHOICE));
 
     // Then
-    expect(getDraftReform()).toMatchObject({ countryId: 'us', source: 'manual', provisions: [] });
-    expect(
-      screen.queryByRole('button', { name: 'Create a report of current law' })
-    ).not.toBeInTheDocument();
+    expect(getDraftReform()).toMatchObject({
+      countryId: 'us',
+      source: 'manual',
+      provisions: [],
+      population: { scope: 'household', householdName: '' },
+    });
+    expect(screen.getByRole('button', { name: 'Population: A new household' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', CURRENT_LAW_CHOICE)).not.toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Create current-law report' })).toBeEnabled()
     );

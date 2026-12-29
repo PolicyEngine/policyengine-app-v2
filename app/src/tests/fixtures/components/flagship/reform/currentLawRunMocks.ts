@@ -36,7 +36,7 @@ export const SAVED_REFORM: Reform & { id: string } = {
 /** The same reform, archived by its owner. */
 export const ARCHIVED_REFORM: Reform = { ...SAVED_REFORM, archived: true };
 
-/** The person's own nationwide report of current law alone, as Edit in Build opens it. */
+/** The person's own report of current law alone, as Edit in Build opens it. */
 export const REPORT_OF_CURRENT_LAW: ReportToChange = {
   id: '7a7a7a7a-7a7a-4a7a-8a7a-7a7a7a7a7a7a',
   link: '7a7a7a7a-7a7a-4a7a-8a7a-7a7a7a7a7a7a',

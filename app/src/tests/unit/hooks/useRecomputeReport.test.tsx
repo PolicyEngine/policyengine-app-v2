@@ -96,7 +96,7 @@ const VALUE_CHANGE: RecomputeRequest = {
   valuesChanged: true,
 };
 
-/** The owner puts every value back to current law. */
+/** The owner puts every value of a household report back to current law. */
 const BACK_TO_CURRENT_LAW: RecomputeRequest = {
   ...VALUE_CHANGE,
   provisions: [],
@@ -133,6 +133,16 @@ function renderRecompute() {
 /** What the hook asked runFlagshipReport for, on its nth run. */
 const runArguments = (run = 0) => mockRunFlagshipReport.mock.calls[run][0];
 
+/** What the hook asked the household run for. */
+const householdRunArguments = () => mockHouseholdRun.run.mock.calls[0][0];
+
+/** Build's draft of the report, on a household. */
+const householdDraft = () => {
+  loadProvisionsIntoDraft('us', [FLAT_CTC_PROVISION], { report: REPORT_TO_CHANGE });
+  setDraftHousehold('us', PICKED_FAMILY);
+  return getDraftReform()!;
+};
+
 /** API v2 refuses the association's change, after it accepted the new report. */
 const refuseTheMove = (status: number, message: string) =>
   mockRunFlagshipReport.mockRejectedValue(
@@ -150,6 +160,7 @@ describe('useRecomputeReport', () => {
       savedReportId ? savedReportId : NEW_REPORT_LINK
     );
     mockHouseholdRun.error = null;
+    mockHouseholdRun.run.mockResolvedValue(REPORT_TO_CHANGE.link);
     mockReformStore.findMine.mockResolvedValue([REPORT_REFORM]);
     mockReformStore.create.mockImplementation(async (reform) => ({
       ...reform,
@@ -693,11 +704,15 @@ describe('useRecomputeReport', () => {
 
       // When
       await act(() =>
-        result.current.recompute({ ...BACK_TO_CURRENT_LAW, report: REPORT_TO_CHANGE })
+        result.current.recompute({
+          ...BACK_TO_CURRENT_LAW,
+          householdDraft: householdDraft(),
+          report: REPORT_TO_CHANGE,
+        })
       );
 
       // Then
-      expect(runArguments()).toMatchObject({
+      expect(householdRunArguments()).toMatchObject({
         savedReportId: REPORT_TO_CHANGE.id,
         provisions: [],
         reformId: null,
@@ -714,7 +729,11 @@ describe('useRecomputeReport', () => {
 
       // When
       await act(() =>
-        result.current.recompute({ ...BACK_TO_CURRENT_LAW, report: REPORT_TO_CHANGE })
+        result.current.recompute({
+          ...BACK_TO_CURRENT_LAW,
+          householdDraft: householdDraft(),
+          report: REPORT_TO_CHANGE,
+        })
       );
 
       // Then
@@ -733,13 +752,14 @@ describe('useRecomputeReport', () => {
       await act(() =>
         result.current.recompute({
           ...BACK_TO_CURRENT_LAW,
+          householdDraft: householdDraft(),
           valuesChanged: false,
           report: REPORT_TO_CHANGE,
         })
       );
 
       // Then
-      expect(runArguments()).toMatchObject({
+      expect(householdRunArguments()).toMatchObject({
         provisions: [],
         reformId: null,
         savedReportChanges: { reformId: null },
@@ -754,18 +774,19 @@ describe('useRecomputeReport', () => {
       await act(() =>
         result.current.createReport({
           ...BACK_TO_CURRENT_LAW,
+          householdDraft: householdDraft(),
           title: OWN_REPORT_TITLE,
           sourceNote: '',
         })
       );
 
       // Then
-      expect(runArguments()).toMatchObject({
+      expect(householdRunArguments()).toMatchObject({
         title: `${OWN_REPORT_TITLE} (adjusted)`,
         provisions: [],
         reformId: null,
       });
-      expect(runArguments().savedReportId).toBeUndefined();
+      expect(householdRunArguments().savedReportId).toBeUndefined();
       expect(mockReformStore.create).not.toHaveBeenCalled();
     });
   });
@@ -791,10 +812,16 @@ describe('useRecomputeReport', () => {
       const { result } = renderRecompute();
 
       // When
-      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: CURRENT_LAW_REPORT }));
+      await act(() =>
+        result.current.recompute({
+          ...VALUE_CHANGE,
+          householdDraft: householdDraft(),
+          report: CURRENT_LAW_REPORT,
+        })
+      );
 
       // Then
-      expect(runArguments()).toMatchObject({
+      expect(householdRunArguments()).toMatchObject({
         title: 'Untitled reform',
         savedReportChanges: { title: 'Untitled reform', reformId: NEW_REFORM_ID },
       });
@@ -812,12 +839,13 @@ describe('useRecomputeReport', () => {
       await act(() =>
         result.current.recompute({
           ...BACK_TO_CURRENT_LAW,
+          householdDraft: householdDraft(),
           report: { ...REPORT_TO_CHANGE, name: 'Untitled reform' },
         })
       );
 
       // Then
-      expect(runArguments()).toMatchObject({
+      expect(householdRunArguments()).toMatchObject({
         title: 'Current law',
         savedReportChanges: { title: 'Current law', reformId: null },
       });
@@ -836,6 +864,7 @@ describe('useRecomputeReport', () => {
         await act(() =>
           result.current.createReport({
             ...BACK_TO_CURRENT_LAW,
+            householdDraft: householdDraft(),
             regionChanged: true,
             title,
             ranReform,
@@ -844,7 +873,7 @@ describe('useRecomputeReport', () => {
         );
 
         // Then
-        expect(runArguments().title).toBe('Current law');
+        expect(householdRunArguments().title).toBe('Current law');
       }
     );
 
@@ -856,6 +885,7 @@ describe('useRecomputeReport', () => {
       await act(() =>
         result.current.createReport({
           ...VALUE_CHANGE,
+          householdDraft: householdDraft(),
           title: 'Current law',
           ranReform: false,
           sourceNote: '',
@@ -863,7 +893,7 @@ describe('useRecomputeReport', () => {
       );
 
       // Then
-      expect(runArguments().title).toBe('Untitled reform');
+      expect(householdRunArguments().title).toBe('Untitled reform');
       expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ label: null })
       );
@@ -875,10 +905,16 @@ describe('useRecomputeReport', () => {
       const { result } = renderRecompute();
 
       // When
-      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: CURRENT_LAW_REPORT }));
+      await act(() =>
+        result.current.recompute({
+          ...VALUE_CHANGE,
+          householdDraft: householdDraft(),
+          report: CURRENT_LAW_REPORT,
+        })
+      );
 
       // Then
-      expect(runArguments().savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
+      expect(householdRunArguments().savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
     });
   });
 
@@ -891,13 +927,14 @@ describe('useRecomputeReport', () => {
       await act(() =>
         result.current.recompute({
           ...YEARS_CHANGE,
+          householdDraft: householdDraft(),
           report: { ...REPORT_TO_CHANGE, name: 'Current law' },
         })
       );
 
       // Then
-      expect(runArguments().title).toBe('Current law');
-      expect(runArguments().savedReportChanges).not.toHaveProperty('title');
+      expect(householdRunArguments().title).toBe('Current law');
+      expect(householdRunArguments().savedReportChanges).not.toHaveProperty('title');
     });
 
     test('then a new report made from it takes the name, as from any other', async () => {
@@ -908,6 +945,7 @@ describe('useRecomputeReport', () => {
       await act(() =>
         result.current.createReport({
           ...VALUE_CHANGE,
+          householdDraft: householdDraft(),
           title: 'Current law',
           ranReform: true,
           sourceNote: '',
@@ -915,7 +953,7 @@ describe('useRecomputeReport', () => {
       );
 
       // Then
-      expect(runArguments().title).toBe('Current law (adjusted)');
+      expect(householdRunArguments().title).toBe('Current law (adjusted)');
       expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ label: 'Current law (adjusted)' })
       );
@@ -980,12 +1018,6 @@ describe('useRecomputeReport', () => {
 
   describe("given a draft's household to calculate", () => {
     /** The draft Build runs: the report's changes, on the saved family. */
-    const householdDraft = () => {
-      loadProvisionsIntoDraft('us', [FLAT_CTC_PROVISION], { report: REPORT_TO_CHANGE });
-      setDraftHousehold('us', PICKED_FAMILY);
-      return getDraftReform()!;
-    };
-
     test('then a change of the report moves it onto a household report, not a society-wide one', async () => {
       // Given
       mockHouseholdRun.run.mockImplementation(async ({ afterSavedReportMoved }) => {
@@ -1020,33 +1052,6 @@ describe('useRecomputeReport', () => {
       expect(mockReformStore.update).toHaveBeenCalledExactlyOnceWith(REPORT_REFORM_ID, {
         parameters: CHANGED_PARAMETERS,
       });
-    });
-
-    test('then the report runs current law alone on it, and names no saved reform, once every value is back', async () => {
-      // Given
-      mockHouseholdRun.run.mockResolvedValue(REPORT_TO_CHANGE.link);
-      const draft = householdDraft();
-      const { result } = renderRecompute();
-
-      // When
-      await act(() =>
-        result.current.recompute({
-          ...BACK_TO_CURRENT_LAW,
-          householdDraft: draft,
-          report: REPORT_TO_CHANGE,
-        })
-      );
-
-      // Then
-      expect(mockHouseholdRun.run).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({
-          provisions: [],
-          reformId: null,
-          savedReportId: REPORT_TO_CHANGE.id,
-          savedReportChanges: { reformId: null, baselineReformId: null },
-        })
-      );
-      expect(mockReformStore.update).not.toHaveBeenCalled();
     });
 
     test('then a draft of the same report left in Build knows the household it now runs on', async () => {
