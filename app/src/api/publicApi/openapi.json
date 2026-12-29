@@ -4265,7 +4265,7 @@
     "/v2/user-reports/{association_id}/publication": {
       "post": {
         "summary": "Publish one of the current user's saved reports",
-        "description": "Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key, each card at most once; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.",
+        "description": "Authors and admins only (403 below author). Publishes the saved report as a public, read-only page, linked by the saved report's ID (GET /v2/published-reports/{id}), showing the run run_id of the detailed-save report it names: a report run of an economy or household report, or a budget window's budget-window run, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's). slug is the last part of the page's address: 1 to 100 characters, lower-case letters and digits in words joined by single hyphens, which no other published report of either country has or had (409). The page's summary (1 to 300 characters), author_ids (1 to 10 IDs from the website's authors.json) and tags (up to 20 of the website's topic and location tags) show on its card; content is an ordered list of at most 100 blocks, Markdown (at most 20,000 characters each, rendered without raw HTML) or an output card by app v3's key; a card left out is removed. A card's width is full, the page's text width, unless half is sent, which needs side_text, the Markdown beside it (at most 20,000 characters; refused for a full-width card), and any card may have a caption, one line of Markdown (at most 500 characters). A card's household shows one of the saved report's households: the household report report_id, which must be on the saved report (404 otherwise), its succeeded run run_id and the name the page calls it (1 to 255 characters). A card's chart draws one variable of that run, by the calculations POST /v2/reports/{report_id}/runs/{run_id}/household-calculations started: across_earnings, with the head's employment income varied, and at_own_earnings, without axes, or null; each names the baseline's and, unless the report has no reform, the reform's. They must be the run's own (404 otherwise), have succeeded, calculate the variable, and have at least one axis in across_earnings and none in at_own_earnings (409 otherwise); which input varies, and whether both sides' axes are the same, isn't checked. On a published household report, a chart is of the page's own run and names no household; on any other, it must name one (409). A card is on a page at most once, but may repeat for another household or another variable. With show_past_versions, readers may open the page's earlier versions. image_credit credits the page's card image: one line of plain text, 1 to 300 characters, or null for none; the page shows it only while it has a card image, and it stays when the image is removed. With hide_header_image, the card image shows only on the research page's card, not at the top of the page; it is false when not sent. A saved report is published once (409); one that names only a v1 report output, or has no name, the page's title, can't be (409). A published saved report can't be repointed to another report until it is withdrawn, and deleting it, or its owner's account, deletes the page.",
         "operationId": "publish_report_v2_user_reports__association_id__publication_post",
         "security": [
           {
@@ -4344,7 +4344,7 @@
             }
           },
           "404": {
-            "description": "The saved report does not exist or belongs to another user, or the run is not one of its report's runs.",
+            "description": "The saved report does not exist or belongs to another user; the run is not one of its report's runs; or a card names a household report that isn't on the saved report or its page, a run that isn't that report's or a calculation that isn't its run's.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4354,7 +4354,7 @@
             }
           },
           "409": {
-            "description": "The saved report is published already, names only a v1 report output or has no name; the run has not succeeded; or another published report has the slug, or had it before.",
+            "description": "The saved report is published already, names only a v1 report output or has no name; the run has not succeeded; another published report has the slug, or had it before; a card names a household's run that has not succeeded or a calculation its chart can't draw; or a chart names no household on a society-wide report's page.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4519,7 +4519,7 @@
       },
       "patch": {
         "summary": "Edit the current user's published report",
-        "description": "Authors and admins only (403 below author). Sets the fields sent, checked as on publishing, and the others stay. None may be null but image_credit, the card image's credit, which null removes. hide_header_image true shows the card image only on the research page's card; false shows it at the top of the page as well. The content is the whole page's, for every version. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.",
+        "description": "Authors and admins only (403 below author). Sets the fields sent, checked as on publishing, and the others stay. None may be null but image_credit, the card image's credit, which null removes. hide_header_image true shows the card image only on the research page's card; false shows it at the top of the page as well. The content's arrangement, texts and household names are the whole page's, for every version; its household runs and charts are the newest version's, and earlier versions keep their own. A household already on the page may stay after it is taken off the saved report. With another slug, the page's earlier one still finds it, no other page may take it, and the page may take it back; 409 when another published report has the slug sent, or had it before.",
         "operationId": "update_publication_v2_user_reports__association_id__publication_patch",
         "security": [
           {
@@ -4598,7 +4598,7 @@
             }
           },
           "404": {
-            "description": "The saved report does not exist, belongs to another user, or is not published.",
+            "description": "The saved report does not exist, belongs to another user or is not published; or a card names a household report that isn't on the saved report or its page, a run that isn't that report's or a calculation that isn't its run's.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4608,7 +4608,7 @@
             }
           },
           "409": {
-            "description": "Another published report has the slug, or had it before.",
+            "description": "Another published report has the slug, or had it before; a card names a household's run that has not succeeded or a calculation its chart can't draw; or a chart names no household on a society-wide report's page.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4768,7 +4768,7 @@
     "/v2/user-reports/{association_id}/publication/versions": {
       "post": {
         "summary": "Move the current user's published report to another run",
-        "description": "Authors and admins only (403 below author). The page shows the run run_id of its report from now on, as its new version, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's) and which it hasn't shown before (409). Earlier versions stay, and readers may open them while show_past_versions is on. Running the report again never moves the page.",
+        "description": "Authors and admins only (403 below author). The page shows the run run_id of its report from now on, as its new version, which must have succeeded (409 otherwise; 404 for a run that isn't one of the report's) and which it hasn't shown before (409). content replaces the page's content as it moves, checked as on publishing, such as with each household's newer run and charts; left out, the page keeps the content it has, and it can't be null. A household already on the page may stay after it is taken off the saved report. 404 for a published household report whose page would keep a chart of the run before. Earlier versions stay, each with the household runs and charts it showed, and readers may open them while show_past_versions is on. Running the report, or a household's, again never moves the page.",
         "operationId": "add_publication_version_v2_user_reports__association_id__publication_versions_post",
         "security": [
           {
@@ -4847,7 +4847,7 @@
             }
           },
           "404": {
-            "description": "The saved report does not exist, belongs to another user or is not published, or the run is not one of its report's runs.",
+            "description": "The saved report does not exist, belongs to another user or is not published; the run is not one of its report's runs; or a card names a household report that isn't on the saved report or its page, a run that isn't that report's or a calculation that isn't its run's.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4857,7 +4857,7 @@
             }
           },
           "409": {
-            "description": "The run has not succeeded, or the page has shown it already.",
+            "description": "The run has not succeeded, or the page has shown it already; a card names a household's run that has not succeeded or a calculation its chart can't draw; or a chart names no household on a society-wide report's page.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5025,7 +5025,7 @@
     "/v2/published-reports/{user_report_id}": {
       "get": {
         "summary": "Read a published report",
-        "description": "Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window, the name of the reform it was compared with, and archived, true when its owner archived it; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). The owner, the owner's notes and the owner's saved-reform IDs are left out.",
+        "description": "Needs no credential and never provisions a user. Returns the published report by its saved report's ID: its slug, title (the saved report's name), summary, author IDs, tags and content; its card image's credit, image_credit, to show only while the page has the image, and hide_header_image, true when the image shows only on the research page's card, not at the top of the page; the saved report's source note, validation, budget window, the name of the reform it was compared with, and archived, true when its owner archived it; the version read and the versions a reader may open (every version while show_past_versions, else only the newest), each with its run's versions and when the page moved to it; and the report with that version's run, as GET /v2/reports/{id}?run_id= answers it, labelled with the title. Without run_id, the newest version is read; run_id names the run of one a reader may open (404 otherwise). An earlier version's content is the page's now, with the household runs and charts that version showed, and without the household cards and charts it didn't show. The owner, the owner's notes and the owner's saved-reform IDs are left out.",
         "operationId": "get_published_report_v2_published_reports__user_report_id__get",
         "parameters": [
           {
@@ -9279,7 +9279,7 @@
     "/v2/policies": {
       "post": {
         "summary": "Create or find an immutable policy",
-        "description": "Binds the policy to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores it once per content hash. A policy may not set the model's assumptions, the parameters under gov.simulation (plus simulation in the US and gov.dynamic in the UK): those answer 422 with code dynamic_parameters, and go in a dynamic through POST /v2/dynamics. Answers 201 when it creates the policy and 200 when identical content is already stored.",
+        "description": "Binds the policy to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores it once per content hash. The ID of a parameter's old name is stored as the ID of its current name in the same version; a policy that sets one parameter under both names with values that conflict answers 400. A policy may not set the model's assumptions, the parameters under gov.simulation (plus simulation in the US and gov.dynamic in the UK): those answer 422 with code dynamic_parameters, and go in a dynamic through POST /v2/dynamics. Answers 201 when it creates the policy and 200 when identical content is already stored.",
         "operationId": "create_policy_v2_policies_post",
         "parameters": [
           {
@@ -9710,7 +9710,7 @@
     "/v2/dynamics": {
       "post": {
         "summary": "Create or find an immutable dynamic",
-        "description": "Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.",
+        "description": "Binds the model assumptions to the catalog of policyengine_version, or of the running PolicyEngine.py version when it names none, and stores them once per content hash, as policies are stored. The ID of a parameter's old name is stored as the ID of its current name in the same version; a dynamic that sets one parameter under both names with values that conflict answers 400. Every parameter must be under gov.simulation, or also simulation in the US and gov.dynamic in the UK; any other answers 422 with code policy_parameters. Answers 201 when it creates the dynamic and 200 when identical content is already stored. There is no list route.",
         "operationId": "create_dynamic_v2_dynamics_post",
         "parameters": [
           {
@@ -13679,7 +13679,7 @@
     "/v2/dynamic-parameters/children": {
       "get": {
         "summary": "List one level of a catalog version's dynamic parameter tree",
-        "description": "Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels, order and `logical_parameter_count` on each folder (null for a parameter).",
+        "description": "Lists the direct children of `parent_path` (the top level when empty: `gov`, plus `simulation` for the US). With `settable=true`, only the children a dynamic may set (a dynamic parameter whose economy or household flag is true, and every node above one), sorted by label, with child counts that count only those. The tree is built on each request with the policy tree's labels and order. Each folder has its stored `description`, null when it has none, and its `logical_parameter_count` (both null for a parameter).",
         "operationId": "list_dynamic_parameter_children_v2_dynamic_parameters_children_get",
         "parameters": [
           {
@@ -15856,7 +15856,7 @@
     "/v2/model-catalog/dynamic-parameters": {
       "get": {
         "summary": "Get every dynamic parameter of one PolicyEngine.py catalog version",
-        "description": "Returns all of the selected version's dynamic parameters (the model assumptions a dynamic sets) in name order, in one response: each with its catalog ID, which POST /v2/dynamics takes, its economy and household flags (a dynamic may set it when either is true) and its current-law values by date, plus the stored labels of their ancestor nodes. It takes no names.",
+        "description": "Returns all of the selected version's dynamic parameters (the model assumptions a dynamic sets) in name order, in one response: each with its catalog ID, which POST /v2/dynamics takes, its economy and household flags (a dynamic may set it when either is true) and its current-law values by date, plus the stored labels and descriptions of their ancestor nodes. It takes no names.",
         "operationId": "get_catalog_dynamic_parameters_v2_model_catalog_dynamic_parameters_get",
         "parameters": [
           {
@@ -17384,6 +17384,125 @@
         ],
         "title": "CalculatedVariablesItem",
         "description": "The variables each side's simulation run calculates, sorted.\n\nA side is null when its run calculates every variable: one created before\na household report could list variables, or by a request that listed\nnone. ``reform`` is also null for a report of the baseline alone. A view\nthat reads a variable a side doesn't list asks for it as an extra\ncalculation of the run\n(``POST /v2/reports/{report_id}/runs/{run_id}/household-calculations``)."
+      },
+      "CardChart": {
+        "properties": {
+          "variable": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Variable"
+          },
+          "across_earnings": {
+            "$ref": "#/components/schemas/SideCalculations"
+          },
+          "at_own_earnings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SideCalculations"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variable",
+          "across_earnings"
+        ],
+        "title": "CardChart",
+        "description": "A chart of one variable of a household's run, by the calculations it draws.\n\n``across_earnings`` varies the head's employment income, and\n``at_own_earnings`` is at the household's own earnings, or None. Each is\nan extra calculation API v2 stores (``household_run_calculations``). A\nwrite checks only that the first have axes and the second none, not which\ninput varies or that both sides' axes are the same."
+      },
+      "CardChartItem": {
+        "properties": {
+          "variable": {
+            "type": "string",
+            "title": "Variable"
+          },
+          "across_earnings": {
+            "$ref": "#/components/schemas/SideCalculationsItem"
+          },
+          "at_own_earnings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SideCalculationsItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variable",
+          "across_earnings",
+          "at_own_earnings"
+        ],
+        "title": "CardChartItem",
+        "description": "The chart a card draws of a household's run.\n\n``variable`` is the variable drawn, ``across_earnings`` the calculations\nwith the head's employment income varied, and ``at_own_earnings`` those\nat the household's own earnings, or null. API v2 checks that the first\nhave axes and the second none, not which input varies or that both sides'\naxes are the same."
+      },
+      "CardHousehold": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id",
+            "description": "Exact resource UUID"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id",
+            "description": "Exact resource UUID"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report_id",
+          "run_id",
+          "name"
+        ],
+        "title": "CardHousehold",
+        "description": "The household a card shows, by its household report and that report's run.\n\n``report_id`` is the household report, ``run_id`` the run of it whose\nresults the card shows, and ``name`` what the page calls the household."
+      },
+      "CardHouseholdItem": {
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Report Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "report_id",
+          "run_id",
+          "name"
+        ],
+        "title": "CardHouseholdItem",
+        "description": "The household a card shows.\n\n``report_id`` is its household report's ID, ``run_id`` the run of that\nreport whose results the card shows (``GET\n/v2/reports/{report_id}?run_id=``), and ``name`` what the page calls it."
       },
       "CliffCalculationItem": {
         "properties": {
@@ -20953,6 +21072,20 @@
             },
             "type": "object",
             "title": "Node Labels"
+          },
+          "node_descriptions": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Node Descriptions"
           }
         },
         "additionalProperties": false,
@@ -20961,10 +21094,11 @@
           "policyengine_version",
           "catalog_format",
           "parameters",
-          "node_labels"
+          "node_labels",
+          "node_descriptions"
         ],
         "title": "MetadataCatalogDynamicParametersResult",
-        "description": "Every dynamic parameter of one catalog version, in name order.\n\nEach parameter carries its catalog ID, which ``POST /v2/dynamics`` takes,\nits economy and household flags and its current-law values in start-date\norder. node_labels maps each ancestor of a parameter that the version\nstores as a parameter node to the node's stored label (null when it has\nnone), for breadcrumbs and grouping; a bracket index such as ``rates[0]``\ncounts as a child of its schedule ``rates``."
+        "description": "Every dynamic parameter of one catalog version, in name order.\n\nEach parameter carries its catalog ID, which ``POST /v2/dynamics`` takes,\nits economy and household flags and its current-law values in start-date\norder. node_labels maps each ancestor of a parameter that the version\nstores as a parameter node to the node's stored label (null when it has\nnone), for breadcrumbs and grouping; a bracket index such as ``rates[0]``\ncounts as a child of its schedule ``rates``. node_descriptions has\nnode_labels' keys, each mapped to the node's stored description (null when\nthe country package gives none)."
       },
       "MetadataCatalogParameter": {
         "properties": {
@@ -22489,7 +22623,7 @@
           "type"
         ],
         "title": "MetadataParameterChild",
-        "description": "A direct child in the parameter tree.\n\nA node has a child_count and a logical_parameter_count: how many logical\nparameters of its tree are at or below it, by the model explorer's rule (a\nschedule's brackets and a breakdown's cases are one; see\n``policyengine_api.data.v2.catalog.parameter_tree``), whichever group the\nexplorer shows them in. The latter is the same in both views, and null for\na node of a version whose stored tree was written without counts. A\nparameter leaf carries the parameter's summary, which holds its\ndescription, and null counts. description is a node's of\nthe policy parameter tree, null when the country package states none; it\nis null for every parameter leaf and in the dynamic parameter tree."
+        "description": "A direct child in the parameter tree.\n\nA node has a child_count and a logical_parameter_count: how many logical\nparameters of its tree are at or below it, by the model explorer's rule (a\nschedule's brackets and a breakdown's cases are one; see\n``policyengine_api.data.v2.catalog.parameter_tree``), whichever group the\nexplorer shows them in. The latter is the same in both views, and null for\na node of a version whose stored tree was written without counts. A\nparameter leaf carries the parameter's summary, which holds its\ndescription, and null counts. description is a node's, null when the\ncountry package states none; it is null for every parameter leaf."
       },
       "MetadataParameterChildPageResponse": {
         "properties": {
@@ -23471,6 +23605,26 @@
               }
             ],
             "title": "Side Text"
+          },
+          "household": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardHousehold"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardChart"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -23480,7 +23634,7 @@
           "output"
         ],
         "title": "OutputBlock",
-        "description": "One of the report's output cards, named by app v3's key, and its layout.\n\n``width`` is ``full``, the width of the page's text, or ``half``, with\nthe Markdown ``side_text`` beside the card: a half-width card always has\nsome, so no page shows half a row empty, and a full-width one never does.\n``caption`` is a line of Markdown below the card, or None."
+        "description": "One of the report's output cards, named by app v3's key, and its layout.\n\n``width`` is ``full``, the width of the page's text, or ``half``, with\nthe Markdown ``side_text`` beside the card: a half-width card always has\nsome, so no page shows half a row empty, and a full-width one never does.\n``caption`` is a line of Markdown below the card, or None.\n\n``household`` is the household the card shows, or None for a card of the\npublished report itself. ``chart`` is the chart it draws of the\nhousehold's run, or, on a published household report's page, of the\npage's own run; None for a card that draws none."
       },
       "OutputBlockItem": {
         "properties": {
@@ -23522,6 +23676,26 @@
               }
             ],
             "title": "Side Text"
+          },
+          "household": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardHouseholdItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardChartItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -23531,10 +23705,12 @@
           "output",
           "width",
           "caption",
-          "side_text"
+          "side_text",
+          "household",
+          "chart"
         ],
         "title": "OutputBlockItem",
-        "description": "One of the report's output cards, by app v3's key, and its layout.\n\n``width`` is the width of the page's text, or half of it with the\nMarkdown ``side_text`` beside the card; ``side_text`` is null for a\nfull-width card. ``caption`` is a line of Markdown below the card, or\nnull."
+        "description": "One of the report's output cards, by app v3's key, and its layout.\n\n``width`` is the width of the page's text, or half of it with the\nMarkdown ``side_text`` beside the card; ``side_text`` is null for a\nfull-width card. ``caption`` is a line of Markdown below the card, or\nnull. ``household`` is the household the card shows, or null for a card\nof the published report itself. ``chart`` is the chart it draws, of the\nhousehold's run or, on a published household report, of the page's own\nrun; it is null for a card that draws none."
       },
       "PackageVersionsItem": {
         "properties": {
@@ -24518,6 +24694,28 @@
             "format": "uuid",
             "title": "Run Id",
             "description": "Exact resource UUID"
+          },
+          "content": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/MarkdownBlock"
+                },
+                {
+                  "$ref": "#/components/schemas/OutputBlock"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "type",
+                "mapping": {
+                  "markdown": "#/components/schemas/MarkdownBlock",
+                  "output": "#/components/schemas/OutputBlock"
+                }
+              }
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Content"
           }
         },
         "additionalProperties": false,
@@ -24526,7 +24724,7 @@
           "run_id"
         ],
         "title": "PublicationVersionRequest",
-        "description": "The run the published report moves to, as its new version."
+        "description": "The run the published report moves to, as its new version, and its content."
       },
       "PublishedImageItem": {
         "properties": {
@@ -27014,6 +27212,65 @@
         ],
         "title": "SharedUserReportItem",
         "description": "A saved report as anyone holding its link reads it.\n\n``report_id`` is the detailed-save report it shows, and\n``legacy_report_id`` the v1 report output; one of them is set.\n``current_run_id`` is the run of the detailed-save report its page shows,\nand ``provisions`` the growth settings of its reform's indexed changes, as\non the owner's read. ``households`` are the households linked to the\nuser-report association, in the order they were added, while its owner\nshows them, and empty otherwise.\n``owner_chooses_run`` and ``archived`` are as on the owner's read: app v3\nshows an archived report's page to every reader, saying it is archived.\nThe saved report it may be a copy of is left out."
+      },
+      "SideCalculations": {
+        "properties": {
+          "baseline": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Baseline",
+            "description": "Exact resource UUID"
+          },
+          "reform": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "description": "Exact resource UUID"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reform"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseline"
+        ],
+        "title": "SideCalculations",
+        "description": "A household run's extra calculation of each side.\n\n``reform`` is None for a household report without a reform."
+      },
+      "SideCalculationsItem": {
+        "properties": {
+          "baseline": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Baseline"
+          },
+          "reform": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reform"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "baseline",
+          "reform"
+        ],
+        "title": "SideCalculationsItem",
+        "description": "The calculation of each side of a household's run, by ID.\n\n``GET /v2/household-run-calculations/{calculation_id}`` reads one.\n``reform`` is null for a household report without a reform."
       },
       "SimulationCreateRequest": {
         "properties": {

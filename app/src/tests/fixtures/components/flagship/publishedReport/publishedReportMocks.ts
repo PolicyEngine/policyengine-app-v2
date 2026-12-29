@@ -41,6 +41,8 @@ export const outputBlock = (
   width: 'full',
   caption: null,
   side_text: null,
+  household: null,
+  chart: null,
   ...layout,
 });
 
