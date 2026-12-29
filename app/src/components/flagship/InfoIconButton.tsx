@@ -11,6 +11,9 @@ export interface ExplainedChoice {
   explanation: string;
 }
 
+/** How far an arrow key scrolls a list of choices, in pixels. */
+const ARROW_KEY_SCROLL: Record<string, number> = { ArrowDown: 40, ArrowUp: -40 };
+
 interface InfoIconButtonProps {
   /** What the icon explains: the button's name and its tip's text. */
   explanation: string;
@@ -44,6 +47,7 @@ export function InfoIconButton({
 }: InfoIconButtonProps) {
   const { open, close, togglePinned, anchorHandlers, tipHandlers } = useInfoTipOpenState();
   const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   return (
     <Popover
       open={open}
@@ -63,6 +67,13 @@ export function InfoIconButton({
           ].join(' ')}
           aria-expanded={open}
           onClick={togglePinned}
+          // The focus stays here while the tip is open, so a long list scrolls from here.
+          onKeyDown={(event) => {
+            if (list.current && ARROW_KEY_SCROLL[event.key]) {
+              event.preventDefault();
+              list.current.scrollTop += ARROW_KEY_SCROLL[event.key];
+            }
+          }}
           {...anchorHandlers}
           className="tw:flex tw:shrink-0 tw:cursor-help tw:items-center tw:border-none tw:bg-transparent tw:p-0 tw:max-sm:-mr-[8px] tw:max-sm:-ml-[2px] tw:max-sm:min-h-10 tw:max-sm:pr-[8px] tw:max-sm:pl-[2px]"
           style={{ color: colors.text.secondary }}
@@ -78,6 +89,8 @@ export function InfoIconButton({
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         {...tipHandlers}
+        // A click on the text leaves the focus where it was.
+        onMouseDown={(event) => event.preventDefault()}
         // The button toggles it; a click on the button is not a click elsewhere.
         onInteractOutside={(event) => {
           if (button.current?.contains(event.target as Node)) {
@@ -92,7 +105,10 @@ export function InfoIconButton({
           <span className="tw:block tw:text-balance">{explanation}</span>
         ) : (
           // Scrolls where the screen has no room for every choice.
-          <div className="tw:max-h-[calc(var(--radix-popover-content-available-height)-12px)] tw:overflow-y-auto">
+          <div
+            ref={list}
+            className="tw:max-h-[calc(var(--radix-popover-content-available-height)-12px)] tw:overflow-y-auto"
+          >
             {explanation}
             <dl className="tw:m-0">
               {choices.map((choice) => (

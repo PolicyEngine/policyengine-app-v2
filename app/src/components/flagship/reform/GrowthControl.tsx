@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import IndexedTo, { IndexLink } from '@/components/flagship/IndexedTo';
 import { InfoIconButton, type ExplainedChoice } from '@/components/flagship/InfoIconButton';
 import {
@@ -47,7 +47,7 @@ const SCOPES = [
   {
     value: 'all',
     label: 'All values',
-    explanation: 'Every amount of this parameter, such as one for each filing status.',
+    explanation: 'Every amount of this parameter, changed or not.',
   },
 ];
 
@@ -197,6 +197,19 @@ export default function GrowthControl(props: GrowthControlProps) {
     setOpen(next);
   };
 
+  // From the last control to the first, and back. The pop-up stops doing this
+  // itself while an explanation, a pop-up of its own, is open.
+  const keepTabInside = (event: KeyboardEvent<HTMLDivElement>) => {
+    const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
+    const [end, start] = event.shiftKey
+      ? [controls[0], controls.at(-1)]
+      : [controls.at(-1), controls[0]];
+    if (event.key === 'Tab' && document.activeElement === end) {
+      event.preventDefault();
+      start?.focus();
+    }
+  };
+
   const apply = () => {
     onChange(pending, scope === 'all');
     setOpen(false);
@@ -217,12 +230,16 @@ export default function GrowthControl(props: GrowthControlProps) {
           event.preventDefault();
           popUp.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
         }}
+        onKeyDown={keepTabInside}
         // Half of what its width leaves free on a phone, so it keeps off both edges.
         collisionPadding={16}
         aria-label="Indexing"
         style={{
           // Never wider than a phone's screen, less its edges.
           width: `min(360px, calc(100vw - ${spacing['3xl']}))`,
+          // Scrolls where the screen is too low for it, as on a phone held sideways.
+          maxHeight: 'var(--radix-popover-content-available-height)',
+          overflowY: 'auto',
           padding: spacing.lg,
           fontFamily: typography.fontFamily.primary,
         }}
@@ -291,7 +308,7 @@ export default function GrowthControl(props: GrowthControlProps) {
                   <>
                     <FieldLabel
                       label="Base year"
-                      explanation={`The year growth is measured from. In a year when ${pending.growth === 'current_law' ? "current law's amount" : 'the index'} is 5% higher than in ${pending.timing.base}, this amount is 5% higher too, before rounding.`}
+                      explanation={`The year growth is measured from. In a year when ${pending.growth === 'current_law' ? "current law's amount" : 'the index'} is 5% higher than in ${pending.timing.base}, this amount is 5% above its ${year} value, before rounding.`}
                     />
                     <div>
                       <MiniSelect
