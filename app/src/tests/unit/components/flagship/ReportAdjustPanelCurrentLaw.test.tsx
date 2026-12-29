@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, userEvent } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { FlagshipReportRecord } from '@/api/flagshipReportStore';
 import ReportAdjustPanel from '@/components/flagship/ReportAdjustPanel';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
@@ -36,9 +37,11 @@ const OPEN_PANEL = { name: /open modify reform/i };
 function renderPanel({
   currentLawAlone,
   dynamics,
+  ownRecord = OWN_REPORT_RECORD,
 }: {
   currentLawAlone?: boolean;
   dynamics?: RunReportProvision[];
+  ownRecord?: FlagshipReportRecord | null;
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -50,7 +53,7 @@ function renderPanel({
         dynamics={dynamics}
         region="state/ut"
         year="2026"
-        ownRecord={OWN_REPORT_RECORD}
+        ownRecord={ownRecord}
         currentLawAlone={currentLawAlone}
       />
     </QueryClientProvider>
@@ -91,6 +94,19 @@ describe('ReportAdjustPanel of a report of current law alone', () => {
       population: { scope: 'national', region: 'state/ut' },
       report: { id: OWN_REPORT_RECORD.id },
     });
+  });
+
+  test("given a new name and no record of the reader's then no report can be created, and the panel says why", async () => {
+    // Given
+    renderPanel({ currentLawAlone: true, ownRecord: null });
+    await userEvent.click(screen.getByRole('button', OPEN_PANEL));
+
+    // When
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reform name' }), ' again');
+
+    // Then
+    expect(screen.getByRole('button', { name: 'Create new report' })).toBeDisabled();
+    expect(screen.getByText(/^Nothing differs from current law/)).toBeInTheDocument();
   });
 
   test('given a dynamic then the panel lists its values alone, and Edit in Build takes them along', async () => {

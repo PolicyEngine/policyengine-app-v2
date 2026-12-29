@@ -219,7 +219,8 @@ function renderSection({
   region,
   countryId = 'us',
   added = true,
-}: { region?: string; countryId?: string; added?: boolean } = {}) {
+  currentLawAlone,
+}: { region?: string; countryId?: string; added?: boolean; currentLawAlone?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={queryClient}>
@@ -228,7 +229,8 @@ function renderSection({
         year={HOUSEHOLD_YEAR}
         region={region}
         baselinePolicyId={BASELINE_POLICY_ID}
-        reformPolicyId={REFORM_POLICY_ID}
+        reformPolicyId={currentLawAlone ? BASELINE_POLICY_ID : REFORM_POLICY_ID}
+        currentLawAlone={currentLawAlone}
       />
     </QueryClientProvider>
   );
@@ -720,6 +722,58 @@ describe('HouseholdImpactSection', () => {
       await screen.findByText("No change in this household's taxes or benefits.")
     ).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  test("given a report of current law alone then a household's result is its net income, with no change", async () => {
+    // Given
+    const user = userEvent.setup();
+    renderSection({ currentLawAlone: true });
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    // Then
+    const result = await screen.findByRole('region', { name: 'Household net income' });
+    expect(headlineNumber(result, 'Annual net income')).toBe('$72,000');
+    expect(within(result).queryByText(/reform|change/i)).not.toBeInTheDocument();
+    // Its net income is open: there is no summary of what a reform changes.
+    expect(
+      within(result)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent)
+    ).toEqual(['Net income', 'Varying earnings', 'Marginal tax rates']);
+    expect(within(result).getByRole('tab', { selected: true })).toHaveTextContent('Net income');
+    expect(within(result).getByLabelText('Breakdown')).toHaveTextContent(/^net-income/);
+  });
+
+  test('given households on a report of current law alone then their tiles and Compare all show their net income', async () => {
+    // Given
+    const user = userEvent.setup();
+    renderSection({ currentLawAlone: true });
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+    await screen.findByRole('region', { name: 'Household net income' });
+    expect(
+      within(screen.getByRole('tablist', { name: 'Households' })).getByRole('tab', {
+        name: /Household 1/,
+      })
+    ).toHaveTextContent(/\$72,000 a year$/);
+    await user.click(screen.getByRole('button', { name: 'Add another household' }));
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'Compare all (2)' }));
+
+    // Then
+    const table = screen.getByRole('table', { name: 'Households compared' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((column) => column.textContent)
+    ).toEqual(['Household', 'Current law']);
+    expect(within(table).getByRole('row', { name: /Household 1/ })).toHaveTextContent(/\$72,000$/);
+    expect(within(table).getByRole('row', { name: /Household 2/ })).toHaveTextContent(
+      'Not calculated yet'
+    );
+    expect(screen.queryByText(/reform/i)).not.toBeInTheDocument();
   });
 
   test('given a result then a switcher offers the v2 breakdowns, each opened only when chosen', async () => {

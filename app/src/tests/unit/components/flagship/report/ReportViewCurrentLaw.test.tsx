@@ -17,6 +17,12 @@ vi.mock('@/components/flagship/report/UKLocalAreaAutoStart', () => ({
   default: () => localAreaAutoStart(),
 }));
 
+// The Household tab waits for the model's variables: here they are loaded.
+vi.mock('@/hooks/useV3Variables', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useV3Variables')>()),
+  useV3Variables: () => ({ status: 'ready', message: null, retry: vi.fn() }),
+}));
+
 /** The notice that a reform changes nothing in the report's year. */
 const noChangeNotice = () => screen.queryByRole('region', { name: 'No change in this year' });
 
@@ -24,39 +30,41 @@ function renderReport({
   countryId,
   output,
   currentLawResults,
-  search = '',
+  search,
 }: {
   countryId: 'us' | 'uk';
   output: SocietyWideReportOutput;
   currentLawResults?: ReportViewProps['currentLawResults'];
-  /** The address's query, which can name the tab to open. */
+  /** A fixed address's query, which names the tab to open; the page's own address when unset. */
   search?: string;
 }) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const report = (
     <QueryClientProvider client={queryClient}>
-      <LocationProvider value={{ pathname: `/${countryId}/report/current-law`, search }}>
-        <ReportCalculationRoutesContext.Provider value="v2">
-          <ReportView
-            title="Current law in 2026"
-            sourceNote=""
-            provisions={[]}
-            year="2026"
-            region={countryId}
-            reformPolicyId={V2_CURRENT_LAW_POLICY_ID}
-            baselinePolicyId={V2_CURRENT_LAW_POLICY_ID}
-            output={output}
-            calibration={null}
-            trackRecord={null}
-            overviewLead={<p>The dynamics did not load</p>}
-            runHistory={<p>Two runs</p>}
-            pythonCode={<p>import policyengine as pe</p>}
-            settings={<p>Link households</p>}
-            currentLawResults={currentLawResults}
-          />
-        </ReportCalculationRoutesContext.Provider>
-      </LocationProvider>
-    </QueryClientProvider>,
+      <ReportCalculationRoutesContext.Provider value="v2">
+        <ReportView
+          title="Current law in 2026"
+          sourceNote=""
+          provisions={[]}
+          year="2026"
+          region={countryId}
+          reformPolicyId={V2_CURRENT_LAW_POLICY_ID}
+          baselinePolicyId={V2_CURRENT_LAW_POLICY_ID}
+          output={output}
+          calibration={null}
+          trackRecord={null}
+          overviewLead={<p>The dynamics did not load</p>}
+          runHistory={<p>Two runs</p>}
+          pythonCode={<p>import policyengine as pe</p>}
+          settings={<p>Link households</p>}
+          currentLawResults={currentLawResults}
+        />
+      </ReportCalculationRoutesContext.Provider>
+    </QueryClientProvider>
+  );
+  const pathname = `/${countryId}/report/current-law`;
+  render(
+    search ? <LocationProvider value={{ pathname, search }}>{report}</LocationProvider> : report,
     countryId
   );
 }
