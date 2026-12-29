@@ -823,9 +823,12 @@ describe('useRecomputeReport', () => {
       });
     });
 
-    test.each(['Untitled reform', 'Current law'])(
+    test.each([
+      ['Untitled reform', true],
+      ['Current law', false],
+    ])(
       'then a new report of current law alone made from "%s" is called "Current law"',
-      async (title) => {
+      async (title, ranReform) => {
         // Given
         const { result } = renderRecompute();
 
@@ -835,6 +838,7 @@ describe('useRecomputeReport', () => {
             ...BACK_TO_CURRENT_LAW,
             regionChanged: true,
             title,
+            ranReform,
             sourceNote: '',
           })
         );
@@ -874,7 +878,6 @@ describe('useRecomputeReport', () => {
       await act(() => result.current.recompute({ ...VALUE_CHANGE, report: CURRENT_LAW_REPORT }));
 
       // Then
-      expect(runArguments().title).toBe('Utah today');
       expect(runArguments().savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
     });
   });

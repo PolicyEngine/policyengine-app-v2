@@ -48,7 +48,7 @@ import { householdAsSent } from '@/utils/householdAsSent';
 export interface HouseholdReportRunRequest {
   /** The draft as it stood: its household, its year and its saved household. */
   draft: DraftReform;
-  /** The report's name: the reform's. */
+  /** The report's name: the reform's, or "Current law" for an unnamed draft with none. */
   title: string;
   /** The reform's provisions, described as they stand in the report's year; none runs current law. */
   provisions: RunReportProvision[];

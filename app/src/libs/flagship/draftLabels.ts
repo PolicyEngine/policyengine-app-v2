@@ -200,10 +200,15 @@ export function savedDynamicName(savedDynamic: { label?: string | null }): strin
 /** What unnamed model assumptions are called in Build's assumptions panel. */
 export const UNTITLED_ASSUMPTIONS = 'Untitled assumptions';
 
-/** Whether a reform's or report's name is one the app gave it, not the user ("Draft reform" before). */
+/** Whether a reform's name is one the app gave it, not the user ("Draft reform" before). */
 export function isUntitledReform(name: string | null | undefined): boolean {
   const trimmed = (name ?? '').trim();
-  return ['', UNTITLED_REFORM, CURRENT_LAW_REPORT_TITLE, 'Draft reform'].includes(trimmed);
+  return trimmed === '' || trimmed === UNTITLED_REFORM || trimmed === 'Draft reform';
+}
+
+/** Whether a report's name is one the app gave it. Only one that ran no reform was called "Current law". */
+export function isUntitledReport(name: string | null | undefined, ranReform: boolean): boolean {
+  return isUntitledReform(name) || (!ranReform && name?.trim() === CURRENT_LAW_REPORT_TITLE);
 }
 
 /** What a report with no name of its own is called: by whether it runs a reform. */
@@ -212,12 +217,15 @@ export function unnamedReportTitle(runsReform: boolean): string {
 }
 
 /**
- * What a report called `name` is called once it runs a reform, or current
- * law alone. A name the user gave stays; one the app gave says which it runs.
+ * The app's name for a report after a change: "Untitled reform" once it runs
+ * a reform, "Current law" once it runs none. Null when the report keeps the
+ * name it has: a person gave it, or the report runs a reform as it did.
  */
-export function reportTitleAfterChange(name: string, runsReform: boolean): string {
-  const saysCurrentLaw = name.trim() === CURRENT_LAW_REPORT_TITLE;
-  return isUntitledReform(name) && runsReform === saysCurrentLaw
+export function appTitleAfterChange(
+  name: string,
+  { ranReform, runsReform }: { ranReform: boolean; runsReform: boolean }
+): string | null {
+  return isUntitledReport(name, ranReform) && !(ranReform && runsReform)
     ? unnamedReportTitle(runsReform)
-    : name;
+    : null;
 }

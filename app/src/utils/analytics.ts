@@ -24,7 +24,7 @@
  * | report_adjusted               | "Update existing report" or "Create new report" in Modify reform | country_id, region_kind, values_changed, years_changed, region_changed, provisions_removed, renamed |
  * | local_area_map_toggled        | A UK report's local area map is switched  | country_id, area (constituencies, local_authorities) |
  * | parameter_search_selected     | A Build search result is picked           | country_id, rank (1-based), is_breakdown, in_folder, query_length |
- * | report_run_started            | "Update existing report" or "Create new report" in Build | country_id, region_kind, years_in_window, provision_count, baseline (current_law, saved_reform) |
+ * | report_run_started            | "Update existing report", "Create new report" or "Create current-law report" in Build | country_id, region_kind, years_in_window, provision_count (0 for current law alone), baseline (current_law, saved_reform) |
  *
  * region_kind is one of national, state, district, place, country,
  * constituency, local_authority or other: never the region itself.
