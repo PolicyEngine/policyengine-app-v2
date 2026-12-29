@@ -426,6 +426,7 @@ describe('PublishedReportCard', () => {
 
   test.each([
     ['household_result', 'Household impact'],
+    ['household_changes', 'What changes'],
     ['household_net_income', 'Net income'],
     ['household_inputs', 'Household inputs'],
     ['reform_changes', 'Policy changes'],
@@ -634,6 +635,19 @@ describe('PublishedReportCard', () => {
 
     const withoutYear = await screen.findByRole('figure', { name: 'Model assumptions' });
     await waitFor(() => expect(withoutYear.textContent).toBe(shownWithYear));
+  });
+
+  test('given a household report then its headline and what changes are two cards', async () => {
+    renderCard('household_result', householdReportItem());
+    const headline = await screen.findByRole('figure', { name: 'Household impact' });
+    expect(await within(headline).findByText(/^Annual net income (gain|loss)$/)).toBeInTheDocument();
+    expect(within(headline).getByText('Annual net income after the reform')).toBeInTheDocument();
+    expect(within(headline).queryByRole('table')).not.toBeInTheDocument();
+
+    renderCard('household_changes', householdReportItem());
+    const changes = await screen.findByRole('figure', { name: 'What changes' });
+    expect(await within(changes).findByRole('table', { name: 'What changes' })).toBeInTheDocument();
+    expect(within(changes).queryByText(/^Annual net income/)).not.toBeInTheDocument();
   });
 
   test('given a household report without a reform then its result is the net income alone', async () => {
