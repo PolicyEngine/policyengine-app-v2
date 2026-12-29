@@ -1,10 +1,12 @@
 // @vitest-environment node
 // These requests carry an abort signal, which Node's Request accepts only from
 // Node's own AbortController, not from jsdom's.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import type { FlagshipReportStore } from '@/api/flagshipReportStore';
 import {
   completeV2HouseholdReport,
   fetchV2HouseholdReport,
+  saveV2HouseholdReport,
   submitV2HouseholdReport,
   V2HouseholdReportFailedError,
   V2HouseholdReportNotRunError,
@@ -12,7 +14,8 @@ import {
   V2NotHouseholdReportError,
   waitForV2HouseholdReport,
 } from '@/api/v2HouseholdReports';
-import { isV2ApiError } from '@/api/v2UserClient';
+import { isV2ApiError, V2ApiError } from '@/api/v2UserClient';
+import { SavedReportMoveError } from '@/libs/flagship/runReport';
 import { householdRunFromV2Report } from '@/libs/flagship/v2HouseholdRun';
 import {
   noWait,
@@ -35,6 +38,15 @@ import {
   unknownVariablesResponse,
   V2_HOUSEHOLD_REPORT_IDS,
 } from '@/tests/fixtures/api/v2HouseholdReportMocks';
+import {
+  HAS_HOUSEHOLDS_REFUSAL,
+  INDEXED_GROWTH_SETTINGS,
+} from '@/tests/fixtures/components/flagship/buildHouseholdReportMocks';
+import {
+  SAVED_USER_REPORT,
+  SAVED_USER_REPORT_ID,
+  SAVED_USER_REPORT_PATH,
+} from '@/tests/fixtures/hooks/useRunHouseholdReportMocks';
 import {
   STORED_V2_HOUSEHOLD_ID,
   storedV2Household,
@@ -478,5 +490,82 @@ describe('completeV2HouseholdReport', () => {
     // Then
     expect(completed).toEqual(report);
     expect(requestsFor(fetchMock, REQUEST_RUN_CALCULATIONS)).toHaveLength(1);
+  });
+});
+
+describe('saveV2HouseholdReport', () => {
+  const HOUSEHOLD_REPORT_AT_RUN = {
+    countryId: 'us' as const,
+    year: '2026',
+    report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
+    name: 'Family credit',
+  };
+  const REPORT_CHANGES = { title: 'Family credit for us', reformId: 'reform-row' };
+
+  /** The session's saved reports: only the two writes a save can make. */
+  function reportStore() {
+    const writes = {
+      create: vi.fn(async () => SAVED_USER_REPORT),
+      update: vi.fn(async () => SAVED_USER_REPORT),
+    };
+    return { ...writes, store: writes as unknown as FlagshipReportStore };
+  }
+
+  test('given a saved report to move then it names the household report at its run, with nothing left of its last run, and none is made', async () => {
+    // Given
+    const { store, create, update } = reportStore();
+
+    // When
+    const saved = await saveV2HouseholdReport(store, {
+      ...HOUSEHOLD_REPORT_AT_RUN,
+      savedReportId: SAVED_USER_REPORT_ID,
+      savedReportChanges: REPORT_CHANGES,
+    });
+
+    // Then
+    expect(update).toHaveBeenCalledExactlyOnceWith(SAVED_USER_REPORT_ID, {
+      apiReportId: null,
+      reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+      reportRunId: V2_HOUSEHOLD_REPORT_IDS.RUN,
+      year: '2026',
+      budgetWindowYears: null,
+      growthSettings: {},
+      ...REPORT_CHANGES,
+    });
+    expect(create).not.toHaveBeenCalled();
+    expect(saved).toEqual({ record: SAVED_USER_REPORT, path: SAVED_USER_REPORT_PATH });
+  });
+
+  test('given indexed changes then a new saved report and a moved one both keep their growth settings', async () => {
+    // Given
+    const { store, create, update } = reportStore();
+    const indexed = { ...HOUSEHOLD_REPORT_AT_RUN, growthSettings: INDEXED_GROWTH_SETTINGS };
+
+    // When
+    await saveV2HouseholdReport(store, indexed);
+    await saveV2HouseholdReport(store, { ...indexed, savedReportId: SAVED_USER_REPORT_ID });
+
+    // Then
+    const kept = expect.objectContaining({ growthSettings: INDEXED_GROWTH_SETTINGS });
+    expect(create).toHaveBeenCalledExactlyOnceWith(kept);
+    expect(update).toHaveBeenCalledExactlyOnceWith(SAVED_USER_REPORT_ID, kept);
+  });
+
+  test("given API v2 refuses the move then its failure is told apart from the run's", async () => {
+    // Given
+    const { store, update } = reportStore();
+    const refusal = new V2ApiError(409, HAS_HOUSEHOLDS_REFUSAL);
+    update.mockRejectedValue(refusal);
+
+    // When
+    const save = saveV2HouseholdReport(store, {
+      ...HOUSEHOLD_REPORT_AT_RUN,
+      savedReportId: SAVED_USER_REPORT_ID,
+    });
+
+    // Then
+    const failure = await save.catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(SavedReportMoveError);
+    expect((failure as SavedReportMoveError).cause).toBe(refusal);
   });
 });

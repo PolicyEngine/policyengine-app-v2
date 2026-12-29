@@ -1,4 +1,4 @@
-/** Fixtures for v3's standalone household report page with app v3 on API v2. */
+/** A household report's run as API v2 answers with it, for tests of its result. */
 import type { HouseholdCalculationResult } from '@/api/householdCalculation';
 import type {
   FlagshipHouseholdRun,
@@ -33,6 +33,3 @@ export const V2_RUN: FlagshipHouseholdRun = {
   provenance: { baseline: reproducibleProvenance(0), reform: reproducibleProvenance(1) },
   report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
 };
-
-/** The standard deduction the reform (HOUSEHOLD_REFORM_POLICY_ITEM) sets, as the Policy section shows it. */
-export const HOUSEHOLD_REFORM_POLICY_VALUE = '$20,000';

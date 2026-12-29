@@ -51,6 +51,8 @@ export interface DraftListWords {
   changedValue: string;
   /** The details' chart of a value's past and planned values. */
   history: string;
+  /** Said in the table's place when its parameters fail to load. */
+  loadFailed: string;
 }
 
 export const DRAFT_LIST_WORDS: Record<DraftListEditor['noun'], DraftListWords> = {
@@ -61,6 +63,7 @@ export const DRAFT_LIST_WORDS: Record<DraftListEditor['noun'], DraftListWords> =
     reset: 'Reset to current law',
     changedValue: 'Your reform',
     history: 'historic values',
+    loadFailed: 'Could not load the parameters',
   },
   assumption: {
     item: 'Assumption',
@@ -69,6 +72,7 @@ export const DRAFT_LIST_WORDS: Record<DraftListEditor['noun'], DraftListWords> =
     reset: 'Reset to default value',
     changedValue: 'Your assumption',
     history: 'assumptions over time',
+    loadFailed: 'Could not load the model assumptions',
   },
 };
 

@@ -12,7 +12,15 @@ export type V2ReportDynamic =
   | { status: 'loading'; dynamics: [] }
   /** The dynamic, a value in it, or the dynamic-parameter category that names its values, could not be read. */
   | { status: 'error'; dynamics: []; retry: () => unknown }
-  | { status: 'ready'; dynamics: RunReportProvision[] };
+  | {
+      status: 'ready';
+      dynamics: RunReportProvision[];
+      /**
+       * The parameters it sets that the current model no longer has, as API
+       * v2 lists them (`missing_parameters`): it can't be run again.
+       */
+      missingParameters: string[];
+    };
 
 /**
  * The values of the dynamic a v2 report ran with (`GET /v2/dynamics/{id}`,
@@ -64,5 +72,5 @@ export function useV2ReportDynamic(
   if (!item || categoryStatus !== 'ready') {
     return { status: 'loading', dynamics: [] };
   }
-  return { status: 'ready', dynamics };
+  return { status: 'ready', dynamics, missingParameters: item.missing_parameters ?? [] };
 }

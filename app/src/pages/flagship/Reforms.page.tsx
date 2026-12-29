@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  IconArrowLeft,
   IconChartBar,
   IconExternalLink,
   IconPencil,
@@ -12,7 +11,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
 import { readsV2Report, reportPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { RenameIngredientModal } from '@/components/common/RenameIngredientModal';
 import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
+import BackToListLink from '@/components/flagship/BackToListLink';
 import BillFeedFilters from '@/components/flagship/bills/BillFeedFilters';
 import BillStageBadge from '@/components/flagship/bills/BillStageBadge';
 import MissingParametersNotice from '@/components/flagship/MissingParametersNotice';
@@ -21,6 +22,10 @@ import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/Polic
 import { LatestReportBadge } from '@/components/flagship/ReformReports';
 import ReformRunBox from '@/components/flagship/ReformRunBox';
 import SavedDynamicsSection from '@/components/flagship/SavedDynamicsSection';
+import SavedItemRow, {
+  SavedItemList,
+  SavedItemListSkeleton,
+} from '@/components/flagship/SavedItemRow';
 import SavedReformView from '@/components/flagship/SavedReformView';
 import SavedReportTransferDialog from '@/components/flagship/SavedReportTransferDialog';
 import {
@@ -79,6 +84,7 @@ import { dynamicsFromPolicy, provisionsFromPolicy } from '@/libs/flagship/report
 import { savedReportReformParameters } from '@/libs/flagship/reportReformPolicy';
 import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys, savedReportGrowthSettings } from '@/libs/flagship/runReport';
+import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
 import {
   billParameterNames,
@@ -380,7 +386,7 @@ export default function ReformsPage() {
   const archiveMutation = useMutation({
     mutationFn: (reformId: string) => reformStore.update(reformId, { archived: true }),
     onSuccess: (_reform, reformId) => {
-      // The grid drops it at once; the read after it brings the rest.
+      // The library drops it at once; the read after it brings the rest.
       queryClient.setQueryData<Reform[]>(['reforms', scope, countryId], (cached) =>
         cached?.map((reform) => (reform.id === reformId ? { ...reform, archived: true } : reform))
       );
@@ -389,6 +395,29 @@ export default function ReformsPage() {
       invalidate();
     },
   });
+  // The reform the last archive was tried on, which a failure names.
+  const [archivingReform, setArchivingReform] = useState<Reform | null>(null);
+  const archiveReform = (reform: Reform) => {
+    setArchivingReform(reform);
+    archiveMutation.mutate(reform.id!);
+  };
+
+  // A saved reform is renamed from the library, in the dialog every saved item uses.
+  const [renamingReform, setRenamingReform] = useState<Reform | null>(null);
+  const renameMutation = useMutation({
+    mutationFn: ({ reformId, label }: { reformId: string; label: string }) =>
+      reformStore.update(reformId, { label }),
+    onSuccess: (_result, { reformId }) => {
+      // Another reform's rename may have opened since: it stays open.
+      setRenamingReform((current) => (current?.id === reformId ? null : current));
+      invalidate();
+    },
+  });
+  const openRename = (reform: Reform) => {
+    // An earlier rename's failure belongs to the reform it was tried on.
+    renameMutation.reset();
+    setRenamingReform(reform);
+  };
 
   const resolveBreadcrumb = (path: string, fallback?: string) =>
     parameterBreadcrumb(path, parameters, fallback);
@@ -509,8 +538,11 @@ export default function ReformsPage() {
   } | null>(null);
 
   const openReform = (reform: Reform) => {
-    // A failed archive or re-run belongs to the reform it was tried on.
-    archiveMutation.reset();
+    // A failed archive or re-run belongs to the reform it was tried on. An
+    // archive still running is kept, so that its outcome is still said.
+    if (!archiveMutation.isPending) {
+      archiveMutation.reset();
+    }
     setRerunError(null);
     setRerunMissingParameters([]);
     // Opened again, a reform that cannot run offers its transfer again.
@@ -559,29 +591,7 @@ export default function ReformsPage() {
     return stats.length > 0 ? stats : undefined;
   };
 
-  const backLink = (
-    <button
-      type="button"
-      onClick={() => setSelectedId(null)}
-      className="tw:max-sm:min-h-10"
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: spacing.xs,
-        border: 'none',
-        background: 'none',
-        padding: 0,
-        cursor: 'pointer',
-        fontSize: typography.fontSize.sm,
-        fontFamily: typography.fontFamily.primary,
-        color: colors.text.secondary,
-        alignSelf: 'flex-start',
-      }}
-    >
-      <IconArrowLeft size={14} />
-      All reforms
-    </button>
-  );
+  const backLink = <BackToListLink onClick={() => setSelectedId(null)}>All reforms</BackToListLink>;
 
   // ---- Detail: a tracked bill ----
   if (selectedBill) {
@@ -941,15 +951,17 @@ export default function ReformsPage() {
                   ingredient="reform"
                   triggerLabel="Archive this reform"
                   disabled={archiveMutation.isPending}
-                  onConfirm={() => archiveMutation.mutate(selectedReform.id!)}
+                  onConfirm={() => archiveReform(selectedReform)}
                 />
               </div>
-              {archiveMutation.isError && (
+              {archiveMutation.isError && archivingReform && (
                 <Text
                   role="alert"
                   style={{ fontSize: typography.fontSize.sm, color: colors.error }}
                 >
-                  Could not archive the reform. Try again.
+                  {archivingReform.id === selectedReform.id
+                    ? 'Could not archive the reform. Try again.'
+                    : `“${archivingReform.label || 'Untitled reform'}” could not be archived. Try again.`}
                 </Text>
               )}
             </div>
@@ -1235,7 +1247,7 @@ export default function ReformsPage() {
           </div>
         </div>
 
-        {tab === 'yours' && isPending && <CardGridSkeleton label="Loading your reforms" />}
+        {tab === 'yours' && isPending && <SavedItemListSkeleton label="Loading your reforms" />}
         {tab === 'yours' && isError && (
           <ErrorState title="Could not load your reforms" onRetry={invalidate} />
         )}
@@ -1294,9 +1306,9 @@ export default function ReformsPage() {
             />
           ))}
 
-        <div style={CARD_GRID_STYLE}>
-          {tab === 'bills' &&
-            pagedBills.map((bill) => (
+        {tab === 'bills' && (
+          <div style={CARD_GRID_STYLE}>
+            {pagedBills.map((bill) => (
               <Card
                 key={bill.id}
                 eyebrow={billPlace(bill)}
@@ -1314,29 +1326,67 @@ export default function ReformsPage() {
                 }
               />
             ))}
-          {tab === 'yours' &&
-            visibleReforms.map((reform) => (
-              <Card
-                key={reform.id}
-                eyebrow={
-                  reform.parametersUnavailable
-                    ? 'Changes could not be loaded'
-                    : reformMissingParameters(reform).length > 0
-                      ? 'Uses parameters the model no longer has'
-                      : `${reform.parameters.length} provision${reform.parameters.length === 1 ? '' : 's'}`
-                }
-                badge={(() => {
-                  const latest = latestReport(reform.id);
-                  return latest?.apiReportId || (latest && readsV2Report(latest)) ? (
-                    <LatestReportBadge countryId={countryId} report={latest} />
-                  ) : undefined;
-                })()}
-                title={reform.label || 'Untitled reform'}
-                body={reportsLine(reform.id)}
-                onClick={() => openReform(reform)}
-              />
-            ))}
-        </div>
+          </div>
+        )}
+        {tab === 'yours' && visibleReforms.length > 0 && (
+          <SavedItemList
+            removalFailure={
+              archiveMutation.isError && archivingReform
+                ? { kind: 'archive', name: archivingReform.label || 'Untitled reform' }
+                : null
+            }
+          >
+            {visibleReforms.map((reform) => {
+              const latest = latestReport(reform.id);
+              return (
+                <SavedItemRow
+                  key={reform.id}
+                  name={reform.label || 'Untitled reform'}
+                  description={
+                    <>
+                      <span>
+                        {reform.parametersUnavailable
+                          ? 'Changes could not be loaded'
+                          : reformMissingParameters(reform).length > 0
+                            ? 'Uses parameters the model no longer has'
+                            : `${reform.parameters.length} provision${reform.parameters.length === 1 ? '' : 's'}`}
+                      </span>
+                      {' · '}
+                      <span>{reportsLine(reform.id)}</span>
+                    </>
+                  }
+                  badge={
+                    latest?.apiReportId || (latest && readsV2Report(latest)) ? (
+                      <LatestReportBadge countryId={countryId} report={latest} />
+                    ) : undefined
+                  }
+                  onOpen={() => openReform(reform)}
+                  onRename={() => openRename(reform)}
+                  removal={{
+                    kind: 'archive',
+                    ingredient: 'reform',
+                    onConfirm: () => archiveReform(reform),
+                  }}
+                  busy={archiveMutation.isPending}
+                />
+              );
+            })}
+          </SavedItemList>
+        )}
+        <RenameIngredientModal
+          opened={!!renamingReform}
+          onClose={() => setRenamingReform(null)}
+          currentLabel={renamingReform?.label ?? ''}
+          ingredientType="reform"
+          maxLength={MAX_STORE_NAME_LENGTH}
+          isLoading={renameMutation.isPending}
+          submissionError={renameMutation.error?.message ?? null}
+          onRename={(label) => {
+            if (renamingReform?.id) {
+              renameMutation.mutate({ reformId: renamingReform.id, label });
+            }
+          }}
+        />
 
         {/* Dynamics exist only on API v2, so only there does the library list saved ones. */}
         {tab === 'yours' && V3_API_ROUTES === 'v2' && <SavedDynamicsSection query={query} />}

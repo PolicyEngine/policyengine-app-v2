@@ -164,7 +164,7 @@ function storeWithCurrentLaw() {
   });
 }
 
-/** Another household stored on API v2, which the standalone report can show next. */
+/** Another household stored on API v2, which the same place can show next. */
 const ANOTHER_STORED_HOUSEHOLD_ID = '7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b';
 
 function renderBreakdowns(

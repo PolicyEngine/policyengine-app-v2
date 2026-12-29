@@ -1,6 +1,7 @@
 import { render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import ReportDynamics from '@/components/flagship/report/ReportDynamics';
+import { typography } from '@/designTokens';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
@@ -51,7 +52,7 @@ function stubDynamics(handlers: Record<string, RouteHandler> = {}) {
 function renderDynamics(
   dynamics: Pick<
     React.ComponentProps<typeof ReportDynamics>,
-    'baselineDynamicId' | 'reformDynamicId'
+    'baselineDynamicId' | 'reformDynamicId' | 'customBaseline' | 'baselineName'
   >
 ) {
   const Wrapper = v3Wrapper();
@@ -83,9 +84,13 @@ describe('ReportDynamics', () => {
 
     const table = await screen.findByRole('table', { name: 'Model assumptions' });
     expect(screen.getByRole('heading', { name: 'Model assumptions' })).toBeInTheDocument();
-    expect(headingsOf(table)).toEqual(
-      expect.arrayContaining(['Default value', 'Baseline / Reform'])
-    );
+    expect(headingsOf(table)).toEqual([
+      'Change',
+      'Default value',
+      'Baseline / After',
+      'Start',
+      'End',
+    ]);
     expect(table).toHaveTextContent('-5%');
   });
 
@@ -96,19 +101,111 @@ describe('ReportDynamics', () => {
     });
 
     const table = await screen.findByRole('table', { name: 'Model assumptions' });
-    expect(headingsOf(table)).toEqual(
-      expect.arrayContaining(['Default value', 'Baseline', 'Reform'])
-    );
+    expect(headingsOf(table)).toEqual([
+      'Change',
+      'Default value',
+      'Baseline',
+      'After',
+      'Start',
+      'End',
+    ]);
     expect(table).toHaveTextContent('-5%');
     expect(table).toHaveTextContent('-10%');
+  });
+
+  test('given a report whose baseline is not custom then there is no Baseline column, only the default and After', async () => {
+    renderDynamics({
+      baselineDynamicId: null,
+      reformDynamicId: V2_DYNAMIC_ID,
+      customBaseline: false,
+    });
+
+    const table = await screen.findByRole('table', { name: 'Model assumptions' });
+    expect(headingsOf(table)).toEqual(['Change', 'Default value', 'After', 'Start', 'End']);
+    expect(table).toHaveTextContent('-5%');
+  });
+
+  test('given a custom baseline with no dynamic then its Baseline column shows the default values plain, and After its own teal', async () => {
+    renderDynamics({
+      baselineDynamicId: null,
+      reformDynamicId: V2_DYNAMIC_ID,
+      customBaseline: true,
+    });
+
+    const table = await screen.findByRole('table', { name: 'Model assumptions' });
+    expect(headingsOf(table)).toEqual([
+      'Change',
+      'Default value',
+      'Baseline',
+      'After',
+      'Start',
+      'End',
+    ]);
+    const [, , baselineCell, reformCell] = within(table).getAllByRole('row')[1].children;
+    expect(baselineCell).toHaveTextContent('0%');
+    expect(baselineCell).not.toHaveStyle({ fontWeight: typography.fontWeight.semibold });
+    expect(reformCell).toHaveTextContent('-5%');
+    expect(reformCell).toHaveStyle({ fontWeight: typography.fontWeight.semibold });
   });
 
   test('given a report that runs no reform then there is no reform column', async () => {
     renderDynamics({ baselineDynamicId: V2_DYNAMIC_ID });
 
     const table = await screen.findByRole('table', { name: 'Model assumptions' });
-    expect(headingsOf(table)).toContain('Baseline');
-    expect(headingsOf(table).join(' ')).not.toContain('Reform');
+    expect(headingsOf(table)).toEqual(['Change', 'Default value', 'Baseline', 'Start', 'End']);
+  });
+
+  test('given a dynamic whose value changes in a later year then each period has its row, with its start and end', async () => {
+    // Given: the income elasticity is -5% until 2027, then -10%
+    const [value] = incomeElasticityOf(V2_DYNAMIC_ID, -0.05).parameter_values;
+    stubDynamics({
+      [BASELINE_PATH]: () =>
+        jsonResponse(
+          v2ItemEnvelope({
+            ...incomeElasticityOf(V2_DYNAMIC_ID, -0.05),
+            parameter_values: [
+              { ...value, end_date: '2027-12-31T00:00:00Z' },
+              {
+                ...value,
+                id: 'f1000000-0000-4000-8000-000000000009',
+                value: -0.1,
+                start_date: '2028-01-01T00:00:00Z',
+              },
+            ],
+          })
+        ),
+    });
+
+    // When
+    renderDynamics({ baselineDynamicId: V2_DYNAMIC_ID, reformDynamicId: V2_DYNAMIC_ID });
+
+    // Then
+    const table = await screen.findByRole('table', { name: 'Model assumptions' });
+    const [, firstPeriod, secondPeriod] = within(table).getAllByRole('row');
+    expect(firstPeriod).toHaveTextContent('-5%');
+    expect(firstPeriod).toHaveTextContent('Jan 1, 2026');
+    expect(secondPeriod).toHaveTextContent('-10%');
+    expect(secondPeriod).toHaveTextContent('Jan 1, 2028');
+  });
+
+  test("given the baseline's name then its column has that name, as Policy changes gives it", async () => {
+    // When
+    renderDynamics({
+      baselineDynamicId: V2_DYNAMIC_ID,
+      reformDynamicId: REPLACEMENT_V2_DYNAMIC_ID,
+      baselineName: 'A smaller credit',
+    });
+
+    // Then
+    const table = await screen.findByRole('table', { name: 'Model assumptions' });
+    expect(headingsOf(table)).toEqual([
+      'Change',
+      'Default value',
+      'A smaller credit',
+      'After',
+      'Start',
+      'End',
+    ]);
   });
 
   test('given no dynamic on either side then nothing shows', () => {

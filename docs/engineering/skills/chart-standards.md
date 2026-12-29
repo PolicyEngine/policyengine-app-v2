@@ -6,6 +6,7 @@ This skill ensures consistent chart styling across PolicyEngine visualizations.
 
 - **Recharts** (default) — used for all standard charts (bar, line, area, stacked bar)
 - **Plotly** (exceptions only, on the website) — notebook embedded JSON and legacy blog posts
+- **Canvas** (exceptions only) — a chart with tens of thousands of marks, which are too many elements for Recharts on a phone (see [Canvas charts](#canvas-charts))
 - **Blog posts on policyengine.org** — ` ```chart ` blocks, rendered by the website with the ui-kit chart defaults (see [Blog post charts](#blog-post-charts))
 
 ## Recharts chart pattern
@@ -235,6 +236,21 @@ import { LazyPlot } from "./LazyPlot";
   useResizeHandler
 />;
 ```
+
+## Canvas charts
+
+A US nationwide report's charts of survey households (`HouseholdIncomeChart.tsx` and
+`HouseholdDistrictChart.tsx`) draw one circle for each of about 57,000 households on a canvas. For a
+chart like them:
+
+- Draw the marks on the canvas, and everything with text (axis, legend, card) as HTML, with
+  `TOOLTIP_STYLE` for the card. Give the canvas `role="img"` and an `aria-label`.
+- Scale the canvas by `window.devicePixelRatio`, and draw all the marks of one color in one path.
+- Place the marks in a Web Worker (`useCircleLayout.ts`), so the page keeps answering.
+- Find the mark under the pointer by its position, with a wider reach for a finger than a mouse
+  (`useHouseholdCard.ts`).
+- Give a map `useMapZoom` and `MapZoomControls`, as the app's other maps have.
+- It has no `ChartContainer` and no CSV download.
 
 ## Blog post charts
 

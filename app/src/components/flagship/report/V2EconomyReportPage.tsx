@@ -13,6 +13,7 @@ import ArchivedReportNotice, {
   ArchiveReportButton,
 } from '@/components/flagship/report/ArchivedReportNotice';
 import type { ReportHouseholdsSource } from '@/components/flagship/report/household/HouseholdImpactSection';
+import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import LeadError from '@/components/flagship/report/LeadError';
 import PythonCodeBlock from '@/components/flagship/report/PythonCodeBlock';
 import RecalculateButton from '@/components/flagship/report/RecalculateButton';
@@ -1147,6 +1148,11 @@ export default function V2EconomyReportPage({
                         }
                         onOpenRun={nav.push}
                       />
+                    ) : undefined
+                  }
+                  settings={
+                    householdOwnerReportId ? (
+                      <LinkHouseholdsSwitch userReportId={householdOwnerReportId} />
                     ) : undefined
                   }
                   notice={
