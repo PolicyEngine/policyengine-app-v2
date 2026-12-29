@@ -6,10 +6,10 @@ import { spacing } from '@/designTokens';
 
 /**
  * The person's reports that name no saved reform, as Your library's
- * "Current law" opens them: reports of current law alone, and reports whose
- * saved reform was deleted. It is laid out as a saved reform is
- * (SavedReformView), without what only a reform has: its changes, a run, a
- * re-run, a name to change and an archive.
+ * "Current law" opens them: household reports of current law alone, and
+ * reports whose saved reform was deleted (ReformsPage picks them). It is
+ * laid out as a saved reform is (SavedReformView), without what only a
+ * reform has: its changes, a run, a re-run, a name to change and an archive.
  */
 export default function CurrentLawReportsView({
   lead,

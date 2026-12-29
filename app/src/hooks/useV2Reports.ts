@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import {
   focusManager,
+  hashKey,
+  queryOptions,
   useIsMutating,
   useMutation,
   useQueries,
@@ -533,6 +535,24 @@ export function useV2ReportYearEconomies({
   );
 }
 
+/** The read of a v2 report at one of its runs, which useV2ReportAtRun describes. */
+const v2ReportAtRunQuery = (countryId: string, reportId: string, runId: string | null) =>
+  queryOptions({
+    queryKey: v2ReportQueryKeys.report(countryId, reportId, runId),
+    queryFn: () => fetchV2Report(countryId, reportId, { runId }),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+/** The read of a v2 report's summary, which useV2ReportSummary describes. */
+const v2ReportSummaryQuery = (countryId: string, reportId: string) =>
+  queryOptions({
+    queryKey: v2ReportQueryKeys.summary(countryId, reportId),
+    queryFn: () => fetchV2ReportSummary(countryId, reportId),
+    staleTime: 60_000,
+    retry: false,
+  });
+
 /**
  * A saved report's v2 report at the run the record shows (`runId`), as its
  * row in a list of saved reports shows it: read by the report's ID with
@@ -546,11 +566,8 @@ export function useV2ReportAtRun(
   runId: string | null | undefined
 ) {
   return useQuery({
-    queryKey: v2ReportQueryKeys.report(countryId, reportId ?? '', runId ?? null),
-    queryFn: () => fetchV2Report(countryId, reportId!, { runId }),
+    ...v2ReportAtRunQuery(countryId, reportId ?? '', runId ?? null),
     enabled: !!reportId && !!runId,
-    staleTime: 60_000,
-    retry: false,
   }).data;
 }
 
@@ -563,12 +580,40 @@ export function useV2ReportAtRun(
  */
 export function useV2ReportSummary(countryId: string, reportId: string | null | undefined) {
   return useQuery({
-    queryKey: v2ReportQueryKeys.summary(countryId, reportId ?? ''),
-    queryFn: () => fetchV2ReportSummary(countryId, reportId!),
+    ...v2ReportSummaryQuery(countryId, reportId ?? ''),
     enabled: !!reportId,
-    staleTime: 60_000,
-    retry: false,
   }).data;
+}
+
+/** A saved report on the v2 routes: its v2 report, and the run it shows, if it names one. */
+interface SavedV2Report {
+  reportId: string;
+  reportRunId?: string | null;
+}
+
+/**
+ * Several saved reports' v2 reports at once, for a page that sorts them by
+ * what they ran: each read as its row in a list reads it (useV2ReportAtRun
+ * at its run, useV2ReportSummary without one), so opening the list reads
+ * none again. `reportOf` is a saved report's v2 report, or undefined while
+ * it isn't read, where its read failed, and where there is no such report.
+ * `allRead` says each was read once, failed reads included: it stays so
+ * while a row tries a failed read again.
+ */
+export function useV2SavedReports(countryId: string, savedReports: SavedV2Report[]) {
+  const readOf = ({ reportId, reportRunId }: SavedV2Report) =>
+    reportRunId
+      ? v2ReportAtRunQuery(countryId, reportId, reportRunId)
+      : v2ReportSummaryQuery(countryId, reportId);
+  const keyOf = (savedReport: SavedV2Report) => hashKey(readOf(savedReport).queryKey);
+  // Two saved reports can show the same run of one report, which is read once.
+  const reads = new Map(savedReports.map((saved) => [keyOf(saved), readOf(saved)]));
+  const results = useQueries({ queries: [...reads.values()] });
+  const reports = new Map([...reads.keys()].map((key, index) => [key, results[index].data]));
+  return {
+    reportOf: (savedReport: SavedV2Report) => reports.get(keyOf(savedReport)) ?? undefined,
+    allRead: results.every((result) => result.isFetched),
+  };
 }
 
 /**

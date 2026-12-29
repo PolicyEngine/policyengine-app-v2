@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSelector, useStore } from 'react-redux';
 import { billRunYear, TrackedBill } from '@/api/billFeed';
 import { readsV2Report, reportPath, type FlagshipReportRecord } from '@/api/flagshipReportStore';
+import { runsCurrentLawAlone } from '@/api/v2Reports';
 import { RenameIngredientModal } from '@/components/common/RenameIngredientModal';
 import ArchiveConfirmationDialog from '@/components/flagship/ArchiveConfirmationDialog';
 import BackToListLink from '@/components/flagship/BackToListLink';
@@ -51,6 +52,7 @@ import { useSavedReformTransfer } from '@/hooks/useMissingParameterTransfers';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
 import { useTrackedBills } from '@/hooks/useTrackedBills';
 import { useV2LibraryRerun } from '@/hooks/useV2LibraryRerun';
+import { useV2SavedReports } from '@/hooks/useV2Reports';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import { cn } from '@/lib/utils';
@@ -370,11 +372,21 @@ export default function ReformsPage() {
     reformId
       ? (reports ?? []).filter((report) => report.reformId === reformId && !report.archived)
       : [];
-  // The reports that name no saved reform, which "Current law" lists: those
-  // of current law alone, and those whose saved reform was deleted.
-  const reportsWithoutReform = (reports ?? []).filter(
-    (report) => !report.reformId && !report.archived
+  // The reports that name no saved reform, which "Current law" lists: household
+  // reports of current law alone, and reports whose saved reform was deleted.
+  // A society-wide report of current law alone isn't offered yet, so it is left
+  // out. Only its v2 report says it is one, so each is read (while Your library
+  // is open), and "Current law" is listed once all are: its count never changes
+  // on screen. One that couldn't be read, or that only API v1 holds, stays.
+  const namingNoReform = (reports ?? []).filter((report) => !report.reformId && !report.archived);
+  const v2Reports = useV2SavedReports(
+    countryId,
+    tab === 'yours' ? namingNoReform.filter((report) => readsV2Report(report)) : []
   );
+  const reportsWithoutReform = namingNoReform.filter((report) => {
+    const v2Report = readsV2Report(report) ? v2Reports.reportOf(report) : undefined;
+    return !v2Report || v2Report.kind === 'household' || !runsCurrentLawAlone(v2Report);
+  });
   const newestOf = (runs: FlagshipReportRecord[]) =>
     runs.length === 0 ? null : runs.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
   const newestWithoutReform = newestOf(reportsWithoutReform);
@@ -511,7 +523,7 @@ export default function ReformsPage() {
   const visibleReforms = listedReforms.filter((reform) =>
     matches(reform.label || 'Untitled reform')
   );
-  const currentLawListed = reportsWithoutReform.length > 0;
+  const currentLawListed = v2Reports.allRead && reportsWithoutReform.length > 0;
   const currentLawShown = currentLawListed && matches(CURRENT_LAW_LABEL);
 
   const selectedBill = selectedId ? bills.find((bill) => bill.id === selectedId) : null;

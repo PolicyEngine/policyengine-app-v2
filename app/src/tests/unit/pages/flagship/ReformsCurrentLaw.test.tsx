@@ -280,9 +280,10 @@ describe('ReformsPage, reports that name no saved reform', () => {
     expect(requestsTo(fetchStub, HOUSEHOLD_REPORT_PATH)).toHaveLength(0);
   });
 
-  test('given the row is opened then it lists every such report, and All reforms goes back', async () => {
+  test('given the row is opened then it lists every such report, reading none again, and All reforms goes back', async () => {
     // Given
     const user = userEvent.setup();
+    const fetchStub = stubPublicApiFetch(currentLawReportRoutes());
     await openLibrary([CURRENT_LAW_HOUSEHOLD_RECORD, DELETED_REFORM_RECORD]);
 
     // When
@@ -293,6 +294,7 @@ describe('ReformsPage, reports that name no saved reform', () => {
     expect(await within(list).findByText('2026 household report')).toBeInTheDocument();
     expect(await within(list).findByText('2027 report')).toBeInTheDocument();
     expect(within(list).getAllByText(CURRENT_LAW_TEXT.REFORM_NOT_SAVED)).toHaveLength(1);
+    expect(requestsTo(fetchStub, HOUSEHOLD_REPORT_PATH)).toHaveLength(1);
 
     // When
     await user.click(screen.getByRole('button', { name: 'All reforms' }));
