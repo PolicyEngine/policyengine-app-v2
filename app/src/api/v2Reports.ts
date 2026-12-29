@@ -100,8 +100,7 @@ export interface V2ReportRequest {
   regionCode: string;
   /** The baseline's v2 policy, or current law (V2_CURRENT_LAW_POLICY_ID, or none). */
   baselinePolicyId?: string | null;
-  /** The reform's v2 policy, or null for current law. */
-  reformPolicyId: string | null;
+  reformPolicyId: string;
   /**
    * The API v2 dynamic both sides run with, so the report compares the
    * policies under the same dynamics; with none, dynamic parameters keep

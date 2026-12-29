@@ -583,8 +583,8 @@ export function DraftRunBar({
     !updatesSavedReform &&
     !baseline.reform &&
     !baseline.pending;
-  // The parameters added are all at current law, and that can't run alone.
-  const nothingToRun = !empty && adjusted.length === 0 && !currentLawRun;
+  // Nothing differs from current law, and this draft can't run that alone.
+  const nothingToRun = adjusted.length === 0 && !currentLawRun;
   // Model assumptions are saved for the values that differ from theirs.
   const dynamics = draft.dynamics ?? [];
   const assumptionsToSave = dynamics.some((dynamic) =>
@@ -931,7 +931,7 @@ export function DraftRunBar({
             }}
             currentLawAlone={currentLawRun}
             disabled={
-              (adjusted.length === 0 && !currentLawRun) ||
+              nothingToRun ||
               dynamicsLoading ||
               saving ||
               baseline.pending ||

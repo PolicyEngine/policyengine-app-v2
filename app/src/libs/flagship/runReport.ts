@@ -1032,6 +1032,11 @@ async function runV2FlagshipReport(
     },
     context
   );
+  // Only a household report can be of current law alone; runFlagshipReport
+  // refuses the run that would have no policy here.
+  if (reformPolicyId === null) {
+    throw new Error('Cannot run a society-wide report with no reform');
+  }
   const compared = {
     countryId,
     regionCode: catalogRegionCode(region, countryId, context.regions),

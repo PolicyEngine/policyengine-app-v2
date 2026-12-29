@@ -226,7 +226,7 @@ export default function BuildPage() {
             <AddParameterBar onPick={pick} autoFocus />
             {V3_API_ROUTES === 'v2' && (
               <Button variant="outline" className="tw:self-center" onClick={startCurrentLawDraft}>
-                Create a household report of current law
+                Create a report of current law
               </Button>
             )}
           </>
