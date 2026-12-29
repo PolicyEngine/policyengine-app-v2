@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconBuildingCommunity, IconChartBar } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSelector } from 'react-redux';
+import { useSelector, useStore } from 'react-redux';
 import { reportLinkPath } from '@/api/flagshipReportStore';
 import { ApiReportHouseholdStore } from '@/api/reportHouseholdStore';
 import { ApiSavedHouseholdStore } from '@/api/savedHouseholdStore';
@@ -135,6 +135,7 @@ export default function SocietyWideReportSection({
 }: SocietyWideReportSectionProps) {
   const nav = useAppNavigate();
   const queryClient = useQueryClient();
+  const appStore = useStore<RootState>();
   const reformStore = useReformStore();
   const runReport = useRunFlagshipReport();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
@@ -234,7 +235,8 @@ export default function SocietyWideReportSection({
             parameters: provisionParameters(provisions),
             label: title || UNTITLED_REFORM,
           },
-          reformStore
+          reformStore,
+          appStore.getState().metadata.parameters
         );
         if (listedId !== reformId) {
           void queryClient.invalidateQueries({ queryKey: ['reforms'] });

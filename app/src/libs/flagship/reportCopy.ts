@@ -240,13 +240,15 @@ const HOUSEHOLD_REPORT_PROVENANCE: ReformProvenance = { source: 'manual', ref: '
  * as once the reform was deleted, or the person archived it. The library
  * lists a report only under its reform, and no archived one, so the new
  * report then goes under a saved reform that has the same policy (reused,
- * else created), as a copy does.
+ * else created), as a copy does. `currentLaw` is the parameters loaded, to
+ * compare indexed values with the same by year.
  */
 export async function listedReformId(
   countryId: CountryId,
   reformId: string | null,
   policy: ReportCopyPolicy,
-  reformStore: ReformStore
+  reformStore: ReformStore,
+  currentLaw?: ReportCopyStores['currentLaw']
 ): Promise<string | null> {
   if (reformId && !(await reformStore.isArchived(reformId))) {
     return reformId;
@@ -256,7 +258,7 @@ export async function listedReformId(
     countryId,
     policy,
     reforms,
-    { reformStore },
+    { reformStore, currentLaw },
     HOUSEHOLD_REPORT_PROVENANCE
   );
   return listed.id ?? null;
