@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipReportStore } from '@/hooks/useFlagshipStores';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
@@ -19,4 +20,21 @@ export function useReportsIncludingHousehold(savedHouseholdId: string) {
     queryKey: flagshipReportQueryKeys.includingHousehold(scope, countryId, savedHouseholdId),
     queryFn: () => store.findIncludingHousehold(savedHouseholdId),
   });
+}
+
+/**
+ * Marks every saved household page's list of the reports that include it
+ * stale, so each reads it again. Call it after a change to which reports a
+ * saved household is on, whether or not the change was answered: a save
+ * that fails after API v2 has stored part of it has still changed them.
+ */
+export function useHouseholdReportListsChanged() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    () =>
+      void queryClient.invalidateQueries({
+        queryKey: flagshipReportQueryKeys.includingAnyHousehold,
+      }),
+    [queryClient]
+  );
 }

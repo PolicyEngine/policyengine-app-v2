@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { IconHome, IconPencil, IconPlus, IconTable, IconTrash } from '@tabler/icons-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
   ApiReportHouseholdStore,
@@ -54,6 +54,7 @@ import {
   type PlaceRequestedHouseholdReport,
 } from '@/hooks/useFlagshipHousehold';
 import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
+import { useHouseholdReportListsChanged } from '@/hooks/useReportsIncludingHousehold';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { describeHousehold, householdEarnings } from '@/libs/flagship/householdDescription';
@@ -67,7 +68,6 @@ import {
   loadParameterDependencies,
 } from '@/libs/flagship/parameterDependencies';
 import type { HouseholdRunMoves } from '@/libs/flagship/reportHouseholdRunMoves';
-import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
 import type { V2HouseholdReportRun } from '@/libs/flagship/v2HouseholdRun';
 import { v2StoredHouseholdKeys } from '@/libs/queryKeys';
 import type { Household } from '@/models/Household';
@@ -471,11 +471,7 @@ function HouseholdTab({
   // Each saved household's page lists the reports it is on
   // (useReportsIncludingHousehold): a saved household added to the report,
   // saved from the tab or taken off it changes those lists.
-  const queryClient = useQueryClient();
-  const householdReportListsChanged = () =>
-    void queryClient.invalidateQueries({
-      queryKey: flagshipReportQueryKeys.includingAnyHousehold,
-    });
+  const householdReportListsChanged = useHouseholdReportListsChanged();
   // Each household by a key of its own, so removing one keeps the others' inputs.
   const [households, setHouseholds] = useState<TabHousehold[]>(() =>
     listed.map((entry, index) => ({
@@ -662,25 +658,31 @@ function HouseholdTab({
             throw new Error('This household is no longer on the report.');
           }
           const owned = isOwned(household.entry) ? household.entry : null;
-          let saved = owned
-            ? await store
-                .saveEdit(owned, stored.id, { name: household.name, variables: calculated })
-                .catch((error: unknown) => {
-                  if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
-                    throw error;
-                  }
-                  // The edit is saved and linked: the tab keeps the new link,
-                  // and says the copy's link is still on the report.
-                  setSaveError(error.message);
-                  return error.entry;
-                })
-            : await store.addBuilt({
-                householdId: stored.id,
-                name: household.name,
-                year: Number(year),
-                variables: calculated,
-              });
-          householdReportListsChanged();
+          let saved: OwnedReportHousehold;
+          try {
+            saved = owned
+              ? await store
+                  .saveEdit(owned, stored.id, { name: household.name, variables: calculated })
+                  .catch((error: unknown) => {
+                    if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
+                      throw error;
+                    }
+                    // The edit is saved and linked: the tab keeps the new link,
+                    // and says the copy's link is still on the report.
+                    setSaveError(error.message);
+                    return error.entry;
+                  })
+              : await store.addBuilt({
+                  householdId: stored.id,
+                  name: household.name,
+                  year: Number(year),
+                  variables: calculated,
+                });
+          } finally {
+            // A save that fails part-way may already have moved the saved
+            // household to new inputs, or linked it.
+            householdReportListsChanged();
+          }
           // Its first save, or an edit of a copy saved as a new saved household.
           const newLink = !owned || saved.id !== owned.id;
           const now = onTab();
