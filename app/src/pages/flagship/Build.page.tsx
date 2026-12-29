@@ -158,6 +158,13 @@ export default function BuildPage() {
   return (
     <WorkspaceLayout>
       <div
+        // The run bar under a reform is sticky, and a sticky element can't
+        // leave its parent: scrolled to the end, it stops where this column
+        // ends. So with a draft open the column has no bottom padding and
+        // takes back the scroll area's own (FlagshipShell's p-lg, sm:p-2xl,
+        // the sizes the bar's negative bottom uses), and ends at the scroll
+        // area's bottom edge, where the bar sits while the page scrolls.
+        className={cn(current && 'tw:-mb-lg tw:sm:-mb-2xl')}
         style={{
           display: 'flex',
           flexDirection: 'column',
@@ -165,7 +172,7 @@ export default function BuildPage() {
           width: '100%',
           // An empty page centers its one question; a reform starts at the top.
           paddingTop: current ? spacing.lg : '16vh',
-          paddingBottom: spacing['4xl'],
+          paddingBottom: current ? 0 : spacing['4xl'],
         }}
       >
         {current ? (
