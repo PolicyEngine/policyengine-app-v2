@@ -46,6 +46,53 @@ describe('ParameterValueRows', () => {
     vi.unstubAllGlobals();
   });
 
+  describe('given an indexed value', () => {
+    const drawIndexed = (indexedTo: string[]) =>
+      render(
+        <ParameterValueRows
+          label="Values"
+          firstHeading="Parameter"
+          blocks={[{ key: VALUE_PATH, rows: [moneyRow({ indexedTo, effective: '2026 onward' })] }]}
+        />
+      );
+
+    test('then "Indexed to" stands before "Effective" and names the index', () => {
+      // When
+      drawIndexed(['CPI-U']);
+
+      // Then
+      expect(headings()).toEqual([
+        'Parameter',
+        'Current law',
+        'New value',
+        'Indexed to',
+        'Effective',
+      ]);
+      const cells = within(rowOf(screen.getByRole('rowheader'))).getAllByRole('cell');
+      expect(cells.slice(2).map((valueCell) => valueCell.textContent)).toEqual([
+        'CPI-U',
+        '2026 onward',
+      ]);
+    });
+
+    test('given several indexes then the cell lists each in a row of its own', () => {
+      // When
+      drawIndexed(['CPI-U', 'Average wage index']);
+
+      // Then
+      const indexes = screen.getAllByRole('listitem').map((item) => item.textContent);
+      expect(indexes).toEqual(['CPI-U', 'Average wage index']);
+    });
+
+    test('given no row is indexed then there is no "Indexed to" column', () => {
+      // When
+      drawIndexed([]);
+
+      // Then
+      expect(headings()).toEqual(['Parameter', 'Current law', 'New value', 'Effective']);
+    });
+  });
+
   describe('given each kind of single value', () => {
     test.each(SINGLE_VALUE_KINDS)(
       'given $kind then its row holds its name, current law and its input',

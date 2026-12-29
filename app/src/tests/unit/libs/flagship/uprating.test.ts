@@ -9,6 +9,7 @@ import {
   growthOf,
   growthOptions,
   growthTiming,
+  indexNames,
   roundValue,
   valuesByYear,
 } from '@/libs/flagship/uprating';
@@ -112,6 +113,23 @@ describe('growthOptions with an index the menu does not offer', () => {
 
   test('given a change that grows with an offered index then the menu is the usual one', () => {
     expect(labels('gov.bls.cpi.cpi_u')).toEqual(['None', 'CPI-U']);
+  });
+});
+
+describe('indexNames', () => {
+  test.each([
+    ['one the menu offers', 'gov.bls.cpi.cpi_u', ['CPI-U']],
+    ["current law's own growth", 'current_law', ["Current law's rate"]],
+    ['a value that holds', 'fixed', []],
+    ['no growth', undefined, []],
+    ['one the menu does not offer', 'gov.other.index', ['Other index']],
+    ['one whose name is not loaded', 'gov.unloaded.index', ['gov.unloaded.index']],
+  ])('given %s then it says what the value grows with', (_index, growth, expected) => {
+    const parameters = {
+      'gov.other.index': { ...param('index', {}), label: 'Other index' },
+    } as unknown as ParameterMetadataCollection;
+
+    expect(indexNames(growth, 'us', parameters)).toEqual(expected);
   });
 });
 

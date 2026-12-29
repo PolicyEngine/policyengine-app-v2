@@ -224,6 +224,33 @@ describe('DraftTable', () => {
   describe('given a breakdown of more than 12 members', () => {
     // A size for each of 13 households
     const sizePath = (size: number) => `gov.usda.snap.max_allotment.main.${size}`;
+
+    test('given two members grow with different indexes then the closed row lists both', () => {
+      // Given
+      const indexedSize = (size: number, growth: string) => ({
+        path: sizePath(size),
+        breadcrumb: `USDA → SNAP → Max allotment → Main → ${size}`,
+        unit: 'currency-USD',
+        baselineValue: 200,
+        value: 300,
+        intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: 300 }],
+        growth,
+      });
+      addDraftProvision('us', indexedSize(1, 'gov.bls.cpi.cpi_u'));
+      addDraftProvision('us', indexedSize(2, 'gov.ssa.nawi'));
+
+      // When
+      render(<TableHarness />);
+
+      // Then
+      const group = tableRow(screen.getByRole('button', { name: 'Open Max allotment main' }));
+      expect(textsOf(within(group).getAllByRole('listitem'))).toEqual([
+        'CPI-U',
+        'Average wage index',
+      ]);
+      expect(within(group).getByText('2026 onward')).toBeInTheDocument();
+    });
+
     beforeEach(() => {
       const sizes = Array.from({ length: 13 }, (_, index) => index + 1);
       seedMetadata({
@@ -1059,10 +1086,9 @@ describe('DraftTable', () => {
         { startDate: '2028-01-01', endDate: FOREVER, value: 3180 },
       ]);
       await user.click(screen.getByRole('button', { name: 'Close Base amount' }));
-      expect(screen.getByText('2026 onward · CPI-U')).toHaveAttribute(
-        'title',
-        '2026 onward, indexed to CPI-U'
-      );
+      const closedRow = within(tableRow(screen.getByRole('button', { name: 'Open Base amount' })));
+      expect(closedRow.getByText('CPI-U')).toBeInTheDocument();
+      expect(closedRow.getByText('2026 onward')).toBeInTheDocument();
     });
 
     test('then choosing Indexed grows an amount still at current law', async () => {
@@ -1261,7 +1287,17 @@ describe('DraftTable', () => {
       expect(valueEditor().queryByRole('spinbutton')).not.toBeInTheDocument();
       const single = screen.getByLabelText('Single, 2027');
       expect(single).toHaveTextContent('$20,600');
-      expect(within(tableRow(single)).getByText('2026 onward · CPI-U')).toBeInTheDocument();
+      expect(textsOf(within(table).getAllByRole('columnheader'))).toEqual([
+        'Parameter',
+        'Current law',
+        'New value',
+        'Indexed to',
+        'Effective',
+      ]);
+      expect(textsOf(within(tableRow(single)).getAllByRole('cell')).slice(2)).toEqual([
+        'CPI-U',
+        '2026 onward',
+      ]);
       // No year is added here: the model's last one ends them.
       expect(screen.queryByRole('button', { name: /^Add \d+ years$/ })).not.toBeInTheDocument();
 

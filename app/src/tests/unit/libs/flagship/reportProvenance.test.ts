@@ -4,6 +4,7 @@ import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import { provisionPeriods } from '@/libs/flagship/runReport';
 import {
   CPI_GROWTH_SETTINGS,
+  HELD_IN_2028,
   INDEXED_CHANGE,
   INDEXED_CHANGE_BY_YEAR,
   INDEXED_POLICY_METADATA,
@@ -125,6 +126,14 @@ describe('provisionsFromPolicy with an indexed change', () => {
       baselineValue: 16950,
       ...CPI_GROWTH_SETTINGS,
     });
+  });
+
+  test("given one then the report's change also keeps it as the policy stores it, for the table of changes", () => {
+    expect(provisionOf(INDEXED_CHANGE).storedIntervals).toEqual([INDEXED_CHANGE]);
+  });
+
+  test('given no indexed value then the change keeps its dated values once', () => {
+    expect(provisionOf(HELD_IN_2028)).not.toHaveProperty('storedIntervals');
   });
 
   test.each([

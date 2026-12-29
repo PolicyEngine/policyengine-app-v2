@@ -3,6 +3,7 @@ import { FOREVER } from '@/constants';
 import {
   changeDateLabel,
   dayLabel,
+  indexedPeriod,
   onwardLabel,
   periodLabel,
   provisionName,
@@ -132,6 +133,33 @@ describe('dayLabel', () => {
     expect(dayLabel('2026-01-01', 'uk')).toBe('1 Jan 2026');
     expect(dayLabel('2026-01-01', 'uk', { long: true })).toBe('1 January 2026');
     expect(dayLabel('2026-01-01', 'us', { long: true })).toBe('January 1, 2026');
+  });
+});
+
+describe('indexedPeriod', () => {
+  const yearly = [
+    { startDate: '2026-01-01', endDate: '2026-12-31', value: 18000 },
+    { startDate: '2027-01-01', endDate: FOREVER, value: 18500 },
+  ];
+
+  test('given a value that grows from the year after it is set then its period and its index are apart', () => {
+    const provision = { growth: 'gov.bls.cpi.cpi_u', growthStart: 2027, growthBase: 2026 };
+
+    expect(indexedPeriod(provision, yearly)).toEqual({ when: '2026 onward', indexedTo: ['CPI-U'] });
+  });
+
+  test('given one that grows later or from another base then the index says so in full', () => {
+    const provision = { growth: 'gov.bls.cpi.cpi_u', growthStart: 2028, growthBase: 2026 };
+
+    expect(indexedPeriod(provision, yearly)).toEqual({
+      when: '2026 onward',
+      indexedTo: ['CPI-U'],
+      indexedToTitle: 'CPI-U, from 2028 on a 2026 base',
+    });
+  });
+
+  test('given a value that holds then it is not indexed', () => {
+    expect(indexedPeriod({ growth: 'fixed' }, yearly)).toBeNull();
   });
 });
 

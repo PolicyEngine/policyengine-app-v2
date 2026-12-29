@@ -148,7 +148,11 @@ describe('a tracked bill with an indexed value', () => {
       { priorLaw: true }
     );
 
-    expect(provision).toMatchObject({ intervals: INDEXED_CHANGE_BY_YEAR, ...CPI_GROWTH_SETTINGS });
+    expect(provision).toMatchObject({
+      intervals: INDEXED_CHANGE_BY_YEAR,
+      storedIntervals: [INDEXED_CHANGE],
+      ...CPI_GROWTH_SETTINGS,
+    });
     expect(provision.baselineIntervals?.map(({ value }) => value)).toEqual([16100, 17050, 17700]);
   });
 

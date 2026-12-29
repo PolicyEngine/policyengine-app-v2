@@ -72,6 +72,7 @@ import {
   RESUMED_CHANGE,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
+import type { ValueIndexing } from '@/types/subIngredients/valueInterval';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -128,25 +129,207 @@ describe('PolicyValuesTable', () => {
 
   describe('an indexed value', () => {
     const column = { heading: 'Your reform', parameters: INDEXED_PARAMETERS };
+    const interrupted = {
+      heading: 'Your reform',
+      parameters: [{ name: STANDARD_DEDUCTION_PATH, values: [INDEXED_CHANGE, HELD_IN_2028] }],
+    };
+    /** Opens the chart of indexed values, then the table of them under it. */
+    const openValuesByYear = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByRole('button', { name: 'Show indexed values' }));
+      await user.click(screen.getByRole('button', { name: 'Show values by year' }));
+      return screen.getByRole('table', { name: /^Values by year/ });
+    };
+    /** A table's body rows, each one's name and cells as text. */
+    const namedRows = (shown: HTMLElement) =>
+      within(shown)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => [...row.children].map((rowCell) => rowCell.textContent));
 
-    test('given one with no end date then it has the yearly values Build writes for an indexed change', () => {
+    test('given one with no end date then it is one row, with its index in a column of its own', () => {
       // When
       render(<PolicyValuesTable columns={[column]} parameters={INDEXED_POLICY_METADATA} />);
 
       // Then
+      expect(columnHeadings()).toEqual([
+        'Change',
+        'Current law',
+        'Your reform',
+        'Indexed to',
+        'Start',
+        'End',
+      ]);
+      expect(cellRows()).toEqual([['$16,100', '$18,000', 'CPI-U', 'Jan 1, 2026', 'No end date']]);
+      const name = screen.getByRole('rowheader');
+      expect(foldLines(name)).toEqual(['$16,100 → $18,000', 'Indexed to CPI-U']);
+    });
+
+    test('given another value interrupts it then each period has its row, and the last starts at its grown amount', () => {
+      // When
+      render(<PolicyValuesTable columns={[interrupted]} parameters={INDEXED_POLICY_METADATA} />);
+
+      // Then
       expect(cellRows()).toEqual([
-        ['$16,100', '$18,000', 'Jan 1, 2026', 'Dec 31, 2027'],
-        ['$16,950', '$19,050', 'Jan 1, 2028', 'Dec 31, 2028'],
-        ['$17,400', '$19,800', 'Jan 1, 2029', 'No end date'],
+        ['$16,100', '$18,000', 'CPI-U', 'Jan 1, 2026', 'Dec 31, 2027'],
+        ['$16,950', '$20,000', '—', 'Jan 1, 2028', 'Dec 31, 2028'],
+        ['$17,400', '$19,800', 'CPI-U', 'Jan 1, 2029', 'No end date'],
       ]);
     });
 
-    test('given its index is not loaded then it says how it is indexed', () => {
+    test("given a report's change then its table has the same rows as the policy's", () => {
+      // Given
+      const provisions = provisionsFromPolicy(
+        { parameters: interrupted.parameters },
+        INDEXED_POLICY_METADATA,
+        '2026'
+      );
+
+      // When
+      render(
+        <PolicyValuesTable
+          columns={[provisionsColumn(provisions, 'After')]}
+          parameters={INDEXED_POLICY_METADATA}
+        />
+      );
+
+      // Then
+      expect(cellRows().map(([, after, indexedTo]) => [after, indexedTo])).toEqual([
+        ['$18,000', 'CPI-U'],
+        ['$20,000', '—'],
+        ['$19,800', 'CPI-U'],
+      ]);
+    });
+
+    test('given no indexed value then the table has no column for one and no chart to open', () => {
+      // When
+      const held = {
+        heading: 'Held',
+        parameters: [{ name: STANDARD_DEDUCTION_PATH, values: [HELD_IN_2028] }],
+      };
+      render(<PolicyValuesTable columns={[held]} parameters={INDEXED_POLICY_METADATA} />);
+
+      // Then
+      expect(columnHeadings()).toEqual(['Change', 'Current law', 'Held', 'Start', 'End']);
+      expect(screen.queryByRole('button', { name: 'Show indexed values' })).not.toBeInTheDocument();
+    });
+
+    test('given its indexed values are opened then a chart shows, and a table of them opens under it', async () => {
+      // Given
+      const user = userEvent.setup();
+      render(<PolicyValuesTable columns={[column]} parameters={INDEXED_POLICY_METADATA} />);
+      expect(screen.queryByLabelText('Legend')).not.toBeInTheDocument();
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Show indexed values' }));
+
+      // Then
+      expect(screen.getByLabelText('Legend')).toHaveTextContent(/^Current lawYour reform$/);
+      expect(screen.getAllByRole('table')).toHaveLength(1);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Show values by year' }));
+
+      // Then
+      const byYear = screen.getByRole('table', { name: /^Values by year/ });
+      expect(columnHeadings(byYear)).toEqual(['Year', 'Current law', 'Your reform']);
+      expect(namedRows(byYear)).toEqual([
+        ['2026', '$16,100', '$18,000'],
+        ['2027', '$16,500', '$18,000'],
+        ['2028', '$16,950', '$19,050'],
+        ['2029 onward', '$17,400', '$19,800'],
+      ]);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Hide indexed values' }));
+
+      // Then
+      expect(screen.queryByLabelText('Legend')).not.toBeInTheDocument();
+    });
+
+    test('given it starts within a year then its yearly values keep that day', async () => {
+      // Given
+      const user = userEvent.setup();
+      const midYear = {
+        heading: 'Your reform',
+        parameters: [
+          {
+            name: STANDARD_DEDUCTION_PATH,
+            values: [{ ...INDEXED_CHANGE, startDate: '2026-07-01' }],
+          },
+        ],
+      };
+      render(<PolicyValuesTable columns={[midYear]} parameters={INDEXED_POLICY_METADATA} />);
+
+      // Then
+      expect(namedRows(await openValuesByYear(user)).slice(0, 2)).toEqual([
+        ['Jul 1, 2026 – Dec 31, 2026', '$16,100', '$18,000'],
+        ['2027', '$16,500', '$18,000'],
+      ]);
+    });
+
+    test('given a baseline that sets the parameter too then the chart and its table show both policies', async () => {
+      // Given
+      const user = userEvent.setup();
+      const baseline = {
+        heading: 'Baseline',
+        comparedWith: true,
+        parameters: [{ name: STANDARD_DEDUCTION_PATH, values: [HELD_IN_2028] }],
+      };
+      render(
+        <PolicyValuesTable
+          columns={[baseline, { ...column, heading: 'After' }]}
+          parameters={INDEXED_POLICY_METADATA}
+        />
+      );
+
+      // Then
+      const byYear = await openValuesByYear(user);
+      expect(screen.getByLabelText('Legend')).toHaveTextContent(/^Current lawBaselineAfter$/);
+      expect(namedRows(byYear)).toEqual([
+        ['2026', '$16,100', '$16,100', '$18,000'],
+        ['2027', '$16,500', '$16,500', '$18,000'],
+        ['2028', '$16,950', '$20,000', '$19,050'],
+        ['2029 onward', '$17,400', '$17,400', '$19,800'],
+      ]);
+    });
+
+    test('given two indexed parameters then each can be chosen for the chart', async () => {
+      // Given
+      const user = userEvent.setup();
+      const jointPath = 'gov.irs.deductions.standard.amount.JOINT';
+      const parameters = {
+        ...INDEXED_POLICY_METADATA,
+        [jointPath]: {
+          ...INDEXED_POLICY_METADATA[STANDARD_DEDUCTION_PATH],
+          parameter: jointPath,
+          label: 'Standard deduction (Joint)',
+        },
+      };
+      const both = {
+        heading: 'After',
+        parameters: [
+          ...INDEXED_PARAMETERS,
+          { name: jointPath, values: [{ ...INDEXED_CHANGE, value: 36000 }] },
+        ],
+      };
+      render(<PolicyValuesTable columns={[both]} parameters={parameters} />);
+      await openValuesByYear(user);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Standard deduction (Joint)' }));
+
+      // Then
+      const byYear = screen.getByRole('table', { name: /^Values by year.*Joint/ });
+      expect(namedRows(byYear)[0]).toEqual(['2026', '$16,100', '$36,000']);
+    });
+
+    test('given its index is not loaded then it names the index and has no yearly values to open', () => {
       // When: another country's policy, shown without that country's metadata
       render(<PolicyValuesTable columns={[column]} parameters={{}} />);
 
       // Then
-      expect(cellRows()).toEqual([['—', '18000, indexed to CPI-U', 'Jan 1, 2026', 'No end date']]);
+      expect(cellRows()).toEqual([['—', '18000', 'CPI-U', 'Jan 1, 2026', 'No end date']]);
+      expect(screen.queryByRole('button', { name: 'Show indexed values' })).not.toBeInTheDocument();
     });
 
     test('given a part that resumes and an index that is not loaded then it says which year its amount is of', () => {
@@ -158,12 +341,7 @@ describe('PolicyValuesTable', () => {
       render(<PolicyValuesTable columns={[resumed]} parameters={{}} />);
 
       // Then
-      expect(cellRows()[1]).toEqual([
-        '—',
-        '18000 in 2026, indexed to CPI-U',
-        'Jan 1, 2029',
-        'No end date',
-      ]);
+      expect(cellRows()[1]).toEqual(['—', '18000 in 2026', 'CPI-U', 'Jan 1, 2029', 'No end date']);
     });
 
     test('given a period after its amount and an index that is not loaded then it says which year its amount is of', () => {
@@ -175,10 +353,21 @@ describe('PolicyValuesTable', () => {
       render(<PolicyValuesTable columns={[column, held]} parameters={{}} />);
 
       // Then
-      expect(cellRows().map(([, indexed, , start]) => [indexed, start])).toEqual([
-        ['18000, indexed to CPI-U', 'Jan 1, 2026'],
-        ['18000 in 2026, indexed to CPI-U', 'Jan 1, 2028'],
-        ['18000 in 2026, indexed to CPI-U', 'Jan 1, 2029'],
+      expect(columnHeadings()).toEqual([
+        'Change',
+        'Current law',
+        'Your reform',
+        'Indexed to',
+        'Held',
+        'Start',
+        'End',
+      ]);
+      expect(
+        cellRows().map(([, amount, indexedTo, , start]) => [amount, indexedTo, start])
+      ).toEqual([
+        ['18000', 'CPI-U', 'Jan 1, 2026'],
+        ['18000 in 2026', 'CPI-U', 'Jan 1, 2028'],
+        ['18000 in 2026', 'CPI-U', 'Jan 1, 2029'],
       ]);
     });
 
@@ -201,8 +390,8 @@ describe('PolicyValuesTable', () => {
       // Then: what the year runs is the later value
       expect(provisions[0].value).toBe(20000);
       expect(cellRows().slice(1)).toEqual([
-        ['$16,950', '$20,000', 'Jan 1, 2028', 'Dec 31, 2028'],
-        ['$17,400', '$18,000 in 2026, indexed to CPI-U', 'Jan 1, 2029', 'No end date'],
+        ['$16,950', '$20,000', '—', 'Jan 1, 2028', 'Dec 31, 2028'],
+        ['$17,400', '$18,000 in 2026', 'CPI-U', 'Jan 1, 2029', 'No end date'],
       ]);
     });
 
@@ -221,6 +410,81 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(columnHeadings()).toEqual(expect.arrayContaining(['Your reform', 'Held']));
+    });
+
+    test('given two policies whose indexing is the same, one stating the defaults, then they share a column', () => {
+      // When: from the value's own year is what core takes when a policy leaves it out
+      const { rounding, index } = INDEXED_CHANGE.indexing!;
+      const holding = (indexing: ValueIndexing) => [
+        { name: STANDARD_DEDUCTION_PATH, values: [{ ...INDEXED_CHANGE, indexing }] },
+      ];
+      render(
+        <PolicyValuesTable
+          columns={[
+            { heading: 'Baseline', parameters: holding({ rounding, index }) },
+            {
+              heading: 'After',
+              parameters: holding({
+                rounding,
+                index,
+                grow_from: { base: { period: 2026, first_year: 2027 } },
+              }),
+            },
+          ]}
+          parameters={INDEXED_POLICY_METADATA}
+        />
+      );
+
+      // Then
+      expect(columnHeadings()).toEqual([
+        'Change',
+        'Current law',
+        'Baseline / After',
+        'Indexed to',
+        'Start',
+        'End',
+      ]);
+    });
+
+    test('given a table beside it in one column grid then that table leaves a blank column under "Indexed to"', () => {
+      // When
+      render(
+        <PolicyValuesGrid>
+          <PolicyValuesTable
+            label="Policy"
+            columns={[{ ...column, heading: 'After' }]}
+            parameters={INDEXED_POLICY_METADATA}
+          />
+          <PolicyValuesTable
+            label="Dynamics"
+            currentLawHeading="Default value"
+            columns={[{ heading: 'After', parameters: [EITC_REFORM] }]}
+            parameters={US_PARAMETERS}
+          />
+        </PolicyValuesGrid>
+      );
+
+      // Then
+      const headerCells = (name: string) =>
+        [...screen.getByRole('table', { name }).querySelectorAll('thead tr > *')].map(
+          (headerCell) => headerCell.textContent
+        );
+      expect(headerCells('Policy')).toEqual([
+        'Change',
+        'Current law',
+        'After',
+        'Indexed to',
+        'Start',
+        'End',
+      ]);
+      expect(headerCells('Dynamics')).toEqual([
+        'Change',
+        'Default value',
+        'After',
+        '',
+        'Start',
+        'End',
+      ]);
     });
   });
 

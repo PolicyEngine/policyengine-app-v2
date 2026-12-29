@@ -27,9 +27,12 @@ import {
   updateDraftProvisionValue,
   yearReadDate,
 } from '@/libs/draftReform';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
 import {
   INDEXED_CHANGE,
+  INDEXED_CHANGE_BY_YEAR,
   INDEXED_PARAMETERS,
+  INDEXED_POLICY_METADATA,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 import { Reform } from '@/types/ingredients/Reform';
 
@@ -211,6 +214,25 @@ describe('draft provisions over time', () => {
     setDraftYear(2027);
 
     expect(getDraftReform()!.provisions[0].value).toBe(17000);
+  });
+});
+
+describe('loadProvisionsIntoDraft with an indexed change', () => {
+  test("given a report's change then the draft keeps only its yearly values, which an edit rewrites", () => {
+    // Given
+    const [provision] = provisionsFromPolicy(
+      { parameters: INDEXED_PARAMETERS },
+      INDEXED_POLICY_METADATA,
+      CURRENT_YEAR
+    );
+
+    // When
+    loadProvisionsIntoDraft('us', [provision]);
+
+    // Then
+    const [drafted] = getDraftReform()!.provisions;
+    expect(drafted.intervals).toEqual(INDEXED_CHANGE_BY_YEAR);
+    expect(drafted).not.toHaveProperty('storedIntervals');
   });
 });
 
