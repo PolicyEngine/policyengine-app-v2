@@ -13,6 +13,9 @@ export const CHANGED_CTC_BASE_AMOUNT: DraftProvision = {
   value: 2500,
 };
 
+/** A bill report's address that holds "/build", though the page isn't Build. */
+export const BILL_REPORT_PATH_WITH_BUILD = '/us/report/bill/build-back-better-act';
+
 /** Starts a draft for `countryId` that holds that one change, and returns the draft as it began. */
 export function startDraftWithOneChange(countryId: CountryId) {
   const draft = startDraftReform(countryId, 'manual');
