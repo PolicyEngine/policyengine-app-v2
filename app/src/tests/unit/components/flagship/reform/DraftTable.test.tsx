@@ -1617,6 +1617,20 @@ describe('DraftTable', () => {
           }
         );
 
+        test('then an explanation stays open while the mouse moves onto it', async () => {
+          // Given
+          pointerFocusIsNotVisible();
+          const user = userEvent.setup();
+          await openMenu(user);
+          await user.hover(within(row('CPI-U')).getByRole('button'));
+
+          // When
+          await user.hover(screen.getByRole('tooltip'));
+
+          // Then
+          expect(explanations()).toEqual([EXPLANATIONS['CPI-U']]);
+        });
+
         test('then the arrow keys explain the index they reach, and Enter picks it', async () => {
           // Given
           const user = userEvent.setup();
