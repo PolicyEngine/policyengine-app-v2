@@ -228,7 +228,7 @@ function LibraryContent({
             {card ? (
               <div
                 key={identityOf(card)}
-                style={{ ...articleFigureVariables, paddingBottom: spacing.xl }}
+                style={{ ...articleFigureVariables, padding: `${spacing.sm} 0 ${spacing.xl}` }}
               >
                 {drawCard(card)}
               </div>
