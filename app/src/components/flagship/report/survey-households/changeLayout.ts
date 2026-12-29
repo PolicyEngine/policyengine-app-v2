@@ -138,8 +138,9 @@ export interface ChangeCircles extends HouseholdCircles {
  * up across the column instead, in a band of the chart at 0%. How high in the
  * band means nothing. The band is as tall as the tallest pile needs.
  *
- * One scale sizes every circle, as large as lets the widest column and the
- * tallest pile fit. A household with no column has no circle: its radius is 0.
+ * One scale sizes every circle, small enough for the widest column and the
+ * tallest pile to fit. A household with no column has no circle: its radius
+ * is 0.
  */
 export function layoutChanges({
   percents,
