@@ -153,6 +153,23 @@ describe('The historic values chart', () => {
     expect(screen.getByText(/do not currently display parameters with values of/)).toBeVisible();
   });
 
+  test('given values that all ended before the chart starts then it says there is nothing to display', () => {
+    // When
+    render(
+      <ParameterOverTimeChart
+        param={{ parameter: 'gov.cap', unit: 'currency-USD' } as ParameterMetadata}
+        baseValuesCollection={
+          new ValueIntervalCollection([
+            { startDate: '2001-01-01', endDate: '2009-12-31', value: 500 },
+          ])
+        }
+      />
+    );
+
+    // Then
+    expect(screen.getByText('No data available to display')).toBeInTheDocument();
+  });
+
   test('given a reader west of UTC then each year tick reads its own year', () => {
     // Given
     vi.stubEnv('TZ', 'America/Los_Angeles');

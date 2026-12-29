@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   CPI_INDEXING,
   HELD_IN_2028,
@@ -106,6 +106,33 @@ describe('ValueIntervalCollection', () => {
 
       // Then
       expect(copy.getIntervals()).toEqual(original.getIntervals());
+    });
+  });
+
+  describe('given a time zone whose clocks change', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    test('then a value ends the day before one that starts the next day', () => {
+      // Given: clocks in New York go back on 1 November 2026
+      vi.stubEnv('TZ', 'America/New_York');
+
+      // When
+      const collection = new ValueIntervalCollection({ '2015-01-01': 1500, '2026-11-02': 2200 });
+
+      // Then
+      expect(collection.getIntervals()[0].endDate).toBe('2026-11-01');
+    });
+
+    test('then a value that resumes starts the day after the one that interrupts it', () => {
+      // Given: clocks in New York go forward on 8 March 2026
+      vi.stubEnv('TZ', 'America/New_York');
+      const collection = new ValueIntervalCollection({ '2015-01-01': 1500 });
+
+      // When
+      collection.addInterval({ startDate: '2026-01-01', endDate: '2026-03-08', value: 2200 });
+
+      // Then
+      expect(collection.getIntervals()[2].startDate).toBe('2026-03-09');
     });
   });
 

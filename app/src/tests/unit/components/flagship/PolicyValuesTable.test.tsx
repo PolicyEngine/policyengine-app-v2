@@ -267,6 +267,27 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
+    test('given a UK change from the start of a tax year then its first row is that tax year', async () => {
+      // Given
+      const user = userEvent.setup();
+      const policy = {
+        heading: 'After',
+        parameters: [
+          {
+            name: STANDARD_DEDUCTION_PATH,
+            values: [{ ...INDEXED_CHANGE, startDate: '2026-04-06' }],
+          },
+        ],
+      };
+      render(
+        <PolicyValuesTable columns={[policy]} countryId="uk" parameters={INDEXED_POLICY_METADATA} />
+      );
+
+      // Then
+      const years = namedRows(await openValuesByYear(user)).map(([year]) => year);
+      expect(years.slice(0, 2)).toEqual(['2026-27', '2027-28']);
+    });
+
     test.each([
       [
         'that ends',
@@ -422,6 +443,27 @@ describe('PolicyValuesTable', () => {
       // Then
       expect(cellRows()).toEqual([['—', '18000', 'CPI-U', 'Jan 1, 2026', 'No end date']]);
       expect(screen.queryByRole('button', { name: 'Show indexed values' })).not.toBeInTheDocument();
+    });
+
+    test("given an index's name then it wraps between words, and its path anywhere", () => {
+      // Given
+      const wrapOf = (parameter: string) => {
+        const indexing = { ...INDEXED_CHANGE.indexing, index: { parameter } };
+        const values = [{ ...INDEXED_CHANGE, indexing }];
+        const policy = {
+          heading: 'After',
+          parameters: [{ name: STANDARD_DEDUCTION_PATH, values }],
+        };
+        const { unmount } = render(<PolicyValuesTable columns={[policy]} parameters={{}} />);
+        const name = parameter === 'gov.irs.uprating' ? 'IRS inflation adjustment' : parameter;
+        const { overflowWrap } = window.getComputedStyle(screen.getAllByText(name)[0]);
+        unmount();
+        return overflowWrap;
+      };
+
+      // Then
+      expect(wrapOf('gov.irs.uprating')).not.toBe('anywhere');
+      expect(wrapOf('gov.example.an_index')).toBe('anywhere');
     });
 
     test('given a part that resumes and an index that is not loaded then it says which year its amount is of', () => {
