@@ -85,6 +85,8 @@ describe('useSavedReformRunInputs', () => {
     expect(result.current.policy?.parameters.map((parameter) => parameter.name)).toEqual([
       EXEMPTION_PATH,
     ]);
+    // The policy check lists the elasticity as missing; as a dynamic it is not.
+    expect(result.current.missingParameters).toEqual([]);
   });
 
   test('given a reform that sets parameters the model no longer has then they are named', () => {

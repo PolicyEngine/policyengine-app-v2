@@ -47,6 +47,8 @@ export const LARGER_EXEMPTION_WITH_ELASTICITY: Reform & { id: string } = {
       values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value: -0.1 }],
     },
   ],
+  // API v2's policy check lists a dynamic parameter as one the policy model lacks.
+  missingParameters: [US_INCOME_ELASTICITY],
 };
 
 /** A saved reform whose one value, for 2026, is current law's: it changes nothing. */

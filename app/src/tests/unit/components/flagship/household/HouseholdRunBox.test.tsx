@@ -184,15 +184,21 @@ describe('HouseholdRunBox', () => {
     expect(LARGER_EXEMPTION_REFORM.v2PolicyId).toBe(LARGER_EXEMPTION_POLICY_ID);
   });
 
-  test('given a reform saved with a dynamic parameter then the run sends it as a dynamic, apart from the policy', async () => {
+  test('given a reform saved with a dynamic parameter then it can be chosen, and the run sends it as a dynamic, apart from the policy', async () => {
     // Given: saved before dynamics had their own control, its stored policy
-    // also sets the income elasticity
+    // also sets the income elasticity, which API v2's policy check lists as missing
     mockFindReforms.mockResolvedValue([LARGER_EXEMPTION_WITH_ELASTICITY]);
     const user = userEvent.setup();
     const { box } = await renderBox();
 
     // When
-    await chooseReform(user, box, LARGER_EXEMPTION_WITH_ELASTICITY.label!);
+    await user.click(within(box).getByRole('button', { name: 'Reform: Current law' }));
+    const option = await screen.findByRole('option', {
+      name: LARGER_EXEMPTION_WITH_ELASTICITY.label!,
+    });
+    expect(option).not.toHaveAttribute('aria-disabled', 'true');
+    expect(option).not.toHaveTextContent('Uses parameters the model no longer has');
+    await user.click(option);
     await user.click(within(box).getByRole('button', { name: REFORM_RUN }));
 
     // Then: the policy holds the exemption alone, and no stored policy sets the elasticity twice
