@@ -1,4 +1,4 @@
-import { renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
+import { fireEvent, renderWithCountry, screen, userEvent, waitFor, within } from '@test-utils';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import FlagshipTopBar from '@/components/flagship/FlagshipTopBar';
 import { colors, spacing } from '@/designTokens';
@@ -254,6 +254,32 @@ describe('FlagshipTopBar', () => {
         });
       }
     );
+
+    test('given Build open with a draft then pressing Build from the keyboard clears the draft', async () => {
+      // Given
+      const user = userEvent.setup();
+      startDraftWithOneChange('us');
+      renderTopBar();
+      primaryNavItem('Build').focus();
+
+      // When
+      await user.keyboard('{Enter}');
+
+      // Then
+      expect(getDraftReform()).toBeNull();
+    });
+
+    test('given a double click on Build has just opened Build then its second press keeps the draft', () => {
+      // Given — the first press, from another page, opened Build on the draft
+      const draft = startDraftWithOneChange('us');
+      renderTopBar();
+
+      // When — the second press lands on Build
+      fireEvent.click(primaryNavItem('Build'), { detail: 2 });
+
+      // Then
+      expect(getDraftReform()).toMatchObject({ startedAt: draft.startedAt });
+    });
 
     test('given Build open with a draft then pressing Reforms keeps the draft', async () => {
       // Given
