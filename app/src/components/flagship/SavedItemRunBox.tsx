@@ -16,7 +16,7 @@ import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 export default function SavedItemRunBox({
   title,
   children,
-  runLabel,
+  currentLawAlone = false,
   running,
   disabled = false,
   disabledReason,
@@ -25,12 +25,12 @@ export default function SavedItemRunBox({
   title: string;
   /** The run's choices, such as its years and its population. */
   children: ReactNode;
-  /** What the button says until the run starts. */
-  runLabel: string;
+  /** The run is of current law alone: the button says so, as Build's does. */
+  currentLawAlone?: boolean;
   /** A run is starting: the button says so, in the words of every such button. */
   running: boolean;
   disabled?: boolean;
-  /** Why the run can't start, on the button. */
+  /** Why the run can't start, shown when the pointer rests on the button. */
   disabledReason?: string;
   onRun: () => void;
 }) {
@@ -67,15 +67,16 @@ export default function SavedItemRunBox({
         >
           {children}
         </div>
-        <Button
-          className="tw:ml-auto tw:h-11 tw:max-sm:ml-0 tw:max-sm:w-full"
-          onClick={onRun}
-          disabled={disabled}
+        {/* A disabled button takes no pointer, so what holds it gives the reason. */}
+        <span
+          className="tw:ml-auto tw:flex tw:max-sm:ml-0 tw:max-sm:w-full"
           title={disabled ? disabledReason : undefined}
         >
-          <IconChartBar size={16} aria-hidden />
-          {running ? createReportLabel(true) : runLabel}
-        </Button>
+          <Button className="tw:h-11 tw:max-sm:w-full" onClick={onRun} disabled={disabled}>
+            <IconChartBar size={16} aria-hidden />
+            {createReportLabel(running, currentLawAlone)}
+          </Button>
+        </span>
       </div>
     </section>
   );

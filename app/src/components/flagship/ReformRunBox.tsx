@@ -3,7 +3,6 @@ import { useSelector } from 'react-redux';
 import { WINDOW_YEARS, YearsPicker } from '@/components/flagship/reform/DraftHeader';
 import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
 import SavedItemRunBox from '@/components/flagship/SavedItemRunBox';
-import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 import { windowSizeChoices, windowSizeWithin } from '@/libs/flagship/supportedYears';
 import { getLastSupportedYear, getTaxYears } from '@/libs/metadataUtils';
 import { RootState } from '@/store';
@@ -57,7 +56,6 @@ export default function ReformRunBox({
   return (
     <SavedItemRunBox
       title="Create a report for this reform"
-      runLabel={createReportLabel(false)}
       running={running}
       disabled={disabled}
       disabledReason={disabledReason}

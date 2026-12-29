@@ -21,7 +21,6 @@ import {
 } from '@/libs/flagship/copyHouseholdToYear';
 import { CURRENT_LAW_REPORT_TITLE } from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
-import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 
 /**
  * A saved household's run, on its own page: the year, current law or one of
@@ -113,7 +112,7 @@ export default function HouseholdRunBox({ savedHousehold }: { savedHousehold: Sa
     <Stack style={{ gap: spacing.sm }}>
       <SavedItemRunBox
         title="Create a report for this household"
-        runLabel={reform ? createReportLabel(false) : createReportLabel(false, true)}
+        currentLawAlone={!reform}
         running={runHouseholdReport.isRunning}
         disabled={disabled}
         disabledReason={disabledReason}
