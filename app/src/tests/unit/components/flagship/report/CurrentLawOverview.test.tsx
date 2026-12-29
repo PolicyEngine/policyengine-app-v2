@@ -177,6 +177,16 @@ describe('CurrentLawOverview', () => {
     expect(screen.getByRole('heading', { name: /Supplemental Poverty Measure/ })).toBeVisible();
   });
 
+  test('given a phone-sized page then the poverty columns can fit, as their headings may wrap', () => {
+    // When
+    renderOverview();
+
+    // Then
+    const headings = screen.getAllByText('Deep poverty rate');
+    expect(headings.length).toBeGreaterThan(0);
+    headings.forEach((heading) => expect(heading).toHaveStyle({ whiteSpace: 'normal' }));
+  });
+
   test('given a UK report then poverty is relative and absolute, before housing costs, with no race rows', () => {
     // When
     renderOverview({ output: UK_CURRENT_LAW_OUTPUT, countryId: 'uk' });
