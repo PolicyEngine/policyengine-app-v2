@@ -302,11 +302,6 @@ export interface RunFlagshipReportArgs {
   countryId: CountryId;
   title: string;
   sourceNote: string;
-  /**
-   * What the reform changes. With none, a run on API v2's routes is of
-   * current law alone; it is refused for a saved reform (`reformId`), and
-   * on API v1's routes.
-   */
   provisions: RunReportProvision[];
   /** Numeric current-law policy id from metadata (US 2, UK 1). */
   currentLawId: number;
@@ -654,7 +649,7 @@ export async function runFlagshipReport({
   onV2UserReportReused,
   reformForNewReport,
 }: RunFlagshipReportArgs): Promise<string> {
-  if (provisions.length === 0 && (routes === 'v1' || reformId)) {
+  if (provisions.length === 0) {
     throw new Error('Cannot run a report with no provisions');
   }
   if (routes === 'v2') {
@@ -917,9 +912,9 @@ export interface V2RunRecords {
  * policy (the saved reform's own when the caller has it), the compared
  * reform's (likewise), and the dynamic both sides run with (the saved
  * dynamic's when the caller has one, else one made from `dynamics`, none
- * when they match current law). A run with no provisions and no policy of
- * a saved reform makes no policy: its reform side is current law. API v2
- * answers an identical policy or dynamic rather than make another.
+ * when they match current law). A household run with no provisions and no
+ * policy of a saved reform makes no policy: it is of current law alone. API
+ * v2 answers an identical policy or dynamic rather than make another.
  */
 export async function prepareV2RunRecords(
   {
@@ -981,8 +976,7 @@ export async function prepareV2RunRecords(
 /**
  * runFlagshipReport on the v2 routes. The reform (and a saved reform it
  * is compared with) become `/v2/policies` policies of the loaded catalog
- * version; API v2 deduplicates identical ones. A run of current law alone
- * makes none, and names none on either side. The report is a v2
+ * version; API v2 deduplicates identical ones. The report is a v2
  * economy report for the year, in the region the catalog names by its
  * code; with a budget window it is a budget-window report of the same
  * comparison instead, which calculates every year of the window in full,

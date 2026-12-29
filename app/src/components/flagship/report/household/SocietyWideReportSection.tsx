@@ -7,7 +7,6 @@ import { ApiReportHouseholdStore } from '@/api/reportHouseholdStore';
 import { ApiSavedHouseholdStore } from '@/api/savedHouseholdStore';
 import type { ApiStoreContext } from '@/api/v2Associations';
 import type { V2HouseholdReportItem } from '@/api/v2HouseholdReports';
-import { runsCurrentLawAlone } from '@/api/v2Reports';
 import PopulationPicker from '@/components/flagship/reform/PopulationPicker';
 import ReportCard from '@/components/flagship/report/ReportCard';
 import { RunLink } from '@/components/flagship/report/RunLink';
@@ -70,15 +69,14 @@ type HouseholdStep =
   | ({ status: 'failed'; message: string } & ReportLink);
 
 /**
- * Whether a household report offers a society-wide report. One of current
- * law alone does, as one of a reform does. One of another policy alone
- * doesn't, nor when its two sides use different dynamics (Build and a
+ * Whether a household report offers a society-wide report. It doesn't
+ * without a reform, when its two sides use different dynamics (Build and a
  * society-wide report from app v3 use one dynamic for both sides), when its
- * reform side runs current law against a saved reform, when a policy it
- * runs can't be read, when its reform changes nothing, or when it sets a
- * parameter the model no longer has, which API v2 refuses to run. The section
- * then isn't shown, with no sentence in its place: app v3's pages carry no
- * explanatory sentences.
+ * reform side runs current law, when a policy it runs can't be read, when
+ * its reform changes nothing, or when it sets a parameter the model no
+ * longer has, which API v2 refuses to run. The section then isn't shown,
+ * with no sentence in its place: app v3's pages carry no explanatory
+ * sentences.
  */
 export function offersSocietyWideRun({
   report,
@@ -89,17 +87,13 @@ export function offersSocietyWideRun({
   SocietyWideReportSectionProps,
   'report' | 'provisions' | 'provisionsFailed' | 'missingParameters'
 >): boolean {
-  if (provisionsFailed || missingParameters.length > 0) {
-    return false;
-  }
-  if (runsCurrentLawAlone(report)) {
-    return true;
-  }
   const { baseline_simulation: baseline, reform_simulation: reform } = report;
   return Boolean(
     reform &&
     (baseline?.dynamic_id ?? null) === (reform.dynamic_id ?? null) &&
     reform.policy_id &&
+    !provisionsFailed &&
+    missingParameters.length === 0 &&
     !(provisions && provisions.length === 0)
   );
 }
@@ -117,7 +111,7 @@ function messageOf(error: unknown): string {
  * identical report, adds the household to its Household tab, and opens
  * it. A new report goes under the household report's saved reform, or,
  * once that is archived or deleted, under another with its policy
- * (listedReformId). A report of current law alone goes under none.
+ * (listedReformId).
  * The household goes on the tab as the owner's saved household that
  * names it, or, when they have deleted that, as a new saved household
  * under the report's title. A household already on the report is not
@@ -168,6 +162,8 @@ export default function SocietyWideReportSection({
     provisionsFailed,
     missingParameters,
   });
+  const reformSide = report.reform_simulation;
+  const comparedPolicyId = report.baseline_simulation?.policy_id ?? null;
   const adding = step.status === 'adding';
   const busy = runReport.isRunning || adding;
 
@@ -212,22 +208,30 @@ export default function SocietyWideReportSection({
     }
   };
 
-  /** The report's reform as the run sends it: its policy, what it is compared with, and its saved reform. */
-  const reformSettings = (reformPolicyId: string, changes: RunReportProvision[]) => {
-    const comparedPolicyId = report.baseline_simulation?.policy_id;
+  const run = async () => {
+    const reformPolicyId = reformSide?.policy_id;
+    if (!provisions || !reformPolicyId) {
+      return;
+    }
     const baseline: RunReportBaseline | undefined = comparedPolicyId
       ? { reformId: baselineReformId, label: baselineLabel, v2PolicyId: comparedPolicyId }
       : undefined;
-    return {
+    setStep({ status: 'idle' });
+    const pagePath = window.location.pathname;
+    let pathRunId: string | null = null;
+    const link = await runReport.run(title, sourceNote, provisions, reformId, year, {
       reformPolicies: { v2PolicyId: reformPolicyId },
       baseline,
+      dynamicId: reformSide.dynamic_id ?? null,
+      region: region || undefined,
+      reuseExistingUserReport: true,
       reformForNewReport: async () => {
         const listedId = await listedReformId(
           countryId,
           reformId,
           {
             policyId: reformPolicyId,
-            parameters: provisionParameters(changes),
+            parameters: provisionParameters(provisions),
             label: title || UNTITLED_REFORM,
           },
           reformStore
@@ -237,39 +241,11 @@ export default function SocietyWideReportSection({
         }
         return listedId;
       },
-    };
-  };
-
-  const run = async () => {
-    if (!provisions) {
-      return;
-    }
-    const currentLawAlone = runsCurrentLawAlone(report);
-    const reformPolicyId = report.reform_simulation?.policy_id;
-    // Every other report the section is shown for has a reform
-    // (offersSocietyWideRun): without its policy, current law isn't run in its place.
-    if (!currentLawAlone && !reformPolicyId) {
-      return;
-    }
-    setStep({ status: 'idle' });
-    const pagePath = window.location.pathname;
-    let pathRunId: string | null = null;
-    const settings = {
-      // The same dynamic on both sides, or on the only one (offersSocietyWideRun).
-      dynamicId: report.baseline_simulation?.dynamic_id ?? null,
-      region: region || undefined,
-      reuseExistingUserReport: true,
       open: false,
-      onReportLink: (reportLink: Pick<ReportLink, 'pathRunId'>) => {
+      onReportLink: (reportLink) => {
         pathRunId = reportLink.pathRunId;
       },
-    };
-    const link = reformPolicyId
-      ? await runReport.run(title, sourceNote, provisions, reformId, year, {
-          ...settings,
-          ...reformSettings(reformPolicyId, provisions),
-        })
-      : await runReport.run(title, sourceNote, [], null, year, settings);
+    });
     if (link) {
       await addHousehold({ link, pathRunId }, pagePath);
     }

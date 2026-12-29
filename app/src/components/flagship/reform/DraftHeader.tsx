@@ -147,8 +147,8 @@ export function YearsPicker({
   onYearChange?: (year: number) => void;
   onWindowChange: (windowYears: number) => void;
   /**
-   * Whether a window of several years is offered: not for a report of a
-   * household, or of current law alone, which covers one year.
+   * Whether a window of several years is offered: not for a household
+   * report, which covers one year.
    */
   windowChoice?: boolean;
 }) {
@@ -239,7 +239,7 @@ interface DraftRunRequest {
   runParameters: RootState['metadata']['parameters'];
   /** Whether it runs a household report, on the draft's household, rather than a place's. */
   runOnHousehold: boolean;
-  /** Whether it runs current law alone, which saves no reform. */
+  /** Whether it runs current law alone, on a household, which saves no reform. */
   runCurrentLawAlone: boolean;
 }
 
@@ -338,29 +338,8 @@ export function DraftRunBar({
   // routes the population picker offers none.
   const householdOffered = V3_API_ROUTES === 'v2';
   const forHousehold = householdOffered && draft.population?.scope === 'household';
-
-  // What the report compares the reform with: current law, or a saved reform.
-  const baseline = useDraftBaseline(draft);
-  // The report models what the reform changes: a parameter added but
-  // left at current law stays in the draft, out of the run.
-  const adjusted = draft.provisions.filter((provision) =>
-    provisionAdjusts(provision, parameters?.[provision.path]?.values)
-  );
-  const updatesSavedReform = !!draft.editingReformId && !baseline.editsArchivedReform;
-  // On API v2's routes a draft that changes nothing runs current law alone.
-  // One that edits a saved reform doesn't: Save can take that reform back to
-  // current law. Nor does one compared with a saved reform, which would be a
-  // report of current law against that reform.
-  const currentLawRun =
-    V3_API_ROUTES === 'v2' &&
-    adjusted.length === 0 &&
-    !updatesSavedReform &&
-    !baseline.reform &&
-    !baseline.pending;
-  // A report of a household, or of current law alone, covers one year: the
-  // draft keeps its window for a reform's report on a place.
-  const oneYearOnly = forHousehold || currentLawRun;
-  const windowYears = oneYearOnly
+  // A household report covers one year: the draft keeps its window for a place.
+  const windowYears = forHousehold
     ? 1
     : windowSizeWithin(draft.windowYears ?? 1, year, lastSupportedYear);
   const windowOptions = windowSizeChoices(WINDOW_YEARS, year, lastSupportedYear);
@@ -429,6 +408,9 @@ export function DraftRunBar({
     : draft.population.savedHouseholdId
       ? { kind: 'saved' as const, label: householdName || UNTITLED_HOUSEHOLD }
       : { kind: 'new' as const, label: householdName || NEW_HOUSEHOLD_LABEL };
+
+  // What the report compares the reform with: current law, or a saved reform.
+  const baseline = useDraftBaseline(draft);
 
   // Saving changes the reform the draft came from, or saves a new one.
   // When that reform is no longer in this store (deleted, or another
@@ -554,11 +536,12 @@ export function DraftRunBar({
         });
         return;
       }
-      // The window as the bar showed it: ending by the last year the model
-      // covers, and one year for current law alone.
-      const runWindowYears = runCurrentLawAlone
-        ? 1
-        : windowSizeWithin(runDraft.windowYears ?? 1, runYear, lastSupportedYear);
+      // The window as the bar showed it: ending by the last year the model covers.
+      const runWindowYears = windowSizeWithin(
+        runDraft.windowYears ?? 1,
+        runYear,
+        lastSupportedYear
+      );
       void runReport.run(
         runTitle,
         SOURCE_NOTES[runDraft.source] ?? 'Draft reform',
@@ -580,13 +563,28 @@ export function DraftRunBar({
   });
 
   const empty = draft.provisions.length === 0;
-  // The parameters added are all at current law, in a draft that can't run
-  // current law alone.
-  const nothingToRun = !empty && adjusted.length === 0 && !currentLawRun;
-  // Saving keeps only the values that differ from current law, so a new
-  // reform that changes nothing has nothing to save. A saved reform being
-  // edited can still go back to current law.
+  // The report models what the reform changes: a parameter added but
+  // left at current law stays in the draft, out of the run.
+  const adjusted = draft.provisions.filter((provision) =>
+    provisionAdjusts(provision, parameters?.[provision.path]?.values)
+  );
+  // Saving keeps only those values, so a new reform that changes nothing
+  // has nothing to save. A saved reform being edited can still go back to
+  // current law.
+  const updatesSavedReform = !!draft.editingReformId && !baseline.editsArchivedReform;
   const reformToSave = !empty && (updatesSavedReform || adjusted.length > 0);
+  // On a household, a draft that changes nothing runs current law alone; on a
+  // place it runs nothing. One that edits a saved reform doesn't: Save can
+  // take that reform back to current law. Nor does one compared with a saved
+  // reform, which would be a report of current law against that reform.
+  const currentLawRun =
+    forHousehold &&
+    adjusted.length === 0 &&
+    !updatesSavedReform &&
+    !baseline.reform &&
+    !baseline.pending;
+  // The parameters added are all at current law, and that can't run alone.
+  const nothingToRun = !empty && adjusted.length === 0 && !currentLawRun;
   // Model assumptions are saved for the values that differ from theirs.
   const dynamics = draft.dynamics ?? [];
   const assumptionsToSave = dynamics.some((dynamic) =>
@@ -828,7 +826,7 @@ export function DraftRunBar({
             windowOptions={windowOptions}
             onYearChange={setDraftYear}
             onWindowChange={setDraftWindowYears}
-            windowChoice={!oneYearOnly}
+            windowChoice={!forHousehold}
           />
           <PopulationPicker
             value={forHousehold ? '' : (region ?? '')}
