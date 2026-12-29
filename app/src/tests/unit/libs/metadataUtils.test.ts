@@ -4,6 +4,7 @@ import {
   getFieldLabel,
   getFieldOptions,
   getLastSupportedYear,
+  getStateLabels,
   isDropdownField,
   transformMetadataPayload,
 } from '@/libs/metadataUtils';
@@ -17,9 +18,11 @@ import {
   mockStateWhileMetadataLoads,
   mockStateWithMetadata,
   mockStateWithTimePeriods,
+  mockStateWithUSPlaces,
   stateWithTimePeriods,
   TEST_FIELD_NAMES,
   TEST_TIME_PERIOD_YEARS,
+  US_TERRITORY_NAMES,
   US_TIME_PERIODS_NEWEST_FIRST,
 } from '@/tests/fixtures/libs/metadataUtilsMocks';
 
@@ -342,5 +345,51 @@ describe('getLastSupportedYear', () => {
 
   it('given no time periods yet then no last year is known', () => {
     expect(getLastSupportedYear(stateWithTimePeriods([]))).toBeNull();
+  });
+});
+
+describe('getStateLabels', () => {
+  it("given the region options and state_name then each territory has the model's name", () => {
+    // Given
+    const state = mockStateWithUSPlaces();
+
+    // When
+    const labels = getStateLabels(state);
+
+    // Then
+    expect(labels).toEqual({
+      ca: 'California',
+      dc: 'District of Columbia',
+      gu: US_TERRITORY_NAMES.GU,
+      mp: US_TERRITORY_NAMES.MP,
+      pw: US_TERRITORY_NAMES.PW,
+      vi: US_TERRITORY_NAMES.VI,
+      aa: US_TERRITORY_NAMES.AA,
+      ae: US_TERRITORY_NAMES.AE,
+      ap: US_TERRITORY_NAMES.AP,
+    });
+  });
+
+  it('given a place whose household report fails then it has no name', () => {
+    // Given
+    const state = mockStateWithUSPlaces();
+
+    // When
+    const labels = getStateLabels(state);
+
+    // Then
+    expect(labels).not.toHaveProperty('pr');
+  });
+
+  it('given only the region options then only the states are named', () => {
+    // Given
+    const state = mockStateWithUSPlaces();
+    const withoutVariables = { ...state, metadata: { ...state.metadata, variables: {} } };
+
+    // When
+    const labels = getStateLabels(withoutVariables);
+
+    // Then
+    expect(labels).toEqual({ ca: 'California', dc: 'District of Columbia' });
   });
 });
