@@ -95,6 +95,38 @@ describe('BuildPage', () => {
     expect(cappedAncestors).toEqual([]);
   });
 
+  test("given an open draft then the column ends at the scroll area's bottom edge", () => {
+    // Given
+    seedDeductionMetadata();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', CTC);
+
+    // When
+    renderPage();
+
+    // Then: the run bar sticks within its column, so the column has no
+    // padding under the bar and takes back the scroll area's bottom padding
+    // (16 px, 24 px from the small breakpoint), the sizes the bar's own
+    // negative `bottom` uses while the page scrolls.
+    const runBar = screen.getByRole('region', { name: 'Reform actions' });
+    const column = runBar.parentElement as HTMLElement;
+    expect(runBar).toHaveClass('tw:-bottom-lg', 'tw:sm:-bottom-2xl');
+    expect(column).toHaveStyle({ paddingBottom: '0px' });
+    expect(column).toHaveClass('tw:-mb-lg', 'tw:sm:-mb-2xl');
+  });
+
+  test('given no draft then the column keeps its space under the question', () => {
+    // When
+    renderPage();
+
+    // Then
+    const column = screen.getByRole('heading', { name: 'Build a reform' })
+      .parentElement as HTMLElement;
+    expect(column).toHaveStyle({ paddingTop: '16vh', paddingBottom: '48px' });
+    expect(column).not.toHaveClass('tw:-mb-lg');
+    expect(column).not.toHaveClass('tw:sm:-mb-2xl');
+  });
+
   test('given a draft then the reform is the page: its header, its table, and the add row at its foot', () => {
     // Given
     seedDeductionMetadata();
