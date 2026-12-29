@@ -18,6 +18,11 @@ import {
   type DraftReform,
   type DraftSavedDynamic,
 } from '@/libs/draftReform';
+import {
+  CURRENT_LAW_REPORT_TITLE,
+  reportTitleAfterChange,
+  UNTITLED_REFORM,
+} from '@/libs/flagship/draftLabels';
 import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { findMatchingReform, sameReformChanges } from '@/libs/flagship/reformMatch';
 import type { ReportToChange } from '@/libs/flagship/reportToChange';
@@ -157,6 +162,8 @@ function updateFailureMessage(error: unknown, year: number): string {
  * Nor does a report whose values are all put back to current law (Build): it
  * runs current law alone, its record names no saved reform, and the one it
  * named stays as it is.
+ * A report whose name the app gave is called by what it now runs
+ * (`reportTitleAfterChange`), and a reform saved for it has no name.
  * A report of one policy, whose record holds that policy's saved reform as
  * its comparison (`reformStoredAsComparison`), names it as its reform after
  * any change, if it is still saved.
@@ -301,7 +308,7 @@ export function useRecomputeReport(): {
   };
 
   /** A new saved reform with these values, listed at once. */
-  const saveAsNewReform = async (label: string, parameters: Reform['parameters']) => {
+  const saveAsNewReform = async (label: string | null, parameters: Reform['parameters']) => {
     const created = await reformStore.create({
       countryId,
       label,
@@ -377,8 +384,9 @@ export function useRecomputeReport(): {
     if (match?.id) {
       return { reformId: match.id };
     }
+    const earlierName = ownReform?.label || report.name;
     const created = await saveAsNewReform(
-      name ?? `${ownReform?.label || report.name} (adjusted)`,
+      name ?? (earlierName === CURRENT_LAW_REPORT_TITLE ? null : `${earlierName} (adjusted)`),
       parameters
     );
     return { reformId: created.id!, reformPolicies: created };
@@ -401,8 +409,10 @@ export function useRecomputeReport(): {
           request.valuesChanged || request.parameters.length === 0
             ? await reformAfterChange(report, request)
             : null;
+        const title =
+          request.name ?? reportTitleAfterChange(report.name, request.parameters.length > 0);
         const savedReportChanges: SavedReportChanges = {
-          ...(request.name !== null && { title: request.name }),
+          ...(title !== report.name && { title }),
           ...(filed && { reformId: filed.reformId }),
           ...(!filed &&
             report.reformStoredAsComparison && {
@@ -417,7 +427,7 @@ export function useRecomputeReport(): {
           request,
           dynamicSave,
           {
-            title: request.name ?? report.name,
+            title,
             // The report keeps its own source note, which its record holds.
             sourceNote: '',
             reformId: filed ? filed.reformId : report.reformId,
@@ -448,7 +458,7 @@ export function useRecomputeReport(): {
           setDraftReport(countryId, {
             id: report.id,
             link,
-            name: request.name ?? report.name,
+            name: title,
             reformId: filed ? filed.reformId : report.reformId,
             region: request.region,
             household: request.householdDraft?.population?.household,
@@ -465,11 +475,17 @@ export function useRecomputeReport(): {
         (error) => (error instanceof DynamicSaveError ? DYNAMICS_SAVE_FAILED : CREATE_FAILED),
         async () => {
           const dynamicSave = await saveRunDynamics(request);
+          const runsReform = request.parameters.length > 0;
+          const titleAfterChange = reportTitleAfterChange(title, runsReform);
+          const namedByWhatItRuns =
+            titleAfterChange !== title || titleAfterChange === CURRENT_LAW_REPORT_TITLE;
           const label =
             request.name ??
-            (request.valuesChanged || request.regionChanged ? `${title} (adjusted)` : title);
+            (namedByWhatItRuns || !(request.valuesChanged || request.regionChanged)
+              ? titleAfterChange
+              : `${title} (adjusted)`);
           // Current law alone: there is no reform to save.
-          if (request.parameters.length === 0) {
+          if (!runsReform) {
             return startRun(request, dynamicSave, { title: label, sourceNote, reformId: null }, {});
           }
           // A saved reform that sets the same values over the same dates is
@@ -480,7 +496,9 @@ export function useRecomputeReport(): {
           );
           // The policies the save makes, for the run to reuse. A reused
           // reform's policy may predate typed saves, so the run makes its own.
-          const created = match ? undefined : await saveAsNewReform(label, request.parameters);
+          const created = match
+            ? undefined
+            : await saveAsNewReform(label === UNTITLED_REFORM ? null : label, request.parameters);
           return startRun(
             request,
             dynamicSave,

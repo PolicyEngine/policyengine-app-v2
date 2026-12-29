@@ -74,11 +74,11 @@ type HouseholdStep =
  * law alone does, as one of a reform does. One of another policy alone
  * doesn't, nor when its two sides use different dynamics (Build and a
  * society-wide report from app v3 use one dynamic for both sides), when its
- * reform side runs current law against a saved reform, when a policy or
- * dynamic it runs can't be read, when its reform changes nothing, or when
- * it sets a parameter the model no longer has, which API v2 refuses to run.
- * The section then isn't shown, with no sentence in its place: app v3's
- * pages carry no explanatory sentences.
+ * reform side runs current law against a saved reform, when a policy it
+ * runs can't be read, when its reform changes nothing, or when it sets a
+ * parameter the model no longer has, which API v2 refuses to run. The section
+ * then isn't shown, with no sentence in its place: app v3's pages carry no
+ * explanatory sentences.
  */
 export function offersSocietyWideRun({
   report,
@@ -244,8 +244,13 @@ export default function SocietyWideReportSection({
     if (!provisions) {
       return;
     }
-    // Every other report the section is shown for has a reform (offersSocietyWideRun).
-    const reformPolicyId = runsCurrentLawAlone(report) ? null : report.reform_simulation?.policy_id;
+    const currentLawAlone = runsCurrentLawAlone(report);
+    const reformPolicyId = report.reform_simulation?.policy_id;
+    // Every other report the section is shown for has a reform
+    // (offersSocietyWideRun): without its policy, current law isn't run in its place.
+    if (!currentLawAlone && !reformPolicyId) {
+      return;
+    }
     setStep({ status: 'idle' });
     const pagePath = window.location.pathname;
     let pathRunId: string | null = null;

@@ -53,11 +53,7 @@ import {
   setDraftYear,
 } from '@/libs/draftReform';
 import { householdMatchesReportYear } from '@/libs/flagship/copyHouseholdToYear';
-import {
-  CURRENT_LAW_REPORT_TITLE,
-  UNTITLED_HOUSEHOLD,
-  UNTITLED_REFORM,
-} from '@/libs/flagship/draftLabels';
+import { unnamedReportTitle, UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
 import { dynamicValues, holdsDynamicValues } from '@/libs/flagship/dynamicMatch';
 import { newV3Household } from '@/libs/flagship/householdReport';
 import {
@@ -520,7 +516,7 @@ export function DraftRunBar({
     mutationFn: saveForRun,
     onSuccess: (
       { reform: saved, reused, dynamicSave },
-      { runDraft, runBaseline, runParameters, runOnHousehold }
+      { runDraft, runBaseline, runParameters, runOnHousehold, runCurrentLawAlone }
     ) => {
       if (saved) {
         queryClient.invalidateQueries({ queryKey: ['reforms'] });
@@ -528,8 +524,7 @@ export function DraftRunBar({
           setDraftEditingReform(saved.id!, runDraft.startedAt);
         }
       }
-      const runTitle =
-        runDraft.label.trim() || (saved ? UNTITLED_REFORM : CURRENT_LAW_REPORT_TITLE);
+      const runTitle = runDraft.label.trim() || unnamedReportTitle(!runCurrentLawAlone);
       const runReformId = saved?.id ?? null;
       const runYear = draftYear(runDraft);
       // The run reuses the policy this save made, if it made one. A
@@ -537,13 +532,11 @@ export function DraftRunBar({
       // that loaded during the save describe the reform differently
       // from it: in both cases the run makes its own.
       const reformPolicies = !saved || reused || runParameters !== parameters ? undefined : saved;
-      // Described as they stand in the year the report simulates.
-      const runProvisions = provisionsToRun(
-        runDraft.provisions,
-        runYear,
-        parameters,
-        runDraft.countryId
-      );
+      // Described as they stand in the year the report simulates. A run of
+      // current law alone stays one, whatever loads while it is saved.
+      const runProvisions = runCurrentLawAlone
+        ? []
+        : provisionsToRun(runDraft.provisions, runYear, parameters, runDraft.countryId);
       const runDynamics = runDraft.dynamics?.length ? runDraft.dynamics : undefined;
       // Both sides name the saved dynamic's dynamic; none without one.
       const runDynamicId = dynamicSave?.savedDynamic.dynamicId ?? undefined;
@@ -562,9 +555,9 @@ export function DraftRunBar({
       }
       // The window as the bar showed it: ending by the last year the model
       // covers, and one year for current law alone.
-      const runWindowYears = saved
-        ? windowSizeWithin(runDraft.windowYears ?? 1, runYear, lastSupportedYear)
-        : 1;
+      const runWindowYears = runCurrentLawAlone
+        ? 1
+        : windowSizeWithin(runDraft.windowYears ?? 1, runYear, lastSupportedYear);
       void runReport.run(
         runTitle,
         SOURCE_NOTES[runDraft.source] ?? 'Draft reform',

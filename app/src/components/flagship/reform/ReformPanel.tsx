@@ -22,7 +22,7 @@ export default function ReformPanel({
       naming={{
         name: draft.label,
         onRename: setDraftLabel,
-        // Unnamed, it reads as the report will be called.
+        // Unnamed, it reads as its saved reform, and a report of it, will be called.
         prompt: UNTITLED_REFORM,
         placeholder: 'Name your reform',
         inputLabel: 'Reform name',

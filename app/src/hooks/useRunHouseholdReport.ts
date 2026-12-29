@@ -50,7 +50,7 @@ export interface HouseholdReportRunRequest {
   draft: DraftReform;
   /** The report's name: the reform's. */
   title: string;
-  /** The reform's provisions, described as they stand in the report's year. */
+  /** The reform's provisions, described as they stand in the report's year; none runs current law. */
   provisions: RunReportProvision[];
   /** The saved reform the run saved the draft as, under which the report list shows the report. */
   reformId?: string | null;
@@ -74,6 +74,17 @@ export interface HouseholdReportRunRequest {
   afterSavedReportMoved?: () => Promise<void>;
   /** What `error` says when the run fails. */
   failureMessage?: (error: unknown) => string;
+}
+
+/**
+ * No provisions, for a saved reform: the run would be current law's, filed
+ * under that reform. A society-wide run refuses it too (runFlagshipReport).
+ */
+class NothingToRunError extends Error {
+  constructor() {
+    super('The saved reform has no provisions to run.');
+    this.name = 'NothingToRunError';
+  }
 }
 
 /** No household in the draft: Build offers its report buttons only with one. */
@@ -191,6 +202,9 @@ export function useRunHouseholdReport() {
       const household = draftHousehold(draft);
       if (!household) {
         throw new NoDraftHouseholdError();
+      }
+      if (provisions.length === 0 && reformId) {
+        throw new NothingToRunError();
       }
       const countryId = draft.countryId;
       const year = draftYear(draft);

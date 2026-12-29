@@ -200,8 +200,24 @@ export function savedDynamicName(savedDynamic: { label?: string | null }): strin
 /** What unnamed model assumptions are called in Build's assumptions panel. */
 export const UNTITLED_ASSUMPTIONS = 'Untitled assumptions';
 
-/** Whether a reform's name is one the app gave it, not the user ("Draft reform" before). */
+/** Whether a reform's or report's name is one the app gave it, not the user ("Draft reform" before). */
 export function isUntitledReform(name: string | null | undefined): boolean {
   const trimmed = (name ?? '').trim();
-  return trimmed === '' || trimmed === UNTITLED_REFORM || trimmed === 'Draft reform';
+  return ['', UNTITLED_REFORM, CURRENT_LAW_REPORT_TITLE, 'Draft reform'].includes(trimmed);
+}
+
+/** What a report with no name of its own is called: by whether it runs a reform. */
+export function unnamedReportTitle(runsReform: boolean): string {
+  return runsReform ? UNTITLED_REFORM : CURRENT_LAW_REPORT_TITLE;
+}
+
+/**
+ * What a report called `name` is called once it runs a reform, or current
+ * law alone. A name the user gave stays; one the app gave says which it runs.
+ */
+export function reportTitleAfterChange(name: string, runsReform: boolean): string {
+  const saysCurrentLaw = name.trim() === CURRENT_LAW_REPORT_TITLE;
+  return isUntitledReform(name) && runsReform === saysCurrentLaw
+    ? unnamedReportTitle(runsReform)
+    : name;
 }
