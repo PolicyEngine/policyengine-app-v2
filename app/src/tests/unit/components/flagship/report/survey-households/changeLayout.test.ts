@@ -26,6 +26,9 @@ const NATIONAL_INPUT = {
   sizes: householdSizes(NATIONAL, 'households'),
 };
 const DRAWN_COUNT = NATIONAL_CHANGES.columns.filter((column) => column >= 0).length;
+const UNCHANGED_COUNT = NATIONAL_CHANGES.columns.filter(
+  (column, household) => column >= 0 && NATIONAL_CHANGES.percents[household] === 0
+).length;
 
 /** The chart beside its axis on a phone 375 px wide, and in a wide window. */
 const CHART_SIZES = [
@@ -52,13 +55,14 @@ function fewChanges(changes: { percent: number; column: number }[]): ChangeLayou
 
 describe('layoutChanges', { timeout: 30_000 }, () => {
   test.each(CHART_SIZES)(
-    'given the national dataset then a chart $width px wide has a circle inside it for each household that changes, and none overlap',
+    'given the national dataset then a chart $width px wide has a circle inside it for each household with a decile, and none overlap',
     ({ width, height }) => {
       // When
       const circles = layoutChanges({ ...NATIONAL_INPUT, width, height });
 
       // Then
-      expect(DRAWN_COUNT).toBeGreaterThan(1_000);
+      expect(UNCHANGED_COUNT).toBeGreaterThan(1_000);
+      expect(DRAWN_COUNT - UNCHANGED_COUNT).toBeGreaterThan(1_000);
       expect(circles.radius.filter((radius) => radius > 0)).toHaveLength(DRAWN_COUNT);
       expect(circlesInside(circles, width, height)).toBe(DRAWN_COUNT);
       expect(deepestOverlap(circles, width, height)).toBeLessThan(0.001);
@@ -66,17 +70,19 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
   );
 
   test.each(CHART_SIZES)(
-    'given the national dataset then in a chart $width px wide each circle is in its decile’s column, at its percentage',
+    'given the national dataset then in a chart $width px wide each circle is in its decile’s column, at its percentage or in the band at 0%',
     ({ width, height }) => {
       // Given
       const { percents, columns, axis } = NATIONAL_INPUT;
 
       // When
-      const { x, y, radius } = layoutChanges({ ...NATIONAL_INPUT, width, height });
+      const { x, y, radius, bandHeight } = layoutChanges({ ...NATIONAL_INPUT, width, height });
 
       // Then
+      const middleOfBand = percentPosition(0, axis, { height, bandHeight });
       let farthestFromColumn = 0;
       let farthestFromPercent = 0;
+      let farthestInBand = 0;
       columns.forEach((column, household) => {
         if (column >= 0) {
           const centre = ((column + 0.5) * width) / 10;
@@ -84,17 +90,114 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
             farthestFromColumn,
             Math.abs(x[household] - centre) + radius[household]
           );
-          farthestFromPercent = Math.max(
-            farthestFromPercent,
-            Math.abs(y[household] - percentPosition(percents[household], axis, height)) -
-              radius[household]
-          );
+          if (percents[household] === 0) {
+            farthestInBand = Math.max(
+              farthestInBand,
+              Math.abs(y[household] - middleOfBand) + radius[household]
+            );
+          } else {
+            farthestFromPercent = Math.max(
+              farthestFromPercent,
+              Math.abs(
+                y[household] - percentPosition(percents[household], axis, { height, bandHeight })
+              )
+            );
+          }
         }
       });
       expect(farthestFromColumn).toBeLessThanOrEqual(width / 10 / 2);
-      expect(farthestFromPercent).toBeLessThanOrEqual(GREATEST_SIDE_STEP);
+      expect(farthestFromPercent).toBeLessThanOrEqual(GREATEST_SIDE_STEP + 0.001);
+      expect(farthestInBand).toBeGreaterThan(0);
+      expect(farthestInBand).toBeLessThan(bandHeight / 2);
+      expect(bandHeight).toBeLessThan(height / 2);
     }
   );
+
+  test('given households with no change in one decile then they fill its column’s width, in a band as tall as they need', () => {
+    // Given
+    const unchanged = (count: number) =>
+      fewChanges([
+        { percent: 3, column: 0 },
+        ...Array.from({ length: count }, () => ({ percent: 0, column: 4 })),
+      ]);
+
+    // When
+    const few = layoutChanges(unchanged(20));
+    const many = layoutChanges(unchanged(200));
+
+    // Then: the fifth column is from 400 to 500 px
+    const places = many.x.subarray(1);
+    expect(Math.min(...places)).toBeLessThan(425);
+    expect(Math.max(...places)).toBeGreaterThan(475);
+    expect(few.bandHeight).toBeGreaterThan(0);
+    expect(many.bandHeight).toBeGreaterThan(1.5 * few.bandHeight);
+  });
+
+  test('given one household with no change in a decile then it is in the middle of its column and of the band', () => {
+    // Given
+    const input = fewChanges([
+      { percent: 3, column: 0 },
+      { percent: 0, column: 4 },
+    ]);
+
+    // When
+    const { x, y, bandHeight } = layoutChanges(input);
+
+    // Then
+    expect(x[1]).toBeCloseTo(450, 3);
+    expect(y[1]).toBeCloseTo(percentPosition(0, input.axis, { height: 500, bandHeight }), 3);
+  });
+
+  test('given every household changes then there is no band', () => {
+    // When
+    const { bandHeight } = layoutChanges(
+      fewChanges([
+        { percent: 3, column: 0 },
+        { percent: -2, column: 4 },
+      ])
+    );
+
+    // Then
+    expect(bandHeight).toBe(0);
+  });
+
+  test('given far more households with no change than others then the others keep half the chart’s height, and no circles overlap', () => {
+    // Given
+    const input = fewChanges([
+      { percent: 3, column: 0 },
+      { percent: -3, column: 0 },
+      ...Array.from({ length: 20_000 }, () => ({ percent: 0, column: 0 })),
+    ]);
+
+    // When
+    const circles = layoutChanges(input);
+
+    // Then
+    expect(circles.bandHeight).toBeGreaterThan(input.height / 4);
+    expect(circles.bandHeight).toBeLessThanOrEqual(input.height / 2);
+    expect(circlesInside(circles, input.width, input.height)).toBe(20_002);
+    expect(deepestOverlap(circles, input.width, input.height)).toBeLessThan(0.001);
+  });
+
+  test('given large circles just above and just below no change then they don’t overlap the one in the band', () => {
+    // Given: an axis from −100% to +100%, on which 0.11% is a few pixels
+    const input = fewChanges([
+      { percent: 0.11, column: 0 },
+      { percent: 0, column: 0 },
+      { percent: -0.11, column: 0 },
+      { percent: 100, column: 9 },
+      { percent: -100, column: 9 },
+    ]);
+
+    // When
+    const circles = layoutChanges(input);
+
+    // Then
+    expect(circles.radius[1]).toBeGreaterThan(5);
+    expect(circles.y[0]).toBeLessThan(circles.y[1]);
+    expect(circles.y[1]).toBeLessThan(circles.y[2]);
+    expect(deepestOverlap(circles, input.width, input.height)).toBeLessThan(0.001);
+  });
 
   test('given a household in no column then it has no circle', () => {
     // When
@@ -121,18 +224,20 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
     expect(Math.max(...x)).toBeGreaterThan(460);
   });
 
-  test('given households of different sizes then a circle’s area is in proportion to its size', () => {
+  test('given households of different sizes then a circle’s area is in proportion to its size, in the band too', () => {
     // When
     const { radius } = layoutChanges({
       ...fewChanges([
         { percent: -4, column: 0 },
         { percent: 4, column: 9 },
+        { percent: 0, column: 5 },
       ]),
-      sizes: [100, 400],
+      sizes: [100, 400, 900],
     });
 
     // Then
     expect(radius[1] / radius[0]).toBeCloseTo(2, 5);
+    expect(radius[2] / radius[0]).toBeCloseTo(3, 5);
   });
 
   test('given a large circle at the last mark, and one far past it, then the first is at its percentage and the other not under the mark', () => {
@@ -144,22 +249,23 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
     };
 
     // When
-    const { y, radius } = layoutChanges(input);
+    const { y, radius, bandHeight } = layoutChanges(input);
 
     // Then
-    const lastMark = percentPosition(100, input.axis, input.height);
+    const lastMark = percentPosition(100, input.axis, { height: input.height, bandHeight });
     expect(radius[0]).toBeGreaterThan(radius[2]);
     expect(y[0]).toBeCloseTo(lastMark, 3);
     expect(y[1]).toBeLessThanOrEqual(lastMark + 0.001);
     expect(y[1] - radius[1]).toBeGreaterThanOrEqual(-0.001);
   });
 
-  test('given no household that changes then there are no circles', () => {
+  test('given no household with a decile then there are no circles', () => {
     // When
-    const { radius } = layoutChanges(fewChanges([{ percent: 0, column: -1 }]));
+    const { radius, bandHeight } = layoutChanges(fewChanges([{ percent: 0, column: -1 }]));
 
     // Then
     expect([...radius]).toEqual([0]);
+    expect(bandHeight).toBe(0);
   });
 });
 
@@ -237,6 +343,15 @@ describe('percentAxis', () => {
     expect(ticksFor(...usual, ...farOut(11))).toEqual([-10, -5, -2, -1, 0, 1, 2, 5, 10]);
   });
 
+  test('given many households with no change then the axis counts only the others, one in a thousand of which it leaves out', () => {
+    // Given
+    const unchanged = Array.from({ length: 10_000 }, () => 0);
+    const usual = Array.from({ length: 500 }, () => 1.5);
+
+    // Then
+    expect(ticksFor(...unchanged, ...usual, 8)).toEqual([0, 1, 2, 5, 10]);
+  });
+
   test('given a household that is in no column then the axis doesn’t count it', () => {
     // Given
     const { axis } = fewChanges([
@@ -251,10 +366,11 @@ describe('percentAxis', () => {
 
 describe('percentPosition', () => {
   const axis = { ticks: [-5, -2, -1, 0, 1, 2, 5] };
+  const NO_BAND = { height: 500, bandHeight: 0 };
 
   test('given the ticks then a larger gain is higher, and a larger loss lower', () => {
     // When
-    const positions = axis.ticks.map((tick) => percentPosition(tick, axis, 500));
+    const positions = axis.ticks.map((tick) => percentPosition(tick, axis, NO_BAND));
 
     // Then
     expect(positions).toEqual([...positions].sort((first, second) => second - first));
@@ -264,7 +380,7 @@ describe('percentPosition', () => {
   test('given the scale then one percent takes more room the nearer it is to zero, above and below', () => {
     // When
     const roomFrom = (nearer: number, farther: number) =>
-      Math.abs(percentPosition(nearer, axis, 500) - percentPosition(farther, axis, 500));
+      Math.abs(percentPosition(nearer, axis, NO_BAND) - percentPosition(farther, axis, NO_BAND));
 
     // Then
     expect(roomFrom(0, 1)).toBeGreaterThan(1.5 * roomFrom(1, 2));
@@ -276,7 +392,7 @@ describe('percentPosition', () => {
   test('given a percentage past either end of the ticks then it is inside the chart, past that tick', () => {
     // When
     const [farGain, lastTick, firstTick, farLoss] = [300_000, 5, -5, -900].map((percent) =>
-      percentPosition(percent, axis, 500)
+      percentPosition(percent, axis, NO_BAND)
     );
 
     // Then
@@ -284,5 +400,26 @@ describe('percentPosition', () => {
     expect(farGain).toBeLessThan(lastTick);
     expect(farLoss).toBeGreaterThan(firstTick);
     expect(farLoss).toBeLessThan(500);
+  });
+
+  test('given a band for no change then zero is in its middle, the gains end at its top edge and the losses start at its bottom edge', () => {
+    // When
+    const [gain, zero, loss] = [0.0001, 0, -0.0001].map((percent) =>
+      percentPosition(percent, axis, { height: 500, bandHeight: 100 })
+    );
+
+    // Then
+    expect(gain).toBeCloseTo(200, 1);
+    expect(zero).toBeCloseTo(250, 5);
+    expect(loss).toBeCloseTo(300, 1);
+  });
+
+  test('given a band for no change then the first and last marks are where they are without one', () => {
+    for (const mark of [-5, 5]) {
+      expect(percentPosition(mark, axis, { height: 500, bandHeight: 100 })).toBeCloseTo(
+        percentPosition(mark, axis, NO_BAND),
+        5
+      );
+    }
   });
 });

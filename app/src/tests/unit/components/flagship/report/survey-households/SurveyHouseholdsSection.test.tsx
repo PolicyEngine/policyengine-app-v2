@@ -364,7 +364,7 @@ describe('SurveyHouseholdsSection', () => {
     expect(timesDrawn(districtChart)).toBe(districtDrawnBefore);
   });
 
-  test('given the households then a third chart draws those that change by income decile, and the choices of size and color change it', async () => {
+  test('given the households then a third chart draws those with an income decile, and the choices of size and color change it', async () => {
     // Given
     const user = userEvent.setup();
     const canvases = recordCanvasesApart();
@@ -375,27 +375,28 @@ describe('SurveyHouseholdsSection', () => {
 
     // Then
     const changeChart = await screen.findByRole('img', {
-      name: '4 households by change in net income and income decile',
+      name: '6 households by change in net income and income decile',
     });
     const recording = canvases.recordingOf(changeChart);
-    await waitFor(() => expect(recording.circleCount()).toBe(4));
+    await waitFor(() => expect(recording.circleCount()).toBe(6));
     expect(screen.getByRole('heading', { name: 'By income decile' })).toBeInTheDocument();
 
     // When
     await choose(user, 'Color', 'People in the household');
 
-    // Then: 1, 3, 4, and 5 or more people
+    // Then: 1, 2, 3, 4, and 5 or more people
     await waitFor(() =>
       expect(recording.circlesByColour()).toEqual([
         [colors.primary[400], 1],
+        [colors.primary[500], 1],
         [colors.primary[600], 1],
         [colors.primary[700], 1],
-        [colors.primary[900], 1],
+        [colors.primary[900], 2],
       ])
     );
 
     // When
-    const unchangedShares = screen.getByRole('list', { name: 'No change (not drawn)' });
+    const unchangedShares = screen.getByRole('list', { name: 'No change' });
     expect(within(unchangedShares).getAllByRole('listitem')[7]).toHaveTextContent('–');
     await choose(user, 'Size', 'All the same');
 

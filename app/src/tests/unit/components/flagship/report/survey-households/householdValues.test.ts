@@ -204,12 +204,12 @@ describe('householdChanges', () => {
     expect(percents[FEW_HOUSEHOLDS.losesALot]).toBeCloseTo(-11.11, 2);
   });
 
-  test('given the households then those that change have their decile’s column, and those with no change or a negative net income none', () => {
+  test('given the households then each has its decile’s column, and one with a negative net income none', () => {
     // When
     const { columns } = householdChanges(HOUSEHOLDS);
 
     // Then
-    expect([...columns]).toEqual([0, 4, -1, 6, 2, -1, -1]);
+    expect([...columns]).toEqual([0, 4, 9, 6, 2, -1, 7]);
   });
 
   test('given a negative net income that changes then the household still has no column', () => {
@@ -220,6 +220,19 @@ describe('householdChanges', () => {
     expect([...householdChanges(households).columns]).toEqual([-1]);
   });
 
+  test.each([
+    { after: 100_100, percent: 0 },
+    { after: 99_901, percent: 0 },
+    { after: 100_101, percent: 0.101 },
+    { after: 99_900, percent: -0.1 },
+  ])(
+    'given 100,000 dollars before the reform and $after after it then the percentage is $percent, as .py counts up to 0.1% as no change',
+    ({ after, percent }) => {
+      const { percents } = householdChanges(householdWithIncomes(100_000, after));
+      expect(percents[0]).toBeCloseTo(percent, 9);
+    }
+  );
+
   test('given no net income before the reform then the change is taken from $1, as .py does', () => {
     expect(householdChanges(householdWithIncomes(0, 30)).percents[0]).toBe(3_000);
   });
@@ -227,7 +240,7 @@ describe('householdChanges', () => {
 
 describe('unchangedShares', () => {
   test.each(HOUSEHOLD_SIZE_OPTIONS)(
-    'given the size $label then each decile’s share with no change and its drawn households add up to the whole decile',
+    'given the size $label then each decile’s share with no change and its households that change add up to the whole decile',
     ({ value: size }) => {
       // Given
       const households = nationalSurveyHouseholds();
@@ -241,12 +254,14 @@ describe('unchangedShares', () => {
       shares.forEach((share, column) => {
         const sizeOf = (isCounted: (household: number) => boolean) =>
           sizes.reduce((total, one, household) => total + (isCounted(household) ? one : 0), 0);
-        const drawn = sizeOf((household) => changes.columns[household] === column);
+        const changed = sizeOf(
+          (household) => changes.columns[household] === column && changes.percents[household] !== 0
+        );
         const whole = sizeOf(
           (household) => households.household_income_decile[household] === column + 1
         );
-        expect(drawn).toBeGreaterThan(0);
-        expect((share ?? 0) + drawn / whole).toBeCloseTo(1, 9);
+        expect(changed).toBeGreaterThan(0);
+        expect((share ?? 0) + changed / whole).toBeCloseTo(1, 9);
       });
     }
   );
