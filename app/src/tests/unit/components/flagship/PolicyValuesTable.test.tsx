@@ -328,8 +328,8 @@ describe('PolicyValuesTable', () => {
       // Then
       const lawByRow = namedRows(await openValuesByYear(user)).map((row) => row.slice(0, 2));
       expect(lawByRow).toEqual([
-        ['2027-28', '£13,000'],
-        ['2028-29 – 30 Jun 2028', '£13,500'],
+        ['2027-28', '$13,000'],
+        ['2028-29 – 30 Jun 2028', '$13,500'],
       ]);
     });
 
