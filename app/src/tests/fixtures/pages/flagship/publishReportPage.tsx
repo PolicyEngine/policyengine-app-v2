@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { createEvent, fireEvent, screen, userEvent, within } from '@test-utils';
-import { vi } from 'vitest';
+import { createEvent, fireEvent, screen, userEvent, waitFor, within } from '@test-utils';
+import { expect, vi } from 'vitest';
 import { ApiReportHouseholdStore } from '@/api/reportHouseholdStore';
 import { useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
@@ -166,9 +166,43 @@ export function gapOf(label: string) {
   return gap;
 }
 
-/** The handle of a chart left out of the page, by the name of its "Add" button. */
-export const leftOutHandle = (addButton: string) =>
-  gripHandleIn(button(addButton).parentElement, `beside ${addButton}`);
+/** The button at the end of the page that opens the library of charts and tables. */
+export const OPEN_LIBRARY = 'Add chart or table';
+
+/** Opens the library with `opener`: the button at the end of the page, or a gap's or a block's. */
+export async function openLibrary(opener: string = OPEN_LIBRARY) {
+  await press(opener);
+  return within(await screen.findByRole('dialog', { name: OPEN_LIBRARY }));
+}
+
+/** The library, once it is open. */
+export const library = () => within(screen.getByRole('dialog', { name: OPEN_LIBRARY }));
+
+/** Chooses a kind of chart or table in the open library, and whose, where it asks. */
+export async function chooseChart(kind: string, household?: string) {
+  await userEvent.click(library().getByRole('button', { name: kind }));
+  if (household) {
+    await userEvent.click(await library().findByRole('combobox', { name: 'Household' }));
+    await userEvent.click(await screen.findByRole('option', { name: household }));
+  }
+}
+
+/** Adds the chart that the library shows, once it is ready. */
+export async function addShownChart() {
+  const add = await library().findByRole('button', { name: 'Add to the page' });
+  await waitFor(() => expect(add).toBeEnabled());
+  await userEvent.click(add);
+}
+
+/** Adds a chart or table to the page from its library. */
+export async function addChart(
+  kind: string,
+  { household, opener }: { household?: string; opener?: string } = {}
+) {
+  await openLibrary(opener);
+  await chooseChart(kind, household);
+  await addShownChart();
+}
 
 /** What a browser gives a drag's events: what is dragged, and how. */
 export const dragData = () => ({

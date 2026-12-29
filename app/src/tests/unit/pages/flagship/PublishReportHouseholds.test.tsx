@@ -45,10 +45,15 @@ import {
   type stubAuthorsApi,
 } from '@/tests/fixtures/pages/flagship/publishReportMocks';
 import {
+  addChart,
+  addShownChart,
   blockNames,
   button,
+  chooseChart,
+  library,
   openForm,
   openFormAgainAfterHouseholdTab,
+  openLibrary,
   press,
   previewedCard,
   writeWhatIsNeeded,
@@ -73,19 +78,20 @@ const ECONOMY_BLOCK_NAMES = [
   'Inequality impact',
 ];
 
-/** The part of "Left out of the page" about the report's households. */
-const householdsPart = () => within(screen.getByRole('group', { name: 'Households' }));
+/** The households that the open library offers its cards of, by name. */
+async function offeredHouseholds() {
+  await userEvent.click(await library().findByRole('combobox', { name: 'Household' }));
+  const names = screen.getAllByRole('option').map((option) => option.textContent);
+  await userEvent.keyboard('{Escape}');
+  return names;
+}
 
-/** The names of the households' cards that it offers to add. */
-const offeredHouseholdCards = () =>
-  householdsPart()
-    .queryAllByRole('button', { name: /^Add .+: / })
-    .map((addButton) => addButton.textContent);
-
-/** The row that adds a chart across earnings, once the model's variables are read. */
-async function chartRow() {
-  await householdsPart().findByRole('button', { name: 'Add chart' });
-  return within(householdsPart().getByRole('group', { name: 'Chart across earnings' }));
+/** The switch for the report's link, in "Other settings". */
+async function linkSwitch() {
+  if (!screen.queryByRole('switch', { name: LINK_SWITCH })) {
+    await press('Other settings');
+  }
+  return screen.findByRole('switch', { name: LINK_SWITCH });
 }
 
 /** What the page sent for `request`: the body of the last one. */
@@ -112,7 +118,7 @@ async function runAgainElsewhere(
 ) {
   stored.ownReport = { ...stored.ownReport!, current_run_id: V2_OTHER_REPORT_RUN_ID };
   runHouseholdsAgain();
-  await userEvent.click(await screen.findByRole('switch', { name: LINK_SWITCH }));
+  await userEvent.click(await linkSwitch());
 }
 
 /** An answer that comes when the test says so, for any number of requests. */
@@ -124,10 +130,6 @@ function heldCalculation() {
     release: release.resolve,
   };
 }
-
-/** The chart row on a household report's page, which has no "Households" part. */
-const addOwnChart = async () =>
-  userEvent.click(await screen.findByRole('button', { name: 'Add chart' }));
 
 const useTheNewerResults = async () =>
   userEvent.click(await screen.findByRole('button', { name: 'Use the newer results' }));
@@ -149,28 +151,44 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     vi.unstubAllGlobals();
   });
 
-  test("given a report with households that isn't published then its page has none, and offers each one's cards by name", async () => {
+  test("given a report with households that isn't published then its page has none, and the library offers a card of each", async () => {
     const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD] });
-
     await openForm(page);
-
     expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
-    expect(screen.queryByRole('group', { name: 'Households' })).toBeInTheDocument();
-    expect(offeredHouseholdCards()).toEqual([
-      'Add Household impact: Rivera family',
-      'Add Net income: Rivera family',
-      'Add Household inputs: Rivera family',
-      'Add Household impact: Household 2',
-      'Add Net income: Household 2',
-      'Add Household inputs: Household 2',
+
+    const opened = await openLibrary();
+
+    expect(
+      within(opened.getByRole('group', { name: 'Household' }))
+        .getAllByRole('button')
+        .map((kind) => kind.textContent)
+    ).toEqual([
+      'Household impact',
+      'What changes',
+      'Net income',
+      'Household inputs',
+      'Marginal tax rates',
+      'Chart across earnings',
     ]);
+    // The page has every card of the report itself, so a household's shows first.
+    expect(await opened.findByRole('figure', { name: 'household_result' })).toHaveAttribute(
+      'data-household-run',
+      NAMED_HOUSEHOLD.runId
+    );
+    expect(await offeredHouseholds()).toEqual(['Rivera family', 'Household 2']);
+    await chooseChart('What changes', 'Household 2');
+    expect(opened.getByRole('figure', { name: 'household_changes' })).toHaveAttribute(
+      'data-household-run',
+      UNNAMED_HOUSEHOLD.runId
+    );
+    await chooseChart('Budgetary impact');
+    expect(opened.queryByRole('combobox', { name: 'Household' })).not.toBeInTheDocument();
   });
 
   test('given a report over several years then each household is named with its year', async () => {
     const { page } = reportWithHouseholds({
       households: [NAMED_HOUSEHOLD, { ...UNNAMED_HOUSEHOLD, year: 2027 }],
     });
-
     await openForm({
       ...page,
       ownReport: ownReportItem({
@@ -181,14 +199,9 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       reports: [v2FinishedBudgetWindowReport()],
     });
 
-    expect(offeredHouseholdCards()).toEqual([
-      'Add Household impact: Rivera family (2026)',
-      'Add Net income: Rivera family (2026)',
-      'Add Household inputs: Rivera family (2026)',
-      'Add Household impact: Household 1 (2027)',
-      'Add Net income: Household 1 (2027)',
-      'Add Household inputs: Household 1 (2027)',
-    ]);
+    await openLibrary();
+
+    expect(await offeredHouseholds()).toEqual(['Rivera family (2026)', 'Household 1 (2027)']);
   });
 
   describe("the link's switch", () => {
@@ -199,6 +212,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       });
       const { sent } = await openForm(page);
 
+      await press('Other settings');
       await userEvent.click(await screen.findByRole('switch', { name: LINK_SWITCH }));
 
       await waitFor(() => expect(screen.getByRole('switch', { name: LINK_SWITCH })).toBeEnabled());
@@ -213,7 +227,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
       const { queryClient } = await openForm(page);
 
-      await userEvent.click(await screen.findByRole('switch', { name: LINK_SWITCH }));
+      await userEvent.click(await linkSwitch());
 
       // The report's page reads its owner's record from this cache.
       await waitFor(() =>
@@ -235,7 +249,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       });
       const { sent } = await openForm(page);
 
-      await press('Add Net income: Rivera family');
+      await addChart('Net income');
       await press('Save');
 
       await screen.findByText('Saved.');
@@ -251,21 +265,14 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD] });
       await openForm(page);
 
-      await press('Add Household impact: Rivera family');
-      await press('Add Household impact: Household 2');
+      await addChart('Household impact', { household: 'Rivera family' });
+      await addChart('Household impact', { household: 'Household 2' });
       await waitFor(() =>
         expect(blockNames().slice(-2)).toEqual([
           'Household impact: Rivera family',
           'Household impact: Household 2',
         ])
       );
-      expect(offeredHouseholdCards()).toEqual([
-        'Add Net income: Rivera family',
-        'Add Household inputs: Rivera family',
-        'Add Net income: Household 2',
-        'Add Household inputs: Household 2',
-      ]);
-
       await press('Move Household impact: Household 2 up');
       await waitFor(() =>
         expect(blockNames().slice(-2)).toEqual([
@@ -278,27 +285,29 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       await waitFor(() =>
         expect(blockNames()).toEqual([...ECONOMY_BLOCK_NAMES, 'Household impact: Household 2'])
       );
-      expect(offeredHouseholdCards()).toContain('Add Household impact: Rivera family');
+      await openLibrary();
+      await chooseChart('Household impact', 'Household 2');
+      expect(library().getByRole('button', { name: 'On the page' })).toBeDisabled();
+      await chooseChart('Household impact', 'Rivera family');
+      expect(library().getByRole('button', { name: 'Add to the page' })).toBeEnabled();
     });
 
-    test('given a household whose run failed then it has no cards to add, and the page says so', async () => {
+    test('given a household whose run failed then it has no cards to add, and the library says so', async () => {
       const { page } = reportWithHouseholds({
         households: [NAMED_HOUSEHOLD, UNNAMED_HOUSEHOLD],
         statuses: { [UNNAMED_HOUSEHOLD.runId]: 'failed' },
       });
 
       await openForm(page);
+      await openLibrary();
 
-      expect(offeredHouseholdCards()).toEqual([
-        'Add Household impact: Rivera family',
-        'Add Net income: Rivera family',
-        'Add Household inputs: Rivera family',
-      ]);
+      await chooseChart('Household impact', 'Household 2');
+
       expect(
-        householdsPart().getByText(
-          'Household 2 has no results yet. Open the report to calculate it.'
-        )
+        library().getByText('Household 2 has no results yet. Open the report to calculate it.')
       ).toBeInTheDocument();
+      expect(library().queryByRole('figure')).not.toBeInTheDocument();
+      expect(library().getByRole('button', { name: 'Add to the page' })).toBeDisabled();
     });
 
     test('given a household taken off the report then its cards stay until removed', async () => {
@@ -323,7 +332,8 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
 
       await press('Remove Household impact: Rivera family');
       await waitFor(() => expect(blockNames()).toEqual(['Budgetary impact']));
-      expect(screen.queryByRole('button', { name: /Rivera family/ })).not.toBeInTheDocument();
+      const opened = await openLibrary();
+      expect(opened.queryByRole('group', { name: 'Household' })).not.toBeInTheDocument();
     });
 
     test('given a household renamed then its cards have the new name, as a change to save', async () => {
@@ -375,7 +385,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
 
       expect(blockNames()).toEqual(['Household impact: Garcia family']);
       expect(button('Save')).toBeEnabled();
-      await press('Add Net income: Garcia family');
+      await addChart('Net income');
       await waitFor(() =>
         expect(blockNames()).toEqual([
           'Household impact: Garcia family',
@@ -387,7 +397,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     test('given a household renamed while the page is open then all its cards get the new name', async () => {
       const { page, rename, runHouseholdsAgain } = publishedHousehold();
       const { stored } = await openForm(page);
-      await press('Add Net income: Rivera family');
+      await addChart('Net income');
 
       rename();
       await runAgainElsewhere(stored, runHouseholdsAgain);
@@ -398,7 +408,9 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
           'Net income: Garcia family',
         ])
       );
-      expect(offeredHouseholdCards()).toEqual(['Add Household inputs: Garcia family']);
+      await openLibrary();
+      await chooseChart('Household inputs');
+      expect(await offeredHouseholds()).toEqual(['Garcia family']);
     });
   });
 
@@ -413,7 +425,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
         content: [outputBlock('budgetary_impact')],
       });
       await openForm({ ...page, answers: { [SAVE]: () => notOnReportResponse(NAMED_HOUSEHOLD) } });
-      await press('Add Household impact: Rivera family');
+      await addChart('Household impact');
       takeHouseholdsOff();
 
       await press('Save');
@@ -426,7 +438,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     test("given a page that isn't public then nothing is sent, and the page says whose cards to remove", async () => {
       const { page, takeHouseholdsOff } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
       const { sent } = await openForm(page);
-      await press('Add Household impact: Rivera family');
+      await addChart('Household impact');
       await writeWhatIsNeeded();
       takeHouseholdsOff();
 
@@ -446,14 +458,10 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     });
 
     await openForm(page);
+    await openLibrary();
+    await chooseChart('Household impact');
 
-    expect(offeredHouseholdCards()).toEqual([
-      'Add Net income: Household 2',
-      'Add Household inputs: Household 2',
-      'Add Household impact: Household 3',
-      'Add Net income: Household 3',
-      'Add Household inputs: Household 3',
-    ]);
+    expect(await offeredHouseholds()).toEqual(['Household 2', 'Household 3']);
   });
 
   describe('a chart across earnings', () => {
@@ -461,7 +469,13 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       const { page, calculated } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
       const { sent } = await openForm(page);
 
-      await userEvent.click((await chartRow()).getByRole('button', { name: 'Add chart' }));
+      await openLibrary();
+      await chooseChart('Marginal tax rates');
+      expect(await library().findByRole('figure')).toHaveAttribute(
+        'data-charted',
+        'marginal_tax_rate'
+      );
+      await addShownChart();
       await waitFor(() =>
         expect(blockNames()).toEqual([...ECONOMY_BLOCK_NAMES, 'Marginal tax rates: Rivera family'])
       );
@@ -485,99 +499,102 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       ]);
     });
 
-    test('given a chart whose calculation fails then the reason shows and nothing is added', async () => {
+    test('given another amount chosen then the chart is of that amount', async () => {
+      const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
+      await openForm(page);
+      await openLibrary();
+      await chooseChart('Chart across earnings');
+      expect(await library().findByRole('figure')).toHaveAttribute(
+        'data-charted',
+        'household_net_income'
+      );
+
+      await userEvent.click(library().getByRole('button', { name: 'Variable: Net income' }));
+      await userEvent.click(await screen.findByRole('button', { name: /^SNAP/ }));
+
+      await waitFor(() =>
+        expect(library().getByRole('figure')).toHaveAttribute('data-charted', 'snap')
+      );
+      await addShownChart();
+      await waitFor(() => expect(blockNames().at(-1)).toMatch(/^SNAP.* across earnings: Rivera/));
+    });
+
+    test('given a chart whose calculation fails then the reason shows, and "Try again" calculates it', async () => {
+      let failing = true;
       const { page } = reportWithHouseholds({
         households: [NAMED_HOUSEHOLD],
         answerCalculation: () =>
-          runCalculationPairResponse(
-            runCalculationItem('baseline'),
-            runCalculationItem('reform', 'failed')
-          ),
+          failing
+            ? runCalculationPairResponse(
+                runCalculationItem('baseline'),
+                runCalculationItem('reform', 'failed')
+              )
+            : null,
       });
       await openForm(page);
-      const row = await chartRow();
+      await openLibrary();
 
-      await userEvent.click(row.getByRole('button', { name: 'Add chart' }));
+      await chooseChart('Marginal tax rates');
 
-      expect(await row.findByRole('alert')).toHaveTextContent('The reform calculation failed.');
-      expect(row.getByRole('button', { name: 'Try again' })).toBeEnabled();
-      expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
+      expect(await library().findByRole('alert')).toHaveTextContent(
+        'The reform calculation failed.'
+      );
+      expect(library().getByRole('button', { name: 'Add to the page' })).toBeDisabled();
+      failing = false;
+      await press('Try again');
+      expect(await library().findByRole('figure')).toBeInTheDocument();
+      expect(library().getByRole('button', { name: 'Add to the page' })).toBeEnabled();
     });
 
-    test('given a chart of a run on another version then the page asks for the report to be recalculated', async () => {
+    test('given a chart of a run on another version then the library asks for the report to be recalculated', async () => {
       const { page } = reportWithHouseholds({
         households: [NAMED_HOUSEHOLD],
         answerCalculation: olderVersionResponse,
       });
       await openForm(page);
-      const row = await chartRow();
+      await openLibrary();
 
-      await userEvent.click(row.getByRole('button', { name: 'Add chart' }));
+      await chooseChart('Marginal tax rates');
 
-      expect(await row.findByRole('alert')).toHaveTextContent(
+      expect(await library().findByRole('alert')).toHaveTextContent(
         'Recalculate the report to add this chart.'
       );
-      expect(row.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-      expect(blockNames()).toEqual(ECONOMY_BLOCK_NAMES);
-    });
-  });
-
-  describe('a chart being calculated', () => {
-    test('given a chart that fails during a full preview then its reason shows once back to editing', async () => {
-      const answer = Promise.withResolvers<Response>();
-      const { page } = reportWithHouseholds({
-        households: [NAMED_HOUSEHOLD],
-        answerCalculation: () => answer.promise.then((response) => response.clone()),
-      });
-      await openForm(page);
-      const row = await chartRow();
-      await userEvent.click(row.getByRole('button', { name: 'Variable: Marginal tax rates' }));
-      await userEvent.click(await screen.findByRole('button', { name: /^Net income/ }));
-      await userEvent.click(row.getByRole('button', { name: 'Add chart' }));
-      await press('Full preview');
-
-      answer.resolve(
-        runCalculationPairResponse(
-          runCalculationItem('baseline'),
-          runCalculationItem('reform', 'failed')
-        )
-      );
-      await press('Back to editing');
-
-      const rowAgain = await chartRow();
-      expect(await rowAgain.findByRole('alert')).toHaveTextContent(
-        'The reform calculation failed.'
-      );
-      expect(rowAgain.getByRole('button', { name: 'Variable: Net income' })).toBeInTheDocument();
-      expect(rowAgain.getByRole('button', { name: 'Try again' })).toBeEnabled();
+      expect(library().queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+      expect(library().getByRole('button', { name: 'Add to the page' })).toBeDisabled();
     });
 
-    test("given a chart being calculated then the page can't be published until it is added", async () => {
+    test('given the library closed while a chart is calculated then the chart is ready when it opens again', async () => {
       const { answerCalculation, release } = heldCalculation();
-      const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD], answerCalculation });
-      await openForm(page);
-      await writeWhatIsNeeded();
-      await userEvent.click((await chartRow()).getByRole('button', { name: 'Add chart' }));
-
-      expect(button('Publish')).toBeDisabled();
-      expect(button('Publish')).toHaveAccessibleDescription(
-        expect.stringContaining('Wait for the chart to be calculated.')
-      );
-
-      release();
-      await waitFor(() => expect(blockNames()).toContain('Marginal tax rates: Rivera family'));
-      expect(button('Publish')).toBeEnabled();
-    });
-
-    test('given the report run again while a chart is calculated then the page has one run of the household', async () => {
-      const { answerCalculation, release } = heldCalculation();
-      const { page, runHouseholdsAgain } = reportWithHouseholds({
+      const { page, calculated } = reportWithHouseholds({
         households: [NAMED_HOUSEHOLD],
         answerCalculation,
       });
-      const { sent, stored } = await openForm(page);
+      await openForm(page);
       await writeWhatIsNeeded();
-      await userEvent.click((await chartRow()).getByRole('button', { name: 'Add chart' }));
+      await openLibrary();
+      await chooseChart('Marginal tax rates');
+      expect(await library().findByText('Calculating the chart…')).toBeInTheDocument();
+      expect(library().getByRole('button', { name: 'Add to the page' })).toBeDisabled();
+
+      await press('Cancel');
+      // The page doesn't wait for a chart that isn't on it.
+      expect(button('Publish')).toBeEnabled();
+      release();
+      await addChart('Marginal tax rates');
+
+      await waitFor(() => expect(blockNames()).toContain('Marginal tax rates: Rivera family'));
+      expect(calculated).toHaveLength(2);
+    });
+
+    test("given the report run again after a chart was calculated then the chart added is of the household's newer run", async () => {
+      const { page, runHouseholdsAgain } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
+      const { sent, stored } = await openForm(page);
+      await openLibrary();
+      await chooseChart('Marginal tax rates');
+      await library().findByRole('figure');
+      await press('Cancel');
+      await writeWhatIsNeeded();
+
       await runAgainElsewhere(stored, runHouseholdsAgain);
       await waitFor(async () =>
         expect(await previewedCard('budgetary_impact')).toHaveAttribute(
@@ -585,12 +602,8 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
           V2_OTHER_REPORT_RUN_ID
         )
       );
-      await userEvent.click(
-        await screen.findByRole('button', { name: 'Add Household impact: Rivera family' })
-      );
-      release();
-      await waitFor(() => expect(blockNames()).toContain('Marginal tax rates: Rivera family'));
-
+      await addChart('Household impact');
+      await addChart('Marginal tax rates');
       await press('Publish');
 
       await screen.findByText('Published.');
@@ -599,25 +612,12 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
         chartBlock(NAMED_HOUSEHOLD, 'marginal_tax_rate', NAMED_HOUSEHOLD.newerRunId),
       ]);
     });
-
-    test('given a chart being calculated then leaving asks first', async () => {
-      const { page } = reportWithHouseholds({
-        households: [NAMED_HOUSEHOLD],
-        answerCalculation: () => new Promise<Response>(() => {}),
-      });
-      await openForm(page);
-      const row = await chartRow();
-      await userEvent.click(row.getByRole('button', { name: 'Add chart' }));
-
-      await press('Back to the report');
-
-      expect(await screen.findByText('Leave without saving?')).toBeInTheDocument();
-    });
   });
 
   describe('a household report', () => {
     const OWN_BLOCK_NAMES = [
       'Household impact',
+      'What changes',
       'Net income',
       'Household inputs',
       'Policy changes',
@@ -628,10 +628,14 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     test('given a household report then a chart is added for its own household, with no other choice about households', async () => {
       const { page } = householdReportToPublish(NAMED_HOUSEHOLD);
       const { sent } = await openForm(page);
-      expect(screen.queryByRole('group', { name: 'Households' })).not.toBeInTheDocument();
+      await press('Other settings');
+      expect(screen.getByLabelText('Let readers open older versions')).toBeInTheDocument();
       expect(screen.queryByRole('switch', { name: LINK_SWITCH })).not.toBeInTheDocument();
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Add chart' }));
+      await openLibrary();
+      await chooseChart('Marginal tax rates');
+      expect(library().queryByRole('combobox', { name: 'Household' })).not.toBeInTheDocument();
+      await addShownChart();
       await waitFor(() => expect(blockNames()).toEqual([...OWN_BLOCK_NAMES, 'Marginal tax rates']));
       await writeWhatIsNeeded();
       await press('Publish');
@@ -680,28 +684,6 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       expect(button('Save')).toBeDisabled();
     });
 
-    test('given the page taken down while a chart is calculated then it is published again with the chart of the newer run', async () => {
-      const { answerCalculation, release } = heldCalculation();
-      const { page } = householdReportToPublish(NAMED_HOUSEHOLD, {
-        content: [outputBlock('household_result')],
-        currentRuns: 'newer',
-        answerCalculation,
-      });
-      const { sent } = await openForm(page);
-      await addOwnChart();
-      await takeDown();
-      release();
-      await waitFor(() => expect(blockNames()).toContain('Marginal tax rates'));
-
-      await press('Publish');
-
-      await screen.findByText('Published.');
-      expect(bodyOf(sent, PUBLISH)).toMatchObject({
-        run_id: NAMED_HOUSEHOLD.newerRunId,
-        content: [outputBlock('household_result'), ownChart(NAMED_HOUSEHOLD.newerRunId)],
-      });
-    });
-
     test('given a page taken down with a chart of an older version then "Use the newer results" lets another be added', async () => {
       const { page } = householdReportToPublish(NAMED_HOUSEHOLD, {
         content: [ownChart(NAMED_HOUSEHOLD.runId)],
@@ -711,10 +693,12 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       });
       await openForm(page);
       await takeDown();
-      await addOwnChart();
+      await openLibrary();
+      await chooseChart('Chart across earnings');
       expect(
-        await screen.findByText('Use the newer results to add this chart.')
+        await library().findByText('Use the newer results to add this chart.')
       ).toBeInTheDocument();
+      await press('Cancel');
 
       await useTheNewerResults();
       await waitFor(() =>
@@ -722,7 +706,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
           screen.queryByRole('button', { name: 'Use the newer results' })
         ).not.toBeInTheDocument()
       );
-      await addOwnChart();
+      await addChart('Chart across earnings');
 
       await waitFor(() =>
         expect(blockNames()).toEqual(['Marginal tax rates', 'Net income across earnings'])
@@ -801,7 +785,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       });
       const { sent } = await openForm(page);
       await takeDown();
-      await press('Add Net income: Rivera family');
+      await addChart('Net income');
 
       await press('Publish');
 
@@ -827,7 +811,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       });
       const { sent } = await openForm(page);
       await takeDown();
-      await press('Add Net income: Rivera family');
+      await addChart('Net income');
 
       await press('Publish');
 
@@ -863,7 +847,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
         content: [outputBlock('budgetary_impact')],
       });
       const { sent, stored } = await openForm(page);
-      await press('Add Household impact: Rivera family');
+      await addChart('Household impact');
       await runAgainElsewhere(stored, runHouseholdsAgain);
       await useTheNewerResults();
       await waitFor(() =>
@@ -885,7 +869,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     test("given the report run again before it is published then its households' newer runs are published", async () => {
       const { page, runHouseholdsAgain } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
       const { sent, stored } = await openForm(page);
-      await press('Add Household impact: Rivera family');
+      await addChart('Household impact');
       await writeWhatIsNeeded();
       await runAgainElsewhere(stored, runHouseholdsAgain);
       await waitFor(async () =>
@@ -908,7 +892,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     test('given the report run again since the page read it then publishing first shows its new results', async () => {
       const { page, runHouseholdsAgain } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
       const { sent, stored } = await openForm(page);
-      await press('Add Household impact: Rivera family');
+      await addChart('Household impact');
       await writeWhatIsNeeded();
       stored.ownReport = { ...stored.ownReport!, current_run_id: V2_OTHER_REPORT_RUN_ID };
       runHouseholdsAgain();
@@ -948,10 +932,12 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       const { sent } = await openForm(page);
       await takeDown();
       const sentBefore = sent.length;
-      await userEvent.click((await chartRow()).getByRole('button', { name: 'Add chart' }));
+      await openLibrary();
+      await chooseChart('Marginal tax rates');
       expect(
-        await screen.findByText('Use the newer results to add this chart.')
+        await library().findByText('Use the newer results to add this chart.')
       ).toBeInTheDocument();
+      await press('Cancel');
       expect(screen.getByText('The report has newer results than this page.')).toBeInTheDocument();
 
       await useTheNewerResults();
@@ -960,7 +946,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
           screen.queryByRole('button', { name: 'Use the newer results' })
         ).not.toBeInTheDocument()
       );
-      await userEvent.click((await chartRow()).getByRole('button', { name: 'Add chart' }));
+      await addChart('Marginal tax rates');
 
       await waitFor(() =>
         expect(blockNames()).toEqual([
@@ -985,7 +971,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
             : null,
       });
       const { sent, stored } = await openForm(page);
-      await userEvent.click((await chartRow()).getByRole('button', { name: 'Add chart' }));
+      await addChart('Marginal tax rates');
       await waitFor(() => expect(blockNames()).toContain('Marginal tax rates: Rivera family'));
       await runAgainElsewhere(stored, runHouseholdsAgain);
       failing = true;
@@ -1017,7 +1003,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     test("given a page that isn't public moved to newer results then no message says that a public page changed", async () => {
       const { page, runHouseholdsAgain } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
       const { stored } = await openForm(page);
-      await press('Add Household impact: Rivera family');
+      await addChart('Household impact');
       await runAgainElsewhere(stored, runHouseholdsAgain);
 
       await useTheNewerResults();
