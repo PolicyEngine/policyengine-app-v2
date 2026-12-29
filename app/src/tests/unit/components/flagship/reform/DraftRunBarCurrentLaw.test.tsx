@@ -196,22 +196,31 @@ describe('DraftRunBar running current law alone', () => {
     expect(screen.getByText(NOTHING_CHANGED_NOTE)).toBeInTheDocument();
   });
 
-  test("given the person's own report on a place, its value back at current law, then no report of it is offered", () => {
-    // Given
+  test("given the person's own report on a place, its value back at current law, then it runs only once a household is chosen", () => {
+    // Given: the reform it ran was archived since
     loadProvisionsIntoDraft('us', [EXEMPTION_AT_CURRENT_LAW], {
       year: REPORT_YEAR,
       region: 'state/ca',
-      report: { ...REPORT_OF_CURRENT_LAW, name: 'California exemption' },
+      report: {
+        ...REPORT_OF_CURRENT_LAW,
+        name: 'California exemption',
+        reformId: 'rf-archived',
+        parameters: SAVED_REFORM.parameters,
+      },
     });
-
-    // When
     renderRunBar();
-
-    // Then
     expect(screen.queryByRole('button', CURRENT_LAW_RUN)).not.toBeInTheDocument();
     expect(screen.getByRole('button', REFORM_RUN)).toBeDisabled();
     expect(screen.getByRole('button', UPDATE_REPORT)).toBeDisabled();
     expect(screen.getByText(NOTHING_CHANGED_NOTE)).toBeInTheDocument();
+
+    // When
+    act(() => setDraftHousehold('us', PICKED_FAMILY));
+
+    // Then
+    expect(screen.getByRole('button', CURRENT_LAW_RUN)).toBeEnabled();
+    expect(screen.getByRole('button', UPDATE_REPORT)).toBeEnabled();
+    expect(screen.queryByText(NOTHING_CHANGED_NOTE)).not.toBeInTheDocument();
   });
 
   test('given a parameter left at current law then the button reads the same, with no note under it', async () => {

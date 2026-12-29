@@ -136,9 +136,9 @@ const runArguments = (run = 0) => mockRunFlagshipReport.mock.calls[run][0];
 /** What the hook asked the household run for. */
 const householdRunArguments = () => mockHouseholdRun.run.mock.calls[0][0];
 
-/** Build's draft of the report, on a household. */
-const householdDraft = () => {
-  loadProvisionsIntoDraft('us', [FLAT_CTC_PROVISION], { report: REPORT_TO_CHANGE });
+/** Build's draft of the report, on the saved family, with the values given. */
+const householdDraft = (provisions = [FLAT_CTC_PROVISION]) => {
+  loadProvisionsIntoDraft('us', provisions, { report: REPORT_TO_CHANGE });
   setDraftHousehold('us', PICKED_FAMILY);
   return getDraftReform()!;
 };
@@ -724,14 +724,13 @@ describe('useRecomputeReport', () => {
 
     test('then a draft of that report left in Build knows it names no saved reform', async () => {
       // Given
-      loadProvisionsIntoDraft('us', [], { label: OWN_REPORT_TITLE, report: REPORT_TO_CHANGE });
       const { result } = renderRecompute();
 
       // When
       await act(() =>
         result.current.recompute({
           ...BACK_TO_CURRENT_LAW,
-          householdDraft: householdDraft(),
+          householdDraft: householdDraft([]),
           report: REPORT_TO_CHANGE,
         })
       );
@@ -1017,7 +1016,6 @@ describe('useRecomputeReport', () => {
   });
 
   describe("given a draft's household to calculate", () => {
-    /** The draft Build runs: the report's changes, on the saved family. */
     test('then a change of the report moves it onto a household report, not a society-wide one', async () => {
       // Given
       mockHouseholdRun.run.mockImplementation(async ({ afterSavedReportMoved }) => {
