@@ -41,11 +41,11 @@ import { chartedAmountLabel, type OutputCard } from '@/libs/flagship/outputCards
 import { cardIdentity, type ArrangedBlock } from '@/libs/flagship/publicationContent';
 import type { RootState } from '@/store';
 
-/** What the author has chosen in the library. */
+/** What the library shows, whether the author chose it or the library opened on it. */
 export interface LibraryChoices {
-  /** The kind shown; until there is one, the library opens on the first that the page lacks. */
+  /** Until there is one, the library opens on the first kind that the page lacks. */
   kindId?: string;
-  /** The household, by its report. */
+  /** The household, by its report; until there is one, the first with results. */
   householdReportId?: string;
   /** What a chart across earnings is of. */
   amount?: string;
@@ -56,10 +56,10 @@ interface ChartLibraryProps extends LibrarySource {
   /** The page's blocks: it has each chart once. */
   arranged: ArrangedBlock[];
   /**
-   * What the author has chosen, kept by the page that holds the library: the
-   * preview, which it is in, can be drawn again from scratch while it is open.
-   * The household and the amount stay chosen when it opens again, as an author
-   * often adds several charts of one.
+   * What the library shows, kept by the page that holds it: the preview, which
+   * it is in, can be drawn again from scratch while it is open. The household
+   * and the amount are the same when it opens again, as an author often adds
+   * several charts of one.
    */
   choices: { current: LibraryChoices };
   drawCard: DrawCard;
@@ -126,12 +126,14 @@ function LibraryContent({
     [report, countryId, withHouseholds]
   );
   const kinds = groups.flatMap((group) => group.kinds);
-  const [chosenReportId, setChosenReportId] = useState(() => choices.current.householdReportId);
+  const firstHousehold = households.find(hasResults) ?? households[0];
+  // It stays the one shown when another is read again meanwhile.
+  const [chosenReportId, setChosenReportId] = useState(
+    () => choices.current.householdReportId ?? firstHousehold?.household?.report_id
+  );
   const [amount, setAmount] = useState(() => choices.current.amount ?? FIRST_AMOUNT);
   const household =
-    households.find((offered) => offered.household?.report_id === chosenReportId) ??
-    households.find(hasResults) ??
-    households[0];
+    households.find((offered) => offered.household?.report_id === chosenReportId) ?? firstHousehold;
 
   const identitiesOnPage = new Set(
     arranged.flatMap(({ block }) => (block.type === 'output' ? [cardIdentity(block)] : []))
