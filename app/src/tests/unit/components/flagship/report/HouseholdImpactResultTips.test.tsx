@@ -33,14 +33,13 @@ const BREAKDOWNS: HouseholdBreakdownSource = {
 
 const IMPACT: FlagshipHouseholdImpact = {
   netIncome: { baseline: 72000, reform: 73000, change: 1000 },
-  components: [
+  changes: [
     {
       id: 'federal_income_tax',
       label: 'Federal income tax',
       variable: 'income_tax',
       baseline: 3000,
       reform: 2000,
-      change: -1000,
       effect: 1000,
     },
     {
@@ -48,11 +47,9 @@ const IMPACT: FlagshipHouseholdImpact = {
       label: 'Payroll tax',
       baseline: 500,
       reform: 600,
-      change: 100,
       effect: -100,
     },
   ],
-  programs: [],
 };
 
 const DESCRIPTIONS: Record<string, string> = {
@@ -105,6 +102,14 @@ describe('HouseholdImpactResult what changes', () => {
 
     expect(whatChanges()).toHaveTextContent(
       'Universal Credit+£1,040Income Tax−£40Net income+£1,000'
+    );
+  });
+
+  test("given no programmes then it names the table's rows, each signed by net income", () => {
+    render(<HouseholdImpactResult impact={IMPACT} summary="Single · no children" countryId="us" />);
+
+    expect(whatChanges()).toHaveTextContent(
+      /^What changesFederal income tax\+\$1,000Payroll tax−\$100$/
     );
   });
 

@@ -57,6 +57,13 @@ interface ResultValues {
   grossCtc?: number;
   eitc?: number;
   snap?: number;
+  medicaid?: number;
+  /** The health coverage net income counts: none, unless a policy counts it. */
+  healthBenefits?: number;
+  /** The Premium Tax Credit the household could claim (`aca_ptc`). */
+  availablePremiumTaxCredit?: number;
+  /** The Premium Tax Credit net income counts; a model version may have no such amount. */
+  countedPremiumTaxCredit?: number;
 }
 
 const at = (value: number | string) => ({ [HOUSEHOLD_YEAR]: value });
@@ -76,10 +83,19 @@ export function householdResult({
   grossCtc = ctcValue,
   eitc = 0,
   snap = 0,
+  medicaid = 0,
+  healthBenefits = 0,
+  availablePremiumTaxCredit = 0,
+  countedPremiumTaxCredit,
 }: ResultValues): HouseholdCalculationData {
   return {
     people: {
-      you: { age: at(30), self_employment_tax: at(selfEmploymentTax), ssi: at(0) },
+      you: {
+        age: at(30),
+        self_employment_tax: at(selfEmploymentTax),
+        ssi: at(0),
+        medicaid: at(medicaid),
+      },
       'your partner': { age: at(30), self_employment_tax: at(0), ssi: at(0) },
     },
     households: {
@@ -87,6 +103,7 @@ export function householdResult({
         members: ['you', 'your partner'],
         household_net_income: at(netIncome),
         household_benefits: at(benefits),
+        household_health_benefits: at(healthBenefits),
         state_name: at('NY'),
       },
     },
@@ -100,6 +117,10 @@ export function householdResult({
         ctc: at(grossCtc),
         ctc_value: at(ctcValue),
         eitc: at(eitc),
+        aca_ptc: at(availablePremiumTaxCredit),
+        ...(countedPremiumTaxCredit !== undefined && {
+          premium_tax_credit_in_force: at(countedPremiumTaxCredit),
+        }),
       },
     },
     spm_units: {
@@ -153,7 +174,7 @@ export const REFORM_RESULT_LOSS = householdResult({
  */
 export const LOW_EARNER_BASELINE_RESULT = householdResult({
   netIncome: 22000,
-  incomeTax: 0,
+  incomeTax: -1125,
   stateIncomeTax: 0,
   ctcValue: 1125,
   grossCtc: 4400,
@@ -162,10 +183,105 @@ export const LOW_EARNER_BASELINE_RESULT = householdResult({
 /** A bigger credit that the household cannot claim: only the gross amount moves. */
 export const LOW_EARNER_REFORM_RESULT = householdResult({
   netIncome: 22000,
-  incomeTax: 0,
+  incomeTax: -1125,
   stateIncomeTax: 0,
   ctcValue: 1125,
   grossCtc: 6000,
+});
+
+/** A single parent of two in California with $38,000 of earnings, as policyengine-us calculated them. */
+const CALIFORNIA_PARENT = {
+  netIncome: 52249,
+  incomeTax: -7359,
+  stateIncomeTax: 0,
+  payrollTax: 3401,
+  ctcValue: 4400,
+  eitc: 4344,
+  benefits: 3361,
+  snap: 1122,
+};
+export const CALIFORNIA_PARENT_RESULT = householdResult(CALIFORNIA_PARENT);
+/** The two lowest federal rates up 2 points, a bigger Child Tax Credit and more SNAP. */
+export const CALIFORNIA_PARENT_HIGHER_TAX_CREDIT_AND_BENEFIT_RESULT = householdResult({
+  ...CALIFORNIA_PARENT,
+  netIncome: 54035,
+  incomeTax: -7744,
+  ctcValue: 5062,
+  benefits: 4762,
+  snap: 2523,
+});
+/** The two lowest federal rates down 2 points, and no SNAP. The credits stay as they are. */
+export const CALIFORNIA_PARENT_LOWER_TAX_AND_BENEFIT_RESULT = householdResult({
+  ...CALIFORNIA_PARENT,
+  netIncome: 51404,
+  incomeTax: -7636,
+  benefits: 2239,
+  snap: 0,
+});
+/** $500 more of a benefit that has no row of its own. */
+export const CALIFORNIA_PARENT_MORE_OF_ANOTHER_BENEFIT_RESULT = householdResult({
+  ...CALIFORNIA_PARENT,
+  netIncome: 52749,
+  benefits: 3861,
+});
+
+/** A single adult in Ohio with $90,000 of earnings, who has no credits. */
+const OHIO_ADULT = {
+  netIncome: 70107,
+  incomeTax: 10970,
+  stateIncomeTax: 2038,
+  payrollTax: 6885,
+};
+export const OHIO_ADULT_RESULT = householdResult(OHIO_ADULT);
+export const OHIO_ADULT_HIGHER_TAX_RESULT = householdResult({
+  ...OHIO_ADULT,
+  netIncome: 69099,
+  incomeTax: 11978,
+});
+/** $500 of a benefit that has no row of its own, for a household without benefits. */
+export const OHIO_ADULT_WITH_A_BENEFIT_RESULT = householdResult({
+  ...OHIO_ADULT,
+  netIncome: 70607,
+  benefits: 500,
+});
+
+/** A household whose Medicaid is worth $6,000, which its net income leaves out. */
+const MEDICAID_HOUSEHOLD = { netIncome: 22000, incomeTax: 0, stateIncomeTax: 0, medicaid: 6000 };
+export const MEDICAID_RESULT = householdResult(MEDICAID_HOUSEHOLD);
+export const MEDICAID_LOST_RESULT = householdResult({ ...MEDICAID_HOUSEHOLD, medicaid: 0 });
+/** The same two under policies whose net income counts health coverage. */
+export const COUNTED_MEDICAID_RESULT = householdResult({
+  ...MEDICAID_HOUSEHOLD,
+  netIncome: 28000,
+  benefits: 6000,
+  healthBenefits: 6000,
+});
+export const COUNTED_MEDICAID_LOST_RESULT = householdResult({
+  ...MEDICAID_HOUSEHOLD,
+  medicaid: 0,
+});
+
+/** A household that could claim $5,000 of Premium Tax Credit, and one that could claim $2,000. */
+const MARKETPLACE_HOUSEHOLD = { netIncome: 50000, incomeTax: 3000, stateIncomeTax: 0 };
+export const PREMIUM_TAX_CREDIT_RESULT = householdResult({
+  ...MARKETPLACE_HOUSEHOLD,
+  availablePremiumTaxCredit: 5000,
+});
+export const SMALLER_PREMIUM_TAX_CREDIT_RESULT = householdResult({
+  ...MARKETPLACE_HOUSEHOLD,
+  availablePremiumTaxCredit: 2000,
+});
+/** The same two from a model version whose net income counts the credit. */
+export const COUNTED_PREMIUM_TAX_CREDIT_RESULT = householdResult({
+  ...MARKETPLACE_HOUSEHOLD,
+  availablePremiumTaxCredit: 5000,
+  countedPremiumTaxCredit: 5000,
+});
+export const COUNTED_SMALLER_PREMIUM_TAX_CREDIT_RESULT = householdResult({
+  ...MARKETPLACE_HOUSEHOLD,
+  netIncome: 47000,
+  availablePremiumTaxCredit: 2000,
+  countedPremiumTaxCredit: 2000,
 });
 
 interface UkResultValues {
@@ -206,7 +322,6 @@ export function ukHouseholdResult({
         members: ['you'],
         universal_credit: at(universalCredit),
         child_benefit: at(childBenefit),
-        benefit_cap_reduction: at(0),
       },
     },
     households: {
@@ -258,6 +373,23 @@ export const UK_FAMILY_REFORM_RESULT = ukHouseholdResult({
   councilTax: 1800,
   councilTaxReduction: 300,
   universalCredit: 20511.06,
+  childBenefit: 2337.4,
+});
+
+/** A single parent of two with £24,000 of earnings, as policyengine-uk calculated them. */
+export const UK_PARENT_RESULT = ukHouseholdResult({
+  netIncome: 38940.58,
+  incomeTax: 2286,
+  nationalInsurance: 914.4,
+  universalCredit: 13371.78,
+  childBenefit: 2337.4,
+});
+/** The basic rate of Income Tax up 2 points, which also raises their Universal Credit. */
+export const UK_PARENT_HIGHER_TAX_RESULT = ukHouseholdResult({
+  netIncome: 38837.71,
+  incomeTax: 2514.6,
+  nationalInsurance: 914.4,
+  universalCredit: 13497.51,
   childBenefit: 2337.4,
 });
 

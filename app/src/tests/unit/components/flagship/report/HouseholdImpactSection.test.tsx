@@ -668,25 +668,21 @@ describe('HouseholdImpactSection', () => {
     });
   });
 
-  test('given a result then its taxes, benefits and credits that change are listed', async () => {
+  test('given a result then each tax, credit and benefit that changes is listed once', async () => {
     const user = userEvent.setup();
     renderSection();
 
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
 
     const parts = await screen.findByRole('table', { name: 'What changes' });
-    const federal = within(parts).getByRole('row', { name: /Federal income tax/ });
-    expect(federal).toHaveTextContent('$3,000$2,000−$1,000');
+    expect(within(parts).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
+      '$4,400$5,400+$1,000'
+    );
     expect(within(parts).getByRole('row', { name: /Net income/ })).toHaveTextContent(
       '$72,000$73,000+$1,000'
     );
-    expect(within(parts).queryByRole('row', { name: /State income tax/ })).not.toBeInTheDocument();
-    expect(
-      within(parts).getByRole('columnheader', { name: 'Credits and benefits' })
-    ).toBeInTheDocument();
-    expect(within(parts).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
-      '+$1,000'
-    );
+    // Neither the tax that the credit lowers, nor one that stays as it is.
+    expect(within(parts).queryByRole('row', { name: /income tax/ })).not.toBeInTheDocument();
     // The result leads; the inputs open on their tab, with nothing to run again.
     expect(screen.queryByRole('button', { name: 'Calculate again' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Inputs' }));
@@ -964,7 +960,7 @@ describe('HouseholdImpactSection', () => {
       expect(headlineNumber(result, 'Net income · relative change')).toBe('2.0% increase');
       const parts = within(result).getByRole('table', { name: 'What changes' });
       expect(within(parts).getByRole('row', { name: /Income Tax/ })).toHaveTextContent(
-        '£3,486£2,986−£500'
+        '£3,486£2,986+£500'
       );
       expect(result).not.toHaveTextContent('$');
     });

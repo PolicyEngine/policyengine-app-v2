@@ -28,8 +28,7 @@ export const V2_RUN: FlagshipHouseholdRun = {
   baseline: BASELINE_RESULT,
   reform: REFORM_RESULT,
   netIncome: { baseline: 71000, reform: 72000, change: 1000 },
-  components: [],
-  programs: [],
+  changes: [],
   provenance: { baseline: reproducibleProvenance(0), reform: reproducibleProvenance(1) },
   report: { reportId: V2_HOUSEHOLD_REPORT_IDS.REPORT, runId: V2_HOUSEHOLD_REPORT_IDS.RUN },
 };

@@ -44,6 +44,8 @@ const US_METADATA = {
     employee_payroll_tax: variable('person'),
     state_income_tax: variable('tax_unit'),
     ctc_value: variable('tax_unit'),
+    household_health_benefits: variable('household'),
+    premium_tax_credit_in_force: variable('tax_unit'),
     marginal_tax_rate: variable('person'),
     age: variable('person'),
   },
@@ -101,6 +103,16 @@ describe('householdTabVariables', () => {
 
     // Then
     expect(variables).toEqual(expect.arrayContaining(['state_income_tax', 'ctc_value']));
+  });
+
+  test('given rows that net income may leave out then what it counts of them is asked for', () => {
+    // When
+    const variables = householdTabVariables('us', YEAR, US_METADATA);
+
+    // Then
+    expect(variables).toEqual(
+      expect.arrayContaining(['household_health_benefits', 'premium_tax_credit_in_force'])
+    );
   });
 
   test("given the marginal tax rate chart then the household's own marginal tax rate is left to that chart's own calculation", () => {
