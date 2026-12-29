@@ -640,7 +640,9 @@ describe('PublishedReportCard', () => {
   test('given a household report then its headline and what changes are two cards', async () => {
     renderCard('household_result', householdReportItem());
     const headline = await screen.findByRole('figure', { name: 'Household impact' });
-    expect(await within(headline).findByText(/^Annual net income (gain|loss)$/)).toBeInTheDocument();
+    expect(
+      await within(headline).findByText(/^Annual net income (gain|loss)$/)
+    ).toBeInTheDocument();
     expect(within(headline).getByText('Annual net income after the reform')).toBeInTheDocument();
     expect(within(headline).queryByRole('table')).not.toBeInTheDocument();
 

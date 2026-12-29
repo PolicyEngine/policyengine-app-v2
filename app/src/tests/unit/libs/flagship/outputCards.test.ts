@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import {
-  OUTPUT_CARD_HEIGHTS,
-  outputCardsFor,
-} from '@/libs/flagship/outputCards';
+import { OUTPUT_CARD_HEIGHTS, outputCardsFor } from '@/libs/flagship/outputCards';
 import {
   v2BudgetWindowReport,
   v2EconomyReport,
