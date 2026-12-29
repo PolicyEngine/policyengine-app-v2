@@ -134,9 +134,14 @@ describe('PolicyValuesTable', () => {
       heading: 'Your reform',
       parameters: [{ name: STANDARD_DEDUCTION_PATH, values: [INDEXED_CHANGE, HELD_IN_2028] }],
     };
+    /** The index entries that open a parameter's chart, in its columns and not in its narrow fold. */
+    const indexEntries = (parameter = 'Standard deduction') =>
+      screen
+        .getAllByRole('button', { name: new RegExp(`^CPI-U: indexed values of ${parameter}`) })
+        .filter((entry) => !entry.closest('th'));
     /** Opens the chart of indexed values, then the table of them under it. */
     const openValuesByYear = async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.click(screen.getByRole('button', { name: 'Show indexed values' }));
+      await user.click(indexEntries()[0]);
       await user.click(screen.getByRole('button', { name: 'Show values by year' }));
       return screen.getByRole('table', { name: /^Values by year/ });
     };
@@ -211,19 +216,22 @@ describe('PolicyValuesTable', () => {
 
       // Then
       expect(columnHeadings()).toEqual(['Change', 'Current law', 'Held', 'Start', 'End']);
-      expect(screen.queryByRole('button', { name: 'Show indexed values' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
-    test('given its indexed values are opened then a chart shows, and a table of them opens under it', async () => {
+    test('given its index entry is clicked then a chart shows, and a table of the values opens under it', async () => {
       // Given
       const user = userEvent.setup();
       render(<PolicyValuesTable columns={[column]} parameters={INDEXED_POLICY_METADATA} />);
+      const [entry] = indexEntries();
+      expect(entry).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByLabelText('Legend')).not.toBeInTheDocument();
 
       // When
-      await user.click(screen.getByRole('button', { name: 'Show indexed values' }));
+      await user.click(entry);
 
       // Then
+      expect(entry).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByLabelText('Legend')).toHaveTextContent(/^Current lawYour reform$/);
       expect(screen.getAllByRole('table')).toHaveLength(1);
 
@@ -241,10 +249,42 @@ describe('PolicyValuesTable', () => {
       ]);
 
       // When
-      await user.click(screen.getByRole('button', { name: 'Hide indexed values' }));
+      await user.click(entry);
 
       // Then
       expect(screen.queryByLabelText('Legend')).not.toBeInTheDocument();
+    });
+
+    test("given its index entry then it has the policy's amount's green, and so has the one under its name on a phone", () => {
+      // When
+      render(<PolicyValuesTable columns={[column]} parameters={INDEXED_POLICY_METADATA} />);
+
+      // Then
+      const entries = screen.getAllByRole('button', { name: /^CPI-U/ });
+      expect(entries).toHaveLength(2);
+      const { color } = getComputedStyle(screen.getByRole('cell', { name: '$18,000' }));
+      entries.forEach((entry) => expect(getComputedStyle(entry).color).toBe(color));
+    });
+
+    test('given another value interrupts it then each of its index entries opens the one chart', async () => {
+      // Given
+      const user = userEvent.setup();
+      render(<PolicyValuesTable columns={[interrupted]} parameters={INDEXED_POLICY_METADATA} />);
+      const [before, after] = indexEntries();
+
+      // When
+      await user.click(before);
+
+      // Then
+      expect(screen.getAllByLabelText('Legend')).toHaveLength(1);
+      expect(after).toHaveAttribute('aria-expanded', 'true');
+
+      // When
+      await user.click(before);
+      await user.click(after);
+
+      // Then
+      expect(screen.getAllByLabelText('Legend')).toHaveLength(1);
     });
 
     test('given it starts within a year then its yearly values keep that day', async () => {
@@ -438,7 +478,7 @@ describe('PolicyValuesTable', () => {
       }
     );
 
-    test('given two indexed parameters with one name then their buttons say where each belongs', async () => {
+    test('given two indexed parameters with one name then their entries say where each belongs', async () => {
       // Given
       const user = userEvent.setup();
       const pathIn = (program: string) => `gov.${program}.amount`;
@@ -471,15 +511,16 @@ describe('PolicyValuesTable', () => {
       render(<PolicyValuesTable columns={[both]} parameters={parameters} />);
 
       // When
-      await user.click(screen.getByRole('button', { name: 'Show indexed values' }));
+      const [, second] = screen
+        .getAllByRole('button', { name: /program → Amount$/i })
+        .filter((entry) => !entry.closest('th'));
+      await user.click(second);
 
       // Then
-      const choices = within(screen.getByRole('group', { name: 'Indexed values of' }));
-      const names = choices.getAllByRole('button').map((choice) => choice.textContent);
-      expect(names).toEqual([
-        expect.stringMatching(/first.program → Amount$/i),
-        expect.stringMatching(/second.program → Amount$/i),
-      ]);
+      const chart = screen.getByRole('region', {
+        name: /^Indexed values of .*second.program → Amount$/i,
+      });
+      expect(within(chart).getByLabelText('Legend')).toBeInTheDocument();
     });
 
     test('given a baseline that sets the parameter too then the chart and its table show both policies', async () => {
@@ -508,7 +549,7 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
-    test('given two indexed parameters then each can be chosen for the chart', async () => {
+    test('given two indexed parameters then the chart shows the one whose index entry was clicked last', async () => {
       // Given
       const user = userEvent.setup();
       const jointPath = 'gov.irs.deductions.standard.amount.JOINT';
@@ -531,20 +572,21 @@ describe('PolicyValuesTable', () => {
       await openValuesByYear(user);
 
       // When
-      await user.click(screen.getByRole('button', { name: 'Standard deduction (Joint)' }));
+      await user.click(indexEntries('Standard deduction \\(Joint\\)')[0]);
 
       // Then
+      expect(screen.getAllByLabelText('Legend')).toHaveLength(1);
       const byYear = screen.getByRole('table', { name: /^Values by year.*Joint/ });
       expect(namedRows(byYear)[0]).toEqual(['2026', '$16,100', '$36,000']);
     });
 
-    test('given its index is not loaded then it names the index and has no yearly values to open', () => {
+    test('given its index is not loaded then it names the index as text, with no yearly values to open', () => {
       // When: another country's policy, shown without that country's metadata
       render(<PolicyValuesTable columns={[column]} parameters={{}} />);
 
       // Then
       expect(cellRows()).toEqual([['—', '18000', 'CPI-U', 'Jan 1, 2026', 'No end date']]);
-      expect(screen.queryByRole('button', { name: 'Show indexed values' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
     test("given an index's name then it wraps between words, and its path anywhere", () => {
