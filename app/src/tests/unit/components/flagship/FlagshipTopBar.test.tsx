@@ -3,14 +3,21 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import FlagshipTopBar from '@/components/flagship/FlagshipTopBar';
 import { colors, spacing } from '@/designTokens';
 import { countryIds } from '@/libs/countries';
-import { addDraftProvision, clearDraftReform, startDraftReform } from '@/libs/draftReform';
 import {
+  addDraftProvision,
+  clearDraftReform,
+  getDraftReform,
+  startDraftReform,
+} from '@/libs/draftReform';
+import {
+  CHANGED_CTC_BASE_AMOUNT,
   clickIsCancelled,
   linkRows,
   menuRows,
   openMoreMenu,
   openPhoneMenu,
   OTHER_LINK_ROWS,
+  startDraftWithOneChange,
   WEBSITE_URL,
 } from '@/tests/fixtures/components/flagship/topBarFixtures';
 import { MOCK_COUNTRIES } from '@/tests/fixtures/components/homeHeader/CountrySelectorMocks';
@@ -59,6 +66,22 @@ function renderTopBar(countryId = 'us') {
   mockPathname = `/${countryId}/build`;
   return renderWithCountry(<FlagshipTopBar />, countryId, mockPathname);
 }
+
+/** A section's item in the bar's primary navigation. */
+function primaryNavItem(label: string) {
+  return within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('button', {
+    name: label,
+  });
+}
+
+/** The Build item in each place the bar offers it: the bar's sections, and a phone's menu. */
+const BUILD_ITEMS: [string, () => Promise<HTMLElement>][] = [
+  ['the bar', async () => primaryNavItem('Build')],
+  [
+    "a phone's menu",
+    async () => within(await openPhoneMenu()).getByRole('menuitem', { name: 'Build' }),
+  ],
+];
 
 describe('FlagshipTopBar', () => {
   beforeEach(() => {
@@ -192,6 +215,71 @@ describe('FlagshipTopBar', () => {
     const draftButton = screen.getByRole('button', { name: /draft ·/i });
     expect(draftButton).toHaveClass('tw:bg-primary-50', 'tw:hover:bg-primary-100');
     expect(draftButton.style.background).toBe('');
+  });
+
+  describe('the Build item', () => {
+    test.each(BUILD_ITEMS)(
+      'given Build open with a draft then pressing Build in %s clears the draft',
+      async (_place, findBuildItem) => {
+        // Given
+        const user = userEvent.setup();
+        startDraftWithOneChange('us');
+        renderTopBar();
+
+        // When
+        await user.click(await findBuildItem());
+
+        // Then — as "Discard" does, so Build shows its empty "Build a reform" page
+        expect(getDraftReform()).toBeNull();
+      }
+    );
+
+    test.each(BUILD_ITEMS)(
+      'given another page then pressing Build in %s keeps the draft',
+      async (_place, findBuildItem) => {
+        // Given
+        const user = userEvent.setup();
+        const draft = startDraftWithOneChange('us');
+        mockPathname = '/us/reforms';
+        renderWithCountry(<FlagshipTopBar />, 'us', mockPathname);
+
+        // When
+        await user.click(await findBuildItem());
+
+        // Then — Build opens on the draft, as before
+        expect(mockNavigate).toHaveBeenCalledWith('/us/build');
+        expect(getDraftReform()).toMatchObject({
+          startedAt: draft.startedAt,
+          provisions: [CHANGED_CTC_BASE_AMOUNT],
+        });
+      }
+    );
+
+    test('given Build open with a draft then pressing Reforms keeps the draft', async () => {
+      // Given
+      const user = userEvent.setup();
+      const draft = startDraftWithOneChange('us');
+      renderTopBar();
+
+      // When
+      await user.click(primaryNavItem('Reforms'));
+
+      // Then
+      expect(getDraftReform()).toMatchObject({ startedAt: draft.startedAt });
+    });
+
+    test('given UK Build open with the US draft in hand then pressing Build keeps the US draft', async () => {
+      // Given — UK Build shows its own empty page; the US draft waits for US Build
+      const user = userEvent.setup();
+      const usDraft = startDraftWithOneChange('us');
+      renderTopBar('uk');
+
+      // When
+      await user.click(primaryNavItem('Build'));
+
+      // Then
+      expect(getDraftReform()).toMatchObject({ countryId: 'us', startedAt: usDraft.startedAt });
+    });
   });
 
   test("given a phone's menu is opened then it offers the sections and the website links", async () => {
