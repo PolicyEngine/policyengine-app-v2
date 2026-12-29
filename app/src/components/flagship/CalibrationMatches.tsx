@@ -335,9 +335,12 @@ function targetGroup(
 export function GeographyFitSection({
   geography,
   countryId = 'us',
+  currentLawAlone = false,
 }: {
   geography: string;
   countryId?: CalibrationCountry;
+  /** The report runs current law alone: it has no reform to speak of. */
+  currentLawAlone?: boolean;
 }) {
   const fit = useGeographyCalibrationFit(geography, countryId);
   const variables = useSelector((state: RootState) => state.metadata.variables);
@@ -385,7 +388,8 @@ export function GeographyFitSection({
     <>
       {heading}
       <ValidationNote>
-        How well the data fits {name} overall, whatever the reform changes.{' '}
+        How well the data fits {name} overall
+        {currentLawAlone ? '. ' : ', whatever the reform changes. '}
         {fit.targetCount.toLocaleString('en-US')} targets, {percentText(fit.closeFitShare)} within{' '}
         {percentText(CLOSE_FIT_ERROR)} of the official value; mean gap{' '}
         {percentText(fit.meanAbsRelativeError)}, weighted by target size.
@@ -522,7 +526,11 @@ export function CalibrationMatchSection({
       {content}
       {/* A state's (or nation's) overall fit follows the reform's own targets, as context. */}
       {matches && !isNationalGeography(matches.geography) && (
-        <GeographyFitSection geography={matches.geography} countryId={countryId} />
+        <GeographyFitSection
+          geography={matches.geography}
+          countryId={countryId}
+          currentLawAlone={currentLawAlone}
+        />
       )}
     </ValidationCard>
   );
