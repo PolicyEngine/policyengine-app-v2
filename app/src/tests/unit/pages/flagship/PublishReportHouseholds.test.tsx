@@ -80,7 +80,7 @@ vi.mock('@/components/flagship/publishedReport/PublishedReportCard', async () =>
 const PUBLISH = `POST ${PUBLICATION_PATH}`;
 const SAVE = `PATCH ${PUBLICATION_PATH}`;
 const USE_NEWER_RESULTS = `POST ${VERSIONS_PATH}`;
-const LINK_SWITCH = 'Show households to anyone with the link';
+const LINK_SETTING = 'Show households to anyone with the link';
 
 const ECONOMY_BLOCK_NAMES = [
   'Policy changes',
@@ -110,12 +110,12 @@ const pictureIcon = (kind: string) =>
 /** The library's choice of household. */
 const householdShown = () => library().getByRole('combobox', { name: 'Household' });
 
-/** The switch for the report's link, in "Other settings". */
-async function linkSwitch() {
-  if (!screen.queryByRole('switch', { name: LINK_SWITCH })) {
+/** The checkbox for the report's link, in "Other settings". */
+async function linkCheckbox() {
+  if (!screen.queryByRole('checkbox', { name: LINK_SETTING })) {
     await press('Other settings');
   }
-  return screen.findByRole('switch', { name: LINK_SWITCH });
+  return screen.findByRole('checkbox', { name: LINK_SETTING });
 }
 
 /** What the page sent for `request`: the body of the last one. */
@@ -134,7 +134,7 @@ async function takeDown() {
 
 /**
  * The report and its households run again in another tab. Pressing the link's
- * switch has the page read the report's record again, as coming back to it does.
+ * checkbox has the page read the report's record again, as coming back to it does.
  */
 async function runAgainElsewhere(
   stored: ReturnType<typeof stubAuthorsApi>['stored'],
@@ -142,7 +142,7 @@ async function runAgainElsewhere(
 ) {
   stored.ownReport = { ...stored.ownReport!, current_run_id: V2_OTHER_REPORT_RUN_ID };
   runHouseholdsAgain();
-  await userEvent.click(await linkSwitch());
+  await userEvent.click(await linkCheckbox());
 }
 
 /** An answer that comes when the test says so, for any number of requests. */
@@ -228,30 +228,49 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
     expect(await offeredHouseholds()).toEqual(['Rivera family (2026)', 'Household 1 (2027)']);
   });
 
-  describe("the link's switch", () => {
-    test("given the link's switch pressed then only that setting is sent, and the page has nothing new to save", async () => {
+  describe("the link's checkbox", () => {
+    test('given the other settings then the checkbox for the link has the look of the one above it', async () => {
+      const { page } = publishedWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        content: [householdBlock('household_result', NAMED_HOUSEHOLD)],
+      });
+      await openForm(page);
+
+      const checkbox = await linkCheckbox();
+
+      const checkboxAbove = screen.getByRole('checkbox', {
+        name: 'Let readers open older versions',
+      });
+      /** The checkbox, its label and the row they are in, as the page styles them. */
+      const looks = (element: HTMLElement) =>
+        [element, element.nextElementSibling, element.parentElement].map((part) => part?.className);
+      expect(looks(checkbox)).toEqual(looks(checkboxAbove));
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    });
+
+    test("given the link's checkbox pressed then only that setting is sent, and the page has nothing new to save", async () => {
       const { page } = publishedWithHouseholds({
         households: [NAMED_HOUSEHOLD],
         content: [householdBlock('household_result', NAMED_HOUSEHOLD)],
       });
       const { sent } = await openForm(page);
 
-      await press('Other settings');
-      await userEvent.click(await screen.findByRole('switch', { name: LINK_SWITCH }));
+      await userEvent.click(await linkCheckbox());
 
-      await waitFor(() => expect(screen.getByRole('switch', { name: LINK_SWITCH })).toBeEnabled());
-      expect(screen.getByRole('switch', { name: LINK_SWITCH })).toBeChecked();
+      await waitFor(() =>
+        expect(screen.getByRole('checkbox', { name: LINK_SETTING })).toBeChecked()
+      );
       expect(sent).toEqual([
         { request: `PATCH ${USER_REPORT_PATH}`, body: { show_households: true } },
       ]);
       expect(button('Save')).toBeDisabled();
     });
 
-    test("given the link's switch pressed then the report's own page shows the new position", async () => {
+    test("given the link's checkbox pressed then the report's own page shows the new position", async () => {
       const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
       const { queryClient } = await openForm(page);
 
-      await userEvent.click(await linkSwitch());
+      await userEvent.click(await linkCheckbox());
 
       // The report's page reads its owner's record from this cache.
       await waitFor(() =>
@@ -919,7 +938,7 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       const { sent } = await openForm(page);
       await press('Other settings');
       expect(screen.getByLabelText('Let readers open older versions')).toBeInTheDocument();
-      expect(screen.queryByRole('switch', { name: LINK_SWITCH })).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: LINK_SETTING })).not.toBeInTheDocument();
 
       await openLibrary();
       await chooseChart('Marginal tax rates');
