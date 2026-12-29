@@ -157,6 +157,39 @@ describe('ParameterValueRows', () => {
       expect(indexes).toEqual(['CPI-U', 'Average wage index']);
     });
 
+    test('given a row that links its indexing then the link stands under "Indexed to", with or without a date', () => {
+      // Given
+      const indexing = <button type="button">None</button>;
+      const drawLinked = (effective?: string) =>
+        render(
+          <ParameterValueRows
+            label="Values"
+            firstHeading="Parameter"
+            blocks={[{ key: VALUE_PATH, rows: [moneyRow({ indexing, effective })] }]}
+          />
+        );
+      const cellsAfterValue = () =>
+        within(rowOf(screen.getByRole('rowheader')))
+          .getAllByRole('cell')
+          .slice(2)
+          .map((valueCell) => valueCell.textContent);
+
+      // When
+      const { unmount } = drawLinked('2026 onward');
+
+      // Then
+      expect(headings().slice(3)).toEqual(['Indexed to', 'Effective']);
+      expect(cellsAfterValue()).toEqual(['None', '2026 onward']);
+
+      // When
+      unmount();
+      drawLinked();
+
+      // Then
+      expect(headings().slice(3)).toEqual(['Indexed to']);
+      expect(cellsAfterValue()).toEqual(['None']);
+    });
+
     test('given no row is indexed then there is no "Indexed to" column', () => {
       // When
       drawIndexed([]);
