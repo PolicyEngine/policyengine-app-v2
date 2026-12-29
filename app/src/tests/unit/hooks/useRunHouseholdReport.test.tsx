@@ -332,6 +332,21 @@ describe('useRunHouseholdReport', () => {
     expect(getDraftReform()?.population.savedHouseholdId).toBe(PICKED_FAMILY.savedHouseholdId);
   });
 
+  test('given a saved reform with nothing to run then it refuses, rather than file current law under it', async () => {
+    // Given
+    setDraftHousehold('us', PICKED_FAMILY);
+    setDraftYear(Number(SAVED_HOUSEHOLD_YEAR));
+    const { result } = renderRun();
+
+    // When
+    await act(() => result.current.run({ ...runRequest(runDraft()), provisions: [] }));
+
+    // Then
+    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(mockSaveReport).not.toHaveBeenCalled();
+    expect(result.current.error).toBe('Could not start the report. Try again.');
+  });
+
   test('given no accounts then the household is only stored, and the report is kept in this browser', async () => {
     // Given
     mockSession.accounts = false;

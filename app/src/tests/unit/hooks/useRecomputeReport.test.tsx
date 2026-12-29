@@ -14,6 +14,7 @@ import {
   loadProvisionsIntoDraft,
   setDraftHousehold,
 } from '@/libs/draftReform';
+import type { ReportToChange } from '@/libs/flagship/reportToChange';
 import { SavedReportMoveError } from '@/libs/flagship/runReport';
 import { store } from '@/store';
 import { seedDeductionMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
@@ -766,6 +767,89 @@ describe('useRecomputeReport', () => {
       });
       expect(runArguments().savedReportId).toBeUndefined();
       expect(mockReformStore.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('given a report whose name the app gave', () => {
+    /** The person's own report of current law alone. */
+    const CURRENT_LAW_REPORT: ReportToChange = {
+      ...REPORT_TO_CHANGE,
+      name: 'Current law',
+      reformId: null,
+      parameters: [],
+    };
+
+    test('then "Current law" becomes "Untitled reform" once the report runs a reform, whose saved reform has no name', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: CURRENT_LAW_REPORT }));
+
+      // Then
+      expect(runArguments()).toMatchObject({
+        title: 'Untitled reform',
+        savedReportChanges: { title: 'Untitled reform', reformId: NEW_REFORM_ID },
+      });
+      expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ label: null })
+      );
+    });
+
+    test('then "Untitled reform" becomes "Current law" once the report runs current law alone', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...BACK_TO_CURRENT_LAW,
+          report: { ...REPORT_TO_CHANGE, name: 'Untitled reform' },
+        })
+      );
+
+      // Then
+      expect(runArguments()).toMatchObject({
+        title: 'Current law',
+        savedReportChanges: { title: 'Current law', reformId: null },
+      });
+    });
+
+    test.each(['Untitled reform', 'Current law'])(
+      'then a new report of current law alone made from "%s" is called "Current law"',
+      async (title) => {
+        // Given
+        const { result } = renderRecompute();
+
+        // When
+        await act(() =>
+          result.current.createReport({
+            ...BACK_TO_CURRENT_LAW,
+            regionChanged: true,
+            title,
+            sourceNote: '',
+          })
+        );
+
+        // Then
+        expect(runArguments().title).toBe('Current law');
+      }
+    );
+
+    test('then a new report of a reform made from "Current law" is called "Untitled reform", and its saved reform has no name', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.createReport({ ...VALUE_CHANGE, title: 'Current law', sourceNote: '' })
+      );
+
+      // Then
+      expect(runArguments().title).toBe('Untitled reform');
+      expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ label: null })
+      );
     });
   });
 

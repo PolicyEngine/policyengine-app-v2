@@ -70,6 +70,23 @@ describe('loadReportIntoDraft', () => {
     }
   );
 
+  test('given a report of current law that the app named then the draft has no name, as a new one', () => {
+    loadReportIntoDraft(
+      {
+        countryId: 'us',
+        title: 'Current law',
+        year: 2026,
+        provisions: [],
+        baselineStatus: 'ready',
+        ownRecord: { ...OWN_RECORD, title: 'Current law', reformId: null },
+      },
+      { name: 'Current law' }
+    );
+
+    expect(getDraftReform()?.label).toBe('');
+    expect(getDraftReform()?.report?.name).toBe('Current law');
+  });
+
   test("given the reader's own household report then Build runs on its household and can update it", () => {
     loadReportIntoDraft(
       {
