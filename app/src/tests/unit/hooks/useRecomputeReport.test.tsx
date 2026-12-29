@@ -95,6 +95,14 @@ const VALUE_CHANGE: RecomputeRequest = {
   valuesChanged: true,
 };
 
+/** The owner puts every value back to current law. */
+const BACK_TO_CURRENT_LAW: RecomputeRequest = {
+  ...VALUE_CHANGE,
+  provisions: [],
+  parameters: [],
+  baselineReformId: null,
+};
+
 /** The same report's changes over two years: no value changes. */
 const YEARS_CHANGE: RecomputeRequest = {
   ...VALUE_CHANGE,
@@ -674,6 +682,69 @@ describe('useRecomputeReport', () => {
 
       // Then
       expect(result.current.error).toBe('Could not update the report. Try again.');
+    });
+  });
+
+  describe('given every value put back to current law', () => {
+    test('then the same report runs current law alone, names no saved reform, and its earlier one stays as it was', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({ ...BACK_TO_CURRENT_LAW, report: REPORT_TO_CHANGE })
+      );
+
+      // Then
+      expect(runArguments()).toMatchObject({
+        savedReportId: REPORT_TO_CHANGE.id,
+        provisions: [],
+        reformId: null,
+        savedReportChanges: { reformId: null, baselineReformId: null },
+      });
+      expect(mockReformStore.create).not.toHaveBeenCalled();
+      expect(mockReformStore.update).not.toHaveBeenCalled();
+    });
+
+    test('then a draft of that report left in Build knows it names no saved reform', async () => {
+      // Given
+      loadProvisionsIntoDraft('us', [], { label: OWN_REPORT_TITLE, report: REPORT_TO_CHANGE });
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({ ...BACK_TO_CURRENT_LAW, report: REPORT_TO_CHANGE })
+      );
+
+      // Then
+      expect(getDraftReform()?.report).toMatchObject({
+        id: REPORT_TO_CHANGE.id,
+        reformId: null,
+        parameters: [],
+      });
+    });
+
+    test('then a new report runs current law alone, and no reform is saved', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.createReport({
+          ...BACK_TO_CURRENT_LAW,
+          title: OWN_REPORT_TITLE,
+          sourceNote: '',
+        })
+      );
+
+      // Then
+      expect(runArguments()).toMatchObject({
+        title: `${OWN_REPORT_TITLE} (adjusted)`,
+        provisions: [],
+        reformId: null,
+      });
+      expect(runArguments().savedReportId).toBeUndefined();
+      expect(mockReformStore.create).not.toHaveBeenCalled();
     });
   });
 

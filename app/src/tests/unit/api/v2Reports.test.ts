@@ -147,6 +147,28 @@ describe('submitV2EconomyReport', () => {
     expect(body.reform).toEqual({ policy_id: V2_REFORM_POLICY_ID, dynamic_id: V2_DYNAMIC_ID });
   });
 
+  test('given current law alone then neither side names a policy, and both name the dynamic', async () => {
+    // Given
+    const fetchStub = stubPublicApiFetch({
+      [REPORTS_PATH]: () => jsonResponse(v2ItemEnvelope(v2RunningEconomyReport()), 201),
+    });
+
+    // When
+    await submitV2EconomyReport({
+      countryId: 'us',
+      regionCode: V2_REPORT_REGION,
+      baselinePolicyId: null,
+      reformPolicyId: null,
+      dynamicId: V2_DYNAMIC_ID,
+      year: V2_REPORT_YEAR,
+    });
+
+    // Then
+    const body = await firstBody(fetchStub, REPORTS_PATH);
+    expect(body.baseline).toEqual({ dynamic_id: V2_DYNAMIC_ID });
+    expect(body.reform).toEqual({ dynamic_id: V2_DYNAMIC_ID });
+  });
+
   test('given the API refuses the report then its message is the error', async () => {
     // Given
     stubPublicApiFetch({

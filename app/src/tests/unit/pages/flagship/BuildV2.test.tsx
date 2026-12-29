@@ -160,6 +160,26 @@ describe('BuildPage with v3 on the v2 routes', () => {
     }
   });
 
+  test('given the empty page then "Create a report of current law" opens a draft with no parameters, ready to run', async () => {
+    // Given
+    const user = userEvent.setup();
+    stubCatalog();
+    await seedV2ModelCatalog();
+    renderPage();
+
+    // When
+    await user.click(await screen.findByRole('button', { name: 'Create a report of current law' }));
+
+    // Then
+    expect(getDraftReform()).toMatchObject({ countryId: 'us', source: 'manual', provisions: [] });
+    expect(
+      screen.queryByRole('button', { name: 'Create a report of current law' })
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Create current-law report' })).toBeEnabled()
+    );
+  });
+
   test('given the search file has not arrived then the page keeps its loading state, with no time limit', async () => {
     stubCatalog(() => new Promise<Response>(() => {}));
     await seedV2ModelCatalog();

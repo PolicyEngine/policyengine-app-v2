@@ -441,9 +441,71 @@ describe('SocietyWideReportSection', () => {
     await expectNoSection(container);
   });
 
-  test('given a report without a reform then the section is not shown', async () => {
+  test('given a report of one policy alone then the section is not shown', async () => {
     // When
-    const { container } = renderSection({ report: householdReportSides({ reform: false }) });
+    const { container } = renderSection({
+      report: householdReportSides({
+        reform: false,
+        comparedPolicyId: HOUSEHOLD_REPORT_POLICY_IDS.COMPARED,
+      }),
+    });
+
+    // Then
+    await expectNoSection(container);
+  });
+
+  test('given a report of current law alone then the society-wide report runs current law alone, with the report’s dynamic', async () => {
+    // Given
+    const user = userEvent.setup();
+    const { push } = renderSection(
+      {
+        report: householdReportSides({ reform: false }),
+        provisions: [],
+        title: 'Current law',
+        reformId: null,
+      },
+      foundHouseholdRoutes(SOCIETY_WIDE_LINKS.NEW)
+    );
+
+    // When
+    await user.click(await screen.findByRole('button', RUN_BUTTON));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    const [title, sourceNote, provisions, reformId, year, options] = mockRun.mock.calls[0];
+    expect({ title, sourceNote, provisions, reformId, year }).toEqual({
+      title: 'Current law',
+      sourceNote: HOUSEHOLD_REPORT_SOURCE_NOTE,
+      provisions: [],
+      reformId: null,
+      year: HOUSEHOLD_REPORT_YEAR,
+    });
+    expect(options).toMatchObject({
+      dynamicId: V2_DYNAMIC_ID,
+      reuseExistingUserReport: true,
+      open: false,
+    });
+    expect(options.baseline).toBeUndefined();
+    expect(options.reformPolicies).toBeUndefined();
+    expect(options.reformForNewReport).toBeUndefined();
+    // Then the household goes on the new report's Household tab, and it opens.
+    await waitFor(() => expect(push).toHaveBeenCalledWith(`/us/report/${SOCIETY_WIDE_LINKS.NEW}`));
+  });
+
+  test('given a report of current law alone whose dynamic is not read yet then the button waits for it', async () => {
+    // When
+    renderSection({ report: householdReportSides({ reform: false }), provisions: null });
+
+    // Then
+    expect(await screen.findByRole('button', RUN_BUTTON)).toBeDisabled();
+  });
+
+  test('given two sides that run current law with different dynamics then the section is not shown', async () => {
+    // When
+    const { container } = renderSection({
+      report: householdReportSides({ reformPolicyId: null, reformDynamicId: OTHER_DYNAMIC_ID }),
+      provisions: [],
+    });
 
     // Then
     await expectNoSection(container);
