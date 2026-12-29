@@ -245,8 +245,9 @@ export function useCalculatedEarningsChart(
         charted?.variable ?? ''
       ),
       queryFn: () => calculateEarningsChart(charted!, queryClient),
-      enabled: charted !== null,
-      // A stored calculation never changes; a failed one waits for "Try again".
+      // A failed calculation waits for "Try again", also when it is looked at again.
+      enabled: ({ state }) => charted !== null && state.status !== 'error',
+      // A stored calculation never changes.
       staleTime: Infinity,
       gcTime: VARIATION_GC_TIME,
       retry: false,

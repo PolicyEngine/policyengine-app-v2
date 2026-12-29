@@ -34,13 +34,10 @@ import { isV2ApiError } from '@/api/v2UserClient';
 import { ArticleColumn } from '@/components/article/ArticleColumn';
 import type { ArticleAuthor } from '@/components/article/ArticleLayout';
 import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
-import type {
-  LibraryHousehold,
-  LibrarySource,
-} from '@/components/flagship/publishedReport/ChartLibrary';
 import { findNewerResults } from '@/components/flagship/publishedReport/newerResults';
 import PublicationBlocks, {
   type BlocksChange,
+  type LibraryState,
   type MarkdownDraft,
 } from '@/components/flagship/publishedReport/PublicationBlocks';
 import PublicationField from '@/components/flagship/publishedReport/PublicationField';
@@ -59,6 +56,10 @@ import type {
   PublishedReportContentProperties,
   PublishedReportShown,
 } from '@/components/flagship/publishedReport/PublishedReportContent';
+import type {
+  LibraryHousehold,
+  LibrarySource,
+} from '@/components/flagship/publishedReport/useLibraryCard';
 import LinkHouseholdsSwitch from '@/components/flagship/report/household/LinkHouseholdsSwitch';
 import { RunLoading } from '@/components/flagship/report/RunProgress';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
@@ -326,6 +327,8 @@ export default function PublicationEditor({
     draftWritten.current = opened?.markdown ?? '';
     setDraft(opened);
   }, []);
+  // The library of charts, kept here for the same reason.
+  const library = useRef<LibraryState>({ opener: null });
 
   const title = text.title.trim();
   // The address follows the title until the author writes one or publishes.
@@ -726,7 +729,8 @@ export default function PublicationEditor({
             {
               household: null,
               runId: ownChartsRunId ?? shownReport.run.id,
-              read: { report: shownReport, error: null, refetch: readShownReportAgain },
+              // It has been read, so nothing reads it again from here.
+              read: { report: shownReport, error: null, refetch: () => Promise.resolve() },
               hasNewerRun: currentRunIsNewer || ownChartsHaveNewerRun,
             },
           ]
@@ -751,7 +755,6 @@ export default function PublicationEditor({
     openedReport,
     households,
     shownReport,
-    readShownReportAgain,
     ownChartsRunId,
     currentRunIsNewer,
     ownChartsHaveNewerRun,
@@ -770,6 +773,7 @@ export default function PublicationEditor({
         draft={draft}
         onDraftChange={openDraft}
         written={draftWritten}
+        library={library}
         onChange={changeBlocks}
       />
     ),

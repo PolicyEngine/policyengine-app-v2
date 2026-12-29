@@ -19,11 +19,12 @@ import {
 import ButtonHint from '@/components/flagship/publishedReport/ButtonHint';
 import ChartLibrary, {
   LIBRARY_NAME,
-  type LibrarySource,
+  type LibraryChoices,
 } from '@/components/flagship/publishedReport/ChartLibrary';
 import PublicationField from '@/components/flagship/publishedReport/PublicationField';
 import type { DrawnBlock } from '@/components/flagship/publishedReport/PublishedReportContent';
 import { useBlockDragging } from '@/components/flagship/publishedReport/useBlockDragging';
+import type { LibrarySource } from '@/components/flagship/publishedReport/useLibraryCard';
 import {
   Button,
   Dialog,
@@ -77,6 +78,12 @@ type LibraryOpener =
   | { from: 'block'; belowKey: string }
   | { from: 'end' };
 
+/** The library of charts as its author left it. */
+export interface LibraryState extends LibraryChoices {
+  /** Null while it is closed. */
+  opener: LibraryOpener | null;
+}
+
 /** Changes the page's blocks as they are when the change is made. */
 export type BlocksChange = (change: (blocks: ArrangedBlock[]) => ArrangedBlock[]) => void;
 
@@ -102,6 +109,8 @@ export interface PublicationBlocksProps {
    * article moves its blocks, at a phone's width, or after a full preview.
    */
   written: { current: string };
+  /** The library, kept by the same page for the same reason. */
+  library: { current: LibraryState };
   onChange: BlocksChange;
 }
 
@@ -188,6 +197,7 @@ export default function PublicationBlocks({
   draft,
   onDraftChange,
   written,
+  library,
   onChange,
 }: PublicationBlocksProps) {
   const names = blockNames(arranged, titleOf);
@@ -196,12 +206,12 @@ export default function PublicationBlocks({
   const writing = draft !== null;
 
   const canAddChart = !writing && !full && !changingRuns;
-  const [libraryOpener, setLibraryOpener] = useState<LibraryOpener | null>(null);
+  const [libraryOpener, setLibraryOpener] = useState(() => library.current.opener);
 
   const editor = useRef<HTMLDivElement>(null);
   const focusAfter = useRef<FocusAfter | null>(null);
   // The library keeps the focus until it is gone, some time after it closes.
-  const [libraryHasFocus, setLibraryHasFocus] = useState(false);
+  const [libraryHasFocus, setLibraryHasFocus] = useState(libraryOpener !== null);
   const shownKeys = keysOf(arranged);
   useLayoutEffect(() => {
     const pending = focusAfter.current;
@@ -263,8 +273,15 @@ export default function PublicationBlocks({
       }
     );
   const openLibrary = (opener: LibraryOpener) => {
+    library.current.opener = opener;
+    // It opens on the first kind that the page lacks, not on the last one chosen.
+    library.current.kindId = undefined;
     setLibraryHasFocus(true);
     setLibraryOpener(opener);
+  };
+  const closeLibrary = () => {
+    library.current.opener = null;
+    setLibraryOpener(null);
   };
   const addFromLibrary = (card: OutputCard) => {
     if (!libraryOpener) {
@@ -286,7 +303,7 @@ export default function PublicationBlocks({
       },
       (root) => controlOf(itemOf(root, addedKey))
     );
-    setLibraryOpener(null);
+    closeLibrary();
   };
   const cancelLibrary = () => {
     if (!libraryOpener) {
@@ -305,7 +322,7 @@ export default function PublicationBlocks({
       }
     };
     focusAfter.current = { keys: shownKeys, find };
-    setLibraryOpener(null);
+    closeLibrary();
   };
   const { dropGap, startDrag, endDrag, dragOverGap, dropInGap, gapNearPointer, pageHandlers } =
     useBlockDragging(arranged, onChange);
@@ -554,6 +571,7 @@ export default function PublicationBlocks({
           open={libraryOpener !== null}
           arranged={arranged}
           drawCard={drawCard}
+          choices={library}
           onAdd={addFromLibrary}
           onCancel={cancelLibrary}
           onClosed={() => setLibraryHasFocus(false)}
