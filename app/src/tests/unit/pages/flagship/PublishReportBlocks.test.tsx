@@ -48,6 +48,7 @@ vi.mock('@/components/flagship/publishedReport/PublishedReportCard', async () =>
 
 const PUBLISH = `POST ${PUBLICATION_PATH}`;
 const SAVE = `PATCH ${PUBLICATION_PATH}`;
+const BASELINE_CALCULATION_ID = '90000000-0000-4000-8000-000000000001';
 
 const ECONOMY_BLOCK_NAMES = [
   'Policy changes',
@@ -293,6 +294,36 @@ describe("PublishReportPage's editing blocks", () => {
             request: SAVE,
             body: { content: [markdownBlock('New words.'), outputBlock('poverty_impact')] },
           },
+        ])
+      );
+    });
+
+    test("given a card of a household's chart then saving a text keeps the household and the chart", async () => {
+      const chartCard = outputBlock('poverty_impact', {
+        household: {
+          report_id: V2_HOUSEHOLD_REPORT_IDS.REPORT,
+          run_id: V2_HOUSEHOLD_REPORT_IDS.RUN,
+          name: 'A couple in Ohio',
+        },
+        chart: {
+          variable: 'marginal_tax_rate',
+          across_earnings: { baseline: BASELINE_CALCULATION_ID, reform: null },
+          at_own_earnings: null,
+        },
+      });
+      const { sent } = await openForm({
+        publication: publicationItem({ content: [markdownBlock('Opening words.'), chartCard] }),
+      });
+
+      await press('Edit Text 1');
+      await userEvent.clear(screen.getByRole('textbox', { name: 'Text 1' }));
+      await userEvent.paste('New words.');
+      await press('Confirm');
+      await press('Save');
+
+      await waitFor(() =>
+        expect(sent).toEqual([
+          { request: SAVE, body: { content: [markdownBlock('New words.'), chartCard] } },
         ])
       );
     });
