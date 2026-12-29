@@ -68,6 +68,12 @@ export interface RunReportProvision {
   /** Dated changes, when the provision varies over time (see DraftProvision). */
   intervals?: ValueInterval[];
   /**
+   * The dated values as the policy stores them, where one is indexed: it is
+   * one value with its `indexing`, and `intervals` has its value in each
+   * year. Only for showing the change; a run and an edit take `intervals`.
+   */
+  storedIntervals?: ValueInterval[];
+  /**
    * The law `baselineValue` comes from, by date, when a tracked bill
    * recorded it: the law before a bill already in law, or the tracker's
    * baseline for a parameter the metadata lacks.

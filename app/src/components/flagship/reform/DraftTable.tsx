@@ -33,8 +33,9 @@ import {
 import { blocksText, NO_CHANGE } from '@/libs/flagship/nameLabels';
 import { nameListChangeStartYear } from '@/libs/flagship/nameList';
 import { ParameterGroup, parameterGroup } from '@/libs/flagship/parameterGroups';
-import { growthOf, growthPhrase, setValueFromYear } from '@/libs/flagship/uprating';
+import { growthOf, indexNames, setValueFromYear } from '@/libs/flagship/uprating';
 import { getDateRange } from '@/libs/metadataUtils';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import { displayValue, formatCurrentLaw, isNameList, nameListCount } from '@/utils/parameterValues';
 import { useDraftListEditor, useDraftListWords } from './draftListEditor';
 import { SECTION_BOX } from './DraftSection';
@@ -61,13 +62,14 @@ const MANY_CHANGES = 3;
 const changedCount = (count: number) =>
   count === 0 ? 'No values changed yet' : `${count} ${count === 1 ? 'value' : 'values'} changed`;
 
-/** A provision's change in brief: its new value and when it applies — and how it grows. */
+/** A provision's change in brief: its new value, when it applies, and what it is indexed to. */
 const summarize = (
   provision: DraftProvision,
-  countryId: string
-): { value: string; when: string; whenFull?: string } => {
+  countryId: string,
+  parameters: ParameterMetadataCollection | null | undefined
+): { value: string; when: string; indexedTo?: string[]; indexedToTitle?: string } => {
   const intervals = provisionIntervals(provision);
-  const indexed = indexedPeriod(provision, intervals, countryId);
+  const indexed = indexedPeriod(provision, intervals, countryId, parameters ?? undefined);
   if (indexed) {
     return { value: displayValue(intervals[0].value, provision.unit, countryId), ...indexed };
   }
@@ -312,7 +314,7 @@ export default function DraftTable({
   /** A row's changes in brief: for each parameter changed, its new value and when it applies. */
   const changesIn = (row: DraftRow) =>
     row.provisions.filter(provisionChanged).map((provision) => {
-      const summary = summarize(provision, draft.countryId);
+      const summary = summarize(provision, draft.countryId, parameters);
       if (!isList(provision)) {
         return { provision, ...summary };
       }
@@ -328,9 +330,7 @@ export default function DraftTable({
         provision,
         ...summary,
         value: listChangeHoverText([changedList(provision)]),
-        ...(startYear === null
-          ? {}
-          : { when: onwardLabel(`${startYear}-01-01`), whenFull: undefined }),
+        ...(startYear === null ? {} : { when: onwardLabel(`${startYear}-01-01`) }),
       };
     });
 
@@ -341,7 +341,7 @@ export default function DraftTable({
    */
   const editsInPlace = (provision: DraftProvision) =>
     (!provisionVariesOverTime(provision) ||
-      Boolean(growthPhrase(provision.growth, draft.countryId))) &&
+      indexNames(provision.growth, draft.countryId).length > 0) &&
     !startsInOtherYear(provision, year);
 
   type RowChange = ReturnType<typeof changesIn>[number];
@@ -368,8 +368,10 @@ export default function DraftTable({
       value,
       baseline: currentLawInYear(lone),
       changed: Boolean(change),
+      indexedTo: change?.indexedTo,
+      indexedToTitle: change?.indexedToTitle,
       effective: change?.when,
-      effectiveTitle: change?.whenFull ?? change?.when,
+      effectiveTitle: change?.when,
       summary: summarized && (
         <SummaryButton
           onClick={() => toggle(row.key, true)}
@@ -424,8 +426,10 @@ export default function DraftTable({
       value: memberValueInYear(path, provision),
       baseline: currentLawForYear(param?.values, year, draft.countryId),
       changed: Boolean(change),
+      indexedTo: change?.indexedTo,
+      indexedToTitle: change?.indexedToTitle,
       effective: change?.when,
-      effectiveTitle: change?.whenFull ?? change?.when,
+      effectiveTitle: change?.when,
       onChange: (next) => setMemberValue(path, provision, next),
     };
   };
@@ -456,6 +460,7 @@ export default function DraftTable({
       : changedNumbers.join(' · ');
     const whens = [...new Set(changed.map(({ when }) => when))];
     const [effective] = whens.length > 1 ? ['Mixed dates'] : whens;
+    const indexedTo = [...new Set(changed.flatMap((change) => change.indexedTo ?? []))];
     return {
       summary: (
         <SummaryButton
@@ -477,8 +482,9 @@ export default function DraftTable({
           )}
         </SummaryButton>
       ),
+      indexedTo,
       effective,
-      effectiveTitle: changed.find(({ when }) => when === effective)?.whenFull ?? effective,
+      effectiveTitle: effective,
     };
   };
 

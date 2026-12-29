@@ -1,6 +1,6 @@
 import { intervalValueAt, type BillChange, type TrackedBillProvision } from '@/api/billFeed';
 import { isAlreadyCurrentLaw, lawValuesFrom } from '@/libs/flagship/billMetrics';
-import { indexedModeSettings } from '@/libs/flagship/reportProvenance';
+import { indexedModeSettings, storedIndexedValues } from '@/libs/flagship/reportProvenance';
 import type { RunReportProvision } from '@/libs/flagship/runReport';
 import { valuesByYear } from '@/libs/flagship/uprating';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
@@ -71,6 +71,7 @@ export function billReportProvisions(
       value: inRunYear === undefined ? provision.value : inRunYear,
       ...(provision.intervals && {
         intervals,
+        ...storedIndexedValues(provision.intervals),
         ...indexedModeSettings(provision.intervals, metadata),
       }),
       // Kept by date, so each of the bill's dated values reads against its own.

@@ -224,33 +224,6 @@ describe('DraftTable', () => {
   describe('given a breakdown of more than 12 members', () => {
     // A size for each of 13 households
     const sizePath = (size: number) => `gov.usda.snap.max_allotment.main.${size}`;
-
-    test('given two members grow with different indexes then the closed row lists both', () => {
-      // Given
-      const indexedSize = (size: number, growth: string) => ({
-        path: sizePath(size),
-        breadcrumb: `USDA → SNAP → Max allotment → Main → ${size}`,
-        unit: 'currency-USD',
-        baselineValue: 200,
-        value: 300,
-        intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: 300 }],
-        growth,
-      });
-      addDraftProvision('us', indexedSize(1, 'gov.bls.cpi.cpi_u'));
-      addDraftProvision('us', indexedSize(2, 'gov.ssa.nawi'));
-
-      // When
-      render(<TableHarness />);
-
-      // Then
-      const group = tableRow(screen.getByRole('button', { name: 'Open Max allotment main' }));
-      expect(textsOf(within(group).getAllByRole('listitem'))).toEqual([
-        'CPI-U',
-        'Average wage index',
-      ]);
-      expect(within(group).getByText('2026 onward')).toBeInTheDocument();
-    });
-
     beforeEach(() => {
       const sizes = Array.from({ length: 13 }, (_, index) => index + 1);
       seedMetadata({
@@ -282,6 +255,32 @@ describe('DraftTable', () => {
         baselineValue: 200,
         value: 250,
       });
+    });
+
+    test('given two members grow with different indexes then the closed row lists both', () => {
+      // Given
+      const indexedSize = (size: number, growth: string) => ({
+        path: sizePath(size),
+        breadcrumb: `SNAP → Maximum allotment → Main → ${size}`,
+        unit: 'currency-USD',
+        baselineValue: 200,
+        value: 300,
+        intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: 300 }],
+        growth,
+      });
+      addDraftProvision('us', indexedSize(1, 'gov.bls.cpi.cpi_u'));
+      addDraftProvision('us', indexedSize(3, 'gov.ssa.nawi'));
+
+      // When
+      render(<TableHarness />);
+
+      // Then
+      const group = tableRow(screen.getByRole('button', { name: /^Open / }));
+      expect(textsOf(within(group).getAllByRole('listitem'))).toEqual([
+        'CPI-U',
+        'Average wage index',
+      ]);
+      expect(within(group).getByText('2026 onward')).toBeInTheDocument();
     });
 
     test('then, closed, its one row names what changed', () => {

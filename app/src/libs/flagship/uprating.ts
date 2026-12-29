@@ -31,34 +31,33 @@ export interface GrowthIndex {
   /** The index's parameter path in the metadata */
   path: string;
   label: string;
-  /** For a row's narrow "When" chip */
-  short: string;
 }
 
 /** Indexes offered where the metadata carries them, most used first. */
 const INDEXES: Record<string, GrowthIndex[]> = {
   us: [
-    { path: 'gov.bls.cpi.cpi_u', label: 'CPI-U', short: 'CPI-U' },
-    { path: 'gov.bls.cpi.c_cpi_u', label: 'Chained CPI-U', short: 'C-CPI-U' },
-    { path: 'gov.irs.uprating', label: 'IRS inflation adjustment', short: 'IRS index' },
-    { path: 'gov.bls.cpi.cpi_w', label: 'CPI-W', short: 'CPI-W' },
-    { path: 'gov.ssa.nawi', label: 'Average wage index', short: 'wages' },
+    { path: 'gov.bls.cpi.cpi_u', label: 'CPI-U' },
+    { path: 'gov.bls.cpi.c_cpi_u', label: 'Chained CPI-U' },
+    { path: 'gov.irs.uprating', label: 'IRS inflation adjustment' },
+    { path: 'gov.bls.cpi.cpi_w', label: 'CPI-W' },
+    { path: 'gov.ssa.nawi', label: 'Average wage index' },
   ],
   uk: [
     {
       path: 'gov.economic_assumptions.indices.obr.consumer_price_index',
       label: 'CPI',
-      short: 'CPI',
     },
-    { path: 'gov.economic_assumptions.indices.obr.cpih', label: 'CPIH', short: 'CPIH' },
-    { path: 'gov.economic_assumptions.indices.obr.rpi', label: 'RPI', short: 'RPI' },
+    { path: 'gov.economic_assumptions.indices.obr.cpih', label: 'CPIH' },
+    { path: 'gov.economic_assumptions.indices.obr.rpi', label: 'RPI' },
     {
       path: 'gov.economic_assumptions.indices.obr.average_earnings',
       label: 'Average earnings',
-      short: 'earnings',
     },
   ],
 };
+
+/** What a value that grows as current law's own values do is indexed to. */
+const CURRENT_LAW_RATE = "Current law's rate";
 
 const MONEY_UNITS = new Set([
   'currency-USD',
@@ -139,7 +138,7 @@ export function growthOptions(
   if (money.length === 0) {
     return [];
   }
-  const currentLaw = { value: 'current_law', label: "Current law's rate" };
+  const currentLaw = { value: 'current_law', label: CURRENT_LAW_RATE };
   const offered = [
     { value: 'fixed', label: 'None' },
     ...(money.some(alreadyGrows) ? [currentLaw] : []),
@@ -160,19 +159,22 @@ export function growthOptions(
 }
 
 /**
- * How a value is indexed, for a row's summary: "indexed to CPI-U" — or,
- * for the narrow "When" chip, just "CPI-U" or "indexed". Empty when it
- * is not indexed.
+ * What a value grows with, by name, for an "Indexed to" column: "CPI-U", or
+ * "Current law's rate". Empty when it is not indexed.
  */
-export function growthPhrase(growth: Growth | undefined, countryId: string, short = false): string {
+export function indexNames(
+  growth: Growth | undefined,
+  countryId: string,
+  parameters: ParameterMetadataCollection = {}
+): string[] {
   if (!growth || growth === 'fixed') {
-    return '';
+    return [];
   }
   if (growth === 'current_law') {
-    return short ? 'indexed' : "indexed at current law's rate";
+    return [CURRENT_LAW_RATE];
   }
   const index = (INDEXES[countryId] ?? []).find((candidate) => candidate.path === growth);
-  return short ? (index?.short ?? 'indexed') : `indexed to ${index?.label ?? growth}`;
+  return [index?.label ?? (parameters[growth]?.label || growth)];
 }
 
 const at = (series: ValueIntervalCollection, year: number, countryId: string) => {

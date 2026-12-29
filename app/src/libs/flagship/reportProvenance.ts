@@ -64,6 +64,13 @@ export function indexedModeSettings(
   return settings && settings.growthStart > Number(change.startDate.slice(0, 4)) ? settings : null;
 }
 
+/** The dated values a policy stores, for a report's change, where one of them is indexed. */
+export function storedIndexedValues(
+  values: ValueInterval[]
+): Pick<RunReportProvision, 'storedIntervals'> {
+  return values.some((value) => value.indexing) ? { storedIntervals: values } : {};
+}
+
 /**
  * Rebuilds report provisions from a policy's parameter changes. Each
  * keeps every dated value the policy sets, an indexed one as its value in
@@ -100,6 +107,7 @@ export function provisionsFromPolicy(
       // A year the policy does not reach keeps current law.
       value: inYear ?? baselineValue,
       ...(intervals && { intervals }),
+      ...storedIndexedValues(parameter.values),
       ...indexedModeSettings(parameter.values, metadata),
     };
   });

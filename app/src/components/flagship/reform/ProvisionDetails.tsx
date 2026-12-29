@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react';
-import { IconArrowBackUp, IconChartLine, IconChevronDown, IconPlus } from '@tabler/icons-react';
+import { IconArrowBackUp, IconChartLine, IconPlus } from '@tabler/icons-react';
 import { useSelector } from 'react-redux';
+import DisclosureButton from '@/components/flagship/DisclosureButton';
 import ListChangeText from '@/components/flagship/ListChangeText';
 import { ChangesCard } from '@/components/flagship/reform/ChangesCard';
+import ValueChoices from '@/components/flagship/ValueChoices';
 import {
   Button,
   SegmentedControl,
@@ -64,6 +66,7 @@ import GrowthControl from './GrowthControl';
 import ParameterValueRows, {
   type ParameterValueBlock,
   type ParameterValueRow,
+  type RowPeriod,
 } from './ParameterValueRows';
 import PastValuesChart from './PastValuesChart';
 
@@ -666,11 +669,8 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     });
   };
 
-  /** When the change in effect on a date applies, as Build's table says it; empty without one. */
-  const effectiveOn = (
-    memberPath: string,
-    date: string
-  ): Pick<ParameterValueRow, 'effective' | 'effectiveTitle'> => {
+  /** When the change in effect on a date applies and what it is indexed to, as Build's table says them; empty without one. */
+  const effectiveOn = (memberPath: string, date: string): RowPeriod => {
     const provision = provisionFor(memberPath);
     const intervals = provision && provisionChanged(provision) ? provisionIntervals(provision) : [];
     const interval = intervals.find(
@@ -679,9 +679,10 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
     if (!provision || !interval) {
       return { effective: '' };
     }
-    const indexed = indexedPeriod(provision, intervals, draft.countryId);
+    const indexed = indexedPeriod(provision, intervals, draft.countryId, parameters);
     if (indexed) {
-      return { effective: indexed.when, effectiveTitle: indexed.whenFull };
+      const { when, ...indexedTo } = indexed;
+      return { effective: when, ...indexedTo };
     }
     // A list changed from one year on holds a list for each one current law takes then.
     const listStart = nameListChangeStartYear(
@@ -1034,60 +1035,21 @@ export default function ProvisionDetails({ draft, path, group, focusPath }: Prov
           aria-label={historyName.charAt(0).toUpperCase() + historyName.slice(1)}
           style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}
         >
-          <div>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-expanded={historyOpen}
-              onClick={() => setHistoryOpen((open) => !open)}
-              style={{ marginLeft: `-${spacing.sm}` }}
-            >
-              <IconChartLine />
-              {historyOpen ? 'Hide' : 'Show'} {historyName}
-              <IconChevronDown
-                style={{
-                  transform: historyOpen ? 'rotate(180deg)' : undefined,
-                  transition: 'transform 160ms ease',
-                }}
-              />
-            </Button>
-          </div>
+          <DisclosureButton
+            open={historyOpen}
+            onToggle={() => setHistoryOpen((open) => !open)}
+            icon={<IconChartLine />}
+          >
+            {historyName}
+          </DisclosureButton>
           {historyOpen && group && (
             // Every member's history is a click away, not only the one in focus.
-            <div
-              role="group"
-              aria-label={assumption ? 'Assumptions over time for' : 'Historic values of'}
-              style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}
-            >
-              {members.map((member) => {
-                const chosen = member.path === focused;
-                return (
-                  <button
-                    key={member.path}
-                    type="button"
-                    aria-pressed={chosen}
-                    onClick={() => setFocusedPath(member.path)}
-                    // Its border colour is a class, as an inline one would override the hover class.
-                    className={`tw:cursor-pointer tw:transition-colors tw:hover:border-primary-500 tw:max-sm:min-h-10 ${chosen ? 'tw:border-primary-500' : 'tw:border-border-light'}`}
-                    style={{
-                      padding: `2px ${spacing.sm}`,
-                      borderWidth: 1,
-                      borderStyle: 'solid',
-                      borderRadius: 999,
-                      background: chosen ? colors.primary[50] : colors.background.primary,
-                      fontSize: typography.fontSize.xs,
-                      fontWeight: chosen
-                        ? typography.fontWeight.medium
-                        : typography.fontWeight.normal,
-                      fontFamily: typography.fontFamily.primary,
-                      color: chosen ? colors.primary[700] : colors.text.secondary,
-                    }}
-                  >
-                    {member.label}
-                  </button>
-                );
-              })}
-            </div>
+            <ValueChoices
+              label={assumption ? 'Assumptions over time for' : 'Historic values of'}
+              choices={members}
+              chosen={focused}
+              onChoose={setFocusedPath}
+            />
           )}
           {historyOpen && focusedParam && (
             <PastValuesChart

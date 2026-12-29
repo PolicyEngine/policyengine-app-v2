@@ -23,7 +23,12 @@ import type { CountryId } from '@/libs/countries';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
 import { extendForDisplay, filterInfiniteValues } from '@/utils/chartDateUtils';
-import { getNiceTicks, getReformPolicyLabel, RECHARTS_FONT_STYLE } from '@/utils/chartUtils';
+import {
+  getNiceTicks,
+  getReformPolicyLabel,
+  getYAxisLayout,
+  RECHARTS_FONT_STYLE,
+} from '@/utils/chartUtils';
 import { formatParameterValue, getRechartsTickFormatter } from '@/utils/chartValueUtils';
 import { formatDate } from '@/utils/dateUtils';
 import { formatValue } from '@/utils/parameterValues';
@@ -36,6 +41,40 @@ interface ParameterOverTimeChartProps {
   policyId?: string | null;
   /** What the line of the values before any change is called, in the tooltip and legend. */
   baselineLabel?: string;
+  /** Another policy's values, which the reform is compared with. */
+  compared?: { label: string; values: ValueIntervalCollection };
+}
+
+/** A line's points: each date a value starts, and the value. */
+interface LinePoints {
+  dates: string[];
+  values: any[];
+  /** A value was infinite, which the chart leaves out. */
+  hasInfinite: boolean;
+}
+
+/** A line of more points than this has small dots, which would otherwise run together. */
+const MOST_LARGE_DOTS = 40;
+
+const dotOf = ({ dates }: LinePoints, color: string) => ({
+  fill: color,
+  r: dates.length > MOST_LARGE_DOTS ? 1.5 : 3,
+});
+
+/** The points a collection's line is drawn through; none where it can't be drawn. */
+function linePoints(collection: ValueIntervalCollection | undefined): LinePoints {
+  const dates = collection?.getAllStartDates() ?? [];
+  const values = collection?.getAllValues() ?? [];
+  const { filteredDates, filteredValues } = filterInfiniteValues(dates, values);
+  // An indexed value has one past that date already.
+  if (filteredDates.every((date) => date < CHART_DISPLAY_EXTENSION_DATE)) {
+    extendForDisplay(filteredDates, filteredValues);
+  }
+  return {
+    dates: filteredDates,
+    values: filteredValues,
+    hasInfinite: filteredValues.length < values.length,
+  };
 }
 
 /**
@@ -48,14 +87,19 @@ export function historicalYearLabel(timestamp: number, countryId: CountryId): st
 }
 
 /**
- * The value axis's label for a tick, in the parameter's unit. A date is
- * stored as a number such as 20210401, so the axis reads its year.
+ * The value axis's label for a tick, in the parameter's unit: with a decimal
+ * place where one of `ticks` needs it. A date is stored as a number such as
+ * 20210401, so the axis reads its year.
  */
-export function historicalValueTickLabel(unit: string | null | undefined) {
+export function historicalValueTickLabel(
+  unit: string | null | undefined,
+  ticks: readonly number[] = []
+) {
   if (unit === 'date') {
     return (value: number) => String(Math.floor(value / 10000));
   }
-  return getRechartsTickFormatter(unit || '', { decimalPlaces: 1 });
+  const whole = unit !== '/1' && ticks.length > 0 && ticks.every(Number.isInteger);
+  return getRechartsTickFormatter(unit || '', { decimalPlaces: whole ? 0 : 1 });
 }
 
 /** The chart's tooltip: the hovered point's date, then each line's value there. */
@@ -92,6 +136,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
     policyLabel,
     policyId,
     baselineLabel = 'Current law',
+    compared,
   } = props;
   const countryId = useCurrentCountry();
 
@@ -101,71 +146,10 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   const isMobile = useIsMobile();
   const windowHeight = useWindowHeight();
 
-  // Memoize base data processing
-  const { x, y, hasInfiniteBase } = useMemo(() => {
-    try {
-      const dates = [...baseValuesCollection.getAllStartDates()];
-      const values = [...baseValuesCollection.getAllValues()];
-
-      // Validate data
-      if (dates.length === 0 || values.length === 0) {
-        return { x: [], y: [], hasInfiniteBase: false };
-      }
-
-      if (dates.length !== values.length) {
-        console.warn('ParameterOverTimeChart: Mismatched dates and values length');
-        return { x: [], y: [], hasInfiniteBase: false };
-      }
-
-      const { filteredDates, filteredValues } = filterInfiniteValues(dates, values);
-      const hasInfiniteBase = filteredDates.length < dates.length;
-
-      if (filteredDates.length === 0 || filteredValues.length === 0) {
-        return { x: [], y: [], hasInfiniteBase };
-      }
-
-      extendForDisplay(filteredDates, filteredValues);
-      return { x: filteredDates, y: filteredValues, hasInfiniteBase };
-    } catch (error) {
-      console.error('ParameterOverTimeChart: Error processing base data', error);
-      return { x: [], y: [], hasInfiniteBase: false };
-    }
-  }, [baseValuesCollection]);
-
-  // Memoize reform data processing
-  const { reformedX, reformedY, hasInfiniteReform } = useMemo(() => {
-    if (!reformValuesCollection) {
-      return { reformedX: [], reformedY: [], hasInfiniteReform: false };
-    }
-
-    try {
-      const dates = [...reformValuesCollection.getAllStartDates()];
-      const values = [...reformValuesCollection.getAllValues()];
-
-      // Validate data
-      if (dates.length === 0 || values.length === 0) {
-        return { reformedX: [], reformedY: [], hasInfiniteReform: false };
-      }
-
-      if (dates.length !== values.length) {
-        console.warn('ParameterOverTimeChart: Mismatched reform dates and values length');
-        return { reformedX: [], reformedY: [], hasInfiniteReform: false };
-      }
-
-      const { filteredDates, filteredValues } = filterInfiniteValues(dates, values);
-      const hasInfiniteReform = filteredDates.length < dates.length;
-
-      if (filteredDates.length === 0 || filteredValues.length === 0) {
-        return { reformedX: [], reformedY: [], hasInfiniteReform };
-      }
-
-      extendForDisplay(filteredDates, filteredValues);
-      return { reformedX: filteredDates, reformedY: filteredValues, hasInfiniteReform };
-    } catch (error) {
-      console.error('ParameterOverTimeChart: Error processing reform data', error);
-      return { reformedX: [], reformedY: [], hasInfiniteReform: false };
-    }
-  }, [reformValuesCollection]);
+  const baseline = useMemo(() => linePoints(baseValuesCollection), [baseValuesCollection]);
+  const reform = useMemo(() => linePoints(reformValuesCollection), [reformValuesCollection]);
+  const comparedValues = compared?.values;
+  const comparedLine = useMemo(() => linePoints(comparedValues), [comparedValues]);
 
   // Memoize axis calculations with nice ticks
   const { maxDate, yMin, yMax, yTicks } = useMemo(() => {
@@ -177,7 +161,9 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
       const currentYear = new Date().getFullYear();
       const defaultEndYear = currentYear + YEARS_INTO_FUTURE_FOR_CHART;
 
-      const allRealDates = [...x, ...reformedX].filter((d) => d !== CHART_DISPLAY_EXTENSION_DATE);
+      const allRealDates = [baseline, reform, comparedLine]
+        .flatMap(({ dates }) => dates)
+        .filter((d) => d !== CHART_DISPLAY_EXTENSION_DATE);
       const latestRealYear =
         allRealDates.length > 0
           ? Math.max(...allRealDates.map((d) => new Date(d).getFullYear()))
@@ -186,7 +172,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
       const endYear = latestRealYear > defaultEndYear ? latestRealYear + 5 : defaultEndYear;
       const maxDate = `${endYear}-12-31`;
 
-      const yaxisValues = reformValuesCollection ? [...y, ...reformedY] : y;
+      const yaxisValues = [baseline, reform, comparedLine].flatMap(({ values }) => values);
 
       const numericYValues = yaxisValues.map((v) => Number(v)).filter((v) => !isNaN(v));
       let minY = Math.min(...numericYValues);
@@ -222,7 +208,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
       console.error('ParameterOverTimeChart: Error calculating axis formats', error);
       return { maxDate: '2036-12-31', yMin: 0, yMax: 1, yTicks: [0, 1] };
     }
-  }, [x, y, reformedX, reformedY, reformValuesCollection, param.unit]);
+  }, [baseline, reform, comparedLine, param.unit]);
 
   // Memoize reform label
   const reformLabel = useMemo(() => {
@@ -230,9 +216,9 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   }, [policyLabel, policyId]);
 
   // Check if any infinite values were filtered
-  const hasInfiniteValues = hasInfiniteBase || hasInfiniteReform;
+  const hasInfiniteValues = baseline.hasInfinite || reform.hasInfinite || comparedLine.hasInfinite;
 
-  const hasReform = reformValuesCollection && reformedX.length > 0 && reformedY.length > 0;
+  const hasReform = reform.dates.length > 0;
 
   const EARLIEST_DISPLAY_DATE = '2013-01-01';
 
@@ -242,30 +228,16 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   const displayStartTs = new Date(EARLIEST_DISPLAY_DATE).getTime();
 
   const chartData = useMemo(() => {
-    const data: Record<string, any>[] = x.map((date, i) => {
-      const point: Record<string, any> = {
-        date: new Date(date).getTime(),
-        baseline: +y[i],
-      };
-      if (hasReform) {
-        const reformIdx = reformedX.indexOf(date);
-        if (reformIdx !== -1) {
-          point.reform = +reformedY[reformIdx];
-        }
-      }
-      return point;
-    });
-
-    // Merge any reform-only dates
-    if (hasReform) {
-      reformedX.forEach((date, i) => {
-        const ts = new Date(date).getTime();
-        if (!data.find((d) => d.date === ts)) {
-          data.push({ date: ts, reform: +reformedY[i] });
-        }
+    const pointsByTime = new Map<number, Record<string, any>>();
+    const addLine = (key: string, { dates, values }: LinePoints) =>
+      dates.forEach((date, index) => {
+        const time = new Date(date).getTime();
+        pointsByTime.set(time, { ...pointsByTime.get(time), date: time, [key]: +values[index] });
       });
-      data.sort((a, b) => a.date - b.date);
-    }
+    addLine('baseline', baseline);
+    addLine('reform', reform);
+    addLine('compared', comparedLine);
+    const data = [...pointsByTime.values()].sort((a, b) => a.date - b.date);
 
     // If all data points are before the display start (e.g. year 0 or 1),
     // the chart would appear empty. Find the value in effect at the display
@@ -277,24 +249,19 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
       // Find the latest point before the display start (the value in effect)
       const priorPoints = data.filter((d) => d.date < displayStartTs);
       if (priorPoints.length > 0) {
-        const latest = priorPoints[priorPoints.length - 1];
-        const syntheticPoint: Record<string, any> = {
-          date: displayStartTs,
-          baseline: latest.baseline,
-        };
-        if (hasReform && latest.reform !== undefined) {
-          syntheticPoint.reform = latest.reform;
-        }
-        data.push(syntheticPoint);
+        data.push({ ...priorPoints[priorPoints.length - 1], date: displayStartTs });
         data.sort((a, b) => a.date - b.date);
       }
     }
 
     return data;
-  }, [x, y, reformedX, reformedY, hasReform, displayStartTs]);
+  }, [baseline, reform, comparedLine, displayStartTs]);
 
   // Memoize tick formatter
-  const yTickFormatter = useMemo(() => historicalValueTickLabel(param.unit), [param.unit]);
+  const yTickFormatter = useMemo(
+    () => historicalValueTickLabel(param.unit, yTicks),
+    [param.unit, yTicks]
+  );
 
   // Generate x-axis ticks at years divisible by 5 (or 10 if range > 40 years)
   const xTicks = useMemo(() => {
@@ -313,7 +280,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   }, [maxDate]);
 
   // Early return if no valid data
-  if (x.length === 0 || y.length === 0) {
+  if (baseline.dates.length === 0) {
     return (
       <div ref={chartContainerRef}>
         <p className="tw:text-gray-500 tw:text-center tw:py-xl">No data available to display</p>
@@ -349,6 +316,8 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
             tickFormatter={yTickFormatter}
             domain={[yMin, yMax]}
             ticks={yTicks}
+            // Its longest label fits: an indexed amount grows to six figures.
+            width={Math.max(60, getYAxisLayout(yTicks, false, yTickFormatter).yAxisWidth)}
           />
           <ReferenceLine y={0} stroke="#9CA3AF" strokeWidth={1} />
           <Tooltip content={<HistoricalTooltip param={param} />} />
@@ -360,7 +329,18 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
               name={reformLabel}
               stroke={CHART_COLORS.REFORM_LINE}
               strokeDasharray="5 5"
-              dot={{ fill: CHART_COLORS.REFORM_LINE, r: 3 }}
+              dot={dotOf(reform, CHART_COLORS.REFORM_LINE)}
+              connectNulls
+            />
+          )}
+          {compared && comparedLine.dates.length > 0 && (
+            <Line
+              type="stepAfter"
+              dataKey="compared"
+              name={compared.label}
+              stroke={CHART_COLORS.COMPARED_LINE}
+              strokeDasharray="2 2"
+              dot={dotOf(comparedLine, CHART_COLORS.COMPARED_LINE)}
               connectNulls
             />
           )}
@@ -369,10 +349,10 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
             dataKey="baseline"
             name={baselineLabel}
             stroke={hasReform ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE}
-            dot={{
-              fill: hasReform ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE,
-              r: 3,
-            }}
+            dot={dotOf(
+              baseline,
+              hasReform ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE
+            )}
             connectNulls
           />
         </LineChart>

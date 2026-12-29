@@ -14,7 +14,7 @@ import { isNameList } from '@/utils/parameterValues';
 import { useDraftListWords } from './draftListEditor';
 import { groupBlocks } from './groupBlocks';
 import { lockReason } from './ListValueInput';
-import ParameterValueRows, { type ParameterValueRow } from './ParameterValueRows';
+import ParameterValueRows, { type ParameterValueRow, type RowPeriod } from './ParameterValueRows';
 import PolicyDatePicker, { DatePreset, formatPolicyDate } from './PolicyDatePicker';
 
 /** A value the row's details edit, with the lists it came into the draft with. */
@@ -44,11 +44,8 @@ interface CustomDatesEditorProps {
   /** What is in effect on a date: the reform's value, or current law. */
   valueOn: (path: string, date: string) => any;
   baselineOn: (path: string, date: string) => any;
-  /** When the change in effect on a date applies, as a row's "Effective" says it. */
-  effectiveOn: (
-    path: string,
-    date: string
-  ) => Pick<ParameterValueRow, 'effective' | 'effectiveTitle'>;
+  /** When the change in effect on a date applies, and what it is indexed to, as a row says them. */
+  effectiveOn: (path: string, date: string) => RowPeriod;
   onAdd: (startDate: string, endDate: string, values: Record<string, any>) => void;
   focusedPath: string;
   onFocus: (path: string) => void;

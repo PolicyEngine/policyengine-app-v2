@@ -61,6 +61,11 @@ describe('The historic values chart', () => {
     expect(historicalValueTickLabel('date')(20250000)).toBe('2025');
   });
 
+  test('given whole amounts then the value axis leaves out the empty decimal, and keeps one that says something', () => {
+    expect(historicalValueTickLabel('currency-USD', [0, 50000, 100000])(100000)).toBe('$100,000');
+    expect(historicalValueTickLabel('currency-USD', [0, 0.5, 1])(0.5)).toBe('$0.5');
+  });
+
   test('given a reader west of UTC then each year tick reads its own year', () => {
     // Given
     vi.stubEnv('TZ', 'America/Los_Angeles');

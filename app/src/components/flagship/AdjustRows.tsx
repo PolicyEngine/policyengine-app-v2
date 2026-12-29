@@ -74,6 +74,7 @@ function listIntervalsToSend(
 
 /** No dated growth: a value set from one year on no longer grows as the old one did. */
 const NO_GROWTH = {
+  storedIntervals: undefined,
   growth: undefined,
   growthStart: undefined,
   growthBase: undefined,

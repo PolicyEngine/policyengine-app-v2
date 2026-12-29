@@ -1,9 +1,10 @@
 import dayjs from 'dayjs';
 import { FOREVER } from '@/constants';
 import type { DraftProvision } from '@/libs/draftReform';
+import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 import type { ValueInterval } from '@/types/subIngredients/valueInterval';
 import { humanizeSegment } from './parameterGroups';
-import { growthPhrase } from './uprating';
+import { indexNames } from './uprating';
 
 /** Breakdown members need their parent to make sense alone. */
 const MEMBER_SEGMENT = /^([A-Z][A-Z0-9 _]*|\d+)$/;
@@ -133,23 +134,26 @@ function timingNote(
 }
 
 /**
- * When a value that rises with an index applies, short for its column
- * ("2026 onward · CPI-U") and in full for hover. Null for any other value.
+ * When a value that rises with an index applies ("2026 onward") and what it
+ * is indexed to, with, for hover, a growth that starts late or from another
+ * year. Null for any other value.
  */
 export function indexedPeriod(
   provision: Pick<DraftProvision, 'growth' | 'growthStart' | 'growthBase'>,
   intervals: readonly ValueInterval[],
-  countryId: string = 'us'
-): { when: string; whenFull: string } | null {
-  const growth = growthPhrase(provision.growth, countryId);
-  if (!growth || intervals.length === 0) {
+  countryId: string = 'us',
+  parameters?: ParameterMetadataCollection
+): { when: string; indexedTo: string[]; indexedToTitle?: string } | null {
+  const indexedTo = indexNames(provision.growth, countryId, parameters);
+  if (indexedTo.length === 0 || intervals.length === 0) {
     return null;
   }
   const { startDate } = intervals[0];
-  const start = onwardLabel(startDate, countryId);
+  const timing = timingNote(provision, Number(startDate.slice(0, 4)));
   return {
-    when: `${start} · ${growthPhrase(provision.growth, countryId, true)}`,
-    whenFull: `${start}, ${growth}${timingNote(provision, Number(startDate.slice(0, 4)))}`,
+    when: onwardLabel(startDate, countryId),
+    indexedTo,
+    ...(timing && { indexedToTitle: `${indexedTo.join(', ')}${timing}` }),
   };
 }
 

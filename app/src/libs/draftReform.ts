@@ -3,7 +3,7 @@ import { CURRENT_YEAR, FOREVER } from '@/constants';
 import { CountryId } from '@/libs/countries';
 import { nameListOrigin } from '@/libs/flagship/nameList';
 import type { ReportToChange } from '@/libs/flagship/reportToChange';
-import type { RunReportBaseline } from '@/libs/flagship/runReport';
+import type { RunReportBaseline, RunReportProvision } from '@/libs/flagship/runReport';
 import { Household, type HouseholdModelData } from '@/models/Household';
 import { canonicalRegionCode } from '@/models/region';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
@@ -637,9 +637,17 @@ function draftHouseholdPopulation({
  * was run from, saving changes that reform, or saves a new one if it was
  * archived; with the person's own report (`report`), Build can update it.
  */
+/** A report's change, or a draft's own. */
+type LoadedProvision = DraftProvision & Pick<RunReportProvision, 'storedIntervals'>;
+
+/** A change as a draft keeps it: its yearly values, which an edit rewrites, without the policy's stored ones. */
+function draftedProvision({ storedIntervals: _stored, ...provision }: LoadedProvision) {
+  return provision;
+}
+
 export function loadProvisionsIntoDraft(
   countryId: CountryId,
-  provisions: DraftProvision[],
+  loaded: LoadedProvision[],
   options: {
     label?: string;
     year?: number;
@@ -672,17 +680,18 @@ export function loadProvisionsIntoDraft(
     household?: DraftHouseholdChoice;
   } = {}
 ): void {
+  const provisions = loaded.map(draftedProvision);
   const separated = options.isDynamic
     ? separateDynamics(provisions, options.isDynamic)
     : { policy: provisions, dynamics: [] };
-  const dynamics = withDynamics(options.dynamics ?? [], separated.dynamics);
+  const dynamics = withDynamics((options.dynamics ?? []).map(draftedProvision), separated.dynamics);
   const { comparison } = options;
   const baselineReformId =
     options.baselineReformId || (comparison && draftComparisonId(comparison));
   writeDraft({
     countryId,
     label: options.label ?? '',
-    provisions: separated.policy.map((provision) => ({ ...provision })),
+    provisions: separated.policy,
     ...(dynamics.length > 0 ? { dynamics } : {}),
     population: options.household
       ? draftHouseholdPopulation(options.household)
