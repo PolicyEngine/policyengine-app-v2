@@ -33,6 +33,7 @@ export const OUTPUT_CARD_TITLES = {
   all_years: 'All years',
   budget_by_year: 'Budget window',
   household_result: 'Household impact',
+  household_changes: 'What changes',
   household_net_income: 'Net income',
   household_inputs: 'Household inputs',
   household_earnings_chart: 'Chart across earnings',
@@ -59,7 +60,8 @@ export const OUTPUT_CARD_HEIGHTS: Record<OutputCardKey, number> = {
   winners_and_losers_by_wealth_decile: CHART_CARD_HEIGHT,
   all_years: 560,
   budget_by_year: 620,
-  household_result: 550,
+  household_result: 270,
+  household_changes: 420,
   household_net_income: 330,
   household_inputs: 760,
   household_earnings_chart: CHART_CARD_HEIGHT,
@@ -79,9 +81,10 @@ const WEALTH_CARDS: readonly OutputCardKey[] = [
   'winners_and_losers_by_wealth_decile',
 ];
 
-/** The cards that a society-wide report's page can show of one of its households, in their order. */
-const LINKED_HOUSEHOLD_CARDS: readonly OutputCardKey[] = [
+/** The cards about a household that a page of this report can show, in their order; without a reform, nothing changes. */
+const householdCardKeys = (report: Pick<V2ReportItem, 'reform_simulation'>): OutputCardKey[] => [
   'household_result',
+  ...(report.reform_simulation ? (['household_changes'] as const) : []),
   'household_net_income',
   'household_inputs',
 ];
@@ -102,7 +105,7 @@ export function outputCardsFor(report: V2ReportItem, countryId: string): OutputC
       ? ['dynamics']
       : [];
   if (report.kind === 'household') {
-    return cards(report, [...LINKED_HOUSEHOLD_CARDS, 'reform_changes', ...dynamics]);
+    return cards(report, [...householdCardKeys(report), 'reform_changes', ...dynamics]);
   }
   return cards(report, [
     'reform_changes',
@@ -131,7 +134,7 @@ export function linkedHouseholdCards(
   report: V2ReportItem
 ): OutputCard[] {
   return households.flatMap((household) =>
-    cards(report, LINKED_HOUSEHOLD_CARDS).map(({ key, title }) => ({
+    cards(report, householdCardKeys(report)).map(({ key, title }) => ({
       key,
       title: titleOfHousehold(title, household),
       household,
@@ -189,7 +192,7 @@ export function drawsCard(card: CardOfPage, report: V2ReportItem, countryId: str
     return !!card.chart && !!card.household === namesHousehold;
   }
   if (card.household) {
-    return namesHousehold && LINKED_HOUSEHOLD_CARDS.includes(key);
+    return namesHousehold && householdCardKeys(report).includes(key);
   }
   return outputCardsFor(report, countryId).some((offered) => offered.key === key);
 }

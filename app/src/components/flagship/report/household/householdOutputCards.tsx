@@ -8,6 +8,7 @@ import HouseholdBreakdowns, {
   useBreakdownInputs,
   type HouseholdBreakdownSource,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
+import HouseholdChangesTable from '@/components/flagship/report/household/HouseholdChangesTable';
 import {
   householdReportDetails,
   type HouseholdReportDetails,
@@ -147,6 +148,18 @@ function HouseholdResultCard({ countryId, report }: HouseholdCardProperties) {
         )}
       </HouseholdRead>
     </V3VariablesGate>
+  );
+}
+
+function HouseholdChangesCard({ countryId, report }: HouseholdCardProperties) {
+  return (
+    <ReportFigure title={OUTPUT_CARD_TITLES.household_changes}>
+      <V3VariablesGate label="Loading the household report">
+        <HouseholdRead countryId={countryId} report={report}>
+          {({ run }) => <HouseholdChangesTable impact={run} countryId={countryId} />}
+        </HouseholdRead>
+      </V3VariablesGate>
+    </ReportFigure>
   );
 }
 
@@ -321,6 +334,7 @@ export const householdOutputCards: Partial<
   Record<OutputCardKey, ComponentType<HouseholdCardProperties>>
 > = {
   household_result: HouseholdResultCard,
+  household_changes: HouseholdChangesCard,
   household_net_income: HouseholdNetIncomeCard,
   household_inputs: HouseholdInputsCard,
   reform_changes: HouseholdPolicyCard,
