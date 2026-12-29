@@ -82,13 +82,15 @@ const BOX_TITLE = 'Create a report for this household';
 const CURRENT_LAW_RUN = 'Create current-law report';
 const REFORM_RUN = 'Create new report';
 
-function renderBox() {
+/** The box on the saved family, once the saved reforms have been read. */
+async function renderBox() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <HouseholdRunBox savedHousehold={SAVED_FAMILY} />
     </QueryClientProvider>
   );
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
   return { queryClient, box: screen.getByRole('region', { name: BOX_TITLE }) };
 }
 
@@ -121,7 +123,7 @@ describe('HouseholdRunBox', () => {
   test('given a saved household then the box offers its year and current law, and runs a report of current law alone on its household', async () => {
     // Given
     const user = userEvent.setup();
-    const { box } = renderBox();
+    const { box } = await renderBox();
     expect(within(box).getByRole('button', { name: 'Reform: Current law' })).toBeInTheDocument();
 
     // When
@@ -149,7 +151,7 @@ describe('HouseholdRunBox', () => {
     // Given
     mockFindReforms.mockResolvedValue([LARGER_EXEMPTION_REFORM, ARCHIVED_REFORM]);
     const user = userEvent.setup();
-    const { box } = renderBox();
+    const { box } = await renderBox();
 
     // When
     await user.click(within(box).getByRole('button', { name: 'Reform: Current law' }));
@@ -182,7 +184,7 @@ describe('HouseholdRunBox', () => {
     // Given: the reform is chosen, and its policy is then found to set a removed parameter
     mockFindReforms.mockResolvedValue([LARGER_EXEMPTION_REFORM]);
     const user = userEvent.setup();
-    const { box, queryClient } = renderBox();
+    const { box, queryClient } = await renderBox();
     await chooseReform(user, box, LARGER_EXEMPTION_REFORM.label!);
     mockFindReforms.mockResolvedValue([LARGER_EXEMPTION_WITH_REMOVED_PARAMETER]);
     await act(() => queryClient.invalidateQueries({ queryKey: ['reforms'] }));
@@ -204,7 +206,7 @@ describe('HouseholdRunBox', () => {
     // Given
     mockFindReforms.mockResolvedValue([EXEMPTION_AS_IT_IS_REFORM]);
     const user = userEvent.setup();
-    const { box } = renderBox();
+    const { box } = await renderBox();
 
     // When
     await chooseReform(user, box, EXEMPTION_AS_IT_IS_REFORM.label!);
@@ -220,9 +222,9 @@ describe('HouseholdRunBox', () => {
     expect(mockRun).not.toHaveBeenCalled();
   });
 
-  test('given the reform choice then it reads Reform: Current law', () => {
+  test('given the reform choice then it reads Reform: Current law', async () => {
     // When
-    const { box } = renderBox();
+    const { box } = await renderBox();
 
     // Then
     const reformChoice = within(box).getByRole('button', { name: 'Reform: Current law' });
@@ -235,7 +237,7 @@ describe('HouseholdRunBox', () => {
     // Given
     mockRunOutcome.fails = true;
     const user = userEvent.setup();
-    const { box } = renderBox();
+    const { box } = await renderBox();
 
     // When
     await user.click(within(box).getByRole('button', { name: CURRENT_LAW_RUN }));
