@@ -598,6 +598,31 @@ describe('listedReformId', () => {
     expect(reforms.create).not.toHaveBeenCalled();
   });
 
+  test('given an archived one whose policy is indexed, and another that sets the same value in each year, then it is the other', async () => {
+    // Given
+    const reforms = fakeReformStore([
+      archivedReform(),
+      readerReform({ v2PolicyId: 'another-policy', parameters: INDEXED_PARAMETERS }),
+    ]);
+    vi.mocked(reforms.store.isArchived).mockResolvedValue(true);
+
+    // When
+    const reformId = await listedReformId(
+      'us',
+      ARCHIVED_READER_REFORM,
+      {
+        ...policy,
+        parameters: [{ name: STANDARD_DEDUCTION_PATH, values: INDEXED_CHANGE_BY_YEAR }],
+      },
+      reforms.store,
+      INDEXED_POLICY_METADATA
+    );
+
+    // Then
+    expect(reformId).toBe(READER_REFORM);
+    expect(reforms.create).not.toHaveBeenCalled();
+  });
+
   test('given an archived one and no other then a new saved reform names the policy, under the given name', async () => {
     // Given
     const reforms = fakeReformStore([archivedReform()]);

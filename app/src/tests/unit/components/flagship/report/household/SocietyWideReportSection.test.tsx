@@ -6,6 +6,9 @@ import SocietyWideReportSection, {
 } from '@/components/flagship/report/household/SocietyWideReportSection';
 import { reportCardStyle } from '@/components/flagship/report/ReportCard';
 import { NavigationProvider } from '@/contexts/NavigationContext';
+import { provisionsFromPolicy } from '@/libs/flagship/reportProvenance';
+import { clearMetadata } from '@/reducers/metadataReducer';
+import { store } from '@/store';
 import { reportHouseholdLinkItem } from '@/tests/fixtures/api/reportHouseholdRouteMocks';
 import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
 import {
@@ -19,6 +22,7 @@ import {
   itemResponse,
   pageResponse,
 } from '@/tests/fixtures/api/v2UserMocks';
+import { seedMetadata } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
 import {
   COMPARED_REFORM_LABEL,
   FOUND_SAVED_HOUSEHOLD_ID,
@@ -41,7 +45,12 @@ import {
 import {
   COPY_ASSOCIATION_IDS,
   fakeReformStore,
+  readerReform,
 } from '@/tests/fixtures/libs/flagship/reportCopyMocks';
+import {
+  INDEXED_PARAMETERS,
+  INDEXED_POLICY_METADATA,
+} from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
 
 const mockRun = vi.fn();
 /** Whether the mocked run hook says a run is under way. */
@@ -150,6 +159,7 @@ function foundHouseholdRoutes(link: string, linkStatus = 201) {
 describe('SocietyWideReportSection', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    store.dispatch(clearMetadata());
     mockRunState.isRunning = false;
     mockReforms = fakeReformStore();
     mockRun.mockResolvedValue(SOCIETY_WIDE_LINKS.NEW);
@@ -211,6 +221,47 @@ describe('SocietyWideReportSection', () => {
     );
     // The library lists the new saved reform at once.
     expect(refreshLists).toHaveBeenCalledWith({ queryKey: ['reforms'] });
+  });
+
+  test('given an archived saved reform, and another whose indexed value is the report’s in each year, then a new report goes under the other', async () => {
+    // Given
+    seedMetadata({
+      countryId: 'us',
+      parameters: INDEXED_POLICY_METADATA,
+      regions: [],
+      firstYear: 2025,
+      lastYear: 2029,
+    });
+    mockReforms = fakeReformStore([
+      readerReform({ v2PolicyId: 'another-policy', parameters: INDEXED_PARAMETERS }),
+    ]);
+    vi.mocked(mockReforms.store.isArchived).mockResolvedValue(true);
+    const filedUnder: (string | null)[] = [];
+    mockRun.mockImplementation(async (...args: unknown[]) => {
+      const { reformForNewReport } = args[5] as {
+        reformForNewReport: () => Promise<string | null>;
+      };
+      filedUnder.push(await reformForNewReport());
+      return SOCIETY_WIDE_LINKS.NEW;
+    });
+    const user = userEvent.setup();
+    renderSection(
+      {
+        provisions: provisionsFromPolicy(
+          { parameters: INDEXED_PARAMETERS },
+          INDEXED_POLICY_METADATA,
+          '2026'
+        ),
+      },
+      foundHouseholdRoutes(SOCIETY_WIDE_LINKS.NEW)
+    );
+
+    // When
+    await user.click(await screen.findByRole('button', RUN_BUTTON));
+
+    // Then
+    await waitFor(() => expect(filedUnder).toEqual([COPY_ASSOCIATION_IDS.READER_REFORM]));
+    expect(mockReforms.create).not.toHaveBeenCalled();
   });
 
   test('given a new report then the owner’s saved household goes on its Household tab, and then it opens', async () => {
