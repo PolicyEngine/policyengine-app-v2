@@ -189,6 +189,15 @@ describe('HouseholdChangesTable', () => {
     expect(linesBetweenRows(onlyGroup())).toEqual([false, false, false, true]);
   });
 
+  test('given a narrow page then the long heading takes two lines, so the names keep their room', () => {
+    // When
+    render(<HouseholdChangesTable impact={TAX_CREDIT_AND_BENEFIT} countryId="us" />);
+
+    // Then
+    const heading = screen.getByRole('columnheader', { name: 'Effect on net income' });
+    expect(within(heading).getByText('net income')).toHaveClass('tw:block', 'tw:sm:inline');
+  });
+
   test('given a change then both amounts also show under its name, for a narrow page', () => {
     // When
     render(<HouseholdChangesTable impact={TAX_CREDIT_AND_BENEFIT} countryId="us" />);
