@@ -40,8 +40,8 @@ const quietText = {
  * its user-household association), laid out as a saved reform's page is:
  * the way back to the list, its name with who it describes and when it
  * was saved, its inputs, its run box ("Create a report for this
- * household") while it has no reports, the reports that include it, and
- * "Delete this household" last, at the left.
+ * household"), which, unlike a reform's, stays once it has reports, the
+ * reports that include it, and "Delete this household" last, at the left.
  * Deleted, the list's address takes the page's place. At an address no
  * saved household has, or one that cannot open here, it says so.
  */
@@ -117,9 +117,8 @@ export default function SavedHouseholdView({
 }
 
 /**
- * The household's heading, its inputs, its run box while it has no
- * reports (or none could be read), the reports that include it, and
- * "Delete this household".
+ * The household's heading, its inputs, its run box, the reports that
+ * include it, and "Delete this household".
  */
 function SavedHouseholdContent({
   saved,
@@ -143,10 +142,6 @@ function SavedHouseholdContent({
   const reports = (reportsQuery.data ?? []).filter((report) => !report.archived);
   // The answer read last stays on the page while a later read fails.
   const answered = reportsQuery.data !== undefined;
-  // As on a saved reform's page, a household with a report opens it from
-  // its list, so it offers no run of its own. While its reports load it
-  // offers none yet, so a box never shows only to go.
-  const offersRun = answered ? reports.length === 0 : reportsQuery.isError;
   // This session's saved reforms, under the key Your library reads them by:
   // a row names the saved reform its report was compared with.
   const reformStore = useReformStore();
@@ -175,7 +170,10 @@ function SavedHouseholdContent({
     <>
       <SavedItemHeading name={name} summary={summary} />
       <HouseholdInputsTable household={saved.household} variables={variables} />
-      {offersRun && <HouseholdRunBox savedHousehold={saved} />}
+      {/* Unlike a saved reform's page, it offers a run whatever its list
+          holds: a household is run under many reforms, and none of its
+          reports' rows runs it under another one. */}
+      <HouseholdRunBox savedHousehold={saved} />
       <ReformReports
         countryId={countryId}
         reports={reports}
