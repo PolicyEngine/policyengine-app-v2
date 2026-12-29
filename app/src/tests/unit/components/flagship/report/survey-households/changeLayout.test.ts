@@ -113,6 +113,34 @@ describe('layoutChanges', { timeout: 30_000 }, () => {
     }
   );
 
+  test.each(CHART_SIZES)(
+    'given the national dataset then in a chart $width px wide the band leaves the circles about as large as they would be without it',
+    ({ width, height }) => {
+      // Given
+      const { percents, columns } = NATIONAL_INPUT;
+      const onlyThoseThatChange = columns.map((column, household) =>
+        percents[household] === 0 ? -1 : column
+      );
+      const changing = percents.findIndex(
+        (percent, household) => percent !== 0 && columns[household] >= 0
+      );
+
+      // When
+      const withBand = layoutChanges({ ...NATIONAL_INPUT, width, height });
+      const withoutBand = layoutChanges({
+        ...NATIONAL_INPUT,
+        columns: onlyThoseThatChange,
+        width,
+        height,
+      });
+
+      // Then
+      expect(withBand.bandHeight).toBeGreaterThan(0);
+      expect(withoutBand.bandHeight).toBe(0);
+      expect(withBand.radius[changing] / withoutBand.radius[changing]).toBeGreaterThan(0.8);
+    }
+  );
+
   test('given households with no change in one decile then they fill its column’s width, in a band as tall as they need', () => {
     // Given
     const unchanged = (count: number) =>
