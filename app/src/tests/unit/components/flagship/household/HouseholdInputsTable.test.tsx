@@ -6,6 +6,7 @@ import HouseholdInputsTable, {
 } from '@/components/flagship/household/HouseholdInputsTable';
 import { colors, spacing, typography } from '@/designTokens';
 import { Household } from '@/models/Household';
+import { householdInputsIn } from '@/tests/fixtures/components/flagship/household/householdInputsTableRows';
 import {
   boxCells,
   groupBox,
@@ -54,6 +55,11 @@ const VARIABLES: Record<string, VariableInfo> = {
 const COUPLE = Household.starter('us', YEAR)
   .withBuilderMaritalStatus(YEAR, 'married')
   .setPersonVariableAtYear('you', 'employment_income', YEAR, 50000);
+
+/** A US household as API v1 stores it, with people and groups under any keys. */
+const usHousehold = (
+  data: Parameters<typeof Household.fromV1CreationPayload>[0]['data']
+): Household => Household.fromV1CreationPayload({ country_id: 'us', data });
 
 /** The couple, with your age too: two inputs under "You". */
 const COUPLE_WITH_AGE = COUPLE.setPersonVariableAtYear('you', 'age', YEAR, 40);
@@ -175,7 +181,7 @@ describe('householdInputGroups', () => {
 
     // Then
     const rows = rowsUnder(stored, 'You');
-    expect(rows).toContainEqual(expect.objectContaining({ label: 'Is_disabled', value: 'Yes' }));
+    expect(rows).toContainEqual(expect.objectContaining({ label: 'Is disabled', value: 'Yes' }));
     expect(rows?.filter(({ label }) => label === 'Rent')).toEqual([
       expect.objectContaining({ value: '9000', year: '2024' }),
       expect.objectContaining({ value: '12000', year: '2025' }),
@@ -217,6 +223,73 @@ describe('householdInputGroups', () => {
     expect(headings).toContain('You');
     expect(headings).not.toContain('Your partner');
   });
+
+  test("given a household with two groups of the kind households then each input shows its household's name", () => {
+    // Given
+    const twoHouseholds = usHousehold({
+      people: { you: {}, 'your partner': {} },
+      households: {
+        household1: { members: ['you'], state_name: { 2026: 'CA' } },
+        household2: { members: ['your partner'], state_name: { 2026: 'NY' } },
+      },
+    });
+
+    // Then
+    expect(rowsUnder(twoHouseholds, 'Household details')).toEqual([
+      expect.objectContaining({ label: 'State', unit: 'Household 1', value: 'California' }),
+      expect.objectContaining({ label: 'State', unit: 'Household 2', value: 'NY' }),
+    ]);
+  });
+
+  test('given no variables then each input shows its name as words and its stored value', () => {
+    const you = householdInputGroups(COUPLE).find(({ label }) => label === 'You');
+
+    expect(you?.rows).toContainEqual(
+      expect.objectContaining({ label: 'Employment income', value: '50000' })
+    );
+  });
+
+  test("given groups with the app's generated keys then each is named readably, with its kind when the name doesn't say it", () => {
+    // Given
+    const generatedKeys = usHousehold({
+      people: { you: {} },
+      households: { household1: { members: ['you'], state_name: { 2026: 'CA' } } },
+      tax_units: { taxUnit1: { members: ['you'], tax_unit_childcare_expenses: { 2026: 1000 } } },
+      spm_units: {
+        household1: { members: ['you'], spm_unit_pre_subsidy_childcare_expenses: { 2026: 2000 } },
+      },
+    });
+
+    // Then: a lone household's own inputs name no group.
+    expect(
+      rowsUnder(generatedKeys, 'Household details')?.map(({ label, unit }) => [label, unit])
+    ).toEqual([
+      ['State', undefined],
+      ['Tax unit childcare', 'Tax unit 1'],
+      ['SPM unit pre-subsidy childcare', 'Household 1 (SPM unit)'],
+    ]);
+  });
+
+  test("given people with keys Build doesn't make then each name reads as words and keeps its own capitals", () => {
+    // Given
+    const otherKeys = usHousehold({
+      people: {
+        person1: { age: { 2026: 40 } },
+        older_child: { age: { 2026: 12 } },
+        'Ana Diaz': { age: { 2026: 38 } },
+        'DeShawn McDonald': { age: { 2026: 41 } },
+      },
+    });
+
+    // Then
+    const headings = namesByGroup(otherKeys).map(([heading]) => heading);
+    expect([...headings].sort()).toEqual([
+      'Ana Diaz',
+      'DeShawn McDonald',
+      'Older child',
+      'Person 1',
+    ]);
+  });
 });
 
 describe('householdInputValue', () => {
@@ -246,6 +319,34 @@ describe('householdInputValue', () => {
 });
 
 describe('HouseholdInputsTable', () => {
+  test('given a household with no year then each input shows its latest value under the heading Value', () => {
+    // Given: a household has no year only when none of its values has one.
+    const withoutYear = usHousehold({
+      // API v2 can hold a value without a year, which the app's own type leaves out.
+      people: { you: { age: 40 as unknown as Record<string, number> } },
+    });
+    expect(withoutYear.year).toBeNull();
+
+    // When
+    const { container } = render(
+      <HouseholdInputsTable household={withoutYear} variables={VARIABLES} />
+    );
+
+    // Then
+    expect(screen.getAllByRole('columnheader').map((heading) => heading.textContent)).toEqual([
+      'You',
+      'Value',
+    ]);
+    expect(householdInputsIn(container)).toEqual({ You: [['Age', '40']] });
+  });
+
+  test('given a household with no people then it says so', () => {
+    render(<HouseholdInputsTable household={Household.empty('us', YEAR)} />);
+
+    expect(screen.getByText('This household has no people.')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
   test("given a household then its table's rows, the heading row included, have no background of their own", () => {
     render(<HouseholdInputsTable household={COUPLE} variables={VARIABLES} />);
 

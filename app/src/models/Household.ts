@@ -33,9 +33,11 @@ import {
 import {
   cloneValue,
   deepEqual,
+  flattenForYear,
   inferYearFromData,
   isYearValueMap,
   normalizeCountryId,
+  wrapForYear,
 } from './household/utils';
 import type { V1HouseholdCreateEnvelope, V1HouseholdMetadataEnvelope } from './household/v1Types';
 
@@ -1607,6 +1609,32 @@ export class Household extends BaseModel<HouseholdModelData> {
 
   isEqual(other: Household): boolean {
     return deepEqual(this.toJSON(), other.toJSON());
+  }
+
+  /**
+   * The household with a value in the year for every input: an input without one takes the value
+   * it holds in every year, or its latest. For reading a household whose inputs Build didn't set,
+   * never for saving or calculating it.
+   */
+  withEveryInputInYear(year: string): Household {
+    const nextData = cloneAppHouseholdInputData(this.appInputData);
+    const setInputsInYear = (
+      entity: AppHouseholdInputPerson | AppHouseholdInputGroup,
+      metaKeys: Set<string>
+    ) => {
+      for (const [variableName, value] of Object.entries(entity)) {
+        if (!metaKeys.has(variableName) && value !== undefined && !Array.isArray(value)) {
+          entity[variableName] = wrapForYear(flattenForYear(value, Number(year)), Number(year));
+        }
+      }
+    };
+
+    const { people, ...groupCollections } = nextData;
+    Object.values(people).forEach((person) => setInputsInYear(person, PERSON_META_KEYS));
+    Object.values(groupCollections)
+      .flatMap((groups) => Object.values(groups ?? {}))
+      .forEach((group) => setInputsInYear(group, GROUP_META_KEYS));
+    return this.withHouseholdData(nextData);
   }
 
   private withHouseholdData(appInputData: AppHouseholdInputData): Household {
