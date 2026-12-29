@@ -190,6 +190,30 @@ describe('ParameterValueRows', () => {
       expect(cellsAfterValue()).toEqual(['None']);
     });
 
+    test('given its start stands in the same row then the link lines up with the middle of the boxes', () => {
+      // When
+      render(
+        <ParameterValueRows
+          label="Values"
+          firstHeading="Applies from"
+          blocks={[
+            {
+              key: VALUE_PATH,
+              rows: [
+                moneyRow({
+                  control: <button type="button">2026</button>,
+                  indexing: <button type="button">None</button>,
+                }),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      expect(rowOf(screen.getByRole('button', { name: 'None' }))).toHaveClass('tw:items-center');
+    });
+
     test('given no row is indexed then there is no "Indexed to" column', () => {
       // When
       drawIndexed([]);

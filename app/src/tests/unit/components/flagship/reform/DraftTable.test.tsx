@@ -1429,8 +1429,23 @@ describe('DraftTable', () => {
       const growths = () =>
         Object.fromEntries(getDraftReform()!.provisions.map(({ path, growth }) => [path, growth]));
 
-      /** Opens the standard deduction, whose three values current law doesn't index, in Indexed. */
-      const openIndexed = async (user: ReturnType<typeof userEvent.setup>) => {
+      /** Single and Joint where current law indexes them: it has a value for each later year. */
+      const INDEXED_BY_CURRENT_LAW: ParameterMetadataCollection = Object.fromEntries(
+        [SINGLE_PATH, JOINT_PATH].map((path) => {
+          const parameter = (DEDUCTION_PARAMETERS as ParameterMetadataCollection)[path];
+          const amount = Number(parameter.values?.['2026-01-01']);
+          const values = Object.fromEntries(
+            [0, 1, 2, 3].map((later) => [`${2026 + later}-01-01`, amount + later * 350])
+          );
+          return [path, { ...parameter, values }];
+        })
+      );
+
+      /** Opens the standard deduction in Indexed; by default current law indexes none of its values. */
+      const openIndexed = async (
+        user: ReturnType<typeof userEvent.setup>,
+        parameters: ParameterMetadataCollection = {}
+      ) => {
         seedMetadata({
           countryId: 'us',
           parameters: {
@@ -1441,6 +1456,7 @@ describe('DraftTable', () => {
               label: 'Average wage index',
               values: { '2026-01-01': 100, '2027-01-01': 110, '2028-01-01': 120 },
             },
+            ...parameters,
           },
           regions: [],
           firstYear: 2025,
@@ -1573,6 +1589,117 @@ describe('DraftTable', () => {
 
         // Then
         expect(growths()).toMatchObject(each);
+      });
+
+      test('then a value set to "None" is still "None" after New value and back', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        fireEvent.change(cell('Joint, 2026'), { target: { value: '40000' } });
+        await user.click(indexLink('Joint'));
+        await pick(user, 'Indexing', 'None');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // When
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(indexesShown()).toMatchObject({ Single: 'CPI-U', Joint: 'None' });
+      });
+
+      test('then a start changed in New value moves when each value starts to grow', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+
+        // When
+        await pick(user, 'Applies from', '2025');
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(provision(SINGLE_PATH)).toMatchObject({
+          growth: CPI_U,
+          growthStart: 2026,
+          growthBase: 2025,
+        });
+      });
+
+      test("then an index chosen for current law's own amount is kept through New value", async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+        await user.click(indexLink('Single'));
+        await pick(user, 'Indexing', 'CPI-U');
+        await pick(user, 'Rounding', 'up to');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        fireEvent.change(cell('Single, 2026'), { target: { value: '16100' } });
+
+        // When
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(provision(SINGLE_PATH)).toMatchObject({ growth: CPI_U, growthRound: 'up' });
+      });
+
+      test('then an amount current law indexes, held with "None", is a change New value keeps', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+        await user.click(indexLink('Joint'));
+        await pick(user, 'Indexing', 'None');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // When
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+
+        // Then
+        expect(provision(JOINT_PATH)?.intervals).toEqual([
+          { startDate: '2026-01-01', endDate: FOREVER, value: 32200 },
+        ]);
+
+        // When
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(indexesShown()).toMatchObject({ Single: "Current law's rate", Joint: 'None' });
+      });
+
+      test("then Apply with nothing changed leaves a value's own schedule as it is", async () => {
+        // Given: another value of the breakdown is indexed, so it opens in Indexed
+        const user = userEvent.setup();
+        const schedule = [
+          { startDate: '2026-01-01', endDate: '2026-12-31', value: 41000 },
+          { startDate: '2027-01-01', endDate: FOREVER, value: 45000 },
+        ];
+        setDraftProvisionIntervals('us', { ...SINGLE, path: JOINT_PATH }, schedule);
+        await openIndexed(user);
+
+        // When
+        await user.click(indexLink('Joint'));
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then
+        expect(provision(JOINT_PATH)?.intervals).toEqual(schedule);
+      });
+
+      test('then a reset in New value forgets the index', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(indexLink('Single'));
+        await pick(user, 'Indexing', 'Average wage index');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+        await user.click(screen.getByRole('tab', { name: 'New value' }));
+
+        // When
+        await user.click(screen.getByRole('button', { name: 'Reset to current law' }));
+        await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+        // Then
+        expect(indexesShown()).toMatchObject({ Single: 'CPI-U' });
       });
 
       test('then back at current law, a value says how current law moves it', async () => {
