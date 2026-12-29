@@ -3,11 +3,9 @@ import { readsV2Report, type FlagshipReportRecord } from '@/api/flagshipReportSt
 import { runsCurrentLawAlone } from '@/api/v2Reports';
 import { useV2SavedReports } from '@/hooks/useV2Reports';
 
-/**
- * A saved report and the v2 report it shows, which decides whether it is
- * listed. A new run of the same report changes nothing about that.
- */
-const listedKeyOf = (report: FlagshipReportRecord) => `${report.id}/${report.reportId ?? ''}`;
+/** Which saved report this is, and what it shows: its v2 report, at which run. */
+const shownKeyOf = ({ id, reportId, reportRunId }: FlagshipReportRecord) =>
+  [id, reportId, reportRunId].join('/');
 
 /**
  * The person's reports that name no saved reform, which Your library lists
@@ -20,8 +18,9 @@ const listedKeyOf = (report: FlagshipReportRecord) => `${report.id}/${report.rep
  *
  * `reports` are those listed when every read last had an answer: none before
  * the first time, so their count doesn't grow on screen as reads finish. A
- * report that arrives later joins them once it is read. `waiting` says
- * a read is still to answer.
+ * report that arrives later joins them once it is read, and a listed one that
+ * now shows another v2 report stays as it was until that one is read.
+ * `waiting` says a read is still to answer.
  */
 export function useReportsWithoutReform(
   countryId: string,
@@ -39,16 +38,20 @@ export function useReportsWithoutReform(
     const v2Report = readsV2Report(report) ? reportOf(report) : undefined;
     return !v2Report || v2Report.kind === 'household' || !runsCurrentLawAlone(v2Report);
   };
-  const [listedKeys, setListedKeys] = useState<string[]>([]);
+  const [lastListed, setLastListed] = useState<FlagshipReportRecord[]>([]);
   if (libraryOpen && savedReports && allRead) {
-    const readKeys = namingNoReform.filter(isListed).map(listedKeyOf);
+    const nowListed = namingNoReform.filter(isListed);
     // Set while rendering, so the list before this answer is never drawn.
-    if (readKeys.join() !== listedKeys.join()) {
-      setListedKeys(readKeys);
+    if (nowListed.map(shownKeyOf).join() !== lastListed.map(shownKeyOf).join()) {
+      setLastListed(nowListed);
     }
   }
   return {
-    reports: namingNoReform.filter((report) => listedKeys.includes(listedKeyOf(report))),
+    reports: namingNoReform.flatMap((report) => {
+      const listed = lastListed.find(({ id }) => id === report.id);
+      // Only its v2 report decides whether it is listed, not that report's run.
+      return listed ? [listed.reportId === report.reportId ? report : listed] : [];
+    }),
     waiting: !allRead,
   };
 }

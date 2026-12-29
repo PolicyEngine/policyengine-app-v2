@@ -305,7 +305,8 @@ const ROW_COLUMNS_WITH_ARCHIVING =
  * that action; an archived report, which only the admin's views list, is
  * marked "Archived". In the list of reports that name no saved reform, one
  * that ran a reform says that it isn't saved, and is headed by its own name,
- * the reform's or the bill's, since the rest of its row doesn't say which.
+ * the reform's or the bill's, since the rest of its row doesn't say which. So
+ * is one whose row can't say what it ran.
  */
 function ReportRow({
   countryId,
@@ -367,7 +368,10 @@ function ReportRow({
     : standing.kind === 'household'
       ? 'Household report'
       : 'Report';
-  const reportName = reformNotSaved ? report.title : null;
+  const reportName =
+    reformNotSaved || (currentLawList && standing.ranCurrentLawAlone === undefined)
+      ? report.title
+      : null;
   return (
     <div
       data-report-row=""
@@ -397,15 +401,11 @@ function ReportRow({
           {reportName || yearAndKind}
           {report.archived && <Badge variant="outline">Archived</Badge>}
         </span>
-        {reformNotSaved && (
+        {(reportName || reformNotSaved) && (
           <span style={{ fontSize: typography.fontSize.xs, color: colors.text.secondary }}>
-            {reportName && (
-              <>
-                <span>{yearAndKind}</span>
-                {' · '}
-              </>
-            )}
-            <span>Its reform isn&apos;t saved</span>
+            {reportName && <span>{yearAndKind}</span>}
+            {reportName && reformNotSaved && ' · '}
+            {reformNotSaved && <span>Its reform isn&apos;t saved</span>}
           </span>
         )}
         <span
