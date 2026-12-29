@@ -122,6 +122,51 @@ describe('InfoIconButton', () => {
     ).toEqual(['The amount stays the same.', 'Consumer prices.']);
   });
 
+  test('given a click on the text of an open tip then the focus stays on the icon (review round 13)', async () => {
+    // Given
+    const user = userEvent.setup();
+    const info = renderInfoIconButton();
+    await user.click(info);
+
+    // When
+    await user.click(await screen.findByText(EXPLANATION));
+
+    // Then
+    expect(info).toHaveFocus();
+
+    // When
+    await user.keyboard('{Escape}');
+
+    // Then
+    await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    expect(info).toHaveFocus();
+  });
+
+  test('given a list of choices too long for the screen then the arrow keys scroll it (review round 13)', async () => {
+    // Given
+    const user = userEvent.setup();
+    render(
+      <InfoIconButton
+        explanation={EXPLANATION}
+        choices={[{ label: 'CPI-U', explanation: 'Consumer prices.' }]}
+      />
+    );
+    await user.tab();
+    const list = (await screen.findByText(EXPLANATION)).closest('[role="tooltip"] > div')!;
+
+    // When
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+
+    // Then
+    expect(list.scrollTop).toBe(80);
+
+    // When
+    await user.keyboard('{ArrowUp}');
+
+    // Then
+    expect(list.scrollTop).toBe(40);
+  });
+
   describe('with the mouse given a moment to reach the tip', () => {
     beforeEach(stopClock);
     afterEach(restartClock);

@@ -1530,7 +1530,7 @@ describe('DraftTable', () => {
         for (const [label, words] of [
           ['Grow with', 'What makes the amount change after 2026.'],
           ['Starting', 'The first year the amount changes.'],
-          ['Base year', 'The year growth is measured from.'],
+          ['Base year', 'this amount is 5% above its 2026 value, before rounding.'],
           ['Rounding', 'How each indexed amount is rounded.'],
           ['Apply to', 'Which amounts get this indexing.'],
         ]) {
@@ -1579,6 +1579,33 @@ describe('DraftTable', () => {
         // Then
         expect(within(popUp()).getByRole('combobox', { name: 'Indexing' })).toHaveFocus();
         expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      });
+
+      test('then Tab goes round the pop-up, past an explanation it opens (review round 13)', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        act(() => indexLink('Single').focus());
+        await user.keyboard('{Enter}');
+
+        // When: back from the first menu to the first icon, which opens its explanation
+        await user.tab({ shift: true });
+
+        // Then
+        expect(infoBeside('Grow with')).toHaveFocus();
+        expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+        // When
+        await user.tab({ shift: true });
+
+        // Then
+        expect(within(popUp()).getByRole('button', { name: 'Apply' })).toHaveFocus();
+
+        // When
+        await user.tab();
+
+        // Then
+        expect(infoBeside('Grow with')).toHaveFocus();
       });
 
       test('then Escape closes an open explanation and leaves the pop-up open', async () => {
