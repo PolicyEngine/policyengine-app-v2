@@ -21,6 +21,7 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
+  Label,
   Select,
   SelectContent,
   SelectItem,
@@ -404,6 +405,8 @@ function KindRow({
 /** How wide a chart is drawn for its small picture, and at what part of that size it shows. */
 const PICTURE_CHART_WIDTH = 720;
 const PICTURE_SCALE = 0.5;
+/** The space that a figure keeps above and below itself. */
+const FIGURE_MARGINS = 56;
 const PICTURE_MAXIMUM_HEIGHT = 300;
 
 /** A small picture of a kind's chart, of the household and the amount chosen. */
@@ -421,7 +424,10 @@ function KindPicture({
       style={{
         ...articleFigureVariables,
         width: PICTURE_CHART_WIDTH * PICTURE_SCALE,
-        height: Math.min(OUTPUT_CARD_HEIGHTS[card.key] * PICTURE_SCALE, PICTURE_MAXIMUM_HEIGHT),
+        height: Math.min(
+          (OUTPUT_CARD_HEIGHTS[card.key] + FIGURE_MARGINS) * PICTURE_SCALE,
+          PICTURE_MAXIMUM_HEIGHT
+        ),
         overflow: 'hidden',
       }}
     >
@@ -456,15 +462,17 @@ function KindChoices({
   amount: string | null;
   onChooseAmount: (amount: string) => void;
 }) {
+  const householdId = useId();
   const householdReport = household.read.report;
   return (
     <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-sm tw:border-b tw:border-gray-200 tw:px-lg tw:py-md tw:sm:px-xl">
       {household.household && (
         <Select value={household.household.report_id} onValueChange={onChooseHousehold}>
+          <Label htmlFor={householdId}>Household</Label>
           <SelectTrigger
-            aria-label="Household"
+            id={householdId}
             size="sm"
-            className="tw:w-auto tw:max-w-full tw:cursor-pointer tw:bg-white"
+            className="tw:w-auto tw:max-w-full tw:min-w-0 tw:cursor-pointer tw:bg-white"
           >
             <SelectValue />
           </SelectTrigger>
