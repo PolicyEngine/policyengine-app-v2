@@ -1667,16 +1667,82 @@ describe('DraftTable', () => {
         expect(indexesShown()).toMatchObject({ Single: "Current law's rate", Joint: 'None' });
       });
 
-      test("then Apply with nothing changed leaves a value's own schedule as it is", async () => {
-        // Given: another value of the breakdown is indexed, so it opens in Indexed
-        const user = userEvent.setup();
-        const schedule = [
-          { startDate: '2026-01-01', endDate: '2026-12-31', value: 41000 },
-          { startDate: '2027-01-01', endDate: FOREVER, value: 45000 },
-        ];
+      /** Joint's years set by hand and Single indexed, so the breakdown opens in Indexed. */
+      const setJointByHand = (in2026: number, from2027: number) => {
         const held = [{ startDate: '2026-01-01', endDate: FOREVER, value: 18000 }];
+        const schedule = [
+          { startDate: '2026-01-01', endDate: '2026-12-31', value: in2026 },
+          { startDate: '2027-01-01', endDate: FOREVER, value: from2027 },
+        ];
         setDraftProvisionIntervals('us', SINGLE, held, CPI_U, { start: 2027, base: 2026 });
-        setDraftProvisionIntervals('us', { ...SINGLE, path: JOINT_PATH }, schedule);
+        setDraftProvisionIntervals(
+          'us',
+          { ...SINGLE, path: JOINT_PATH, baselineValue: 32200, value: 32200 },
+          schedule
+        );
+        return schedule;
+      };
+
+      test('then a change of mode leaves years set by hand as they are', async () => {
+        // Given: from current law's own amount, which must not turn into a held one
+        const user = userEvent.setup();
+        const schedule = setJointByHand(32200, 50000);
+        await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+        expect(indexesShown()).toMatchObject({ Joint: 'None' });
+
+        for (const mode of ['New value', 'Indexed', 'By year', 'Indexed']) {
+          // When
+          await user.click(screen.getByRole('tab', { name: mode }));
+
+          // Then
+          expect(provision(JOINT_PATH)?.intervals).toEqual(schedule);
+        }
+      });
+
+      test('then "None" for all values also holds one whose years were set by hand', async () => {
+        // Given
+        const user = userEvent.setup();
+        setJointByHand(41000, 45000);
+        await openIndexed(user);
+
+        // When
+        await user.click(indexLink('Single'));
+        await pick(user, 'Indexing', 'None');
+        await pick(user, 'Apply to', 'All values');
+        await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+        // Then
+        expect(provision(JOINT_PATH)?.intervals).toEqual([
+          { startDate: '2026-01-01', endDate: FOREVER, value: 41000 },
+        ]);
+      });
+
+      test.each(['None', 'Average wage index'])(
+        'then a change to "%s" that is removed in Custom dates stays removed',
+        async (index) => {
+          // Given
+          const user = userEvent.setup();
+          await openIndexed(user, INDEXED_BY_CURRENT_LAW);
+          await user.click(indexLink('Joint'));
+          await pick(user, 'Indexing', index);
+          await user.click(screen.getByRole('button', { name: 'Apply' }));
+          await user.click(screen.getByRole('tab', { name: 'Custom dates' }));
+
+          // When
+          while (screen.queryAllByRole('button', { name: /^Remove Joint/ }).length > 0) {
+            await user.click(screen.getAllByRole('button', { name: /^Remove Joint/ })[0]);
+          }
+          await user.click(screen.getByRole('tab', { name: 'Indexed' }));
+
+          // Then
+          expect(indexesShown()).toMatchObject({ Joint: "Current law's rate" });
+        }
+      );
+
+      test("then Apply with nothing changed leaves a value's own schedule as it is", async () => {
+        // Given
+        const user = userEvent.setup();
+        const schedule = setJointByHand(41000, 45000);
         await openIndexed(user);
 
         // When
