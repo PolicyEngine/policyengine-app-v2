@@ -279,8 +279,6 @@ const dateCell: React.CSSProperties = {
 const indexCell: React.CSSProperties = {
   textAlign: 'right',
   maxWidth: 180,
-  // An index whose name isn't loaded shows its path, which has no spaces.
-  overflowWrap: 'anywhere',
   color: colors.text.secondary,
 };
 
@@ -1069,7 +1067,9 @@ export default function PolicyValuesTable({
     if (period.startDate === period.endDate) {
       return startText(period);
     }
-    if (period.startDate !== `${year}-01-01`) {
+    // A UK tax year starts on 6 April, and goes by its label from there too.
+    const yearStarts = countryId === 'uk' ? ['01-01', '04-06'] : ['01-01'];
+    if (!yearStarts.includes(period.startDate.slice(5))) {
       return spanText(period);
     }
     return period.endDate === FOREVER

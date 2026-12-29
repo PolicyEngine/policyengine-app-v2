@@ -8,9 +8,11 @@ export const INDEXED_TO = 'Indexed to';
  * and of Build's: the index's name, or, for several, a row for each.
  */
 export default function IndexedTo({ names }: { names: readonly string[] }) {
-  return names.length > 1 ? (
-    <BulletedLists blocks={[{ labels: [...names] }]} rest="all" />
-  ) : (
-    <>{names[0]}</>
-  );
+  if (names.length > 1) {
+    return <BulletedLists blocks={[{ labels: [...names] }]} rest="all" />;
+  }
+  const [name = ''] = names;
+  // An index whose name isn't loaded shows its path, which has no spaces to wrap at.
+  const isPath = name.includes('.') && !name.includes(' ');
+  return isPath ? <span style={{ overflowWrap: 'anywhere' }}>{name}</span> : <>{name}</>;
 }

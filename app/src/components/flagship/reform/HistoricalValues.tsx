@@ -335,7 +335,11 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   }, [maxDate]);
 
   // Early return if no valid data
-  if (![baseline, reform, comparedLine].some(({ stretches }) => stretches.length > 0)) {
+  // A stretch that ended before the chart's left edge shows nothing.
+  const hasVisibleLine = [baseline, reform, comparedLine].some(({ stretches }) =>
+    stretches.some((points) => points.at(-1)!.date >= EARLIEST_DISPLAY_DATE)
+  );
+  if (!hasVisibleLine) {
     return (
       <div ref={chartContainerRef}>
         <p className="tw:text-gray-500 tw:text-center tw:py-xl">No data available to display</p>
