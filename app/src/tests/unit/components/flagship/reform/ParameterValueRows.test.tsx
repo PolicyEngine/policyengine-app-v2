@@ -75,6 +75,37 @@ describe('ParameterValueRows', () => {
       ]);
     });
 
+    test('given a date beside it then Current law keeps room for a whole date from 800px', () => {
+      // When
+      render(
+        <ParameterValueRows
+          label="Values"
+          firstHeading="Parameter"
+          layout="page"
+          blocks={[
+            {
+              key: VALUE_PATH,
+              rows: [
+                moneyRow({ indexedTo: ['CPI-U'], effective: '2026 onward' }),
+                moneyRow({
+                  path: 'gov.example.start',
+                  name: 'Start date',
+                  param: parameterWithUnit('gov.example.start', 'date'),
+                  baseline: 20260930,
+                  value: 20271231,
+                  effective: '2026 onward',
+                }),
+              ],
+            },
+          ]}
+        />
+      );
+
+      // Then
+      const { style } = rowOf(screen.getAllByRole('rowheader')[0]);
+      expect(style.getPropertyValue('--rows-wide')).toContain('minmax(0, 1fr) 150px 150px');
+    });
+
     test.each(['page', 'card'] as const)(
       'given a %s narrower than 800px then "Indexed to" stands over "Effective", and no column loses room to it',
       (layout) => {

@@ -304,7 +304,14 @@ function columnTemplates({
               last
             ),
             '--rows-wide': indexed
-              ? row('minmax(0, 1fr)', '130px', '150px', INDEXED_TO_WIDTH, '110px', last)
+              ? row(
+                  'minmax(0, 1fr)',
+                  dates ? '150px' : '130px',
+                  '150px',
+                  INDEXED_TO_WIDTH,
+                  '110px',
+                  last
+                )
               : row('minmax(0, 1fr)', '150px', '150px', effective && '150px', last),
           }),
   };
