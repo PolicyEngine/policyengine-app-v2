@@ -724,6 +724,27 @@ describe('useRecomputeReport', () => {
       });
     });
 
+    test("then a report whose archived reform's values match current law since names no saved reform either", async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...BACK_TO_CURRENT_LAW,
+          valuesChanged: false,
+          report: REPORT_TO_CHANGE,
+        })
+      );
+
+      // Then
+      expect(runArguments()).toMatchObject({
+        provisions: [],
+        reformId: null,
+        savedReportChanges: { reformId: null },
+      });
+    });
+
     test('then a new report runs current law alone, and no reform is saved', async () => {
       // Given
       const { result } = renderRecompute();

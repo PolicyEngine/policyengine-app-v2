@@ -154,6 +154,9 @@ function updateFailureMessage(error: unknown, year: number): string {
  *   the next one files the report under another.
  *
  * A change of the years, the population or the dynamics writes no reform.
+ * Nor does a report whose values are all put back to current law (Build): it
+ * runs current law alone, its record names no saved reform, and the one it
+ * named stays as it is.
  * A report of one policy, whose record holds that policy's saved reform as
  * its comparison (`reformStoredAsComparison`), names it as its reform after
  * any change, if it is still saved.
@@ -319,10 +322,13 @@ export function useRecomputeReport(): {
     report: ReportToChange,
     { parameters, name }: RecomputeRequest
   ): Promise<{
-    reformId: string;
+    reformId: string | null;
     reformPolicies?: Pick<Reform, 'policyId' | 'v2PolicyId'>;
     afterSavedReportMoved?: () => Promise<void>;
   }> => {
+    if (parameters.length === 0) {
+      return { reformId: null };
+    }
     const [reforms, reports] = await Promise.all([
       reformStore.findMine(countryId),
       reportStore.findMine(countryId),
@@ -389,7 +395,12 @@ export function useRecomputeReport(): {
       const failureMessage = (error: unknown) => updateFailureMessage(error, firstYear(request));
       return press('update', failureMessage, async () => {
         const dynamicSave = await saveRunDynamics(request);
-        const filed = request.valuesChanged ? await reformAfterChange(report, request) : null;
+        // A run of current law alone names no saved reform, also when the
+        // values of the report's own came to match current law since.
+        const filed =
+          request.valuesChanged || request.parameters.length === 0
+            ? await reformAfterChange(report, request)
+            : null;
         const savedReportChanges: SavedReportChanges = {
           ...(request.name !== null && { title: request.name }),
           ...(filed && { reformId: filed.reformId }),
@@ -409,7 +420,7 @@ export function useRecomputeReport(): {
             title: request.name ?? report.name,
             // The report keeps its own source note, which its record holds.
             sourceNote: '',
-            reformId: filed?.reformId ?? report.reformId,
+            reformId: filed ? filed.reformId : report.reformId,
           },
           {
             reformPolicies: filed?.reformPolicies,
@@ -438,7 +449,7 @@ export function useRecomputeReport(): {
             id: report.id,
             link,
             name: request.name ?? report.name,
-            reformId: filed?.reformId ?? report.reformId,
+            reformId: filed ? filed.reformId : report.reformId,
             region: request.region,
             household: request.householdDraft?.population?.household,
             parameters: request.parameters,
@@ -454,15 +465,19 @@ export function useRecomputeReport(): {
         (error) => (error instanceof DynamicSaveError ? DYNAMICS_SAVE_FAILED : CREATE_FAILED),
         async () => {
           const dynamicSave = await saveRunDynamics(request);
+          const label =
+            request.name ??
+            (request.valuesChanged || request.regionChanged ? `${title} (adjusted)` : title);
+          // Current law alone: there is no reform to save.
+          if (request.parameters.length === 0) {
+            return startRun(request, dynamicSave, { title: label, sourceNote, reformId: null }, {});
+          }
           // A saved reform that sets the same values over the same dates is
           // used as it is, under its own name; otherwise this one is saved.
           const match = findMatchingReform(
             await reformStore.findMine(countryId),
             request.parameters
           );
-          const label =
-            request.name ??
-            (request.valuesChanged || request.regionChanged ? `${title} (adjusted)` : title);
           // The policies the save makes, for the run to reuse. A reused
           // reform's policy may predate typed saves, so the run makes its own.
           const created = match ? undefined : await saveAsNewReform(label, request.parameters);

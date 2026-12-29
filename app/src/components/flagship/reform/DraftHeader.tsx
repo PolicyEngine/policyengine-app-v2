@@ -53,7 +53,11 @@ import {
   setDraftYear,
 } from '@/libs/draftReform';
 import { householdMatchesReportYear } from '@/libs/flagship/copyHouseholdToYear';
-import { UNTITLED_HOUSEHOLD, UNTITLED_REFORM } from '@/libs/flagship/draftLabels';
+import {
+  CURRENT_LAW_REPORT_TITLE,
+  UNTITLED_HOUSEHOLD,
+  UNTITLED_REFORM,
+} from '@/libs/flagship/draftLabels';
 import { dynamicValues, holdsDynamicValues } from '@/libs/flagship/dynamicMatch';
 import { newV3Household } from '@/libs/flagship/householdReport';
 import {
@@ -239,6 +243,8 @@ interface DraftRunRequest {
   runParameters: RootState['metadata']['parameters'];
   /** Whether it runs a household report, on the draft's household, rather than a place's. */
   runOnHousehold: boolean;
+  /** Whether it runs current law alone, which saves no reform. */
+  runCurrentLawAlone: boolean;
 }
 
 /** A household chosen in the Population menu: one of the saved ones, or a new one. */
@@ -336,8 +342,29 @@ export function DraftRunBar({
   // routes the population picker offers none.
   const householdOffered = V3_API_ROUTES === 'v2';
   const forHousehold = householdOffered && draft.population?.scope === 'household';
-  // A household report covers one year: the draft keeps its window for a place.
-  const windowYears = forHousehold
+
+  // What the report compares the reform with: current law, or a saved reform.
+  const baseline = useDraftBaseline(draft);
+  // The report models what the reform changes: a parameter added but
+  // left at current law stays in the draft, out of the run.
+  const adjusted = draft.provisions.filter((provision) =>
+    provisionAdjusts(provision, parameters?.[provision.path]?.values)
+  );
+  const updatesSavedReform = !!draft.editingReformId && !baseline.editsArchivedReform;
+  // On API v2's routes a draft that changes nothing runs current law alone.
+  // One that edits a saved reform doesn't: Save can take that reform back to
+  // current law. Nor does one compared with a saved reform, which would be a
+  // report of current law against that reform.
+  const currentLawRun =
+    V3_API_ROUTES === 'v2' &&
+    adjusted.length === 0 &&
+    !updatesSavedReform &&
+    !baseline.reform &&
+    !baseline.pending;
+  // A report of a household, or of current law alone, covers one year: the
+  // draft keeps its window for a reform's report on a place.
+  const oneYearOnly = forHousehold || currentLawRun;
+  const windowYears = oneYearOnly
     ? 1
     : windowSizeWithin(draft.windowYears ?? 1, year, lastSupportedYear);
   const windowOptions = windowSizeChoices(WINDOW_YEARS, year, lastSupportedYear);
@@ -407,9 +434,6 @@ export function DraftRunBar({
       ? { kind: 'saved' as const, label: householdName || UNTITLED_HOUSEHOLD }
       : { kind: 'new' as const, label: householdName || NEW_HOUSEHOLD_LABEL };
 
-  // What the report compares the reform with: current law, or a saved reform.
-  const baseline = useDraftBaseline(draft);
-
   // Saving changes the reform the draft came from, or saves a new one.
   // When that reform is no longer in this store (deleted, or another
   // user's), or was archived since the draft loaded it, the draft is saved
@@ -447,10 +471,16 @@ export function DraftRunBar({
   // reform it edits, or reusing a saved one that sets the same values),
   // so the report links to it and both can be found again. A reused
   // reform stays as it is, its name too. Its dynamics are saved first the
-  // same way, as a saved dynamic. A save that fails runs nothing.
-  const saveForRun = async (
-    runDraft: DraftReform
-  ): Promise<{ reform: Reform; reused: boolean; dynamicSave: DynamicSave | null }> => {
+  // same way, as a saved dynamic. A save that fails runs nothing. A run of
+  // current law alone has no reform to save: only its dynamics are.
+  const saveForRun = async ({
+    runDraft,
+    runCurrentLawAlone,
+  }: DraftRunRequest): Promise<{
+    reform: Reform | null;
+    reused: boolean;
+    dynamicSave: DynamicSave | null;
+  }> => {
     const dynamicSave = await saveDynamics({
       countryId: runDraft.countryId,
       year: draftYear(runDraft),
@@ -464,6 +494,9 @@ export function DraftRunBar({
         startedWith: runDraft.savedDynamic,
         startedAt: runDraft.startedAt,
       });
+    }
+    if (runCurrentLawAlone) {
+      return { reform: null, reused: false, dynamicSave };
     }
     if (!runDraft.editingReformId) {
       const payload = draftToReform(runDraft, currentLawValues);
@@ -484,21 +517,26 @@ export function DraftRunBar({
   // that was saved, whatever is edited while the save is in flight.
   const saveAndRunMutation = useMutation({
     networkMode: SAVE_NETWORK_MODE,
-    mutationFn: ({ runDraft }: DraftRunRequest) => saveForRun(runDraft),
+    mutationFn: saveForRun,
     onSuccess: (
       { reform: saved, reused, dynamicSave },
       { runDraft, runBaseline, runParameters, runOnHousehold }
     ) => {
-      queryClient.invalidateQueries({ queryKey: ['reforms'] });
-      if (!reused) {
-        setDraftEditingReform(saved.id!, runDraft.startedAt);
+      if (saved) {
+        queryClient.invalidateQueries({ queryKey: ['reforms'] });
+        if (!reused) {
+          setDraftEditingReform(saved.id!, runDraft.startedAt);
+        }
       }
+      const runTitle =
+        runDraft.label.trim() || (saved ? UNTITLED_REFORM : CURRENT_LAW_REPORT_TITLE);
+      const runReformId = saved?.id ?? null;
       const runYear = draftYear(runDraft);
       // The run reuses the policy this save made, if it made one. A
       // reused reform's policy may predate typed saves, and parameters
       // that loaded during the save describe the reform differently
       // from it: in both cases the run makes its own.
-      const reformPolicies = reused || runParameters !== parameters ? undefined : saved;
+      const reformPolicies = !saved || reused || runParameters !== parameters ? undefined : saved;
       // Described as they stand in the year the report simulates.
       const runProvisions = provisionsToRun(
         runDraft.provisions,
@@ -512,9 +550,9 @@ export function DraftRunBar({
       if (runOnHousehold) {
         void runHouseholdReport.run({
           draft: runDraft,
-          title: runDraft.label.trim() || UNTITLED_REFORM,
+          title: runTitle,
           provisions: runProvisions,
-          reformId: saved.id,
+          reformId: runReformId,
           reformV2PolicyId: reformPolicies?.v2PolicyId,
           baseline: runBaseline,
           dynamics: runDynamics,
@@ -522,17 +560,16 @@ export function DraftRunBar({
         });
         return;
       }
-      // The window as the bar showed it: ending by the last year the model covers.
-      const runWindowYears = windowSizeWithin(
-        runDraft.windowYears ?? 1,
-        runYear,
-        lastSupportedYear
-      );
+      // The window as the bar showed it: ending by the last year the model
+      // covers, and one year for current law alone.
+      const runWindowYears = saved
+        ? windowSizeWithin(runDraft.windowYears ?? 1, runYear, lastSupportedYear)
+        : 1;
       void runReport.run(
-        runDraft.label.trim() || UNTITLED_REFORM,
+        runTitle,
         SOURCE_NOTES[runDraft.source] ?? 'Draft reform',
         runProvisions,
-        saved.id,
+        runReformId,
         runYear,
         {
           fromDraft: true,
@@ -549,15 +586,12 @@ export function DraftRunBar({
   });
 
   const empty = draft.provisions.length === 0;
-  // The report models what the reform changes: a parameter added but
-  // left at current law stays in the draft, out of the run.
-  const adjusted = draft.provisions.filter((provision) =>
-    provisionAdjusts(provision, parameters?.[provision.path]?.values)
-  );
-  // Saving keeps only those values, so a new reform that changes nothing
-  // has nothing to save. A saved reform being edited can still go back to
-  // current law.
-  const updatesSavedReform = !!draft.editingReformId && !baseline.editsArchivedReform;
+  // The parameters added are all at current law, in a draft that can't run
+  // current law alone.
+  const nothingToRun = !empty && adjusted.length === 0 && !currentLawRun;
+  // Saving keeps only the values that differ from current law, so a new
+  // reform that changes nothing has nothing to save. A saved reform being
+  // edited can still go back to current law.
   const reformToSave = !empty && (updatesSavedReform || adjusted.length > 0);
   // Model assumptions are saved for the values that differ from theirs.
   const dynamics = draft.dynamics ?? [];
@@ -799,7 +833,7 @@ export function DraftRunBar({
             windowOptions={windowOptions}
             onYearChange={setDraftYear}
             onWindowChange={setDraftWindowYears}
-            windowChoice={!forHousehold}
+            windowChoice={!oneYearOnly}
           />
           <PopulationPicker
             value={forHousehold ? '' : (region ?? '')}
@@ -899,10 +933,12 @@ export function DraftRunBar({
                 runBaseline: baseline.forRun,
                 runParameters: parameters,
                 runOnHousehold: forHousehold,
+                runCurrentLawAlone: currentLawRun,
               });
             }}
+            currentLawAlone={currentLawRun}
             disabled={
-              adjusted.length === 0 ||
+              (adjusted.length === 0 && !currentLawRun) ||
               dynamicsLoading ||
               saving ||
               baseline.pending ||
@@ -914,7 +950,7 @@ export function DraftRunBar({
               householdNotReady
             }
             title={
-              !empty && adjusted.length === 0
+              nothingToRun
                 ? 'Adjust at least one value from current law to create a report'
                 : undefined
             }
@@ -968,7 +1004,7 @@ export function DraftRunBar({
       )}
 
       {/* Unchanged parameters still leave the run quietly; only "nothing changed" is said. */}
-      {!empty && adjusted.length === 0 && (
+      {nothingToRun && (
         <p
           style={{
             margin: 0,

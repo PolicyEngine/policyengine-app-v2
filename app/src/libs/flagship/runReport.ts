@@ -302,6 +302,11 @@ export interface RunFlagshipReportArgs {
   countryId: CountryId;
   title: string;
   sourceNote: string;
+  /**
+   * What the reform changes. With none, and no saved reform (`reformId`),
+   * a run on API v2's routes is of current law alone; any other run
+   * without provisions is refused.
+   */
   provisions: RunReportProvision[];
   /** Numeric current-law policy id from metadata (US 2, UK 1). */
   currentLawId: number;
@@ -649,7 +654,7 @@ export async function runFlagshipReport({
   onV2UserReportReused,
   reformForNewReport,
 }: RunFlagshipReportArgs): Promise<string> {
-  if (provisions.length === 0) {
+  if (provisions.length === 0 && (routes === 'v1' || reformId)) {
     throw new Error('Cannot run a report with no provisions');
   }
   if (routes === 'v2') {
@@ -894,8 +899,8 @@ async function v2CustomBaseline(
 
 /** What a run on the v2 routes names in its report, before it submits it. */
 export interface V2RunRecords {
-  /** The reform's API v2 policy: the saved reform's own, or one the run made. */
-  reformPolicyId: string;
+  /** The reform's API v2 policy: the saved reform's own, or one the run made; null for current law. */
+  reformPolicyId: string | null;
   /** The compared reform's API v2 policy; null when the run compares with current law. */
   baselinePolicyId: string | null;
   /** The API v2 dynamic both sides run with; null with none. */
@@ -912,8 +917,9 @@ export interface V2RunRecords {
  * policy (the saved reform's own when the caller has it), the compared
  * reform's (likewise), and the dynamic both sides run with (the saved
  * dynamic's when the caller has one, else one made from `dynamics`, none
- * when they match current law). API v2 answers an identical policy or
- * dynamic rather than make another.
+ * when they match current law). A run with no provisions and no policy of
+ * a saved reform makes no policy: its reform side is current law. API v2
+ * answers an identical policy or dynamic rather than make another.
  */
 export async function prepareV2RunRecords(
   {
@@ -963,7 +969,9 @@ export async function prepareV2RunRecords(
   const [reformPolicyId, baselinePolicyId, dynamicId] = await Promise.all([
     reformV2PolicyId && isAccountId(reformV2PolicyId)
       ? reformV2PolicyId
-      : makePolicy(provisionParameters(provisions)),
+      : provisions.length > 0
+        ? makePolicy(provisionParameters(provisions))
+        : null,
     comparison ? (comparison.v2PolicyId ?? makePolicy(comparison.parameters ?? [])) : null,
     savedDynamicId || makeV2RunDynamic(countryId, year, dynamics ?? [], catalog, context),
   ]);
@@ -973,7 +981,8 @@ export async function prepareV2RunRecords(
 /**
  * runFlagshipReport on the v2 routes. The reform (and a saved reform it
  * is compared with) become `/v2/policies` policies of the loaded catalog
- * version; API v2 deduplicates identical ones. The report is a v2
+ * version; API v2 deduplicates identical ones. A run of current law alone
+ * makes none, and names none on either side. The report is a v2
  * economy report for the year, in the region the catalog names by its
  * code; with a budget window it is a budget-window report of the same
  * comparison instead, which calculates every year of the window in full,
