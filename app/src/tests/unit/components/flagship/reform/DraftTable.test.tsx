@@ -1631,6 +1631,40 @@ describe('DraftTable', () => {
           expect(explanations()).toEqual([EXPLANATIONS['CPI-U']]);
         });
 
+        test.each(['MouseLeft', 'TouchA'])(
+          'then pressing an explanation (%s) closes it and picks nothing (review round 15)',
+          async (pointer) => {
+            // Given
+            pointerFocusIsNotVisible();
+            const user = userEvent.setup();
+            await openMenu(user);
+            const icon = within(row('Average wage index')).getByRole('button');
+            await user.pointer({ keys: `[${pointer}]`, target: icon });
+
+            // When
+            await user.pointer({ keys: `[${pointer}]`, target: screen.getByRole('tooltip') });
+
+            // Then
+            expect(explanations()).toEqual([]);
+            expect(row('CPI-U')).toHaveAttribute('data-state', 'checked');
+          }
+        );
+
+        test('then the mouse on a name explains nothing, even after the arrow keys (review round 15)', async () => {
+          // Given
+          const user = userEvent.setup();
+          await openMenu(user);
+          await user.keyboard('{ArrowDown}');
+          await waitFor(() => expect(explanations()).toEqual([EXPLANATIONS['Average wage index']]));
+
+          // When
+          await user.hover(within(row('None')).getByText('None'));
+
+          // Then
+          expect(row('None')).toHaveFocus();
+          expect(explanations()).toEqual([]);
+        });
+
         test('then the arrow keys explain the index they reach, and Enter picks it', async () => {
           // Given
           const user = userEvent.setup();
