@@ -10,6 +10,8 @@ import {
   stopClock,
 } from '@/tests/fixtures/hooks/infoTipOpenStateMocks';
 
+/** White, with a grey border and a shadow. */
+const POP_UP_LOOK = ['tw:bg-popover', 'tw:text-popover-foreground', 'tw:border', 'tw:shadow-md'];
 const EXPLANATION = 'Optional settings for how the model simulates the reform.';
 
 function renderInfoIconButton() {
@@ -86,6 +88,19 @@ describe('InfoIconButton', () => {
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     expect(info).toHaveFocus();
     expect(info).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test("given its explanation is open then it looks like the app's menus and pop-ups, with no arrow", async () => {
+    // Given
+    const user = userEvent.setup();
+
+    // When
+    await user.hover(renderInfoIconButton());
+
+    // Then
+    const tip = await screen.findByRole('tooltip');
+    expect(tip).toHaveClass(...POP_UP_LOOK);
+    expect(tip.querySelector('svg')).toBeNull();
   });
 
   test('given a click on the text of an open tip then the focus stays on the icon (review round 13)', async () => {
