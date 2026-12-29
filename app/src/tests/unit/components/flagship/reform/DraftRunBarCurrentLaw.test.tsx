@@ -333,6 +333,53 @@ describe('DraftRunBar running current law alone', () => {
     expect(screen.queryByRole('button', CURRENT_LAW_RUN)).not.toBeInTheDocument();
   });
 
+  test('given a comparison whose saved reform is still being read then current law alone is not offered', () => {
+    // Given
+    mockFindReforms.mockReturnValue(new Promise(() => undefined));
+    setDraftBaseline(SAVED_REFORM.id);
+
+    // When
+    renderRunBar();
+
+    // Then
+    expect(screen.getByRole('button', REFORM_RUN)).toBeDisabled();
+    expect(screen.queryByRole('button', CURRENT_LAW_RUN)).not.toBeInTheDocument();
+  });
+
+  test('given a run that did not start then a second press runs current law alone again', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockRun.mockResolvedValueOnce(null);
+    renderRunBar();
+    await user.click(screen.getByRole('button', CURRENT_LAW_RUN));
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+
+    // When
+    await user.click(screen.getByRole('button', CURRENT_LAW_RUN));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
+    expect(mockRun.mock.calls[1]).toEqual(mockRun.mock.calls[0]);
+    expectNoReformSaved();
+  });
+
+  test("given a value changed in a draft of the person's report of current law then its new report is not named after that one", async () => {
+    // Given
+    const user = userEvent.setup();
+    loadProvisionsIntoDraft('us', [EXEMPTION_CHANGE], {
+      year: REPORT_YEAR,
+      report: REPORT_OF_CURRENT_LAW,
+    });
+    renderRunBar();
+
+    // When
+    await user.click(screen.getByRole('button', REFORM_RUN));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(societyWideRun().title).toBe('Untitled reform');
+  });
+
   test("given the person's own report of current law then Update existing report changes that report, under no saved reform", async () => {
     // Given
     const user = userEvent.setup();

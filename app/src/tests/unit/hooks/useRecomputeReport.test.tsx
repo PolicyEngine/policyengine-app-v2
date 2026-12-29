@@ -778,9 +778,16 @@ describe('useRecomputeReport', () => {
       reformId: null,
       parameters: [],
     };
+    /** The person's reports, the one to change being stored under this name. */
+    const storeReportNamed = (title: string) =>
+      mockReportStore.findMine.mockResolvedValue([
+        { ...CHANGED_REPORT_RECORD, title },
+        OTHER_REPORT_RECORD,
+      ]);
 
     test('then "Current law" becomes "Untitled reform" once the report runs a reform, whose saved reform has no name', async () => {
       // Given
+      storeReportNamed('Current law');
       const { result } = renderRecompute();
 
       // When
@@ -798,6 +805,7 @@ describe('useRecomputeReport', () => {
 
     test('then "Untitled reform" becomes "Current law" once the report runs current law alone', async () => {
       // Given
+      storeReportNamed('Untitled reform');
       const { result } = renderRecompute();
 
       // When
@@ -842,13 +850,71 @@ describe('useRecomputeReport', () => {
 
       // When
       await act(() =>
-        result.current.createReport({ ...VALUE_CHANGE, title: 'Current law', sourceNote: '' })
+        result.current.createReport({
+          ...VALUE_CHANGE,
+          title: 'Current law',
+          ranReform: false,
+          sourceNote: '',
+        })
       );
 
       // Then
       expect(runArguments().title).toBe('Untitled reform');
       expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ label: null })
+      );
+    });
+
+    test('then a name the person has given the report since the draft was opened stays', async () => {
+      // Given
+      storeReportNamed('Utah today');
+      const { result } = renderRecompute();
+
+      // When
+      await act(() => result.current.recompute({ ...VALUE_CHANGE, report: CURRENT_LAW_REPORT }));
+
+      // Then
+      expect(runArguments().title).toBe('Utah today');
+      expect(runArguments().savedReportChanges).toEqual({ reformId: NEW_REFORM_ID });
+    });
+  });
+
+  describe('given a report of a reform that the person named "Current law"', () => {
+    test('then a change of its years keeps the name', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...YEARS_CHANGE,
+          report: { ...REPORT_TO_CHANGE, name: 'Current law' },
+        })
+      );
+
+      // Then
+      expect(runArguments().title).toBe('Current law');
+      expect(runArguments().savedReportChanges).not.toHaveProperty('title');
+    });
+
+    test('then a new report made from it takes the name, as from any other', async () => {
+      // Given
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.createReport({
+          ...VALUE_CHANGE,
+          title: 'Current law',
+          ranReform: true,
+          sourceNote: '',
+        })
+      );
+
+      // Then
+      expect(runArguments().title).toBe('Current law (adjusted)');
+      expect(mockReformStore.create).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ label: 'Current law (adjusted)' })
       );
     });
   });
@@ -951,6 +1017,33 @@ describe('useRecomputeReport', () => {
       expect(mockReformStore.update).toHaveBeenCalledExactlyOnceWith(REPORT_REFORM_ID, {
         parameters: CHANGED_PARAMETERS,
       });
+    });
+
+    test('then the report runs current law alone on it, and names no saved reform, once every value is back', async () => {
+      // Given
+      mockHouseholdRun.run.mockResolvedValue(REPORT_TO_CHANGE.link);
+      const draft = householdDraft();
+      const { result } = renderRecompute();
+
+      // When
+      await act(() =>
+        result.current.recompute({
+          ...BACK_TO_CURRENT_LAW,
+          householdDraft: draft,
+          report: REPORT_TO_CHANGE,
+        })
+      );
+
+      // Then
+      expect(mockHouseholdRun.run).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          provisions: [],
+          reformId: null,
+          savedReportId: REPORT_TO_CHANGE.id,
+          savedReportChanges: { reformId: null, baselineReformId: null },
+        })
+      );
+      expect(mockReformStore.update).not.toHaveBeenCalled();
     });
 
     test('then a draft of the same report left in Build knows the household it now runs on', async () => {
