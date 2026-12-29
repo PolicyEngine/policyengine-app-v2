@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { SavedHousehold } from '@/api/savedHouseholdStore';
-import BaselinePicker, { savedReformName } from '@/components/flagship/reform/BaselinePicker';
+import BaselinePicker, {
+  reformPolicyOnly,
+  savedReformName,
+} from '@/components/flagship/reform/BaselinePicker';
 import { YearsPicker } from '@/components/flagship/reform/DraftHeader';
 import SavedItemRunBox from '@/components/flagship/SavedItemRunBox';
 import { Stack, Text } from '@/components/ui';
@@ -10,12 +13,14 @@ import { colors, spacing, typography } from '@/designTokens';
 import { useReformStore, useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { useRunHouseholdReport } from '@/hooks/useRunHouseholdReport';
 import { CHANGES_NOTHING_REASON, useSavedReformRunInputs } from '@/hooks/useSavedReformRunInputs';
+import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useV3Variables } from '@/hooks/useV3Variables';
 import {
   householdMatchesReportYear,
   householdSetUpYear,
 } from '@/libs/flagship/copyHouseholdToYear';
 import { CURRENT_LAW_REPORT_TITLE } from '@/libs/flagship/draftLabels';
+import { isDynamicParameter } from '@/libs/flagship/modelAssumptionCatalog';
 import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 
 /**
@@ -45,7 +50,21 @@ export default function HouseholdRunBox({ savedHousehold }: { savedHousehold: Sa
     queryFn: () => reformStore.findMine(countryId),
   });
   // An archived reform is listed nowhere, as in Your library.
-  const listedReforms = (savedReforms ?? []).filter((reform) => !reform.archived);
+  const listedReforms = useMemo(
+    () => (savedReforms ?? []).filter((reform) => !reform.archived),
+    [savedReforms]
+  );
+  // A reform saved before dynamics had their own control is offered, as in
+  // Build, as its policy alone: API v2's policy check lists its dynamic
+  // parameters as missing, but the run sends them as its dynamics.
+  const { catalog } = useV3ModelAssumptions();
+  const offeredReforms = useMemo(
+    () =>
+      listedReforms.map((reform) =>
+        reformPolicyOnly(reform, (path) => isDynamicParameter(catalog, path))
+      ),
+    [listedReforms, catalog]
+  );
   // None chosen is current law.
   const [chosenReformId, setChosenReformId] = useState<string | undefined>();
   const reform = chosenReformId
@@ -113,7 +132,7 @@ export default function HouseholdRunBox({ savedHousehold }: { savedHousehold: Sa
           label="Reform"
           value={reform?.id}
           onChange={setChosenReformId}
-          reforms={listedReforms}
+          reforms={offeredReforms}
         />
       </SavedItemRunBox>
       {runHouseholdReport.error && (

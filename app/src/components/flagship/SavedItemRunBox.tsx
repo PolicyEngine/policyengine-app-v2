@@ -6,9 +6,9 @@ import { spacing, typography } from '@/designTokens';
 import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 
 /**
- * The run box of a saved item's page, while the item has no report: a
- * saved reform's ("Create a report for this reform") and a saved
- * household's ("Create a report for this household") are this one box.
+ * The run box of a saved item's page: a saved reform's ("Create a report
+ * for this reform"), shown while it has no report, and a saved household's
+ * ("Create a report for this household") are this one box.
  * Its title, then in one row its choices and, at the right, the button
  * that starts the report; on a phone the choices share a row and the
  * button takes the next, as in Build. Nothing is written under the title.

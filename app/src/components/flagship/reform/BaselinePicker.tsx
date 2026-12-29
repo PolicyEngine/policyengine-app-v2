@@ -46,7 +46,7 @@ export function savedReformName(reform: Pick<Reform, 'label'>): string {
 }
 
 /** A saved reform without its dynamic parameters, among its changes and its missing ones. */
-function reformPolicyOnly(reform: Reform, isDynamic: (path: string) => boolean): Reform {
+export function reformPolicyOnly(reform: Reform, isDynamic: (path: string) => boolean): Reform {
   if (!reform.parameters.some((parameter) => isDynamic(parameter.name))) {
     return reform;
   }
