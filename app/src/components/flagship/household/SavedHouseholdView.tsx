@@ -118,7 +118,8 @@ export default function SavedHouseholdView({
 
 /**
  * The household's heading, its inputs, its run box while it has no
- * reports, the reports that include it, and "Delete this household".
+ * reports (or none could be read), the reports that include it, and
+ * "Delete this household".
  */
 function SavedHouseholdContent({
   saved,

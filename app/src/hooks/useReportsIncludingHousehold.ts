@@ -9,9 +9,11 @@ import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
  * households (`savedHouseholdId`, the user-household association's ID),
  * newest first (FlagshipReportStore.findIncludingHousehold). It is read
  * under the report lists' key, so every run, save, rename or archive that
- * reads those again (`flagshipReportQueryKeys.all`) reads it again too, as
- * does a saved household added to or removed from a report's Household tab
- * (`flagshipReportQueryKeys.includingAnyHousehold`).
+ * reads those again (`flagshipReportQueryKeys.all`) reads it again too. So
+ * does every change to which reports a saved household is on
+ * (`useHouseholdReportListsChanged`): an add, save, edit or removal on a
+ * report's Household tab, and the household added to a new society-wide
+ * report from its household report.
  */
 export function useReportsIncludingHousehold(savedHouseholdId: string) {
   const { store, scope } = useFlagshipReportStore();

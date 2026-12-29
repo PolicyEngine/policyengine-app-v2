@@ -139,7 +139,8 @@ export default function SocietyWideReportSection({
   const reformStore = useReformStore();
   const runReport = useRunFlagshipReport();
   // The household goes on the new report after its run, so its page's list
-  // of reports is marked stale again once it is there.
+  // of reports is marked stale again once the add is answered, or has failed
+  // (API v2 may have stored the link before a failed answer).
   const householdReportListsChanged = useHouseholdReportListsChanged();
   const regions = useSelector((state: RootState) => state.metadata.economyOptions.region);
   const [region, setRegion] = useState('');
