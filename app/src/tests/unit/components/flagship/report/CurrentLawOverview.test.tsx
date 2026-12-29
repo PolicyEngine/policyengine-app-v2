@@ -187,6 +187,16 @@ describe('CurrentLawOverview', () => {
     headings.forEach((heading) => expect(heading).toHaveStyle({ whiteSpace: 'normal' }));
   });
 
+  test("given a UK report then its year, '2026-27', stays on one line", () => {
+    // When
+    renderOverview({ output: UK_CURRENT_LAW_OUTPUT, countryId: 'uk' });
+
+    // Then
+    const years = screen.getAllByText('2026-27');
+    expect(years.length).toBeGreaterThan(0);
+    years.forEach((year) => expect(year).toHaveStyle({ whiteSpace: 'nowrap' }));
+  });
+
   test('given a UK report then poverty is relative and absolute, before housing costs, with no race rows', () => {
     // When
     renderOverview({ output: UK_CURRENT_LAW_OUTPUT, countryId: 'uk' });
