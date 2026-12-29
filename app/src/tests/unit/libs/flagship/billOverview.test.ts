@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { approvedReportHref, formatLongDate, introducedLine } from '@/libs/flagship/billOverview';
 import {
+  APPROVED_REPORT_CALCULATOR_URL,
   APPROVED_REPORT_URL,
   INTAKE_TRACKED_BILL,
   TRACKED_BILL,
@@ -76,14 +77,36 @@ describe('formatLongDate', () => {
 });
 
 describe('approvedReportHref', () => {
-  test('given policyengine.org’s saved report URL then it links there', () => {
-    expect(approvedReportHref(APPROVED_REPORT_URL)).toBe(APPROVED_REPORT_URL);
+  test('given policyengine.org’s saved report URL then it links to the report on the calculator', () => {
+    expect(approvedReportHref(APPROVED_REPORT_URL)).toBe(APPROVED_REPORT_CALCULATOR_URL);
+  });
+
+  test.each([
+    ['www', 'https://www.policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b'],
+    [
+      'the calculator',
+      'https://app.policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b',
+    ],
+    [
+      'a trailing slash',
+      'https://policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b/',
+    ],
+    [
+      'a query and fragment',
+      'https://policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b?x=1#y',
+    ],
+  ])('given the URL on %s then it links to the report on the calculator', (_case, url) => {
+    expect(approvedReportHref(url)).toBe(APPROVED_REPORT_CALCULATOR_URL);
   });
 
   test.each([
     ['nothing stored', undefined],
     ['an empty value', ''],
     ['another host', 'https://example.com/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b'],
+    [
+      'a look-alike host',
+      'https://policyengine.org.example.com/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b',
+    ],
     ['plain http', 'http://policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b'],
     ['another page', 'https://policyengine.org/us/research'],
     ['a report ID that isn’t a UUID', 'https://policyengine.org/us/report/12345'],

@@ -80,6 +80,10 @@ export const INTAKE_TRACKED_BILL: TrackedBill = {
 export const APPROVED_REPORT_URL =
   'https://policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b';
 
+/** Where the overview opens that report: the calculator, which serves saved reports. */
+export const APPROVED_REPORT_CALCULATOR_URL =
+  'https://app.policyengine.org/us/report/0b8f4e1a-2c3d-4e5f-8a9b-1c2d3e4f5a6b';
+
 /** A 2027 bill whose review approved a saved App v3 report. */
 export const APPROVED_TRACKED_BILL: TrackedBill = {
   ...INTAKE_TRACKED_BILL,

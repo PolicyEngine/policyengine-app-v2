@@ -10,7 +10,7 @@ import { seedMetadataError } from '@/tests/fixtures/hooks/useFlagshipMetadataSta
 import { CALCULATOR_ROUTES_NOT_SERVED } from '@/tests/fixtures/libs/flagship/calculatorRouteMocks';
 import { mockCalibrationMatches } from '@/tests/fixtures/libs/flagship/calibrationMatchingMocks';
 import {
-  APPROVED_REPORT_URL,
+  APPROVED_REPORT_CALCULATOR_URL,
   APPROVED_TRACKED_BILL,
   HOUSEHOLD_EXAMPLES_TRACKED_BILL,
   INTAKE_TRACKED_BILL,
@@ -254,7 +254,7 @@ describe('BillReportPage', () => {
     renderReport();
 
     const link = await screen.findByRole('link', { name: /approved report/i });
-    expect(link).toHaveAttribute('href', APPROVED_REPORT_URL);
+    expect(link).toHaveAttribute('href', APPROVED_REPORT_CALCULATOR_URL);
   });
 
   test('given a bill with no saved report, or one stored off policyengine.org, then the overview links none', async () => {
