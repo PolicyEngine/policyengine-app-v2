@@ -98,6 +98,8 @@ function signedInWith(
     reportReads?: number;
     /** Every read of the reports that include a household after the first answered one fails. */
     laterReportReadsFail?: boolean;
+    /** Each read of the reports that include a household is answered only once this settles. */
+    reportReadsWaitFor?: Promise<unknown>;
   } = {},
   includedReports: UserReportItem[] = []
 ) {
@@ -142,7 +144,8 @@ function signedInWith(
   let answeredReportReads = 0;
   return routeRequests(fetchMock, {
     'GET /v2/user-households': () => pageResponse(rows),
-    'GET /v2/user-reports': () => {
+    'GET /v2/user-reports': async () => {
+      await failing.reportReadsWaitFor;
       if (
         failedReportReads < (failing.reportReads ?? 0) ||
         (failing.laterReportReadsFail && answeredReportReads > 0)
@@ -388,7 +391,7 @@ describe('SavedHouseholdsPage', () => {
     ).toBeTruthy();
   });
 
-  test('given a household with a report then its page offers no run of its own', async () => {
+  test('given a household with a report then its page still offers a run, above the list', async () => {
     // Given: only the society-wide report it is on
     signedInWith([userHouseholdItem()], {}, [familyReportItems()[2]]);
 
@@ -397,7 +400,26 @@ describe('SavedHouseholdsPage', () => {
 
     // Then
     expect(await householdReportRows()).toHaveLength(1);
-    expect(screen.queryByRole('region', { name: HOUSEHOLD_RUN_BOX })).not.toBeInTheDocument();
+    const box = screen.getByRole('region', { name: HOUSEHOLD_RUN_BOX });
+    const list = screen.getByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
+    expect(box.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('given its reports still being read then its page already offers a run', async () => {
+    // Given: the read of its reports is not answered
+    signedInWith([userHouseholdItem()], { reportReadsWaitFor: new Promise(() => {}) }, [
+      familyReportItems()[2],
+    ]);
+
+    // When
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+
+    // Then
+    const list = await screen.findByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
+    expect(
+      within(list).queryByRole('button', { name: /view results|open/i })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: HOUSEHOLD_RUN_BOX })).toBeInTheDocument();
   });
 
   test('given a failed read of its reports then the page says so and can try again', async () => {
@@ -408,7 +430,6 @@ describe('SavedHouseholdsPage', () => {
     const list = await screen.findByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
     const failure = await within(list).findByRole('alert');
     expect(failure).toHaveTextContent(HOUSEHOLD_REPORTS_FAILED);
-    // With nothing listed, the run box stays
     expect(await screen.findByRole('region', { name: HOUSEHOLD_RUN_BOX })).toBeInTheDocument();
 
     // When
@@ -419,10 +440,10 @@ describe('SavedHouseholdsPage', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent(new RegExp(`^${FAMILY_REPORT_NAMES.REFORM} · `));
     expect(within(list).queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: HOUSEHOLD_RUN_BOX })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: HOUSEHOLD_RUN_BOX })).toBeInTheDocument();
   });
 
-  test('given a failed read of its reports after they were listed then the page keeps listing them and offers no run', async () => {
+  test('given a failed read of its reports after they were listed then the page keeps listing them', async () => {
     // Given: the first read answers, every later one fails
     const requests = signedInWith([userHouseholdItem()], { laterReportReadsFail: true }, [
       familyReportItems()[0],
@@ -442,7 +463,6 @@ describe('SavedHouseholdsPage', () => {
     expect(rows[0]).toHaveTextContent(new RegExp(`^${FAMILY_REPORT_NAMES.REFORM} · `));
     const list = screen.getByRole('region', { name: HOUSEHOLD_REPORTS_HEADING });
     expect(within(list).queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: HOUSEHOLD_RUN_BOX })).not.toBeInTheDocument();
   });
 
   test("given a report's row then it opens the report at its user-report association's address", async () => {
