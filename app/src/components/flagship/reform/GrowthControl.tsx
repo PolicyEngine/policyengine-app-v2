@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import IndexedTo, { IndexLink } from '@/components/flagship/IndexedTo';
+import { InfoIconButton, type ExplainedChoice } from '@/components/flagship/InfoIconButton';
 import {
   Button,
   Popover,
@@ -12,7 +13,13 @@ import {
   SelectValue,
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
-import type { Growth, GrowthRounding, Indexing, RoundMode } from '@/libs/flagship/uprating';
+import type {
+  Growth,
+  GrowthOption,
+  GrowthRounding,
+  Indexing,
+  RoundMode,
+} from '@/libs/flagship/uprating';
 
 interface GrowthControlProps {
   /** The year the value is set from */
@@ -22,7 +29,7 @@ interface GrowthControlProps {
   valueName: string;
   /** How the value moves now. */
   indexing: Indexing;
-  options: Array<{ value: Growth; label: string }>;
+  options: GrowthOption[];
   /** Years a series has a level for, to offer as base years: the pop-up's choice, not the applied one */
   seriesYearsFor: (growth: Growth) => number[];
   /** The amount as the hint quotes it, e.g. "$2,500" */
@@ -36,8 +43,12 @@ interface GrowthControlProps {
 
 /** Which values the pop-up changes. */
 const SCOPES = [
-  { value: 'one', label: 'This value' },
-  { value: 'all', label: 'All values' },
+  { value: 'one', label: 'This value', explanation: 'Only the amount whose link you clicked.' },
+  {
+    value: 'all',
+    label: 'All values',
+    explanation: 'Every amount of this parameter, such as one for each filing status.',
+  },
 ];
 
 /** Steps laws round indexed amounts to. */
@@ -111,11 +122,35 @@ function hint(
   return `From ${timing.start}: ${amountText} × ${index} that year ÷ ${index} in ${timing.base}${rounded}.`;
 }
 
-const fieldLabel: React.CSSProperties = {
-  fontSize: typography.fontSize.xs,
-  color: colors.text.secondary,
-  whiteSpace: 'nowrap',
-};
+/** The name of one of the pop-up's choices, with an icon that explains it. */
+function FieldLabel({
+  label,
+  explanation,
+  choices,
+}: {
+  label: string;
+  explanation: string;
+  choices?: ExplainedChoice[];
+}) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
+      <span
+        style={{
+          fontSize: typography.fontSize.xs,
+          color: colors.text.secondary,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {label}
+      </span>
+      <InfoIconButton
+        explanation={explanation}
+        choices={choices}
+        tooltipMaxWidth={choices ? 300 : undefined}
+      />
+    </div>
+  );
+}
 
 /**
  * What one value is indexed to, as a link in its row. It opens a pop-up that
@@ -139,6 +174,7 @@ export default function GrowthControl(props: GrowthControlProps) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(indexing);
   const [scope, setScope] = useState('one');
+  const popUp = useRef<HTMLDivElement>(null);
 
   const steps = ROUND_STEPS.includes(pending.rounding.roundTo)
     ? ROUND_STEPS
@@ -174,7 +210,13 @@ export default function GrowthControl(props: GrowthControlProps) {
         </IndexLink>
       </PopoverTrigger>
       <PopoverContent
+        ref={popUp}
         align="start"
+        // On its first menu: an icon that opened focused would open its explanation too.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          popUp.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+        }}
         // Half of what its width leaves free on a phone, so it keeps off both edges.
         collisionPadding={16}
         aria-label="Indexing"
@@ -204,7 +246,13 @@ export default function GrowthControl(props: GrowthControlProps) {
               rowGap: spacing.sm,
             }}
           >
-            <span style={fieldLabel}>Grow with</span>
+            <FieldLabel
+              label="Grow with"
+              explanation={`What makes the amount change after ${year}.`}
+              choices={options.flatMap(({ label, explanation }) =>
+                explanation ? [{ label, explanation }] : []
+              )}
+            />
             <div>
               <MiniSelect
                 label="Indexing"
@@ -215,7 +263,10 @@ export default function GrowthControl(props: GrowthControlProps) {
             </div>
             {pending.growth !== 'fixed' && starts.length > 0 && (
               <>
-                <span style={fieldLabel}>Starting</span>
+                <FieldLabel
+                  label="Starting"
+                  explanation={`The first year the amount changes. Until then it stays at the ${year} value.`}
+                />
                 <div>
                   <MiniSelect
                     label="Indexing starts"
@@ -238,7 +289,10 @@ export default function GrowthControl(props: GrowthControlProps) {
                 </div>
                 {bases.length > 0 && (
                   <>
-                    <span style={fieldLabel}>Base year</span>
+                    <FieldLabel
+                      label="Base year"
+                      explanation={`The year growth is measured from. In a year when ${pending.growth === 'current_law' ? "current law's amount" : 'the index'} is 5% higher than in ${pending.timing.base}, this amount is 5% higher too, before rounding.`}
+                    />
                     <div>
                       <MiniSelect
                         label="Base year"
@@ -257,7 +311,10 @@ export default function GrowthControl(props: GrowthControlProps) {
                     </div>
                   </>
                 )}
-                <span style={fieldLabel}>Rounding</span>
+                <FieldLabel
+                  label="Rounding"
+                  explanation={`How each indexed amount is rounded. Rounded down to ${currency}50, ${currency}18,349 becomes ${currency}18,300.`}
+                />
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}>
                   <MiniSelect
                     label="Rounding"
@@ -289,7 +346,11 @@ export default function GrowthControl(props: GrowthControlProps) {
             )}
             {several && (
               <>
-                <span style={fieldLabel}>Apply to</span>
+                <FieldLabel
+                  label="Apply to"
+                  explanation="Which amounts get this indexing."
+                  choices={SCOPES}
+                />
                 <div>
                   <MiniSelect label="Apply to" value={scope} options={SCOPES} onChange={setScope} />
                 </div>

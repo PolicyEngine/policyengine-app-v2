@@ -5,9 +5,17 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui';
 import { colors } from '@/designTokens';
 import { useInfoTipOpenState } from '@/hooks/useInfoTipOpenState';
 
+/** One of a control's choices, with what it means. */
+export interface ExplainedChoice {
+  label: string;
+  explanation: string;
+}
+
 interface InfoIconButtonProps {
   /** What the icon explains: the button's name and its tip's text. */
   explanation: string;
+  /** The control's choices, which the name and the tip then also explain, a row for each. */
+  choices?: ExplainedChoice[];
   /** The tip's greatest width, in pixels. */
   tooltipMaxWidth?: number;
 }
@@ -29,7 +37,11 @@ interface InfoIconButtonProps {
  * height there, the shell's minimum for buttons on a phone, since the
  * shell's rule does not reach a button inside a popover's anchor.
  */
-export function InfoIconButton({ explanation, tooltipMaxWidth = 240 }: InfoIconButtonProps) {
+export function InfoIconButton({
+  explanation,
+  choices = [],
+  tooltipMaxWidth = 240,
+}: InfoIconButtonProps) {
   const { open, close, togglePinned, anchorHandlers, tipHandlers } = useInfoTipOpenState();
   const button = useRef<HTMLButtonElement>(null);
   return (
@@ -45,7 +57,10 @@ export function InfoIconButton({ explanation, tooltipMaxWidth = 240 }: InfoIconB
         <button
           ref={button}
           type="button"
-          aria-label={explanation}
+          aria-label={[
+            explanation,
+            ...choices.map((choice) => `${choice.label}: ${choice.explanation}`),
+          ].join(' ')}
           aria-expanded={open}
           onClick={togglePinned}
           {...anchorHandlers}
@@ -57,6 +72,8 @@ export function InfoIconButton({ explanation, tooltipMaxWidth = 240 }: InfoIconB
       </PopoverAnchor>
       <PopoverContent
         side="top"
+        // Off the edges of a phone's screen.
+        collisionPadding={8}
         role="tooltip"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
@@ -68,10 +85,25 @@ export function InfoIconButton({ explanation, tooltipMaxWidth = 240 }: InfoIconB
           }
         }}
         // Drawn as the app's tooltips are: dark, small text, with an arrow.
-        className="tw:w-fit tw:rounded-md tw:border-0 tw:bg-foreground tw:px-3 tw:py-1.5 tw:text-xs tw:text-balance tw:text-background tw:shadow-none"
+        className="tw:w-fit tw:rounded-md tw:border-0 tw:bg-foreground tw:px-3 tw:py-1.5 tw:text-xs tw:text-background tw:shadow-none"
         style={{ maxWidth: tooltipMaxWidth }}
       >
-        {explanation}
+        {choices.length === 0 ? (
+          <span className="tw:block tw:text-balance">{explanation}</span>
+        ) : (
+          // Scrolls where the screen has no room for every choice.
+          <div className="tw:max-h-[calc(var(--radix-popover-content-available-height)-12px)] tw:overflow-y-auto">
+            {explanation}
+            <dl className="tw:m-0">
+              {choices.map((choice) => (
+                <div key={choice.label} className="tw:mt-2">
+                  <dt className="tw:font-semibold">{choice.label}</dt>
+                  <dd className="tw:m-0">{choice.explanation}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
         <PopoverPrimitive.Arrow className="tw:fill-foreground" width={10} height={5} />
       </PopoverContent>
     </Popover>
