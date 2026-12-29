@@ -44,7 +44,6 @@ import {
   seedMetadata,
   SINGLE_PATH,
 } from '@/tests/fixtures/components/flagship/draftEditorFixtures';
-import { pointerFocusIsNotVisible } from '@/tests/fixtures/hooks/infoTipOpenStateMocks';
 import type { ParameterMetadataCollection } from '@/types/metadata/parameterMetadata';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
@@ -1552,141 +1551,22 @@ describe('DraftTable', () => {
         }
       });
 
-      describe('with the "Grow with" menu open', () => {
-        const EXPLANATIONS = {
-          None: 'The amount stays the same every year.',
-          'CPI-U': 'Prices paid by all urban consumers: the usual measure of US inflation.',
-          'Average wage index':
-            "Average US wages. Social Security's limit on taxable earnings rises with it. It usually rises faster than prices.",
-        };
-        const row = (index: string) => screen.getByRole('option', { name: index });
-        const explanations = () => screen.queryAllByRole('tooltip').map((tip) => tip.textContent);
+      test('then the "Grow with" menu names each index and nothing more', async () => {
+        // Given
+        const user = userEvent.setup();
+        await openIndexed(user);
+        await user.click(indexLink('Single'));
 
-        const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
-          await openIndexed(user);
-          await user.click(indexLink('Single'));
-          await user.click(within(popUp()).getByRole('combobox', { name: 'Indexing' }));
-        };
+        // When
+        await user.click(within(popUp()).getByRole('combobox', { name: 'Indexing' }));
 
-        test('then each index has an icon beside it that explains that index alone', async () => {
-          // Given
-          pointerFocusIsNotVisible();
-          const user = userEvent.setup();
-          await openMenu(user);
-          expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(
-            Object.keys(EXPLANATIONS)
-          );
-
-          for (const [index, explanation] of Object.entries(EXPLANATIONS)) {
-            // When
-            const icon = within(row(index)).getByRole('button', { name: explanation });
-            await user.hover(icon);
-
-            // Then
-            expect(explanations()).toEqual([explanation]);
-            expect(row(index)).toHaveAttribute('aria-describedby', icon.id);
-          }
-        });
-
-        test.each(['MouseLeft', 'TouchA'])(
-          'then pressing an icon (%s) keeps its explanation open and picks nothing',
-          async (pointer) => {
-            // Given
-            pointerFocusIsNotVisible();
-            const user = userEvent.setup();
-            await openMenu(user);
-
-            // When
-            await user.pointer({
-              keys: `[${pointer}]`,
-              target: within(row('Average wage index')).getByRole('button'),
-            });
-
-            // Then
-            expect(explanations()).toEqual([EXPLANATIONS['Average wage index']]);
-            expect(row('CPI-U')).toHaveAttribute('data-state', 'checked');
-
-            // When
-            await user.pointer({
-              keys: `[${pointer}]`,
-              target: within(row('None')).getByRole('button'),
-            });
-
-            // Then
-            expect(explanations()).toEqual([EXPLANATIONS.None]);
-          }
-        );
-
-        test('then an explanation stays open while the mouse moves onto it', async () => {
-          // Given
-          pointerFocusIsNotVisible();
-          const user = userEvent.setup();
-          await openMenu(user);
-          await user.hover(within(row('CPI-U')).getByRole('button'));
-
-          // When
-          await user.hover(screen.getByRole('tooltip'));
-
-          // Then
-          expect(explanations()).toEqual([EXPLANATIONS['CPI-U']]);
-        });
-
-        test.each(['MouseLeft', 'TouchA'])(
-          'then pressing an explanation (%s) closes it and picks nothing (review round 15)',
-          async (pointer) => {
-            // Given
-            pointerFocusIsNotVisible();
-            const user = userEvent.setup();
-            await openMenu(user);
-            const icon = within(row('Average wage index')).getByRole('button');
-            await user.pointer({ keys: `[${pointer}]`, target: icon });
-
-            // When
-            await user.pointer({ keys: `[${pointer}]`, target: screen.getByRole('tooltip') });
-
-            // Then
-            expect(explanations()).toEqual([]);
-            expect(row('CPI-U')).toHaveAttribute('data-state', 'checked');
-          }
-        );
-
-        test('then the mouse on a name explains nothing, even after the arrow keys (review round 15)', async () => {
-          // Given
-          const user = userEvent.setup();
-          await openMenu(user);
-          await user.keyboard('{ArrowDown}');
-          await waitFor(() => expect(explanations()).toEqual([EXPLANATIONS['Average wage index']]));
-
-          // When
-          await user.hover(within(row('None')).getByText('None'));
-
-          // Then
-          expect(row('None')).toHaveFocus();
-          expect(explanations()).toEqual([]);
-        });
-
-        test('then the arrow keys explain the index they reach, and Enter picks it', async () => {
-          // Given
-          const user = userEvent.setup();
-          await openMenu(user);
-          await waitFor(() => expect(explanations()).toEqual([EXPLANATIONS['CPI-U']]));
-
-          // When
-          await user.keyboard('{ArrowDown}');
-
-          // Then
-          await waitFor(() => expect(explanations()).toEqual([EXPLANATIONS['Average wage index']]));
-
-          // When
-          await user.keyboard('{Enter}');
-
-          // Then
-          expect(screen.queryByRole('option')).not.toBeInTheDocument();
-          expect(within(popUp()).getByRole('combobox', { name: 'Indexing' })).toHaveTextContent(
-            'Average wage index'
-          );
-          expect(explanations()).toEqual([]);
-        });
+        // Then
+        const rows = screen.getAllByRole('option');
+        expect(rows.map((row) => row.textContent)).toEqual(['None', 'CPI-U', 'Average wage index']);
+        for (const row of rows) {
+          expect(within(row).queryByRole('button')).not.toBeInTheDocument();
+          expect(row).not.toHaveAccessibleDescription();
+        }
       });
 
       test('then opening the pop-up by keyboard starts on its first menu, with no explanation open', async () => {
