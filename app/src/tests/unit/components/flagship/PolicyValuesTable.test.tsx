@@ -72,6 +72,7 @@ import {
   RESUMED_CHANGE,
   STANDARD_DEDUCTION_PATH,
 } from '@/tests/fixtures/libs/flagship/storedPolicyValueMocks';
+import type { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import type { ValueIndexing } from '@/types/subIngredients/valueInterval';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
@@ -332,6 +333,41 @@ describe('PolicyValuesTable', () => {
         ['2028-29 – 30 Jun 2028', '$13,500'],
       ]);
     });
+
+    test.each([
+      ['us', '2027-07-01', '2026-01-01', '2027-06-30', 'Jan 1, 2027 – Jun 30, 2027'],
+      ['uk', '2028-07-01', '2027-01-01', '2028-06-30', '2028-29 – 30 Jun 2028'],
+    ])(
+      'given a %s formula sets current law from %s then a row that ends before it has the amount in force',
+      async (countryId, formulaStart, startDate, endDate, label) => {
+        // Given
+        const user = userEvent.setup();
+        const policy = {
+          heading: 'After',
+          parameters: [
+            {
+              name: STANDARD_DEDUCTION_PATH,
+              values: [{ ...INDEXED_CHANGE, startDate, endDate }],
+            },
+          ],
+        };
+        const law = {
+          ...INDEXED_POLICY_METADATA[STANDARD_DEDUCTION_PATH],
+          values: { '2025-01-01': 12570, [formulaStart]: null },
+        } as unknown as ParameterMetadata;
+        render(
+          <PolicyValuesTable
+            columns={[policy]}
+            countryId={countryId}
+            parameters={{ ...INDEXED_POLICY_METADATA, [STANDARD_DEDUCTION_PATH]: law }}
+          />
+        );
+
+        // Then
+        const lastRow = namedRows(await openValuesByYear(user)).at(-1);
+        expect(lastRow?.slice(0, 2)).toEqual([label, '$12,570']);
+      }
+    );
 
     test('given a UK change from the start of a tax year then its first row is that tax year', async () => {
       // Given
