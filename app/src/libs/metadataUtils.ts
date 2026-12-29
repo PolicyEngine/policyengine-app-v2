@@ -68,17 +68,46 @@ export const getRegions = createSelector(
 );
 
 /**
+ * Places the model's `state_name` offers whose household report doesn't
+ * run, so they get no name and Build's "All jurisdictions" menu leaves
+ * them out. Tried on 2026-12-30 on API v1's staging service, with
+ * .py 6.25.3 and policyengine-us 2.2.5: a household report for one adult
+ * earning $40,000, run from Build, finished with results in every other
+ * place. In Puerto Rico ("pr") the run succeeded, but SNAP, WIC, Head
+ * Start, school meals, the Affordable Connectivity Program and Lifeline
+ * came back empty, so the result had no net income, and the report page
+ * said "This household report could not be opened. The result has no net
+ * income for 2026."
+ */
+const PLACES_WITHOUT_HOUSEHOLD_REPORTS: ReadonlySet<string> = new Set(['pr']);
+
+/**
  * Two-letter state code → the model's own name for it ("ca" →
- * "California"), read off the region options rather than a name list.
+ * "California"). A state is named by its region option; any other place
+ * the model's `state_name` offers, such as Guam ("gu"), by its name
+ * there, as the household form shows it, unless its household report
+ * doesn't run.
  */
 export const getStateLabels = createSelector(
-  (state: RootState) => state.metadata.economyOptions.region,
-  (regions): Record<string, string> =>
-    Object.fromEntries(
-      (regions ?? [])
-        .filter((region) => region.name?.startsWith('state/'))
-        .map((region) => [region.name.slice('state/'.length), region.label])
-    )
+  [
+    (state: RootState) => state.metadata.economyOptions.region,
+    (state: RootState) => state.metadata.variables?.state_name?.possibleValues,
+  ],
+  (regions, places): Record<string, string> => {
+    const labels: Record<string, string> = {};
+    for (const place of Array.isArray(places) ? places : []) {
+      const code = typeof place?.value === 'string' ? place.value.toLowerCase() : '';
+      if (code && place.label && !PLACES_WITHOUT_HOUSEHOLD_REPORTS.has(code)) {
+        labels[code] = String(place.label);
+      }
+    }
+    for (const region of regions ?? []) {
+      if (region.name?.startsWith('state/')) {
+        labels[region.name.slice('state/'.length)] = region.label;
+      }
+    }
+    return labels;
+  }
 );
 
 export const getBasicInputFields = createSelector(
