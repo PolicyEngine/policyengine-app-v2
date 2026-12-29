@@ -52,7 +52,10 @@ interface ParameterSearchBoxProps {
   onShownEntriesChange?: (entries: readonly ParameterSearchEntry[]) => void;
   /** Derived concept clusters for variant-aware matching */
   clusters?: string[][];
-  /** State code → name, so the scope filter reads "California", not "CA only" */
+  /**
+   * State code → name, so the scope filter reads "California", not "CA
+   * only". The filter leaves out a code with no name.
+   */
   stateLabels?: Record<string, string>;
   /**
    * Label for any tree node by dotted path, from the metadata the
@@ -398,15 +401,20 @@ export default function ParameterSearchBox({
     () => providedIndex ?? createParameterSearchIndex(entries, clusters),
     [providedIndex, entries, clusters]
   );
-  // Named states sort by name; any code the metadata does not name falls
-  // to the end of the list under its bare code.
+  // The places parameters are kept under. The menu lists each named one,
+  // sorted by name, and leaves out a code with no name rather than show
+  // it bare. It shows whenever any parameter is kept under a place, so
+  // "Federal only" is there before the places' names have loaded.
+  const stateCodes = useMemo(() => listStateCodes(entries), [entries]);
   const stateOptions = useMemo(
     () =>
-      listStateCodes(entries)
-        .map((code) => ({ code, label: stateLabels[code] ?? code.toUpperCase() }))
+      stateCodes
+        .filter((code) => Boolean(stateLabels[code]))
+        .map((code) => ({ code, label: stateLabels[code] }))
         .sort((a, b) => a.label.localeCompare(b.label)),
-    [entries, stateLabels]
+    [stateCodes, stateLabels]
   );
+  const showsScopePicker = stateCodes.length > 0;
   const search = useParameterSearch(index, query, filters, RESULT_LIMIT, backgroundSearch);
   const groups = useMemo(() => groupSearchResults(search.entries), [search.entries]);
   const folderView = useMemo(
@@ -678,7 +686,7 @@ export default function ParameterSearchBox({
         className="tw:flex tw:flex-wrap tw:items-center tw:max-sm:grid tw:max-sm:grid-cols-2"
         style={{ gap: spacing.sm, marginTop: spacing.sm }}
       >
-        {stateOptions.length > 0 && (
+        {showsScopePicker && (
           <ScopePicker
             value={filters.stateScope}
             onChange={(stateScope) => {
@@ -698,7 +706,7 @@ export default function ParameterSearchBox({
           <div
             className={cn(
               'tw:gap-xs tw:border-border-light tw:px-md tw:max-sm:gap-0.5 tw:max-sm:pl-sm tw:max-sm:pr-xs',
-              stateOptions.length === 0 && 'tw:max-sm:col-span-2'
+              !showsScopePicker && 'tw:max-sm:col-span-2'
             )}
             style={{ ...controlShell, padding: undefined, gap: undefined, minWidth: 0 }}
           >
