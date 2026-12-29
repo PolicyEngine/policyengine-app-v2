@@ -176,6 +176,19 @@ describe('compareHouseholds', () => {
     expect(rowsOf(withoutBenefits)).toEqual([['Benefits', 0, 500, 500]]);
   });
 
+  test('given results without the tax itself then its credit is a row, and no tax is made up from it', () => {
+    const [baseline, reform] = [BASELINE_RESULT, REFORM_RESULT].map((result) => {
+      const withoutTax = structuredClone(result);
+      delete (withoutTax as unknown as Record<string, Record<string, Record<string, unknown>>>)
+        .tax_units['your tax unit'].income_tax;
+      return withoutTax;
+    });
+
+    expect(rowsOf(compareHouseholds(baseline, reform, HOUSEHOLD_YEAR, 'us'))).toEqual([
+      ['Child Tax Credit', 4400, 5400, 1000],
+    ]);
+  });
+
   test('given a bigger gross Child Tax Credit the household cannot claim then no credit is listed', () => {
     const impact = compareHouseholds(
       LOW_EARNER_BASELINE_RESULT,

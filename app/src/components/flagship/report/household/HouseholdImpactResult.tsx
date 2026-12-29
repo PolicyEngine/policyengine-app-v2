@@ -64,8 +64,8 @@ export default function HouseholdImpactResult({
   describe?: DescribeVariable;
   /**
    * The programmes the reform changes, from net income's tree, largest
-   * first: "What changes" names them. Without them, it names the lines of
-   * the summary tables.
+   * first: "What changes" names them. Without them, it names the rows of
+   * the table below it.
    */
   programmes?: HouseholdProgrammeChange[];
 }) {
@@ -74,37 +74,17 @@ export default function HouseholdImpactResult({
   const inPicture = look === 'picture';
   // Nobody can open another output in a link's picture.
   const offeredBreakdowns = inPicture ? undefined : breakdowns;
-  const { netIncome, components, programs } = impact;
+  const { netIncome } = impact;
   const change = Math.round(netIncome.change);
 
   // The changes that drive the result, largest first: what a reader looks for
-  // next. Each programme that changes, signed by what it does to net income
-  // (a tax that rises reads negative); else the summary's lines.
-  const changed: { id: string; line: HouseholdLineChange; amount: number; effect: number }[] =
-    programmes && programmes.length > 0
-      ? programmes
-          .filter((programme) => Math.round(programme.effect) !== 0)
-          .map((programme) => ({
-            id: programme.variable,
-            line: {
-              id: programme.variable,
-              label: programme.label,
-              variable: programme.variable,
-              baseline: 0,
-              reform: programme.change,
-              change: programme.change,
-              effect: programme.effect,
-            },
-            amount: programme.effect,
-            effect: programme.effect,
-          }))
-      : [...programs, ...components]
-          .filter((line) => Math.round(line.change) !== 0)
-          .sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
-          .filter(
-            (line, index, all) => all.findIndex((other) => other.label === line.label) === index
-          )
-          .map((line) => ({ id: line.id, line, amount: line.change, effect: line.effect }));
+  // next. Each programme that changes, else each of the table's rows, signed by
+  // what it does to net income (a tax that rises reads negative).
+  const changed: Pick<HouseholdLineChange, 'label' | 'variable' | 'effect'>[] = (
+    programmes && programmes.length > 0 ? programmes : impact.changes
+  )
+    .filter((line) => Math.round(line.effect) !== 0)
+    .sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
   const shownCount = programmes && programmes.length > 0 ? 4 : 3;
   const drivers = changed.slice(0, shownCount);
   const moreCount = changed.length - drivers.length;
@@ -147,9 +127,9 @@ export default function HouseholdImpactResult({
           >
             What changes
           </span>
-          {drivers.map(({ id: key, line, amount, effect }) => (
+          {drivers.map((line) => (
             <div
-              key={key}
+              key={line.variable ?? line.label}
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -164,10 +144,10 @@ export default function HouseholdImpactResult({
                 style={{
                   fontVariantNumeric: 'tabular-nums',
                   fontWeight: typography.fontWeight.medium,
-                  color: effectColor(effect),
+                  color: effectColor(line.effect),
                 }}
               >
-                {signedMoney(amount, countryId)}
+                {signedMoney(line.effect, countryId)}
               </span>
             </div>
           ))}
