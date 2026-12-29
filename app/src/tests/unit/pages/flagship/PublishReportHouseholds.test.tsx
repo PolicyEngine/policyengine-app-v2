@@ -4,6 +4,7 @@ import { savedReportQueryKeys } from '@/hooks/useFlagshipStores';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import {
+  jsonResponse,
   stubPublicApiFetch,
   stubRequestSignals,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
@@ -310,6 +311,30 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       expect(library().getByRole('button', { name: 'Add to the page' })).toBeDisabled();
     });
 
+    test('given a household that can\'t be read then the library says so, and "Try again" reads it', async () => {
+      const { page } = reportWithHouseholds({ households: [NAMED_HOUSEHOLD] });
+      const reportPath = `/v2/reports/${NAMED_HOUSEHOLD.reportId}`;
+      const readReport = page.handlers[reportPath];
+      let refusing = true;
+      page.handlers[reportPath] = (...request) =>
+        refusing
+          ? jsonResponse({ status: 'error', message: 'Not now.', result: null }, 400)
+          : readReport(...request);
+      await openForm(page);
+      await openLibrary();
+
+      await chooseChart('Household impact');
+
+      expect(await library().findByText('Could not load Rivera family')).toBeInTheDocument();
+      expect(library().getByRole('button', { name: 'Add to the page' })).toBeDisabled();
+      refusing = false;
+      await press('Try again');
+      expect(
+        await library().findByRole('figure', { name: 'household_result' })
+      ).toBeInTheDocument();
+      expect(library().getByRole('button', { name: 'Add to the page' })).toBeEnabled();
+    });
+
     test('given a household taken off the report then its cards stay until removed', async () => {
       const { page } = publishedWithHouseholds({
         households: [],
@@ -544,6 +569,32 @@ describe("PublishReportPage's households", { timeout: 60_000 }, () => {
       await press('Try again');
       expect(await library().findByRole('figure')).toBeInTheDocument();
       expect(library().getByRole('button', { name: 'Add to the page' })).toBeEnabled();
+    });
+
+    test('given a chart that failed then choosing it again calculates nothing until "Try again"', async () => {
+      const { page, calculated } = reportWithHouseholds({
+        households: [NAMED_HOUSEHOLD],
+        answerCalculation: () =>
+          runCalculationPairResponse(
+            runCalculationItem('baseline'),
+            runCalculationItem('reform', 'failed')
+          ),
+      });
+      await openForm(page);
+      await openLibrary();
+      await chooseChart('Marginal tax rates');
+      await library().findByRole('alert');
+      const requests = calculated.length;
+
+      await chooseChart('What changes');
+      await chooseChart('Marginal tax rates');
+      expect(library().getByRole('alert')).toHaveTextContent('The reform calculation failed.');
+      await press('Cancel');
+      await openLibrary();
+      await chooseChart('Marginal tax rates');
+
+      expect(library().getByRole('alert')).toHaveTextContent('The reform calculation failed.');
+      expect(calculated).toHaveLength(requests);
     });
 
     test('given a chart of a run on another version then the library asks for the report to be recalculated', async () => {
