@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react';
-import { IconChartLine, IconTable } from '@tabler/icons-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { IconTable } from '@tabler/icons-react';
 import DisclosureButton from '@/components/flagship/DisclosureButton';
 import PastValuesChart from '@/components/flagship/reform/PastValuesChart';
 import { useReportTableStyles } from '@/components/flagship/report/ReportTable';
-import ValueChoices from '@/components/flagship/ValueChoices';
 import { colors, spacing, typography } from '@/designTokens';
 import type { ParameterMetadata } from '@/types/metadata/parameterMetadata';
 import { ValueIntervalCollection, type ValueInterval } from '@/types/subIngredients/valueInterval';
@@ -11,7 +10,7 @@ import { ValueIntervalCollection, type ValueInterval } from '@/types/subIngredie
 /** A parameter with an indexed value, and its value in each year. */
 export interface IndexedParameter {
   path: string;
-  /** Its name, as the table of changes has it. */
+  /** Its name, as the table of changes has it, or its place where another has the same name. */
   label: string;
   metadata: ParameterMetadata;
   /** The law the policies change, by date; none where it is not known. */
@@ -157,24 +156,32 @@ function IndexedChart({
 }
 
 /**
- * Under a table of changes that has indexed values: a button that shows how
- * they grow, as a chart over time, with a table of each year's value to open
- * under it. Several indexed parameters are chosen from above the chart.
+ * Under a table of changes, how a parameter's indexed values grow: a chart
+ * over time, with a table of each year's value to open under it. An index in
+ * the table (`IndexedTo`) opens it.
  */
 export default function IndexedValues({
-  parameters,
+  parameter,
   headings,
+  named,
 }: {
-  parameters: IndexedParameter[];
+  parameter: IndexedParameter;
   /** The value columns' headings, current law's first. */
   headings: string[];
+  /** Whether to name the parameter: the table has other parameters too. */
+  named: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const [yearsOpen, setYearsOpen] = useState(false);
-  const [chosenPath, setChosenPath] = useState<string | null>(null);
-  const chosen = parameters.find(({ path }) => path === chosenPath) ?? parameters[0];
+  const shown = useRef<HTMLDivElement>(null);
+  // The index clicked can be rows above it, in a long table.
+  useEffect(() => {
+    shown.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }, [parameter.path]);
   return (
     <div
+      ref={shown}
+      role="region"
+      aria-label={`Indexed values of ${parameter.label}`}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -182,34 +189,26 @@ export default function IndexedValues({
         fontFamily: typography.fontFamily.primary,
       }}
     >
-      <DisclosureButton
-        open={open}
-        onToggle={() => setOpen((shown) => !shown)}
-        icon={<IconChartLine />}
-      >
-        indexed values
-      </DisclosureButton>
-      {open && (
-        <>
-          {parameters.length > 1 && (
-            <ValueChoices
-              label="Indexed values of"
-              choices={parameters}
-              chosen={chosen.path}
-              onChoose={setChosenPath}
-            />
-          )}
-          <IndexedChart parameter={chosen} lawHeading={headings[0]} />
-          <DisclosureButton
-            open={yearsOpen}
-            onToggle={() => setYearsOpen((shown) => !shown)}
-            icon={<IconTable />}
-          >
-            values by year
-          </DisclosureButton>
-          {yearsOpen && <YearlyValues parameter={chosen} headings={headings} />}
-        </>
+      {named && (
+        <span
+          style={{
+            fontSize: typography.fontSize.sm,
+            fontWeight: typography.fontWeight.medium,
+            color: colors.text.primary,
+          }}
+        >
+          {parameter.label}
+        </span>
       )}
+      <IndexedChart parameter={parameter} lawHeading={headings[0]} />
+      <DisclosureButton
+        open={yearsOpen}
+        onToggle={() => setYearsOpen((open) => !open)}
+        icon={<IconTable />}
+      >
+        values by year
+      </DisclosureButton>
+      {yearsOpen && <YearlyValues parameter={parameter} headings={headings} />}
     </div>
   );
 }

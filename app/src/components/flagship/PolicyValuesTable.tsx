@@ -667,8 +667,8 @@ export function PolicyValuesGrid({ children }: { children: ReactNode }) {
  * nothing. On a narrow screen the values and dates fold under the name.
  *
  * An indexed value is one row: its amount when it starts, then what it is
- * indexed to in a column after its policy's. Under the table a button shows
- * how it grows (`IndexedValues`).
+ * indexed to in a column after its policy's. The index opens a chart under
+ * the table of how it grows (`IndexedValues`).
  *
  * A list of names shows an option a row, by label: current law's list,
  * then what each policy takes out of it and puts in. On a narrow screen
@@ -698,6 +698,8 @@ export default function PolicyValuesTable({
   const storeParameters = useSelector(selectParameters);
   const metadata: ParameterMetadataCollection = parameters ?? storeParameters ?? {};
   const tableStyles = useReportTableStyles();
+  /** The parameter whose indexed values show under the table. */
+  const [openIndexedPath, setOpenIndexedPath] = useState<string | null>(null);
   // Dates as the country writes them: "Jan 1, 2026" in the US; in the UK,
   // the tax year ("2026-27") for a change from a year's start, else "1 Apr 2026".
   const dateText = (date: string) => changeDateLabel(date, countryId);
@@ -1046,8 +1048,26 @@ export default function PolicyValuesTable({
       ? text
       : `${text} in ${reportYearLabel(String(cell.amountYear), countryId)}`;
   };
-  const indexedToCell = (cell: CellValue): ReactNode =>
-    cell.index ? <IndexedTo names={indexNames(cell.index, countryId, metadata)} /> : '—';
+  /** A value's index, which opens the parameter's indexed values where they are known. */
+  const indexedToCell = (group: ParameterGroup, cell: CellValue): ReactNode => {
+    if (!cell.index) {
+      return '—';
+    }
+    const indexed = indexedParameters.find(({ path }) => path === group.key);
+    const open = openIndexedPath === group.key;
+    return (
+      <IndexedTo
+        names={indexNames(cell.index, countryId, metadata)}
+        link={
+          indexed && {
+            parameter: indexed.label,
+            open,
+            onToggle: () => setOpenIndexedPath(open ? null : group.key),
+          }
+        }
+      />
+    );
+  };
 
   /** The law a parameter's values change, by date, for a chart; undefined where it is not known. */
   const lawOverTime = (group: ParameterGroup): ValueIntervalCollection | undefined => {
@@ -1152,6 +1172,7 @@ export default function PolicyValuesTable({
           },
         ];
       });
+  const openIndexed = indexedParameters.find(({ path }) => path === openIndexedPath);
 
   /**
    * The narrow screen's lines under a name. One column: current law, then
@@ -1239,7 +1260,7 @@ export default function PolicyValuesTable({
                   {row.values.length > 1
                     ? `${valueHeadings[index]}: ${lowerFirst(INDEXED_TO)} `
                     : `${INDEXED_TO} `}
-                  {indexedToCell(cell)}
+                  {indexedToCell(group, cell)}
                 </span>
               )
           )}
@@ -1504,7 +1525,7 @@ export default function PolicyValuesTable({
                               ...indexCell,
                             })}
                           >
-                            {indexedToCell(cell)}
+                            {indexedToCell(group, cell)}
                           </td>
                         )}
                       </Fragment>
@@ -1518,10 +1539,11 @@ export default function PolicyValuesTable({
           </tbody>
         </table>
       </ReportTableScroll>
-      {indexedParameters.length > 0 && (
+      {openIndexed && (
         <IndexedValues
-          parameters={indexedParameters}
+          parameter={openIndexed}
           headings={[currentLawHeading, ...valueHeadings]}
+          named={groups.length > 1}
         />
       )}
     </>
