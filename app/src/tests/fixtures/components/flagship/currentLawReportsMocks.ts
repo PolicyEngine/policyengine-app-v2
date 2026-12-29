@@ -27,7 +27,7 @@ export const CURRENT_LAW_ASSOCIATION_IDS = {
 export const CURRENT_LAW_TEXT = {
   NAME: 'Current law',
   LIST: 'Reports',
-  REFORM_NOT_SAVED: 'Its reform is no longer saved',
+  REFORM_NOT_SAVED: "Its reform isn't saved",
 } as const;
 
 /** A saved society-wide report of current law alone, the newest of the three, which Your library leaves out. */

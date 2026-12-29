@@ -50,6 +50,9 @@ function renderList(reports: FlagshipReportRecord[], { currentLawList = true } =
   );
 }
 
+/** The report row an element is in. */
+const rowOf = (element: HTMLElement) => element.closest<HTMLElement>('[data-report-row]');
+
 const currentLawList = () => screen.getByRole('region', { name: CURRENT_LAW_TEXT.LIST });
 
 describe('ReformReports as the list of reports that name no saved reform', () => {
@@ -73,7 +76,7 @@ describe('ReformReports as the list of reports that name no saved reform', () =>
     expect(screen.queryByText(CURRENT_LAW_TEXT.REFORM_NOT_SAVED)).not.toBeInTheDocument();
   });
 
-  test('given a report with a reform then its row says its reform is no longer saved, and in a reform’s list it does not', async () => {
+  test('given a report with a reform then its row says its reform isn’t saved, and in a reform’s list it does not', async () => {
     // Given
     stubPublicApiFetch(currentLawReportRoutes());
 
@@ -92,7 +95,42 @@ describe('ReformReports as the list of reports that name no saved reform', () =>
     expect(screen.queryByText(CURRENT_LAW_TEXT.REFORM_NOT_SAVED)).not.toBeInTheDocument();
   });
 
-  test('given a report with a reform that has no current run then its row reads its summary, and says its reform is no longer saved', async () => {
+  test('given a report whose reform isn’t saved then its row is headed by the report’s name, over its year', async () => {
+    // Given
+    stubPublicApiFetch(currentLawReportRoutes());
+
+    // When: the second has no name
+    renderList([DELETED_REFORM_RECORD, { ...DELETED_REFORM_RECORD, id: 'unnamed', title: null }]);
+
+    // Then
+    const [named, unnamed] = await screen.findAllByText(CURRENT_LAW_TEXT.REFORM_NOT_SAVED);
+    expect(rowOf(named)).toHaveTextContent(
+      `Bigger CTC2027 report · ${CURRENT_LAW_TEXT.REFORM_NOT_SAVED}`
+    );
+    expect(rowOf(unnamed)).toHaveTextContent(`2027 report${CURRENT_LAW_TEXT.REFORM_NOT_SAVED}`);
+  });
+
+  test('given other rows then the year heads them, whatever the report’s name', async () => {
+    // Given
+    stubPublicApiFetch(currentLawReportRoutes());
+
+    // When: a household report of current law alone, then a report in a reform's list
+    const { unmount } = renderList([CURRENT_LAW_HOUSEHOLD_RECORD]);
+
+    // Then
+    expect(await screen.findByText('2026 household report')).toBeInTheDocument();
+    expect(screen.queryByText(CURRENT_LAW_HOUSEHOLD_RECORD.title!)).not.toBeInTheDocument();
+
+    // When
+    unmount();
+    renderList([DELETED_REFORM_RECORD], { currentLawList: false });
+
+    // Then
+    expect(await screen.findByText('2027 report')).toBeInTheDocument();
+    expect(screen.queryByText(DELETED_REFORM_RECORD.title!)).not.toBeInTheDocument();
+  });
+
+  test('given a report with a reform that has no current run then its row reads its summary, and says its reform isn’t saved', async () => {
     // Given: a row migrated from API v1, not run since
     const fetchStub = stubPublicApiFetch({
       '/v2/reports': () =>
