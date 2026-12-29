@@ -900,7 +900,9 @@ export default function PublicationEditor({
                 />
                 <Label htmlFor="show-past-versions">Let readers open older versions</Label>
               </div>
-              {linkedHouseholds.length > 0 && <LinkHouseholdsSwitch userReportId={userReportId} />}
+              {linkedHouseholds.length > 0 && (
+                <LinkHouseholdsSwitch userReportId={userReportId} control="checkbox" />
+              )}
             </Stack>
           )}
         </PublicationSection>
