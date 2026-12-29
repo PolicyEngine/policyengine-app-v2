@@ -234,7 +234,12 @@ export default function CurrentLawOverview({
       >
         <FiguresTable
           label="Poverty"
-          columns={countryId === 'uk' ? UK_POVERTY_COLUMNS : POVERTY_COLUMNS}
+          // The headings may wrap, so that both rates fit on a phone.
+          columns={(countryId === 'uk' ? UK_POVERTY_COLUMNS : POVERTY_COLUMNS).map((heading) => (
+            <span key={heading} style={{ whiteSpace: 'normal' }}>
+              {heading}
+            </span>
+          ))}
           groups={[
             {
               label: 'By age',
