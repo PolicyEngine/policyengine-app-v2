@@ -703,10 +703,10 @@ export default function PolicyValuesTable({
   const dateText = (date: string) => changeDateLabel(date, countryId);
   // A UK period that ends before 6 April ends before the tax year a change
   // from 1 January reads as: it starts on "1 Jan 2026", not in "2026-27".
-  const startText = ({ startDate, endDate }: Span) =>
-    countryId === 'uk' && endDate < `${startDate.slice(0, 4)}-04-06`
-      ? dayLabel(startDate, countryId)
-      : dateText(startDate);
+  const endsBeforeTaxYear = ({ startDate, endDate }: Span) =>
+    countryId === 'uk' && endDate < `${startDate.slice(0, 4)}-04-06`;
+  const startText = (span: Span) =>
+    endsBeforeTaxYear(span) ? dayLabel(span.startDate, countryId) : dateText(span.startDate);
   const endText = (date: string) => (date === FOREVER ? 'No end date' : dateText(date));
   const spanText = (span: Span) =>
     span.endDate === FOREVER
@@ -1098,8 +1098,11 @@ export default function PolicyValuesTable({
     );
     return datedPeriods(valuesOfColumns, yearStarts).map((period) => {
       const { startDate } = period;
-      // A year's law can start after a row for only part of that year has ended.
-      const lawThen = isWholeYear(period) ? undefined : law?.getValueAtDate(startDate);
+      // A year's law can start after a row for only part of that year has ended,
+      // so a row that goes by its days reads the law on its first one.
+      const startsWithYear = startDate.endsWith('-01-01') && !endsBeforeTaxYear(period);
+      const lawThen =
+        startsWithYear || isWholeYear(period) ? undefined : law?.getValueAtDate(startDate);
       const currentLaw = lawThen ?? currentLawFor(group.key, startDate.slice(0, 4), startDate);
       const lawText =
         group.priorLawUnknown || currentLaw === undefined
