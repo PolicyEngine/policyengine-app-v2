@@ -171,6 +171,9 @@ export const OPEN_LIBRARY = 'Add chart or table';
 
 /** Opens the library with `opener`: the button at the end of the page, or a gap's or a block's. */
 export async function openLibrary(opener: string = OPEN_LIBRARY) {
+  // jsdom lacks what a select needs to open.
+  Element.prototype.scrollIntoView ??= vi.fn();
+  Element.prototype.hasPointerCapture ??= vi.fn(() => false);
   await press(opener);
   return within(await screen.findByRole('dialog', { name: OPEN_LIBRARY }));
 }
