@@ -259,7 +259,7 @@ describe('DraftTable', () => {
 
     test('given two members grow with different indexes then the closed row lists both', () => {
       // Given
-      const indexedSize = (size: number, growth: string) => ({
+      const indexedSize = (size: number, growth: string, growthStart = 2027) => ({
         path: sizePath(size),
         breadcrumb: `SNAP → Maximum allotment → Main → ${size}`,
         unit: 'currency-USD',
@@ -267,9 +267,11 @@ describe('DraftTable', () => {
         value: 300,
         intervals: [{ startDate: '2026-01-01', endDate: FOREVER, value: 300 }],
         growth,
+        growthStart,
+        growthBase: 2026,
       });
       addDraftProvision('us', indexedSize(1, 'gov.bls.cpi.cpi_u'));
-      addDraftProvision('us', indexedSize(3, 'gov.ssa.nawi'));
+      addDraftProvision('us', indexedSize(3, 'gov.ssa.nawi', 2028));
 
       // When
       render(<TableHarness />);
@@ -280,6 +282,11 @@ describe('DraftTable', () => {
         'CPI-U',
         'Average wage index',
       ]);
+      // On hover, a growth that starts late says so.
+      expect(within(group).getByRole('list').closest('[title]')).toHaveAttribute(
+        'title',
+        'CPI-U\nAverage wage index, from 2028 on a 2026 base'
+      );
       expect(within(group).getByText('2026 onward')).toBeInTheDocument();
     });
 

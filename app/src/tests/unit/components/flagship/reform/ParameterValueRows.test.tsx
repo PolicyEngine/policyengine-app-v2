@@ -75,6 +75,48 @@ describe('ParameterValueRows', () => {
       ]);
     });
 
+    test.each(['page', 'card'] as const)(
+      'given a %s narrower than 800px then "Indexed to" stands over "Effective", and no column loses room to it',
+      (layout) => {
+        // Given
+        const templatesWith = (indexedTo: string[]) => {
+          const { unmount } = render(
+            <ParameterValueRows
+              label="Values"
+              firstHeading="Parameter"
+              layout={layout}
+              blocks={[
+                { key: VALUE_PATH, rows: [moneyRow({ indexedTo, effective: '2026 onward' })] },
+              ]}
+            />
+          );
+          const { style } = rowOf(screen.getByRole('rowheader'));
+          const [narrow, medium, wide] = ['--rows-narrow', '--rows-medium', '--rows-wide'].map(
+            (template) => style.getPropertyValue(template)
+          );
+          const together = screen.getByText('2026 onward').closest('[role="presentation"]');
+          const shared = together && [together.className, together.textContent];
+          unmount();
+          return { narrow, medium, wide, shared };
+        };
+
+        // When
+        const indexed = templatesWith(['CPI-U']);
+        const held = templatesWith([]);
+
+        // Then
+        expect(indexed.narrow).toBe(held.narrow);
+        expect(indexed.medium).toBe(held.medium);
+        expect(indexed.wide).not.toBe(held.wide);
+        // One cell of the row below 800px, two from there.
+        expect(indexed.shared).toEqual([
+          expect.stringContaining('tw:@min-[800px]:contents'),
+          'CPI-U2026 onward',
+        ]);
+        expect(held.shared).toBeNull();
+      }
+    );
+
     test('given several indexes then the cell lists each in a row of its own', () => {
       // When
       drawIndexed(['CPI-U', 'Average wage index']);

@@ -220,7 +220,7 @@ interface Columns {
   layout: 'page' | 'card';
   /** Some row's value is indexed. */
   indexed: boolean;
-  /** Some row says when it applies. */
+  /** Some row says when it applies, as an indexed one does. */
   effective: boolean;
   /** Some row has buttons. */
   buttons: boolean;
@@ -229,6 +229,9 @@ interface Columns {
   /** Some row's box holds a date, which needs more room than a number. */
   dates: boolean;
 }
+
+/** The "Indexed to" column on a page, narrower where the names need its room. */
+const INDEXED_TO_WIDTH = 'clamp(100px, 12cqw, 130px)';
 
 /**
  * The columns at each width of the rows' own container: below 600px,
@@ -246,9 +249,6 @@ function columnTemplates({
 }: Columns): React.CSSProperties {
   const row = (...tracks: (string | false)[]) => tracks.filter(Boolean).join(' ');
   const last = buttons && '52px';
-  if (indexed) {
-    return indexedColumnTemplates({ layout, effective, lists, dates, last });
-  }
   const templates = {
     // Current law shows an amount whole. In a card on a phone, which is
     // narrower than a page, "2026 onward" takes two rows of text for that.
@@ -271,7 +271,16 @@ function columnTemplates({
             effective && '90px',
             last
           ),
-          '--rows-wide': row('220px', '150px', '180px', effective && '160px', last),
+          '--rows-wide': indexed
+            ? row(
+                'minmax(0, 220px)',
+                'minmax(110px, 150px)',
+                'minmax(140px, 180px)',
+                'minmax(90px, 130px)',
+                'minmax(90px, 120px)',
+                last
+              )
+            : row('220px', '150px', '180px', effective && '160px', last),
         }
       : lists
         ? {
@@ -282,7 +291,9 @@ function columnTemplates({
               effective && '90px',
               last
             ),
-            '--rows-wide': row('minmax(0, 1fr)', '24%', '26%', effective && '136px', last),
+            '--rows-wide': indexed
+              ? row('minmax(0, 1fr)', '20%', '22%', INDEXED_TO_WIDTH, '110px', last)
+              : row('minmax(0, 1fr)', '24%', '26%', effective && '136px', last),
           }
         : {
             '--rows-medium': row(
@@ -292,50 +303,19 @@ function columnTemplates({
               effective && '90px',
               last
             ),
-            '--rows-wide': row('minmax(0, 1fr)', '150px', '150px', effective && '150px', last),
+            '--rows-wide': indexed
+              ? row('minmax(0, 1fr)', '130px', '150px', INDEXED_TO_WIDTH, '110px', last)
+              : row('minmax(0, 1fr)', '150px', '150px', effective && '150px', last),
           }),
   };
   return templates as React.CSSProperties;
 }
 
 /**
- * The columns where some value is indexed: "Indexed to" stands before
- * "Effective" at every width, so the others give it room.
+ * "Indexed to" and "Effective": a column each from 800px. Below that they
+ * share one, "Indexed to" above, so the amounts keep their room.
  */
-function indexedColumnTemplates({
-  layout,
-  effective,
-  lists,
-  dates,
-  last,
-}: Omit<Columns, 'indexed' | 'buttons'> & { last: string | false }): React.CSSProperties {
-  const row = (...tracks: (string | false)[]) => tracks.filter(Boolean).join(' ');
-  const medium = row(
-    'minmax(0, 1fr)',
-    lists ? 'minmax(0, 1fr)' : dates ? '120px' : '92px',
-    lists ? 'minmax(120px, 1.1fr)' : dates ? '140px' : '120px',
-    '80px',
-    effective && '80px',
-    last
-  );
-  const wide =
-    layout === 'card'
-      ? row('220px', '150px', '180px', '130px', effective && '120px', last)
-      : lists
-        ? row('minmax(0, 1fr)', '20%', '22%', '110px', effective && '110px', last)
-        : row('minmax(0, 1fr)', '130px', '150px', '130px', effective && '110px', last);
-  const templates = {
-    '--rows-narrow': row(
-      'minmax(0, 1fr)',
-      `minmax(${dates ? '120px' : '0'}, 1.25fr)`,
-      '64px',
-      effective && '60px'
-    ),
-    '--rows-medium': medium,
-    '--rows-wide': wide,
-  };
-  return templates as React.CSSProperties;
-}
+const INDEX_AND_DATES = 'tw:min-w-0 tw:@min-[800px]:contents';
 
 const ROW_GRID =
   'tw:grid tw:gap-x-2 tw:gap-y-1.5 tw:@min-[600px]:gap-x-3 tw:[grid-template-columns:var(--rows-narrow)] tw:@min-[600px]:[grid-template-columns:var(--rows-medium)] tw:@min-[800px]:[grid-template-columns:var(--rows-wide)]';
@@ -419,15 +399,20 @@ function Headings({
           <span role="columnheader" style={headingText}>
             New value
           </span>
-          {columns.indexed && (
-            <span role="columnheader" style={headingText}>
-              {INDEXED_TO}
-            </span>
-          )}
-          {columns.effective && (
-            <span role="columnheader" style={headingText}>
-              Effective
-            </span>
+          {columns.indexed ? (
+            <div role="presentation" className={INDEX_AND_DATES} style={headingText}>
+              {[INDEXED_TO, 'Effective'].map((heading) => (
+                <span key={heading} role="columnheader" style={{ display: 'block' }}>
+                  {heading}
+                </span>
+              ))}
+            </div>
+          ) : (
+            columns.effective && (
+              <span role="columnheader" style={headingText}>
+                Effective
+              </span>
+            )
           )}
         </>
       )}
@@ -536,6 +521,28 @@ function NewValue({ row, onFocus }: { row: ParameterValueRow; onFocus?: (path: s
     );
   }
   return <InputBox row={row} onFocus={onFocus} />;
+}
+
+/** A row's "Effective", after its "Indexed to" where some row is indexed. */
+function PeriodCells({ indexed, period }: { indexed: boolean; period: RowPeriod }) {
+  const effective = (
+    <div role="cell" className="tw:min-w-0">
+      <Note title={period.effectiveTitle}>{period.effective}</Note>
+    </div>
+  );
+  if (!indexed) {
+    return effective;
+  }
+  return (
+    <div role="presentation" className={INDEX_AND_DATES}>
+      <div role="cell" className="tw:min-w-0">
+        <Note title={period.indexedToTitle}>
+          <IndexedTo names={period.indexedTo ?? []} />
+        </Note>
+      </div>
+      {effective}
+    </div>
+  );
 }
 
 /** What a row says beside its value, as text: what it is indexed to, or when it applies. */
@@ -973,32 +980,20 @@ export default function ParameterValueRows({
             // With no date after it, it has the columns after it too.
             className={`tw:min-w-0 ${
               effective
-                ? columns.indexed
-                  ? 'tw:@max-[600px]:col-[1/-3]'
-                  : 'tw:@max-[600px]:col-[1/-2]'
-                : `tw:@max-[600px]:col-span-full ${
-                    !columns.effective
-                      ? ''
-                      : columns.indexed
-                        ? 'tw:@min-[600px]:col-span-3'
-                        : 'tw:@min-[600px]:col-span-2'
+                ? 'tw:@max-[600px]:col-[1/-2]'
+                : `tw:@max-[600px]:col-span-full ${columns.effective ? 'tw:@min-[600px]:col-span-2' : ''} ${
+                    columns.indexed ? 'tw:@min-[800px]:col-span-3' : ''
                   }`
             }`}
           >
             {summary}
           </div>
         )}
-        {effective && columns.indexed && (
-          <div role="cell" className="tw:min-w-0">
-            <Note title={indexedToTitle}>
-              <IndexedTo names={indexedTo ?? []} />
-            </Note>
-          </div>
-        )}
         {effective && (
-          <div role="cell" className="tw:min-w-0">
-            <Note title={effectiveTitle}>{effective}</Note>
-          </div>
+          <PeriodCells
+            indexed={columns.indexed}
+            period={{ indexedTo, indexedToTitle, effective, effectiveTitle }}
+          />
         )}
         {buttons && <BlockButtons block={block} name={block.label ?? name} />}
       </>
@@ -1092,18 +1087,7 @@ export default function ParameterValueRows({
         >
           <NewValue row={row} onFocus={onFocus} />
         </div>
-        {columns.indexed && (
-          <div role="cell" className="tw:min-w-0">
-            <Note title={row.indexedToTitle}>
-              <IndexedTo names={row.indexedTo ?? []} />
-            </Note>
-          </div>
-        )}
-        {columns.effective && (
-          <div role="cell" className="tw:min-w-0">
-            <Note title={row.effectiveTitle}>{row.effective}</Note>
-          </div>
-        )}
+        {columns.effective && <PeriodCells indexed={columns.indexed} period={row} />}
         {buttons && <BlockButtons block={block} name={block.label ?? row.name ?? row.label} />}
       </>
     );

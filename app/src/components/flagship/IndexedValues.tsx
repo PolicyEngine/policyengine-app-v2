@@ -133,7 +133,10 @@ function IndexedChart({
       ...policies.map(({ heading, values }) => {
         // Outside its own dates a policy leaves current law.
         const collection = new ValueIntervalCollection(law);
-        values.forEach((interval) => collection.addInterval(interval));
+        values
+          // A collection takes no value of a single day, which a chart of years can't show.
+          .filter(({ startDate, endDate }) => startDate < endDate)
+          .forEach((interval) => collection.addInterval(interval));
         return { label: heading, values: collection };
       }),
     ];

@@ -461,6 +461,9 @@ export default function DraftTable({
     const whens = [...new Set(changed.map(({ when }) => when))];
     const [effective] = whens.length > 1 ? ['Mixed dates'] : whens;
     const indexedTo = [...new Set(changed.flatMap((change) => change.indexedTo ?? []))];
+    const indexTitles = new Set(
+      changed.flatMap((change) => change.indexedToTitle ?? change.indexedTo ?? [])
+    );
     return {
       summary: (
         <SummaryButton
@@ -483,6 +486,10 @@ export default function DraftTable({
         </SummaryButton>
       ),
       indexedTo,
+      // Said where a growth starts late or from another year.
+      ...(changed.some((change) => change.indexedToTitle) && {
+        indexedToTitle: [...indexTitles].join('\n'),
+      }),
       effective,
       effectiveTitle: effective,
     };

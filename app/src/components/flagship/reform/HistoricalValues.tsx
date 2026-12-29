@@ -21,8 +21,11 @@ import { useChartWidth, useIsMobile, useWindowHeight } from '@/hooks/useChartDim
 import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import type { CountryId } from '@/libs/countries';
 import { ParameterMetadata } from '@/types/metadata/parameterMetadata';
-import { ValueIntervalCollection } from '@/types/subIngredients/valueInterval';
-import { extendForDisplay, filterInfiniteValues } from '@/utils/chartDateUtils';
+import {
+  shiftedDate,
+  ValueIntervalCollection,
+  type ValueInterval,
+} from '@/types/subIngredients/valueInterval';
 import {
   getNiceTicks,
   getReformPolicyLabel,
@@ -45,35 +48,63 @@ interface ParameterOverTimeChartProps {
   compared?: { label: string; values: ValueIntervalCollection };
 }
 
-/** A line's points: each date a value starts, and the value. */
-interface LinePoints {
-  dates: string[];
-  values: any[];
-  /** A value was infinite, which the chart leaves out. */
+/** Where a line takes a value, or, for the last of its points, where it stops. */
+interface LinePoint {
+  date: string;
+  value: number;
+}
+
+interface ChartLine {
+  /** The line's points, in a stretch for each run of values with no gap between them. */
+  stretches: LinePoint[][];
+  /** A value had no limit, which the chart leaves out. */
   hasInfinite: boolean;
 }
+
+/** The chart's left edge. */
+const EARLIEST_DISPLAY_DATE = '2013-01-01';
+
+/** The name a stretch's values go by in the chart's data. */
+const stretchKey = (line: string, index: number) => `${line}-${index}`;
 
 /** A line of more points than this has small dots, which would otherwise run together. */
 const MOST_LARGE_DOTS = 40;
 
-const dotOf = ({ dates }: LinePoints, color: string) => ({
+const dotOf = ({ stretches }: Pick<ChartLine, 'stretches'>, color: string) => ({
   fill: color,
-  r: dates.length > MOST_LARGE_DOTS ? 1.5 : 3,
+  r: stretches.flat().length > MOST_LARGE_DOTS ? 1.5 : 3,
 });
 
-/** The points a collection's line is drawn through; none where it can't be drawn. */
-function linePoints(collection: ValueIntervalCollection | undefined): LinePoints {
-  const dates = collection?.getAllStartDates() ?? [];
-  const values = collection?.getAllValues() ?? [];
-  const { filteredDates, filteredValues } = filterInfiniteValues(dates, values);
-  // An indexed value has one past that date already.
-  if (filteredDates.every((date) => date < CHART_DISPLAY_EXTENSION_DATE)) {
-    extendForDisplay(filteredDates, filteredValues);
+/**
+ * The points a collection's line is drawn through. It stops where the values
+ * do, and where one can't be drawn: one with no limit, or none, as in the
+ * years current law leaves a value to a formula.
+ */
+export function lineStretches(collection: ValueIntervalCollection | undefined): ChartLine {
+  const intervals = collection?.getIntervals() ?? [];
+  const runs: ValueInterval[][] = [];
+  let hasInfinite = false;
+  for (const interval of intervals) {
+    if (interval.value === null || !Number.isFinite(Number(interval.value))) {
+      hasInfinite ||= interval.value !== null;
+      continue;
+    }
+    const lastEnd = runs.at(-1)?.at(-1)?.endDate;
+    if (lastEnd === undefined || interval.startDate > shiftedDate(lastEnd, 1)) {
+      runs.push([]);
+    }
+    runs.at(-1)!.push(interval);
   }
   return {
-    dates: filteredDates,
-    values: filteredValues,
-    hasInfinite: filteredValues.length < values.length,
+    stretches: runs.map((run) => {
+      const points = run.map(({ startDate, value }) => ({ date: startDate, value: Number(value) }));
+      const { endDate } = run.at(-1)!;
+      const lastPoint = points.at(-1)!;
+      // With no end, it goes on past the chart's right edge.
+      const stop = endDate < CHART_DISPLAY_EXTENSION_DATE ? endDate : CHART_DISPLAY_EXTENSION_DATE;
+      return stop > lastPoint.date ? [...points, { ...lastPoint, date: stop }] : points;
+    }),
+    hasInfinite,
   };
 }
 
@@ -146,10 +177,10 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   const isMobile = useIsMobile();
   const windowHeight = useWindowHeight();
 
-  const baseline = useMemo(() => linePoints(baseValuesCollection), [baseValuesCollection]);
-  const reform = useMemo(() => linePoints(reformValuesCollection), [reformValuesCollection]);
+  const baseline = useMemo(() => lineStretches(baseValuesCollection), [baseValuesCollection]);
+  const reform = useMemo(() => lineStretches(reformValuesCollection), [reformValuesCollection]);
   const comparedValues = compared?.values;
-  const comparedLine = useMemo(() => linePoints(comparedValues), [comparedValues]);
+  const comparedLine = useMemo(() => lineStretches(comparedValues), [comparedValues]);
 
   // Memoize axis calculations with nice ticks
   const { maxDate, yMin, yMax, yTicks } = useMemo(() => {
@@ -161,8 +192,9 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
       const currentYear = new Date().getFullYear();
       const defaultEndYear = currentYear + YEARS_INTO_FUTURE_FOR_CHART;
 
-      const allRealDates = [baseline, reform, comparedLine]
-        .flatMap(({ dates }) => dates)
+      const points = [baseline, reform, comparedLine].flatMap(({ stretches }) => stretches.flat());
+      const allRealDates = points
+        .map(({ date }) => date)
         .filter((d) => d !== CHART_DISPLAY_EXTENSION_DATE);
       const latestRealYear =
         allRealDates.length > 0
@@ -172,9 +204,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
       const endYear = latestRealYear > defaultEndYear ? latestRealYear + 5 : defaultEndYear;
       const maxDate = `${endYear}-12-31`;
 
-      const yaxisValues = [baseline, reform, comparedLine].flatMap(({ values }) => values);
-
-      const numericYValues = yaxisValues.map((v) => Number(v)).filter((v) => !isNaN(v));
+      const numericYValues = points.map(({ value }) => value);
       let minY = Math.min(...numericYValues);
       let maxY = Math.max(...numericYValues);
 
@@ -218,9 +248,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   // Check if any infinite values were filtered
   const hasInfiniteValues = baseline.hasInfinite || reform.hasInfinite || comparedLine.hasInfinite;
 
-  const hasReform = reform.dates.length > 0;
-
-  const EARLIEST_DISPLAY_DATE = '2013-01-01';
+  const hasReform = reform.stretches.length > 0;
 
   // Memoize chart data transformation (dates stored as timestamps for proper time scaling)
   // The 2099 extension point is kept in the data so the stepAfter line extends beyond
@@ -228,34 +256,61 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   const displayStartTs = new Date(EARLIEST_DISPLAY_DATE).getTime();
 
   const chartData = useMemo(() => {
-    const pointsByTime = new Map<number, Record<string, any>>();
-    const addLine = (key: string, { dates, values }: LinePoints) =>
-      dates.forEach((date, index) => {
-        const time = new Date(date).getTime();
-        pointsByTime.set(time, { ...pointsByTime.get(time), date: time, [key]: +values[index] });
-      });
-    addLine('baseline', baseline);
-    addLine('reform', reform);
-    addLine('compared', comparedLine);
-    const data = [...pointsByTime.values()].sort((a, b) => a.date - b.date);
+    const pointsByTime = new Map<number, Record<string, number>>();
+    const addPoint = (time: number, key: string, value: number) =>
+      pointsByTime.set(time, { ...pointsByTime.get(time), date: time, [key]: value });
+    const drawn = Object.entries({ baseline, reform, compared: comparedLine }).flatMap(
+      ([line, { stretches }]) =>
+        stretches.map((points, index) => ({ key: stretchKey(line, index), points }))
+    );
+    drawn.forEach(({ key, points }) =>
+      points.forEach(({ date, value }) => addPoint(new Date(date).getTime(), key, value))
+    );
 
     // If all data points are before the display start (e.g. year 0 or 1),
     // the chart would appear empty. Find the value in effect at the display
     // start date and insert a synthetic point so the line begins at the left edge.
-    const hasVisiblePoint = data.some(
-      (d) => d.date >= displayStartTs && d.date !== new Date(CHART_DISPLAY_EXTENSION_DATE).getTime()
+    const extensionTs = new Date(CHART_DISPLAY_EXTENSION_DATE).getTime();
+    const hasVisiblePoint = [...pointsByTime.keys()].some(
+      (time) => time >= displayStartTs && time !== extensionTs
     );
-    if (!hasVisiblePoint && data.length > 0) {
-      // Find the latest point before the display start (the value in effect)
-      const priorPoints = data.filter((d) => d.date < displayStartTs);
-      if (priorPoints.length > 0) {
-        data.push({ ...priorPoints[priorPoints.length - 1], date: displayStartTs });
-        data.sort((a, b) => a.date - b.date);
-      }
+    if (!hasVisiblePoint) {
+      drawn.forEach(({ key, points }) => {
+        const inEffect = points.filter(({ date }) => date < EARLIEST_DISPLAY_DATE).at(-1);
+        if (inEffect && points.at(-1)!.date > EARLIEST_DISPLAY_DATE) {
+          addPoint(displayStartTs, key, inEffect.value);
+        }
+      });
     }
 
+    const data = [...pointsByTime.values()].sort((a, b) => a.date - b.date);
     return data;
   }, [baseline, reform, comparedLine, displayStartTs]);
+
+  /** The lines in the order they are drawn: current law's over the others. */
+  const drawnLines = [
+    {
+      line: 'reform',
+      name: reformLabel,
+      stretches: reform.stretches,
+      color: CHART_COLORS.REFORM_LINE,
+      dashes: '5 5',
+    },
+    {
+      line: 'compared',
+      name: compared?.label,
+      stretches: comparedLine.stretches,
+      color: CHART_COLORS.COMPARED_LINE,
+      dashes: '2 2',
+    },
+    {
+      line: 'baseline',
+      name: baselineLabel,
+      stretches: baseline.stretches,
+      color: hasReform ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE,
+      dashes: undefined,
+    },
+  ];
 
   // Memoize tick formatter
   const yTickFormatter = useMemo(
@@ -280,7 +335,7 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
   }, [maxDate]);
 
   // Early return if no valid data
-  if (baseline.dates.length === 0) {
+  if (![baseline, reform, comparedLine].some(({ stretches }) => stretches.length > 0)) {
     return (
       <div ref={chartContainerRef}>
         <p className="tw:text-gray-500 tw:text-center tw:py-xl">No data available to display</p>
@@ -322,39 +377,20 @@ export const ParameterOverTimeChart = memo((props: ParameterOverTimeChartProps) 
           <ReferenceLine y={0} stroke="#9CA3AF" strokeWidth={1} />
           <Tooltip content={<HistoricalTooltip param={param} />} />
           <Legend verticalAlign="top" />
-          {hasReform && (
-            <Line
-              type="stepAfter"
-              dataKey="reform"
-              name={reformLabel}
-              stroke={CHART_COLORS.REFORM_LINE}
-              strokeDasharray="5 5"
-              dot={dotOf(reform, CHART_COLORS.REFORM_LINE)}
-              connectNulls
-            />
+          {drawnLines.map(({ line, name, stretches, color, dashes }) =>
+            stretches.map((_points, index) => (
+              <Line
+                key={stretchKey(line, index)}
+                type="stepAfter"
+                dataKey={stretchKey(line, index)}
+                name={name}
+                stroke={color}
+                strokeDasharray={dashes}
+                dot={dotOf({ stretches }, color)}
+                connectNulls
+              />
+            ))
           )}
-          {compared && comparedLine.dates.length > 0 && (
-            <Line
-              type="stepAfter"
-              dataKey="compared"
-              name={compared.label}
-              stroke={CHART_COLORS.COMPARED_LINE}
-              strokeDasharray="2 2"
-              dot={dotOf(comparedLine, CHART_COLORS.COMPARED_LINE)}
-              connectNulls
-            />
-          )}
-          <Line
-            type="stepAfter"
-            dataKey="baseline"
-            name={baselineLabel}
-            stroke={hasReform ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE}
-            dot={dotOf(
-              baseline,
-              hasReform ? CHART_COLORS.BASE_LINE_WITH_REFORM : CHART_COLORS.BASE_LINE_ALONE
-            )}
-            connectNulls
-          />
         </LineChart>
       </ResponsiveContainer>
       {hasInfiniteValues && (

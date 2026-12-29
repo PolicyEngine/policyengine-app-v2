@@ -631,12 +631,6 @@ function draftHouseholdPopulation({
   };
 }
 
-/**
- * A report's reform back in the draft, to edit and run again — or a
- * bill's, with the bill as its source. With the saved reform the report
- * was run from, saving changes that reform, or saves a new one if it was
- * archived; with the person's own report (`report`), Build can update it.
- */
 /** A report's change, or a draft's own. */
 type LoadedProvision = DraftProvision & Pick<RunReportProvision, 'storedIntervals'>;
 
@@ -645,6 +639,12 @@ function draftedProvision({ storedIntervals: _stored, ...provision }: LoadedProv
   return provision;
 }
 
+/**
+ * A report's reform back in the draft, to edit and run again — or a
+ * bill's, with the bill as its source. With the saved reform the report
+ * was run from, saving changes that reform, or saves a new one if it was
+ * archived; with the person's own report (`report`), Build can update it.
+ */
 export function loadProvisionsIntoDraft(
   countryId: CountryId,
   loaded: LoadedProvision[],

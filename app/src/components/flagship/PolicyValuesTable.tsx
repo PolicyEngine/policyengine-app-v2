@@ -279,6 +279,8 @@ const dateCell: React.CSSProperties = {
 const indexCell: React.CSSProperties = {
   textAlign: 'right',
   maxWidth: 180,
+  // An index whose name isn't loaded shows its path, which has no spaces.
+  overflowWrap: 'anywhere',
   color: colors.text.secondary,
 };
 
@@ -1042,7 +1044,9 @@ export default function PolicyValuesTable({
       return currentLawText(cell.value, group.unit, countryId);
     }
     const text = displayValue(cell.value, group.unit, countryId);
-    return cell.amountYear === undefined ? text : `${text} in ${cell.amountYear}`;
+    return cell.amountYear === undefined
+      ? text
+      : `${text} in ${reportYearLabel(String(cell.amountYear), countryId)}`;
   };
   const indexedToCell = (cell: CellValue): ReactNode =>
     cell.index ? <IndexedTo names={indexNames(cell.index, countryId, metadata)} /> : '—';
@@ -1058,10 +1062,13 @@ export default function PolicyValuesTable({
     return law && Object.keys(law).length > 0 ? new ValueIntervalCollection(law) : undefined;
   };
 
-  /** "2027", "2100 onward", or, for part of a year, its dates. */
+  /** "2027", "2100 onward", or, for part of a year, its dates or its one day. */
   const yearText = (period: Span): string => {
     const year = period.startDate.slice(0, 4);
     const label = reportYearLabel(year, countryId);
+    if (period.startDate === period.endDate) {
+      return startText(period);
+    }
     if (period.startDate !== `${year}-01-01`) {
       return spanText(period);
     }
@@ -1072,12 +1079,20 @@ export default function PolicyValuesTable({
         : spanText(period);
   };
 
-  /** A parameter's values as text, a row for each year from the first any column sets. */
+  /**
+   * A parameter's values as text, a row for each year in which a column sets
+   * it, up to the last in which a value or current law changes.
+   */
   const yearRows = (group: ParameterGroup, valuesOfColumns: ValueInterval[][]) => {
-    const startYears = valuesOfColumns.flat().map(({ startDate }) => Number(startDate.slice(0, 4)));
-    const firstYear = Math.min(...startYears);
+    const yearOf = (date: string) => Number(date.slice(0, 4));
+    const values = valuesOfColumns.flat();
+    const firstYear = Math.min(...values.map(({ startDate }) => yearOf(startDate)));
+    const lastYear = Math.max(
+      ...values.map(({ startDate, endDate }) => yearOf(endDate === FOREVER ? startDate : endDate)),
+      ...(lawOverTime(group)?.getAllStartDates() ?? []).map(yearOf)
+    );
     const yearStarts = Array.from(
-      { length: Math.max(...startYears) - firstYear + 1 },
+      { length: lastYear - firstYear + 1 },
       (_unused, index) => `${firstYear + index}-01-01`
     );
     return datedPeriods(valuesOfColumns, yearStarts).map((period) => {
@@ -1091,8 +1106,8 @@ export default function PolicyValuesTable({
         year: yearText(period),
         values: [
           lawText,
-          ...valuesOfColumns.map((values) => {
-            const inForce = inForceOn(values, startDate);
+          ...valuesOfColumns.map((ownValues) => {
+            const inForce = inForceOn(ownValues, startDate);
             return inForce ? displayValue(inForce.value, group.unit, countryId) : lawText;
           }),
         ],
@@ -1115,7 +1130,11 @@ export default function PolicyValuesTable({
         return [
           {
             path,
-            label: group.name,
+            // Two parameters with one name go by their places in the model.
+            label:
+              groups.filter(({ name }) => name === group.name).length > 1
+                ? (group.breadcrumb ?? group.detail ?? path)
+                : group.name,
             metadata:
               metadata[path] ?? ({ parameter: path, unit: group.unit } as ParameterMetadata),
             law: lawOverTime(group),

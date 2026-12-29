@@ -267,6 +267,98 @@ describe('PolicyValuesTable', () => {
       ]);
     });
 
+    test.each([
+      [
+        'that ends',
+        [{ ...INDEXED_CHANGE, endDate: '2027-12-31' }],
+        [
+          ['2026', '$16,100', '$18,000'],
+          ['2027', '$16,500', '$18,000'],
+        ],
+      ],
+      [
+        'that a value with no end follows',
+        [
+          { ...INDEXED_CHANGE, endDate: '2026-12-31' },
+          { startDate: '2027-01-01', endDate: FOREVER, value: 20000 },
+        ],
+        [
+          ['2026', '$16,100', '$18,000'],
+          ['2027', '$16,500', '$20,000'],
+          ['2028', '$16,950', '$20,000'],
+          ['2029 onward', '$17,400', '$20,000'],
+        ],
+      ],
+      [
+        'that ends on the first day of a year',
+        [{ ...INDEXED_CHANGE, endDate: '2029-01-01' }],
+        [
+          ['2026', '$16,100', '$18,000'],
+          ['2027', '$16,500', '$18,000'],
+          ['2028', '$16,950', '$19,050'],
+          ['Jan 1, 2029', '$17,400', '$19,800'],
+        ],
+      ],
+    ])(
+      'given one %s then its chart opens, and its table goes on while a value or current law changes',
+      async (_when, values, expected) => {
+        // Given
+        const user = userEvent.setup();
+        const policy = {
+          heading: 'After',
+          parameters: [{ name: STANDARD_DEDUCTION_PATH, values }],
+        };
+        render(<PolicyValuesTable columns={[policy]} parameters={INDEXED_POLICY_METADATA} />);
+
+        // Then
+        expect(namedRows(await openValuesByYear(user))).toEqual(expected);
+      }
+    );
+
+    test('given two indexed parameters with one name then their buttons say where each belongs', async () => {
+      // Given
+      const user = userEvent.setup();
+      const pathIn = (program: string) => `gov.${program}.amount`;
+      const parameters = {
+        ...INDEXED_POLICY_METADATA,
+        ...Object.fromEntries(
+          ['first_program', 'second_program'].flatMap((program) => [
+            [
+              `gov.${program}`,
+              { parameter: `gov.${program}`, label: program, type: 'parameterNode' as const },
+            ],
+            [
+              pathIn(program),
+              {
+                ...INDEXED_POLICY_METADATA[STANDARD_DEDUCTION_PATH],
+                parameter: pathIn(program),
+                label: 'Amount',
+              },
+            ],
+          ])
+        ),
+      };
+      const both = {
+        heading: 'After',
+        parameters: ['first_program', 'second_program'].map((program) => ({
+          name: pathIn(program),
+          values: [INDEXED_CHANGE],
+        })),
+      };
+      render(<PolicyValuesTable columns={[both]} parameters={parameters} />);
+
+      // When
+      await user.click(screen.getByRole('button', { name: 'Show indexed values' }));
+
+      // Then
+      const choices = within(screen.getByRole('group', { name: 'Indexed values of' }));
+      const names = choices.getAllByRole('button').map((choice) => choice.textContent);
+      expect(names).toEqual([
+        expect.stringMatching(/first.program → Amount$/i),
+        expect.stringMatching(/second.program → Amount$/i),
+      ]);
+    });
+
     test('given a baseline that sets the parameter too then the chart and its table show both policies', async () => {
       // Given
       const user = userEvent.setup();
