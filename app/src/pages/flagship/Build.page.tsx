@@ -161,11 +161,16 @@ export default function BuildPage() {
     }
   };
 
-  const startCurrentLawDraft = () =>
-    setDraftHousehold(countryId, {
-      household: newV3Household(countryId, CURRENT_YEAR).toJSON(),
-      name: '',
-    });
+  const startCurrentLawDraft = () => {
+    setPickError(null);
+    // This country's draft, if another tab set it aside, comes back as it was.
+    if (!resumeDraftFor(countryId)) {
+      setDraftHousehold(countryId, {
+        household: newV3Household(countryId, CURRENT_YEAR).toJSON(),
+        name: '',
+      });
+    }
+  };
 
   return (
     <WorkspaceLayout>

@@ -161,9 +161,9 @@ function updateFailureMessage(error: unknown, year: number): string {
  *   the next one files the report under another.
  *
  * A change of the years, the population or the dynamics writes no reform.
- * Nor does a report whose values are all put back to current law (Build): it
- * runs current law alone, its record names no saved reform, and the one it
- * named stays as it is.
+ * Nor does a household report whose values are all put back to current law
+ * (Build; a place can't run without a change): it runs current law alone, its
+ * record names no saved reform, and the one it named stays as it is.
  * A report whose name the app gave takes the app's other name when it starts
  * or stops running a reform (`appTitleAfterChange`), and a reform saved for
  * it then has no name.
