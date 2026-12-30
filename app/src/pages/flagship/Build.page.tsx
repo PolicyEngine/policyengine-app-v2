@@ -165,8 +165,9 @@ export default function BuildPage() {
         // has no bottom padding. Its negative bottom margin, as large as the
         // scroll area's bottom padding (FlagshipShell's p-lg and sm:p-2xl,
         // the sizes of the bar's negative bottom), shortens the scroll
-        // area's scrollable height by that padding, so scrolling ends at the
-        // column's bottom edge, where the bar sits while the page scrolls.
+        // area's scrollable height by that padding, so at the end of
+        // scrolling the column's bottom edge is the scroll area's bottom
+        // edge: where the bar sits while the page scrolls.
         className={cn(current && 'tw:-mb-lg tw:sm:-mb-2xl')}
         style={{
           display: 'flex',
@@ -210,10 +211,10 @@ export default function BuildPage() {
         )}
         {/* What a pick says while its parameter loads, or once it has failed:
             under the search on the empty page, and above the run bar, which
-            must end the column, with a draft. It is in the same place in
-            both, so a message showing while the page switches between them
-            stays the same element, which a screen reader doesn't announce
-            again. */}
+            must end the column, with a draft. They are the same children of
+            the column in both, so a message showing while the page switches
+            between them stays the same element, which a screen reader
+            doesn't announce again. */}
         {picksLoading > 0 && (
           <p
             role="status"
