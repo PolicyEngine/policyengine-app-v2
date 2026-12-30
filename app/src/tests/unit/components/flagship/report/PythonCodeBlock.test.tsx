@@ -49,6 +49,8 @@ describe('PythonCodeBlock', () => {
     render(<PythonCodeBlock {...PYTHON_CODE_BLOCK_PROPS} datasetName="test_dataset" />);
 
     // Then
-    expect(screen.getByText(/Dataset test_dataset\. Data release not recorded\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Dataset test_dataset\. Data release not recorded\./)
+    ).toBeInTheDocument();
   });
 });
