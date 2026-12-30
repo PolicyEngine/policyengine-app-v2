@@ -180,4 +180,33 @@ describe('CountrySelector', () => {
       'false'
     );
   });
+
+  test('selecting the current country replaces a previous preference without navigating', async () => {
+    const { userEvent } = await import('@test-utils');
+    const user = userEvent.setup();
+    localStorage.setItem('preferredCountry', 'uk');
+    renderWithCountry(<CountrySelector />, 'us', MOCK_PATHS.US_REPORT);
+
+    await user.click(screen.getByRole('button', { name: /country selector/i }));
+    await user.click(screen.getByText('United States'));
+
+    expect(localStorage.getItem('preferredCountry')).toBe('us');
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  test('switching countries still navigates when storage is blocked', async () => {
+    const { userEvent } = await import('@test-utils');
+    const user = userEvent.setup();
+    renderWithCountry(<CountrySelector />, 'us', '/us/build');
+    const write = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('Storage blocked');
+    });
+    try {
+      await user.click(screen.getByRole('button', { name: /country selector/i }));
+      await user.click(screen.getByText('United Kingdom'));
+      expect(mockNavigate).toHaveBeenCalledWith('/uk/build');
+    } finally {
+      write.mockRestore();
+    }
+  });
 });

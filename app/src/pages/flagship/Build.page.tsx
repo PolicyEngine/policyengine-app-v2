@@ -163,6 +163,17 @@ export default function BuildPage() {
   return (
     <WorkspaceLayout>
       <div
+        // The run bar under a reform is sticky, and a sticky element stays
+        // within its parent's content box: scrolled to the end, it stops at
+        // the end of this column, less the column's bottom padding. So with
+        // a draft open the bar is the column's last child and the column
+        // has no bottom padding. Its negative bottom margin, as large as the
+        // scroll area's bottom padding (FlagshipShell's p-lg and sm:p-2xl,
+        // the sizes of the bar's negative bottom), shortens the scroll
+        // area's scrollable height by that padding, so at the end of
+        // scrolling the column's bottom edge is the scroll area's bottom
+        // edge: where the bar sits while the page scrolls.
+        className={cn(current && 'tw:-mb-lg tw:sm:-mb-2xl')}
         style={{
           display: 'flex',
           flexDirection: 'column',
@@ -170,52 +181,36 @@ export default function BuildPage() {
           width: '100%',
           // An empty page centers its one question; a reform starts at the top.
           paddingTop: current ? spacing.lg : '16vh',
-          paddingBottom: spacing['4xl'],
+          paddingBottom: current ? 0 : spacing['4xl'],
         }}
       >
         {current ? (
-          <>
-            {/* Everything that edits the draft above the bar goes in here, so
-                a save locks it: no clicks, typing or keyboard focus. The
-                sections stand well apart, each with its own title. */}
-            <div
-              inert={draftSaving}
-              className={cn(draftSaving && 'tw:opacity-50')}
-              style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}
-            >
-              <ReformPanel
-                draft={current}
-                loader={loader}
-                onPick={pick}
-                initialQuery={initialQuery}
-              />
-              {showAssumptions && (
-                <AssumptionsPanel
-                  draft={current}
-                  // Asked for to add one: the cursor waits in its search.
-                  autoFocus={assumptionsAsked}
-                />
-              )}
-              {/* A household report (API v2 routes): the household it runs on. */}
-              {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
-                <HouseholdPanel draft={current} choices={householdChoices} saving={draftSaving} />
-              )}
-            </div>
-            <DraftRunBar
+          // Everything that edits the draft above the bar goes in here, so
+          // a save locks it: no clicks, typing or keyboard focus. The
+          // sections stand well apart, each with its own title.
+          <div
+            inert={draftSaving}
+            className={cn(draftSaving && 'tw:opacity-50')}
+            style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}
+          >
+            <ReformPanel
               draft={current}
-              onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}
-              onHouseholdChosen={() => setHouseholdChoices((count) => count + 1)}
-              onSavingChange={setDraftSaving}
-              currentLawUnavailable={
-                // On the v1 routes the values come with the whole metadata, as before.
-                draftParameters.waiting ||
-                (V3_API_ROUTES === 'v2' && draftParameters.status === 'error') ||
-                // A picked parameter still loading joins the draft once it is
-                // in: a save started before then would leave it out.
-                picksLoading > 0
-              }
+              loader={loader}
+              onPick={pick}
+              initialQuery={initialQuery}
             />
-          </>
+            {showAssumptions && (
+              <AssumptionsPanel
+                draft={current}
+                // Asked for to add one: the cursor waits in its search.
+                autoFocus={assumptionsAsked}
+              />
+            )}
+            {/* A household report (API v2 routes): the household it runs on. */}
+            {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
+              <HouseholdPanel draft={current} choices={householdChoices} saving={draftSaving} />
+            )}
+          </div>
         ) : (
           <>
             <Title order={1} style={{ letterSpacing: '-0.02em', textAlign: 'center' }}>
@@ -224,6 +219,12 @@ export default function BuildPage() {
             <AddParameterBar onPick={pick} autoFocus initialQuery={initialQuery} />
           </>
         )}
+        {/* What a pick says while its parameter loads, or once it has failed:
+            under the search on the empty page, and above the run bar, which
+            must end the column, with a draft. They are the same children of
+            the column in both, so a message showing while the page switches
+            between them stays the same element, which a screen reader
+            doesn't announce again. */}
         {picksLoading > 0 && (
           <p
             role="status"
@@ -237,6 +238,22 @@ export default function BuildPage() {
           <p role="alert" style={{ margin: 0, textAlign: 'center' }}>
             {pickError}
           </p>
+        )}
+        {current && (
+          <DraftRunBar
+            draft={current}
+            onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}
+            onHouseholdChosen={() => setHouseholdChoices((count) => count + 1)}
+            onSavingChange={setDraftSaving}
+            currentLawUnavailable={
+              // On the v1 routes the values come with the whole metadata, as before.
+              draftParameters.waiting ||
+              (V3_API_ROUTES === 'v2' && draftParameters.status === 'error') ||
+              // A picked parameter still loading joins the draft once it is
+              // in: a save started before then would leave it out.
+              picksLoading > 0
+            }
+          />
         )}
       </div>
     </WorkspaceLayout>

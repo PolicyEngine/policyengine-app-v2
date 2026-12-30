@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { colors, spacing, typography } from '../../designTokens';
 import { shareLinks } from '../../libs/shareLinks';
+import { contentsHeadings } from './articleHeadings';
 import { articleFigureVariables, blogSpacing } from './articleStyles';
 import { useDisplayCategory, type DisplayCategory } from './useDisplayCategory';
 
@@ -649,21 +650,11 @@ function ShareLinks({
 }
 
 function LeftContents({ markdown }: { markdown: string }) {
-  const headers = markdown.split('\n').filter((line) => line.startsWith('##'));
-
-  return headers.map((header, index) => {
-    const level = header.split('#').length - 1;
-    let text = header.split(' ').slice(1).join(' ');
-
-    // Extract text from markdown links [text](url)
-    if (text.includes('[')) {
-      text = text.split('[').slice(1).join('[').split(']')[0];
-    }
-
-    const slug = header.replace(/[#,/]/g, '').trim().replace(/\s+/g, '-').toLowerCase();
+  return contentsHeadings(markdown).map(({ node, text, id: slug }) => {
+    const level = node.depth;
 
     return (
-      <div key={`${slug}-${index}`} style={{ marginBottom: 2 }}>
+      <div key={slug} style={{ marginBottom: 2 }}>
         {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- moved unchanged from the research posts' page */}
         <p
           style={{

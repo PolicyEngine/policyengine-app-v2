@@ -144,6 +144,27 @@ describe("line chart views", () => {
     expect(screen.queryByText("Couple threshold")).toBeNull();
   });
 
+  test("shows the chosen view's note, and nothing for a view without one", () => {
+    const [single, couple] = VIEWS_SPEC.views;
+    const spec = {
+      ...VIEWS_SPEC,
+      views: [{ ...single, note: "Why the line for one jumps." }, couple],
+    };
+    render(<BlogChart data={JSON.stringify(spec)} />);
+    const box = screen.getByRole("status");
+    expect(box).toBeEmptyDOMElement();
+    const menu = screen.getByLabelText("Household");
+    fireEvent.change(menu, { target: { value: "single" } });
+    expect(box).toHaveTextContent(`${single.name}Why the line for one jumps.`);
+    fireEvent.change(menu, { target: { value: couple.key } });
+    expect(box).toBeEmptyDOMElement();
+  });
+
+  test("has no note box when no view has a note", () => {
+    render(<BlogChart data={JSON.stringify(VIEWS_SPEC)} />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   test("rejects malformed views", () => {
     const [single, couple] = VIEWS_SPEC.views;
     const bad = [
@@ -154,6 +175,8 @@ describe("line chart views", () => {
       { ...VIEWS_SPEC, views: [single, { ...couple, key: "single" }] },
       { ...VIEWS_SPEC, views: [single, { ...couple, data: [] }] },
       { ...VIEWS_SPEC, views: [single, { ...couple, markers: [{ x: 1 }] }] },
+      { ...VIEWS_SPEC, views: [single, { ...couple, note: " " }] },
+      { ...VIEWS_SPEC, views: [single, { ...couple, note: 1 }] },
       { ...VIEWS_SPEC, data: LINE_DATA },
       { ...SPEC, select: { label: "Household" } },
     ];
@@ -215,6 +238,24 @@ describe("line chart measures", () => {
       target: { value: "two" },
     });
     expect(screen.getByText("Pounds a year")).toBeInTheDocument();
+  });
+
+  test("a measure's note joins the view's note only while the measure shows", () => {
+    const { data, ...rest } = MEASURES_SPEC;
+    const [pct, gbp] = MEASURES_SPEC.measures;
+    const spec = {
+      ...rest,
+      measures: [pct, { ...gbp, note: "The note is in percent." }],
+      select: { label: "Household" },
+      views: [{ key: "one", name: "One", data, note: "Why it falls." }],
+    };
+    render(<BlogChart data={JSON.stringify(spec)} />);
+    const box = screen.getByRole("status");
+    expect(box).toHaveTextContent(/^OneWhy it falls\.$/);
+    fireEvent.click(screen.getByRole("radio", { name: gbp.name }));
+    expect(box).toHaveTextContent("Why it falls.The note is in percent.");
+    const bad = { ...spec, measures: [pct, { ...gbp, note: " " }] };
+    expect(parse(bad)).toBeNull();
   });
 
   test("rejects malformed measures", () => {

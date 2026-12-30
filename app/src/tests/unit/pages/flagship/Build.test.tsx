@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { spacing } from '@/designTokens';
 import {
   addDraftProvision,
   clearDraftReform,
@@ -93,6 +94,39 @@ describe('BuildPage', () => {
       element = element.parentElement;
     }
     expect(cappedAncestors).toEqual([]);
+  });
+
+  test("given an open draft then the column ends at the scroll area's bottom edge", () => {
+    // Given
+    seedDeductionMetadata();
+    startDraftReform('us', 'manual');
+    addDraftProvision('us', CTC);
+
+    // When
+    renderPage();
+
+    // Then: the run bar sticks within its column and is the column's last
+    // child; the column has no padding under the bar, and a negative bottom
+    // margin equal to the scroll area's bottom padding (16 px, 24 px from
+    // the small breakpoint), the sizes of the bar's own negative `bottom`.
+    const runBar = screen.getByRole('region', { name: 'Reform actions' });
+    const column = runBar.parentElement as HTMLElement;
+    expect(column.lastElementChild).toBe(runBar);
+    expect(runBar).toHaveClass('tw:-bottom-lg', 'tw:sm:-bottom-2xl');
+    expect(column).toHaveStyle({ paddingBottom: '0px' });
+    expect(column).toHaveClass('tw:-mb-lg', 'tw:sm:-mb-2xl');
+  });
+
+  test('given no draft then the column keeps its space under the question', () => {
+    // When
+    renderPage();
+
+    // Then
+    const column = screen.getByRole('heading', { name: 'Build a reform' })
+      .parentElement as HTMLElement;
+    expect(column).toHaveStyle({ paddingTop: '16vh', paddingBottom: spacing['4xl'] });
+    expect(column).not.toHaveClass('tw:-mb-lg');
+    expect(column).not.toHaveClass('tw:sm:-mb-2xl');
   });
 
   test('given a draft then the reform is the page: its header, its table, and the add row at its foot', () => {

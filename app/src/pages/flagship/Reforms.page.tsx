@@ -48,17 +48,13 @@ import { useCurrentCountry } from '@/hooks/useCurrentCountry';
 import { useFlagshipReportStore, useReformStore, useV3SavedWork } from '@/hooks/useFlagshipStores';
 import { useSavedReformTransfer } from '@/hooks/useMissingParameterTransfers';
 import { useRunFlagshipReport } from '@/hooks/useRunFlagshipReport';
+import { CHANGES_NOTHING_REASON, useSavedReformRunInputs } from '@/hooks/useSavedReformRunInputs';
 import { useTrackedBills } from '@/hooks/useTrackedBills';
 import { useV2LibraryRerun } from '@/hooks/useV2LibraryRerun';
 import { useV3ModelAssumptions } from '@/hooks/useV3ModelAssumptions';
 import { useEnsureV3Parameters, useLoadV3Parameters } from '@/hooks/useV3Parameters';
 import { cn } from '@/lib/utils';
-import {
-  loadProvisionsIntoDraft,
-  provisionsToRun,
-  reformToProvisions,
-  type ProvisionDetails,
-} from '@/libs/draftReform';
+import { loadProvisionsIntoDraft } from '@/libs/draftReform';
 import { BillFilters, billPlace, filterBills, NO_BILL_FILTERS } from '@/libs/flagship/billFilters';
 import {
   billAlreadyCurrentLaw,
@@ -73,11 +69,7 @@ import {
   reformMissingParameters,
 } from '@/libs/flagship/missingParameters';
 import { parametersWithout } from '@/libs/flagship/missingParameterTransfer';
-import {
-  dynamicParameterName,
-  isDynamicParameter,
-  splitDynamicParameters,
-} from '@/libs/flagship/modelAssumptionCatalog';
+import { splitDynamicParameters } from '@/libs/flagship/modelAssumptionCatalog';
 import { readV1Policy, reportMissingParameters } from '@/libs/flagship/policyChecks';
 import { createReportLabel } from '@/libs/flagship/reportButtonLabels';
 import { withReportGrowthSettings } from '@/libs/flagship/reportGrowthSettings';
@@ -87,13 +79,10 @@ import { rerunSettings } from '@/libs/flagship/reportRerun';
 import { flagshipReportQueryKeys, savedReportGrowthSettings } from '@/libs/flagship/runReport';
 import { MAX_STORE_NAME_LENGTH } from '@/libs/flagship/storeText';
 import { V3_API_ROUTES } from '@/libs/flagship/v3ApiRoutes';
-import { reformParameterNames } from '@/libs/flagship/v3ParameterNames';
 import { RootState } from '@/store';
 import { Reform, ReformSource } from '@/types/ingredients/Reform';
 import { formatBudgetaryImpact } from '@/utils/formatPowers';
 import { currencySymbol } from '@/utils/formatters';
-import { parameterBreadcrumb } from '@/utils/parameterLabels';
-import { getCurrentValue } from '@/utils/parameterValues';
 
 /** How a reform came about: the report's record keeps it; the page doesn't show it. */
 const SOURCE_LABELS: Record<ReformSource, string> = {
@@ -147,12 +136,11 @@ export default function ReformsPage() {
   const parameters = useSelector((state: RootState) => state.metadata.parameters);
   const metadataStore = useStore<RootState>();
   const loadParameters = useLoadV3Parameters();
-  // On the API v2 routes a reform saved in this browser before dynamics
-  // had their own control, or a report's policy from then, can set
-  // dynamic parameters: a run takes its policy's changes and passes those
-  // apart. (On v1 the category is empty, so nothing is dynamic.)
+  // On the API v2 routes a report's policy from before dynamics had their
+  // own control can set dynamic parameters: a re-run takes its policy's
+  // changes and passes those apart. (On v1 the category is empty, so
+  // nothing is dynamic.) A saved reform's run is useSavedReformRunInputs'.
   const modelAssumptions = useV3ModelAssumptions();
-  const isDynamic = (path: string) => isDynamicParameter(modelAssumptions.catalog, path);
   const dynamicsLoading = modelAssumptions.status === 'loading';
   const currentLawPolicyId =
     Number(useSelector((state: RootState) => state.metadata.currentLawId)) || undefined;
@@ -263,9 +251,6 @@ export default function ReformsPage() {
     setRenamingReform(reform);
   };
 
-  const resolveBreadcrumb = (path: string, fallback?: string) =>
-    parameterBreadcrumb(path, parameters, fallback);
-
   /** Whether a bill is law already: its values are scored against the law before it. */
   const billIsLaw = (bill: TrackedBill) =>
     billAlreadyCurrentLaw(bill.provisions, parameters, billRunYear(bill.provisions));
@@ -276,17 +261,6 @@ export default function ReformsPage() {
     billReportProvisions(bill.provisions, parameters, billRunYear(bill.provisions), {
       priorLaw: billIsLaw(bill),
     });
-
-  const provisionDetails: ProvisionDetails = (path) => ({
-    breadcrumb: resolveBreadcrumb(path),
-    unit: parameters?.[path]?.unit ?? null,
-    baselineValue: getCurrentValue(parameters?.[path]?.values),
-  });
-  const dynamicDetails: ProvisionDetails = (path) => ({
-    breadcrumb: dynamicParameterName(modelAssumptions.catalog, path),
-    unit: modelAssumptions.catalog.parameters[path]?.unit ?? null,
-    baselineValue: getCurrentValue(modelAssumptions.catalog.parameters[path]?.values),
-  });
 
   /** A saved reform of this session's, by its ID. */
   const savedReform = (reformId: string) => reforms?.find((reform) => reform.id === reformId);
@@ -352,14 +326,12 @@ export default function ReformsPage() {
     ? listedReforms.find((reform) => reform.id === selectedId)
     : null;
   // The detail's names and current law: on the v2 routes the store holds
-  // only what has been loaded, so the reform's (or bill's) parameters load
-  // together when it opens (see useEnsureV3Parameters).
+  // only what has been loaded, so the bill's parameters load together when
+  // it opens (see useEnsureV3Parameters), and a saved reform's with what
+  // its run sends (useSavedReformRunInputs).
   const viewedNames = useMemo(
-    () => [
-      ...(selectedReform ? reformParameterNames([selectedReform]) : []),
-      ...(selectedBill ? selectedBill.provisions.map((provision) => provision.path) : []),
-    ],
-    [selectedReform, selectedBill]
+    () => (selectedBill ? selectedBill.provisions.map((provision) => provision.path) : []),
+    [selectedBill]
   );
   const viewedParameters = useEnsureV3Parameters(viewedNames);
   // On the v2 routes a detail's actions wait for those parameters, and a
@@ -367,6 +339,7 @@ export default function ReformsPage() {
   // metadata, which the details never waited for or reported.
   const parametersWaiting = viewedParameters.waiting;
   const parametersFailed = V3_API_ROUTES === 'v2' && viewedParameters.status === 'error';
+  const reformRunInputs = useSavedReformRunInputs(selectedReform);
 
   // A saved reform whose policy sets parameters the model no longer has
   // offers to transfer the rest to a new policy as it opens, as the old
@@ -576,46 +549,23 @@ export default function ReformsPage() {
   // ---- Detail: one of your reforms (read only: changes are made in Build) ----
   if (selectedReform) {
     const reformName = selectedReform.label || 'Untitled reform';
-    // The store starts with no parameters; names and current law need them.
-    const metadataReady = viewedParameters.status === 'ready';
-    // The reform's policy: a reform saved in this browser before dynamics
-    // had their own control can set dynamic parameters, which the report
-    // runs apart from its policy, and which no policy model lists.
-    const { policy: reformPolicyParameters, dynamics: reformDynamicParameters } =
-      splitDynamicParameters(modelAssumptions.catalog, selectedReform.parameters);
-    const policyReform: Reform = {
-      ...selectedReform,
-      parameters: reformPolicyParameters,
-      missingParameters: selectedReform.missingParameters?.filter((path) => !isDynamic(path)),
-    };
-    // What the report would run, as Build runs it (dated changes
-    // included); a reform that changes nothing has no report to run.
+    // What the report would run, as Build runs it (useSavedReformRunInputs);
+    // a reform that changes nothing has no report to run.
+    const {
+      ready: metadataReady,
+      waiting: reformParametersWaiting,
+      failed: reformParametersFailed,
+      retry: retryReformParameters,
+      policy: policyReform,
+      missingParameters,
+      changesNothingIn,
+      inputsIn,
+    } = reformRunInputs;
     // Run in the reform's own year: its first change, or this year once that is past.
-    const runYear = reformRunYear(policyReform);
-    // Its changes and dynamics as they stand in a year the report simulates.
-    const reformProvisionsIn = (year: number) => ({
-      provisions: provisionsToRun(
-        reformToProvisions(policyReform, provisionDetails),
-        year,
-        parameters,
-        countryId
-      ),
-      dynamics: provisionsToRun(
-        reformToProvisions(
-          { ...selectedReform, parameters: reformDynamicParameters },
-          dynamicDetails
-        ),
-        year,
-        modelAssumptions.catalog.parameters,
-        countryId
-      ),
-    });
-    const { provisions: runProvisions } = reformProvisionsIn(runYear);
-    const changesNothing = !selectedReform.parametersUnavailable && runProvisions.length === 0;
+    const runYear = reformRunYear(policyReform ?? selectedReform);
+    const changesNothing = changesNothingIn(runYear);
     // A reform with a report opens it from its Reports list, so it offers no run of its own.
     const hasReports = reportsFor(selectedReform.id).length > 0;
-    // Its policy sets parameters the model no longer has: nothing may run it.
-    const missingParameters = reformMissingParameters(policyReform);
     return (
       <WorkspaceLayout>
         <SavedReformView
@@ -630,8 +580,8 @@ export default function ReformsPage() {
             missingParameters,
             unavailable: selectedReform.parametersUnavailable,
             metadataReady,
-            metadataFailed: parametersFailed,
-            onRetryMetadata: viewedParameters.retry,
+            metadataFailed: reformParametersFailed,
+            onRetryMetadata: retryReformParameters,
           }}
           notes={
             <>
@@ -674,7 +624,7 @@ export default function ReformsPage() {
                   running={runReport.isRunning}
                   onRun={({ year, windowYears, region }) => {
                     // Described as they stand in the year the report simulates.
-                    const { provisions, dynamics } = reformProvisionsIn(year);
+                    const { provisions, dynamics } = inputsIn(year);
                     void runReport.run(
                       reformName,
                       SOURCE_LABELS[selectedReform.provenance.source],
@@ -696,14 +646,10 @@ export default function ReformsPage() {
                     selectedReform.parametersUnavailable ||
                     missingParameters.length > 0 ||
                     changesNothing ||
-                    parametersWaiting ||
-                    parametersFailed
+                    reformParametersWaiting ||
+                    reformParametersFailed
                   }
-                  disabledReason={
-                    changesNothing
-                      ? 'Adjust at least one value from current law to create a report'
-                      : undefined
-                  }
+                  disabledReason={changesNothing ? CHANGES_NOTHING_REASON : undefined}
                 />
               )}
               {changesNothing && !hasReports && (

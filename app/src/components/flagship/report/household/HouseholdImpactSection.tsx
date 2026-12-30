@@ -12,6 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import {
   ApiReportHouseholdStore,
+  defaultHouseholdName,
   ReportHouseholdCopyNotRemovedError,
   type OwnedReportHousehold,
   type ReportHousehold,
@@ -25,7 +26,6 @@ import CopyHouseholdIntoYearDialog from '@/components/flagship/household/CopyHou
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import {
   HouseholdVariationKeeper,
-  toAppCalculationData,
   type HouseholdBreakdownSource,
   type HouseholdVariationSource,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
@@ -54,10 +54,11 @@ import {
   type PlaceRequestedHouseholdReport,
 } from '@/hooks/useFlagshipHousehold';
 import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
+import { useHouseholdReportListsChanged } from '@/hooks/useReportsIncludingHousehold';
+import { useInvalidateEverySavedHousehold } from '@/hooks/useSavedHouseholds';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { describeHousehold, householdEarnings } from '@/libs/flagship/householdDescription';
-import { householdProgrammeChanges } from '@/libs/flagship/householdProgrammeChanges';
 import { newV3Household } from '@/libs/flagship/householdReport';
 import { suggestedHouseholdInputs } from '@/libs/flagship/householdSuggestions';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
@@ -73,11 +74,7 @@ import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
 import type { RootState } from '@/store';
-import type {
-  HouseholdCalculationData,
-  HouseholdCalculationOutput,
-} from '@/types/calculation/household';
-import type { MetadataState } from '@/types/metadata';
+import type { HouseholdCalculationData } from '@/types/calculation/household';
 import type { AssociationCountryId } from '@/types/v2User';
 import {
   householdErrorCategory,
@@ -171,6 +168,7 @@ export interface HouseholdRequest {
 }
 
 interface HouseholdImpactSectionProps {
+  currentLawOnly?: boolean;
   countryId: string;
   /** The report's year: the households run in it. */
   year: string;
@@ -461,6 +459,7 @@ export default function HouseholdImpactSection(props: HouseholdImpactSectionProp
 
 /** The tab's households, from those the report lists when it opens. */
 function HouseholdTab({
+  currentLawOnly,
   countryId,
   year,
   region,
@@ -491,11 +490,18 @@ function HouseholdTab({
   const dynamicId = savedHouseholds?.dynamicId ?? null;
   // A re-run carries the owner's credential, so API v2 records it as theirs.
   const reportClient = useV2ReportClient();
+  // Each saved household's page lists the reports it is on
+  // (useReportsIncludingHousehold): a saved household added to the report,
+  // saved from the tab or taken off it changes those lists.
+  const householdReportListsChanged = useHouseholdReportListsChanged();
+  // An edit points a saved household at new inputs, and a first save or an
+  // edit of a copy saves a new saved household.
+  const savedHouseholdsChanged = useInvalidateEverySavedHousehold();
   // Each household by a key of its own, so removing one keeps the others' inputs.
   const [households, setHouseholds] = useState<TabHousehold[]>(() =>
     listed.map((entry, index) => ({
       key: index + 1,
-      name: entry.name || defaultName(index + 1),
+      name: entry.name || defaultHouseholdName(index + 1),
       entry,
     }))
   );
@@ -549,7 +555,7 @@ function HouseholdTab({
     trackHouseholdAdded({ countryId, householdCount: currentHouseholds.current.length + 1 });
     changeHouseholds((current) => [
       ...current,
-      { key, name: name || defaultName(key), ...(entry ? { entry } : {}) },
+      { key, name: name || defaultHouseholdName(key), ...(entry ? { entry } : {}) },
     ]);
     select(key);
   };
@@ -582,6 +588,8 @@ function HouseholdTab({
         }
       }, failedSave)
       .finally(() => {
+        // A failed answer may come after API v2 stored the link.
+        householdReportListsChanged();
         setAddingSaved(false);
         setCopyOffered(null);
       });
@@ -621,15 +629,20 @@ function HouseholdTab({
       return;
     }
     setSaveError(null);
-    store.remove(entry).then(() => {
-      // An edit of a copy, saved while the link was removed, may have put a
-      // new link in the copy's place: that leaves the report too.
-      const kept = currentHouseholds.current.find((household) => household.key === key)?.entry;
-      if (isOwned(kept) && kept.id !== entry.id) {
-        store.remove(kept).catch(failedSave);
-      }
-      removeFromTab(key);
-    }, failedSave);
+    // A failed answer may come after API v2 deleted the link, so the
+    // household pages read their reports again either way.
+    store
+      .remove(entry)
+      .then(() => {
+        // An edit of a copy, saved while the link was removed, may have put a
+        // new link in the copy's place: that leaves the report too.
+        const kept = currentHouseholds.current.find((household) => household.key === key)?.entry;
+        if (isOwned(kept) && kept.id !== entry.id) {
+          store.remove(kept).catch(failedSave).finally(householdReportListsChanged);
+        }
+        removeFromTab(key);
+      }, failedSave)
+      .finally(householdReportListsChanged);
   };
   // The tab's title is the saved household's name: the owner's renames it.
   const rename = (key: number, name: string) => {
@@ -675,31 +688,39 @@ function HouseholdTab({
             throw new Error('This household is no longer on the report.');
           }
           const owned = isOwned(household.entry) ? household.entry : null;
-          let saved = owned
-            ? await store
-                .saveEdit(owned, stored.id, { name: household.name, variables: calculated })
-                .catch((error: unknown) => {
-                  if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
-                    throw error;
-                  }
-                  // The edit is saved and linked: the tab keeps the new link,
-                  // and says the copy's link is still on the report.
-                  setSaveError(error.message);
-                  return error.entry;
-                })
-            : await store.addBuilt({
-                householdId: stored.id,
-                name: household.name,
-                year: Number(year),
-                variables: calculated,
-              });
+          let saved: OwnedReportHousehold;
+          try {
+            saved = owned
+              ? await store
+                  .saveEdit(owned, stored.id, { name: household.name, variables: calculated })
+                  .catch((error: unknown) => {
+                    if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
+                      throw error;
+                    }
+                    // The edit is saved and linked: the tab keeps the new link,
+                    // and says the copy's link is still on the report.
+                    setSaveError(error.message);
+                    return error.entry;
+                  })
+              : await store.addBuilt({
+                  householdId: stored.id,
+                  name: household.name,
+                  year: Number(year),
+                  variables: calculated,
+                });
+          } finally {
+            // A save that fails part-way may already have moved the saved
+            // household to new inputs, or linked it.
+            householdReportListsChanged();
+            savedHouseholdsChanged();
+          }
           // Its first save, or an edit of a copy saved as a new saved household.
           const newLink = !owned || saved.id !== owned.id;
           const now = onTab();
           if (!now) {
             // Removed while it was saved as a new link: that leaves the report too.
             if (newLink) {
-              await store.remove(saved).catch(failedSave);
+              await store.remove(saved).catch(failedSave).finally(householdReportListsChanged);
             }
             return { reportId: saved.reportId, runId: saved.runId };
           }
@@ -826,13 +847,15 @@ function HouseholdTab({
           <Text
             style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
           >
-            See how this reform changes the net income of households that you describe.
+            {currentLawOnly
+              ? 'See the net income of households you describe under current law.'
+              : 'See how this reform changes the net income of households that you describe.'}
           </Text>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
             {addSavedButton}
             <Button size="sm" onClick={add}>
               <IconPlus size={16} aria-hidden />
-              Create and simulate a new household
+              Set up household
             </Button>
           </div>
         </div>
@@ -883,6 +906,7 @@ function HouseholdTab({
       {copyDialog}
       {saveNotice}
       <HouseholdSwitcher
+        currentLawOnly={currentLawOnly}
         households={tiles}
         selected={selected}
         countryId={countryId as CountryId}
@@ -891,6 +915,7 @@ function HouseholdTab({
       />
       {comparing && (
         <HouseholdComparison
+          currentLawOnly={currentLawOnly}
           households={tiles}
           countryId={countryId as CountryId}
           year={year}
@@ -900,6 +925,7 @@ function HouseholdTab({
       {/* Every household stays mounted, so a run carries on while another shows. */}
       {households.map((household) => (
         <HouseholdCard
+          currentLawOnly={currentLawOnly}
           key={household.key}
           householdKey={household.key}
           label={household.name}
@@ -984,9 +1010,6 @@ function SavedHouseholdChoice({
   );
 }
 
-/** The name an emptied name field falls back to. */
-const defaultName = (householdKey: number) => `Household ${householdKey}`;
-
 /**
  * The household's name, edited in place: a plain heading until hovered or
  * focused. An emptied name goes back to "Household 2".
@@ -1003,7 +1026,7 @@ function HouseholdNameInput({
   const [draft, setDraft] = useState(name);
   useEffect(() => setDraft(name), [name]);
   const commit = () => {
-    const next = draft.trim() || defaultName(householdKey);
+    const next = draft.trim() || defaultHouseholdName(householdKey);
     setDraft(next);
     if (next !== name) {
       onRename(next);
@@ -1044,6 +1067,7 @@ function HouseholdNameInput({
  * do, and the inputs are one switch away.
  */
 function HouseholdCard({
+  currentLawOnly,
   householdKey,
   label,
   initialHousehold,
@@ -1074,6 +1098,7 @@ function HouseholdCard({
   onRename: (name: string) => void;
   /** Where the household stands, for its tile and the comparison. */
   onStatus: (key: number, status: HouseholdStatus) => void;
+  currentLawOnly?: boolean;
   /** How many households the report has: for analytics. */
   householdCount: number;
   /** The report's country: the household's model, currency and inputs. */
@@ -1299,23 +1324,6 @@ function HouseholdCard({
         : undefined,
     [result, countryId, year, baselinePolicyId, reformPolicyId]
   );
-  // The programmes the reform changes, from net income's tree: "What changes".
-  const programmes = useMemo(() => {
-    if (!result || !metadata?.variables?.household_net_income) {
-      return undefined;
-    }
-    const output = (data: HouseholdCalculationData): HouseholdCalculationOutput => ({
-      id: result.householdId,
-      countryId,
-      householdData: toAppCalculationData(data),
-    });
-    return householdProgrammeChanges(
-      output(result.baseline),
-      output(result.reform),
-      metadata as unknown as MetadataState,
-      year
-    );
-  }, [result, metadata, countryId, year]);
   const resultId = result?.householdId;
   const variationStartedAt =
     variationRun && variationRun.householdId === resultId ? variationRun.startedAt : undefined;
@@ -1567,14 +1575,18 @@ function HouseholdCard({
                 </div>
               )}
 
-              {result && requestedSummary && (
+              {currentLawOnly && result && (
+                <Text>
+                  Annual net income under current law: {money(result.netIncome.baseline, countryId)}
+                </Text>
+              )}
+              {!currentLawOnly && result && requestedSummary && (
                 <HouseholdImpactResult
                   impact={result}
                   countryId={countryId}
                   describe={describeVariable}
                   summary={`${requestedSummary} · ${year}`}
                   breakdowns={breakdowns}
-                  programmes={programmes}
                   variationStartedAt={variationStartedAt}
                   onVariationOpen={openVariation}
                 />

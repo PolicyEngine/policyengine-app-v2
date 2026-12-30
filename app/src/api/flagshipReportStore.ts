@@ -172,6 +172,15 @@ export interface FlagshipReportStore {
   create: (report: NewFlagshipReport) => Promise<FlagshipReportRecord>;
   /** This session's records, newest first. */
   findMine: (countryId?: string) => Promise<FlagshipReportRecord[]>;
+  /**
+   * This session's records of the reports that include one of its saved
+   * households (`savedHouseholdId`, the user-household association's ID),
+   * newest first: its household reports calculated for that household, and
+   * the society-wide reports whose Household tab holds it. Archived ones are
+   * listed, marked archived, as findMine lists them. Only the API v2 store
+   * holds saved households; the others answer none.
+   */
+  findIncludingHousehold: (savedHouseholdId: string) => Promise<FlagshipReportRecord[]>;
   findById: (id: string) => Promise<FlagshipReportRecord | null>;
   /** The record pointing at an API report, when this session has one. */
   findByApiReportId: (apiReportId: string) => Promise<FlagshipReportRecord | null>;
@@ -447,6 +456,11 @@ export class ApiFlagshipReportStore implements FlagshipReportStore {
     );
   }
 
+  /** Saved households are kept on API v2 only: none of these rows includes one. */
+  async findIncludingHousehold(_savedHouseholdId: string): Promise<FlagshipReportRecord[]> {
+    return [];
+  }
+
   async findById(id: string): Promise<FlagshipReportRecord | null> {
     const item = await this.routes.get(id);
     return item && isLegacyId(item.legacy_report_id) ? recordFromItem(onlyV1Report(item)) : null;
@@ -560,6 +574,16 @@ export class ApiV2FlagshipReportStore implements FlagshipReportStore {
       return [];
     }
     const items = await this.routes.list();
+    return newestFirst(readableReports(items.filter(namesAReport).map(parseReportItem)));
+  }
+
+  /**
+   * One filtered read of the rows (`user_household_id`, a request per page
+   * of results), which API v2 answers with the rows of the household's
+   * household reports and of the society-wide reports linked to it.
+   */
+  async findIncludingHousehold(savedHouseholdId: string): Promise<FlagshipReportRecord[]> {
+    const items = await this.routes.list({ user_household_id: savedHouseholdId });
     return newestFirst(readableReports(items.filter(namesAReport).map(parseReportItem)));
   }
 
@@ -735,6 +759,11 @@ export class LocalStorageFlagshipReportStore implements FlagshipReportStore {
           (this.routes === 'v2' || !!record.apiReportId)
       )
     );
+  }
+
+  /** Saved households are kept on API v2 only: none of this browser's records includes one. */
+  async findIncludingHousehold(_savedHouseholdId: string): Promise<FlagshipReportRecord[]> {
+    return [];
   }
 
   async findById(id: string): Promise<FlagshipReportRecord | null> {

@@ -1175,3 +1175,14 @@ describe('societyWide API Northern Ireland region', () => {
     expect(requestUrl.searchParams.get('region')).toBe(NORTHERN_IRELAND_REGION_CODE);
   });
 });
+
+test('recorded bundle beside the result survives caching the result alone', async () => {
+  const bundle = { ...mockUSPolicyEngineBundle, manifest_revision: 'abc' };
+  const body = { ...mockCompletedResponseWithBundleBesideResult, policyengine_bundle: bundle };
+  vi.mocked(global.fetch).mockResolvedValueOnce(Response.json(body));
+  const response = await fetchSocietyWideCalculation('us', '2', '1', {
+    region: 'us',
+    time_period: CURRENT_YEAR,
+  });
+  expect(JSON.parse(JSON.stringify(response.result)).policyengine_bundle).toEqual(bundle);
+});

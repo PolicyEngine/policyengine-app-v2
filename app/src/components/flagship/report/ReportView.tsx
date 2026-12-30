@@ -9,6 +9,7 @@ import PolicyValuesTable, { provisionsColumn } from '@/components/flagship/Polic
 import BudgetWindowCard from '@/components/flagship/report/BudgetWindowCard';
 import BudgetWindowSummary from '@/components/flagship/report/BudgetWindowSummary';
 import CongressionalDistrictSection from '@/components/flagship/report/CongressionalDistrictSection';
+import CurrentLawOverview from '@/components/flagship/report/CurrentLawOverview';
 import DistrictImpactCard from '@/components/flagship/report/DistrictImpactCard';
 import EconomicImpactCharts from '@/components/flagship/report/EconomicImpactCharts';
 import HouseholdExamples from '@/components/flagship/report/household/HouseholdExamples';
@@ -134,6 +135,7 @@ export interface ReportViewProps {
   /** A budget window asked for with the run (in Build): its section opens running. */
   budgetWindow?: { startYear: number; windowSize: number };
   provisions: RunReportProvision[];
+  currentLawOnly?: boolean;
   /**
    * The values of the report's dynamic (on the API v2 routes), which the
    * Adjust panel's "Model assumptions" control starts from.
@@ -297,6 +299,7 @@ export default function ReportView({
   populationLabel,
   budgetWindow,
   provisions,
+  currentLawOnly = false,
   dynamics,
   dynamicsLoading = false,
   dynamicsUnknown = false,
@@ -360,11 +363,12 @@ export default function ReportView({
   // A UK report on one constituency or local authority has no maps of
   // them, as in v2: no tab, no overview card.
   const isUK = countryId === 'uk';
-  const showDistrictsSection = !(isUK && isUKLocalLevelRegion(region));
+  const showDistrictsSection = !currentLawOnly && !(isUK && isUKLocalLevelRegion(region));
   // Only the US's survey households are ever shown, only a nationwide report
   // calculates the national survey, and only API v2 answers its households:
   // a report saved on API v1 has none.
   const showBreakdownsSection =
+    !currentLawOnly &&
     countryId === 'us' &&
     congressionalDistrictScope(region) === 'nationwide' &&
     calculationRoutes === 'v2';
@@ -375,6 +379,7 @@ export default function ReportView({
       ? SECTIONS.filter((section) => section.id === REPORT_OVERVIEW_TAB)
       : SECTIONS.filter(
           ({ id }) =>
+            (id !== 'economy' || !currentLawOnly) &&
             (id !== 'districts' || showDistrictsSection) &&
             (id !== 'breakdowns' || showBreakdownsSection)
         ).map((section) =>
@@ -480,11 +485,12 @@ export default function ReportView({
     year,
     region,
   });
-  const metrics = output
-    ? reportMetrics(output, countryId, {
-        stateRevenue: leadsWithStateRevenue(region, provisions),
-      })
-    : (storedMetrics ?? []);
+  const metrics =
+    output && !currentLawOnly
+      ? reportMetrics(output, countryId, {
+          stateRevenue: leadsWithStateRevenue(region, provisions),
+        })
+      : (storedMetrics ?? []);
 
   // One heading for the household tab's states that draw one: waiting for
   // the variables, the section itself, and the policies not known yet.
@@ -495,8 +501,22 @@ export default function ReportView({
     </ReportTabPanel>
   );
   // The report's own sections, drawn only when no view is in their place.
-  const sectionPanel = (id: string, content: ReactNode) =>
-    sectionsOverride ? null : tabPanel(id, content);
+  const sectionPanel = (id: string, content: ReactNode) => {
+    if (sectionsOverride || !sections.some((section) => section.id === id)) {
+      return null;
+    }
+    if (currentLawOnly && id === REPORT_OVERVIEW_TAB) {
+      return tabPanel(
+        id,
+        <>
+          {overviewLead}
+          {output && <CurrentLawOverview output={output} countryId={countryId} />}
+          {overviewFooter}
+        </>
+      );
+    }
+    return tabPanel(id, content);
+  };
 
   return (
     <div style={{ width: '100%', minWidth: 0 }}>
@@ -537,7 +557,7 @@ export default function ReportView({
                   'policy',
                   <Stack style={{ gap: spacing.xl }}>
                     {/* Said first, before a page of results that all read "no change". */}
-                    {output && isSocietyWideReportNoOp(output) && (
+                    {!currentLawOnly && output && isSocietyWideReportNoOp(output) && (
                       <NoChangeNotice
                         year={year}
                         provisions={provisions}
@@ -754,6 +774,7 @@ export default function ReportView({
                         heading={householdHeading}
                       >
                         <HouseholdImpactSection
+                          currentLawOnly={currentLawOnly}
                           // The section sets its heading's line, with "Compare all" at the right.
                           heading={householdHeading}
                           // New policies, year or region start a new form, with nothing run.
@@ -798,6 +819,7 @@ export default function ReportView({
                   <Stack style={{ gap: spacing.md, paddingBottom: spacing['2xl'] }}>
                     <ReportSectionHeading id="validation" title="Validation" />
                     <ReportValidation
+                      currentLawOnly={currentLawOnly}
                       countryId={countryId}
                       paths={provisions.map((p) => p.path)}
                       region={region}
@@ -842,6 +864,7 @@ export default function ReportView({
           </Stack>
         </div>
         <ReportAdjustPanel
+          currentLawOnly={currentLawOnly}
           title={title}
           sourceNote={sourceNote}
           provisions={provisions}

@@ -128,11 +128,20 @@ describe('v2Publications', () => {
   test('given another run then publishNewRun sends it and gives the page with it first', async () => {
     const { sent } = stubAuthorsApi({ publication: publicationItem() });
 
-    const publication = await publishNewRun(client(), 'us', OWN_REPORT_ID, V2_OTHER_REPORT_RUN_ID);
+    const content = [outputBlock('budgetary_impact')];
+
+    const publication = await publishNewRun(
+      client(),
+      'us',
+      OWN_REPORT_ID,
+      V2_OTHER_REPORT_RUN_ID,
+      content
+    );
 
     expect(sent).toEqual([
-      { request: `POST ${VERSIONS_PATH}`, body: { run_id: V2_OTHER_REPORT_RUN_ID } },
+      { request: `POST ${VERSIONS_PATH}`, body: { run_id: V2_OTHER_REPORT_RUN_ID, content } },
     ]);
+    expect(publication.content).toEqual(content);
     expect(publication.versions.map((version) => version.run_id)).toEqual([
       V2_OTHER_REPORT_RUN_ID,
       V2_REPORT_RUN_ID,

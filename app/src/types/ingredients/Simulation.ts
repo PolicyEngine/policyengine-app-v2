@@ -1,3 +1,4 @@
+import type { PolicyEngineBundle } from '@/api/societyWideCalculation';
 import { countryIds } from '@/libs/countries';
 
 /**
@@ -18,6 +19,7 @@ export interface Simulation {
   id?: string; // Optional - only exists after API creation
   countryId?: (typeof countryIds)[number];
   apiVersion?: string;
+  policyengineBundle?: PolicyEngineBundle;
   policyId?: string;
   populationId?: string; // Can be either householdId or geographyId
   populationType?: 'household' | 'geography'; // Indicates the type of populationId

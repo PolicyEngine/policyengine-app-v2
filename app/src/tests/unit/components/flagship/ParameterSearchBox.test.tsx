@@ -347,7 +347,43 @@ describe('ParameterSearchBox', () => {
     expect(screen.queryByRole('option', { name: /ut only/i })).not.toBeInTheDocument();
   });
 
-  test('given no label for a state then the filter falls back to its code', async () => {
+  test('given a code with no name then the menu leaves it out', async () => {
+    // Given
+    const user = userEvent.setup();
+    const entriesWithAnUnnamedPlace: ParameterSearchEntry[] = [
+      ...ENTRIES,
+      {
+        path: 'gov.usda.snap.income.deductions.standard.PR',
+        label: 'Puerto Rico',
+        breadcrumb: 'SNAP → Standard deduction → Puerto Rico',
+        unit: 'currency-USD',
+        description: null,
+        isContrib: false,
+        stateCode: 'pr',
+      },
+    ];
+    render(
+      <ParameterSearchBox
+        entries={entriesWithAnUnnamedPlace}
+        onSelect={vi.fn()}
+        stateLabels={{ ut: 'Utah' }}
+      />
+    );
+
+    // When
+    await user.click(screen.getByRole('button', { name: /state scope/i }));
+
+    // Then
+    expect(screen.getByRole('option', { name: /^utah/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /^PR/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'All jurisdictions',
+      'Federal only',
+      'UtahUT',
+    ]);
+  });
+
+  test('given no state is named then the menu still offers federal only', async () => {
     // Given
     const user = userEvent.setup();
     render(<ParameterSearchBox entries={ENTRIES} onSelect={vi.fn()} />);
@@ -356,8 +392,8 @@ describe('ParameterSearchBox', () => {
     await user.click(screen.getByRole('button', { name: /state scope/i }));
 
     // Then
-    expect(screen.getByRole('option', { name: /^UT/ })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /utah/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /^federal only/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /^UT/ })).not.toBeInTheDocument();
   });
 
   test('given anything is typed then the page is told the search is active', async () => {

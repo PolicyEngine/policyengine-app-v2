@@ -80,6 +80,7 @@ function accountStore(mine: FlagshipReportRecord[]) {
       })
     ),
     findMine: vi.fn(async () => mine),
+    findIncludingHousehold: vi.fn(),
     findById: vi.fn(),
     findByApiReportId: vi.fn(),
     findByReportId: vi.fn(),

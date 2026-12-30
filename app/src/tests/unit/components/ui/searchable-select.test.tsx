@@ -301,4 +301,21 @@ describe('SearchableSelect', () => {
     expect(screen.getByRole('combobox', { name: 'County' })).toBeDisabled();
     expect(screen.queryByPlaceholderText(SEARCH)).not.toBeInTheDocument();
   });
+
+  test('given two matches then ArrowDown highlights the second and Enter chooses it', async () => {
+    // Given
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(<Chooser onValueChange={onValueChange} />);
+    expect(await optionsFor(user, 'al')).toEqual(['Alameda County', 'Alpine County']);
+
+    // When
+    await user.keyboard('{ArrowDown}');
+
+    // Then
+    const alpine = screen.getByRole('option', { name: 'Alpine County', selected: true });
+    expect(screen.getByPlaceholderText(SEARCH)).toHaveAttribute('aria-activedescendant', alpine.id);
+    await user.keyboard('{Enter}');
+    expect(onValueChange).toHaveBeenCalledWith('06003');
+  });
 });
