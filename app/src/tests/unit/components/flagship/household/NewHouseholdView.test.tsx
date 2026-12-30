@@ -103,9 +103,11 @@ vi.mock('@/hooks/useRunHouseholdReport', async () => {
 });
 
 const mockSave = vi.fn();
+const mockRename = vi.fn();
 vi.mock('@/hooks/useSavedHouseholds', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks/useSavedHouseholds')>()),
   useSaveHousehold: () => ({ mutateAsync: mockSave, isPending: false }),
+  useRenameSavedHousehold: () => ({ mutateAsync: mockRename, isPending: false }),
 }));
 
 const mockFindReforms = vi.fn();
@@ -297,6 +299,31 @@ describe('NewHouseholdView', () => {
     expect((mockRun.mock.calls[1][0].savedHousehold as SavedHousehold).id).toBe(
       SAVED_NEW_HOUSEHOLD_ID
     );
+  });
+
+  test('given the household renamed after a start that failed then the saved household is renamed, and not saved again', async () => {
+    // Given
+    const user = userEvent.setup();
+    mockRunOutcome.fails = true;
+    const { bar } = await renderPage();
+    await user.click(within(bar).getByRole('button', { name: CURRENT_LAW_RUN }));
+    expect(await within(bar).findByRole('alert')).toHaveTextContent(START_FAILED_MESSAGE);
+    await nameHousehold(user, NEW_HOUSEHOLD_NAME);
+
+    // When
+    await user.click(within(bar).getByRole('button', { name: CURRENT_LAW_RUN }));
+
+    // Then
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
+    expect(mockSave).toHaveBeenCalledTimes(1);
+    expect(mockRename).toHaveBeenCalledExactlyOnceWith({
+      savedHouseholdId: SAVED_NEW_HOUSEHOLD_ID,
+      label: NEW_HOUSEHOLD_NAME,
+    });
+    expect(mockRun.mock.calls[1][0].savedHousehold).toMatchObject({
+      id: SAVED_NEW_HOUSEHOLD_ID,
+      label: NEW_HOUSEHOLD_NAME,
+    });
   });
 
   test('given another year then the household is copied into it, and is saved and run in it', async () => {
