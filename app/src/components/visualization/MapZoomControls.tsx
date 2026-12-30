@@ -6,6 +6,14 @@ export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 20;
 export const ZOOM_STEP = 1.5;
 
+/**
+ * How far below its parent's top the buttons' row ends, in pixels: it sits
+ * `spacing.sm` (8 px) down, with `spacing.xs` (4 px) of padding around
+ * buttons 24 px tall. A map that leaves its top left corner no room for them
+ * puts them in a band this tall above it.
+ */
+export const MAP_ZOOM_CONTROLS_BOTTOM = 40;
+
 interface MapZoomControlsProps {
   /** How far the map is zoomed now: 1 is its first view. */
   zoom: number;

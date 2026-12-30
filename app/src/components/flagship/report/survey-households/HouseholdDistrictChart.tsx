@@ -36,7 +36,10 @@ import { ErrorState } from '@/components/flagship/states';
 import { Stack } from '@/components/ui';
 import { useGeoJSONLoader } from '@/components/visualization/choropleth/useGeoJSONLoader';
 import { stateDistrictFeatures } from '@/components/visualization/choropleth/utils';
-import { MapZoomControls } from '@/components/visualization/MapZoomControls';
+import {
+  MAP_ZOOM_CONTROLS_BOTTOM,
+  MapZoomControls,
+} from '@/components/visualization/MapZoomControls';
 import { useMapZoom } from '@/components/visualization/useMapZoom';
 import { usePhoneLayout } from '@/contexts/ColumnWidthContext';
 import { colors, spacing, typography } from '@/designTokens';
@@ -54,13 +57,6 @@ const HEX_MAP_SHAPE = 1.39;
 
 /** A state's chart is at most as tall as the chart by income can be. */
 const STATE_CHART_GREATEST_HEIGHT = 720;
-
-/**
- * The height in pixels of the band above a state's map that holds its zoom
- * buttons: `MapZoomControls` sits 8 px down, with 4 px of padding around
- * buttons 24 px tall, so it ends 40 px down, where the map starts.
- */
-const ZOOM_BUTTONS_BAND = 40;
 
 const DISTRICT_LAYOUT: CircleLayoutMethod<DistrictLayoutInput> = {
   layOut: layoutDistricts,
@@ -235,11 +231,14 @@ export default function HouseholdDistrictChart({
                 maxWidth: STATE_CHART_GREATEST_HEIGHT * shape,
                 marginLeft: 'auto',
                 marginRight: 'auto',
-                paddingTop: ZOOM_BUTTONS_BAND,
+                paddingTop: MAP_ZOOM_CONTROLS_BOTTOM,
               }
             : undefined
         }
       >
+        {/* The zoom buttons come before the map's box, so that a household's
+            card, which has the same zIndex, is drawn over them. */}
+        {state && zoomControls}
         <div ref={plot} style={{ position: 'relative', aspectRatio: shape }}>
           <canvas
             ref={canvas}
@@ -309,7 +308,6 @@ export default function HouseholdDistrictChart({
             />
           )}
         </div>
-        {state && zoomControls}
       </div>
       <HouseholdLegend classes={colours.classes} />
     </Stack>
