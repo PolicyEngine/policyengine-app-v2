@@ -1,4 +1,5 @@
 import type { BillSponsor, TrackedBill } from '@/api/billFeed';
+import { CALCULATOR_URL } from '@/constants';
 
 /**
  * "January 12, 2027" from an ISO date or timestamp. It reads the first ten
@@ -66,4 +67,39 @@ export function introducedLine(bill: TrackedBill): string {
     parts.push(session);
   }
   return parts.join(' · ');
+}
+
+/** A saved App v3 report's path: country, then the report's UUID. */
+const SAVED_REPORT_PATH =
+  /^\/[a-z]{2}\/report\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i;
+
+/** The hosts a saved report's URL may name: the website's and the calculator's. */
+const SAVED_REPORT_HOSTS = new Set([
+  'policyengine.org',
+  'www.policyengine.org',
+  'app.policyengine.org',
+]);
+
+/**
+ * The link to the saved App v3 report the bill's review approved, or null.
+ * The tracker stores policyengine.org's report URL, but saved reports open
+ * on the calculator (app.policyengine.org), so the link goes there with the
+ * same path. Anything else (another host, plain http, another kind of page,
+ * a URL that doesn't parse) gets no link, since the feed's text reaches an
+ * href.
+ */
+export function approvedReportHref(url: string | undefined): string | null {
+  if (!url) {
+    return null;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' &&
+      SAVED_REPORT_HOSTS.has(parsed.hostname) &&
+      SAVED_REPORT_PATH.test(parsed.pathname)
+      ? `${CALCULATOR_URL}${parsed.pathname.replace(/\/$/, '')}`
+      : null;
+  } catch {
+    return null;
+  }
 }
