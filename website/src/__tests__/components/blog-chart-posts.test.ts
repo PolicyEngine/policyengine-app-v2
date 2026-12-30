@@ -355,7 +355,7 @@ describe("state charitable giving post figures", () => {
     const rows = new Map(
       [
         ...markdown.matchAll(
-          /^\| (.+?)(?:\[\^open\])? \| ([\d.]+)¢ \| ([\d.]+)¢ \|/gm,
+          /^\| (.+?)(?:\[\^open\])? \| ([\d.]+)¢ \| [^|]+ \| ([\d.]+)¢ \|/gm,
         ),
       ].map((m) => [m[1], [Number(m[2]), Number(m[3])]]),
     );
