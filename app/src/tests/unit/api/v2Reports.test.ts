@@ -13,7 +13,9 @@ import {
   V2_CURRENT_LAW_POLICY_ID,
   V2_REPORT_LIST_LIMIT,
   windowYearState,
+  type V2EconomyReportItem,
 } from '@/api/v2Reports';
+import { mockReportOutput } from '@/tests/fixtures/adapters/reportMocks';
 import {
   jsonResponse,
   requestsTo,
@@ -42,6 +44,8 @@ import {
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import { publicApiPathOf } from '@/tests/fixtures/api/publicApiRouteMocks';
 import { V2_DYNAMIC_ID } from '@/tests/fixtures/api/savedDynamicMocks';
+import { MOCK_UK_REPORT_OUTPUT_WITH_LA } from '@/tests/fixtures/pages/local-authority/localAuthorityComponentMocks';
+import { incompleteSocietyWideResults } from '@/tests/fixtures/pages/reportOutputMocks';
 
 const REPORTS_PATH = '/v2/reports';
 const reportPath = (reportId: string) => `/v2/reports/${reportId}`;
@@ -532,5 +536,61 @@ describe('budgetWindowRequest', () => {
     // Then
     expect(request?.dynamicId).toBe(V2_DYNAMIC_ID);
     expect(request?.reformPolicyId).toBe(V2_REFORM_POLICY_ID);
+  });
+});
+
+describe('finished economy results', () => {
+  test.each(incompleteSocietyWideResults)(
+    'given incomplete output %j then the result is missing',
+    (result) => {
+      const report = v2EconomyReport({ result: result as V2EconomyReportItem['result'] });
+      expect(economyReportState(report)).toMatchObject({
+        status: 'error',
+        output: null,
+        message: 'The report finished without a result.',
+      });
+    }
+  );
+
+  test.each([
+    ['US', mockReportOutput],
+    ['UK', MOCK_UK_REPORT_OUTPUT_WITH_LA],
+    [
+      'zero impact',
+      {
+        ...mockReportOutput,
+        budget: {
+          ...mockReportOutput.budget,
+          budgetary_impact: 0,
+          benefit_spending_impact: 0,
+          tax_revenue_impact: 0,
+          state_tax_revenue_impact: 0,
+        },
+        intra_decile: {
+          ...mockReportOutput.intra_decile,
+          all: {
+            'Gain less than 5%': 0,
+            'Gain more than 5%': 0,
+            'Lose less than 5%': 0,
+            'Lose more than 5%': 0,
+            'No change': 1,
+          },
+        },
+      },
+    ],
+  ] as const)('given a valid %s result then it stays complete', (_, result) => {
+    const report = v2EconomyReport({ result: result as unknown as V2EconomyReportItem['result'] });
+    expect(economyReportState(report)).toMatchObject({ status: 'complete', output: result });
+  });
+
+  test.each([
+    { poverty: { ...mockReportOutput.poverty, poverty: { child: {} } } },
+    { inequality: { ...mockReportOutput.inequality, gini: null } },
+    { decile: { average: [], relative: {} } },
+    { intra_decile: { all: {} } },
+    { budget: { ...mockReportOutput.budget, budgetary_impact: null } },
+  ])('given an incomplete chart section %j then the report fails', (section) => {
+    const result = { ...mockReportOutput, ...section } as unknown as V2EconomyReportItem['result'];
+    expect(economyReportState(v2EconomyReport({ result })).status).toBe('error');
   });
 });

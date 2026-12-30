@@ -150,3 +150,10 @@ export const mockSocietyWideReport = {
   status: 'complete' as const,
   output: null,
 };
+
+export const incompleteSocietyWideResults = [
+  null,
+  {},
+  { budget: { budgetary_impact: 1000 }, earnings: { total_earnings: 50000 } },
+  { intra_decile: { all: {} } },
+];

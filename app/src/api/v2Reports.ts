@@ -1,3 +1,7 @@
+import {
+  isValidSocietyWideOutput,
+  MISSING_RESULT_MESSAGE,
+} from '@/adapters/societyWideOutputValidator';
 import type { BudgetWindowResponse } from '@/api/budgetWindow';
 import {
   createPublicApiClient,
@@ -360,7 +364,6 @@ export const NOT_RUN_MESSAGE =
  * well have been calculated, so this doesn't say that it never was.
  */
 export const NO_CURRENT_RUN_MESSAGE = 'This saved report has no results yet.';
-const MISSING_RESULT_MESSAGE = 'The report finished without a result.';
 const FAILED_MESSAGE = 'The calculation failed.';
 
 /**
@@ -376,7 +379,7 @@ export function economyReportState(
   switch (report.status) {
     case 'succeeded': {
       const output = report.result ? societyWideOutputFromResult(report.result) : null;
-      return output
+      return isValidSocietyWideOutput(output)
         ? { status: 'complete', output, startedAt }
         : { status: 'error', output: null, message: MISSING_RESULT_MESSAGE, startedAt };
     }
