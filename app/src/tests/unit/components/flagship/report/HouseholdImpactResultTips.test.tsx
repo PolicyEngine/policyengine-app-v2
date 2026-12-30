@@ -137,6 +137,20 @@ describe('HouseholdImpactResult what changes', () => {
     );
   });
 
+  test('given a narrow list then no amount breaks after its sign', () => {
+    render(
+      <HouseholdImpactResult
+        impact={impactOf(row('Federal income tax before credits', -995), row('SNAP', 400))}
+        summary="Single · no children"
+        countryId="us"
+      />
+    );
+
+    ['−$995', '+$400', '−$595'].forEach((amount) =>
+      expect(within(whatChanges()).getByText(amount)).toHaveStyle({ whiteSpace: 'nowrap' })
+    );
+  });
+
   test("given a link's picture then the 3 largest changes show, without the total", () => {
     render(
       <ReportLookContext.Provider value={{ look: 'picture' }}>
