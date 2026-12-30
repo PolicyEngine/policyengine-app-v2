@@ -68,6 +68,24 @@ describe('ScopePicker', () => {
     expect(name).toHaveClass('tw:whitespace-nowrap', 'tw:max-sm:whitespace-normal');
   });
 
+  test('given a name joined by slashes then on a phone it can break after each slash, and no word runs past the button (visual check)', () => {
+    render(
+      <ScopePicker
+        value="ae"
+        onChange={vi.fn()}
+        states={[{ code: 'ae', label: 'Armed Forces Africa/Canada/Europe/Middle East' }]}
+        triggerStyle={{}}
+      />
+    );
+
+    const name = screen.getByText('Armed Forces Africa/Canada/Europe/Middle East');
+    expect(name.querySelectorAll('wbr')).toHaveLength(3);
+    for (const breakPoint of name.querySelectorAll('wbr')) {
+      expect(breakPoint.previousSibling?.textContent?.endsWith('/')).toBe(true);
+    }
+    expect(name).toHaveClass('tw:max-sm:wrap-break-word');
+  });
+
   test('given the picker is opened then jurisdictions and states are listed', async () => {
     const user = userEvent.setup();
     render(<ScopePicker value="all" onChange={vi.fn()} states={STATES} triggerStyle={{}} />);
