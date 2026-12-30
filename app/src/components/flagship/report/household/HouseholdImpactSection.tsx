@@ -54,6 +54,8 @@ import {
   type PlaceRequestedHouseholdReport,
 } from '@/hooks/useFlagshipHousehold';
 import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
+import { useHouseholdReportListsChanged } from '@/hooks/useReportsIncludingHousehold';
+import { useInvalidateEverySavedHousehold } from '@/hooks/useSavedHouseholds';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { describeHousehold, householdEarnings } from '@/libs/flagship/householdDescription';
@@ -488,6 +490,13 @@ function HouseholdTab({
   const dynamicId = savedHouseholds?.dynamicId ?? null;
   // A re-run carries the owner's credential, so API v2 records it as theirs.
   const reportClient = useV2ReportClient();
+  // Each saved household's page lists the reports it is on
+  // (useReportsIncludingHousehold): a saved household added to the report,
+  // saved from the tab or taken off it changes those lists.
+  const householdReportListsChanged = useHouseholdReportListsChanged();
+  // An edit points a saved household at new inputs, and a first save or an
+  // edit of a copy saves a new saved household.
+  const savedHouseholdsChanged = useInvalidateEverySavedHousehold();
   // Each household by a key of its own, so removing one keeps the others' inputs.
   const [households, setHouseholds] = useState<TabHousehold[]>(() =>
     listed.map((entry, index) => ({
@@ -579,6 +588,8 @@ function HouseholdTab({
         }
       }, failedSave)
       .finally(() => {
+        // A failed answer may come after API v2 stored the link.
+        householdReportListsChanged();
         setAddingSaved(false);
         setCopyOffered(null);
       });
@@ -618,15 +629,20 @@ function HouseholdTab({
       return;
     }
     setSaveError(null);
-    store.remove(entry).then(() => {
-      // An edit of a copy, saved while the link was removed, may have put a
-      // new link in the copy's place: that leaves the report too.
-      const kept = currentHouseholds.current.find((household) => household.key === key)?.entry;
-      if (isOwned(kept) && kept.id !== entry.id) {
-        store.remove(kept).catch(failedSave);
-      }
-      removeFromTab(key);
-    }, failedSave);
+    // A failed answer may come after API v2 deleted the link, so the
+    // household pages read their reports again either way.
+    store
+      .remove(entry)
+      .then(() => {
+        // An edit of a copy, saved while the link was removed, may have put a
+        // new link in the copy's place: that leaves the report too.
+        const kept = currentHouseholds.current.find((household) => household.key === key)?.entry;
+        if (isOwned(kept) && kept.id !== entry.id) {
+          store.remove(kept).catch(failedSave).finally(householdReportListsChanged);
+        }
+        removeFromTab(key);
+      }, failedSave)
+      .finally(householdReportListsChanged);
   };
   // The tab's title is the saved household's name: the owner's renames it.
   const rename = (key: number, name: string) => {
@@ -672,31 +688,39 @@ function HouseholdTab({
             throw new Error('This household is no longer on the report.');
           }
           const owned = isOwned(household.entry) ? household.entry : null;
-          let saved = owned
-            ? await store
-                .saveEdit(owned, stored.id, { name: household.name, variables: calculated })
-                .catch((error: unknown) => {
-                  if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
-                    throw error;
-                  }
-                  // The edit is saved and linked: the tab keeps the new link,
-                  // and says the copy's link is still on the report.
-                  setSaveError(error.message);
-                  return error.entry;
-                })
-            : await store.addBuilt({
-                householdId: stored.id,
-                name: household.name,
-                year: Number(year),
-                variables: calculated,
-              });
+          let saved: OwnedReportHousehold;
+          try {
+            saved = owned
+              ? await store
+                  .saveEdit(owned, stored.id, { name: household.name, variables: calculated })
+                  .catch((error: unknown) => {
+                    if (!(error instanceof ReportHouseholdCopyNotRemovedError)) {
+                      throw error;
+                    }
+                    // The edit is saved and linked: the tab keeps the new link,
+                    // and says the copy's link is still on the report.
+                    setSaveError(error.message);
+                    return error.entry;
+                  })
+              : await store.addBuilt({
+                  householdId: stored.id,
+                  name: household.name,
+                  year: Number(year),
+                  variables: calculated,
+                });
+          } finally {
+            // A save that fails part-way may already have moved the saved
+            // household to new inputs, or linked it.
+            householdReportListsChanged();
+            savedHouseholdsChanged();
+          }
           // Its first save, or an edit of a copy saved as a new saved household.
           const newLink = !owned || saved.id !== owned.id;
           const now = onTab();
           if (!now) {
             // Removed while it was saved as a new link: that leaves the report too.
             if (newLink) {
-              await store.remove(saved).catch(failedSave);
+              await store.remove(saved).catch(failedSave).finally(householdReportListsChanged);
             }
             return { reportId: saved.reportId, runId: saved.runId };
           }

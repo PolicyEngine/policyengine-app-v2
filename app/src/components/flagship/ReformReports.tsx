@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { IconArrowRight, IconExternalLink, IconRefresh } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
@@ -303,6 +303,7 @@ function ReportRow({
   onArchive,
   archivePending = false,
   archiveColumn = !!onArchive,
+  showReportName = false,
 }: {
   countryId: CountryId;
   report: FlagshipReportRecord;
@@ -320,6 +321,8 @@ function ReportRow({
    * that have a button there: by default, when it has one itself.
    */
   archiveColumn?: boolean;
+  /** Whether the row starts with its report's name: "Expand the CTC · 2026 household report". */
+  showReportName?: boolean;
 }) {
   const standing = useReportStanding(countryId, report);
   // A record saved through the API keeps no year (the report itself
@@ -337,6 +340,12 @@ function ReportRow({
   // own page (D2 · 5), so its row offers none.
   const rerun = standing.kind === 'household' ? undefined : onRerun;
   const finished = standing.finishedAt;
+  // A household report reads as one, beside a society-wide report's "2026 report".
+  const reportKind = year
+    ? `${reportYearLabel(year, countryId)} ${standing.kind === 'household' ? 'household report' : 'report'}`
+    : standing.kind === 'household'
+      ? 'Household report'
+      : 'Report';
   return (
     <div
       data-report-row=""
@@ -361,12 +370,9 @@ function ReportRow({
             color: colors.text.primary,
           }}
         >
-          {/* A household report reads as one, beside a society-wide report's "2026 report". */}
-          {year
-            ? `${reportYearLabel(year, countryId)} ${standing.kind === 'household' ? 'household report' : 'report'}`
-            : standing.kind === 'household'
-              ? 'Household report'
-              : 'Report'}
+          {showReportName
+            ? `${report.title?.trim() || 'Untitled report'} · ${reportKind}`
+            : reportKind}
           {report.archived && <Badge variant="outline">Archived</Badge>}
         </span>
         <span
@@ -433,7 +439,9 @@ function ReportRow({
  * it ran, how it ended when the API knows, and a way back to it — the
  * reform is where its reports are found again. Given `archive`, each row
  * that isn't archived can be archived; the admin's views give none, so
- * their rows only mark an archived report.
+ * their rows only mark an archived report. A saved household's page lists
+ * the reports that include the household with it too, under its own
+ * `heading`, each row starting with its report's name (`showReportNames`).
  */
 export default function ReformReports({
   countryId,
@@ -445,6 +453,9 @@ export default function ReformReports({
   cannotOpenReason,
   emptyNote = 'No reports yet.',
   archive,
+  heading = 'Reports that include this reform',
+  showReportNames = false,
+  notice,
 }: {
   countryId: CountryId;
   reports: FlagshipReportRecord[];
@@ -462,6 +473,15 @@ export default function ReformReports({
   emptyNote?: string;
   /** Archives a row's report; none shows no button. */
   archive?: ArchiveReport;
+  /** The list's heading and accessible name: "Reports that include this reform" when not given. */
+  heading?: string;
+  /** Whether each row starts with its report's name, as a list of more than one reform's reports needs. */
+  showReportNames?: boolean;
+  /**
+   * Shown under the heading in place of the reports, such as a spinner while
+   * they load or why they could not be read; none lists them.
+   */
+  notice?: ReactNode;
 }) {
   const nav = useAppNavigate();
   const headingId = useId();
@@ -496,9 +516,11 @@ export default function ReformReports({
           color: colors.text.primary,
         }}
       >
-        Reports that include this reform
+        {heading}
       </Text>
-      {sorted.length === 0 ? (
+      {notice ? (
+        notice
+      ) : sorted.length === 0 ? (
         <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
           {emptyNote}
         </Text>
@@ -535,6 +557,7 @@ export default function ReformReports({
                 }
                 archivePending={!!archive?.pendingRecordIds.includes(report.id)}
                 archiveColumn={!!archive}
+                showReportName={showReportNames}
               />
             ))}
           </Stack>

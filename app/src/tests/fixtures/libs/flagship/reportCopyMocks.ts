@@ -190,6 +190,7 @@ export function fakeReportStore(records: FlagshipReportRecord[] = []) {
   const store: FlagshipReportStore = {
     create,
     findMine: vi.fn(async () => records),
+    findIncludingHousehold: vi.fn(async () => []),
     findById: vi.fn(async () => null),
     findByApiReportId: vi.fn(async () => null),
     findByReportId: vi.fn(async () => null),
