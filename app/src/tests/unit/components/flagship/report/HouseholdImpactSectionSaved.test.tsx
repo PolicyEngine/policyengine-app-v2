@@ -728,9 +728,7 @@ describe('HouseholdImpactSection on a saved report', () => {
     });
     const { queryClient } = renderSection(source);
     const familyPage = familyPageReportList(queryClient);
-    await user.click(
-      await screen.findByRole('button', { name: 'Create and simulate a new household' })
-    );
+    await user.click(await screen.findByRole('button', { name: 'Set up household' }));
 
     // When
     await user.click(screen.getByRole('button', { name: 'Calculate' }));
