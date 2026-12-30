@@ -378,7 +378,13 @@ export function economyReportState(
   const startedAt = report.run?.created_at;
   switch (report.status) {
     case 'succeeded': {
-      const output = report.result ? societyWideOutputFromResult(report.result) : null;
+      let output: SocietyWideReportOutput | null;
+      try {
+        output = report.result ? societyWideOutputFromResult(report.result) : null;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return { status: 'error', output: null, message, startedAt };
+      }
       return isValidSocietyWideOutput(output)
         ? { status: 'complete', output, startedAt }
         : { status: 'error', output: null, message: MISSING_RESULT_MESSAGE, startedAt };

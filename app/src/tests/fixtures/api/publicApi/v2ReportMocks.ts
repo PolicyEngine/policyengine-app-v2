@@ -6,6 +6,7 @@ import type {
   V2EconomyReportRun,
   V2ReportSimulation,
 } from '@/api/v2Reports';
+import { LIST_SHAPE_CONSTITUENCY_IMPACT } from '@/tests/fixtures/adapters/societyWideOutputNormalizerMocks';
 import { createMockSocietyWideOutput } from '@/tests/fixtures/pages/reportOutputMocks';
 
 /** An API v2 economy report, run for 2026 in California. */
@@ -93,6 +94,18 @@ export function v2EconomyReport(overrides: Partial<V2EconomyReportItem> = {}): V
     cliffs: null,
     ...overrides,
   };
+}
+
+export function v2DuplicateConstituencyReport(): V2EconomyReportItem {
+  const [first, second] = LIST_SHAPE_CONSTITUENCY_IMPACT;
+  return v2EconomyReport({
+    country_id: 'uk',
+    region_code: 'uk',
+    result: {
+      ...createMockSocietyWideOutput(),
+      constituency_impact: [first, { ...second, constituency_code: first.constituency_code }],
+    } as unknown as V2EconomyReportItem['result'],
+  });
 }
 
 /** The same report while its run calculates. */

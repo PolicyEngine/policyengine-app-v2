@@ -33,6 +33,7 @@ import {
   v2BudgetWindowReport,
   v2BudgetWindowRun,
   v2BudgetWindowYear,
+  v2DuplicateConstituencyReport,
   v2EconomyReport,
   v2EconomyRun,
   v2ErrorBody,
@@ -592,5 +593,16 @@ describe('finished economy results', () => {
   ])('given an incomplete chart section %j then the report fails', (section) => {
     const result = { ...mockReportOutput, ...section } as unknown as V2EconomyReportItem['result'];
     expect(economyReportState(v2EconomyReport({ result })).status).toBe('error');
+  });
+
+  test('given a duplicate constituency code then the report returns the normalization error', () => {
+    const report = v2DuplicateConstituencyReport();
+
+    expect(economyReportState(report)).toEqual({
+      status: 'error',
+      output: null,
+      message: 'Duplicate constituency_code: E14001063',
+      startedAt: report.run?.created_at,
+    });
   });
 });
