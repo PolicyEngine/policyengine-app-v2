@@ -1,6 +1,6 @@
 import { cloneElement, type ReactElement } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@test-utils';
+import { render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   PublishedReportCard,
@@ -20,6 +20,7 @@ import {
 import {
   jsonResponse,
   requestsSent,
+  requestsTo,
   stubPublicApiFetch,
   type RouteHandler,
 } from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
@@ -28,6 +29,7 @@ import {
   V2_REFORM_POLICY_ID,
   V2_REFORM_SIMULATION_ID,
   v2EconomyReport,
+  v2ErrorBody,
   v2FinishedBudgetWindowReport,
   v2ItemEnvelope,
   v2Simulation,
@@ -51,6 +53,16 @@ import {
   storedV2Household,
   US_SINGLE_PARENT_V2_BODY,
 } from '@/tests/fixtures/models/household/v2DocumentCodecMocks';
+import {
+  cardHousehold,
+  chartCalculationRoutes,
+  chartOf,
+  householdReportReads,
+  NAMED_HOUSEHOLD,
+  STORED_AXIS_MAXIMUM,
+  type CardChart,
+  type CardHousehold,
+} from '@/tests/fixtures/pages/flagship/publishReportHouseholdMocks';
 import {
   catalogWithCtc,
   reportPath,
@@ -115,7 +127,14 @@ function renderCard(
   {
     caption = null,
     baselineName = null,
-  }: { caption?: string | null; baselineName?: string | null } = {}
+    household = null,
+    chart = null,
+  }: {
+    caption?: string | null;
+    baselineName?: string | null;
+    household?: CardHousehold | null;
+    chart?: CardChart | null;
+  } = {}
 ) {
   const { saved_report: savedReport } = publishedReportItem();
   return render(
@@ -124,7 +143,7 @@ function renderCard(
         shown={publishedReportItem({
           country_id: report.country_id as 'us' | 'uk',
           report,
-          content: [outputBlock(cardKey, { caption })],
+          content: [outputBlock(cardKey, { caption, household, chart })],
           saved_report: {
             ...savedReport,
             baseline_reform: baselineName !== null ? { name: baselineName } : null,
@@ -137,6 +156,9 @@ function renderCard(
     report.country_id as 'us' | 'uk'
   );
 }
+
+/** A linked household's card waits for its report, then its inputs, then a chart's calculations. */
+const READ_IN_TURN = { timeout: 4000 };
 
 describe('PublishedReportCard', () => {
   beforeEach(async () => {
@@ -404,6 +426,7 @@ describe('PublishedReportCard', () => {
 
   test.each([
     ['household_result', 'Household impact'],
+    ['household_changes', 'What changes'],
     ['household_net_income', 'Net income'],
     ['household_inputs', 'Household inputs'],
     ['reform_changes', 'Policy changes'],
@@ -614,6 +637,21 @@ describe('PublishedReportCard', () => {
     await waitFor(() => expect(withoutYear.textContent).toBe(shownWithYear));
   });
 
+  test('given a household report then its headline and what changes are two cards', async () => {
+    renderCard('household_result', householdReportItem());
+    const headline = await screen.findByRole('figure', { name: 'Household impact' });
+    expect(
+      await within(headline).findByText(/^Annual net income (gain|loss)$/)
+    ).toBeInTheDocument();
+    expect(within(headline).getByText('Annual net income after the reform')).toBeInTheDocument();
+    expect(within(headline).queryByRole('table')).not.toBeInTheDocument();
+
+    renderCard('household_changes', householdReportItem());
+    const changes = await screen.findByRole('figure', { name: 'What changes' });
+    expect(await within(changes).findByRole('table', { name: 'What changes' })).toBeInTheDocument();
+    expect(within(changes).queryByText(/^Annual net income/)).not.toBeInTheDocument();
+  });
+
   test('given a household report without a reform then its result is the net income alone', async () => {
     renderCard('household_result', householdReportItem('succeeded', { reform: false }));
 
@@ -621,5 +659,87 @@ describe('PublishedReportCard', () => {
     expect(await within(figure).findByText('Annual net income')).toBeInTheDocument();
     expect(within(figure).queryByRole('table')).not.toBeInTheDocument();
     expect(within(figure).queryByRole('tab')).not.toBeInTheDocument();
+  });
+
+  test("given a card of a linked household then it is drawn from that household's report, at the run the page names", async () => {
+    const reportOfHousehold = reportPath(NAMED_HOUSEHOLD.reportId);
+    fetchStub = stubPublicApiFetch({ ...READS, ...householdReportReads(NAMED_HOUSEHOLD) });
+
+    renderCard('household_result', US_ECONOMY_REPORT, {
+      household: cardHousehold(NAMED_HOUSEHOLD),
+    });
+
+    // The household's own amounts, which the society-wide report has none of.
+    const amounts = await screen.findByText(/1 child · California/, {}, READ_IN_TURN);
+    expect(
+      screen.getByRole('figure', { name: 'Household impact: Rivera family' })
+    ).toContainElement(amounts);
+    expect(
+      requestsTo(fetchStub, reportOfHousehold).map((url) => url.searchParams.get('run_id'))
+    ).toEqual([NAMED_HOUSEHOLD.runId]);
+  });
+
+  test.each([
+    ['marginal_tax_rate', 'Marginal tax rates: Rivera family', 'Difference', 4],
+    ['snap', 'SNAP across earnings: Rivera family', 'Relative', 2],
+  ])(
+    'given a stored chart then it is drawn from its calculations, each read by its ID (%s)',
+    async (variable, title, lastView, calculationCount) => {
+      const chart = chartOf(NAMED_HOUSEHOLD.runId, variable);
+      const calculations = chartCalculationRoutes(chart);
+      fetchStub = stubPublicApiFetch({
+        ...READS,
+        ...householdReportReads(NAMED_HOUSEHOLD),
+        ...calculations,
+      });
+
+      renderCard('household_earnings_chart', US_ECONOMY_REPORT, {
+        household: cardHousehold(NAMED_HOUSEHOLD),
+        chart,
+      });
+
+      const viewChoice = await screen.findByRole('tab', { name: lastView }, READ_IN_TURN);
+      const figure = screen.getByRole('figure', { name: title });
+      expect(figure).toContainElement(viewChoice);
+      // The earnings are the calculation's own, not those the app would vary now.
+      expect(
+        within(figure).getByText(`$${STORED_AXIS_MAXIMUM.toLocaleString('en-US')}`)
+      ).toBeInTheDocument();
+      expect(within(figure).queryByText('$200,000')).not.toBeInTheDocument();
+      expect(within(figure).queryByRole('button', { name: /^Variable/ })).not.toBeInTheDocument();
+      const paths = Object.keys(calculations);
+      expect(paths).toHaveLength(calculationCount);
+      expect(
+        requestsSent(fetchStub)
+          .filter((request) => request.includes('household-run-calculations'))
+          .sort()
+      ).toEqual(paths.map((path) => `GET ${path}`).sort());
+    }
+  );
+
+  test('given a household that can\'t be read then the card says so, and "Try again" only reads', async () => {
+    const reads = householdReportReads(NAMED_HOUSEHOLD);
+    const reportOfHousehold = reportPath(NAMED_HOUSEHOLD.reportId);
+    let isBroken = true;
+    fetchStub = stubPublicApiFetch({
+      ...READS,
+      ...reads,
+      [reportOfHousehold]: (url, request) =>
+        isBroken
+          ? jsonResponse(v2ErrorBody('The database is not answering'), 500)
+          : reads[reportOfHousehold](url, request),
+    });
+
+    renderCard('household_result', US_ECONOMY_REPORT, {
+      household: cardHousehold(NAMED_HOUSEHOLD),
+    });
+    const figure = await screen.findByRole('figure', { name: 'Household impact: Rivera family' });
+    expect(await within(figure).findByText('Could not load the household')).toBeInTheDocument();
+    isBroken = false;
+    await userEvent.click(within(figure).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText(/1 child · California/, {}, READ_IN_TURN)).toBeInTheDocument();
+    // `afterEach` checks that nothing but reads was sent.
+    expect(requestsTo(fetchStub, reportOfHousehold)).toHaveLength(2);
   });
 });

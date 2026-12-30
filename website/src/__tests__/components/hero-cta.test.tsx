@@ -1,7 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { getContrast } from "polished";
 import { describe, expect, test } from "vitest";
 
 import HeroCTA from "@/components/home/HeroCTA";
+import ActionButton from "@/components/static/ActionButton";
+import { colors } from "@/designTokens";
 import { getToolsMenu } from "@/lib/toolsMenu";
 
 describe("HeroCTA", () => {
@@ -37,6 +40,30 @@ describe("HeroCTA", () => {
       expect(
         screen.queryByRole("link", { name: "Enter PolicyEngine" }),
       ).not.toBeInTheDocument();
+    },
+  );
+
+  test.each(["hero", "secondary"])(
+    "%s action meets AA at rest and darkens on hover",
+    (kind) => {
+      render(
+        kind === "hero" ? (
+          <HeroCTA countryId="us" />
+        ) : (
+          <ActionButton text="Read" href="/us" variant="secondary" />
+        ),
+      );
+      const link = screen.getByRole("link");
+      const checkContrast = () => {
+        const { color, backgroundColor } = getComputedStyle(link);
+        expect(getContrast(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
+      };
+      checkContrast();
+      fireEvent.mouseEnter(link);
+      checkContrast();
+      expect(link).toHaveStyle({ backgroundColor: colors.primary[700] });
+      fireEvent.mouseLeave(link);
+      expect(link).toHaveStyle({ backgroundColor: colors.primary[600] });
     },
   );
 });

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import CopyHouseholdIntoYearDialog from '@/components/flagship/household/CopyHouseholdIntoYearDialog';
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import V3VariablesGate from '@/components/flagship/V3VariablesGate';
@@ -81,14 +81,46 @@ export default function HouseholdPanel({
   }
 
   return (
+    <HouseholdDescriptionSection
+      name={population.householdName ?? ''}
+      onRename={(householdName) =>
+        setDraftPopulation({ ...population, scope: 'household', householdName })
+      }
+      open={open}
+      onToggle={() => setOpen((current) => !current)}
+    >
+      <HouseholdSection draft={draft} choices={choices} open={open} saving={saving} />
+    </HouseholdDescriptionSection>
+  );
+}
+
+/**
+ * The section a household is described in, in Build and on a new
+ * household's page: the frame the reform's section has, which names the
+ * household ("Household: Untitled household" until it is named), over what
+ * it holds once the model's variables have loaded.
+ */
+export function HouseholdDescriptionSection({
+  name,
+  onRename,
+  open,
+  onToggle,
+  children,
+}: {
+  name: string;
+  onRename: (name: string) => void;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
     <DraftSection
       title="Household"
       open={open}
-      onToggle={() => setOpen((current) => !current)}
+      onToggle={onToggle}
       naming={{
-        name: population.householdName ?? '',
-        onRename: (householdName) =>
-          setDraftPopulation({ ...population, scope: 'household', householdName }),
+        name,
+        onRename,
         prompt: UNTITLED_HOUSEHOLD,
         placeholder: 'Name your household',
         inputLabel: 'Household name',
@@ -96,10 +128,17 @@ export default function HouseholdPanel({
         maxLength: HOUSEHOLD_NAME_MAX_LENGTH,
       }}
     >
-      <V3VariablesGate label="Loading the household builder">
-        <HouseholdSection draft={draft} choices={choices} open={open} saving={saving} />
-      </V3VariablesGate>
+      <V3VariablesGate label="Loading the household builder">{children}</V3VariablesGate>
     </DraftSection>
+  );
+}
+
+/** The household builder, boxed as the reform's table and the model assumptions' are. */
+export function HouseholdBuilderBox(props: ComponentProps<typeof HouseholdBuilderPanel>) {
+  return (
+    <div style={{ ...SECTION_BOX, padding: `${spacing.lg} ${spacing.lg} ${spacing.sm}` }}>
+      <HouseholdBuilderPanel {...props} />
+    </div>
   );
 }
 
@@ -229,20 +268,12 @@ function HouseholdSection({
       )}
 
       {open && (
-        // Boxed as the reform's table and the model assumptions' are.
-        <div
-          style={{
-            ...SECTION_BOX,
-            padding: `${spacing.lg} ${spacing.lg} ${spacing.sm}`,
-          }}
-        >
-          <HouseholdBuilderPanel
-            household={household}
-            countryId={countryId}
-            year={builderYear}
-            onChange={change}
-          />
-        </div>
+        <HouseholdBuilderBox
+          household={household}
+          countryId={countryId}
+          year={builderYear}
+          onChange={change}
+        />
       )}
 
       {asking && (

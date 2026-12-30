@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@test-utils';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { PublishedReportCardProperties } from '@/components/flagship/publishedReport/PublishedReportCard';
 import { PublishedReportContent } from '@/components/flagship/publishedReport/PublishedReportContent';
 import { useReportCalculationRoutes } from '@/contexts/ReportCalculationRoutesContext';
@@ -11,8 +11,13 @@ import {
 } from '@/contexts/V2BudgetWindowContext';
 import { v2ReportQueryKeys } from '@/hooks/useV2Reports';
 import {
+  jsonResponse,
+  stubPublicApiFetch,
+} from '@/tests/fixtures/api/publicApi/publicApiFetchStub';
+import {
   V2_BUDGET_WINDOW_REPORT_ID,
   v2FinishedBudgetWindowReport,
+  v2ItemEnvelope,
 } from '@/tests/fixtures/api/publicApi/v2ReportMocks';
 import {
   markdownBlock,
@@ -31,9 +36,24 @@ import {
 } from '@/tests/fixtures/components/flagship/publishedReport/publishedReportMocks';
 import { ARCHIVE_TEXT } from '@/tests/fixtures/hooks/useArchiveReportMocks';
 import { testQueryClient } from '@/tests/fixtures/hooks/v3MetadataWrapper';
+import {
+  chartBlock,
+  householdBlock,
+  householdReportAt,
+  householdReportReads,
+  NAMED_HOUSEHOLD,
+  UNNAMED_HOUSEHOLD,
+} from '@/tests/fixtures/pages/flagship/publishReportHouseholdMocks';
 
 /** Stands for a card: its properties, and what the page gives the views inside one. */
-function CardStandIn({ cardKey, fullWidth, caption, baselineName }: PublishedReportCardProperties) {
+function CardStandIn({
+  cardKey,
+  fullWidth,
+  caption,
+  baselineName,
+  household,
+  chart,
+}: PublishedReportCardProperties) {
   const routes = useReportCalculationRoutes();
   const windowReportId = useV2BudgetWindowReportId();
   const windowRunId = useV2BudgetWindowRunId();
@@ -44,6 +64,8 @@ function CardStandIn({ cardKey, fullWidth, caption, baselineName }: PublishedRep
       aria-label={cardKey}
       data-full-width={fullWidth}
       data-baseline={baselineName ?? ''}
+      data-household={household?.name}
+      data-charted={chart?.variable}
       data-routes={routes}
       data-window={`${windowReportId} ${windowRunId}`}
       data-can-rerun={rerun?.canRerun}
@@ -558,5 +580,76 @@ describe('PublishedReportContent', () => {
     renderPage({ saved_report: { ...savedReport, baseline_reform: baseline } });
 
     expect(screen.getAllByRole('figure')[0]).toHaveAttribute('data-baseline', name);
+  });
+
+  describe("a society-wide report's households", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    test("given a society-wide report then its households' cards show and other household cards are left out", () => {
+      stubPublicApiFetch({
+        ...householdReportReads(NAMED_HOUSEHOLD),
+        ...householdReportReads(UNNAMED_HOUSEHOLD),
+      });
+      renderPage({
+        content: [
+          householdBlock('household_result', NAMED_HOUSEHOLD),
+          // Of no household, so there is nothing to draw it from.
+          outputBlock('household_result'),
+          outputBlock('household_earnings_chart'),
+          // The policy changes are the society-wide report's own.
+          householdBlock('reform_changes', NAMED_HOUSEHOLD),
+          householdBlock('household_inputs', UNNAMED_HOUSEHOLD),
+          chartBlock(UNNAMED_HOUSEHOLD, 'snap'),
+        ],
+      });
+
+      expect(
+        screen
+          .getAllByRole('figure')
+          .map((card) => [
+            card.getAttribute('aria-label'),
+            card.getAttribute('data-household'),
+            card.getAttribute('data-charted'),
+          ])
+      ).toEqual([
+        ['household_result', 'Rivera family', null],
+        ['household_inputs', 'Household 2', null],
+        ['household_earnings_chart', 'Household 2', 'snap'],
+      ]);
+    });
+
+    test('given a household calculated on other versions then the details name them', async () => {
+      const sameVersions = householdReportAt(NAMED_HOUSEHOLD);
+      stubPublicApiFetch({
+        ...householdReportReads(UNNAMED_HOUSEHOLD),
+        [`/v2/reports/${NAMED_HOUSEHOLD.reportId}`]: () =>
+          jsonResponse(
+            v2ItemEnvelope({
+              ...sameVersions,
+              run: {
+                ...sameVersions.run!,
+                country_package_version: NEWEST_VERSION.country_package_version!,
+                policyengine_version: NEWEST_VERSION.policyengine_version!,
+              },
+            })
+          ),
+      });
+      renderPage({
+        content: [
+          householdBlock('household_result', NAMED_HOUSEHOLD),
+          householdBlock('household_result', UNNAMED_HOUSEHOLD),
+          householdBlock('household_inputs', UNNAMED_HOUSEHOLD),
+        ],
+      });
+
+      expect(
+        await screen.findByText(
+          /Household 2 was calculated with policyengine\.py v\. 9\.4\.0 and policyengine-us 1\.700\.0\./
+        )
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Rivera family was calculated/)).not.toBeInTheDocument();
+    });
   });
 });

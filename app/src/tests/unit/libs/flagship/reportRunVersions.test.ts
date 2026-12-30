@@ -195,3 +195,10 @@ describe('runStatusLabel', () => {
     expect(runStatusLabel('failed')).toBe('Failed');
   });
 });
+
+test('recorded bundle identifies the data release in run history', () => {
+  const policyengine_bundle = { data_package: 'test-data', data_version: '2', bundle_id: 'b3' };
+  const run = { ...reportRunItem(), policyengine_bundle };
+  expect(runVersionsText(run, 'us')).toContain('test-data 2');
+  expect(runVersionsText(run, 'us')).toContain('b3');
+});

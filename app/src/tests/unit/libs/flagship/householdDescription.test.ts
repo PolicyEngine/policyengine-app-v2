@@ -20,6 +20,17 @@ const UK_VARIABLES = {
   },
 } as unknown as Record<string, VariableInfo>;
 
+const US_VARIABLES = {
+  state_name: {
+    name: 'state_name',
+    label: 'State',
+    possibleValues: [
+      { value: 'NY', label: 'New York' },
+      { value: 'GU', label: 'Guam' },
+    ],
+  },
+} as unknown as Record<string, VariableInfo>;
+
 const withHouseholdInput = (household: Household, variable: string, value: string) =>
   household.setGroupVariableAtYear('households', 'your household', variable, YEAR, value);
 
@@ -33,6 +44,14 @@ describe('describeHousehold', () => {
 
     expect(describeHousehold(household, YEAR, 'us')).toBe('Married · no children · New York');
     expect(householdState(household, YEAR, 'us')).toBe('NY');
+  });
+
+  test("given a US household in a territory then the place reads by the model's name", () => {
+    const household = withHouseholdInput(Household.starter('us', YEAR), 'state_name', 'GU');
+
+    expect(describeHousehold(household, YEAR, 'us', US_VARIABLES)).toBe(
+      'Single · no children · Guam'
+    );
   });
 
   test("given a UK household in a region then the region reads by the model's label", () => {

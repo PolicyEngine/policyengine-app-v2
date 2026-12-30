@@ -55,6 +55,7 @@ import SidePanel from './SidePanel';
 const ADJUST_PANEL_WIDTH = 520;
 
 interface ReportAdjustPanelProps {
+  currentLawOnly?: boolean;
   /** Title of the report being adjusted; a new report's appends "(adjusted)". */
   title: string;
   sourceNote: string;
@@ -192,6 +193,7 @@ function AdjustPanel({
   title,
   sourceNote,
   provisions,
+  currentLawOnly = false,
   reportDynamics,
   loading = false,
   region,
@@ -324,9 +326,9 @@ function AdjustPanel({
     runsBlocked ||
     dynamicsUnknown ||
     baselineStatus === 'loading' ||
-    active.length === 0;
+    (!currentLawOnly && active.length === 0);
 
-  if (provisions.length === 0 && reportDynamics.length === 0 && !loading) {
+  if (!currentLawOnly && provisions.length === 0 && reportDynamics.length === 0 && !loading) {
     return null;
   }
 
@@ -357,7 +359,7 @@ function AdjustPanel({
 
   // Back to Build with the reform as the panel has it, to add to it there.
   // The reader's own report goes with it, so Build can update it.
-  const editInBuild = () => {
+  const editInBuild = (editComparison = false) => {
     loadReportIntoDraft(
       {
         countryId,
@@ -373,6 +375,7 @@ function AdjustPanel({
       },
       {
         name: name.trim() || title,
+        editComparison,
         dynamics,
         savedDynamic,
         changed: { provisions: adjustedProvisions(), region: population, windowYears },
@@ -487,7 +490,7 @@ function AdjustPanel({
 
   return (
     <SidePanel
-      title="Modify reform"
+      title={currentLawOnly ? 'Current law' : 'Modify reform'}
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
       width={ADJUST_PANEL_WIDTH}
@@ -501,7 +504,11 @@ function AdjustPanel({
           padding: `${spacing.md} ${spacing.lg}`,
         }}
       >
-        <NameField label="Reform name" value={name} onChange={setName} />
+        <NameField
+          label={currentLawOnly ? 'Report name' : 'Reform name'}
+          value={name}
+          onChange={setName}
+        />
         <PopulationPicker
           value={population ?? ''}
           onChange={(next) => {
@@ -525,7 +532,11 @@ function AdjustPanel({
         countryId={countryId}
         loading={loading}
         noun="provision"
-        allRemoved="All provisions removed — restore some to recompute."
+        allRemoved={
+          currentLawOnly
+            ? 'Add changes in Build.'
+            : 'All provisions removed — restore some to recompute.'
+        }
         runYear={runYear}
       />
       {/* With none, model assumptions are added in Build's assumptions panel. */}
@@ -619,13 +630,24 @@ function AdjustPanel({
         <Button
           variant="outline"
           className="tw:h-11"
-          onClick={editInBuild}
+          onClick={() => editInBuild()}
           // The baseline's message points here, so it reads buildUnavailable too.
           disabled={buildUnavailable || busy}
         >
           <IconPencil size={16} />
           Edit in Build
         </Button>
+        {baseline && baselineProvisions.length > 0 && baselineStatus === 'ready' && (
+          <Button
+            variant="outline"
+            className="tw:h-11"
+            onClick={() => editInBuild(true)}
+            disabled={buildUnavailable || busy || baselineMissingFromModel.length > 0}
+          >
+            <IconPencil size={16} />
+            Edit comparison
+          </Button>
+        )}
       </Stack>
     </SidePanel>
   );

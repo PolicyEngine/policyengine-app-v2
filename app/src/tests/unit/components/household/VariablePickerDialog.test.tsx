@@ -175,3 +175,31 @@ describe('inputKind', () => {
     expect(kind({ valueType: 'int' })).toBe('Number');
   });
 });
+
+test('given a scrolled picker then opening a topic or returning to the overview starts at the top', async () => {
+  const user = userEvent.setup();
+  const topics = ['Income', 'Housing and utilities'];
+  renderPicker({
+    variables: topics.flatMap((topic) =>
+      Array.from({ length: 60 }, (_, i) => input(`${topic}_${i}`, `${topic} ${i}`))
+    ),
+    groupOf: (v) => v.name.split('_')[0],
+  });
+  const list = screen.getByRole('navigation', { name: 'Variable groups' })
+    .nextElementSibling as HTMLElement;
+
+  list.scrollTop = 500;
+  await user.click(screen.getAllByRole('button', { name: 'Income' })[1]);
+  expect(screen.getByRole('heading', { name: 'Income' })).toBeVisible();
+  expect.soft(list.scrollTop).toBe(0);
+
+  list.scrollTop = 500;
+  await user.click(screen.getByRole('button', { name: 'Housing and utilities' }));
+  expect(screen.getByRole('heading', { name: 'Housing and utilities' })).toBeVisible();
+  expect.soft(list.scrollTop).toBe(0);
+
+  list.scrollTop = 500;
+  await user.click(screen.getByRole('button', { name: 'All topics' }));
+  expect(screen.getByText('Browse by topic')).toBeVisible();
+  expect(list.scrollTop).toBe(0);
+});

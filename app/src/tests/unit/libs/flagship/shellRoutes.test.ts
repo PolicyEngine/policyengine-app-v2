@@ -11,6 +11,8 @@ describe('isFlagshipPagePath', () => {
     '/uk/build/',
     '/us/reforms',
     '/us/reforms?filter=yours',
+    '/us/bills',
+    '/us/bills?session=archive&state=ga',
     '/us/ask',
     '/us/report/abc123',
     '/us/report/bill/hr-1',
@@ -32,6 +34,7 @@ describe('isFlagshipPagePath', () => {
     '/us/report-output/abc123',
     '/us/report',
     '/us/buildings',
+    '/us/billing',
   ])('given the other address %s then it is not a flagship page', (path) => {
     expect(isFlagshipPagePath(path)).toBe(false);
   });

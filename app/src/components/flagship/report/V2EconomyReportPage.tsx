@@ -33,7 +33,7 @@ import RunProgress, {
 } from '@/components/flagship/report/RunProgress';
 import { leadsWithStateRevenue } from '@/components/flagship/ReportContents';
 import { EmptyState, ErrorState } from '@/components/flagship/states';
-import { Group, Stack } from '@/components/ui';
+import { Group, Stack, Switch, Text } from '@/components/ui';
 import { getDurationForRegion } from '@/constants/calculationDurations';
 import { useAppLocation } from '@/contexts/LocationContext';
 import { useAppNavigate } from '@/contexts/NavigationContext';
@@ -95,6 +95,7 @@ import {
 import { parseSharedChart } from '@/libs/flagship/sharedCharts';
 import { linkedHouseholdReports, type LinkedHouseholdReport } from '@/libs/flagship/v2ReportRerun';
 import type { RootState } from '@/store';
+import { recordedBundle } from '@/utils/executionBundle';
 import {
   getEconomyReproducibilityCode,
   getEconomyReproductionUnavailableReason,
@@ -253,6 +254,12 @@ export default function V2EconomyReportPage({
     reformPolicyFailed,
   } = useV2ReportProvisions(countryId, report, growthSettings);
   const comparedWithCurrentLaw = baselinePolicyId === V2_CURRENT_LAW_POLICY_ID;
+  const currentLawOnly =
+    !!report?.baseline_simulation &&
+    !!report.reform_simulation &&
+    comparedWithCurrentLaw &&
+    reformPolicyId === V2_CURRENT_LAW_POLICY_ID &&
+    report.baseline_simulation.dynamic_id === report.reform_simulation.dynamic_id;
   // A report whose policies set parameters the current model no longer has
   // cannot be run again: the page names them and runs nothing, as on API v1.
   // Until the policies are read, it offers no re-run either.
@@ -499,11 +506,12 @@ export default function V2EconomyReportPage({
       : undefined;
   const windowYears = budgetWindowYears(budgetWindow, year);
   const [view, setView] = useState<string | null>(null);
+  const [includeDataFrame, setIncludeDataFrame] = useState(false);
   // The link of a chart opens the year that the chart shows.
   const linkedYear = String(
     parseSharedChart(new URLSearchParams(search).get(REPORT_CHART_PARAM))?.year
   );
-  const firstView = windowYears.length > 1 ? ALL_YEARS : year;
+  const firstView = windowYears.length > 1 && !currentLawOnly ? ALL_YEARS : year;
   const shownView = view ?? (windowYears.includes(linkedYear) ? linkedYear : firstView);
   const allYears = shownView === ALL_YEARS;
   const shownYear = allYears || !windowYears.includes(shownView) ? year : shownView;
@@ -710,6 +718,7 @@ export default function V2EconomyReportPage({
   // current run calculates, after it fails, or when it can't be read.
   const publishButton = (
     <PublishReportButton
+      hidePublish={currentLawOnly}
       countryId={countryId}
       userReportId={link}
       ownRecord={recordQuery.data ?? null}
@@ -952,18 +961,23 @@ export default function V2EconomyReportPage({
   // decided from the same region and changes. While the changes load, which
   // figure leads isn't known, so the code waits for them too.
   const sidesLoaded = sideValues.status === 'ready' && !provisionsLoading;
+  const bundle = recordedBundle(report?.result, report?.run, report);
   const reproduction: EconomyReproduction = {
+    policyengineBundle: bundle,
+    currentLawOnly,
+    includeDataFrame,
     countryId,
     regionCode: report?.region_code ?? null,
     datasetName: report?.dataset_name ?? null,
     years: (windowYears.length ? windowYears : [year]).filter(Boolean).map(Number),
-    policyengineVersion: report?.run?.policyengine_version ?? null,
-    countryPackageVersion: report?.run?.country_package_version ?? null,
+    policyengineVersion: bundle?.policyengine_version ?? report?.run?.policyengine_version ?? null,
+    countryPackageVersion: bundle?.model_version ?? report?.run?.country_package_version ?? null,
     options: report?.options ?? {},
     baseline: sidesLoaded ? sideValues.baseline : null,
     reform: sidesLoaded ? sideValues.reform : null,
     stateRevenue: leadsWithStateRevenue(region, provisions),
   };
+  const unavailableReason = getEconomyReproductionUnavailableReason(reproduction);
   const pythonCode = (
     <Stack style={{ gap: spacing.md }}>
       {sideValues.status === 'error' && (
@@ -974,12 +988,25 @@ export default function V2EconomyReportPage({
           onRetry={sideValues.retry}
         />
       )}
+      {!currentLawOnly && !unavailableReason && (
+        <Group className="tw:gap-sm tw:items-center">
+          <Text className="tw:text-sm">Include a pandas DataFrame</Text>
+          <Switch
+            aria-label="Include a pandas DataFrame"
+            checked={includeDataFrame}
+            onCheckedChange={setIncludeDataFrame}
+          />
+        </Group>
+      )}
       <PythonCodeBlock
         countryId={countryId}
-        title="Baseline and reform simulations"
+        title={currentLawOnly ? 'Current law simulation' : 'Baseline and reform simulations'}
         lines={getEconomyReproducibilityCode(reproduction)}
-        unavailableReason={getEconomyReproductionUnavailableReason(reproduction)}
+        unavailableReason={unavailableReason}
         policyengineVersion={reproduction.policyengineVersion}
+        policyengineBundle={bundle}
+        modelVersion={reproduction.countryPackageVersion}
+        datasetName={reproduction.datasetName}
       />
     </Stack>
   );
@@ -1009,6 +1036,7 @@ export default function V2EconomyReportPage({
             <V2ShownReportContext.Provider value={shownReport ? { report: shownReport } : null}>
               <SharedChartProvider page={sharedChartPage}>
                 <ReportView
+                  currentLawOnly={currentLawOnly}
                   title={title}
                   // A new name alone renames the reader's own record of the report.
                   ownRecord={ownRecord}
@@ -1095,6 +1123,7 @@ export default function V2EconomyReportPage({
                   yearSwitcher={
                     windowYears.length > 1 ? (
                       <ReportYearSwitcher
+                        annualOnly={currentLawOnly}
                         years={windowYears}
                         value={shownView}
                         onChange={selectView}

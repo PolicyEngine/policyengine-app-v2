@@ -9,6 +9,13 @@ import { ReportOutputSocietyWideUS } from '@/types/metadata/ReportOutputSocietyW
 export type SocietyWideReportOutput = ReportOutputSocietyWideUS | ReportOutputSocietyWideUK;
 
 export interface PolicyEngineBundle {
+  [field: string]: unknown;
+  model_package?: string | null;
+  data_package?: string | null;
+  dataset_artifact?: string | null;
+  manifest_revision?: string | null;
+  manifest_id?: string | null;
+  bundle_id?: string | null;
   model_version?: string | null;
   policyengine_version?: string | null;
   data_version?: string | null;
@@ -127,6 +134,7 @@ function mergePolicyEngineBundle<Result extends ResultProvenance>(
     ...response,
     result: {
       ...response.result,
+      policyengine_bundle: bundle,
       model_version: bundle.model_version ?? response.result.model_version,
       policyengine_version:
         bundle.policyengine_version ?? response.result.policyengine_version ?? null,

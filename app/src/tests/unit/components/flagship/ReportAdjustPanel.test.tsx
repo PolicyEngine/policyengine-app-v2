@@ -1620,4 +1620,26 @@ describe('ReportAdjustPanel', () => {
       expect(await screen.findByRole('tab', { name: '10 years' })).toBeInTheDocument();
     });
   });
+
+  test('given Edit comparison then Build gets both policies and the report settings', async () => {
+    const user = userEvent.setup();
+    await renderPanel({
+      year: '2027',
+      region: 'state/de',
+      baseline: { reformId: 'rf-plan-b', label: 'Plan B', policyId: 77 },
+      baselineProvisions: [{ ...PROVISIONS[0], value: 5500 }],
+    });
+    const input = screen.getByLabelText(/new value for maximum credit per child/i);
+    await user.clear(input);
+    await user.type(input, '6200');
+    await user.click(screen.getByRole('button', { name: 'Edit comparison' }));
+
+    expect(mockPush).toHaveBeenCalledWith('/us/build');
+    const draft = getDraftReform();
+    expect(draft?.year).toBe(2027);
+    expect(draft?.population?.region).toBe('state/de');
+    expect(draft?.provisions[0].value).toBe(6200);
+    expect(draft?.comparison?.parameters?.[0].values[0].value).toBe(5500);
+    clearDraftReform();
+  });
 });

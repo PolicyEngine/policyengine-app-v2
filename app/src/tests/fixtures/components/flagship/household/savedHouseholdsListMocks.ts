@@ -32,6 +32,9 @@ export const US_HOUSEHOLDS_PATH = '/us/households';
 /** The saved family's own page: its user-household association's ID under the list's address. */
 export const FAMILY_PAGE_PATH = `${US_HOUSEHOLDS_PATH}/${SAVED_HOUSEHOLD_IDS.FAMILY}`;
 
+/** The new household's page, which "New household" opens. */
+export const NEW_HOUSEHOLD_PATH = `${US_HOUSEHOLDS_PATH}/new`;
+
 /** A user-household association's ID that the account does not hold. */
 export const UNKNOWN_SAVED_HOUSEHOLD_ID = '9d3c7f0a-0000-4000-8000-000000000000';
 

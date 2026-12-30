@@ -26,10 +26,35 @@ export function getHouseholdVariationMaxEarnings(currentEarnings: number): numbe
   return getPythonPackageHouseholdVariationMaxEarnings(currentEarnings);
 }
 
-export function buildHouseholdVariationEarningsAxis(maxEarnings: number): number[] {
+/** The earnings that a calculation varied: evenly spaced from `min` to `max`, both included. */
+export type EarningsAxis = Pick<V2HouseholdCalculationAxis, 'min' | 'max' | 'count'>;
+
+/**
+ * Where a variation chart puts its points and the household itself. A stored
+ * calculation says which earnings it varied (`axis`); one that the app has
+ * just asked for has the axis that the app gives every variation.
+ */
+export function variationChartEarnings(currentEarnings: number, axis?: EarningsAxis | null) {
+  const { min, max, count } = axis ?? {
+    min: 0,
+    max: getHouseholdVariationMaxEarnings(currentEarnings),
+    count: HOUSEHOLD_VARIATION_POINT_COUNT,
+  };
+  return {
+    maxEarnings: max,
+    xValues: buildHouseholdVariationEarningsAxis(max, min, count),
+    currentIndex: getHouseholdVariationIndexForEarnings(currentEarnings, max, min, count),
+  };
+}
+
+export function buildHouseholdVariationEarningsAxis(
+  maxEarnings: number,
+  minEarnings = 0,
+  pointCount = HOUSEHOLD_VARIATION_POINT_COUNT
+): number[] {
   return Array.from(
-    { length: HOUSEHOLD_VARIATION_POINT_COUNT },
-    (_, index) => (index * maxEarnings) / (HOUSEHOLD_VARIATION_POINT_COUNT - 1)
+    { length: pointCount },
+    (_, index) => minEarnings + (index * (maxEarnings - minEarnings)) / (pointCount - 1)
   );
 }
 
@@ -66,14 +91,18 @@ export function valueAtOwnEarnings(
 
 export function getHouseholdVariationIndexForEarnings(
   currentEarnings: number,
-  maxEarnings: number
+  maxEarnings: number,
+  minEarnings = 0,
+  pointCount = HOUSEHOLD_VARIATION_POINT_COUNT
 ): number {
-  if (maxEarnings <= 0) {
+  if (maxEarnings <= minEarnings) {
     return 0;
   }
 
-  const clampedEarnings = Math.max(0, Math.min(currentEarnings, maxEarnings));
-  return Math.round((clampedEarnings / maxEarnings) * (HOUSEHOLD_VARIATION_POINT_COUNT - 1));
+  const clampedEarnings = Math.max(minEarnings, Math.min(currentEarnings, maxEarnings));
+  return Math.round(
+    ((clampedEarnings - minEarnings) / (maxEarnings - minEarnings)) * (pointCount - 1)
+  );
 }
 
 export function addHouseholdVariationAxesToPythonPackageData(

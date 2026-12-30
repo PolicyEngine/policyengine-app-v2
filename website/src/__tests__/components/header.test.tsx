@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -60,5 +61,37 @@ describe("Header", () => {
 
     expect(screen.getByTestId("site-header")).not.toHaveStyle({ opacity: "0" });
     expect(screen.getByText("Menu")).toBeVisible();
+  });
+
+  test("Tab enters only the open drawer and closing restores focus", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <Header />
+        <button>After header</button>
+      </>,
+    );
+    const trigger = screen.getByRole("button", { name: "Toggle navigation" });
+    const after = screen.getByRole("button", { name: "After header" });
+    trigger.focus();
+    await user.tab();
+    expect(after).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const close = screen.getByRole("button", { name: "Close menu" });
+    expect(close.closest("[inert]")).toBeNull();
+    await user.tab();
+    expect(close).toHaveFocus();
+    await user.tab();
+    expect(document.activeElement).toHaveAccessibleName("Research");
+
+    await user.click(close);
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(close.closest("[inert]")).not.toBeNull();
+    await user.tab();
+    expect(after).toHaveFocus();
   });
 });

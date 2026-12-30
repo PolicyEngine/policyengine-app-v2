@@ -11,6 +11,7 @@ import { forgetComparisonReports } from '@/libs/flagship/comparisonReports';
 import { savedReportSessionKey, sessionPageReruns } from '@/libs/flagship/reportPageSession';
 import {
   forgetAccountReportMeta,
+  prepareV2RunRecords,
   readReportMeta,
   runFlagshipReport,
   type V2ReportRunContext,
@@ -684,6 +685,47 @@ const SUBSTITUTION_ELASTICITY_AT_CURRENT_LAW = {
   baselineValue: 0,
   value: 0,
 };
+
+describe('a run with no provisions on the v2 routes', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test.each([
+    ['no saved reform', null],
+    ['a saved reform', SAVED_BASELINE_REFORM_ID],
+  ])('given a place and %s then it refuses to run, and sends nothing', async (_case, reformId) => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    const run = runFlagshipReport({ ...baseArgs, provisions: [], reformId, v2: v2Context() });
+
+    // Then
+    await expect(run).rejects.toThrow(/no provisions/);
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+
+  test('given a household run then prepareV2RunRecords makes no policy, for either side', async () => {
+    // Given
+    const fetchStub = stubRunRoutes();
+
+    // When
+    const records = await prepareV2RunRecords(
+      { countryId: 'us', provisions: [], year: 2026, dynamicId: V2_DYNAMIC_ID },
+      v2Context()
+    );
+
+    // Then
+    expect(records).toMatchObject({
+      reformPolicyId: null,
+      baselinePolicyId: null,
+      dynamicId: V2_DYNAMIC_ID,
+      policies: [],
+    });
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+});
 
 describe("runFlagshipReport on the v2 routes, with the run's dynamics", () => {
   /** The run context with the US dynamic-parameter category to load. */

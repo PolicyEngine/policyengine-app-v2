@@ -111,4 +111,23 @@ describe('useDraftBaseline', () => {
     // Then
     expect(result.current.options).toEqual([]);
   });
+
+  test('given an edited comparison then neither historical policy ID reaches the run', async () => {
+    const parameters = savedCtcReform({ id: LISTED_REFORM_ID }).parameters;
+    const draft = {
+      ...draftComparedWith('report-comparison'),
+      comparison: {
+        label: 'Edited plan',
+        edited: true,
+        policyId: 77,
+        v2PolicyId: 'previous-policy',
+        parameters,
+      },
+    };
+    const { result } = renderHook(() => useDraftBaseline(draft), { wrapper: v3Wrapper() });
+
+    await waitFor(() => expect(result.current.forRun).toBeDefined());
+    expect(result.current.comparesAsReport).toBe(false);
+    expect(result.current.forRun).toEqual({ label: 'Edited plan', reformId: null, parameters });
+  });
 });

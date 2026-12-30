@@ -55,6 +55,21 @@ export function isShellBrandExempt(source) {
   );
 }
 
+// Routes whose Vercel project PolicyEngine has paused on purpose. While
+// Vercel answers for such a page that its deployment is paused, there is no
+// page to check, so the audit reports it without failing. Any other failure
+// of the page still fails the audit, and once the project is resumed its
+// shell is checked again. A paused page that isn't listed fails, because
+// Vercel can also pause a project by itself, such as at a spending limit.
+const PAUSED_SOURCES = ["/uk/uk-salary-sacrifice-tool"];
+
+/** What Vercel's `x-vercel-error` header says for a paused project's pages. */
+const DEPLOYMENT_PAUSED = "DEPLOYMENT_PAUSED";
+
+function isPausedOnPurpose({ source, vercelError }) {
+  return vercelError === DEPLOYMENT_PAUSED && PAUSED_SOURCES.includes(source);
+}
+
 /**
  * Maps a repo-relative destination onto the static asset that serves it, or
  * null for destinations pointing at an external origin.
@@ -502,7 +517,15 @@ async function inspectShell(page, url, timeout, enforceShell = true) {
 
   const status = response?.status() ?? null;
   if (status && status >= 400) {
-    return { ok: false, status, reason: `HTTP ${status}` };
+    const vercelError = response.headers()["x-vercel-error"];
+    return {
+      ok: false,
+      status,
+      vercelError,
+      reason: vercelError
+        ? `HTTP ${status} (${vercelError})`
+        : `HTTP ${status}`,
+    };
   }
 
   const bodyText = await page
@@ -684,6 +707,23 @@ export async function auditRoute(
     };
   }
 
+  // Only the live page's own answer counts: a page that isn't live yet must
+  // not be added with a destination that is paused.
+  if (
+    !usedFallback &&
+    isPausedOnPurpose({
+      source: route.source,
+      vercelError: result.vercelError,
+    })
+  ) {
+    result = {
+      ok: true,
+      status: result.status,
+      reason: "paused on purpose — Vercel serves no page to check",
+      paused: true,
+    };
+  }
+
   if (!redirectFailureFallback) await page.close();
   return {
     ...route,
@@ -795,7 +835,9 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
           ? "SKIP"
           : result.pending
             ? "PENDING"
-            : "OK"
+            : result.paused
+              ? "PAUSED"
+              : "OK"
         : "FAIL";
       console.log(`${mark} ${result.source}`);
       console.log(`    ${result.reason}`);
@@ -818,7 +860,9 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   const failures = results.filter((result) => !result.ok);
   const exempt = results.filter((result) => result.exempt);
   const pending = results.filter((result) => result.pending);
-  const enforced = results.length - exempt.length - pending.length;
+  const paused = results.filter((result) => result.paused);
+  const enforced =
+    results.length - exempt.length - pending.length - paused.length;
   console.log(
     `\n${enforced - failures.length}/${enforced} enforced app-zone routes have the PolicyEngine shell.`,
   );
@@ -833,6 +877,15 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     console.log(
       "  The scheduled production audit runs without destination fallback and will enforce these once merged.",
     );
+  }
+
+  if (paused.length > 0) {
+    console.log(
+      `\n${paused.length} route(s) paused on purpose (PAUSED_SOURCES), so readers get Vercel's error page there:`,
+    );
+    for (const route of paused) {
+      console.log(`  - ${route.source}`);
+    }
   }
 
   if (exempt.length > 0) {
@@ -861,7 +914,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     return 1;
   }
 
-  console.log("\nAll audited app-zone routes render the PolicyEngine shell.");
+  console.log("\nAll enforced app-zone routes render the PolicyEngine shell.");
   return 0;
 }
 

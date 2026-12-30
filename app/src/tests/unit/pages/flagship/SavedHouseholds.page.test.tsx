@@ -2,8 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { clearDraftReform, getDraftReform } from '@/libs/draftReform';
+import { UNTITLED_HOUSEHOLD } from '@/libs/flagship/draftLabels';
 import { flagshipReportQueryKeys } from '@/libs/flagship/runReport';
-import SavedHouseholdsPage from '@/pages/flagship/SavedHouseholds.page';
+import SavedHouseholdsPage, { NEW_HOUSEHOLD_ID } from '@/pages/flagship/SavedHouseholds.page';
 import {
   clearV2CatalogVariables,
   seedV2CatalogVariables,
@@ -14,6 +15,7 @@ import {
   RETIRED_LABEL,
   routeRequests,
   SAVED_HOUSEHOLD_IDS,
+  SAVED_HOUSEHOLD_YEAR,
   userHouseholdItem,
   V1_ONLY_LABEL,
   V2_HOUSEHOLD_IDS,
@@ -38,6 +40,7 @@ import {
   HOUSEHOLD_REPORTS_FAILED,
   HOUSEHOLD_REPORTS_HEADING,
   HOUSEHOLD_RUN_BOX,
+  NEW_HOUSEHOLD_PATH,
   NOT_SAVED_NOTICE,
   UNKNOWN_SAVED_HOUSEHOLD_ID,
   US_HOUSEHOLDS_PATH,
@@ -292,17 +295,19 @@ describe('SavedHouseholdsPage', () => {
     ).toHaveAccessibleDescription(`Delete “${FAMILY_LABEL}”?`);
   });
 
-  test('given the households page then its heading has no sentence under it', async () => {
+  test('given the households page then New household sits beside its heading, as New reform does, and no sentence is under them', async () => {
     // Given
     signedInWith([userHouseholdItem()]);
 
     // When
     renderPage();
 
-    // Then — the list follows the heading, as Reforms' tabs follow its heading
+    // Then — the list follows the heading's row, as Reforms' tabs follow its heading's
     const heading = screen.getByRole('heading', { level: 1, name: 'Your households' });
+    const headingRow = heading.parentElement!;
+    expect(headingRow).toContainElement(screen.getByRole('button', { name: 'New household' }));
     const firstRow = await screen.findByRole('listitem', { name: FAMILY_LABEL });
-    expect(heading.nextElementSibling).toContainElement(firstRow);
+    expect(headingRow.nextElementSibling).toContainElement(firstRow);
     expect(
       screen.queryByText(/Choose one when you run a household report/)
     ).not.toBeInTheDocument();
@@ -320,6 +325,39 @@ describe('SavedHouseholdsPage', () => {
     // Then
     expect(mockNavigate).toHaveBeenCalledWith(FAMILY_PAGE_PATH);
     expect(getDraftReform()).toBeNull();
+  });
+
+  test("given New household then the new household's address opens", async () => {
+    // Given
+    const user = userEvent.setup();
+    signedInWith([userHouseholdItem()]);
+    renderPage();
+
+    // When
+    await user.click(screen.getByRole('button', { name: 'New household' }));
+
+    // Then
+    expect(mockNavigate).toHaveBeenCalledWith(NEW_HOUSEHOLD_PATH);
+  });
+
+  test("given the new household's address then Build's household section and bar show, and no saved household is looked for", async () => {
+    // Given
+    const requests = signedInWith([userHouseholdItem()]);
+
+    // When
+    renderPage(NEW_HOUSEHOLD_ID);
+
+    // Then
+    const bar = await screen.findByRole('region', { name: 'Household actions' });
+    expect(screen.getByRole('button', { name: 'Rename the household' })).toHaveTextContent(
+      UNTITLED_HOUSEHOLD
+    );
+    expect(within(bar).getByRole('button', { name: 'Save household' })).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SAVED_NOTICE)).not.toBeInTheDocument();
+    expect(screen.queryByText(CANNOT_OPEN_NOTICE)).not.toBeInTheDocument();
+    expect(
+      requests.some((request) => request.path.endsWith(`/v2/user-households/${NEW_HOUSEHOLD_ID}`))
+    ).toBe(false);
   });
 
   test("given a saved household's address then its own page shows its name, who it describes, when it was saved and its people's inputs", async () => {
@@ -479,6 +517,27 @@ describe('SavedHouseholdsPage', () => {
 
     // Then
     expect(mockNavigate).toHaveBeenCalledWith(`/us/report/${FAMILY_REPORT_IDS.SOCIETY_WIDE}`);
+  });
+
+  test("given a saved household's page then it offers a run between its inputs and Delete", async () => {
+    // Given
+    signedInWith([userHouseholdItem()]);
+
+    // When
+    renderPage(SAVED_HOUSEHOLD_IDS.FAMILY);
+
+    // Then: its own year, under current law, after its inputs and before Delete
+    const box = await screen.findByRole('region', { name: 'Create a report for this household' });
+    expect(
+      within(box).getByRole('button', { name: `Year: ${SAVED_HOUSEHOLD_YEAR}` })
+    ).toBeInTheDocument();
+    expect(within(box).getByRole('button', { name: 'Reform: Current law' })).toBeInTheDocument();
+    const inputs = screen.getByRole('table', { name: HOUSEHOLD_INPUTS_TABLE });
+    const deleteButton = screen.getByRole('button', { name: 'Delete this household' });
+    expect(inputs.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      box.compareDocumentPosition(deleteButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   test('given "All households" on a household\'s page then the list\'s address opens', async () => {

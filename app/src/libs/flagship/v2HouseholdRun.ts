@@ -1,3 +1,4 @@
+import type { PolicyEngineBundle } from '@/api/societyWideCalculation';
 import { isAccountId } from '@/api/v2Associations';
 import type {
   CalculateV2HouseholdOptions,
@@ -29,6 +30,7 @@ import {
 } from '@/models/household/v2DocumentCodec';
 import type { SPMProvenance, SPMSelection } from '@/types/spm';
 import type { V2HouseholdItem } from '@/types/v2Households';
+import { recordedBundle } from '@/utils/executionBundle';
 
 export interface V2HouseholdRunArgs {
   /** The report's year: the household's own year, which the calculation runs in. */
@@ -99,6 +101,7 @@ export function spmOfV2Calculation(output: V2HouseholdCalculationOutput): {
 
 /** One side of a household report's run: its calculated household and the versions the run used. */
 export interface V2CalculatedSide {
+  policyengineBundle?: PolicyEngineBundle;
   output: V2HouseholdCalculationOutput;
   policyengineVersion: string;
   countryPackageVersion: string;
@@ -109,10 +112,12 @@ export interface V2CalculatedSide {
  * country package versions it ran with, and its SPM settings and receipt.
  */
 function provenanceOfV2Side(side: V2CalculatedSide): HouseholdCalculationProvenance {
+  const bundle = recordedBundle(side.output) ?? side.policyengineBundle;
   return {
     policyengineBundle: {
-      policyengine_version: side.policyengineVersion,
-      model_version: side.countryPackageVersion,
+      ...bundle,
+      policyengine_version: bundle?.policyengine_version ?? side.policyengineVersion,
+      model_version: bundle?.model_version ?? side.countryPackageVersion,
     },
     ...spmOfV2Calculation(side.output),
   };
@@ -178,6 +183,7 @@ export function householdRunFromV2Report(
   const { run } = item;
   const side = (output: V2HouseholdReportSideOutput): V2CalculatedSide => ({
     output,
+    policyengineBundle: recordedBundle(item.result, run, item),
     policyengineVersion: run.policyengine_version,
     countryPackageVersion: run.country_package_version,
   });

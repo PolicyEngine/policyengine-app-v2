@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, expectTypeOf, test } from 'vitest';
 import {
   buildProgramEvalCases,
   compareToBaseline,
@@ -8,6 +8,7 @@ import {
   type ParameterSearchEvalCase,
   type ParameterSearchEvalMetrics,
 } from '@/libs/parameterSearchEval';
+import { verifiedPolicies } from '@/tests/fixtures/libs/metadataUtilsMocks';
 
 const CASES: ParameterSearchEvalCase[] = [
   { id: 'found-first', query: 'child tax credit', expectedPaths: ['gov.irs.credits.ctc.amount'] },
@@ -227,4 +228,15 @@ describe('isMetadataCacheFresh', () => {
     expect(isMetadataCacheFresh(null, 24, now)).toBe(false);
     expect(isMetadataCacheFresh({ version: 'x', fetchedAt: 'not a date' }, 24, now)).toBe(false);
   });
+});
+
+test('reads programs with optional numeric verification years without a warning', () => {
+  const { programs, warning } = readModelledPrograms(verifiedPolicies);
+  expect(warning).toBeNull();
+  expect(programs).toEqual(verifiedPolicies.programs);
+  expectTypeOf(programs[0].verified_start_year).toEqualTypeOf<number | undefined>();
+  expectTypeOf(programs[0].verified_end_year).toEqualTypeOf<number | undefined>();
+  expectTypeOf({ ...programs[0], verified_start_year: '2023' }).not.toMatchTypeOf<
+    (typeof programs)[number]
+  >();
 });

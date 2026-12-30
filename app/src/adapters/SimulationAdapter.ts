@@ -1,6 +1,7 @@
 import { Simulation } from '@/types/ingredients/Simulation';
 import { SimulationMetadata } from '@/types/metadata/simulationMetadata';
 import { SimulationCreationPayload, SimulationSetOutputPayload } from '@/types/payloads';
+import { recordedBundle } from '@/utils/executionBundle';
 
 /**
  * Adapter for converting between Simulation and API formats
@@ -74,6 +75,7 @@ export class SimulationAdapter {
       label: null,
       isCreated: true,
       output: parsedOutput,
+      policyengineBundle: recordedBundle(parsedOutput, metadata),
       status: this.mapApiStatusToSimulationStatus(metadata.status),
       ...this.parseErrorMessage(metadata.error_message),
     };
