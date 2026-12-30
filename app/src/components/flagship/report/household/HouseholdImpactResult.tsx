@@ -17,8 +17,7 @@ import { Text } from '@/components/ui';
 import { ReportLookContext } from '@/contexts/ReportLookContext';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
-import type { HouseholdProgrammeChange } from '@/libs/flagship/householdProgrammeChanges';
-import type { FlagshipHouseholdImpact, HouseholdLineChange } from '@/libs/flagship/householdRun';
+import type { FlagshipHouseholdImpact } from '@/libs/flagship/householdRun';
 import { trackHouseholdOutputViewed, type HouseholdOutputTab } from '@/utils/analytics';
 
 const VIEW_OPTIONS: ReadonlyArray<{ value: 'summary' | HouseholdBreakdownView; label: string }> = [
@@ -43,7 +42,6 @@ export default function HouseholdImpactResult({
   impact,
   summary,
   breakdowns,
-  programmes,
   variationStartedAt,
   onVariationOpen,
   countryId,
@@ -62,12 +60,6 @@ export default function HouseholdImpactResult({
   countryId: CountryId;
   /** A model variable's description, for the tip beside each line. */
   describe?: DescribeVariable;
-  /**
-   * The programmes the reform changes, from net income's tree, largest
-   * first: "What changes" names them. Without them, it names the rows of
-   * the table below it.
-   */
-  programmes?: HouseholdProgrammeChange[];
 }) {
   const [view, setView] = useState<'summary' | HouseholdBreakdownView>('summary');
   const { look } = useContext(ReportLookContext);
@@ -78,15 +70,12 @@ export default function HouseholdImpactResult({
   const change = Math.round(netIncome.change);
 
   // The changes that drive the result, largest first: what a reader looks for
-  // next. Each programme that changes, else each of the table's rows, signed by
-  // what it does to net income (a tax that rises reads negative).
-  const changed: Pick<HouseholdLineChange, 'label' | 'variable' | 'effect'>[] = (
-    programmes && programmes.length > 0 ? programmes : impact.changes
-  )
+  // next. They are the table's own rows, so each has the same name and amount
+  // in both, signed by what it does to net income (a tax that rises reads negative).
+  const changed = impact.changes
     .filter((line) => Math.round(line.effect) !== 0)
     .sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
-  const shownCount = programmes && programmes.length > 0 ? 4 : 3;
-  const drivers = changed.slice(0, shownCount);
+  const drivers = changed.slice(0, inPicture ? 3 : 4);
   const moreCount = changed.length - drivers.length;
 
   return (
@@ -129,7 +118,7 @@ export default function HouseholdImpactResult({
           </span>
           {drivers.map((line) => (
             <div
-              key={line.variable ?? line.label}
+              key={line.id}
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -172,7 +161,7 @@ export default function HouseholdImpactResult({
                 and {moreCount} more
               </span>
             ))}
-          {programmes && changed.length > 1 && (
+          {!inPicture && changed.length > 1 && (
             <div
               style={{
                 display: 'flex',

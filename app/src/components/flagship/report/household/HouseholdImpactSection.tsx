@@ -26,7 +26,6 @@ import CopyHouseholdIntoYearDialog from '@/components/flagship/household/CopyHou
 import HouseholdBuilderPanel from '@/components/flagship/household/HouseholdBuilderPanel';
 import {
   HouseholdVariationKeeper,
-  toAppCalculationData,
   type HouseholdBreakdownSource,
   type HouseholdVariationSource,
 } from '@/components/flagship/report/household/HouseholdBreakdowns';
@@ -58,7 +57,6 @@ import { useReportHouseholdList } from '@/hooks/useReportHouseholds';
 import { useV2ReportClient } from '@/hooks/useV2Reports';
 import type { CountryId } from '@/libs/countries';
 import { describeHousehold, householdEarnings } from '@/libs/flagship/householdDescription';
-import { householdProgrammeChanges } from '@/libs/flagship/householdProgrammeChanges';
 import { newV3Household } from '@/libs/flagship/householdReport';
 import { suggestedHouseholdInputs } from '@/libs/flagship/householdSuggestions';
 import { householdTabVariables } from '@/libs/flagship/householdTabVariables';
@@ -74,11 +72,7 @@ import type { Household } from '@/models/Household';
 import type { V1HouseholdCreateEnvelope } from '@/models/household/v1Types';
 import { householdFromV2Item } from '@/models/household/v2DocumentCodec';
 import type { RootState } from '@/store';
-import type {
-  HouseholdCalculationData,
-  HouseholdCalculationOutput,
-} from '@/types/calculation/household';
-import type { MetadataState } from '@/types/metadata';
+import type { HouseholdCalculationData } from '@/types/calculation/household';
 import type { AssociationCountryId } from '@/types/v2User';
 import {
   householdErrorCategory,
@@ -1297,23 +1291,6 @@ function HouseholdCard({
         : undefined,
     [result, countryId, year, baselinePolicyId, reformPolicyId]
   );
-  // The programmes the reform changes, from net income's tree: "What changes".
-  const programmes = useMemo(() => {
-    if (!result || !metadata?.variables?.household_net_income) {
-      return undefined;
-    }
-    const output = (data: HouseholdCalculationData): HouseholdCalculationOutput => ({
-      id: result.householdId,
-      countryId,
-      householdData: toAppCalculationData(data),
-    });
-    return householdProgrammeChanges(
-      output(result.baseline),
-      output(result.reform),
-      metadata as unknown as MetadataState,
-      year
-    );
-  }, [result, metadata, countryId, year]);
   const resultId = result?.householdId;
   const variationStartedAt =
     variationRun && variationRun.householdId === resultId ? variationRun.startedAt : undefined;
@@ -1572,7 +1549,6 @@ function HouseholdCard({
                   describe={describeVariable}
                   summary={`${requestedSummary} · ${year}`}
                   breakdowns={breakdowns}
-                  programmes={programmes}
                   variationStartedAt={variationStartedAt}
                   onVariationOpen={openVariation}
                 />
