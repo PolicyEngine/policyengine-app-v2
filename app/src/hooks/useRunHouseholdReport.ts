@@ -84,7 +84,7 @@ type HouseholdReportSubject =
 export type HouseholdReportRunRequest = HouseholdReportSubject & {
   /** The report's name: the reform's, or current law's for a run of current law alone. */
   title: string;
-  /** The reform's provisions, described as they stand in the report's year. */
+  /** The reform's provisions, described as they stand in the report's year; none runs current law alone. */
   provisions: RunReportProvision[];
   /** The saved reform the report runs (the one Build saved the draft as), under which the report list shows the report. */
   reformId?: string | null;
@@ -99,6 +99,17 @@ export type HouseholdReportRunRequest = HouseholdReportSubject & {
   /** What `error` says when the run fails. */
   failureMessage?: (error: unknown) => string;
 };
+
+/**
+ * No provisions, for a saved reform: the run would be current law's, filed
+ * under that reform. A society-wide run refuses it too (runFlagshipReport).
+ */
+class NothingToRunError extends Error {
+  constructor() {
+    super('The saved reform has no provisions to run.');
+    this.name = 'NothingToRunError';
+  }
+}
 
 /** No household in the draft: Build offers its report buttons only with one. */
 class NoDraftHouseholdError extends Error {
@@ -248,6 +259,9 @@ export function useRunHouseholdReport() {
       const metadata = reduxStore.getState().metadata;
       const { parameters } = metadata;
       const regions = metadata.economyOptions.region;
+      if (provisions.length === 0 && reformId) {
+        throw new NothingToRunError();
+      }
       const { countryId, year, householdId } = await subjectOf(request, metadata);
       const prepared = await prepareV2RunRecords(
         {
