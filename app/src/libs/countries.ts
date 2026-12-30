@@ -9,6 +9,8 @@ export const countryIds = ['us', 'uk'] as const;
 
 export type CountryId = (typeof countryIds)[number];
 
+export const COUNTRY_PREFERENCE_KEY = 'preferredCountry';
+
 /**
  * Whether a value, such as the first segment of a URL path, is a supported
  * country ID. Exact match only: `'US'` and `' us'` are not countries.
