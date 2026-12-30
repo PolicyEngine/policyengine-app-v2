@@ -234,6 +234,16 @@ describe('BillReportPage', () => {
     ).toBeGreaterThanOrEqual(1);
   });
 
+  test('given the bill text link then its name says it opens in a new tab and its icon is hidden', async () => {
+    // When
+    renderReport();
+
+    // Then
+    const link = await screen.findByRole('link', { name: 'Bill text (opens in a new tab)' });
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
   test('given a 2027 bill then the overview says who introduced it and links its text', async () => {
     mockFetchTrackerBills.mockResolvedValue([INTAKE_TRACKED_BILL]);
     renderReport();

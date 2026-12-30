@@ -98,7 +98,8 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
               }}
             >
               Bill text
-              <IconExternalLink size={11} />
+              <IconExternalLink size={11} aria-hidden />
+              <span className="tw:sr-only"> (opens in a new tab)</span>
             </a>
           )}
           {approvedReport && (

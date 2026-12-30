@@ -30,6 +30,9 @@ import {
 import { utahBaselineClaim } from '@/tests/fixtures/libs/flagship/scorecardComparisonMocks';
 import { TRACKED_BILL } from '@/tests/fixtures/libs/flagship/trackedBillMocks';
 
+/** A source link's name: the screen-reader cue says it opens a new tab. */
+const READ_SOURCE = 'Read source (opens in a new tab)';
+
 const mockScorecardMatchesForPaths = vi.fn<(paths: string[]) => Promise<ScorecardMatches | null>>();
 
 vi.mock('@/libs/flagship/modelValidation', async (importOriginal) => ({
@@ -260,7 +263,7 @@ describe('BillExternalEstimates', () => {
     // Then
     const table = screen.getByRole('table', { name: 'Estimates for this bill' });
     expect(within(table).getAllByText(RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!)).toHaveLength(1);
-    expect(within(table).getAllByRole('link', { name: 'Read source' })).toHaveLength(1);
+    expect(within(table).getAllByRole('link', { name: READ_SOURCE })).toHaveLength(1);
     expect(within(table).queryByText('No estimate')).not.toBeInTheDocument();
     expect(
       within(table)
@@ -268,7 +271,7 @@ describe('BillExternalEstimates', () => {
         .map((header) => header.textContent)
     ).toEqual([
       'PolicyEngine',
-      `${RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource}Official · FY2028Read source`,
+      `${RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource}Official · FY2028Read source (opens in a new tab)`,
       'Accepted range',
     ]);
   });
@@ -288,7 +291,7 @@ describe('BillExternalEstimates', () => {
       within(table).queryByText(RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!)
     ).not.toBeInTheDocument();
     expect(within(table).queryByText('No estimate')).not.toBeInTheDocument();
-    expect(within(table).getAllByRole('link', { name: 'Read source' })).toHaveLength(1);
+    expect(within(table).getAllByRole('link', { name: READ_SOURCE })).toHaveLength(1);
   });
 
   test('given a range-only fiscal note and a comparison row that is not the note then the range still names and links the note', () => {
@@ -308,7 +311,7 @@ describe('BillExternalEstimates', () => {
     ).toBeInTheDocument();
     const range = within(table).getByRole('row', { name: /^Accepted range/ });
     expect(within(range).getByText(RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!)).toBeInTheDocument();
-    expect(within(range).getByRole('link', { name: 'Read source' })).toHaveAttribute(
+    expect(within(range).getByRole('link', { name: READ_SOURCE })).toHaveAttribute(
       'href',
       RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl
     );
@@ -330,7 +333,7 @@ describe('BillExternalEstimates', () => {
       name: new RegExp(`^${RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource}`),
     });
     expect(within(row).getByText('No estimate')).toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: 'Read source' })).toHaveAttribute(
+    expect(within(row).getByRole('link', { name: READ_SOURCE })).toHaveAttribute(
       'href',
       RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl
     );
@@ -362,7 +365,7 @@ describe('BillExternalEstimates', () => {
     const table = screen.getByRole('table', { name: 'Estimates for this bill' });
     const range = within(table).getByRole('row', { name: /^Accepted range/ });
     expect(within(range).getByText(RANGE_ONLY_FISCAL_NOTE.fiscalNoteSource!)).toBeInTheDocument();
-    expect(within(range).getByRole('link', { name: 'Read source' })).toHaveAttribute(
+    expect(within(range).getByRole('link', { name: READ_SOURCE })).toHaveAttribute(
       'href',
       RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl
     );
@@ -381,7 +384,7 @@ describe('BillExternalEstimates', () => {
         .getAllByRole('cell')
         .map((cell) => cell.textContent)
     ).toEqual(['No estimate', '—']);
-    expect(within(row).getByRole('link', { name: 'Read source' })).toHaveAttribute(
+    expect(within(row).getByRole('link', { name: READ_SOURCE })).toHaveAttribute(
       'href',
       RANGE_ONLY_FISCAL_NOTE.fiscalNoteUrl
     );

@@ -128,7 +128,7 @@ const VERIFICATION_COPY: Record<NonNullable<BillValidation['verification']>['ove
   unverifiable: 'Sources could not be independently re-verified',
 };
 
-/** A link to an estimate's source, under its name. */
+/** A link to an estimate's source, under its name, in a new tab. */
 function ReadSource({ href }: { href: string }) {
   return (
     <CellNote>
@@ -139,6 +139,7 @@ function ReadSource({ href }: { href: string }) {
         style={{ ...linkStyle, fontSize: typography.fontSize.xs }}
       >
         Read source
+        <span className="tw:sr-only"> (opens in a new tab)</span>
       </a>
     </CellNote>
   );
