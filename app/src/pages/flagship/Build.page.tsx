@@ -155,38 +155,18 @@ export default function BuildPage() {
     }
   };
 
-  // What a pick says while its parameter loads, or once it has failed.
-  const pickMessages = (
-    <>
-      {picksLoading > 0 && (
-        <p
-          role="status"
-          aria-label="Loading the parameter"
-          style={{ margin: 0, textAlign: 'center', color: colors.text.secondary }}
-        >
-          Loading the parameter…
-        </p>
-      )}
-      {pickError && (
-        <p role="alert" style={{ margin: 0, textAlign: 'center' }}>
-          {pickError}
-        </p>
-      )}
-    </>
-  );
-
   return (
     <WorkspaceLayout>
       <div
         // The run bar under a reform is sticky, and a sticky element stays
         // within its parent's content box: scrolled to the end, it stops at
         // the end of this column, less the column's bottom padding. So with
-        // a draft open the bar is the column's last child, the column has
-        // no bottom padding, and a negative bottom margin as large as the
+        // a draft open the bar is the column's last child and the column
+        // has no bottom padding. Its negative bottom margin, as large as the
         // scroll area's bottom padding (FlagshipShell's p-lg and sm:p-2xl,
-        // the sizes of the bar's negative bottom) makes the column end at
-        // the scroll area's bottom edge, where the bar sits while the page
-        // scrolls.
+        // the sizes of the bar's negative bottom), shortens the scroll
+        // area's scrollable height by that padding, so scrolling ends at the
+        // column's bottom edge, where the bar sits while the page scrolls.
         className={cn(current && 'tw:-mb-lg tw:sm:-mb-2xl')}
         style={{
           display: 'flex',
@@ -199,52 +179,70 @@ export default function BuildPage() {
         }}
       >
         {current ? (
-          <>
-            {/* Everything that edits the draft above the bar goes in here, so
-                a save locks it: no clicks, typing or keyboard focus. The
-                sections stand well apart, each with its own title. */}
-            <div
-              inert={draftSaving}
-              className={cn(draftSaving && 'tw:opacity-50')}
-              style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}
-            >
-              <ReformPanel draft={current} loader={loader} onPick={pick} />
-              {showAssumptions && (
-                <AssumptionsPanel
-                  draft={current}
-                  // Asked for to add one: the cursor waits in its search.
-                  autoFocus={assumptionsAsked}
-                />
-              )}
-              {/* A household report (API v2 routes): the household it runs on. */}
-              {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
-                <HouseholdPanel draft={current} choices={householdChoices} saving={draftSaving} />
-              )}
-            </div>
-            {pickMessages}
-            <DraftRunBar
-              draft={current}
-              onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}
-              onHouseholdChosen={() => setHouseholdChoices((count) => count + 1)}
-              onSavingChange={setDraftSaving}
-              currentLawUnavailable={
-                // On the v1 routes the values come with the whole metadata, as before.
-                draftParameters.waiting ||
-                (V3_API_ROUTES === 'v2' && draftParameters.status === 'error') ||
-                // A picked parameter still loading joins the draft once it is
-                // in: a save started before then would leave it out.
-                picksLoading > 0
-              }
-            />
-          </>
+          // Everything that edits the draft above the bar goes in here, so
+          // a save locks it: no clicks, typing or keyboard focus. The
+          // sections stand well apart, each with its own title.
+          <div
+            inert={draftSaving}
+            className={cn(draftSaving && 'tw:opacity-50')}
+            style={{ display: 'flex', flexDirection: 'column', gap: spacing['4xl'] }}
+          >
+            <ReformPanel draft={current} loader={loader} onPick={pick} />
+            {showAssumptions && (
+              <AssumptionsPanel
+                draft={current}
+                // Asked for to add one: the cursor waits in its search.
+                autoFocus={assumptionsAsked}
+              />
+            )}
+            {/* A household report (API v2 routes): the household it runs on. */}
+            {V3_API_ROUTES === 'v2' && current.population?.scope === 'household' && (
+              <HouseholdPanel draft={current} choices={householdChoices} saving={draftSaving} />
+            )}
+          </div>
         ) : (
           <>
             <Title order={1} style={{ letterSpacing: '-0.02em', textAlign: 'center' }}>
               Build a reform
             </Title>
             <AddParameterBar onPick={pick} autoFocus />
-            {pickMessages}
           </>
+        )}
+        {/* What a pick says while its parameter loads, or once it has failed:
+            under the search on the empty page, and above the run bar, which
+            must end the column, with a draft. It is in the same place in
+            both, so a message showing while the page switches between them
+            stays the same element, which a screen reader doesn't announce
+            again. */}
+        {picksLoading > 0 && (
+          <p
+            role="status"
+            aria-label="Loading the parameter"
+            style={{ margin: 0, textAlign: 'center', color: colors.text.secondary }}
+          >
+            Loading the parameter…
+          </p>
+        )}
+        {pickError && (
+          <p role="alert" style={{ margin: 0, textAlign: 'center' }}>
+            {pickError}
+          </p>
+        )}
+        {current && (
+          <DraftRunBar
+            draft={current}
+            onAddAssumptions={showAssumptions ? undefined : () => setAssumptionsAsked(true)}
+            onHouseholdChosen={() => setHouseholdChoices((count) => count + 1)}
+            onSavingChange={setDraftSaving}
+            currentLawUnavailable={
+              // On the v1 routes the values come with the whole metadata, as before.
+              draftParameters.waiting ||
+              (V3_API_ROUTES === 'v2' && draftParameters.status === 'error') ||
+              // A picked parameter still loading joins the draft once it is
+              // in: a save started before then would leave it out.
+              picksLoading > 0
+            }
+          />
         )}
       </div>
     </WorkspaceLayout>
