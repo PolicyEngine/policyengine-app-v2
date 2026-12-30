@@ -393,6 +393,40 @@ export const SMALLER_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT = householdResult({
   availablePremiumTaxCredit: 2000,
 });
 
+/** A household without federal income tax or its credits, then with that tax abolished: it loses the Premium Tax Credit. */
+const UNTAXED_MARKETPLACE_HOUSEHOLD = {
+  netIncome: 60203,
+  incomeTax: 0,
+  stateIncomeTax: 0,
+  calculatedFederalTax: { beforeCredits: 0, nonRefundable: 0, refundable: 0 },
+  availablePremiumTaxCredit: 32203,
+  countedPremiumTaxCredit: 32203,
+};
+export const UNTAXED_MARKETPLACE_RESULT = householdResult(UNTAXED_MARKETPLACE_HOUSEHOLD);
+export const UNTAXED_MARKETPLACE_WITHOUT_FEDERAL_TAX_RESULT = householdResult({
+  ...UNTAXED_MARKETPLACE_HOUSEHOLD,
+  netIncome: 28000,
+  countedPremiumTaxCredit: 0,
+});
+
+/** The credit among the benefits, then with the federal income tax abolished: that model version keeps the credit. */
+const TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS = {
+  ...MARKETPLACE_HOUSEHOLD,
+  netIncome: 55000,
+  calculatedFederalTax: { beforeCredits: 3000, nonRefundable: 0, refundable: 0 },
+  benefits: 5000,
+  healthBenefits: 5000,
+  availablePremiumTaxCredit: 5000,
+};
+export const TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT = householdResult(
+  TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS
+);
+export const PREMIUM_TAX_CREDIT_IN_BENEFITS_WITHOUT_FEDERAL_TAX_RESULT = householdResult({
+  ...TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS,
+  netIncome: 58000,
+  incomeTax: 0,
+});
+
 interface UkResultValues {
   netIncome: number;
   incomeTax: number;
@@ -401,8 +435,12 @@ interface UkResultValues {
   councilTaxReduction?: number;
   universalCredit?: number;
   childBenefit?: number;
-  /** The total of the benefits, where it isn't the three above. */
+  statePension?: number;
+  pensionCredit?: number;
+  /** The total of the benefits, where it isn't those above. */
   benefits?: number;
+  /** The total of the taxes, where it isn't those above. */
+  taxes?: number;
 }
 
 /**
@@ -418,7 +456,10 @@ export function ukHouseholdResult({
   councilTaxReduction = 0,
   universalCredit = 0,
   childBenefit = 0,
-  benefits = universalCredit + childBenefit + councilTaxReduction,
+  statePension = 0,
+  pensionCredit = 0,
+  benefits = universalCredit + childBenefit + councilTaxReduction + statePension + pensionCredit,
+  taxes = incomeTax + nationalInsurance + councilTax,
 }: UkResultValues): HouseholdCalculationData {
   return {
     people: {
@@ -426,7 +467,7 @@ export function ukHouseholdResult({
         age: at(30),
         income_tax: at(incomeTax),
         national_insurance: at(nationalInsurance),
-        state_pension: at(0),
+        state_pension: at(statePension),
       },
     },
     benunits: {
@@ -434,6 +475,7 @@ export function ukHouseholdResult({
         members: ['you'],
         universal_credit: at(universalCredit),
         child_benefit: at(childBenefit),
+        pension_credit: at(pensionCredit),
       },
     },
     households: {
@@ -441,6 +483,7 @@ export function ukHouseholdResult({
         members: ['you'],
         household_net_income: at(netIncome),
         household_benefits: at(benefits),
+        household_tax: at(taxes),
         council_tax: at(councilTax),
         council_tax_reduction: at(councilTaxReduction),
         region: at('LONDON'),
@@ -519,12 +562,51 @@ const MERTON_PARENT = {
   universalCredit: 8482,
   childBenefit: 1407,
   benefits: 10041,
+  taxes: 1980,
 };
 export const MERTON_PARENT_RESULT = ukHouseholdResult(MERTON_PARENT);
 export const MERTON_PARENT_WITHOUT_COUNCIL_TAX_RESULT = ukHouseholdResult({
   ...MERTON_PARENT,
   netIncome: 18808,
   benefits: 9988,
+  taxes: 180,
+});
+
+/**
+ * A pensioner in Glasgow whose Council Tax Reduction is their whole
+ * Council Tax, as policyengine-uk calculated them; then with council tax
+ * abolished and a basic income of £10 a week; then with council tax
+ * abolished and a land value tax of £660 for them; then with every benefit
+ * 5% lower, which the model takes off the total alone.
+ */
+const GLASGOW_PENSIONER = {
+  netIncome: 12569,
+  incomeTax: 0,
+  nationalInsurance: 0,
+  councilTax: 1500,
+  councilTaxReduction: 1500,
+  statePension: 9000,
+  pensionCredit: 3376,
+  benefits: 14249,
+  taxes: 1680,
+};
+export const GLASGOW_PENSIONER_RESULT = ukHouseholdResult(GLASGOW_PENSIONER);
+export const GLASGOW_PENSIONER_WITHOUT_COUNCIL_TAX_WITH_BASIC_INCOME_RESULT = ukHouseholdResult({
+  ...GLASGOW_PENSIONER,
+  netIncome: 13089,
+  benefits: 13269,
+  taxes: 180,
+});
+export const GLASGOW_PENSIONER_WITH_LAND_VALUE_TAX_FOR_COUNCIL_TAX_RESULT = ukHouseholdResult({
+  ...GLASGOW_PENSIONER,
+  netIncome: 11909,
+  benefits: 12749,
+  taxes: 840,
+});
+export const GLASGOW_PENSIONER_WITH_LOWER_BENEFITS_RESULT = ukHouseholdResult({
+  ...GLASGOW_PENSIONER,
+  netIncome: 11857,
+  benefits: 13537,
 });
 
 /**

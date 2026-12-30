@@ -25,6 +25,10 @@ import {
   COUNTED_SMALLER_PREMIUM_TAX_CREDIT_RESULT,
   COUNTRY_WITHOUT_HOUSEHOLD_RESULT_ROWS,
   CREATED_HOUSEHOLD_ID,
+  GLASGOW_PENSIONER_RESULT,
+  GLASGOW_PENSIONER_WITH_LAND_VALUE_TAX_FOR_COUNCIL_TAX_RESULT,
+  GLASGOW_PENSIONER_WITH_LOWER_BENEFITS_RESULT,
+  GLASGOW_PENSIONER_WITHOUT_COUNCIL_TAX_WITH_BASIC_INCOME_RESULT,
   HIGHER_EARNING_PARENT_RESULT,
   HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
   HIGHER_STATE_TAX_AND_CREDIT_RESULT,
@@ -42,6 +46,7 @@ import {
   OHIO_ADULT_RESULT,
   OHIO_ADULT_WITH_A_BENEFIT_RESULT,
   PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+  PREMIUM_TAX_CREDIT_IN_BENEFITS_WITHOUT_FEDERAL_TAX_RESULT,
   PREMIUM_TAX_CREDIT_RESULT,
   REFORM_POLICY_ID,
   REFORM_RESULT,
@@ -52,12 +57,15 @@ import {
   SMALLER_PREMIUM_TAX_CREDIT_RESULT,
   STATE_CREDITS_RESULT,
   TAX_USED_UP_RESULT,
+  TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
   UK_BASELINE_RESULT,
   UK_FAMILY_BASELINE_RESULT,
   UK_FAMILY_REFORM_RESULT,
   UK_PARENT_HIGHER_TAX_RESULT,
   UK_PARENT_RESULT,
   UK_REFORM_RESULT,
+  UNTAXED_MARKETPLACE_RESULT,
+  UNTAXED_MARKETPLACE_WITHOUT_FEDERAL_TAX_RESULT,
   US_COUPLE_WITH_CHILDREN_PAYLOAD,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
 import { SPM_RECEIPT } from '@/tests/fixtures/spm/spmMocks';
@@ -242,6 +250,28 @@ describe('compareHouseholds', () => {
       ['Federal income tax before credits', 13988, 0, 13988],
       ['Child Tax Credit', 4400, 0, -4400],
     ]);
+  });
+
+  test('given an abolished federal income tax and a household without any then its Premium Tax Credit goes too', () => {
+    const impact = compareHouseholds(
+      UNTAXED_MARKETPLACE_RESULT,
+      UNTAXED_MARKETPLACE_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Premium Tax Credit', 32203, 0, -32203]]);
+  });
+
+  test('given an abolished federal income tax and a Premium Tax Credit among the benefits then the credit stays', () => {
+    const impact = compareHouseholds(
+      TAXED_PREMIUM_TAX_CREDIT_IN_BENEFITS_RESULT,
+      PREMIUM_TAX_CREDIT_IN_BENEFITS_WITHOUT_FEDERAL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'us'
+    );
+
+    expect(rowsOf(impact)).toEqual([['Federal income tax', 3000, 0, 3000]]);
   });
 
   test('given a credit that uses up the whole tax then no tax owed is not an abolished tax', () => {
@@ -448,7 +478,7 @@ describe('compareHouseholds for the UK', () => {
     ]);
   });
 
-  test('given an abolished council tax then the reduction goes with it, not some other benefit', () => {
+  test('given an abolished council tax then the tax and its reduction both go to zero', () => {
     const impact = compareHouseholds(
       MERTON_PARENT_RESULT,
       MERTON_PARENT_WITHOUT_COUNCIL_TAX_RESULT,
@@ -457,9 +487,51 @@ describe('compareHouseholds for the UK', () => {
     );
 
     expect(rowsOf(impact)).toEqual([
+      ['Council Tax', 1800, 0, 1800],
       ['Council Tax Reduction', 53, 0, -53],
-      ['Other', null, null, 1800],
     ]);
+  });
+
+  test('given an abolished council tax and a new basic income then only the basic income is in other benefits', () => {
+    const impact = compareHouseholds(
+      GLASGOW_PENSIONER_RESULT,
+      GLASGOW_PENSIONER_WITHOUT_COUNCIL_TAX_WITH_BASIC_INCOME_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Council Tax', 1500, 0, 1500],
+      ['Council Tax Reduction', 1500, 0, -1500],
+      ['Other benefits', 373, 893, 520],
+    ]);
+  });
+
+  test('given a land value tax in place of council tax then only the land value tax is in "Other"', () => {
+    const impact = compareHouseholds(
+      GLASGOW_PENSIONER_RESULT,
+      GLASGOW_PENSIONER_WITH_LAND_VALUE_TAX_FOR_COUNCIL_TAX_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    expect(rowsOf(impact)).toEqual([
+      ['Council Tax', 1500, 0, 1500],
+      ['Council Tax Reduction', 1500, 0, -1500],
+      ['Other', null, null, -660],
+    ]);
+  });
+
+  test('given lower benefits while council tax stays then the reduction stays', () => {
+    const impact = compareHouseholds(
+      GLASGOW_PENSIONER_RESULT,
+      GLASGOW_PENSIONER_WITH_LOWER_BENEFITS_RESULT,
+      HOUSEHOLD_YEAR,
+      'uk'
+    );
+
+    // The model takes the 5% off the total, not off each benefit, so no one benefit has it.
+    expect(rowsOf(impact)).toEqual([['Other benefits', 373, -339, -712]]);
   });
 
   test('given a benefit unit total then it is read from the benefit units', () => {

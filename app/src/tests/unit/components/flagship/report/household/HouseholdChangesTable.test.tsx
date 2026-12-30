@@ -99,14 +99,13 @@ describe('HouseholdChangesTable', () => {
       CALIFORNIA_PARENT_RESULT,
       CALIFORNIA_PARENT_HIGHER_TAX_CREDIT_AND_BENEFIT_RESULT,
     ],
-    ['an amount in no row', BASELINE_RESULT, REFORM_RESULT_WITH_REMAINDER],
     [
       'an abolished tax',
       HIGHER_EARNING_PARENT_RESULT,
       HIGHER_EARNING_PARENT_WITHOUT_FEDERAL_TAX_RESULT,
     ],
   ])(
-    'given %s then the last column adds up to the change in net income',
+    'given %s then the last column adds up to the change in net income, without "Other"',
     (_change, before, after) => {
       // When
       render(
@@ -117,6 +116,7 @@ describe('HouseholdChangesTable', () => {
       );
 
       // Then
+      expect(within(whatChanges()).queryByRole('row', { name: /^Other/ })).not.toBeInTheDocument();
       const effects = rowsShown().map((row) =>
         Number(row.at(-1)!.replace('−', '-').replace(/[+$,]/g, ''))
       );
