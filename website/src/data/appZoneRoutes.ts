@@ -430,7 +430,7 @@ export const appZoneRewrites: AppZoneRoute[] = [
 export const appZoneApiRewrites: AppZoneRoute[] = [
   {
     source:
-      "/api/policyengine/v2/:resource(policies|dynamics|households|reports)/:id",
+      "/api/policyengine/v2/:resource(policies|dynamics|households|reports|household-run-calculations)/:id",
     destination:
       "https://app.policyengine.org/api/policyengine/v2/:resource/:id",
   },
