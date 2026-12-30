@@ -22,7 +22,7 @@ const OWN_RECORD = {
   createdAt: '2026-12-01T00:00:00.000Z',
 } as FlagshipReportRecord;
 
-function openInBuild(baselineStatus: ReportBaselineStatus) {
+function openInBuild(baselineStatus: ReportBaselineStatus, name = 'Family credit') {
   loadReportIntoDraft(
     {
       countryId: 'us',
@@ -40,7 +40,7 @@ function openInBuild(baselineStatus: ReportBaselineStatus) {
       baselineStatus,
       ownRecord: OWN_RECORD,
     },
-    { name: 'Family credit' }
+    { name }
   );
 }
 
@@ -69,6 +69,29 @@ describe('loadReportIntoDraft', () => {
       expect(getDraftReform()?.editingReformId).toBeUndefined();
     }
   );
+
+  test('given a report of current law that the app named then the draft has no name, as a new one', () => {
+    loadReportIntoDraft(
+      {
+        countryId: 'us',
+        title: 'Current law',
+        year: 2026,
+        provisions: [],
+        baselineStatus: 'ready',
+        ownRecord: { ...OWN_RECORD, title: 'Current law', reformId: null },
+      },
+      { name: 'Current law' }
+    );
+
+    expect(getDraftReform()?.label).toBe('');
+    expect(getDraftReform()?.report?.name).toBe('Current law');
+  });
+
+  test('given a report of a reform that the person named "Current law" then the draft keeps the name', () => {
+    openInBuild('ready', 'Current law');
+
+    expect(getDraftReform()?.label).toBe('Current law');
+  });
 
   test("given the reader's own household report then Build runs on its household and can update it", () => {
     loadReportIntoDraft(

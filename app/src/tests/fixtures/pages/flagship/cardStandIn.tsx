@@ -13,6 +13,8 @@ export function CardStandIn({
   report,
   version,
   baselineName,
+  household,
+  chart,
 }: PublishedReportCardProperties) {
   return (
     <div
@@ -24,6 +26,8 @@ export function CardStandIn({
       data-label={report.label ?? ''}
       data-description={report.description ?? ''}
       data-baseline={baselineName ?? ''}
+      data-household-run={household?.run_id}
+      data-charted={chart?.variable}
     >
       {caption}
     </div>

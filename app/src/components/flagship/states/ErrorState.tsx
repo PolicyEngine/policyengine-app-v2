@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { Button } from '@/components/ui';
+import { OffersRetryContext } from '@/contexts/OffersRetryContext';
 import { colors, spacing, typography } from '@/designTokens';
 
 interface ErrorStateProps {
@@ -33,13 +34,14 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
 export default function ErrorState({
   title,
   description,
-  onRetry,
+  onRetry: givenRetry,
   retryLabel = 'Try again',
   actions,
   children,
   compact = false,
 }: ErrorStateProps) {
   const [retrying, setRetrying] = useState(false);
+  const onRetry = useContext(OffersRetryContext) ? givenRetry : undefined;
 
   const retry = () => {
     const result = onRetry?.();
