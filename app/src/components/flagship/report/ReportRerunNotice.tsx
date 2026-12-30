@@ -1,10 +1,15 @@
+import type { V2PackageVersions } from '@/api/v2ReportRuns';
 import InfoNotice from '@/components/flagship/report/InfoNotice';
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
 import { Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { ReportRerunState } from '@/hooks/useV2PageRerun';
-import { runVersionsText, type RerunOffer } from '@/libs/flagship/reportRunVersions';
+import {
+  modelVersionText,
+  runVersionsText,
+  type RerunOffer,
+} from '@/libs/flagship/reportRunVersions';
 
 interface ReportRerunNoticeProps {
   countryId: string;
@@ -48,20 +53,33 @@ const NEW_VERSION_RELEASED =
   'A new version of the model has been released since this report was calculated.';
 
 /**
- * The out-of-date notice: the information box that says a new model
- * version is available, with the action that brings the results up to
- * date when it is given.
+ * The out-of-date notice: the information box that names the newer model
+ * version API v2 runs now ("A newer model version, policyengine.py v.
+ * 6.25.3, is available", Anthony, 2026-12-30), with the action that brings
+ * the results up to date when it is given.
  */
-function OutOfDateNotice({ action }: { action?: { label: string; onClick: () => void } }) {
-  return <InfoNotice title="A new model version is available" action={action} />;
+function OutOfDateNotice({
+  currentVersions,
+  action,
+}: {
+  currentVersions: V2PackageVersions;
+  action?: { label: string; onClick: () => void };
+}) {
+  return (
+    <InfoNotice
+      title={`A newer model version, ${modelVersionText(currentVersions.policyengine_version)}, is available`}
+      action={action}
+    />
+  );
 }
 
 /**
  * Above a report's results: whether they are out of date, and the action
  * that runs the report again. For a run on older versions than API v2
- * runs now, a reader who may run the report again (`canRerun`) is told a
- * new model version is available, with "Refresh results": a re-run, which
- * joins a run someone else already has on the current versions. Any other
+ * runs now, a reader who may run the report again (`canRerun`) is told
+ * which newer model version is available, with "Refresh results": a
+ * re-run, which joins a run someone else already has on the current
+ * versions. Any other
  * reader is told nothing, and sees the results as they are. An admin's
  * recalculation of a report on the same versions is a button in the row
  * with "Publish" (RecalculateButton), whose progress and error show here.
@@ -90,7 +108,9 @@ export default function ReportRerunNotice({
       const namesNewRun = Object.values(rerun.runs ?? {}).some((runId) => runId !== shownRunId);
       // Until then, the run shown is described as it is.
       if (!namesNewRun) {
-        return offer.kind === 'out_of_date' ? <OutOfDateNotice /> : null;
+        return offer.kind === 'out_of_date' ? (
+          <OutOfDateNotice currentVersions={offer.currentVersions} />
+        ) : null;
       }
       return (
         <Stack style={{ gap: spacing.sm }}>
@@ -143,6 +163,7 @@ export default function ReportRerunNotice({
     case 'out_of_date':
       return canRerun ? (
         <OutOfDateNotice
+          currentVersions={offer.currentVersions}
           action={{ label: 'Refresh results', onClick: () => onRerun({ force: false }) }}
         />
       ) : null;
