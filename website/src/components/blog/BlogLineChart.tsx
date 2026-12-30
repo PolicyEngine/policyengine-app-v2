@@ -45,7 +45,9 @@
  *   "measureSelect": { "label": "Show change as", "default": "pct" },
  *   "measures": [{ "key": "pct", "name": "% of net income", "yLabel": "...", "format": {...} }, ...]
  * Each row then holds a value for every series and measure, under
- * "<series key>_<measure key>" in place of "<series key>".
+ * "<series key>_<measure key>" in place of "<series key>". A measure's
+ * optional "note" joins the view's note while both show, such as to say which
+ * unit the view's note uses.
  */
 
 import { useState } from "react";
@@ -109,6 +111,8 @@ export interface BlogLineMeasure {
   name: string;
   yLabel?: string;
   format?: BlogChartFormat;
+  /** Added to the view's note while the measure shows. */
+  note?: string;
 }
 
 export interface BlogLineSpec {
@@ -158,6 +162,10 @@ function validMarkers(markers: unknown): boolean {
   );
 }
 
+function validNote(note: unknown): boolean {
+  return note === undefined || (typeof note === "string" && note.trim() !== "");
+}
+
 /** A menu's label, and a default that is one of its option keys. */
 function validSelect(select: unknown, optionKeys: string[]): boolean {
   return (
@@ -184,6 +192,7 @@ function validMeasures(s: Record<string, unknown>): boolean {
         typeof m.key === "string" &&
         typeof m.name === "string" &&
         (m.yLabel === undefined || typeof m.yLabel === "string") &&
+        validNote(m.note) &&
         validFormat(m.format),
     ) &&
     validSelect(
@@ -212,8 +221,7 @@ function validViews(
         typeof v.name === "string" &&
         validLineData(v.data, xKey, keys) &&
         validMarkers(v.markers) &&
-        (v.note === undefined ||
-          (typeof v.note === "string" && v.note.trim() !== "")),
+        validNote(v.note),
     )
   ) {
     return false;
@@ -340,7 +348,9 @@ export function LineBody({ spec }: { spec: BlogLineSpec }) {
       {views?.some((v) => v.note) && (
         // Always in the page, so that screen readers announce a new view's note.
         <div role="status">
-          {view?.note && <ViewNote name={view.name} note={view.note} />}
+          {view?.note && (
+            <ViewNote name={view.name} notes={[view.note, measure?.note]} />
+          )}
         </div>
       )}
     </>
@@ -348,7 +358,13 @@ export function LineBody({ spec }: { spec: BlogLineSpec }) {
 }
 
 /** What a view's lines show, in a box below the chart. */
-function ViewNote({ name, note }: { name: string; note: string }) {
+function ViewNote({
+  name,
+  notes,
+}: {
+  name: string;
+  notes: (string | undefined)[];
+}) {
   return (
     <div
       style={{
@@ -364,7 +380,11 @@ function ViewNote({ name, note }: { name: string; note: string }) {
       }}
     >
       <p style={{ fontWeight: 600, margin: "0 0 4px" }}>{name}</p>
-      <p style={{ margin: 0 }}>{note}</p>
+      {notes.filter(Boolean).map((note, i) => (
+        <p key={i} style={{ margin: i ? "8px 0 0" : 0 }}>
+          {note}
+        </p>
+      ))}
     </div>
   );
 }

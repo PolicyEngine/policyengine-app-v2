@@ -240,6 +240,24 @@ describe("line chart measures", () => {
     expect(screen.getByText("Pounds a year")).toBeInTheDocument();
   });
 
+  test("a measure's note joins the view's note only while the measure shows", () => {
+    const { data, ...rest } = MEASURES_SPEC;
+    const [pct, gbp] = MEASURES_SPEC.measures;
+    const spec = {
+      ...rest,
+      measures: [pct, { ...gbp, note: "The note is in percent." }],
+      select: { label: "Household" },
+      views: [{ key: "one", name: "One", data, note: "Why it falls." }],
+    };
+    render(<BlogChart data={JSON.stringify(spec)} />);
+    const box = screen.getByRole("status");
+    expect(box).toHaveTextContent(/^OneWhy it falls\.$/);
+    fireEvent.click(screen.getByRole("radio", { name: gbp.name }));
+    expect(box).toHaveTextContent("Why it falls.The note is in percent.");
+    const bad = { ...spec, measures: [pct, { ...gbp, note: " " }] };
+    expect(parse(bad)).toBeNull();
+  });
+
   test("rejects malformed measures", () => {
     const [pct, gbp] = MEASURES_SPEC.measures;
     const bad = [
