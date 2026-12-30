@@ -21,6 +21,7 @@ import {
   updateDraftProvisionValue,
   useDraftReform,
 } from '@/libs/draftReform';
+import { loadReportIntoDraft } from '@/libs/flagship/reportToChange';
 import { clearMetadata } from '@/reducers/metadataReducer';
 import { store } from '@/store';
 import { FAMILY_HOUSEHOLD } from '@/tests/fixtures/api/savedHouseholdMocks';
@@ -1909,5 +1910,80 @@ describe('DraftHeader', () => {
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
       expect(mockRun.mock.calls[0][5]).toMatchObject({ windowYears: 7 });
     });
+  });
+
+  test.each(['Update existing report', 'Create new report'])(
+    'given an edited comparison then %s runs the new values with the original treatment',
+    async (action) => {
+      seedDeductionMetadata();
+      const user = userEvent.setup();
+      const at = (value: number) => [
+        {
+          name: SEEDED_CHANGE.path,
+          values: [{ startDate: '2026-01-01', endDate: '2100-12-31', value }],
+        },
+      ];
+      const comparison = { label: 'Plan B', reformId: 'rf-b', policyId: 77, parameters: at(5500) };
+      mockFindMine.mockResolvedValue([{ id: 'rf-b', label: 'Plan B', parameters: at(5600) }]);
+      mockRun.mockResolvedValue('902');
+      loadProvisionsIntoDraft('us', [{ ...SEEDED_CHANGE, value: 6200 }], {
+        label: 'Plan A',
+        year: 2026,
+        comparison,
+        report: { id: 'lfr-a', link: '902', name: 'Plan A', reformId: null, parameters: at(6200) },
+      });
+      renderHeader();
+      await user.click(await screen.findByRole('button', { name: 'Edit comparison' }));
+      const input = within(screen.getByRole('dialog')).getByLabelText(/new value for/i);
+      expect(input).toHaveValue(5500);
+      await user.clear(input);
+      await user.type(input, '5200');
+      await user.click(screen.getByRole('button', { name: 'Apply comparison' }));
+      await user.click(screen.getByRole('button', { name: action }));
+
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+      const [, , provisions, , year, options] = mockRun.mock.calls[0];
+      expect(year).toBe(2026);
+      expect(provisions[0].value).toBe(6200);
+      expect(options.baseline).toEqual({
+        label: 'Plan B (edited)',
+        reformId: null,
+        parameters: at(5200),
+      });
+      if (action === 'Update existing report') {
+        expect(options.savedReportChanges.baselineReformId).toBeNull();
+      } else {
+        expect(options).not.toHaveProperty('savedReportId');
+      }
+      expect(comparison.parameters).toEqual(at(5500));
+      expect(mockUpdate).not.toHaveBeenCalled();
+    }
+  );
+
+  test('given Edit comparison from a report then Cancel keeps its historical policy', async () => {
+    seedDeductionMetadata();
+    const user = userEvent.setup();
+    loadReportIntoDraft(
+      {
+        countryId: 'us',
+        title: 'Plan A',
+        year: 2026,
+        provisions: [{ ...SEEDED_CHANGE, value: 6200 }],
+        baseline: { label: 'Plan B', v2PolicyId: 'original' },
+        baselineProvisions: [{ path: SEEDED_CHANGE.path, value: 5500 }],
+        baselineStatus: 'ready',
+        ownRecord: null,
+      },
+      { name: 'Plan A', editComparison: true }
+    );
+    renderHeader();
+    const dialog = await screen.findByRole('dialog', { name: 'Edit comparison' });
+    const input = within(dialog).getByLabelText(/new value for/i);
+    await user.clear(input);
+    await user.type(input, '5200');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(getDraftReform()?.comparison?.v2PolicyId).toBe('original');
+    expect(getDraftReform()?.comparison?.parameters?.[0].values[0].value).toBe(5500);
   });
 });

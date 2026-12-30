@@ -166,6 +166,7 @@ export interface HouseholdRequest {
 }
 
 interface HouseholdImpactSectionProps {
+  currentLawOnly?: boolean;
   countryId: string;
   /** The report's year: the households run in it. */
   year: string;
@@ -456,6 +457,7 @@ export default function HouseholdImpactSection(props: HouseholdImpactSectionProp
 
 /** The tab's households, from those the report lists when it opens. */
 function HouseholdTab({
+  currentLawOnly,
   countryId,
   year,
   region,
@@ -821,13 +823,15 @@ function HouseholdTab({
           <Text
             style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}
           >
-            See how this reform changes the net income of households that you describe.
+            {currentLawOnly
+              ? 'See the net income of households you describe under current law.'
+              : 'See how this reform changes the net income of households that you describe.'}
           </Text>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.sm }}>
             {addSavedButton}
             <Button size="sm" onClick={add}>
               <IconPlus size={16} aria-hidden />
-              Create and simulate a new household
+              Set up household
             </Button>
           </div>
         </div>
@@ -878,6 +882,7 @@ function HouseholdTab({
       {copyDialog}
       {saveNotice}
       <HouseholdSwitcher
+        currentLawOnly={currentLawOnly}
         households={tiles}
         selected={selected}
         countryId={countryId as CountryId}
@@ -886,6 +891,7 @@ function HouseholdTab({
       />
       {comparing && (
         <HouseholdComparison
+          currentLawOnly={currentLawOnly}
           households={tiles}
           countryId={countryId as CountryId}
           year={year}
@@ -895,6 +901,7 @@ function HouseholdTab({
       {/* Every household stays mounted, so a run carries on while another shows. */}
       {households.map((household) => (
         <HouseholdCard
+          currentLawOnly={currentLawOnly}
           key={household.key}
           householdKey={household.key}
           label={household.name}
@@ -1036,6 +1043,7 @@ function HouseholdNameInput({
  * do, and the inputs are one switch away.
  */
 function HouseholdCard({
+  currentLawOnly,
   householdKey,
   label,
   initialHousehold,
@@ -1066,6 +1074,7 @@ function HouseholdCard({
   onRename: (name: string) => void;
   /** Where the household stands, for its tile and the comparison. */
   onStatus: (key: number, status: HouseholdStatus) => void;
+  currentLawOnly?: boolean;
   /** How many households the report has: for analytics. */
   householdCount: number;
   /** The report's country: the household's model, currency and inputs. */
@@ -1542,7 +1551,12 @@ function HouseholdCard({
                 </div>
               )}
 
-              {result && requestedSummary && (
+              {currentLawOnly && result && (
+                <Text>
+                  Annual net income under current law: {money(result.netIncome.baseline, countryId)}
+                </Text>
+              )}
+              {!currentLawOnly && result && requestedSummary && (
                 <HouseholdImpactResult
                   impact={result}
                   countryId={countryId}

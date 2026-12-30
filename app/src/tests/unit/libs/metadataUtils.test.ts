@@ -21,6 +21,7 @@ import {
   TEST_FIELD_NAMES,
   TEST_TIME_PERIOD_YEARS,
   US_TIME_PERIODS_NEWEST_FIRST,
+  verifiedPolicies,
 } from '@/tests/fixtures/libs/metadataUtilsMocks';
 
 describe('metadataUtils', () => {
@@ -343,4 +344,9 @@ describe('getLastSupportedYear', () => {
   it('given no time periods yet then no last year is known', () => {
     expect(getLastSupportedYear(stateWithTimePeriods([]))).toBeNull();
   });
+});
+
+it('preserves both verification years when transforming program metadata', () => {
+  const payload = mockMetadataPayload({ modelled_policies: verifiedPolicies });
+  expect(transformMetadataPayload(payload, 'us').modelledPolicies).toEqual(verifiedPolicies);
 });

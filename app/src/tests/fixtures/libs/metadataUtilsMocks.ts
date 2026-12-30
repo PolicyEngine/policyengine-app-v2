@@ -155,3 +155,9 @@ export const mockStateWithTimePeriods = (years: readonly number[]): Partial<Root
 export const mockStateWhileMetadataLoads = (): Partial<RootState> => ({
   metadata: metadataReducer(undefined, fetchMetadataThunk.pending('request', 'us')),
 });
+
+export const verifiedPolicies = {
+  programs: [
+    { id: 'sample', name: 'Sample benefit', verified_start_year: 2023, verified_end_year: 2026 },
+  ],
+} satisfies MetadataApiPayload['result']['modelled_policies'];

@@ -7,6 +7,7 @@ import metadataReducer, {
   fetchMetadataThunk,
   setCurrentCountry,
 } from '@/reducers/metadataReducer';
+import { verifiedPolicies } from '@/tests/fixtures/libs/metadataUtilsMocks';
 import {
   createMockApiPayload,
   createMockClearedState,
@@ -376,5 +377,16 @@ describe('metadataReducer', () => {
       expectCurrentCountry(state, TEST_COUNTRY_UK);
       expectEmptyMetadata(state);
     });
+  });
+
+  test('stores both verification years from a fulfilled metadata request', () => {
+    const data = createMockApiPayload({ modelled_policies: verifiedPolicies });
+    const pending = metadataReducer(undefined, fetchMetadataThunk.pending('id', TEST_COUNTRY_US));
+    const action = fetchMetadataThunk.fulfilled(
+      { data, country: TEST_COUNTRY_US },
+      'id',
+      TEST_COUNTRY_US
+    );
+    expect(metadataReducer(pending, action).modelledPolicies).toEqual(verifiedPolicies);
   });
 });
