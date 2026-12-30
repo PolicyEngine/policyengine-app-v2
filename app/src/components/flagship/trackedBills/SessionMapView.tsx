@@ -105,6 +105,7 @@ export default function SessionMapView({
             counts={counts}
             selected={place && place !== FEDERAL_PLACE ? place.toUpperCase() : null}
             onSelect={(code) => onSelect(code.toLowerCase())}
+            archive={archive}
           />
         </Suspense>
 

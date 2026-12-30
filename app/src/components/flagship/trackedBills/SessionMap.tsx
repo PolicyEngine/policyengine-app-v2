@@ -117,6 +117,8 @@ export interface SessionMapProps {
   /** The selected state's uppercase code. */
   selected: string | null;
   onSelect: (code: string) => void;
+  /** The archive section, whose states have earlier analyses or none. */
+  archive?: boolean;
 }
 
 const analysesText = (count: number) => `${count} ${count === 1 ? 'analysis' : 'analyses'}`;
@@ -167,6 +169,7 @@ export default function SessionMap({
   counts,
   selected,
   onSelect,
+  archive = false,
 }: SessionMapProps) {
   const { topology, failed } = useStatesTopology(US_STATES_TOPOJSON_PATH);
   const [hover, setHover] = useState<Hover | null>(null);
@@ -432,7 +435,11 @@ export default function SessionMap({
               : ''}
           </div>
           <div style={{ color: colors.text.secondary }}>
-            {hovered.count > 0 ? analysesText(hovered.count) : 'No analyses yet'}
+            {hovered.count > 0
+              ? analysesText(hovered.count)
+              : archive
+                ? 'No earlier analyses'
+                : 'No analyses yet'}
           </div>
         </div>
       )}

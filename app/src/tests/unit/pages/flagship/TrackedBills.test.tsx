@@ -233,6 +233,18 @@ describe('TrackedBillsPage', () => {
       expect(georgia).toHaveAttribute('aria-pressed', 'false');
     });
 
+    test('given a state with no analyses in the archive is focused then its tooltip says it has no earlier analyses', async () => {
+      // Given
+      renderSection('/us/bills?session=archive&view=map');
+      const georgia = await mapState('Georgia');
+
+      // When
+      act(() => georgia.focus());
+
+      // Then
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('No earlier analyses');
+    });
+
     test("given a state's session then its source link says it opens in a new tab", async () => {
       // When
       renderSection('/us/bills?session=2027&view=map&state=ga');
