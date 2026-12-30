@@ -1,3 +1,4 @@
+import type { PolicyEngineBundle } from '@/api/societyWideCalculation';
 import type { Household } from '@/models/Household';
 import type { HouseholdScalar } from '@/models/household/appTypes';
 import {
@@ -11,8 +12,21 @@ import type {
   PythonPackageHouseholdVariationAxis,
 } from '@/models/household/pythonPackageTypes';
 import type { SPMProvenance, SPMSelection } from '@/types/spm';
+import { releaseText } from '@/utils/executionBundle';
+
+function releaseComment(bundle?: PolicyEngineBundle, economy = false): string[] {
+  const release = releaseText(bundle).replace(/[\r\n]+/g, ' ');
+  if (!release) {
+    return [];
+  }
+  return [
+    `# Recorded release: ${release}`,
+    ...(economy ? ['# The dataset is selected by name. Its revision is not pinned.'] : []),
+  ];
+}
 
 export interface HouseholdReproduction {
+  policyengineBundle?: PolicyEngineBundle;
   role: 'baseline' | 'reform';
   household: Household | null;
   /** The side's policy values; null until they are read. */
@@ -667,6 +681,7 @@ export function getHouseholdReproducibilityCode(
     `# ${role === 'baseline' ? 'Baseline' : 'Reform'} ${earningVariation ? 'earning variation' : 'point calculation'}`,
     '# Run this block in a fresh Python notebook.',
     installRow!,
+    ...releaseComment(reproduction.policyengineBundle),
     '',
     'import policyengine as pe',
     ...(holdsInfiniteValue(policy) || holdsInfiniteValue(dynamic) ? ['import numpy as np'] : []),
@@ -796,6 +811,7 @@ export interface EconomyReproductionSide {
 
 /** What an API v2 economy report's code is built from: the report and the run the page shows. */
 export interface EconomyReproduction {
+  policyengineBundle?: PolicyEngineBundle;
   currentLawOnly?: boolean;
   includeDataFrame?: boolean;
   countryId: string;
@@ -1067,6 +1083,7 @@ export function getEconomyReproducibilityCode(
       reproduction.policyengineVersion,
       reproduction.countryPackageVersion
     )!,
+    ...releaseComment(reproduction.policyengineBundle, true),
     'import policyengine as pe',
     reproduction.currentLawOnly
       ? 'from policyengine.outputs import Aggregate, AggregateType'

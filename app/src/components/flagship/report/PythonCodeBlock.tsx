@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { IconClipboard, IconClipboardCheck, IconCode, IconExternalLink } from '@tabler/icons-react';
+import type { PolicyEngineBundle } from '@/api/societyWideCalculation';
 import {
   Button,
   Group,
@@ -11,6 +12,7 @@ import {
 } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import { trackPythonCodeCopied } from '@/utils/analytics';
+import { releaseText } from '@/utils/executionBundle';
 import { getColabLink } from '@/utils/reproducibilityCode';
 
 export interface PythonCodeBlockProps {
@@ -23,6 +25,9 @@ export interface PythonCodeBlockProps {
   unavailableReason: string | null;
   /** The .py version the code pins, if any, which the card names. */
   policyengineVersion?: string | null;
+  policyengineBundle?: PolicyEngineBundle;
+  modelVersion?: string | null;
+  datasetName?: string | null;
 }
 
 /**
@@ -43,7 +48,16 @@ export default function PythonCodeBlock({
   lines,
   unavailableReason,
   policyengineVersion,
+  policyengineBundle,
+  modelVersion,
+  datasetName,
 }: PythonCodeBlockProps) {
+  const release = releaseText({
+    ...policyengineBundle,
+    model_package: policyengineBundle?.model_package ?? `policyengine-${countryId}`,
+    model_version: modelVersion,
+    dataset: policyengineBundle?.dataset ?? datasetName,
+  });
   const [copied, setCopied] = useState(false);
   const codeText = lines.join('\n');
   const colabLink = getColabLink(countryId);
@@ -117,6 +131,13 @@ export default function PythonCodeBlock({
                   Formulated with policyengine.py {policyengineVersion}
                 </Text>
               ) : null}
+              <Text className="tw:text-sm" style={{ color: colors.text.secondary }}>
+                {release}
+                {/* A household calculation uses no dataset, so there is no release to miss. */}
+                {datasetName && !policyengineBundle?.data_version && ' Data release not recorded.'}
+                {datasetName &&
+                  ' Python selects the dataset by name and does not pin its revision.'}
+              </Text>
             </div>
           </Group>
         </div>

@@ -95,6 +95,7 @@ import {
 import { parseSharedChart } from '@/libs/flagship/sharedCharts';
 import { linkedHouseholdReports, type LinkedHouseholdReport } from '@/libs/flagship/v2ReportRerun';
 import type { RootState } from '@/store';
+import { recordedBundle } from '@/utils/executionBundle';
 import {
   getEconomyReproducibilityCode,
   getEconomyReproductionUnavailableReason,
@@ -960,15 +961,17 @@ export default function V2EconomyReportPage({
   // decided from the same region and changes. While the changes load, which
   // figure leads isn't known, so the code waits for them too.
   const sidesLoaded = sideValues.status === 'ready' && !provisionsLoading;
+  const bundle = recordedBundle(report?.result, report?.run, report);
   const reproduction: EconomyReproduction = {
+    policyengineBundle: bundle,
     currentLawOnly,
     includeDataFrame,
     countryId,
     regionCode: report?.region_code ?? null,
     datasetName: report?.dataset_name ?? null,
     years: (windowYears.length ? windowYears : [year]).filter(Boolean).map(Number),
-    policyengineVersion: report?.run?.policyengine_version ?? null,
-    countryPackageVersion: report?.run?.country_package_version ?? null,
+    policyengineVersion: bundle?.policyengine_version ?? report?.run?.policyengine_version ?? null,
+    countryPackageVersion: bundle?.model_version ?? report?.run?.country_package_version ?? null,
     options: report?.options ?? {},
     baseline: sidesLoaded ? sideValues.baseline : null,
     reform: sidesLoaded ? sideValues.reform : null,
@@ -1001,6 +1004,9 @@ export default function V2EconomyReportPage({
         lines={getEconomyReproducibilityCode(reproduction)}
         unavailableReason={unavailableReason}
         policyengineVersion={reproduction.policyengineVersion}
+        policyengineBundle={bundle}
+        modelVersion={reproduction.countryPackageVersion}
+        datasetName={reproduction.datasetName}
       />
     </Stack>
   );

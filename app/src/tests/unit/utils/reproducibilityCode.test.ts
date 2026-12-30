@@ -1087,6 +1087,19 @@ describe('getEconomyReproductionUnavailableReason', () => {
   });
 });
 
+test('recorded bundle distinguishes releases without inventing a dataset selector', () => {
+  const code = (data_version: string) =>
+    getEconomyReproducibilityCode({
+      ...economyReproduction(),
+      policyengineBundle: { data_version, manifest_revision: 'abc' },
+    });
+  expect(code('1')).not.toEqual(code('2'));
+  expect(code('1').join('\n')).toContain('abc');
+  expect(code('1').filter((line) => !line.startsWith('#'))).toEqual(
+    code('2').filter((line) => !line.startsWith('#'))
+  );
+});
+
 test('current law uses one scoped simulation for total household net income', () => {
   const code = getEconomyReproducibilityCode({
     ...economyReproduction(),
