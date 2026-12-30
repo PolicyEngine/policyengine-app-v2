@@ -26,6 +26,7 @@ import {
 import { seedV2ModelCatalog } from '@/tests/fixtures/hooks/v3MetadataWrapper';
 import { AuthTestProvider, makeAuthValue } from '@/tests/fixtures/libs/auth/authMocks';
 import {
+  ANY_VERSION_NOTICE,
   EARLIER_RUN_ID,
   EARLIER_WINDOW_RUN_ID,
   earlierReport,
@@ -631,7 +632,7 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
       expect(await rerunRequests(fetchStub)).toEqual([]);
     });
 
-    test("given a reader of someone else's shared link then it shows out of date, with no re-run", async () => {
+    test("given a reader of someone else's shared link then it shows no out-of-date notice and no re-run", async () => {
       // Given
       const fetchStub = stubPublicApiFetch({
         ...policyRoutes(),
@@ -642,9 +643,10 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
       renderPage();
 
       // Then
-      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
       await waitForTheDecision(fetchStub, ROW_ID);
-      expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
       expect(await rerunRequests(fetchStub)).toEqual([]);
     });
 
@@ -674,7 +676,7 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
       expect(await rerunRequests(fetchStub)).toEqual([]);
     });
 
-    test('given a policy that sets a parameter the model no longer has then the page names it, with the out-of-date notice and no Re-run button', async () => {
+    test('given a policy that sets a parameter the model no longer has then the page names it, with no out-of-date notice and no Re-run button', async () => {
       // Given
       const fetchStub = stubPublicApiFetch({
         ...policyRoutes([REMOVED_PARAMETER]),
@@ -691,9 +693,9 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
       );
       expect(within(missing).getByText(REMOVED_PARAMETER)).toBeInTheDocument();
       expect(missing).toHaveTextContent('Its stored results are shown as they were calculated.');
-      const notice = screen.getByRole('region', { name: OUT_OF_DATE });
       await waitForTheDecision(fetchStub, ROW_ID);
-      expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
       expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
       expect(await rerunRequests(fetchStub)).toEqual([]);
     });
@@ -715,7 +717,7 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
       expect(await rerunRequests(fetchStub)).toEqual([]);
     });
 
-    test('given the policy check not answered yet then the notice offers no re-run, and none once the policy is found unrunnable', async () => {
+    test('given the policy check not answered yet then no out-of-date notice shows, nor once the policy is found unrunnable', async () => {
       // Given: the reform's policy is answered only when the test releases it
       const policyAnswer = holdAnswer();
       const fetchStub = stubPublicApiFetch({
@@ -731,18 +733,17 @@ describe('FlagshipReportPage re-runs an out-of-date report when its owner opens 
       renderPage();
 
       // Then
-      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
       await waitForTheDecision(fetchStub, ROW_ID);
-      expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
 
       // When
       policyAnswer.release();
 
       // Then
       expect(await screen.findByRole('alert')).toHaveTextContent(REMOVED_PARAMETER);
-      expect(
-        within(screen.getByRole('region', { name: OUT_OF_DATE })).queryByRole('button')
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
       expect(await rerunRequests(fetchStub)).toEqual([]);
     });
 

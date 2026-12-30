@@ -62,6 +62,7 @@ import {
   makeAuthValue,
   signedInAuthValue,
 } from '@/tests/fixtures/libs/auth/authMocks';
+import { ANY_VERSION_NOTICE } from '@/tests/fixtures/pages/flagship/reportAutomaticRerunMocks';
 
 /** App v3 after the switch: V3_API_ROUTES is 'v2'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -105,8 +106,8 @@ const NEW_RUN_ID = 'e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b';
 /** The `?tab=` value of the Run history tab. */
 const RUN_HISTORY_TAB = 'runs';
 const NEW_WINDOW_RUN_ID = 'f2a3b4c5-d6e7-4f8a-9b0c-1d2e3f4a5b6c';
-const OUT_OF_DATE = 'These results are out of date';
-const RERUN_BUTTON = 'Re-run on the new version';
+const OUT_OF_DATE = 'A new model version is available';
+const RERUN_BUTTON = 'Refresh results';
 const FAILED_RUN_ID = 'c5d6e7f8-a9b0-4c1d-8e2f-4a5b6c7d8e9f';
 /** How long a followed run's reads take to see a change: they repeat every 3 seconds. */
 const FOLLOW_TIMEOUT = { timeout: 6000 };
@@ -613,7 +614,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       // Then
       expect(await screen.findByRole('tab', { name: 'Validation' })).toBeInTheDocument();
       const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
-      expect(notice).toHaveTextContent(NEW_VERSIONS_TEXT);
+      expect(notice).not.toHaveTextContent(NEW_VERSIONS_TEXT);
       expect(await within(notice).findByRole('button', { name: RERUN_BUTTON })).toBeInTheDocument();
       expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
       expect(posts(fetchStub)).toHaveLength(0);
@@ -2217,7 +2218,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
   });
 
   describe('a reader of a shared link', () => {
-    test("given someone else's saved report on an older version then it shows marked out of date, with no re-run", async () => {
+    test("given someone else's saved report on an older version then its results show with no out-of-date notice and no re-run", async () => {
       // Given
       const fetchStub = stubPublicApiFetch({
         ...baseRoutes,
@@ -2228,13 +2229,13 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       renderPage();
 
       // Then
-      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
       await waitFor(() =>
         expect(requestsTo(fetchStub, savedReportPath(ROW_ID)).length).toBeGreaterThan(0)
       );
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
-      expect(screen.getByText(OLD_LINE)).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
     });
 
     test("given an admin reading someone else's saved report on the current versions then no recalculation is offered", async () => {
@@ -2460,7 +2461,7 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       ).toBe(NEW_RUN_ID);
     });
 
-    test('given a link to a report this browser has no record of then it shows with no re-run', async () => {
+    test('given a link to a report this browser has no record of then it shows with no out-of-date notice and no re-run', async () => {
       // Given
       stubPublicApiFetch({
         ...baseRoutes,
@@ -2471,9 +2472,10 @@ describe('FlagshipReportPage re-runs on the API v2 routes', () => {
       renderPage({ auth: null, link: V2_ECONOMY_REPORT_ID, search: `?run=${V2_REPORT_RUN_ID}` });
 
       // Then
-      const notice = await screen.findByRole('region', { name: OUT_OF_DATE });
+      expect(await screen.findByText(OLD_LINE)).toBeInTheDocument();
       await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(within(notice).queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: ANY_VERSION_NOTICE })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: RERUN_BUTTON })).not.toBeInTheDocument();
     });
 
     test('given a link naming no run, to a report with no run this browser has no record of, then its first run is asked for once, and its progress and then its results show at the same link', async () => {

@@ -55,8 +55,15 @@ export const SECOND_NEW_RUN_ID = 'a3b4c5d6-e7f8-4a9b-8c0d-2e3f4a5b6c7d';
 /** An earlier run of the budget window, which its run history links to. */
 export const EARLIER_WINDOW_RUN_ID = 'b4c5d6e7-f8a9-4b0c-9d1e-3f4a5b6c7d8e';
 
-export const OUT_OF_DATE = 'These results are out of date';
-export const RERUN_BUTTON = 'Re-run on the new version';
+/** The title, and the region's name, of the notice that the results shown are out of date. */
+export const OUT_OF_DATE = 'A new model version is available';
+export const RERUN_BUTTON = 'Refresh results';
+/**
+ * Matches the name of an out-of-date notice under its title above or the
+ * one it had before ("These results are out of date"), so a test that a
+ * reader sees none fails while either shows.
+ */
+export const ANY_VERSION_NOTICE = /out of date|new model version/i;
 /** The progress card's title while a re-run the page started by itself calculates. */
 export const UPDATING_TITLE = 'Updating this report to the latest model version';
 /** A manual re-run's progress card title. */
