@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useState, type CSSProperties } from 'react';
 import HouseholdBreakdowns, {
   HOUSEHOLD_BREAKDOWN_ANALYTICS_NAMES,
   HOUSEHOLD_BREAKDOWN_VIEWS,
@@ -19,6 +19,9 @@ import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
 import type { FlagshipHouseholdImpact } from '@/libs/flagship/householdRun';
 import { trackHouseholdOutputViewed, type HouseholdOutputTab } from '@/utils/analytics';
+
+/** An amount in the list "What changes": never broken after its sign. */
+const LIST_AMOUNT: CSSProperties = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' };
 
 const VIEW_OPTIONS: ReadonlyArray<{ value: 'summary' | HouseholdBreakdownView; label: string }> = [
   { value: 'summary', label: 'Summary' },
@@ -131,7 +134,7 @@ export default function HouseholdImpactResult({
               </span>
               <span
                 style={{
-                  fontVariantNumeric: 'tabular-nums',
+                  ...LIST_AMOUNT,
                   fontWeight: typography.fontWeight.medium,
                   color: effectColor(line.effect),
                 }}
@@ -174,7 +177,7 @@ export default function HouseholdImpactResult({
               }}
             >
               <span style={{ color: colors.text.primary }}>Net income</span>
-              <span style={{ fontVariantNumeric: 'tabular-nums', color: effectColor(change) }}>
+              <span style={{ ...LIST_AMOUNT, color: effectColor(change) }}>
                 {signedMoney(change, countryId)}
               </span>
             </div>
