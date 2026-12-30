@@ -130,6 +130,19 @@ const greatestHeightOf = ({ box, frame }: ReturnType<typeof mapBox>) =>
 /** The row of zoom buttons. */
 const zoomButtons = () => screen.getByRole('button', { name: 'Zoom in' }).parentElement!;
 
+/**
+ * Whether the browser draws `upper` over `lower`, two absolutely placed
+ * elements in one stacking context: by their `zIndex`, and in the order of
+ * the page where those are the same.
+ */
+function isDrawnOver(upper: HTMLElement, lower: HTMLElement): boolean {
+  const layer = (element: HTMLElement) => Number(element.style.zIndex) || 0;
+  if (layer(upper) !== layer(lower)) {
+    return layer(upper) > layer(lower);
+  }
+  return Boolean(lower.compareDocumentPosition(upper) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
 /** Whether every circle the canvas drew is inside one of the cells, all of it. */
 function everyCircleInside(
   canvas: ReturnType<typeof recordCanvases>,
@@ -625,7 +638,7 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     expect(box).toContainElement(zoomButtons());
   });
 
-  test('given a state then its zoom buttons sit in a band above its map, where they hide none of its households', async () => {
+  test('given a state then its zoom buttons sit in a band above its map, outside the map’s box', async () => {
     // Given
     const californiaMap = districtCells(stateHexMapFile(STATE_CODES.california));
     stubChartSize(stateChartSize(californiaMap, PHONE_MAP.width));
@@ -646,6 +659,23 @@ describe('HouseholdDistrictChart', { timeout: 30_000 }, () => {
     expect(box).not.toContainElement(zoomButtons());
     expect(frame).toContainElement(zoomButtons());
     expect(frame).toHaveStyle({ position: 'relative', paddingTop: ZOOM_BUTTONS_BAND });
+  });
+
+  test('given a state’s chart on a phone then a household’s card is drawn over the zoom buttons, where it reaches them', async () => {
+    // Given
+    stubPointerEvents();
+    stubChartSize(stateChartSize(MONTANA_MAP, PHONE_MAP.width));
+    const canvas = recordCanvases();
+    const households = montanaSurveyHouseholds();
+    render(stateChart(MONTANA_CODE, households));
+    await vi.waitFor(() => expect(canvas.circleCount()).toBe(households.household_count));
+
+    // When
+    tap(stateCentreOf(MONTANA_MAP, households, FEW_HOUSEHOLDS.gainsALittle));
+
+    // Then
+    expect(card()).toBeInTheDocument();
+    expect(isDrawnOver(card()!, zoomButtons())).toBe(true);
   });
 
   test('given a map file that fails to load then the chart says so', () => {
