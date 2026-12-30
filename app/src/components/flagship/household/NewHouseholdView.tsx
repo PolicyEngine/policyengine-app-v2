@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { shallowEqual, useSelector, useStore } from 'react-redux';
 import type { SavedHousehold } from '@/api/savedHouseholdStore';
+import { isV2ApiError } from '@/api/v2UserClient';
 import { HouseholdRunChoices } from '@/components/flagship/household/HouseholdRunBox';
 import {
   HouseholdBuilderBox,
@@ -43,7 +44,9 @@ export const SAVE_FAILED_MESSAGE = 'Could not save the household. Try again.';
  * until it passes. "Save household" saves it under its name, and the list
  * opens. The report button saves it, then runs it as a saved household's
  * page does (useHouseholdRun), and the report opens. Pressed again after a
- * start that failed, an unchanged household is the one already saved. A
+ * start that failed, a household whose content is unchanged is the one
+ * already saved, renamed if only its name changed, or saved again if that
+ * one was deleted since. A
  * new year copies the household into it. "Discard", or leaving the page any
  * other way before a save, loses what was typed: Build's draft is left
  * alone.
@@ -85,7 +88,7 @@ export default function NewHouseholdView({
   const [failure, setFailure] = useState<string | null>(null);
   // From the report button's press until its run has started or failed.
   const [reportPressed, setReportPressed] = useState(false);
-  // The last save, which an unchanged household and name use again.
+  // The last save, which a household with the same content uses again.
   const lastSave = useRef<{ label: string; saved: SavedHousehold } | null>(null);
 
   const householdRun = useHouseholdRun({ countryId, household, year });
@@ -114,10 +117,19 @@ export default function NewHouseholdView({
         if (last.label === label) {
           return last.saved;
         }
-        await renameHousehold.mutateAsync({ savedHouseholdId: last.saved.id, label });
-        const renamed = { ...last.saved, label };
-        lastSave.current = { label, saved: renamed };
-        return renamed;
+        try {
+          await renameHousehold.mutateAsync({ savedHouseholdId: last.saved.id, label });
+          const renamed = { ...last.saved, label };
+          lastSave.current = { label, saved: renamed };
+          return renamed;
+        } catch (error) {
+          // Deleted since, as from another tab: saved again below, as Build's
+          // run saves a household that no longer opens.
+          if (!isV2ApiError(error, 404)) {
+            throw error;
+          }
+          lastSave.current = null;
+        }
       }
       const saved = await saveHousehold.mutateAsync({ household: sent, label });
       lastSave.current = { label, saved };
