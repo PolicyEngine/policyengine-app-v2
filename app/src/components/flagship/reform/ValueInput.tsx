@@ -124,7 +124,7 @@ function YesNoInput({
   const checked = asYes(value);
   const word = (stands: boolean) => (
     <span
-      className={`tw:text-sm ${checked === stands ? 'tw:font-semibold tw:text-gray-900' : 'tw:text-gray-400'}`}
+      className={`tw:text-sm ${checked === stands ? 'tw:font-semibold tw:text-gray-900' : 'tw:text-gray-500'}`}
     >
       {yesNoText(stands)}
     </span>

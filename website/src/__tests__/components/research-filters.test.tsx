@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { getContrast } from "polished";
 
 import { ResearchFilters } from "@/app/[countryId]/research/ResearchClient";
 
@@ -131,3 +132,12 @@ describe("ResearchFilters", () => {
     expect(change).toHaveBeenCalledExactlyOnceWith(["article"]);
   });
 });
+
+test.each(["article", "interactive"])(
+  "the selected filter count for %s meets AA for normal text",
+  (type) => {
+    renderFilters(noop, [type]);
+    const { color, backgroundColor } = getComputedStyle(screen.getByText("1"));
+    expect(getContrast(color, backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  },
+);

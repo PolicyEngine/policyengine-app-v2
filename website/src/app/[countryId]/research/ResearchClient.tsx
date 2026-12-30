@@ -503,7 +503,7 @@ function FilterSection({
                 minWidth: "20px",
                 height: "20px",
                 borderRadius: "10px",
-                backgroundColor: colors.primary[500],
+                backgroundColor: colors.primary[600],
                 color: colors.white,
                 fontSize: "11px",
                 fontWeight: typography.fontWeight.bold,

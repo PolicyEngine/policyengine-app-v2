@@ -137,7 +137,7 @@ function DropdownRow({
         letterSpacing: "-0.01em",
       }}
       onMouseEnter={(e) => {
-        e.currentTarget.style.backgroundColor = colors.primary[500];
+        e.currentTarget.style.backgroundColor = colors.primary[700];
         e.currentTarget.style.color = colors.text.inverse;
       }}
       onMouseLeave={(e) => {
@@ -531,7 +531,7 @@ function CountrySelector() {
                     letterSpacing: "-0.01em",
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = colors.primary[500];
+                    e.currentTarget.style.backgroundColor = colors.primary[700];
                     e.currentTarget.style.color = colors.text.inverse;
                   }}
                   onMouseLeave={(e) => {
