@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { IconPlus } from '@tabler/icons-react';
-import { effectColor, signedMoney } from '@/components/flagship/report/household/householdMoney';
+import {
+  effectColor,
+  money,
+  signedMoney,
+} from '@/components/flagship/report/household/householdMoney';
 import { Button } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { CountryId } from '@/libs/countries';
@@ -28,7 +32,11 @@ export const COMPARE_ALL = 'compare';
 export type HouseholdSelection = number | typeof COMPARE_ALL;
 
 /** What a tile says under the household's name: its result, or where its run stands. */
-function tileOutcome(status: HouseholdStatus | undefined, countryId: CountryId) {
+function tileOutcome(
+  status: HouseholdStatus | undefined,
+  countryId: CountryId,
+  currentLawOnly?: boolean
+) {
   if (!status || status.state === 'draft') {
     return { text: 'Not calculated', color: colors.text.secondary };
   }
@@ -39,9 +47,13 @@ function tileOutcome(status: HouseholdStatus | undefined, countryId: CountryId) 
     return { text: 'Could not calculate', color: colors.error };
   }
   const change = status.netIncome?.change ?? 0;
+  const amount =
+    currentLawOnly && status.netIncome
+      ? money(status.netIncome.baseline, countryId)
+      : signedMoney(change, countryId);
   return {
-    text: `${signedMoney(change, countryId)} a year${status.stale ? ' · inputs changed' : ''}`,
-    color: effectColor(change),
+    text: `${amount} a year${status.stale ? ' · inputs changed' : ''}`,
+    color: currentLawOnly ? colors.text.secondary : effectColor(change),
   };
 }
 
@@ -80,6 +92,7 @@ const oneLine: React.CSSProperties = {
  * selected.
  */
 export default function HouseholdSwitcher({
+  currentLawOnly,
   households,
   selected,
   countryId,
@@ -87,6 +100,7 @@ export default function HouseholdSwitcher({
   onAdd,
 }: {
   households: HouseholdTile[];
+  currentLawOnly?: boolean;
   selected: HouseholdSelection | null;
   countryId: CountryId;
   onSelect: (key: number) => void;
@@ -117,7 +131,7 @@ export default function HouseholdSwitcher({
       >
         {households.map((household) => {
           const isSelected = selected === household.key;
-          const outcome = tileOutcome(household.status, countryId);
+          const outcome = tileOutcome(household.status, countryId, currentLawOnly);
           return (
             <button
               key={household.key}

@@ -796,6 +796,8 @@ export interface EconomyReproductionSide {
 
 /** What an API v2 economy report's code is built from: the report and the run the page shows. */
 export interface EconomyReproduction {
+  currentLawOnly?: boolean;
+  includeDataFrame?: boolean;
   countryId: string;
   /** The report's `region_code`; none or the country's own code is the whole country. */
   regionCode: string | null;
@@ -1006,7 +1008,7 @@ export function getEconomyReproducibilityCode(
   if (getEconomyReproductionUnavailableReason(reproduction)) {
     return [];
   }
-  const { countryId, regionCode, years, stateRevenue } = reproduction;
+  const { countryId, regionCode, years, stateRevenue, includeDataFrame } = reproduction;
   const baseline = reproduction.baseline!;
   const reform = reproduction.reform!;
   const isUK = countryId === 'uk';
@@ -1025,7 +1027,8 @@ export function getEconomyReproducibilityCode(
     ? ['household_benefits', 'lifetime_isa_bonus', 'other_public_spending_budget_change']
     : ['household_benefits'];
   const extraVariables = isUK ? UK_BUDGET_EXTRA_VARIABLES : getUsBudgetExtraVariables(usTaxTerms);
-  const asksForExtraVariables = Object.keys(extraVariables).length > 0;
+  const asksForExtraVariables =
+    !reproduction.currentLawOnly && Object.keys(extraVariables).length > 0;
   const simulationCode = (name: string, side: 'baseline' | 'reform') => [
     `    ${name} = pe.Simulation(`,
     '        dataset=dataset,',
@@ -1034,6 +1037,12 @@ export function getEconomyReproducibilityCode(
     ...(scoped ? ['        scoping_strategy=region.scoping_strategy,'] : []),
     ...(asksForExtraVariables ? ['        extra_variables=extra_variables,'] : []),
     '    )',
+  ];
+  const yearLoop = [
+    `for year in [${years.join(', ')}]:`,
+    `    datasets = ${country}.ensure_datasets(years=[year], datasets=[${JSON.stringify(reproduction.datasetName)}])`,
+    '    dataset = next(iter(datasets.values()))',
+    ...simulationCode('baseline', 'baseline'),
   ];
   const stateRevenueCode = reportsStateRevenue
     ? [
@@ -1051,7 +1060,7 @@ export function getEconomyReproducibilityCode(
         '    print(year, "state revenue change:", round(state_revenue_change))',
       ]
     : [];
-  return [
+  const setup = [
     '# Run this block in a fresh Python notebook.',
     getPackageInstallCode(
       countryId,
@@ -1059,12 +1068,16 @@ export function getEconomyReproducibilityCode(
       reproduction.countryPackageVersion
     )!,
     'import policyengine as pe',
-    'from policyengine.outputs import ChangeAggregate, ChangeAggregateType',
+    reproduction.currentLawOnly
+      ? 'from policyengine.outputs import Aggregate, AggregateType'
+      : 'from policyengine.outputs import ChangeAggregate, ChangeAggregateType',
     ...(usesInfinity ? ['import numpy as np'] : []),
     '',
     ...getSideReformCode('baseline', baseline.policy, baseline.dynamic),
     '',
-    ...getSideReformCode('reform', reform.policy, reform.dynamic),
+    ...(reproduction.currentLawOnly
+      ? []
+      : getSideReformCode('reform', reform.policy, reform.dynamic)),
     ...(asksForExtraVariables
       ? [
           '',
@@ -1074,6 +1087,26 @@ export function getEconomyReproducibilityCode(
       : []),
     ...(scoped ? ['', `region = ${country}.model.get_region(${JSON.stringify(regionCode)})`] : []),
     '',
+  ];
+
+  if (reproduction.currentLawOnly) {
+    return [
+      ...setup,
+      ...yearLoop,
+      '    baseline.ensure()',
+      '    income = Aggregate(',
+      '        simulation=baseline,',
+      '        variable="household_net_income",',
+      '        entity="household",',
+      '        aggregate_type=AggregateType.SUM,',
+      '    )',
+      '    income.run()',
+      '    print(year, "total household net income:", income.result)',
+    ];
+  }
+
+  return [
+    ...setup,
     '',
     'def change(baseline, reformed, variable):',
     '    """The weighted total of the reform\'s values minus the baseline\'s."""',
@@ -1087,33 +1120,50 @@ export function getEconomyReproducibilityCode(
     '    return aggregate.result',
     '',
     '',
+    ...(includeDataFrame ? ['import pandas as pd', '', 'rows = []'] : []),
     ...(window ? ['total_budgetary_impact = 0'] : []),
     ...(window && reportsStateRevenue ? ['total_state_revenue_change = 0'] : []),
-    `for year in [${years.join(', ')}]:`,
-    `    datasets = ${country}.ensure_datasets(years=[year], datasets=[${JSON.stringify(reproduction.datasetName)}])`,
-    '    dataset = next(iter(datasets.values()))',
-    ...simulationCode('baseline', 'baseline'),
+    ...yearLoop,
     ...simulationCode('reformed', 'reform'),
     '    baseline.ensure()',
     '    reformed.ensure()',
     ...getChangeSumCode('tax_revenue_change', taxVariables),
     ...getChangeSumCode('benefit_spending_change', benefitVariables),
-    ...(window
+    ...(window || includeDataFrame
       ? [
           '    budgetary_impact = tax_revenue_change - benefit_spending_change',
-          '    total_budgetary_impact += budgetary_impact',
+          ...(window ? ['    total_budgetary_impact += budgetary_impact'] : []),
           '    print(year, "budgetary impact:", round(budgetary_impact))',
         ]
       : [
           '    print(year, "budgetary impact:", round(tax_revenue_change - benefit_spending_change))',
         ]),
     ...stateRevenueCode,
+    ...(includeDataFrame
+      ? [
+          '    rows.append({',
+          '        "year": year,',
+          '        "tax_revenue_change": tax_revenue_change,',
+          '        "benefit_spending_change": benefit_spending_change,',
+          '        "budgetary_impact": budgetary_impact,',
+          ...(reportsStateRevenue ? ['        "state_revenue_change": state_revenue_change,'] : []),
+          '    })',
+        ]
+      : []),
     ...(window
       ? [
           'print("Total budgetary impact:", round(total_budgetary_impact))',
           ...(reportsStateRevenue
             ? ['print("Total state revenue change:", round(total_state_revenue_change))']
             : []),
+        ]
+      : []),
+    ...(includeDataFrame
+      ? [
+          '',
+          'df = pd.DataFrame(rows)',
+          '# Chart annual impacts with df.plot.bar(x="year", y="budgetary_impact")',
+          'df',
         ]
       : []),
   ];

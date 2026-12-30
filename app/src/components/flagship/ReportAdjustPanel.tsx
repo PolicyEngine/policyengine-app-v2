@@ -55,6 +55,7 @@ import SidePanel from './SidePanel';
 const ADJUST_PANEL_WIDTH = 520;
 
 interface ReportAdjustPanelProps {
+  currentLawOnly?: boolean;
   /** Title of the report being adjusted; a new report's appends "(adjusted)". */
   title: string;
   sourceNote: string;
@@ -192,6 +193,7 @@ function AdjustPanel({
   title,
   sourceNote,
   provisions,
+  currentLawOnly = false,
   reportDynamics,
   loading = false,
   region,
@@ -324,9 +326,9 @@ function AdjustPanel({
     runsBlocked ||
     dynamicsUnknown ||
     baselineStatus === 'loading' ||
-    active.length === 0;
+    (!currentLawOnly && active.length === 0);
 
-  if (provisions.length === 0 && reportDynamics.length === 0 && !loading) {
+  if (!currentLawOnly && provisions.length === 0 && reportDynamics.length === 0 && !loading) {
     return null;
   }
 
@@ -488,7 +490,7 @@ function AdjustPanel({
 
   return (
     <SidePanel
-      title="Modify reform"
+      title={currentLawOnly ? 'Current law' : 'Modify reform'}
       meta={`${active.length} provision${active.length === 1 ? '' : 's'}`}
       defaultOpen={false}
       width={ADJUST_PANEL_WIDTH}
@@ -502,7 +504,11 @@ function AdjustPanel({
           padding: `${spacing.md} ${spacing.lg}`,
         }}
       >
-        <NameField label="Reform name" value={name} onChange={setName} />
+        <NameField
+          label={currentLawOnly ? 'Report name' : 'Reform name'}
+          value={name}
+          onChange={setName}
+        />
         <PopulationPicker
           value={population ?? ''}
           onChange={(next) => {
@@ -526,7 +532,11 @@ function AdjustPanel({
         countryId={countryId}
         loading={loading}
         noun="provision"
-        allRemoved="All provisions removed — restore some to recompute."
+        allRemoved={
+          currentLawOnly
+            ? 'Add changes in Build.'
+            : 'All provisions removed — restore some to recompute.'
+        }
         runYear={runYear}
       />
       {/* With none, model assumptions are added in Build's assumptions panel. */}
