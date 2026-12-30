@@ -117,6 +117,15 @@ export function shortDateText(timestamp: string, countryId: string): string {
     .join('');
 }
 
+/**
+ * The model's version as a report page names it: the .py version
+ * ("policyengine.py v. 6.25.3"). The country package's version is left
+ * out; the Run history tab names it.
+ */
+export function modelVersionText(policyengineVersion: string): string {
+  return `policyengine.py v. ${policyengineVersion}`;
+}
+
 /** The run a report page shows, as its details read it. */
 export interface RunDetails extends RunVersions {
   status: RunStatus;
@@ -135,7 +144,7 @@ export interface RunDetails extends RunVersions {
 export function runDetailsParts(run: RunDetails, countryId: string): string[] {
   const parts: string[] = [];
   if (run.policyengine_version) {
-    parts.push(`policyengine.py v. ${run.policyengine_version}`);
+    parts.push(modelVersionText(run.policyengine_version));
   }
   const calculatedAt = run.completed_at ?? run.created_at;
   if (run.status === 'succeeded' && !Number.isNaN(new Date(calculatedAt).getTime())) {

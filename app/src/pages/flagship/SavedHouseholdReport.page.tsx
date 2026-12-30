@@ -221,9 +221,9 @@ function succeededHouseholdRead(
  * It runs again as an economy report's page does (useV2ReportPageRerun),
  * with the same notices (ReportRunNotices): only the saved report's owner
  * runs it, when its run is out of date, or, for an admin, on the same
- * versions, and a reader of someone else's link sees the out-of-date
- * notice without the action. The owner's saved report in their account,
- * opened at its current run (no `?run=`), runs again by itself when that
+ * versions, and a reader of someone else's link sees no out-of-date
+ * notice. The owner's saved report in their account, opened at its
+ * current run (no `?run=`), runs again by itself when that
  * run is out of date, at most once in a browser tab, once API v2 has found
  * its policies runnable on the current model and the model's variables
  * have loaded. The new run calculates the variables the page reads.

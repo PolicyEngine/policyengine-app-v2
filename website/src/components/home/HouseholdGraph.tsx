@@ -28,112 +28,6 @@ interface Node {
   driftVariant: number;
 }
 
-export interface NodeImpact {
-  polarity: "positive" | "negative" | "neutral";
-  magnitude: number;
-}
-
-export type ImpactState = Map<number, NodeImpact>;
-
-/**
- * Assign winner/loser/neutral impact with mostly-uniform distribution
- * plus a soft spatial bias so each prompt has a distinct visual pattern.
- * Cluster centres are random (not geographic) to avoid implying location.
- */
-export function generateImpactForPrompt(
-  promptIndex: number,
-  nodes: { id: number; x: number; y: number }[],
-  winnerPct: number,
-  loserPct: number,
-): ImpactState {
-  const impact: ImpactState = new Map();
-  const totalAffected = winnerPct + loserPct;
-
-  if (totalAffected === 0) {
-    for (const node of nodes) {
-      impact.set(node.id, { polarity: "neutral", magnitude: 0 });
-    }
-    return impact;
-  }
-
-  // 2-3 random cluster centres per prompt for soft spatial bias
-  const numClusters = 2 + Math.floor(seededRandom(promptIndex * 13) * 2);
-  const winnerShare = winnerPct / totalAffected;
-  const numWinnerClusters = Math.max(
-    winnerPct > 0 ? 1 : 0,
-    Math.round(numClusters * winnerShare),
-  );
-
-  const clusters: {
-    cx: number;
-    cy: number;
-    polarity: "positive" | "negative";
-  }[] = [];
-  for (let c = 0; c < numClusters; c++) {
-    const seed = promptIndex * 100 + c;
-    clusters.push({
-      cx: 0.1 + seededRandom(seed) * 0.8,
-      cy: 0.1 + seededRandom(seed + 1) * 0.8,
-      polarity: c < numWinnerClusters ? "positive" : "negative",
-    });
-  }
-
-  // Score: 70% random + 30% spatial proximity to nearest cluster
-  const scored = nodes.map((node) => {
-    let minPosDist = Infinity;
-    let minNegDist = Infinity;
-    for (const cl of clusters) {
-      const dx = node.x - cl.cx;
-      const dy = node.y - cl.cy;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      if (cl.polarity === "positive") {
-        minPosDist = Math.min(minPosDist, dist);
-      } else {
-        minNegDist = Math.min(minNegDist, dist);
-      }
-    }
-    const noise = seededRandom(promptIndex * 1000 + node.id) * 0.7;
-    return {
-      id: node.id,
-      posScore: minPosDist * 0.3 + noise,
-      negScore: minNegDist * 0.3 + noise,
-    };
-  });
-
-  const targetWinners = Math.round(nodes.length * winnerPct);
-  const targetLosers = Math.round(nodes.length * loserPct);
-
-  if (targetWinners > 0) {
-    const byPos = [...scored].sort((a, b) => a.posScore - b.posScore);
-    for (let i = 0; i < targetWinners && i < byPos.length; i++) {
-      impact.set(byPos[i].id, {
-        polarity: "positive",
-        magnitude: 0.7 + seededRandom(byPos[i].id * 3 + promptIndex) * 0.3,
-      });
-    }
-  }
-
-  if (targetLosers > 0) {
-    const byNeg = [...scored]
-      .filter((s) => !impact.has(s.id))
-      .sort((a, b) => a.negScore - b.negScore);
-    for (let i = 0; i < targetLosers && i < byNeg.length; i++) {
-      impact.set(byNeg[i].id, {
-        polarity: "negative",
-        magnitude: 0.7 + seededRandom(byNeg[i].id * 3 + promptIndex + 1) * 0.3,
-      });
-    }
-  }
-
-  for (const node of nodes) {
-    if (!impact.has(node.id)) {
-      impact.set(node.id, { polarity: "neutral", magnitude: 0 });
-    }
-  }
-
-  return impact;
-}
-
 // Box-Muller transform for gaussian jitter (seeded)
 function gaussianJitter(seed: number, sigma: number): number {
   const u1 = Math.max(1e-10, seededRandom(seed));
@@ -256,7 +150,6 @@ const COLOR_PRIMARY: [number, number, number] = parseHex(colors.primary[500]);
 const COLOR_PRIMARY_400: [number, number, number] = parseHex(
   colors.primary[400],
 );
-const COLOR_NEGATIVE: [number, number, number] = parseHex(colors.gray[600]);
 
 // Per-node mutable animation state (lives outside React)
 interface AnimState {
@@ -265,44 +158,27 @@ interface AnimState {
   b: number;
   opacity: number;
   size: number;
-  // Wave delay for impact transitions (ms from centre)
-  waveDelay: number;
 }
 
 interface HouseholdGraphProps {
   nodes: Node[];
-  impact: ImpactState | null;
 }
 
-export default function HouseholdGraph({ nodes, impact }: HouseholdGraphProps) {
+export default function HouseholdGraph({ nodes }: HouseholdGraphProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mouseRef = useRef<{ x: number; y: number } | null>(null);
-  const impactRef = useRef<ImpactState | null>(null);
-  const impactChangeTimeRef = useRef(0);
-  const prevImpactIdentityRef = useRef<ImpactState | null>(null);
 
-  // Update impact ref; track when it changes for wave timing
-  useEffect(() => {
-    prevImpactIdentityRef.current = impact;
-    impactRef.current = impact;
-    impactChangeTimeRef.current = performance.now();
-  }, [impact]);
-
-  // Build per-node animation state once and precompute wave delays
+  // Build per-node animation state once
   const animStates = useMemo(() => {
-    return nodes.map((node): AnimState => {
-      const dx = node.x - 0.5;
-      const dy = node.y - 0.5;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      return {
+    return nodes.map(
+      (): AnimState => ({
         r: COLOR_GRAY[0],
         g: COLOR_GRAY[1],
         b: COLOR_GRAY[2],
         opacity: 0, // start invisible for pop-in
         size: 0,
-        waveDelay: (dist / 0.7) * 600, // 0-600ms radial wave
-      };
-    });
+      }),
+    );
   }, [nodes]);
 
   // Pop-in start times (radial from centre)
@@ -360,12 +236,10 @@ export default function HouseholdGraph({ nodes, impact }: HouseholdGraphProps) {
       const dt = Math.min((now - lastFrame) / 16.667, 4);
       lastFrame = now;
       const lerpFast = 1 - 0.82 ** dt; // ~0.18 per frame, mouse hover
-      const lerpMedium = 1 - 0.92 ** dt; // ~0.08 per frame, impact colours
+      const lerpMedium = 1 - 0.92 ** dt; // ~0.08 per frame, back to rest
 
       const elapsed = (now - startTime) / 1000;
       const mouse = mouseRef.current;
-      const currentImpact = impactRef.current;
-      const impactAge = now - impactChangeTimeRef.current;
 
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i];
@@ -397,18 +271,7 @@ export default function HouseholdGraph({ nodes, impact }: HouseholdGraphProps) {
         let tSize = node.baseSize;
         let useFastLerp = false;
 
-        // Impact colouring (with radial wave delay)
-        if (currentImpact && impactAge >= state.waveDelay) {
-          const info = currentImpact.get(node.id);
-          if (info && info.polarity !== "neutral") {
-            [tr, tg, tb] =
-              info.polarity === "positive" ? COLOR_PRIMARY : COLOR_NEGATIVE;
-            tOpacity = 0.15 + info.magnitude * 0.1;
-            tSize = NODE_SIZE * (1 + info.magnitude * 0.8);
-          }
-        }
-
-        // Mouse proximity (overrides impact colours for nearby nodes)
+        // Mouse proximity
         if (mouse) {
           const dx = px - mouse.x;
           const dy = py - mouse.y;

@@ -1,19 +1,24 @@
-import { useId } from 'react';
-import { IconAlertTriangle } from '@tabler/icons-react';
+import type { V2PackageVersions } from '@/api/v2ReportRuns';
+import InfoNotice from '@/components/flagship/report/InfoNotice';
 import RunProgress from '@/components/flagship/report/RunProgress';
 import { ErrorState } from '@/components/flagship/states';
-import { Button, Stack, Text } from '@/components/ui';
+import { Stack, Text } from '@/components/ui';
 import { colors, spacing, typography } from '@/designTokens';
 import type { ReportRerunState } from '@/hooks/useV2PageRerun';
-import { runVersionsText, type RerunOffer } from '@/libs/flagship/reportRunVersions';
+import {
+  modelVersionText,
+  runVersionsText,
+  type RerunOffer,
+} from '@/libs/flagship/reportRunVersions';
 
 interface ReportRerunNoticeProps {
   countryId: string;
   /**
    * Whether the reader may run the report again: its owner may, a reader
    * of someone else's shared link may not (Anthony's decision of
-   * 2026-12-02), so they see the notice without its action. Nobody may
-   * while the report's policies are being checked against the current
+   * 2026-12-02), so they see no out-of-date notice (Anthony, 2026-12-30:
+   * "Let's make the box _and_ button only visible to the owner"). Nobody
+   * may while the report's policies are being checked against the current
    * model, or once they set parameters it no longer has.
    */
   canRerun: boolean;
@@ -48,76 +53,41 @@ const NEW_VERSION_RELEASED =
   'A new version of the model has been released since this report was calculated.';
 
 /**
- * The out-of-date notice: what changed, and the one action that brings
- * the results up to date, for a reader who may take it.
+ * The out-of-date notice: the information box that names the newer model
+ * version API v2 runs now ("A newer model version, policyengine.py v.
+ * 6.25.3, is available", Anthony, 2026-12-30), with the action that brings
+ * the results up to date when it is given.
  */
 function OutOfDateNotice({
-  sentence,
+  currentVersions,
   action,
 }: {
-  sentence?: string;
+  currentVersions: V2PackageVersions;
   action?: { label: string; onClick: () => void };
 }) {
-  const titleId = useId();
   return (
-    <section
-      aria-labelledby={titleId}
-      style={{
-        display: 'flex',
-        alignItems: 'flex-start',
-        gap: spacing.md,
-        padding: spacing.lg,
-        border: `1px solid ${colors.warning}`,
-        borderRadius: spacing.radius.feature,
-        // The warning yellow, tinted, as ErrorState marks a warning.
-        background: `${colors.warning}1a`,
-      }}
-    >
-      <IconAlertTriangle
-        size={20}
-        aria-hidden
-        color={colors.text.warning}
-        style={{ flexShrink: 0, marginTop: 2 }}
-      />
-      <Stack style={{ gap: spacing.sm, alignItems: 'flex-start' }}>
-        <Text
-          id={titleId}
-          style={{
-            margin: 0,
-            fontSize: typography.fontSize.sm,
-            fontWeight: typography.fontWeight.semibold,
-            color: colors.text.primary,
-          }}
-        >
-          These results are out of date
-        </Text>
-        <Text style={{ margin: 0, fontSize: typography.fontSize.sm, color: colors.text.secondary }}>
-          {NEW_VERSION_RELEASED}
-          {sentence && ` ${sentence}`}
-        </Text>
-        {action && (
-          <Button size="sm" onClick={action.onClick}>
-            {action.label}
-          </Button>
-        )}
-      </Stack>
-    </section>
+    <InfoNotice
+      title={`A newer model version, ${modelVersionText(currentVersions.policyengine_version)}, is available`}
+      action={action}
+    />
   );
 }
 
 /**
  * Above a report's results: whether they are out of date, and the action
- * that runs the report again. A run on older versions than API v2 runs
- * now is marked out of date, with a re-run, which joins a run someone
- * else already has on the current versions. An admin's recalculation of
- * a report on the same versions is a button in the row with "Publish"
- * (RecalculateButton), whose progress and error show here. Only a reader
- * who may run the report again (`canRerun`) gets the re-run. While a re-run calculates its
- * progress shows here, over the earlier results; if it fails, they stay,
- * with the error and a way to try again. A re-run the page started by
- * itself, as its owner opened it out of date, says it is updating the
- * report, once API v2 names its new run; until then the notice shows,
- * without its action.
+ * that runs the report again. For a run on older versions than API v2
+ * runs now, a reader who may run the report again (`canRerun`) is told
+ * which newer model version is available, with "Refresh results": a
+ * re-run, which joins a run someone else already has on the current
+ * versions. Any other
+ * reader is told nothing, and sees the results as they are. An admin's
+ * recalculation of a report on the same versions is a button in the row
+ * with "Publish" (RecalculateButton), whose progress and error show here.
+ * While a re-run calculates its progress shows here, over the earlier
+ * results; if it fails, they stay, with the error and a way to try again.
+ * A re-run the page started by itself, as its owner opened it out of date,
+ * says it is updating the report, once API v2 names its new run; until
+ * then the notice shows, without its action.
  */
 export default function ReportRerunNotice({
   countryId,
@@ -138,7 +108,9 @@ export default function ReportRerunNotice({
       const namesNewRun = Object.values(rerun.runs ?? {}).some((runId) => runId !== shownRunId);
       // Until then, the run shown is described as it is.
       if (!namesNewRun) {
-        return offer.kind === 'out_of_date' ? <OutOfDateNotice /> : null;
+        return offer.kind === 'out_of_date' ? (
+          <OutOfDateNotice currentVersions={offer.currentVersions} />
+        ) : null;
       }
       return (
         <Stack style={{ gap: spacing.sm }}>
@@ -191,12 +163,10 @@ export default function ReportRerunNotice({
     case 'out_of_date':
       return canRerun ? (
         <OutOfDateNotice
-          sentence={`Re-run it to calculate the results on ${runVersionsText(offer.currentVersions, countryId)}.`}
-          action={{ label: 'Re-run on the new version', onClick: () => onRerun({ force: false }) }}
+          currentVersions={offer.currentVersions}
+          action={{ label: 'Refresh results', onClick: () => onRerun({ force: false }) }}
         />
-      ) : (
-        <OutOfDateNotice />
-      );
+      ) : null;
     default:
       // An admin's recalculation on the same versions ('recalculate') is a
       // button in the row with "Publish" (RecalculateButton), not a notice.
