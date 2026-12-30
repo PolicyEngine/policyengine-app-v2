@@ -2,6 +2,7 @@ import type { HouseholdCalculationResult } from '@/api/householdCalculation';
 import type { PolicyEngineBundle } from '@/api/societyWideCalculation';
 import { Household } from '@/models/Household';
 import type { HouseholdCalculationData } from '@/types/calculation/household';
+import type { MetadataState } from '@/types/metadata';
 import type { SPMSelection } from '@/types/spm';
 
 export const HOUSEHOLD_YEAR = '2026';
@@ -164,6 +165,82 @@ export const REFORM_RESULT = householdResult({
   benefits: 1200,
   snap: 1200,
 });
+
+/**
+ * A married couple with two children and $90,000 of earnings, whose Child
+ * Tax Credit rises from $2,200 to $3,600 per child: it takes the rest of
+ * their federal income tax ($2,040), and they are paid what is left ($760).
+ * Beside the credit they receive, the model gives those two amounts, which
+ * are the deepest parts of their net income that change.
+ */
+function riveraFamilyResult({
+  netIncome,
+  ctcValue,
+  taxBeforeRefundableCredits,
+  refundableCtc,
+}: Record<
+  'netIncome' | 'ctcValue' | 'taxBeforeRefundableCredits' | 'refundableCtc',
+  number
+>): HouseholdCalculationData {
+  const incomeTax = taxBeforeRefundableCredits - refundableCtc;
+  const result = householdResult({
+    netIncome,
+    incomeTax,
+    stateIncomeTax: 2500,
+    ctcValue,
+  }) as unknown as Record<string, Record<string, object>>;
+  const withAmounts = (group: string, name: string, amounts: object) => ({
+    [group]: { [name]: { ...result[group][name], ...amounts } },
+  });
+  return {
+    ...result,
+    ...withAmounts('households', 'your household', {
+      household_tax: at(incomeTax + 2500 + 6500),
+    }),
+    ...withAmounts('tax_units', 'your tax unit', {
+      income_tax_before_refundable_credits: at(taxBeforeRefundableCredits),
+      refundable_ctc: at(refundableCtc),
+    }),
+  } as unknown as HouseholdCalculationData;
+}
+export const RIVERA_FAMILY_RESULT = riveraFamilyResult({
+  netIncome: 78575,
+  ctcValue: 4400,
+  taxBeforeRefundableCredits: 2040,
+  refundableCtc: 0,
+});
+export const RIVERA_FAMILY_LARGER_CREDIT_RESULT = riveraFamilyResult({
+  netIncome: 81375,
+  ctcValue: 7200,
+  taxBeforeRefundableCredits: 0,
+  refundableCtc: 760,
+});
+
+const modelVariable = (
+  entity: string,
+  label: string,
+  parts: { adds?: string[]; subtracts?: string[] } = {}
+) => ({ entity, label, adds: parts.adds ?? null, subtracts: parts.subtracts ?? null });
+
+/** Net income's parts as the US model describes them, down to the two that the Rivera family's credit moves. */
+export const US_NET_INCOME_METADATA = {
+  entities: { household: { plural: 'households' }, tax_unit: { plural: 'tax_units' } },
+  variables: {
+    household_net_income: modelVariable('household', 'net income', {
+      subtracts: ['household_tax'],
+    }),
+    household_tax: modelVariable('household', 'household tax', { adds: ['income_tax'] }),
+    income_tax: modelVariable('tax_unit', 'Federal income tax', {
+      adds: ['income_tax_before_refundable_credits'],
+      subtracts: ['refundable_ctc'],
+    }),
+    income_tax_before_refundable_credits: modelVariable(
+      'tax_unit',
+      'Federal income tax before refundable credits'
+    ),
+    refundable_ctc: modelVariable('tax_unit', 'refundable CTC'),
+  },
+} as unknown as Partial<MetadataState>;
 
 /** The federal tax change plus $40 more net income from nothing listed. */
 export const REFORM_RESULT_WITH_REMAINDER = householdResult({

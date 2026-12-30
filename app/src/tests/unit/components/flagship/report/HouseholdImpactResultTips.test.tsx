@@ -2,7 +2,8 @@ import { render, screen, userEvent, within } from '@test-utils';
 import { describe, expect, test, vi } from 'vitest';
 import type { HouseholdBreakdownSource } from '@/components/flagship/report/household/HouseholdBreakdowns';
 import HouseholdImpactResult from '@/components/flagship/report/household/HouseholdImpactResult';
-import type { FlagshipHouseholdImpact } from '@/libs/flagship/householdRun';
+import { ReportLookContext } from '@/contexts/ReportLookContext';
+import type { FlagshipHouseholdImpact, HouseholdLineChange } from '@/libs/flagship/householdRun';
 import {
   BASELINE_POLICY_ID,
   BASELINE_RESULT,
@@ -57,114 +58,101 @@ const DESCRIPTIONS: Record<string, string> = {
   household_net_income: 'Market income plus benefits, less taxes.',
 };
 
-const programme = (variable: string, label: string, effect: number, change = effect) => ({
-  variable,
+/** One of the table's rows. */
+const row = (label: string, effect: number, variable?: string): HouseholdLineChange => ({
+  id: label,
   label,
-  change,
+  variable,
+  baseline: 0,
+  reform: Math.abs(effect),
   effect,
 });
+const impactOf = (...changes: HouseholdLineChange[]): FlagshipHouseholdImpact => {
+  const change = changes.reduce((sum, { effect }) => sum + effect, 0);
+  return { netIncome: { baseline: 50000, reform: 50000 + change, change }, changes };
+};
 
-/** The "What changes" card. */
+const MANY_ROWS = impactOf(
+  row('Payroll tax', -100),
+  row('Medicaid', 0),
+  row('Child Tax Credit', 400),
+  row('SNAP', -300),
+  row('SSI', -50),
+  row('TANF', 20)
+);
+
+/** The list "What changes", above the table. */
 const whatChanges = () => screen.getByText('What changes').parentElement!;
 
 describe('HouseholdImpactResult what changes', () => {
-  test('given one programme then it is named alone, with its tip and no total', async () => {
+  test('given one change then it is named alone, with its tip and no total', async () => {
     const user = userEvent.setup();
     render(
       <HouseholdImpactResult
-        impact={IMPACT}
+        impact={impactOf(row('Universal Credit', 100, 'universal_credit'))}
         summary="Single · no children"
         countryId="uk"
-        programmes={[programme('ebr_council_tax_rebate', 'Council Tax Rebate (EBR)', 100)]}
-        describe={() => 'A one-off rebate.'}
+        describe={() => 'A means-tested benefit.'}
       />
     );
 
-    expect(whatChanges()).toHaveTextContent(/^What changesCouncil Tax Rebate \(EBR\)\+£100$/);
-    await user.click(
-      within(whatChanges()).getByRole('button', { name: 'About Council Tax Rebate (EBR)' })
-    );
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Per yearA one-off rebate.');
+    expect(whatChanges()).toHaveTextContent(/^What changesUniversal Credit\+£100$/);
+    await user.click(within(whatChanges()).getByRole('button', { name: 'About Universal Credit' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Per yearA means-tested benefit.');
   });
 
-  test('given a tax and a benefit then each is signed by net income, then the total', () => {
+  test("given a tax and a benefit then the table's rows are named, signed by net income, then the total", () => {
     render(
       <HouseholdImpactResult
-        impact={IMPACT}
+        impact={impactOf(row('Income Tax', -40), row('Universal Credit', 1040))}
         summary="Single · no children"
         countryId="uk"
-        programmes={[
-          programme('universal_credit', 'Universal Credit', 1040),
-          programme('income_tax', 'Income Tax', -40, 40),
-        ]}
       />
     );
 
     expect(whatChanges()).toHaveTextContent(
-      'Universal Credit+£1,040Income Tax−£40Net income+£1,000'
+      /^What changesUniversal Credit\+£1,040Income Tax−£40Net income\+£1,000$/
     );
   });
 
-  test("given no programmes then it names the table's rows, each signed by net income", () => {
-    render(<HouseholdImpactResult impact={IMPACT} summary="Single · no children" countryId="us" />);
-
-    expect(whatChanges()).toHaveTextContent(
-      /^What changesFederal income tax\+\$1,000Payroll tax−\$100$/
-    );
-  });
-
-  test('given no programmes and many rows then the three largest effects show, largest first', () => {
-    const row = (label: string, effect: number) => ({
-      id: label,
-      label,
-      baseline: 0,
-      reform: Math.abs(effect),
-      effect,
-    });
+  test('given more than 4 changes then the 4 largest show, and the rest open the Net income view', async () => {
+    const user = userEvent.setup();
     render(
       <HouseholdImpactResult
-        impact={{
-          netIncome: { baseline: 50000, reform: 49950, change: -50 },
-          changes: [
-            row('Payroll tax', -100),
-            row('Medicaid', 0),
-            row('Child Tax Credit', 400),
-            row('SNAP', -300),
-            row('SSI', -50),
-          ],
-        }}
+        impact={MANY_ROWS}
         summary="Single · no children"
         countryId="us"
-      />
-    );
-
-    expect(whatChanges()).toHaveTextContent(
-      /^What changesChild Tax Credit\+\$400SNAP−\$300Payroll tax−\$100and 1 more$/
-    );
-  });
-
-  test('given more than 4 programmes then 4 show, and the rest open the Net income view', async () => {
-    const user = userEvent.setup();
-    render(
-      <HouseholdImpactResult
-        impact={IMPACT}
-        summary="Single · no children"
-        countryId="uk"
-        programmes={[500, 300, 200, 100, 50, 25].map((amount) =>
-          programme(`p${amount}`, `Programme ${amount}`, amount)
-        )}
         breakdowns={BREAKDOWNS}
       />
     );
 
-    expect(within(whatChanges()).queryByText('Programme 50')).not.toBeInTheDocument();
-    expect(within(whatChanges()).getByText('Programme 100')).toBeInTheDocument();
-    await user.click(within(whatChanges()).getByRole('button', { name: 'and 2 more' }));
+    expect(whatChanges()).toHaveTextContent(
+      /^What changesChild Tax Credit\+\$400SNAP−\$300Payroll tax−\$100SSI−\$50and 1 moreNet income−\$30$/
+    );
+    await user.click(within(whatChanges()).getByRole('button', { name: 'and 1 more' }));
 
     expect(screen.getByRole('tab', { name: 'Net income' })).toHaveAttribute(
       'aria-selected',
       'true'
     );
+  });
+
+  test("given a link's picture then the 3 largest changes show, without the total", () => {
+    render(
+      <ReportLookContext.Provider value={{ look: 'picture' }}>
+        <HouseholdImpactResult
+          impact={MANY_ROWS}
+          summary="Single · no children"
+          countryId="us"
+          breakdowns={BREAKDOWNS}
+        />
+      </ReportLookContext.Provider>
+    );
+
+    expect(whatChanges()).toHaveTextContent(
+      /^What changesChild Tax Credit\+\$400SNAP−\$300Payroll tax−\$100and 2 more$/
+    );
+    expect(within(whatChanges()).queryByRole('button', { name: /more/ })).not.toBeInTheDocument();
   });
 });
 

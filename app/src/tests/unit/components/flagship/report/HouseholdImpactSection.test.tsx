@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { configureStore } from '@reduxjs/toolkit';
 import {
   focusManager,
   onlineManager,
@@ -6,8 +7,10 @@ import {
   QueryClientProvider,
 } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@test-utils';
+import { Provider } from 'react-redux';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import HouseholdImpactSection from '@/components/flagship/report/household/HouseholdImpactSection';
+import metadataReducer from '@/reducers/metadataReducer';
 import {
   BASELINE_POLICY_ID,
   BASELINE_RESULT,
@@ -20,9 +23,13 @@ import {
   REFORM_POLICY_ID,
   REFORM_RESULT,
   REFORM_RESULT_LOSS,
+  RIVERA_FAMILY_LARGER_CREDIT_RESULT,
+  RIVERA_FAMILY_RESULT,
   UK_BASELINE_RESULT,
   UK_REFORM_RESULT,
+  US_NET_INCOME_METADATA,
 } from '@/tests/fixtures/libs/flagship/householdRunMocks';
+import { createMockStateWithData } from '@/tests/fixtures/reducers/metadataReducerMocks';
 import { chooseCounty, chooseThreshold } from '@/tests/fixtures/spm/spmChoiceActions';
 import {
   LOCAL_THRESHOLD,
@@ -31,6 +38,7 @@ import {
   SPM_RECEIPT,
   SPM_THRESHOLD_LIST_LABEL,
 } from '@/tests/fixtures/spm/spmMocks';
+import type { MetadataState } from '@/types/metadata';
 
 /** App v3 on API v1's routes: V3_API_ROUTES is 'v1'. */
 vi.mock('@/libs/flagship/v3ApiRoutes', async (importOriginal) => ({
@@ -215,13 +223,26 @@ vi.mock('@/utils/HouseholdValidation', () => ({
   HouseholdValidation: { isReadyForSimulation: () => ({ isValid: true, errors: [] }) },
 }));
 
+const storeWithMetadata = (metadata: Partial<MetadataState>) =>
+  configureStore({
+    reducer: { metadata: metadataReducer },
+    preloadedState: { metadata: createMockStateWithData(metadata) },
+  });
+
 function renderSection({
   region,
   countryId = 'us',
   added = true,
-}: { region?: string; countryId?: string; added?: boolean } = {}) {
+  metadata,
+}: {
+  region?: string;
+  countryId?: string;
+  added?: boolean;
+  /** The model information, once it has loaded: none unless a test gives it. */
+  metadata?: Partial<MetadataState>;
+} = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(
+  const section = (
     <QueryClientProvider client={queryClient}>
       <HouseholdImpactSection
         countryId={countryId}
@@ -231,6 +252,9 @@ function renderSection({
         reformPolicyId={REFORM_POLICY_ID}
       />
     </QueryClientProvider>
+  );
+  const view = render(
+    metadata ? <Provider store={storeWithMetadata(metadata)}>{section}</Provider> : section
   );
   // Most tests start from a household already added.
   if (added && (countryId === 'us' || countryId === 'uk')) {
@@ -716,6 +740,26 @@ describe('HouseholdImpactSection', () => {
       await screen.findByText("No change in this household's taxes or benefits.")
     ).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  test('given a larger Child Tax Credit then the list above the table names it as the table does', async () => {
+    const user = userEvent.setup();
+    mockFetchHouseholdCalculation.mockImplementation(
+      async (_country: string, _household: string, policyId: string) =>
+        policyId === BASELINE_POLICY_ID ? RIVERA_FAMILY_RESULT : RIVERA_FAMILY_LARGER_CREDIT_RESULT
+    );
+    renderSection({ metadata: US_NET_INCOME_METADATA });
+
+    await user.click(screen.getByRole('button', { name: 'Calculate' }));
+
+    const table = await screen.findByRole('table', { name: 'What changes' });
+    expect(within(table).getByRole('row', { name: /Child Tax Credit/ })).toHaveTextContent(
+      '+$2,800'
+    );
+    // Not the two amounts the model splits it into, $2,040 less tax and $760 paid out.
+    expect(screen.getByText('What changes').parentElement).toHaveTextContent(
+      /^What changesChild Tax Credit\+\$2,800$/
+    );
   });
 
   test('given a result then a switcher offers the v2 breakdowns, each opened only when chosen', async () => {
