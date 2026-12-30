@@ -22,6 +22,13 @@ describe('scopeFilter', () => {
     expect(scopeFilter('Federal only', 'fed')).toBeGreaterThan(0);
   });
 
+  test('given a word after a slash or a bracket then the label matches', () => {
+    expect(scopeFilter('Armed Forces Africa/Canada/Europe/Middle East', 'europe', ['ae'])).toBe(
+      0.8
+    );
+    expect(scopeFilter('Armed Forces Americas (Except Canada)', 'except', ['aa'])).toBe(0.8);
+  });
+
   test('given an empty search then everything matches', () => {
     expect(scopeFilter('Utah', '  ', ['ut'])).toBe(1);
   });
@@ -32,6 +39,24 @@ describe('ScopePicker', () => {
     render(<ScopePicker value="ut" onChange={vi.fn()} states={STATES} triggerStyle={{}} />);
 
     expect(screen.getByRole('button', { name: 'State scope: Utah' })).toBeInTheDocument();
+  });
+
+  test('given a long place name then on a phone it wraps within the button, in the same words', () => {
+    render(
+      <ScopePicker
+        value="ae"
+        onChange={vi.fn()}
+        states={[{ code: 'ae', label: 'Armed Forces Africa/Canada/Europe/Middle East' }]}
+        triggerStyle={{}}
+      />
+    );
+
+    const button = screen.getByRole('button', {
+      name: 'State scope: Armed Forces Africa/Canada/Europe/Middle East',
+    });
+    const name = screen.getByText('Armed Forces Africa/Canada/Europe/Middle East');
+    expect(button).toHaveClass('tw:min-w-0');
+    expect(name).toHaveClass('tw:whitespace-nowrap', 'tw:max-sm:whitespace-normal');
   });
 
   test('given the picker is opened then jurisdictions and states are listed', async () => {
