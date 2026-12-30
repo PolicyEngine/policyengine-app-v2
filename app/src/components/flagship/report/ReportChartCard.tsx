@@ -60,18 +60,18 @@ const ARTICLE_CHART_HEIGHT = 280;
 
 /**
  * A card of a report as a research post draws a figure, for a published
- * report's page: its title, the chart or table, PolicyEngine's mark, and the
- * caption that the page's author wrote. In a link's picture, the picture's
- * frame.
+ * report's page: its title, unless the page gives it another, the chart or
+ * table, PolicyEngine's mark, and the caption that the page's author wrote. In
+ * a link's picture, the picture's frame.
  */
 export function ReportFigure({ title, children }: { title: string; children: ReactNode }) {
-  const { look, caption } = useContext(ReportLookContext);
+  const { look, caption, title: titleOnPage } = useContext(ReportLookContext);
   if (look === 'picture') {
     return <PictureFrame title={title}>{children}</PictureFrame>;
   }
   return (
     <ArticleFigure
-      title={title}
+      title={titleOnPage ?? title}
       watermark={
         <PolicyEngineWatermark
           styles={{ root: { display: 'flex', justifyContent: 'flex-end', marginTop: spacing.md } }}

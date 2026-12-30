@@ -6,6 +6,7 @@ import SaveFailureNotice, {
   notSavedMessage,
 } from '@/components/flagship/report/household/SaveFailureNotice';
 import { Stack, Text } from '@/components/ui';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { colors, spacing, typography } from '@/designTokens';
@@ -27,9 +28,18 @@ import {
  * It reads the owner's record under the key the report page reads it, and
  * draws nothing for a report with no account's record: someone else's, or
  * one saved only in this browser, whose link never lists households.
+ *
+ * As a `checkbox` it looks like the settings beside it on the publish page.
+ * It still saves at once, while those wait for the page's "Save".
  */
-export default function LinkHouseholdsSwitch({ userReportId }: { userReportId: string }) {
-  const switchId = useId();
+export default function LinkHouseholdsSwitch({
+  userReportId,
+  control = 'switch',
+}: {
+  userReportId: string;
+  control?: 'switch' | 'checkbox';
+}) {
+  const controlId = useId();
   const descriptionId = useId();
   const queryClient = useQueryClient();
   const { store, scope } = useFlagshipReportStore();
@@ -78,25 +88,36 @@ export default function LinkHouseholdsSwitch({ userReportId }: { userReportId: s
   const stored = record.showHouseholds === true;
   const saving = lastChange?.status === 'pending';
   const failed = lastChange?.status === 'error' && lastChange.showHouseholds !== stored;
+  const label = 'Show households to anyone with the link';
+  const controlProps = {
+    id: controlId,
+    checked: saving ? lastChange.showHouseholds : stored,
+    'aria-describedby': descriptionId,
+    // Unavailable, not disabled, while it saves: the keyboard's focus stays on it.
+    'aria-disabled': saving,
+    className: 'tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50',
+    onCheckedChange: (checked: boolean | 'indeterminate') => {
+      if (!saving) {
+        save(checked === true);
+      }
+    },
+  };
   return (
     <Stack style={{ gap: spacing.sm }}>
       <div className="tw:flex tw:items-center tw:gap-2">
-        <Label htmlFor={switchId} className="tw:leading-snug">
-          Show households to anyone with the link
-        </Label>
-        {/* Unavailable, not disabled, while it saves: the keyboard's focus stays on it. */}
-        <Switch
-          id={switchId}
-          checked={saving ? lastChange.showHouseholds : stored}
-          aria-describedby={descriptionId}
-          aria-disabled={saving}
-          className="tw:aria-disabled:cursor-not-allowed tw:aria-disabled:opacity-50"
-          onCheckedChange={(checked) => {
-            if (!saving) {
-              save(checked);
-            }
-          }}
-        />
+        {control === 'checkbox' ? (
+          <>
+            <Checkbox {...controlProps} />
+            <Label htmlFor={controlId}>{label}</Label>
+          </>
+        ) : (
+          <>
+            <Label htmlFor={controlId} className="tw:leading-snug">
+              {label}
+            </Label>
+            <Switch {...controlProps} />
+          </>
+        )}
       </div>
       <Text
         id={descriptionId}

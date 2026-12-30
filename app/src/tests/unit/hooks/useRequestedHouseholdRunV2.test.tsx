@@ -57,8 +57,7 @@ const V2_RUN = {
   baseline: BASELINE_RESULT,
   reform: REFORM_RESULT,
   netIncome: { baseline: 1, reform: 2, change: 1 },
-  components: [],
-  programs: [],
+  changes: [],
   provenance: { baseline: { policyengineBundle: null }, reform: { policyengineBundle: null } },
 };
 

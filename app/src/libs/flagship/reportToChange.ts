@@ -8,7 +8,7 @@ import {
   type DraftSavedDynamic,
 } from '@/libs/draftReform';
 import { copyHouseholdToYear } from '@/libs/flagship/copyHouseholdToYear';
-import { isUntitledReform } from '@/libs/flagship/draftLabels';
+import { isUntitledReport } from '@/libs/flagship/draftLabels';
 import type { ReportBaselineStatus } from '@/libs/flagship/reportBaseline';
 import {
   provisionParameters,
@@ -188,7 +188,7 @@ export function loadReportIntoDraft(
   const settings = changed ?? report;
   const comparisonParameters = provisionParameters(report.baselineProvisions ?? []);
   loadProvisionsIntoDraft(countryId, settings.provisions, {
-    label: name && !isUntitledReform(name) ? name : '',
+    label: name && !isUntitledReport(name, provisions.length > 0) ? name : '',
     year: report.year,
     region: settings.region,
     household: report.household,

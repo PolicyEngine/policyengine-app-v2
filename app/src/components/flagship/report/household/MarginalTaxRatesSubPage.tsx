@@ -45,11 +45,7 @@ import {
 import { currencySymbol } from '@/utils/formatters';
 import { getHeadOfHouseholdPersonName } from '@/utils/householdHead';
 import { getValueFromHousehold } from '@/utils/householdValues';
-import {
-  buildHouseholdVariationEarningsAxis,
-  getHouseholdVariationIndexForEarnings,
-  getHouseholdVariationMaxEarnings,
-} from '@/utils/householdVariationAxes';
+import { variationChartEarnings, type EarningsAxis } from '@/utils/householdVariationAxes';
 
 interface Props {
   baseline: HouseholdCalculationOutput;
@@ -72,6 +68,8 @@ interface Props {
    * the rates shown (0% always in view). The v2 report keeps -200% to 200%.
    */
   tidyChart?: boolean;
+  /** The earnings that a stored calculation varied; the app's own axis without one. */
+  earningsAxis?: EarningsAxis | null;
 }
 
 type ViewMode = 'both' | 'difference';
@@ -145,6 +143,7 @@ export default function MarginalTaxRatesSubPage({
   hideSpmFootnote = false,
   currencyAwareText = false,
   tidyChart = false,
+  earningsAxis,
 }: Props) {
   // The link of this chart opens it in the view that was shared.
   const [, linkedViewMode] = useSharedChart('household_result', 'marginal-tax-rates').positions;
@@ -276,9 +275,10 @@ export default function MarginalTaxRatesSubPage({
             metadata
           )
         : null;
-    const maxEarnings = getHouseholdVariationMaxEarnings(currentEarnings);
-    const xValues = buildHouseholdVariationEarningsAxis(maxEarnings);
-    const currentIndex = getHouseholdVariationIndexForEarnings(currentEarnings, maxEarnings);
+    const { maxEarnings, xValues, currentIndex } = variationChartEarnings(
+      currentEarnings,
+      earningsAxis
+    );
     const mtrDifference = reformMTRClipped
       ? baselineMTRClipped.map((baseValue, index) => reformMTRClipped[index] - baseValue)
       : null;
@@ -319,6 +319,7 @@ export default function MarginalTaxRatesSubPage({
     };
   }, [
     baseline,
+    earningsAxis,
     metadata,
     normalizedReportYear,
     reform,
