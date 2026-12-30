@@ -184,14 +184,13 @@ export default function SessionMapView({
                       type="button"
                       aria-pressed={active}
                       onClick={() => onSelect(group.key)}
-                      className="tw:max-sm:min-h-10"
+                      className="tw:rounded-full tw:max-sm:min-h-10"
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: spacing.xs,
-                        padding: `2px ${spacing.sm}`,
+                        padding: `${spacing.xs} ${spacing.sm}`,
                         border: `1px solid ${active ? colors.primary[600] : colors.border.light}`,
-                        borderRadius: 999,
                         background: active ? colors.primary[50] : colors.background.primary,
                         cursor: 'pointer',
                         fontFamily: typography.fontFamily.primary,

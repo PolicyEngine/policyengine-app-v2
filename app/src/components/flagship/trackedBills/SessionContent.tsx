@@ -31,7 +31,7 @@ const filterControl: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   gap: spacing.xs,
-  height: 36,
+  height: spacing.component.button.height,
   padding: `0 ${spacing.md}`,
   border: `1px solid ${colors.border.light}`,
   borderRadius: spacing.radius.container,

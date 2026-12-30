@@ -52,6 +52,13 @@ const MARKER_OFFSETS: Record<string, [number, number]> = {
 };
 const LEADER_MIN = 16;
 
+/**
+ * The count markers' and DC's label size. It is in the map's SVG units,
+ * which scale with the map's width, so the app's pixel font sizes do not
+ * apply to it.
+ */
+const MAP_LABEL_FONT_SIZE = 11;
+
 const FIPS_TO_CODE: Record<string, string> = Object.fromEntries(
   Object.entries(STATE_ABBREV_TO_FIPS)
     .map(([code, fips]) => [fips, code.toUpperCase()])
@@ -143,7 +150,7 @@ function CountMarker({ count, x, y }: { count: number; x: number; y: number }) {
       <text
         textAnchor="middle"
         dominantBaseline="central"
-        fontSize={11}
+        fontSize={MAP_LABEL_FONT_SIZE}
         fontWeight={typography.fontWeight.bold}
         fontFamily={typography.fontFamily.primary}
         fill={colors.primary[800]}
@@ -380,7 +387,7 @@ export default function SessionMap({
                       <text
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize={11}
+                        fontSize={MAP_LABEL_FONT_SIZE}
                         fontWeight={typography.fontWeight.bold}
                         fontFamily={typography.fontFamily.primary}
                         fill={SESSION_STATUS_INK[dc.status]}

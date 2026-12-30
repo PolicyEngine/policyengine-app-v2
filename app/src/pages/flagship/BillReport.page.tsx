@@ -92,7 +92,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
                 color: colors.text.secondary,
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 2,
+                gap: spacing.xs,
                 fontSize: typography.fontSize.xs,
                 fontFamily: typography.fontFamily.primary,
               }}
@@ -109,7 +109,7 @@ function BillOverviewLead({ bill }: { bill: TrackedBill }) {
                 color: colors.text.secondary,
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 2,
+                gap: spacing.xs,
                 fontSize: typography.fontSize.xs,
                 fontFamily: typography.fontFamily.primary,
               }}

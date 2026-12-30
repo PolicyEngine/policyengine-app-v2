@@ -42,7 +42,7 @@ const valueStyle: React.CSSProperties = {
 
 const sectionLabelStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 11,
+  fontSize: typography.fontSize.xs,
   textTransform: 'uppercase',
   letterSpacing: '0.08em',
   fontWeight: typography.fontWeight.semibold,
@@ -194,13 +194,13 @@ export default function StatePanel({
           type="button"
           onClick={onClose}
           aria-label={`Close ${name}`}
-          className="tw:bg-transparent tw:hover:bg-accent tw:max-sm:size-10"
+          // The size of the app's small icon buttons (Button size "icon-sm"), larger
+          // on a phone. A size in `style` would override the phone's class.
+          className="tw:size-8 tw:bg-transparent tw:hover:bg-accent tw:max-sm:size-10"
           style={{
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            width: 28,
-            height: 28,
             border: 'none',
             borderRadius: spacing.radius.element,
             color: colors.text.secondary,
