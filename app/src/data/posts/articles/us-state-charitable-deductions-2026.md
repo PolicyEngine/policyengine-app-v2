@@ -65,7 +65,7 @@ The [federal rules for 2026](https://www.policyengine.org/us/research/us-givecal
 
 Nine of the 20 states where the homeowner saves nothing, including Texas and Florida, don't tax wages. The other 11, including Illinois, Ohio and Pennsylvania, tax wages but offer no general deduction or credit for charitable gifts.
 
-In most other states, the homeowner saves the amount they can deduct times the state's tax rate on their last dollars of income. They can deduct nearly the same amount in each, so the tax rate explains most of the difference. Most of these states follow the federal rule and don't count gifts up to 0.5% of income, $500 here, so the homeowner deducts $4,500 of the $5,000. For example, Virginia taxes the homeowner's last dollars at 5.75%, and they save $259. California taxes those dollars at 8% and 9.3% and lets the homeowner deduct all $5,000, so they save the most there.
+In most other states, the homeowner saves the amount they can deduct times the state's tax rate on their last dollars of income. They can deduct nearly the same amount in each, so the tax rate explains most of the difference. Most of these states follow the federal rule and don't count gifts up to 0.5% of income, $500 here, so the homeowner deducts $4,500 of the $5,000. For example, Virginia taxes the homeowner's last dollars at 5.75%, and they save $259. California taxes those dollars at 8% and 9.3% and lets the homeowner deduct all $5,000, so they save the most there. The table below gives the amount and rate for each state.
 
 ## Why the renter often saves nothing
 
@@ -75,47 +75,47 @@ In the other 18 states, the renter's savings depend mostly on how much of the gi
 
 In two states, the renter saves more on state income tax than the homeowner does. In Colorado, the renter's federal and state deductions for the gift add up to $5,000, while the homeowner deducts $4,500. In Alabama, both can deduct $4,500 of the gift and also the federal income tax they owe. A gift that lowers federal tax shrinks that second deduction, and it shrinks more for the homeowner.
 
-| State | Homeowner saves per $1 | Renter saves per $1 | What the renter can claim |
-| --- | --- | --- | --- |
-| California | 8.5¢ | 0.0¢ | None: $5,900 standard deduction is worth more |
-| Oregon[^open] | 7.9¢ | 2.8¢ | Itemized deduction |
-| District of Columbia | 7.7¢ | 0.0¢ | None: must itemize federally |
-| Hawaii | 6.8¢ | 1.5¢ | Deduction for up to $1,000 |
-| Maine | 6.4¢ | 0.0¢ | None: must itemize federally |
-| Delaware[^open] | 5.9¢ | 1.7¢ | Itemized deduction |
-| Minnesota | 5.4¢ | 2.4¢ | Deduction for part of the gift |
-| Utah | 5.4¢ | 0.0¢ | None: must itemize federally |
-| Virginia | 5.2¢ | 0.0¢ | None: must itemize federally |
-| Montana | 5.1¢ | 1.1¢ | Deduction for up to $1,000 |
-| Kansas[^open] | 5.0¢ | 1.0¢ | Itemized deduction |
-| Massachusetts[^open] | 5.0¢ | 5.0¢ | Deduction for the whole gift |
-| Vermont[^open] | 5.0¢ | 5.0¢ | 5% credit for the whole gift |
-| Wisconsin | 5.0¢ | 0.7¢ | 5% credit for part of the gift |
-| New York | 4.9¢ | 0.0¢ | None: $8,000 standard deduction is worth more |
-| Idaho | 4.8¢ | 1.1¢ | Deduction for up to $1,000 |
-| Georgia | 4.5¢ | 0.0¢ | None: must itemize federally |
-| New Mexico[^open] | 4.4¢ | 0.0¢ | None: must itemize federally |
-| Maryland | 4.3¢ | 0.0¢ | None: must itemize federally |
-| Nebraska | 4.1¢ | 0.0¢ | None: must itemize federally |
-| Missouri | 4.1¢ | 0.0¢ | None: must itemize federally, and owes $1.55 more |
-| Oklahoma | 4.1¢ | 0.0¢ | None: must itemize federally |
-| Colorado | 4.0¢ | 4.4¢ | Deduction for the whole gift |
-| Arkansas[^open] | 3.6¢ | 1.8¢ | Itemized deduction |
-| Mississippi[^open] | 3.6¢ | 1.8¢ | Itemized deduction |
-| North Carolina | 3.6¢ | 0.0¢ | None: $12,750 standard deduction is worth more |
-| Alabama | 3.5¢ | 4.3¢ | Itemized deduction |
-| Iowa | 3.4¢ | 0.8¢ | Deduction for up to $1,000 |
-| Kentucky[^open] | 3.2¢ | 0.8¢ | Itemized deduction |
-| Arizona | 2.3¢ | 0.5¢ | Deduction for up to $1,000 |
-| North Dakota | 1.8¢ | 0.4¢ | Deduction for up to $1,000 |
-| Connecticut, Illinois, Indiana, Louisiana, Michigan, New Jersey, Ohio, Pennsylvania, Rhode Island, South Carolina, West Virginia | 0.0¢ | 0.0¢ | No general deduction or credit for gifts |
-| Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Texas, Washington, Wyoming | 0.0¢ | 0.0¢ | No income tax on wages |
+| State | Homeowner saves per $1 | What the homeowner can claim | Renter saves per $1 | What the renter can claim |
+| --- | --- | --- | --- | --- |
+| California | 8.5¢ | $5,000 deduction at 8% and 9.3% | 0.0¢ | None: $5,900 standard deduction is worth more |
+| Oregon[^open] | 7.9¢ | $4,500 deduction at 8.75% | 2.8¢ | Itemized deduction |
+| District of Columbia | 7.7¢ | $4,500 deduction at 8.5% | 0.0¢ | None: must itemize federally |
+| Hawaii | 6.8¢ | $4,500 deduction at 7.6% | 1.5¢ | Deduction for up to $1,000 |
+| Maine | 6.4¢ | $4,500 deduction at 7.15% | 0.0¢ | None: must itemize federally |
+| Delaware[^open] | 5.9¢ | $4,500 deduction at 6.6% | 1.7¢ | Itemized deduction |
+| Minnesota | 5.4¢ | $4,000 deduction at 6.8% | 2.4¢ | Deduction for part of the gift |
+| Utah | 5.4¢ | 6% credit on $4,500 | 0.0¢ | None: must itemize federally |
+| Virginia | 5.2¢ | $4,500 deduction at 5.75% | 0.0¢ | None: must itemize federally |
+| Montana | 5.1¢ | $4,500 deduction at 5.65% | 1.1¢ | Deduction for up to $1,000 |
+| Kansas[^open] | 5.0¢ | $4,500 deduction at 5.58% | 1.0¢ | Itemized deduction |
+| Massachusetts[^open] | 5.0¢ | $5,000 deduction at 5% | 5.0¢ | Deduction for the whole gift |
+| Vermont[^open] | 5.0¢ | 5% credit on $5,000 | 5.0¢ | 5% credit for the whole gift |
+| Wisconsin | 5.0¢ | 5% credit on $5,000 | 0.7¢ | 5% credit for part of the gift |
+| New York | 4.9¢ | $4,500 deduction at 5.4% | 0.0¢ | None: $8,000 standard deduction is worth more |
+| Idaho | 4.8¢ | $4,500 deduction at 5.3% | 1.1¢ | Deduction for up to $1,000 |
+| Georgia | 4.5¢ | $4,500 deduction at 4.99% | 0.0¢ | None: must itemize federally |
+| New Mexico[^open] | 4.4¢ | $4,500 deduction at 4.9% | 0.0¢ | None: must itemize federally |
+| Maryland | 4.3¢ | $4,500 deduction at 4.75% | 0.0¢ | None: must itemize federally |
+| Nebraska | 4.1¢ | $4,500 deduction at 4.55% | 0.0¢ | None: must itemize federally |
+| Missouri | 4.1¢ | $4,500 deduction at 4.7%, partly offset by a smaller federal tax deduction | 0.0¢ | None: must itemize federally, and owes $1.55 more |
+| Oklahoma | 4.1¢ | $4,500 deduction at 4.5% | 0.0¢ | None: must itemize federally |
+| Colorado | 4.0¢ | $4,500 deduction at 4.4% | 4.4¢ | Deduction for the whole gift |
+| Arkansas[^open] | 3.6¢ | $5,000 deduction at about 3.7% | 1.8¢ | Itemized deduction |
+| Mississippi[^open] | 3.6¢ | $4,500 deduction at 4% | 1.8¢ | Itemized deduction |
+| North Carolina | 3.6¢ | $4,500 deduction at 3.99% | 0.0¢ | None: $12,750 standard deduction is worth more |
+| Alabama | 3.5¢ | $4,500 deduction at 5%, partly offset by a smaller federal tax deduction | 4.3¢ | Itemized deduction |
+| Iowa | 3.4¢ | $4,500 deduction at 3.8% | 0.8¢ | Deduction for up to $1,000 |
+| Kentucky[^open] | 3.2¢ | $4,500 deduction at 3.5% | 0.8¢ | Itemized deduction |
+| Arizona | 2.3¢ | $4,500 deduction at 2.5% | 0.5¢ | Deduction for up to $1,000 |
+| North Dakota | 1.8¢ | $4,500 deduction at 1.95% | 0.4¢ | Deduction for up to $1,000 |
+| Connecticut, Illinois, Indiana, Louisiana, Michigan, New Jersey, Ohio, Pennsylvania, Rhode Island, South Carolina, West Virginia | 0.0¢ | No general deduction or credit for gifts | 0.0¢ | No general deduction or credit for gifts |
+| Alaska, Florida, Nevada, New Hampshire, South Dakota, Tennessee, Texas, Washington, Wyoming | 0.0¢ | No income tax on wages | 0.0¢ | No income tax on wages |
 
 ## How the savings change with earnings
 
 At low earnings, the gift often saves nothing. In 25 of the 30 states where the homeowner saves at $100,000, they save nothing at $22,500 or less, because they owe little or no state income tax at those earnings. In Massachusetts and Vermont, though, both filers save 5 cents per $1 at $22,500, the same as at $100,000.
 
-From $50,000 to $200,000 of earnings, the homeowner's savings vary by 1 cent per $1 or less in 21 of those 30 states. They vary most in California, which taxes higher incomes at higher rates: the homeowner there saves 2.0 cents per $1 at $50,000 and 9.3 cents from $105,000 to $200,000. In some states, savings fall as earnings rise. For example, Maine phases out itemized deductions once income passes $102,250. The homeowner there saves 6.4 cents at $100,000, 2.2 cents at $150,000 and nothing from $177,500.
+From $50,000 to $200,000 of earnings, the homeowner's savings vary by 1 cent per $1 or less in 21 of those 30 states. They vary most in California, which taxes higher incomes at higher rates: the homeowner there saves 2.0 cents per $1 at $50,000 and 9.3 cents from $105,000 to $200,000. In some states, savings fall as earnings rise. For example, Maine phases out itemized deductions once income passes $102,250. The homeowner there saves 6.4 cents at $100,000, 2.2 cents at $150,000 and nothing from $177,500. Utah phases out its credit, and the homeowner's savings there drop from 5.2 cents at $125,000 to nothing from $145,000. DC taxes the homeowner's last dollars at 8.5% from $100,000 to $200,000, but the 0.5% of income that doesn't count grows from $500 to $1,000, so their savings slip from 7.7 cents to 6.8 cents.
 
 ```chart
 {"type": "line", "title": "State income tax saved per $1 given, by earnings, 2026", "subtitle": "Single filer who gives $5,000 in cash. Neither filer saves anything in the 20 states not listed.", "xKey": "wages", "xLabel": "Earnings", "select": {"label": "State", "default": "CA"}, "series": [{"key": "homeowner", "name": "Homeowner", "color": "primary"},
