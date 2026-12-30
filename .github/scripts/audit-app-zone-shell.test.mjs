@@ -392,6 +392,7 @@ describe("new pull-request route redirect fallback", () => {
           return {
             status: () =>
               visited.length === 1 ? firstStatus : destinationStatus,
+            headers: () => ({}),
           };
         },
         async waitForLoadState() {},
@@ -528,6 +529,110 @@ describe("new pull-request route redirect fallback", () => {
     assert.equal(fixture.visited.length, 2);
     assert.equal(fixture.pages.length, 1);
     assert.equal(fixture.isClosed(), true);
+  });
+});
+
+describe("pages paused on purpose", () => {
+  const PAUSED_ANSWER = {
+    status: 503,
+    headers: { "x-vercel-error": "DEPLOYMENT_PAUSED" },
+  };
+  const pausedRoute = {
+    source: "/uk/uk-salary-sacrifice-tool",
+    destination:
+      "https://uk-salary-sacrifice-analysis.vercel.app/uk/uk-salary-sacrifice-tool",
+  };
+
+  /** Audits a route whose addresses answer, in the order they are opened, with `answers`. */
+  async function auditAnswered(route, answers, allowDestinationFallback) {
+    const visited = [];
+    const browser = {
+      async newPage() {
+        return {
+          async goto(url) {
+            const { status, headers = {} } = answers[visited.length];
+            visited.push(url);
+            return { status: () => status, headers: () => headers };
+          },
+          async waitForLoadState() {},
+          async waitForTimeout() {},
+          // A page with content and without the PolicyEngine header.
+          locator: () => ({
+            innerText: async () => "Calculator content. ".repeat(5),
+          }),
+          evaluate: async () => [],
+          async close() {},
+        };
+      },
+    };
+    const result = await auditRoute(
+      browser,
+      route,
+      "https://policyengine.org",
+      10,
+      allowDestinationFallback,
+    );
+    return { result, visited };
+  }
+
+  test("a listed page passes as paused, on pull requests and on the scheduled audit", async () => {
+    for (const allowDestinationFallback of [true, false]) {
+      const { result, visited } = await auditAnswered(
+        pausedRoute,
+        [PAUSED_ANSWER],
+        allowDestinationFallback,
+      );
+      assert.equal(result.ok, true);
+      assert.equal(result.paused, true);
+      assert.equal(visited.length, 1);
+    }
+  });
+
+  test("a listed page fails when it is down for any other reason", async () => {
+    for (const answer of [
+      { status: 503 },
+      {
+        status: 503,
+        headers: { "x-vercel-error": "FUNCTION_INVOCATION_TIMEOUT" },
+      },
+      { status: 500 },
+      { status: 404 },
+    ]) {
+      const { result } = await auditAnswered(pausedRoute, [answer], false);
+      assert.equal(result.ok, false);
+      assert.equal(result.paused, undefined);
+    }
+  });
+
+  test("a listed page that is served again fails without the PolicyEngine header", async () => {
+    const { result } = await auditAnswered(
+      pausedRoute,
+      [{ status: 200 }],
+      false,
+    );
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, "PolicyEngine brand missing from top shell");
+  });
+
+  test("a page that isn't listed fails when it is paused, and the reason says so", async () => {
+    const { result } = await auditAnswered(
+      { ...pausedRoute, source: "/us/example" },
+      [PAUSED_ANSWER],
+      false,
+    );
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, "HTTP 503 (DEPLOYMENT_PAUSED)");
+  });
+
+  test("a page that isn't live yet fails when its destination is paused", async () => {
+    const { result, visited } = await auditAnswered(
+      pausedRoute,
+      [{ status: 404 }, PAUSED_ANSWER],
+      true,
+    );
+    assert.equal(result.ok, false);
+    assert.equal(result.usedFallback, true);
+    assert.equal(visited.length, 2);
   });
 });
 

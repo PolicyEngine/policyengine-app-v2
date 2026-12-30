@@ -21,6 +21,7 @@ const WEALTH_CARDS = ['income_change_by_wealth_decile', 'winners_and_losers_by_w
 const BUDGET_WINDOW_CARDS = ['reform_changes', 'all_years', 'budget_by_year'];
 const HOUSEHOLD_CARDS = [
   'household_result',
+  'household_changes',
   'household_net_income',
   'household_inputs',
   'reform_changes',
@@ -74,7 +75,7 @@ describe('outputCardsFor', () => {
     ]);
   });
 
-  test('given a dynamic on a household report without a reform then the dynamics come last', () => {
+  test('given a dynamic on a household report without a reform then the dynamics come last, and no card is of changes', () => {
     const { baseline_simulation: baseline, ...withoutReform } = householdReportItem('succeeded', {
       reform: false,
     });
@@ -83,7 +84,10 @@ describe('outputCardsFor', () => {
       baseline_simulation: { ...baseline!, dynamic_id: V2_DYNAMIC_ID },
     };
 
-    expect(keysFor(report, 'us')).toEqual([...HOUSEHOLD_CARDS, 'dynamics']);
+    expect(keysFor(report, 'us')).toEqual([
+      ...HOUSEHOLD_CARDS.filter((key) => key !== 'household_changes'),
+      'dynamics',
+    ]);
   });
 
   test('given any report then every card has a title and a height to load at', () => {

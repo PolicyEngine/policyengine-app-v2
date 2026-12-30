@@ -973,10 +973,11 @@ describe('ReformsPage', () => {
 
       // Then
       const box = screen.getByRole('region', { name: 'Create a report for this reform' });
+      // No sentence under its title: its choices come next.
+      const yearChoice = within(box).getByRole('button', { name: 'Year: 2028' });
       expect(
-        within(box).getByText('Choose the years and the population to simulate.')
-      ).toBeInTheDocument();
-      expect(within(box).getByRole('button', { name: 'Year: 2028' })).toBeInTheDocument();
+        within(box).getByText('Create a report for this reform').nextElementSibling
+      ).toContainElement(yearChoice);
       expect(
         within(box).getByRole('button', { name: 'Population: Nationwide' })
       ).toBeInTheDocument();
