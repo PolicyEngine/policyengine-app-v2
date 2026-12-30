@@ -99,6 +99,20 @@ describe('ArticleMarkdown', () => {
     expect(screen.getByRole('link', { name: '1' })).toHaveAttribute('href', '#user-content-fn-1');
   });
 
+  test('given a footnote called twice then no id is used twice and each link has a target', () => {
+    const { container } = render(
+      <ArticleMarkdown markdown={'A claim.[^a] Another.[^a]\n\n[^a]: The source of both.'} />
+    );
+
+    const ids = elementIds(container);
+    expect(new Set(ids).size).toBe(ids.length);
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(4);
+    for (const link of links) {
+      expect(ids).toContain(link.getAttribute('href')!.slice(1));
+    }
+  });
+
   test('given the footnotes of two texts then one list holds their notes, without the texts, with the ids research posts have', () => {
     const { container } = render(
       <ArticleFootnotes
